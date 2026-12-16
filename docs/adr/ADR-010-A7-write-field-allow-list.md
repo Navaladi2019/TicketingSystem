@@ -94,7 +94,7 @@ Every refusal writes no record, audit or outbox row.
 ## Residuals
 
 - **Existing incidents** may carry an assignee, team or priority their requester chose. No repair; an admin can re-triage. Logged as AR-TICK-1546-01 (🟡 Low).
-- **`writable` is one list for create and update.** For an ACL where one subject has a narrow create rule and a wider update rule, the create form may offer a field the server then refuses with 422. Safe (the server decides) and absent from the default ACL.
+- **`writable` is one list for create and update.** For an ACL where one subject has a narrow create rule and a wider update rule, the create form may offer a field the server then refuses with 422. Safe (the server decides) and absent from the default ACL. *(Corrected by [[ADR-010-E5-create-forms-send-only-set-fields]] E5-4, ACCEPTED 2026-12-14: the case does occur in the default ACL for a service-desk member creating a ticket with no assignment group.)*
 - **A NULL `published_by` is ambiguous on its own** (Security, at scale): `acl_versions` has no `published_by_system` column, so ownership needs the audit join in A7-8. Adding the column with the closed vocabulary and `num_nonnulls` CHECK that `entity_definition_versions` has (TICK-1172) would make it one row read and stop a future system publisher from passing as onboarding. Not needed for this fix; logged as AR-TICK-1546-02 (⚪ Info).
 - **Tenants with an admin-published incident ACL** keep the old behaviour until their admin adds `fields`. That is their configuration (I8); the release note for this change says so.
 

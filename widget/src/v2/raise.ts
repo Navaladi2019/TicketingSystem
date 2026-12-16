@@ -1,7 +1,7 @@
 import { NavaProblem } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
 import { FORM_PARTS } from "./contract.ts";
-import { renderCreateForm, writableFields } from "../render.ts";
+import { FIELD_NOT_WRITABLE, FIELD_NOT_WRITABLE_BANNER, renderCreateForm, writableFields } from "../render.ts";
 import type { JsonSchema } from "../render.ts";
 
 /**
@@ -80,10 +80,11 @@ export class NavaRaise extends V2Element {
       } catch (err) {
         if (!current()) return;
         const problem = this.emitError(err);
-        const unmatched = form.setErrors(problem.fields);
+        const unmatched = form.setErrors(problem.fields, problem.code);
         const fieldOnly = problem.status === 422 && problem.fields !== undefined && problem.fields.length > 0 && unmatched.length === 0;
+        const notWritable = problem.status === 422 && problem.code === FIELD_NOT_WRITABLE;
         if (!fieldOnly) {
-          page.textContent = problem.detail || problem.title || problem.code;
+          page.textContent = notWritable ? FIELD_NOT_WRITABLE_BANNER : problem.detail || problem.title || problem.code;
           page.hidden = false;
         }
       } finally {

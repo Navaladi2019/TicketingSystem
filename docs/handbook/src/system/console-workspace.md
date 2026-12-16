@@ -3,7 +3,7 @@ title: "The fulfiller workspace"
 section: system
 status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5]
 stories: [S48, S47, S46, S76]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
 packages: [internal/server, internal/authz]
@@ -75,10 +75,13 @@ The queue and the ticket refresh every 30 seconds and when the window gets focus
 
 ## New ticket
 
-**New** shows only when the caller may create at least one type. The form is the portal's ([how it works](console-portal.md#the-form)), now shared from `console/src/shared/raise`, with the same [one submission, one record](console-portal.md#one-submission-one-record) rule. Two differences:
+**New** shows only when the caller may create at least one type. The form is the portal's ([how it works](console-portal.md#the-form)), now shared from `console/src/shared/raise`, with the same [one submission, one record](console-portal.md#one-submission-one-record) rule. Three differences:
 
 - If the caller may write `assignment_group`, the form offers their own groups.
 - On success it opens the new ticket.
+- A refused field (`422 field_not_writable`, [ADR-010-E5](../adr/adr-010-e5.md)) says "ticket" instead of "request". When the group field is on the form and empty, and the caller is in at least one group, the line tells them to choose one of their groups, or to leave the field unset (or at its default) for admins to triage. This depends only on what the form shows, never on a role or group name.
+
+A service-desk member can raise a ticket with no group: the form leaves out the `state` and `priority` defaults they did not touch, and the server fills them in.
 
 The form sends no requester: the server sets it to the signed-in person.
 
@@ -161,9 +164,15 @@ A field's text stays in the box when its save fails, so you can try again by lea
 
 ### Masked fields
 
-The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
+The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
 
 When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.
+
+## Copy a person's id (S49)
+
+Each person's name in the ticket's conversation and history has a small **Copy id** button beside it. It copies that person's full id, which a tenant admin can paste into [Explain access](console-admin.md#explain-access). It says "Copied" only after the copy worked, and says so when it did not. System entries have no button, and neither do people named inside a changed value.
+
+The code is `console/src/shared/CopyIdButton.tsx`, shared by the portal and the workspace. Stitch: [conversation and history rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1bcc38d42844469c9bf12a760f7a3104), [the button's states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7).
 
 ## The Stitch screens
 
@@ -207,7 +216,7 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 
 ## Related
 
-- [The console](console.md), [The requester portal](console-portal.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
+- [The console](console.md), [The requester portal](console-portal.md), [The admin console](console-admin.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
 - [S48](../stories/s48.md), [S76](../stories/s76.md), [ADR-013](../adr/adr-013.md), [ADR-013-A2](../adr/adr-013-a2.md)
 
 [Back to the system map](index.md)

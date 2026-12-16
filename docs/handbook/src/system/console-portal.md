@@ -3,7 +3,7 @@ title: "The requester portal"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-007]
+adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-010-E5]
 stories: [S47, S46, S48, S58]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
@@ -80,9 +80,13 @@ sequenceDiagram
 | An optional field of a kind the form cannot draw | Left out |
 | A required field of a kind the form cannot draw | The form is replaced by a message: it could never be submitted |
 | A required field left empty | "This field is required." under it, and a summary at the top that takes focus |
-| A `422` from the server | "invalid" under each field the server named |
+| A `422 field_not_writable` | Under each field the server named: "You cannot set this field on this request.", or for a required field with a default "You cannot change this field on a new request. Reset it to its default value." If it named no field, or one not on the form, a banner: "You cannot set one or more fields on this request." |
+| Any other `422` that names fields | "invalid" under each named field on the form. If none of them is on the form, the "could not be submitted" message |
+| A top-level field with a schema `default` the user did not change, or changed back | Shown, not sent: the server stores the same default ([ADR-010-E5](../adr/adr-010-e5.md)). It counts as filled when required |
 | A hidden or empty field | Not sent |
 | A date and time | Read in the zone the portal shows times in ([your own time zone](console.md#your-own-time-zone-s58)) and sent as an instant in UTC |
+
+After every `422` the summary or the banner takes focus again, even when the errors are the same as before. The summary counts only the fields marked on the form.
 
 The form follows the schema's order. It does not read `definition.layout` ([S54](../stories/s54.md)) yet.
 
@@ -92,7 +96,13 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 - **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
 - **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
 
-The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). Since S49 (TICK-1389) the real-stack run covers every console screen in three browsers.
+
+## Copy a person's id (S49)
+
+Each person's name in the request's comments and history has a small **Copy id** button beside it. It copies that person's full id, which a tenant admin can paste into [Explain access](console-admin.md#explain-access). It says "Copied" only after the copy worked, and says so when it did not. System entries have no button, and neither do people named inside a changed value.
+
+The code is `console/src/shared/CopyIdButton.tsx`, shared by the portal and the workspace. Stitch: [comment and history rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e6f435ed70b3444d9280c1b1125cfb55), [the button's states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7).
 
 ## Who gets which area
 
@@ -131,7 +141,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
-- [The console](console.md), [The fulfiller workspace](console-workspace.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
+- [The console](console.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
 - [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)

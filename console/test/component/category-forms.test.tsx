@@ -53,7 +53,7 @@ describe("Raise form with categories", () => {
     await lab("Short description").fill("Laptop")
     await choose("Category", "hardware")
     await page.getByRole("button", { name: "Submit request" }).click()
-    await expect.element(page.getByRole("alert")).toHaveTextContent("Fix the 1 field marked below.")
+    await expect.element(page.getByText("Fix the 1 field marked below.")).toBeVisible()
     expect(calls.create).toHaveLength(0)
     await lab("Device model").fill("X1")
     await choose("Category", "software")
@@ -81,7 +81,7 @@ describe("Raise form with categories", () => {
     expect(labels().join("|")).not.toMatch(/Category|Device model|App name/)
   })
 
-  it("a 422 on a field not drawn shows in the summary without its name", async () => {
+  it("a 422 on a field not drawn shows one general message without its name", async () => {
     const { api } = fakeApi({ types: [type()] })
     api.records.create = async () => {
       throw new NavaProblem({ status: 422, code: "validation_failed", title: "x", detail: "", fields: [{ pointer: "/data/secret_thing", message: "no" }] } as never)
@@ -89,8 +89,60 @@ describe("Raise form with categories", () => {
     await renderApp(api, "/portal/raise/incident")
     await lab("Short description").fill("Laptop")
     await page.getByRole("button", { name: "Submit request" }).click()
-    await expect.element(page.getByRole("alert")).toHaveTextContent("Fix the 1 field marked below.")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The request could not be submitted. Check your connection and submit again.")
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1)
+    expect(document.body.textContent).not.toContain("marked below")
     expect(document.body.textContent).not.toContain("secret_thing")
+  })
+
+  // E5-1 for a category field that appears after the form opened: its default is in the seed, so it is sent only when changed.
+  it.each([
+    ["untouched", undefined, {}],
+    ["changed", "X2", { device_model: "X2" }],
+  ])("a category field with a default, %s, is sent only when changed", async (_, typed, extra) => {
+    const form_schema = { ...FORM, properties: { ...FORM.properties, device_model: { ...FORM.properties.device_model, default: "Standard" } } }
+    const { api, calls } = fakeApi({ types: [type({ form_schema })] })
+    await renderApp(api, "/portal/raise/incident")
+    await lab("Short description").fill("Laptop")
+    await choose("Category", "hardware")
+    await expect.element(lab("Device model")).toHaveValue("Standard")
+    if (typed) await lab("Device model").fill(typed)
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create).toHaveLength(1)
+    expect(calls.create[0]?.data).toEqual({ short_description: "Laptop", category: "hardware", ...extra })
+  })
+
+  it.each([
+    ["not drawn for this category", "/data/app_name"],
+    ["masked from the caller", "/data/secret_thing"],
+  ])("a field_not_writable on a field %s shows the banner once, without its name", async (_, pointer) => {
+    const { api } = fakeApi({
+      types: [type()],
+      create: () => {
+        throw new NavaProblem({ status: 422, code: "field_not_writable", title: "x", detail: "", fields: [{ pointer, rule: "mask" }] })
+      },
+    })
+    await renderApp(api, "/portal/raise/incident")
+    await lab("Short description").fill("Laptop")
+    await choose("Category", "hardware")
+    await lab("Device model").fill("X1")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.element(page.getByRole("alert")).toHaveTextContent("You cannot set one or more fields on this request.")
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1)
+    expect(document.querySelector("[aria-invalid]")).toBeNull()
+    expect(document.body.textContent).not.toMatch(/app_name|App name|secret_thing|could not be submitted/)
+  })
+
+  it("the workspace offers the caller's own groups on a type with categories too", async () => {
+    const group = { type: "string", format: "uuid", title: "Assignment group" }
+    const fields = [...ALL, "assignment_group"]
+    const { api } = fakeApi({
+      me: { group_paths: [{ id: "11111111-1111-4111-8111-111111111111", path: "/service-desk" }] },
+      types: [type({ ops: ["read", "create", "write", "internal"], writable: fields, readable: fields, schema: { ...BASE, properties: { ...BASE.properties, assignment_group: group } }, form_schema: { ...FORM, properties: { ...FORM.properties, assignment_group: group } } })],
+    })
+    await renderApp(api, "/workspace/new")
+    await expect.element(lab("Assignment group")).toBeVisible()
+    expect([...(lab("Assignment group").element() as HTMLSelectElement).options].map((o) => o.textContent)).toContain("service-desk")
   })
 
   it("a type without form_schema draws as before", async () => {

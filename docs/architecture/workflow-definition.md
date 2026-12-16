@@ -8,7 +8,8 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 
 ```json
 { "format": "nava.workflow/v1",
-  "trigger": { "on": "record.created" | "record.updated", "entity": "<entity key>" },
+  "trigger": { "on": "record.created" | "record.updated" | "date.due", "entity": "<entity key>",
+               "when": <condition>, "field": "<date property>", "offset": "-P30D" },
   "start": "<step key>",
   "steps": [ { "key": "<step key>", "type": "...", ... } ] }
 ```
@@ -23,6 +24,27 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 | `end` | none | none |
 
 Unknown fields are refused everywhere, so a client cannot send a step `id`, an expression or a field reference in a duration or edge. Durations and edges are literals of the definition (TICK-363).
+
+## Triggers (ADR-019 D7, D10, D11)
+
+| `on` | `when` | `field`, `offset` |
+|---|---|---|
+| `record.created`, `record.updated` | optional | refused |
+| `date.due` | optional | both required |
+
+- `field` is a top-level property key (`end_date`), not a pointer. `offset` matches `^[+-]?P(0\|[1-9][0-9]{0,3})D$` and lies within ±3650 days; `-P30D` is 30 days before. `Trigger.OffsetDays()` returns it, 0 for the record events.
+- `when` is a tree from `internal/condition`: one key per node, `{"all": [...]}`, `{"any": [...]}`, `{"not": {...}}` (ADR-010's shape) or a leaf `{"field": {"path", "op", "value"}}`, whose `eq`/`ne`/`in` mean exactly what a `condition` step means (`Condition.Holds` calls `condition.Field.Holds`). Limits: 1..16 children, 64 leaves, depth 8, 1..100 `in` values. `schema.json` checks only that `when` is an object; `condition.Parse` checks the rest and its pointers are reported under `/trigger/when`.
+- **Rollout (D14).** This release reads `date.due` and `when` everywhere, but `workflowdefs.Store.Publish` refuses them (`checkAvailable`, rule `not_available` at `/trigger/on` and `/trigger/when`). A malformed `when` is `invalid`. P19-07 removes the refusal.
+
+```mermaid
+flowchart LR
+  P[publish body] --> D["def.Parse<br/>(schema + condition.Parse)"]
+  D -- problems --> I["422 invalid"]
+  D -- ok --> A{checkAvailable}
+  A -- "date.due / when" --> N["422 not_available"]
+  A -- ok --> W[write version]
+  S[stored version] --> D2[def.Parse] --> R[interpreter]
+```
 
 ## Parse
 

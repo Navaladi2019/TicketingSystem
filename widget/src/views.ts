@@ -1,6 +1,6 @@
 import type { NavaClient, NavaRecord, TotalView } from "@nava/sdk";
 import { describeTotal, NavaProblem } from "@nava/sdk";
-import { fieldKind, optionsOf, readOnlyJson, renderCreateForm, writableFields } from "./render.ts";
+import { FIELD_NOT_WRITABLE, FIELD_NOT_WRITABLE_BANNER, fieldKind, optionsOf, readOnlyJson, renderCreateForm, writableFields } from "./render.ts";
 import type { JsonSchema } from "./render.ts";
 
 /** What a view needs from the element. `current()` is false once a newer refresh replaced this one; `fail` shows the server's problem. */
@@ -294,11 +294,12 @@ export async function renderCreate(ctx: ViewContext): Promise<void> {
     } catch (err) {
       if (!ctx.current()) return;
       const problem = ctx.report(err);
-      const unmatched = form.setErrors(problem.fields);
+      const unmatched = form.setErrors(problem.fields, problem.code);
       // A 422 whose every error sits on a field needs no banner; anything else is page-level. The form and its data stay.
       const fieldOnly = problem.status === 422 && problem.fields !== undefined && problem.fields.length > 0 && unmatched.length === 0;
+      const notWritable = problem.status === 422 && problem.code === FIELD_NOT_WRITABLE;
       if (!fieldOnly) {
-        page.textContent = problem.detail || problem.title || problem.code;
+        page.textContent = notWritable ? FIELD_NOT_WRITABLE_BANNER : problem.detail || problem.title || problem.code;
         page.hidden = false;
       }
     } finally {

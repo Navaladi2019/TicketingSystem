@@ -8,7 +8,7 @@
 - **D-3-30 (S12 D-3-22) Work-note visibility is the ACL op `internal`.** A rule whose `ops` contains `internal` lets its subject read and add work notes on the records it matches. No rule grants it, nobody sees work notes (fail closed). The default incident ACL grants it to `default-admins` and `default-service-desk`, never to a requester rule. Tenants onboarded before S12 have no `internal` grant until an admin republishes the ACL; this is stated in the handbook, not migrated.
 - **D-3-31 (S12 D-3-23) Who may do what.** Public comment: `read` on the record. Work note: `internal`. Link: `write` on the source and `read` on the target. Listing comments: `read`; work notes only with `internal`. Listing links: `read`; a link whose other end the caller cannot read is left out (no count, no id).
 - **D-3-32 (S12 D-3-24) Comments and links do not change the record.** No version bump, no `If-Match`, no `record.changed` event. Each is one audit entry: `domain=record`, `action=create`, `source=user`, new subject types `comment` and `record_link`.
-- **D-3-33 (S12 D-3-25) Cut:** no edit or delete of comments, no unlink, no workflow-written comments, no attachments, no comment events for workflows.
+- **D-3-33 (S12 D-3-25) Cut:** no edit or delete of comments, no unlink *(amended by [ADR-019](../../adr/ADR-019-tenant-ontology.md) D3: actions may remove links, and workflows may write and remove them)*, no workflow-written comments, no attachments, no comment events for workflows.
 
 **Amendments during delivery:**
 - 2026-12-01 (TICK-902, PR #1021): `record_links` also gets `record_links_source (tenant_id, source_record_id)`. The `LEAST`/`GREATEST` pair index cannot serve a lookup by source.

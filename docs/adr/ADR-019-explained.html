@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 explained: one shared model for workflows, assignment and AI</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-14</span> <span class="src">ADR-019 · issue TICK-1558 · RFC-043 rev 2</span>
+<h1>One shared model for workflows, assignment and AI</h1>
+<blockquote><strong>The decision.</strong> Each customer describes their business once: the kinds of records they keep, how records relate, and the named actions people and software may take. Workflows (automatic steps that run after a change), ticket assignment and AI steps (where an AI model suggests what to do) all use that description. Workflows can also start on a date, such as 30 days before a contract ends.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Give workflows (automatic steps that follow a change), ticket assignment and AI one safe, shared way to understand a customer's business and act on it.</td></tr>
+<tr><td><strong>Today</strong></td><td>A workflow changes a ticket by overwriting its fields. It cannot say "this contract covers that site", cannot share tickets out among a team, and cannot start because a date is near. An AI step, where an AI model suggests the next move, would have no limited list of what it may do.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Administrators define links between records, named actions such as "Assign to team", and a table of rules that picks an action. The AI can only suggest actions from a list the administrator chose. We expect it to work because every action goes through the same saving code and validity checks as today's edits, and a person's or an AI's action also needs that person's or AI's own access rights.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators get more to set up, with ready-made examples to start from. Support agents see why a ticket came to them. Existing workflows keep working unchanged.</td></tr>
+<tr><td><strong>Risks</strong></td><td>It is one more thing for administrators to learn. Rules that count related records may be slow with very large data; we have not measured that yet. The AI can still suggest a permitted but wrong action.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a contract that ends in 30 days starts its renewal workflow once, and again after it is renewed. At the end: a new network ticket goes to the team's least busy person, the ticket shows which rule did it, and the AI cannot take an action that is not on its list.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<figure>
+<svg viewBox="0 0 720 220" role="img" aria-label="People, workflows and AI steps all go through named actions. Each action passes checks and is then saved and recorded. AI steps only propose.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="15" width="170" height="46" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="43">A person</text>
+<rect x="10" y="85" width="170" height="46" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="105">A workflow</text><text x="95" y="121" fill="#59636e">directly or by a rule</text>
+<rect x="10" y="155" width="170" height="46" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="95" y="175">An AI step</text><text x="95" y="191" fill="#59636e">proposes only</text>
+<rect x="250" y="80" width="150" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="325" y="104">Named action</text><text x="325" y="121" fill="#59636e">"Assign to team"</text>
+<rect x="450" y="80" width="110" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="505" y="104">Checks</text><text x="505" y="121" fill="#59636e">allowed? valid?</text>
+<rect x="610" y="80" width="100" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="660" y="104">Saved,</text><text x="660" y="121">with the reason</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"><line x1="180" y1="38" x2="248" y2="92"/><line x1="180" y1="108" x2="248" y2="108"/><line x1="180" y1="178" x2="248" y2="124"/><line x1="400" y1="108" x2="448" y2="108"/><line x1="560" y1="108" x2="608" y2="108"/></g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>Everyone uses the same named actions. The AI's proposals also pass a confidence check and, by default, a person.</figcaption>
+</figure>
+
+<h2>3. Thirty days before a contract ends</h2>
+<p>Yes, this runs on <strong>Temporal</strong>, the engine we already use for work that waits or retries.</p>
+<figure>
+<svg viewBox="0 0 720 120" role="img" aria-label="Every hour a job looks for contracts now 30 days from their end date, marks each one as handled, and starts its renewal workflow.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="25" width="200" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="110" y="50">Every hour, find contracts</text><text x="110" y="67">30 days from their end</text>
+<rect x="260" y="25" width="200" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="360" y="50">Mark each one as handled</text><text x="360" y="67" fill="#59636e">for this end date</text>
+<rect x="510" y="25" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="50">Start the workflow</text><text x="610" y="67">the administrator chose</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"><line x1="210" y1="55" x2="258" y2="55"/><line x1="460" y1="55" x2="508" y2="55"/></g>
+<defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>It works for any date field the administrator marks as filterable, and any number of days before or after.</figcaption>
+</figure>
+<ul>
+<li><strong>Renewed contract:</strong> the new end date gets its own reminder.</li>
+<li><strong>Our service was down:</strong> the next run covers the days it missed.</li>
+<li><strong>The hourly job itself stops or keeps failing:</strong> our operators get an alert, and an administrator can restart it. It then catches up from the last day it finished, so no date is lost.</li>
+<li><strong>Contracts already inside the 30 days when the workflow is switched on:</strong> left alone, unless the administrator ticks "include".</li>
+<li><strong>Contract entered late,</strong> say 10 days before it ends: the workflow starts as soon as it is saved.</li>
+<li><strong>Extra conditions,</strong> such as "only active contracts", are checked once, on the day. A contract made active a day later does not start late. An administrator who wants that can start the workflow on the change to "active" instead.</li>
+<li><strong>No endless loops:</strong> a workflow that sets a date already due is still counted as part of the same chain of changes, and long chains are stopped.</li>
+<li><strong>Timing:</strong> it can be up to an hour late, and "today" follows the customer's time zone. Response-time promises counted in minutes need a separate design.</li>
+</ul>
+
+<h2>4. Links, and who sees what</h2>
+<ul>
+<li><strong>Links grow from what we have.</strong> Records can already be linked as "related". We extend that same table, so existing links stay as they are and there is one place to check access.</li>
+<li><strong>Limits such as "a site has one contract"</strong> are enforced by the database itself, so two people saving at the same moment cannot break them.</li>
+<li><strong>Links can now be removed,</strong> and the record's history keeps showing that they existed. If you may not see the record at the other end, you see neither the link nor its history.</li>
+<li><strong>Why did this happen?</strong> Each ticket shows which action ran, with which values, and which rule chose it. A value is hidden from anyone who may not see the field it belongs to, administrators included. The general audit list and its export do not show these values at all.</li>
+</ul>
+
+<h2>5. What we took from Palantir, and what we left</h2>
+<p>Palantir's product gave us the starting ideas. It is built for large data teams, so we kept only what this product can use now.</p>
+<table>
+<tr><th>Idea</th><th>Decision</th><th>Why</th></tr>
+<tr><td>Links between records</td><td><span class="good">Take</span></td><td>Contracts, sites and assets mean little without them.</td></tr>
+<tr><td>Named actions with checks</td><td><span class="good">Take</span></td><td>The safe, limited list that workflows and AI both need.</td></tr>
+<tr><td>Rule tables</td><td><span class="good">Take</span></td><td>Routing can be read and changed in one place.</td></tr>
+<tr><td>AI proposes, a person accepts</td><td><span class="good">Take</span></td><td>Fits our existing AI decision.</td></tr>
+<tr><td>Review the effect before publishing</td><td><span class="good">Take</span></td><td>Shows which workflows a change would touch.</td></tr>
+<tr><td>Shared shapes across record types</td><td><span class="warn">Later</span></td><td>One action can already list several record types.</td></tr>
+<tr><td>A role for editing only the rules</td><td><span class="warn">Later</span></td><td>An administrator would have to approve each change anyway.</td></tr>
+<tr><td>Forcing every edit through an action</td><td><span class="warn">Later</span></td><td>Switching it on would break workflows already running.</td></tr>
+<tr><td>Separate automation objects</td><td><span class="warn">Later</span></td><td>A one-step workflow does the same.</td></tr>
+<tr><td>Matching people by skill</td><td><span class="warn">Later</span></td><td>Our first design for it would not have worked. A team per skill covers it for now.</td></tr>
+<tr><td>Customer-written code</td><td><span class="bad">No</span></td><td>Our rule is settings, not code.</td></tr>
+</table>
+
+<h2>6. Other options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>Where the model lives</td><td><span class="good">Our own database and checks</span></td><td><span class="bad">A separate graph database or rules product.</span> A new supplier, and customer data outside our checks.</td></tr>
+<tr><td>How the AI changes a ticket</td><td><span class="good">Listed actions only</span></td><td><span class="bad">Let it write fields.</span> It could change anything.</td></tr>
+<tr><td>How dates start workflows</td><td><span class="good">An hourly job on Temporal</span></td><td><span class="bad">Temporal's own timetable feature.</span> It starts work without our record of why, and we keep it switched off for security. <span class="bad">One waiting workflow per contract.</span> Each would wait for months and need waking at every edit.</td></tr>
+</table>
+
+<h2>7. How it ships</h2>
+<p>Date starts can come first, because they need nothing else. Then actions, then rules, then links, then the AI steps. Each new kind of step takes two releases: the first teaches every service to understand it, the second lets administrators use it. Existing links and workflows need no conversion. The Technical Lead sets the final order.</p>
+
+<h2>8. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Workflows act with system rights, so an action's own conditions are its only check</td><td>Workflows already work this way.</td><td>An action can change a record other than its own, or a workflow can pick which record to link from what someone typed</td></tr>
+<tr><td>Speed with very large data is not measured</td><td>A test is planned before rules and links are built.</td><td>That test runs</td></tr>
+<tr><td>The AI can suggest a permitted but wrong action</td><td>By default a person accepts each suggestion.</td><td>Trial runs show confident mistakes</td></tr>
+<tr><td>Many contracts ending on one day queue up</td><td>Only that customer waits; capacity is shared fairly.</td><td>A customer queues more than 10,000 starts in a day</td></tr>
+</table>
+
+<h2>9. Evidence</h2>
+<ul>
+<li><strong>Database test</strong> (<code>docs/adr/ADR-019/spikes/postgres/</code>): the date search started each contract once, again after renewal, after five days of downtime, and when a save crossed midnight. The "only one parent" limit on links held. It used simplified tables and checked logic, not speed.</li>
+<li><strong>Existing pattern:</strong> our audit job already repeats itself on Temporal in this way.</li>
+<li><strong>Second database test,</strong> on a copy of the real links table with 59,700 existing links: no existing link changed, the old program version still worked after the upgrade, and wrong or duplicate links were refused. Both date searches used an existing index. It shows behaviour, not speed at full size.</li>
+<li><strong>Reviews</strong> (<code>docs/adr/ADR-019/critique/</code>): the technical, security and database reviewers checked this version. They found no way for one customer to reach another's data, and confirmed that the design of the date job and the links holds. Nothing is built yet. They asked for text changes, which are now in. Each reviewer then confirmed the changes, and the decision was accepted on 2026-12-14.</li>
+<li><strong>One disagreement:</strong> the database reviewer would keep re-checking an extra condition for two days after the date. We check it once, so that the result does not depend on when someone edits the record.</li>
+<li><strong>Nothing is built yet.</strong> The ADR lists the tests required.</li>
+</ul>
+</main></body></html>

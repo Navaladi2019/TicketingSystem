@@ -26,6 +26,10 @@ export const ruleVisible: (rule: Rule, sibling: unknown) => boolean = coreRuleVi
  * Every control is a native element inside the shadow root, so there is no popover to portal to `document.body`.
  */
 
+/** The problem `code` of a 422 whose fields the caller may not write (ADR-010-E5 E5-3a: copy follows the code, never `rule: "mask"`). */
+export const FIELD_NOT_WRITABLE = "field_not_writable";
+export const FIELD_NOT_WRITABLE_BANNER = "You cannot set one or more fields on this request.";
+
 export type RenderResult = { ok: true; form: RenderedForm } | { ok: false; message: string; fields: string[] };
 
 export interface RenderedForm {
@@ -33,7 +37,7 @@ export interface RenderedForm {
   /** The values to send: visible, non-empty fields only. */
   value(): Record<string, unknown>;
   /** Shows server field errors against their fields; returns those whose pointer matches no field. */
-  setErrors(fields: readonly FieldError[] | undefined): FieldError[];
+  setErrors(fields: readonly FieldError[] | undefined, code?: string): FieldError[];
 }
 
 let seq = 0;
@@ -52,6 +56,8 @@ interface Field {
   read(): unknown;
   /** The raw value rules compare against. */
   raw(): unknown;
+  /** A top-level field whose schema has a `default` (ADR-010-E5 E5-3d picks its refusal copy from this and `required`). */
+  hasDefault: boolean;
 }
 
 interface Group {
@@ -219,7 +225,15 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
   }
   if (required && kind !== "object" && kind !== "boolean") control.setAttribute("required", "");
   control.setAttribute("aria-describedby", `${id}-err`);
-  return { name, pointer, wrapper, errorEl, control, rule: parseRule(schema), required, kind, read, raw, ...(group ? { children: group } : {}) };
+  // ADR-010-E5 E5-1: a top-level field with a schema default is sent only when the user changed it. The seed is the control's
+  // own value right after it was built (not schema.default), so a changed-and-restored control is left out again.
+  const hasDefault = pointer.split("/").length === 2 && kind !== "object" && schema.default !== undefined;
+  if (hasDefault) {
+    const seed = JSON.stringify(raw());
+    const sent = read;
+    read = () => (JSON.stringify(raw()) === seed ? undefined : sent());
+  }
+  return { name, pointer, wrapper, errorEl, control, rule: parseRule(schema), required, kind, read, raw, hasDefault, ...(group ? { children: group } : {}) };
 }
 
 /**
@@ -288,7 +302,7 @@ function buildCreateForm(schema: JsonSchema, parts: PartMap, writable: readonly 
     form: {
       element: root,
       value: () => readGroup(top),
-      setErrors(fields) {
+      setErrors(fields, code) {
         const byPointer = new Map(visible().map((f) => [f.pointer, f]));
         for (const f of all()) {
           f.errorEl.textContent = "";
@@ -303,7 +317,7 @@ function buildCreateForm(schema: JsonSchema, parts: PartMap, writable: readonly 
             unmatched.push(fe);
             continue;
           }
-          f.errorEl.textContent = fe.rule ?? "Invalid value";
+          f.errorEl.textContent = code === FIELD_NOT_WRITABLE ? refusal(f) : (fe.rule ?? "Invalid value");
           f.errorEl.hidden = false;
           f.control.setAttribute("aria-invalid", "true");
           setInvalidPart(f.control, true, parts.invalid ?? undefined);
@@ -312,6 +326,11 @@ function buildCreateForm(schema: JsonSchema, parts: PartMap, writable: readonly 
       },
     },
   };
+}
+
+/** E5-3d copy: optional field, or a required field that has a default (reset it). */
+function refusal(f: Field): string {
+  return f.required && f.hasDefault ? "You cannot change this field on a new request. Reset it to its default value." : "You cannot set this field on this request.";
 }
 
 /** v2 only: the `invalid` part is added to an invalid control (parts cannot see attributes). */

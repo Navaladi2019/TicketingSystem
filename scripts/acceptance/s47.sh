@@ -118,7 +118,7 @@ else
 fi
 
 echo "== AC4: the canary walk with every portal screen"
-if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
+if (cd console && npx vite build >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
 
 echo "== AC5: the widget builds as one chunk and its tests pass with forms-core"
 if npm test -w widget >/dev/null 2>"$tmp/widget.err"; then pass "AC5 widget tests and chunk check"; else fail "AC5 widget: $(tail -5 "$tmp/widget.err")"; fi

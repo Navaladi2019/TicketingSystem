@@ -107,6 +107,25 @@ test("categories: a Hardware ticket is created with its device model", async () 
   assert.equal(posts[0]!.url, "https://api.test/api/v1/records/incident_by_category");
 });
 
+// ADR-010-E5 E5-1 for a category field: hidden when the form opens, its default is still left to the server until changed.
+for (const [what, typed, extra] of [["untouched", undefined, {}], ["changed", "X2", { device_model: "X2" }]] as const) {
+  test(`categories: a category field with a default, ${what}, is sent only when changed`, async (t) => {
+    const props = type.form_schema.properties;
+    const plain = props.device_model;
+    props.device_model = { ...plain, default: "Standard" } as typeof plain;
+    t.after(() => void (props.device_model = plain));
+    const { el, posts } = mount("create", () => json(201, created));
+    await settle();
+    control(el, "Title").value = "Laptop";
+    choose(el, "hardware");
+    assert.equal(control(el, "Device model").value, "Standard");
+    if (typed) control(el, "Device model").value = typed;
+    submit(el);
+    await settle();
+    assert.deepEqual((await posts[0]!.json()).data, { title: "Laptop", category: "hardware", ...extra });
+  });
+}
+
 test("categories: the server's 422 on a category field shows on that field", async () => {
   const { el } = mount("create", () =>
     json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "device_model is required", errors: [{ pointer: "/data/device_model", rule: "required for hardware" }] }),

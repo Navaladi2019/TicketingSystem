@@ -14,7 +14,7 @@ import (
 // canary with both red paths and the bundle check (CI-C5, TICK-1379).
 func TestConsolePathsRegistered(t *testing.T) {
 	paths := Paths()
-	for _, name := range []string{PathPrincipals, PathCapabilities, PathGroups, PathCanaryWalk, PathCanaryMaskRemoved, PathCanaryNotLoaded, PathCanaryRecordFails, PathCanaryBundle, PathCanaryRealWalk, PathCanaryRealMaskRemoved} {
+	for _, name := range []string{PathPrincipals, PathCapabilities, PathGroups, PathCanaryWalk, PathCanaryMaskRemoved, PathCanaryNotLoaded, PathCanaryRecordFails, PathCanaryBundle, PathCanaryRealWalk, PathCanaryRealMaskRemoved, PathCanaryRoutes, PathCanaryRoutesRed, PathCanaryDownloads} {
 		if !slices.ContainsFunc(paths, func(p Path) bool { return p.Name == name }) {
 			t.Errorf("isolation registry has no path %q", name)
 		}
