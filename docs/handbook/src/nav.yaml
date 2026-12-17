@@ -340,6 +340,8 @@
       - page: adr/adr-011.md
         label: "ADR-011 Inbound caller identity (webhooks, callbacks, email)"
         children:
+          - page: adr/adr-011-a1.md
+            label: "A1: addresses carry a permanent label per customer"
           - page: adr/adr-011-e1.md
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
       - page: adr/adr-012.md
