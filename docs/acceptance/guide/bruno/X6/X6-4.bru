@@ -1,0 +1,76 @@
+meta {
+  name: X6.4 Setup: the admin creates the entity type
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-type
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "{{x6_type}}",
+    "name": "Acceptance change requests type",
+    "number_prefix": "{{x6_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // One type key and prefix per pass, so the folder can run again.
+  bru.setVar('x6_type', `x6_${bru.getVar('x6_run')}`);
+  bru.setVar('x6_prefix', Array.from({ length: 6 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

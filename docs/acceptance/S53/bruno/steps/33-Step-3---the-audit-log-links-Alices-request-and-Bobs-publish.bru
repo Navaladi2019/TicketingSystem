@@ -1,0 +1,24 @@
+meta {
+  name: 33 Step 3 - the audit log links Alice's request and Bob's publish
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{core_url}}/api/v1/audit/entries?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  const items = res.getBody().items;
+  const filed = items.find(i => i.subject_type === 'access_change_request' && i.subject_id === bru.getVar('cr') && i.action === 'create');
+  test('the request, by Alice', () => expect(filed.actor_principal_id).to.eql(bru.getVar('alice_id')));
+  const published = items.find(i => i.subject_type === 'acl_policy' && i.causation_id === filed.id);
+  test('the publish, by Bob, caused by the request', () => expect(published.actor_principal_id).to.eql(bru.getVar('bob_id')));
+}

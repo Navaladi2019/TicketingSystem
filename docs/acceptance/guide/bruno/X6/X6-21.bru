@@ -1,0 +1,20 @@
+meta {
+  name: X6.21 A cursor the server did not issue: 400
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests?cursor=nope
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_cursor', 400);
+}

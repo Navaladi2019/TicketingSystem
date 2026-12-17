@@ -451,7 +451,11 @@ roles:
       # UPDATE, DELETE or TRUNCATE for any role; FORCE RLS with the two
       # allow-listed TO nava_onboard policies.
       platform_audit_log: { SELECT: [], INSERT: [id, action, subject_type, subject_key, actor_system, source, request_id, detail] }
-      tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state] }
+      # TICK-1422 (ADR-012-A1 A1-12, 20261217100000): access_two_person is read
+      # and set by the operator override, `nava-onboard two-person-off`, on an
+      # active tenant only (tenants_onboard_two_person), with its platform
+      # audit entry enforced at COMMIT.
+      tenants: { SELECT: [id, state, onboarding_request_hash, created_at, access_two_person], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state, access_two_person] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
       # provisioning tenant's (DELETE ... WHERE tenant_id = $1).

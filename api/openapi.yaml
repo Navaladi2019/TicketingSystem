@@ -46,6 +46,18 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
   /api/v1/entity-types/{key}/access:evaluate:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access:evaluate"
+  /api/v1/entity-types/{key}/access-change-requests:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access-change-requests"
+  /api/v1/access-change-requests:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests"
+  /api/v1/access-change-requests/{id}:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}"
+  /api/v1/access-change-requests/{id}:approve:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:approve"
+  /api/v1/access-change-requests/{id}:reject:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:reject"
+  /api/v1/access-change-requests/{id}:withdraw:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:withdraw"
   /api/v1/entity-types/{key}/capabilities:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1capabilities"
   /api/v1/number-formats:
@@ -60,6 +72,8 @@ paths:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1time-zone"
   /api/v1/tenant/settings/display-name:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1display-name"
+  /api/v1/tenant/settings/access-two-person:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1access-two-person"
   /api/v1/tenant/settings/theme:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1theme"
   /api/v1/workflow-definitions/{key}:
@@ -131,6 +145,122 @@ components:
           type: string
         detail:
           type: string
+    SecondApprovalProblem:
+      type: object
+      description: >
+        A Problem that, on `second_approval_required`, says why the change
+        widens access. It repeats Problem's members rather than composing them
+        with allOf, which the compatibility check does not read.
+      required: [type, title, status, code, detail, instance]
+      properties:
+        type:
+          type: string
+          description: A URN naming the problem type, `urn:nava:problem:<code>`.
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+          description: Fixed text per code; never carries request input.
+        instance:
+          type: string
+          description: "`urn:nava:request:<request id>`, the X-Request-Id of the response."
+        errors:
+          type: array
+          description: Present on validation_failed. Never carries request input.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        reasons:
+          type: array
+          description: >
+            Present on second_approval_required: why the change widens access.
+            Absent when the change turns the two-person rule off.
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+    AccessChangeReason:
+      type: object
+      required: [code, pointer]
+      properties:
+        code:
+          type: string
+          description: >
+            `policy_added`, `op_added`, `condition_relaxed`,
+            `transition_to_added`, `subject_added`, `mask_removed`,
+            `mask_relaxed`, `mask_property_dropped` or `undecidable`.
+        pointer:
+          type: string
+          description: >
+            JSON pointer into the body `PUT .../access` takes:
+            `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that
+            is gone.
+        op:
+          type: string
+        field:
+          type: string
+    AccessChangeRequest:
+      type: object
+      required: [id, kind, entity_type, base_acl_version, document, masks, setting_value, reasons, requested_by, ai_run_id,
+                 state, created_at, expires_at, expired, stale, decided_by, decided_at, applied_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [acl, setting]
+        entity_type:
+          type: [string, "null"]
+          description: The entity type of an `acl` request.
+        base_acl_version:
+          type: [integer, "null"]
+        document:
+          type: [object, "null"]
+          description: The format-2 access document of an `acl` request.
+          additionalProperties: true
+        masks:
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: true
+        setting_value:
+          type: [boolean, "null"]
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+        requested_by:
+          type: string
+          format: uuid
+        ai_run_id:
+          type: [string, "null"]
+          format: uuid
+          description: Always null until AI drafting ships.
+        state:
+          type: string
+          enum: [pending, approved, rejected, withdrawn]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+          description: A pending request past `expires_at`.
+        stale:
+          type: boolean
+          description: A pending request whose base has changed since it was filed.
+        decided_by:
+          type: [string, "null"]
+          format: uuid
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        applied_version:
+          type: [integer, "null"]
     FieldError:
       type: object
       required: [pointer]

@@ -129,8 +129,9 @@ type ChangeRequest struct {
 	State        ChangeRequestState
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
-	// DecidedBy is nil while the request is pending.
+	// DecidedBy and DecidedAt are nil while the request is pending.
 	DecidedBy *uuid.UUID
+	DecidedAt *time.Time
 	// AppliedVersion is the version an approved acl request published.
 	AppliedVersion *int
 
@@ -227,7 +228,11 @@ func (r *ChangeRequest) fillACL(ctx context.Context, tx pgx.Tx, in ChangeRequest
 	if cur == nil {
 		return ErrNotWidening // the first version publishes directly
 	}
-	change := ClassifyChange(cur.prepared(0), in.Policy)
+	// The request is stored and returned as format 2, whatever was submitted,
+	// so the reasons point into that form.
+	stored := *in.Policy
+	stored.Format = 2
+	change := ClassifyChange(cur.prepared(0), &stored)
 	if change.Kind != ChangeWidening {
 		return ErrNotWidening
 	}

@@ -1,0 +1,36 @@
+meta {
+  name: 11 Step 1 - publish it, at once
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-salary
+}
+
+body:json {
+  {}
+}
+
+script:pre-request {
+  const tok = bru.getVar('alice');
+  const cur = await bru.sendRequest({ method: 'GET', url: bru.interpolate('{{core_url}}/api/v1/entity-types/incident/access'), headers: { Authorization: 'Bearer ' + tok } });
+  const doc = cur.data.rules;
+  const masks = cur.data.masks;
+  const hr = { groups: [bru.getVar('hr_group')] };
+  masks.push({ field: 'salary', read: hr, write: hr });
+  req.setHeader('If-Match', cur.headers.etag);
+  req.setBody({ rules: doc, masks });
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('acl_version', String(res.getBody().version));
+}

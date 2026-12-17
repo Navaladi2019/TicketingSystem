@@ -1,0 +1,21 @@
+meta {
+  name: X6.25 Approve an unknown request: 404
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/00000000-0000-4000-8000-00000000dead:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-ap404
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

@@ -240,3 +240,28 @@ the narrowed INSERT grant stays until an older `nava-db migrate` runs.
 the old subject list as a NOT VALID CHECK. It is safe only while no audit
 entry has subject type `access_change_request`. Such a row would stay, but a later VALIDATE (a
 dump and restore) would refuse it.
+
+## Operator override (TICK-1422)
+
+Migration `20261217100000_access_two_person_operator.sql` lets
+`nava-onboard two-person-off` turn the rule off for a tenant with one admin
+(`internal/onboard/twoperson.go`, tests
+`internal/server/twopersonoff_integration_test.go`):
+
+- `nava_onboard` gets SELECT and UPDATE on `tenants.access_two_person`
+  (`db/grants.yaml`).
+- The policy `tenants_onboard_two_person` lets it update the transaction's own
+  tenant while it is `active`, and leaves it `active`.
+- The deferred trigger `tenants_access_two_person_operator_audit_check`
+  refuses the commit (23514) without an `update` platform audit entry for the
+  tenant (an activation's `state_change` entry does not count). It
+  runs for `nava_onboard` only; `nava_app` keeps the `tenant_setting` check. It
+  is not a `platform_audit_commit_check` trigger, because that would mark the
+  column as one only `nava_onboard` may write (A3-10 rule (i)).
+
+The trigger `tenants_onboard_state_guard` skips any write of an active
+tenant's `state` by `nava_onboard` (0 rows), which the new policy would
+otherwise let through.
+
+`nava_onboard` cannot read the admins, so the command counts them as
+`nava_app` first (AR-TICK-1422-01).

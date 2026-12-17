@@ -78,10 +78,13 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
-		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
-		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":    invalidAccessPolicy,
-		evaluateAccessPattern:                                     invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types":                              invalidDefinition,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/versions":               invalidDefinition,
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":                  invalidAccessPolicy,
+		evaluateAccessPattern:                                                   invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
+		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
 		},
@@ -167,7 +170,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -234,8 +237,9 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			ResponseErrorHandlerFunc: h.responseError(a),
 		}),
 		api.StdHTTPServerOptions{
-			BaseURL:          baseURL,
-			BaseRouter:       mux,
+			BaseURL: baseURL,
+			// The contract's {id}:approve paths (ADR-012-A1).
+			BaseRouter:       apihttp.NewActionMux(mux, reg),
 			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware()},
 			ErrorHandlerFunc: a.ErrorHandler,
 		},
@@ -353,6 +357,9 @@ type handlers struct {
 	countPool   *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// changeRequestTTL is how long an access change request may wait
+	// (WithChangeRequestTTL); 0 is authz.DefaultChangeRequestTTL.
+	changeRequestTTL time.Duration
 	// impactSets overrides authz.DefaultImpactSets; tests only (WithImpactSets).
 	impactSets int
 	// onImpactFold is called before a dry run counts; tests only (WithImpactFold).
@@ -481,6 +488,10 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if nr, ok := errors.AsType[*notReadyError](err); ok {
 			h.reg.WriteNotReady(w, r, nr.progress)
+			return
+		}
+		if sa, ok := errors.AsType[*authz.SecondApprovalError](err); ok {
+			h.writeSecondApproval(w, r, sa)
 			return
 		}
 		if pe, ok := errors.AsType[*problemError](err); ok {
@@ -651,4 +662,15 @@ func refuseWrites(reg *problem.Registry, log *slog.Logger) func(http.Handler) ht
 			}
 		})
 	}
+}
+
+// writeSecondApproval answers a widening change the two-person rule refused:
+// 409 with why it widens (ADR-012-A1 A1-7).
+func (h *handlers) writeSecondApproval(w http.ResponseWriter, r *http.Request, e *authz.SecondApprovalError) {
+	reasons := make([]problem.ChangeReason, len(e.Reasons))
+	for i, c := range e.Reasons {
+		reasons[i] = problem.ChangeReason(c)
+	}
+	h.log.WarnContext(r.Context(), "access change needs a second approval", slog.String("code", string(problem.SecondApprovalRequired)), slog.Int("reasons", len(reasons)))
+	h.reg.WriteSecondApproval(w, r, reasons)
 }

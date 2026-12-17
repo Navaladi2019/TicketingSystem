@@ -484,6 +484,14 @@ paths:
         `Idempotency-Key` is required.
 
 
+        **Two-person rule (ADR-012-A1 A1-7).** While the tenant's
+        `access-two-person` setting is on, a version above 1 that widens
+        access is 409 `second_approval_required` with `reasons`, and nothing is
+        written: file it with `POST .../access-change-requests`. A non-null
+        `ai_run_id` is 422 `invalid_access_policy` at `/ai_run_id` until AI
+        drafting ships.
+
+
         `rules` is either a format-1 array (`[{id, ops, who, where?, fields?}]`) or a
         format-2 object (`{format: 2, conditions, policies}`, see
         `AccessDocument`). Either is stored as format 2, and every response
@@ -586,7 +594,11 @@ paths:
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "409":
-          $ref: "../openapi.yaml#/components/responses/Problem"
+          description: "`second_approval_required` with `reasons`, or an Idempotency-Key conflict."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/SecondApprovalProblem"
         "412":
           description: The `If-Match` version is not the newest; the current `ETag` is in the header.
           headers:
@@ -706,6 +718,74 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/entity-types/{key}/access-change-requests:
+    post:
+      operationId: createAccessChangeRequest
+      summary: File a widening access change for approval (tenant admin)
+      description: >
+        Tenant admins only, and a person. The body is
+        `{document, masks, base_acl_version}`: the access document and masks to
+        publish, and the version they were made from. `document` may be
+        format 1 or 2; the request stores and returns format 2, and `reasons`
+        point into that form. It is checked as a publish is. Check order:
+        authentication, admin (403), entity type (404), body shape (422),
+        `base_acl_version` (412 `version_conflict` with the current `ETag`),
+        the policy (422), then 409 `not_widening` for a change that needs no
+        approval (it narrows, or it is the first version). Nothing is written
+        on any refusal. The request expires after the platform's configured
+        time, 7 days by default. A non-null `ai_run_id` is 422 until AI
+        drafting ships. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/Key"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessChangeRequest"
+      responses:
+        "201":
+          description: The pending request.
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: "`base_acl_version` is not the newest; the current `ETag` is in the header."
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     Key:
@@ -717,6 +797,19 @@ components:
       schema:
         type: string
   schemas:
+    CreateAccessChangeRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the
+        admin check. Kept as the request bytes (`json.RawMessage`).
+      x-go-type: json.RawMessage
+      properties:
+        document:
+          description: The access document to publish.
+        masks:
+          description: The masks to publish.
+        base_acl_version:
+          description: The version the change was made from.
     Capabilities:
       type: object
       required: [ops, readable, writable]
@@ -810,27 +903,7 @@ components:
           type: array
           description: Every reason the change is widening; empty otherwise.
           items:
-            $ref: "#/components/schemas/AccessChangeReason"
-    AccessChangeReason:
-      type: object
-      required: [code, pointer]
-      properties:
-        code:
-          type: string
-          description: >
-            `policy_added`, `op_added`, `condition_relaxed`,
-            `transition_to_added`, `subject_added`, `mask_removed`,
-            `mask_relaxed`, `mask_property_dropped` or `undecidable`.
-        pointer:
-          type: string
-          description: >
-            JSON pointer into the body `PUT .../access` takes:
-            `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that
-            is gone.
-        op:
-          type: string
-        field:
-          type: string
+            $ref: "../openapi.yaml#/components/schemas/AccessChangeReason"
     AccessImpact:
       type: object
       required: [approximate, principals_total, ops, masks]

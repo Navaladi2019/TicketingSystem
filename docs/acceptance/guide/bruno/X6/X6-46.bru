@@ -1,0 +1,20 @@
+meta {
+  name: X6.46 Withdraw with no token: 401
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{x6_cr}}:withdraw
+  body: none
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1422-x6-{{x6_run}}-n5
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

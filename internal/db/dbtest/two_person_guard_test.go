@@ -12,6 +12,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // TICK-1420 Part 1 (S53 P13A1-04; ADR-012-A1 A1-7, A1-8, A1-12): the database
@@ -188,8 +189,8 @@ func TestTick1420SettingChangesAreAudited(t *testing.T) {
 }
 
 // The operator path (nava-onboard two-person-off, TICK-1422) has no request
-// and no tenant_setting entry: neither trigger refuses nava_onboard. Its
-// grant and policy are TICK-1422's, so this test adds both and rolls back.
+// and no tenant_setting entry: neither of TICK-1420's triggers refuses
+// nava_onboard. TICK-1422's own check asks for its platform audit entry.
 func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	super, _ := guardFixture(t)
 	ctx := t.Context()
@@ -199,8 +200,6 @@ func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	for _, s := range []stmt{
-		{"GRANT UPDATE (access_two_person) ON tenants TO nava_onboard", nil},
-		{"CREATE POLICY test_two_person_off ON tenants FOR UPDATE TO nava_onboard USING (true) WITH CHECK (true)", nil},
 		{"SELECT set_config('app.tenant_id', $1, true)", []any{tenantA}},
 		{"SET LOCAL ROLE nava_onboard", nil},
 	} {
@@ -212,10 +211,42 @@ func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("nava_onboard turns the setting off: %d rows, %v; want 1, nil", tag.RowsAffected(), err)
 	}
+	if err := platformtest.Tenant(ctx, tx, platformtest.Update, tenantA); err != nil {
+		t.Fatal(err)
+	}
 	// Run the deferred checks now, as they would run at COMMIT.
 	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		t.Errorf("deferred checks on nava_onboard's update: %v, want none to refuse", err)
 	}
+}
+
+// An activation's state_change entry says nothing about the setting, so it
+// does not satisfy the operator check.
+func TestTick1420ActivationEntryIsNotTheOverride(t *testing.T) {
+	super, _ := guardFixture(t)
+	ctx := t.Context()
+	tx, err := super.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	for _, s := range []stmt{
+		{"SELECT set_config('app.tenant_id', $1, true)", []any{tenantA}},
+		{"SET LOCAL ROLE nava_onboard", nil},
+	} {
+		if _, err := tx.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("%s: %v", s.sql, err)
+		}
+	}
+	tag, err := tx.Exec(ctx, setTwoPerson, tenantA, false)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("nava_onboard turns the setting off: %d rows, %v; want 1, nil", tag.RowsAffected(), err)
+	}
+	if err := platformtest.Tenant(ctx, tx, platformtest.StateChange, tenantA); err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
+	wantSQLState(t, "an activation entry alone", err, "23514")
 }
 
 // nava_app files a request as pending, now, and undecided: it may not name
@@ -271,26 +302,29 @@ func TestTick1420GuardDownAndUp(t *testing.T) {
 	state := func() string {
 		return queryString(t, super, `SELECT
 			(SELECT count(*) FROM pg_trigger WHERE tgname IN ('tenants_access_two_person_guard',
-				'tenants_access_two_person_audit_commit_check', 'access_change_request_decide_once'))::text || '/' ||
+				'tenants_access_two_person_audit_commit_check', 'access_change_request_decide_once',
+				'tenants_access_two_person_operator_audit_check', 'tenants_onboard_state_guard'))::text || '/' ||
 			(SELECT count(*) FROM pg_proc WHERE proname IN ('tenants_access_two_person_guard',
-				'tenants_setting_audit_commit_check', 'access_change_request_decide_once'))::text || '/' ||
+				'tenants_setting_audit_commit_check', 'access_change_request_decide_once',
+				'tenants_access_two_person_operator_audit_check', 'tenants_onboard_state_guard'))::text || '/' ||
 			(SELECT count(*) FROM pg_constraint WHERE convalidated AND conname IN ('access_change_request_approver_check',
-				'access_change_request_withdrawer_check'))::text`)
+				'access_change_request_withdrawer_check'))::text || '/' ||
+			(SELECT count(*) FROM pg_policy WHERE polname = 'tenants_onboard_two_person')::text`)
 	}
-	if got := state(); got != "3/3/2" {
-		t.Fatalf("up: triggers/functions/checks = %s, want 3/3/2", got)
+	if got := state(); got != "5/5/2/1" {
+		t.Fatalf("up: triggers/functions/checks/policies = %s, want 5/5/2/1", got)
 	}
 	if _, err := p.DownTo(t.Context(), beforeTwoPersonGuard); err != nil {
 		t.Fatalf("down: %v", err)
 	}
-	if got := state(); got != "0/0/0" {
-		t.Errorf("down: triggers/functions/checks = %s, want 0/0/0", got)
+	if got := state(); got != "0/0/0/0" {
+		t.Errorf("down: triggers/functions/checks/policies = %s, want 0/0/0/0", got)
 	}
 	if _, err := p.Up(t.Context()); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := state(); got != "3/3/2" {
-		t.Errorf("up again: triggers/functions/checks = %s, want 3/3/2", got)
+	if got := state(); got != "5/5/2/1" {
+		t.Errorf("up again: triggers/functions/checks/policies = %s, want 5/5/2/1", got)
 	}
 }
 
