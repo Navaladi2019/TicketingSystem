@@ -73,13 +73,8 @@ func TestTick1422OperatorOverride(t *testing.T) {
 	if last.Action != "update" || last.ActorSystem != "operator:op-1422" {
 		t.Errorf("entry = %+v", last)
 	}
-	var detail string
-	if err := e.super.QueryRow(t.Context(), "SELECT detail::text FROM platform_audit_log WHERE subject_key = $1 ORDER BY occurred_at DESC, id DESC LIMIT 1",
-		e.a.id.String()).Scan(&detail); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(detail, "only one admin left") {
-		t.Errorf("detail = %s", detail)
+	if !strings.Contains(last.Detail, "only one admin left") {
+		t.Errorf("detail = %s", last.Detail)
 	}
 }
 
