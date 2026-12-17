@@ -208,22 +208,37 @@ it("412 keeps the draft and offers the latest version", async () => {
   await expect.element(page.getByRole("button", { name: "Retire Hardware" })).toBeVisible()
 })
 
-it("a retry reuses the Idempotency-Key and an edit renews it", async () => {
-  const s = state({}, { publishError: problem("invalid_definition", []) })
-  const { calls } = await open(s)
-  const send = async (n: number) => {
-    await publish().click()
-    await expect.poll(() => calls.publish.length).toBe(n)
-    await expect.element(publish()).toBeEnabled()
-  }
-  await send(1)
-  await send(2)
-  await page.getByRole("button", { name: "Retire Hardware" }).click()
-  await send(3)
-  const [a, b, c] = calls.publish.map((p) => p.idem)
+const serverError = new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "Try again later" })
+const inFlight = new NavaProblem({ status: 409, code: "idempotency_in_flight", title: "in flight", detail: "Still working" })
+
+/** Publishes once more and returns the Idempotency-Key it was sent with. */
+async function send(calls: ReturnType<typeof adminApi>["calls"]) {
+  const n = calls.publish.length + 1
+  await publish().click()
+  await expect.poll(() => calls.publish.length).toBe(n)
+  await expect.element(publish()).toBeEnabled()
+  return calls.publish.at(-1)!.idem
+}
+
+it.each([
+  ["a lost connection", new TypeError("network")],
+  ["a server error", serverError],
+  ["finding the first request still running", inFlight],
+])("after %s a retry reuses the Idempotency-Key, and an edit renews it", async (_name, publishError) => {
+  const { calls } = await open(state({}, { publishError }))
+  const a = await send(calls)
   expect(a).toBeTruthy()
-  expect(b).toBe(a)
-  expect(c).not.toBe(a)
+  expect(await send(calls)).toBe(a)
+  await rail("Hardware").click()
+  await page.getByRole("button", { name: "Retire Hardware" }).click()
+  expect(await send(calls)).not.toBe(a)
+})
+
+// The server stores a 4xx against its key and replays it, so the same key would be refused forever.
+it("after a refusal, publishing again with no edit sends a new Idempotency-Key", async () => {
+  const { calls } = await open(state({}, { publishError: problem("categories_not_enabled") }))
+  const a = await send(calls)
+  expect(await send(calls)).not.toBe(a)
 })
 
 it("the mask picker offers category fields, and masks on a category and an unknown field survive a save", async () => {

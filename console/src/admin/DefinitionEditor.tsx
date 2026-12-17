@@ -248,6 +248,7 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
     try {
       await onSubmit(def, key.current())
     } catch (e) {
+      key.refused(e)
       const p = problemOf(e)
       const rest = p.conflict ? null : (onRefused?.(e) ?? null)
       if (rest) {

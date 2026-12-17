@@ -400,6 +400,7 @@ export function CategoriesTab({ typeKey, version, onReload }: Props) {
       published.current = true
       onReload()
     } catch (e) {
+      key.refused(e)
       if (problemOf(e).conflict) setConflict(true)
       else {
         const next = refusalOf(e, draft, t)
