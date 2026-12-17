@@ -17,7 +17,8 @@ import (
 // turns it on. Turning it off takes an approved change request
 // (authz.ApproveChangeRequest), and the database refuses anything else.
 
-// ErrNeedsApproval: turning the two-person rule off needs a second admin.
+// ErrNeedsApproval refuses turning the two-person rule off: that needs a
+// second admin.
 var ErrNeedsApproval = errors.New("tenantsettings: turning the two-person rule off needs an approved change request")
 
 const settingAccessTwoPerson = "access_two_person"
