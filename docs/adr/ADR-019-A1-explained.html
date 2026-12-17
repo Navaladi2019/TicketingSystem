@@ -114,6 +114,6 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li><strong>Switch-on test:</strong> we switched the count on while 8 connections were saving. With the lock, no wrong count in any run. Without it, 23 to 26 wrong counts in each of 3 runs. Report: <code>docs/adr/ADR-019/A1/spikes/count-switch/README.md</code>.</li>
 <li><strong>The product manager</strong> agreed to the product choices. The "only where it is used" count came later, from the owner's discussion.</li>
 <li><strong>Waiting test:</strong> while a publish is trying to start its count, other saves took 11 to 16 ms. In our first version, which waited its turn instead, a save took 5 seconds. The security reviewer found that the first version could slow other customers.</li>
-<li><strong>Not measured yet:</strong> how long the switch-on holds up saves, and what a save costs for a kind of record without a count.</li>
+<li><strong>Not measured yet:</strong> how long the switch-on holds up saves, what a save costs for a kind of record without a count, and what the new lock adds to the speed test's figures. We expect both costs to be small.</li>
 </ul>
 </main></body></html>
