@@ -1,0 +1,50 @@
+meta {
+  name: X6.17 File with an ai_run_id: 422
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{x6_type}}/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-ai
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": [
+        {
+          "name": "x6_admin",
+          "ops": [
+            "read",
+            "write"
+          ],
+          "when": {
+            "member_of": {
+              "users": [
+                "{{x6_admin}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "masks": [],
+    "base_acl_version": 1,
+    "ai_run_id": "00000000-0000-4000-8000-00000000dead"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_access_policy', 422);
+}

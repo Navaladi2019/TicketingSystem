@@ -1,0 +1,30 @@
+meta {
+  name: X6.5 Setup: version 1 of its access policy lets nobody in
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/{{x6_type}}/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-acl
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": [],
+    "masks": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

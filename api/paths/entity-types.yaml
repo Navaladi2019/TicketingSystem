@@ -594,7 +594,11 @@ paths:
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "409":
-          $ref: "../openapi.yaml#/components/responses/Problem"
+          description: "`second_approval_required` with `reasons`, or an Idempotency-Key conflict."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/SecondApprovalProblem"
         "412":
           description: The `If-Match` version is not the newest; the current `ETag` is in the header.
           headers:

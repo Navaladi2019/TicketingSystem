@@ -1,0 +1,29 @@
+meta {
+  name: X6.32 Alice files a setting request: 403
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-set-alice
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "kind": "setting",
+    "setting_value": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

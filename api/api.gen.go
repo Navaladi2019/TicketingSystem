@@ -1421,11 +1421,8 @@ type Problem struct {
 
 	// Instance `urn:nava:request:<request id>`, the X-Request-Id of the response.
 	Instance string `json:"instance"`
-
-	// Reasons Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
-	Reasons *[]AccessChangeReason `json:"reasons,omitempty"`
-	Status  int                   `json:"status"`
-	Title   string                `json:"title"`
+	Status   int    `json:"status"`
+	Title    string `json:"title"`
 
 	// Type A URN naming the problem type, `urn:nava:problem:<code>`.
 	Type string `json:"type"`
@@ -1636,6 +1633,28 @@ type RepublishLinkedReportResultsStatus string
 
 // RepublishLinkedRequest `{version}`, a published version of the format. Kept as the request bytes (`json.RawMessage`); the server checks it after the admin check.
 type RepublishLinkedRequest = json.RawMessage
+
+// SecondApprovalProblem A Problem that, on `second_approval_required`, says why the change widens access.
+type SecondApprovalProblem struct {
+	Code string `json:"code"`
+
+	// Detail Fixed text per code; never carries request input.
+	Detail string `json:"detail"`
+
+	// Errors Present on validation_failed. Never carries request input.
+	Errors *[]FieldError `json:"errors,omitempty"`
+
+	// Instance `urn:nava:request:<request id>`, the X-Request-Id of the response.
+	Instance string `json:"instance"`
+
+	// Reasons Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
+	Reasons *[]AccessChangeReason `json:"reasons,omitempty"`
+	Status  int                   `json:"status"`
+	Title   string                `json:"title"`
+
+	// Type A URN naming the problem type, `urn:nava:problem:<code>`.
+	Type string `json:"type"`
+}
 
 // SetTenantLimitsRequest defines model for SetTenantLimitsRequest.
 type SetTenantLimitsRequest struct {
@@ -7795,7 +7814,7 @@ func (response PutEntityTypeAccess404ApplicationProblemPlusJSONResponse) VisitPu
 	return err
 }
 
-type PutEntityTypeAccess409ApplicationProblemPlusJSONResponse Problem
+type PutEntityTypeAccess409ApplicationProblemPlusJSONResponse SecondApprovalProblem
 
 func (response PutEntityTypeAccess409ApplicationProblemPlusJSONResponse) VisitPutEntityTypeAccessResponse(w http.ResponseWriter) error {
 

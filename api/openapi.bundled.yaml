@@ -859,7 +859,11 @@ paths:
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "409":
-          $ref: "#/components/responses/Problem"
+          description: "`second_approval_required` with `reasons`, or an Idempotency-Key conflict."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SecondApprovalProblem"
         "412":
           description: The `If-Match` version is not the newest; the current `ETag` is in the header.
           headers:
@@ -3075,13 +3079,6 @@ components:
           description: Present on validation_failed. Never carries request input.
           items:
             $ref: "#/components/schemas/FieldError"
-        reasons:
-          type: array
-          description: >
-            Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
-
-          items:
-            $ref: "#/components/schemas/AccessChangeReason"
     ProblemNoInstance:
       type: object
       description: >
@@ -3099,6 +3096,21 @@ components:
           type: string
         detail:
           type: string
+    SecondApprovalProblem:
+      description: >
+        A Problem that, on `second_approval_required`, says why the change widens access.
+
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            reasons:
+              type: array
+              description: >
+                Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
+
+              items:
+                $ref: "#/components/schemas/AccessChangeReason"
     AccessChangeReason:
       type: object
       required: [code, pointer]

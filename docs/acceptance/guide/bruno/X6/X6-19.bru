@@ -1,0 +1,49 @@
+meta {
+  name: X6.19 File for an unknown entity type: 404
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/no_such_type_x6/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-notype
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": [
+        {
+          "name": "x6_admin",
+          "ops": [
+            "read",
+            "write"
+          ],
+          "when": {
+            "member_of": {
+              "users": [
+                "{{x6_admin}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "masks": [],
+    "base_acl_version": 1
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
