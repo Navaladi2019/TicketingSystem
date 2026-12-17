@@ -253,8 +253,8 @@ stayed at 20 for both until TICK-1472.
 - **`stack`:** downloading 155 MB of Ubuntu packages for Firefox and WebKit took
   6 min 44 s at 383 kB/s; the 36 MB for Chromium had taken under 1 s a minute
   before. The limit is now 50 minutes on GitHub's runners. Before the browser
-  install, `scripts/ci/playwright-deps.sh` downloads those packages with at most 3
-  tries of 90 s each. A stopped try keeps what it has. It only downloads, so
+  install, `scripts/ci/playwright-deps.sh` runs `apt-get update` and downloads those
+  packages, upgrades included, with at most 3 tries of 90 s each. A stopped try keeps what it has. It only downloads, so
   stopping it cannot leave a half-installed package; Playwright then installs, and
   fetches whatever is missing.
 

@@ -8,7 +8,8 @@
 # install fetches whatever is still missing. So this script never fails a run:
 # it exits 0 even when every try was stopped.
 #
-# PW_DEPS_ATTEMPTS tries (default 3) of PW_DEPS_TIMEOUT seconds (default 90).
+# PW_DEPS_ATTEMPTS tries (default 3). PW_DEPS_TIMEOUT seconds (default 90) bound
+# each apt-get update and each download; a finished update is not repeated.
 # GitHub-hosted runners only (make console-browsers, widget-browsers): needs sudo.
 set -eu
 
@@ -17,16 +18,22 @@ attempts=${PW_DEPS_ATTEMPTS:-3}
 limit=${PW_DEPS_TIMEOUT:-90}
 log() { echo "playwright-deps: $*" >&2; }
 
-# --dry-run lists the missing packages, two spaces before each, and exits 1
-# when there are any.
-pkgs=$(npx playwright install-deps --dry-run "$@" 2>/dev/null | sed -n 's/^  \([a-z0-9][a-z0-9.+:-]*\)$/\1/p') || true
-[ -n "$pkgs" ] || { log "no missing package listed"; exit 0; }
+# timeout under sudo: it must be able to signal apt-get, which runs as root.
+limited() { sudo timeout -k 10 "$limit" "$@"; }
 
+# The update comes first: --dry-run asks apt, which lists a package that only
+# needs an upgrade once it knows the newer version. --dry-run prints two spaces
+# before each package and exits 1 when there are any.
+updated=
 n=1
 while [ "$n" -le "$attempts" ]; do
-    # timeout under sudo: it must be able to signal apt-get, which runs as root.
+    if [ -z "$updated" ] && limited apt-get update -qq; then
+        updated=1
+        pkgs=$(npx playwright install-deps --dry-run "$@" 2>/dev/null | sed -n 's/^  \([a-z0-9][a-z0-9.+:-]*\)$/\1/p') || true
+        [ -n "$pkgs" ] || { log "no missing package listed"; exit 0; }
+    fi
     # shellcheck disable=SC2086 # one word per package
-    if sudo timeout -k 10 "$limit" sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends --download-only "$@"' sh $pkgs; then
+    if [ -n "$updated" ] && limited apt-get install -y -qq --no-install-recommends --download-only $pkgs; then
         log "packages downloaded (try $n of $attempts)"
         exit 0
     fi
