@@ -1903,6 +1903,10 @@
     {
       "file": "20261214103100_access_change_request_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261214160000_two_person_guard.sql",
+      "on_main": false
     }
   ]
 }

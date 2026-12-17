@@ -62,7 +62,8 @@ roles:
       # TICK-795 / TICK-1393 (ADR-005 §3.6, ADR-013-E1): the tenant admin routes read and
       # set their own tenant's time_zone and display_name; tenants_own_row_update scopes the row.
       # TICK-1419 (ADR-012-A1 A1-12): access_two_person is read by the publish gate and
-      # written by the setting route and a setting request's approval (tenant_setting entry).
+      # written by the setting route and a setting request's approval (tenant_setting entry);
+      # TICK-1420's triggers refuse off without a request approved in the transaction, and any change with no entry.
       tenants: { SELECT: [id, state, time_zone, display_name, access_two_person], UPDATE: [time_zone, display_name, access_two_person] }
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # P3-09 (TICK-353): UPDATE leaves out tenant_id, id and the columns set
@@ -119,7 +120,9 @@ roles:
       tenant_theme: { SELECT: [], INSERT: [], UPDATE: [body, version, updated_at] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
-      access_change_request: { SELECT: [], INSERT: [], UPDATE: [state, decided_by, decided_at, applied_version] }
+      # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
+      # is always filed pending, now and undecided (access_change_request_decide_once guards UPDATE).
+      access_change_request: { SELECT: [], INSERT: [tenant_id, id, kind, definition_id, base_acl_version, rules, masks, setting_value, reasons, requested_by, ai_run_id, expires_at], UPDATE: [state, decided_by, decided_at, applied_version] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }

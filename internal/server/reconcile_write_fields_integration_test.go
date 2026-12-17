@@ -104,6 +104,11 @@ func TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newReconcileEnv(t, nil)
 			publish(t, e)
+			// On, as for a real tenant: the limit only narrows, so the two-person
+			// gate lets onboarding publish it (TICK-1420).
+			if _, err := e.super.Exec(t.Context(), "UPDATE tenants SET access_two_person = true WHERE id = $1", e.a.id); err != nil {
+				t.Fatal(err)
+			}
 			v1 := e.newestACL(t)
 			e.reconcile(t, onboard.ACLReconcileSummary{Upgraded: 1})
 			v2 := e.newestACL(t)

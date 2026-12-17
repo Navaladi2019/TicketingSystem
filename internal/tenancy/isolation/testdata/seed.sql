@@ -27,9 +27,11 @@ ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
 RESET ROLE;
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
-INSERT INTO tenants (id, state) VALUES
-    ('0a000000-0000-4000-8000-00000000000a', 'active'),
-    ('0b000000-0000-4000-8000-00000000000b', 'active');
+-- The two-person rule (ADR-012-A1 A1-12) is off: the attack paths publish
+-- widening access versions directly.
+INSERT INTO tenants (id, state, access_two_person) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'active', false),
+    ('0b000000-0000-4000-8000-00000000000b', 'active', false);
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
