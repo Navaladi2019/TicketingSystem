@@ -11,6 +11,8 @@
 //     record cannot pass).
 // See README.md for how a screen task registers its screens.
 import { randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { gunzipSync, inflateRawSync } from "node:zlib"
 import type { APIResponse, Download, Page, Request, Response, Route } from "@playwright/test"
 
 /** The seeded canary, as a screen's path and steps see it. */
@@ -27,6 +29,11 @@ export interface Canary {
   masked: string
   /** CANARY-V-<uuid>: must reach every screen. */
   visible: string
+  /**
+   * Field names the masked role must not get at all (a masked category field, or the category and every field of it):
+   * in no API response and nowhere on the page. The entity-type response is configuration, as `schema` is, and is exempt.
+   */
+  hidden?: string[]
 }
 
 /**
@@ -144,7 +151,75 @@ interface Seen {
   /** `body` is null when the browser could not read it. */
   responses: { url: string; status: number; body: string | null }[]
   requests: string[]
-  downloads: { name: string; body: string }[]
+  /** `body` is null when the file could not be read or decoded (see downloadText); `why` says which. */
+  downloads: { name: string; body: string | null; why?: string }[]
+}
+
+const ZIP_LOCAL = 0x04034b50
+const ZIP_CENTRAL = 0x02014b50
+const ZIP_END = 0x06054b50
+
+/**
+ * The entries of a zip archive (an xlsx, an export bundle), each inflated. It reads the central directory, so an
+ * entry written with a data descriptor (sizes 0 in the local header) is read too. Only stored (0) and deflate (8)
+ * entries are read; any other method, an encrypted entry or a damaged archive throws, so the download is a violation.
+ */
+export function unzip(buf: Buffer): { name: string; data: Buffer }[] {
+  let end = -1
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
+    if (buf.readUInt32LE(i) === ZIP_END) {
+      end = i
+      break
+    }
+  }
+  if (end < 0) throw new Error("zip: no end of central directory")
+  const count = buf.readUInt16LE(end + 10)
+  let at = buf.readUInt32LE(end + 16)
+  const out: { name: string; data: Buffer }[] = []
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(at) !== ZIP_CENTRAL) throw new Error("zip: damaged central directory")
+    const flags = buf.readUInt16LE(at + 8)
+    const method = buf.readUInt16LE(at + 10)
+    const size = buf.readUInt32LE(at + 20)
+    const nameLen = buf.readUInt16LE(at + 28)
+    const extraLen = buf.readUInt16LE(at + 30)
+    const commentLen = buf.readUInt16LE(at + 32)
+    const local = buf.readUInt32LE(at + 42)
+    const name = buf.subarray(at + 46, at + 46 + nameLen).toString("utf8")
+    at += 46 + nameLen + extraLen + commentLen
+    if (flags & 1) throw new Error(`zip: ${name} is encrypted`)
+    if (buf.readUInt32LE(local) !== ZIP_LOCAL) throw new Error(`zip: damaged local header of ${name}`)
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
+    const raw = buf.subarray(start, start + size)
+    if (method === 0) out.push({ name, data: Buffer.from(raw) })
+    else if (method === 8) out.push({ name, data: inflateRawSync(raw) })
+    else throw new Error(`zip: ${name} uses compression method ${method}`)
+  }
+  return out
+}
+
+/** Images inside an Office archive (an xlsx's pictures, its thumbnail): binary by nature, so not decoded. A field value is never stored as one. */
+const MEDIA_ENTRY = /^(xl|word|ppt)\/media\/|^docProps\/thumbnail\./
+
+/**
+ * The text of a downloaded file, for the CANARY-M check. A gzip file is gunzipped and a zip archive (xlsx included)
+ * is unpacked, each entry in turn, so a canary inside a compressed export is still seen. A file that is neither
+ * and is not valid UTF-8 cannot be checked, so it throws: the walk records the download as unread (fail closed).
+ */
+export function downloadText(buf: Buffer, depth = 0): string {
+  if (depth > 3) throw new Error("archive nested more than 3 deep")
+  if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) return downloadText(gunzipSync(buf), depth + 1)
+  if (buf.length >= 4 && buf.readUInt32LE(0) === ZIP_LOCAL) {
+    return unzip(buf)
+      .map((e) => (MEDIA_ENTRY.test(e.name) ? `${e.name} (image, not read)` : `${e.name}\n${downloadText(e.data, depth + 1)}`))
+      .join("\n")
+  }
+  if (buf.length >= 4 && buf.readUInt32LE(0) === ZIP_END) return "" // an empty zip archive
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf)
+  } catch {
+    throw new Error("binary, not UTF-8, gzip or zip")
+  }
 }
 
 /**
@@ -158,20 +233,38 @@ interface Seen {
  * 1.65.2), is read from its `response` event instead and recorded unreadable when that fails; and `stop()`
  * waits for every handler that is still running.
  */
+/** Keycloak's realm paths: authorize, token, login actions, the logout and check-session endpoints. */
+const IDP_PATH = /^\/realms\//
+
 async function watch(page: Page) {
   const seen: Seen = { responses: [], requests: [], downloads: [] }
   const pending: Promise<unknown>[] = []
   const routed = new Set<Request>()
   const onRequest = (r: Request) => void seen.requests.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`)
+  // A download whose file cannot be read or decoded is recorded with no body, never dropped: an unread file is an
+  // unchecked file (TICK-1382 review). d.path() rejects when the download failed or was cancelled.
   const onDownload = (d: Download) => {
+    const name = d.suggestedFilename()
     pending.push(
-      d.path().then(async (p) => {
-        const { readFile } = await import("node:fs/promises")
-        seen.downloads.push({ name: d.suggestedFilename(), body: await readFile(p, "utf8") })
-      }),
+      d
+        .path()
+        .then(async (p) => {
+          const buf = await readFile(p)
+          try {
+            seen.downloads.push({ name, body: downloadText(buf) })
+          } catch (e) {
+            seen.downloads.push({ name, body: null, why: e instanceof Error ? e.message : String(e) })
+          }
+        })
+        .catch((e: unknown) => void seen.downloads.push({ name, body: null, why: `not read: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}` })),
     )
   }
   const handler = (route: Route): Promise<void> => {
+    // The identity provider's own requests (the silent sign-in on each page load) go to the browser as they are: a
+    // re-sent request lacks the browser's IdP session cookie in WebKit, so the sign-in failed and no screen loaded.
+    // They are not added to `routed`, so onResponse still reads and checks each body (an unreadable one, other
+    // than a 3xx, is still a violation). Record data never comes from the IdP.
+    if (IDP_PATH.test(new URL(route.request().url()).pathname)) return route.continue().catch(() => {})
     const run = (async () => {
       routed.add(route.request())
       const url = route.request().url()
@@ -237,13 +330,72 @@ async function browserState(page: Page): Promise<{ dom: string; text: string; st
     return {
       dom: document.documentElement.outerHTML + "\n" + values.join("\n") + "\n" + document.title + "\n" + location.href,
       text: document.body.innerText,
-      storage: JSON.stringify({ l: Object.entries(localStorage), s: Object.entries(sessionStorage), c: document.cookie, caches, idb, name: window.name, h: history.state }),
+      // __copied: what the page wrote to the clipboard (the stub clipboard, installClipboard).
+      storage: JSON.stringify({ l: Object.entries(localStorage), s: Object.entries(sessionStorage), c: document.cookie, caches, idb, name: window.name, h: history.state, clip: (window as unknown as { __copied?: string[] }).__copied ?? [] }),
     }
   })
 }
 
+const clipboards = new WeakSet<Page>()
+
+/**
+ * Replaces the page's clipboard with a list the walk reads (window.__copied), so a copy button is checked the same
+ * way in Chromium, Firefox and WebKit, and what it copied is in the storage check. Once per page, before it loads.
+ */
+export async function installClipboard(page: Page): Promise<void> {
+  if (clipboards.has(page)) return
+  clipboards.add(page)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __copied: string[] }
+    w.__copied = []
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (s: string) => (w.__copied.push(s), Promise.resolve()) } })
+  })
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Clicks every "Copy id of ..." button in the part `testId` (the history and comment rows, TICK-1387) and requires
+ * that there is at least one and that each copied a principal id, nothing else. A button that copied a field value
+ * would be a new way for a record's data to leave the page.
+ */
+export async function copyEveryId(page: Page, testId: string): Promise<void> {
+  const buttons = page.getByTestId(testId).getByRole("button", { name: /^Copy id of / })
+  const n = await buttons.count()
+  if (n === 0) throw new Error(`${testId}: no copy-id button, so the walk did not cover it`)
+  const copied = () => page.evaluate(() => (window as unknown as { __copied?: string[] }).__copied ?? [])
+  const before = (await copied()).length
+  for (let i = 0; i < n; i++) await buttons.nth(i).click()
+  const deadline = Date.now() + 5_000
+  while ((await copied()).length < before + n && Date.now() < deadline) await page.waitForTimeout(50)
+  const got = (await copied()).slice(before)
+  if (got.length !== n) throw new Error(`${testId}: ${n} copy-id buttons copied ${got.length} values`)
+  const bad = got.filter((v) => !UUID.test(v))
+  if (bad.length) throw new Error(`${testId}: a copy-id button copied something other than a principal id: ${JSON.stringify(bad).slice(0, 200)}`)
+}
+
+/**
+ * Checks that every part shows CANARY-V, each on its own, and names every part that does not: one failed part does
+ * not stop the others being checked (TICK-1379 review N1).
+ */
+export async function eachShows(page: Page, c: Canary, parts: string[], timeout = 5_000): Promise<void> {
+  const missing: string[] = []
+  for (const part of parts) {
+    try {
+      await page.getByTestId(part).filter({ hasText: c.visible }).first().waitFor({ timeout })
+    } catch {
+      missing.push(part)
+    }
+  }
+  if (missing.length) throw new Error(`no CANARY-V in ${missing.map((p) => `${p}`).join(", ")}`)
+}
+
 /** The violations on one screen; an empty list is a pass. */
 export async function checkScreen(page: Page, screen: Screen, c: Canary): Promise<string[]> {
+  await installClipboard(page)
+  // Leave the previous page first: its requests still in flight (a sign-in landing's prefetches) would otherwise be
+  // answered under this screen's watch, after a navigation that made their bodies unreadable.
+  await page.goto("about:blank")
   const w = await watch(page)
   const path = typeof screen.path === "function" ? screen.path(c) : screen.path
   await page.goto(path)
@@ -253,9 +405,14 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
     await screen.steps(page, c)
   } catch (e) {
     // A screen's own assertions (each part shows CANARY-V) fail the walk; they never abort it unseen.
-    v.push(`${where}: steps failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`)
+    // The whole error (the locator, what it expected, what it received, the call log), not its first line: a red
+    // real-stack run must say why from the CI log alone.
+    const msg = (e instanceof Error ? e.message : String(e)).replace(/\u001b\[[0-9;]*m/g, "").replace(/\s*\n\s*/g, " | ")
+    v.push(`${where}: steps failed: ${msg.slice(0, 2000)}`)
   }
-  await page.waitForLoadState("networkidle")
+  // Bounded: a page that polls (WebKit's real-stack run never reached network idle) must not hang the walk. Nothing
+  // goes unchecked by it: stop() still waits for every request the route handler took, and reads each body.
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {})
   const state = await browserState(page)
   await w.stop()
   for (const r of w.seen.responses) {
@@ -278,8 +435,18 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
       for (const hit of auditKeyHits(json, c.maskedKey)) v.push(`${where}: ${hit} (${r.url})`)
     }
   }
+  for (const name of c.hidden ?? []) {
+    for (const r of w.seen.responses) {
+      const path = new URL(r.url).pathname
+      if (path.startsWith("/api/") && path !== `/api/v1/entity-types/${c.type}` && r.body?.includes(name)) v.push(`${where}: field ${name} in the response body of ${r.url}`)
+    }
+    if (state.dom.includes(name)) v.push(`${where}: field ${name} in the DOM`)
+  }
   for (const r of w.seen.requests) if (found(r, c.masked)) v.push(`${where}: CANARY-M in a request: ${r.slice(0, 200)}`)
-  for (const d of w.seen.downloads) if (found(d.body, c.masked)) v.push(`${where}: CANARY-M in the download ${d.name}`)
+  for (const d of w.seen.downloads) {
+    if (d.body === null) v.push(`${where}: download ${d.name} unread (${d.why ?? "no body"}), so it was not checked`)
+    else if (found(d.body, c.masked)) v.push(`${where}: CANARY-M in the download ${d.name}`)
+  }
   if (found(state.dom, c.masked)) v.push(`${where}: CANARY-M in the DOM`)
   if (found(state.storage, c.masked)) v.push(`${where}: CANARY-M in browser storage`)
   if (!state.text.includes(c.visible)) v.push(`${where}: CANARY-V is not on the screen (the record did not load, so the check proves nothing)`)

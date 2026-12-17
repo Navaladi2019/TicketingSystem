@@ -12,8 +12,9 @@
 #                    (.github/workflows/govulncheck.yml): every second day,
 #                    by hand and on every pull request (ADR-001-E4, TICK-1150)
 #   unit             go test -race (no containers)
-#   temporal-server  the custom server module's unit tests and golangci-lint
-#                    (TICK-584) (no containers); only when the module or how
+#   temporal-server  the custom server module's unit tests, its PostgreSQL
+#                    tests (TICK-1587, one throwaway container) and
+#                    golangci-lint (TICK-584); only when the module or how
 #                    it is built, tested or linted changed
 #                    (make ci-temporal-server-changed, TICK-641), story-branch
 #                    pull requests included (TICK-695)
@@ -603,6 +604,10 @@ jobs:
         run: make tools
       - name: temporal-server unit tests
         run: make temporal-server-test
+      # The history shard checks (ADR-020, TICK-1587) against a throwaway
+      # PostgreSQL the target starts and removes.
+      - name: temporal-server integration tests
+        run: make temporal-server-test-integration
       # make lint's ./... stops at this module's go.mod (TICK-584). Only
       # findings in changed lines until the existing backlog is fixed.
       - name: golangci-lint (temporal-server)

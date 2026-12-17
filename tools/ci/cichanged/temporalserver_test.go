@@ -91,6 +91,10 @@ func TestTemporalServerChanged(t *testing.T) {
 		{".golangci.yml", appendTo(".golangci.yml"), []check{{nil, yes}, {push, yes}, {lintOnly, no}}},
 		{"tools/ci/suiteran", appendTo("tools/ci/suiteran/main.go"), pr(yes)},
 		{"the script", appendTo("scripts/ci/temporal-server-changed.sh"), pr(yes)},
+		// What the integration tests load and run (TICK-1587).
+		{"compose config", appendTo("deploy/compose/temporal/config/compose.yaml"), pr(yes)},
+		{"integration script", appendTo("scripts/ci/temporal-server-integration.sh"), pr(yes)},
+		{"pull-images.sh", appendTo("scripts/ci/pull-images.sh"), pr(yes)},
 
 		// Pin lines only (TICK-695).
 		{"golangci-lint pin bump", replaceIn("Makefile", pin, pin+"9"), []check{{nil, yes}, {push, yes}, {lintOnly, no}}},
@@ -99,6 +103,7 @@ func TestTemporalServerChanged(t *testing.T) {
 		{"other Makefile edit", appendTo("Makefile"), pr(no)},
 		{"pins.md golangci-lint row", replaceIn("docs/pins.md", "| `golangci-lint` | v", "| `golangci-lint` | v9"), pr(yes)},
 		{"pins.md Go (temporal-server) row", replaceIn("docs/pins.md", "| Go (`temporal-server`) | `go 1.", "| Go (`temporal-server`) | `go 9."), pr(yes)},
+		{"pins.md postgres row", replaceIn("docs/pins.md", "| `postgres` | 16", "| `postgres` | 17"), pr(yes)},
 		{"pins.md Go (platform module) row", replaceIn("docs/pins.md", "| Go (platform module) | `go 1.", "| Go (platform module) | `go 9."), pr(no)},
 		{"other pins.md edit", appendTo("docs/pins.md"), pr(no)},
 

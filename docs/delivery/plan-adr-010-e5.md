@@ -4,7 +4,7 @@ id: PLAN-011-E5
 title: Implementing ADR-010 erratum E5 (create forms send only the fields the user set; 422 field_not_writable shown on the field)
 adr: "[[ADR-010-E5-create-forms-send-only-set-fields]] (ACCEPTED 2026-12-14, TICK-1557; docs PR #1300)"
 issue: TICK-1559 (plan), TICK-1557 (design record)
-status: DRAFT (awaiting Solution Architect PLAN VERDICT on TICK-1559)
+status: APPROVED (Solution Architect PLAN VERDICT on TICK-1559, 2026-12-14)
 date: 2026-12-14
 owner: Technical Lead
 ---

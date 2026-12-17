@@ -13,6 +13,15 @@ import type { Canary, CanaryStack } from "./harness.ts"
 
 export type Fixture = "masked" | "remove op" | "mask removed" | "record not loaded" | "record get fails" | "history fetch fails" | "history redirect leak"
 
+/**
+ * A type with categories (ADR-015 D11), the canary in the category field `secret`, a record in the category that has it.
+ * "field": the role may not read `secret`. "category": the role may not read the category, so not one field of it.
+ */
+export type CategoryMask = "field" | "category"
+
+const CATEGORY = "canary_category"
+const CATEGORY_FIELDS = ["canary_serial", "canary_app"]
+
 export interface StubCanaryStack extends CanaryStack {
   /** The /api/v1 hook to pass to startStub. */
   api: NonNullable<StubOptions["api"]>
@@ -20,12 +29,16 @@ export interface StubCanaryStack extends CanaryStack {
 
 const notFound = { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "" }
 
-export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
+export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask): StubCanaryStack {
   let c: Canary | undefined
+  const forgotten = fixture === "mask removed"
+  // What the role may read of the category and its fields.
+  const readableCategory = () => (mask === undefined ? [] : mask === "category" && !forgotten ? [] : [CATEGORY, ...CATEGORY_FIELDS, ...(forgotten ? [c!.maskedKey] : [])])
   const at = "2026-12-01T10:00:00Z"
   const data = (old = false): Record<string, unknown> => {
     const d: Record<string, unknown> = { title: "canary", [c!.visibleKey]: old ? "before" : c!.visible }
-    if (fixture === "mask removed") d[c!.maskedKey] = c!.masked
+    if (forgotten) d[c!.maskedKey] = c!.masked
+    if (readableCategory().length > 0) Object.assign(d, { [CATEGORY]: "hardware", canary_serial: "S1" })
     return d
   }
   const changed = () => [`/data/${c!.visibleKey}`, ...(fixture === "mask removed" ? [`/data/${c!.maskedKey}`] : [])]
@@ -83,17 +96,27 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
     },
   })
 
+  const withCategories = () => {
+    const shown = (title: string, category: string) => ({ type: "string", title, "x-nava-rule": { effect: "SHOW", when: { field: CATEGORY, enum: [category] } } })
+    const base = typeSchema()
+    const schema = { ...base, properties: { ...base.properties, [c!.maskedKey]: undefined, [CATEGORY]: { type: "string", title: CATEGORY, enum: ["hardware", "software"] } } }
+    const form_schema = { ...schema, properties: { ...schema.properties, [c!.maskedKey]: shown(c!.maskedKey, "hardware"), canary_serial: shown("canary_serial", "hardware"), canary_app: shown("canary_app", "software") } }
+    const categories = { format: 1, field: CATEGORY, items: { hardware: { properties: { [c!.maskedKey]: {}, canary_serial: {} }, required: [] }, software: { properties: { canary_app: {} }, required: [] } } }
+    return { schema, form_schema, categories }
+  }
+
   return {
     async seed(canary) {
       c = canary
+      if (mask) c.hidden = [c.maskedKey, ...(mask === "category" ? [CATEGORY, ...CATEGORY_FIELDS] : [])]
     },
     api(path, query, req) {
       if (!c) return undefined
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
-      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title", "state", "assignment_group", "assignee", "requester"], writable: [c.visibleKey, "title"] } }
-      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, schema: typeSchema() } }
+      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title", "state", "assignment_group", "assignee", "requester", ...readableCategory()], writable: [c.visibleKey, "title", ...readableCategory()] } }
+      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, ...(mask ? withCategories() : { schema: typeSchema() }) } }
       // A submitted request: the answer carries the masked field only when the mask is gone.
       if (path === `/api/v1/records/${c.type}` && req.method === "POST") return { status: 201, body: record() }
       if (path === `/api/v1/records/${c.type}` && fixture !== "record not loaded") return { status: 200, body: { items: [record()], total: 1, total_state: "exact" } }
@@ -108,8 +131,20 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       if (path === rec + "/history" && fixture === "history redirect leak") return { status: 302, body: {}, headers: { location: rec + "/history-moved" } }
       if (path === rec + "/history-moved") return { status: 200, body: { items: [{ at, actor_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", source: "api", action: "update", changed: [], after: { [c.maskedKey]: c.masked, [c.visibleKey]: c.visible } }] } }
       if (path === rec + "/history") return { status: 200, body: history() }
-      if (path === "/api/v1/audit/entries" && query.get("subject_id") === c.recordId) {
+      if (path === "/api/v1/audit/entries" && (!query.get("subject_id") || query.get("subject_id") === c.recordId)) {
         return { status: 200, body: fixture === "record not loaded" ? { items: [] } : audit() }
+      }
+      // The export (S49): the audit lines as the API sends them, one JSON object per line.
+      if (path === "/api/v1/audit/entries:export") {
+        const items = fixture === "record not loaded" ? [] : audit().items
+        // CSV: one row per entry, the diff as a JSON cell (quotes doubled), as the API writes it.
+        if (query.get("format") === "csv") {
+          const cell = (v: unknown) => `"${(typeof v === "string" ? v : JSON.stringify(v)).replace(/"/g, '""')}"`
+          const rows = ["id,occurred_at,action,subject_type,subject_id,diff", ...items.map((e) => [e.id, e.occurred_at, e.action, e.subject_type, e.subject_id, e.diff].map(cell).join(","))]
+          return { status: 200, body: null, raw: { contentType: "text/csv", text: rows.join("\r\n") + "\r\n" } }
+        }
+        const lines = [{ type: "header", format: "nava.audit.export/v1" }, ...items, { type: "trailer" }]
+        return { status: 200, body: null, raw: { contentType: "application/x-ndjson", text: lines.map((l) => JSON.stringify(l)).join("\n") + "\n" } }
       }
       return undefined
     },

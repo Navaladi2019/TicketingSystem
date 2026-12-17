@@ -2,7 +2,9 @@
   "major": 1,
   "workflow": {
     "formats": ["nava.workflow/v1"],
-    "trigger_on": ["record.created", "record.updated"],
+    "trigger_on": ["date.due", "record.created", "record.updated"],
+    "trigger_fields": ["entity", "field", "offset", "on", "when"],
+    "when_nodes": ["all", "any", "field", "not"],
     "step_types": ["branch", "condition", "end", "timer", "update_record", "wait_signal"],
     "condition_ops": ["eq", "in", "ne"],
     "step_fields": {

@@ -195,8 +195,8 @@ A request to one of these APIs is allowed only if every workflow type, task queu
 
 | Set | Entries |
 |---|---|
-| `platformWorkflowTypes` | `audit.seal`, `field_index.backfill.run`, `field_index.coordinator`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run`, `nava.interpreter`, `schema.backfill` |
-| `startOnlyWorkflowTypes` | `audit.seal`, `schema.backfill` |
+| `platformWorkflowTypes` | `audit.seal`, `date.sweep`, `field_index.backfill.run`, `field_index.coordinator`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run`, `nava.interpreter`, `schema.backfill` |
+| `startOnlyWorkflowTypes` | `audit.seal`, `date.sweep`, `schema.backfill` |
 | `childOnlyWorkflowTypes` | `field_index.backfill.run`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run` |
 | `platformTaskQueues` | `nava-tq`, `schema-backfill` |
 

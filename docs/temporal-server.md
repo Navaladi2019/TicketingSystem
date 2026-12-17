@@ -224,12 +224,54 @@ page. The alert rule, once an alerting backend exists (not in M1 compose):
 
 ```sh
 make temporal-server-test        # unit, policy, go.mod and in-process end-to-end tests
+make temporal-server-test-integration  # the history shard checks against a throwaway PostgreSQL (Docker)
 make temporal-server-image       # builds nava/temporal-server:dev
-make temporal-server-run         # dev certs + run the image on :7233 (in-memory SQLite)
+make temporal-server-run         # dev certs + run the image with --env development on :7233 (in-memory SQLite)
 ```
 
 The `nava` namespace can only be registered with the `temporal-system`
 certificate; no other identity may call `RegisterNamespace`.
+
+## Environments (ADR-020)
+
+`--env` selects `<env>.yaml` in the config directory. It has no default, in the
+program or in the image: a missing or unknown name is refused with the list of
+choices (`cmd/server/environment.go`). The list is the directory's `*.yaml`
+files without `base.yaml` and zone files (`<env>_<zone>.yaml`). `health` and
+`proxy` take no `--env`.
+
+| Environment | File | Store | Shards |
+|---|---|---|---|
+| `development` | `temporal-server/config/development.yaml` | in-memory SQLite | 1 |
+| `production` | `temporal-server/config/production.yaml` | PostgreSQL | 512 |
+| `compose` | `deploy/compose/temporal/config/compose.yaml`, mounted over the image's config | PostgreSQL | 4 |
+
+`production.yaml` needs `TEMPORAL_DB_PASSWORD`, `NAVA_TEMPORAL_DB_ADDR`
+(`host:port`), `NAVA_TEMPORAL_DB_MAX_CONNS` and
+`NAVA_TEMPORAL_VISIBILITY_DB_MAX_CONNS`; none has a default. The operator page
+is `docs/handbook/src/operations/temporal-production.md`.
+
+## History shard and connection refusals (ADR-020)
+
+```mermaid
+flowchart TD
+  E{--env names a file?} -->|no| R[exit, print the reason]
+  E -->|yes| L{config loads?<br/>database address set}
+  L -->|no| R
+  L -->|yes| S{checkSecurityConfig}
+  S -->|refused| R
+  S --> P{checkPersistence:<br/>512 shards or more outside development and compose,<br/>maxConns 1 or more on both stores}
+  P -->|refused, nothing written| R
+  P --> N[temporal.NewServer<br/>stores the number in a new database,<br/>else reads the stored one]
+  N --> D{checkStoredShards:<br/>configured = stored?}
+  D -->|no| R
+  D -->|yes| ST[Start]
+```
+
+`temporal.NewServer` writes the shard number into a new database, and it can
+never change after that, so the minimum is checked before that call. Temporal
+itself only logs a warning when the configured and the stored number differ.
+Both checks are in `cmd/server/shards.go`; `newServer` runs them.
 
 ## Startup refusals (T28; D6-K, ADR-001-A1 and A2)
 
@@ -262,7 +304,7 @@ changes its default cannot turn it off (A2, F2-3b: the frontend, not the
 Authorizer, checks a task token's namespace). The guard
 holds each key by its Go symbol (`dynamicconfig.EnableBatcherNamespace.Key()`
 and so on), so a key renamed by a Temporal upgrade fails to compile.
-`config/dynamicconfig/development.yaml` and
+`config/dynamicconfig/development.yaml`, `config/dynamicconfig/production.yaml` and
 `deploy/compose/temporal/config/dynamicconfig/compose.yaml` set every key
 explicitly. The check runs once at startup, on a snapshot of the eight
 dynamic-config keys that the server then keeps for its whole life (RS2): a

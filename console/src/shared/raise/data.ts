@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { fieldKind, isRecord, type JsonSchema } from "@nava/forms-core"
+import { fieldKind, formSchemaOf, isRecord, parseCategories, type Categories, type JsonSchema } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { useCapabilities, useMe } from "~/hooks/useMe"
@@ -11,19 +11,33 @@ export function useRaisableTypes() {
   return { isPending: me.isPending || isPending, error, refetch, types: types.filter((t) => t.caps?.ops.includes("create")) }
 }
 
-/** The published schema of a type (the form, and the labels of the request view). */
-export function useTypeSchema(type: string, enabled = true) {
+/** What a form is drawn from: `form_schema ?? schema` (labels and rules), the plain `schema` (the lock), and the categories. */
+export interface TypeForm {
+  schema: JsonSchema
+  base: JsonSchema
+  categories: Categories | undefined
+}
+
+/** The published form of a type (ADR-015 D11). A type without categories has `schema === base`. */
+export function useTypeForm(type: string, enabled = true) {
   const api = useApi()
   const me = useMe()
   return useQuery({
     queryKey: ["entity-type", me.data?.tenant_id, type],
     enabled: enabled && me.data !== undefined,
     staleTime: 60_000,
-    queryFn: async () => {
+    queryFn: async (): Promise<TypeForm> => {
       const v = await api.entityTypes.get(type)
-      return (isRecord(v.schema) ? v.schema : {}) as JsonSchema
+      const base = (isRecord(v.schema) ? v.schema : {}) as JsonSchema
+      return { schema: formSchemaOf(v), base, categories: parseCategories(v.categories) }
     },
   })
+}
+
+/** The published schema of a type (the form, and the labels of the request view): `form_schema ?? schema`. */
+export function useTypeSchema(type: string, enabled = true) {
+  const q = useTypeForm(type, enabled)
+  return { ...q, data: q.data?.schema } as Omit<typeof q, "data"> & { data: JsonSchema | undefined }
 }
 
 /** The first text property present in the data: the request's one-line summary. Only keys the response carries. */

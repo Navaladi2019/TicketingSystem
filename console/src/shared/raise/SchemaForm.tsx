@@ -1,7 +1,7 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
-import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, unsupportedRequired, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
@@ -16,6 +16,8 @@ interface Field {
   kind: Kind
   label: string
   required: boolean
+  /** Readable but not writable (a type with categories): drawn disabled, never blocks the save. */
+  disabled?: boolean
 }
 
 export const labelOfProperty = (key: string, schema: JsonSchema): string => (typeof schema.title === "string" && schema.title.trim() !== "" ? schema.title : key)
@@ -58,6 +60,34 @@ export function hasUnsupportedRequired(schema: JsonSchema, writable?: readonly s
   const drawn = new Set(fieldsOf(schema, 0, writable, groups).map((f) => f.key))
   const required = Array.isArray(schema.required) ? schema.required.filter((r): r is string => typeof r === "string") : []
   return missing.length > 0 || required.some((r) => !drawn.has(r) && (!writable || writable.includes(r)))
+}
+
+/** Every field a type with categories can draw. The caller's own groups are offered only for a writable assignment group. */
+function categoryCandidates(schema: JsonSchema, writable: readonly string[] | undefined, groups?: readonly GroupChoice[]): Field[] {
+  const all = groups && writable?.includes(ASSIGNMENT_GROUP) && isRecord(schema.properties) ? Object.keys(schema.properties) : undefined
+  return fieldsOf(schema, 0, all, groups)
+}
+
+/**
+ * The fields of a type with categories (ADR-015 D11): readable ones only, those not writable drawn disabled, the
+ * required marks and the selector's choices following the selected category, category fields after the shared ones.
+ */
+export function categoryFieldsOf(schema: JsonSchema, categories: Categories, readable: readonly string[], writable: readonly string[] | undefined, selected: unknown, groups?: readonly GroupChoice[]): Field[] {
+  const all = categoryCandidates(schema, writable, groups)
+  const own = requiredNames(schema, categories, selected)
+  const cat = categoryFieldKeys(schema, categories)
+  const drawn = all
+    .filter((f) => readable.includes(f.key))
+    .map((f): Field => {
+      let out: Field = { ...f, required: own.includes(f.key), ...(writable && !writable.includes(f.key) ? { disabled: true } : {}) }
+      if (f.key === categories.field) {
+        const opts = categoryChoices(optionsOf(f.schema) ?? [], categories)
+        const { enum: _drop, ...rest } = f.schema
+        out = { ...out, schema: { ...rest, oneOf: opts.map((o) => ({ const: o.value, title: o.label })) } }
+      }
+      return out
+    })
+  return [...drawn.filter((f) => !cat.has(f.key)), ...drawn.filter((f) => cat.has(f.key))]
 }
 
 const isEmpty = (v: unknown) => v === undefined || v === null || v === ""
@@ -109,7 +139,7 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   const out: Values = {}
   for (const f of fields) {
     const v = normalized(f, values[f.key])
-    if (!visible(f, fields, values)) continue
+    if (f.disabled || !visible(f, fields, values)) continue
     if (f.kind === "object") {
       const inner = toData(fieldsOf(f.schema, 1), (values[f.key] as Values) ?? {}, zone)
       if (Object.keys(inner).length > 0) out[f.key] = inner
@@ -125,11 +155,38 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   return out
 }
 
+/**
+ * The request body (ADR-010-E5 E5-1): `toData`, less every top-level field whose schema has a `default` and whose
+ * normalized current value equals its normalized seed (the values the form started with; never recomputed here).
+ * The server stores the same default for an absent key. Fields with no default are sent as `toData` sends them.
+ */
+export function dataToSend(fields: Field[], values: Values, seed: Values, zone = "UTC"): Values {
+  const out = toData(fields, values, zone)
+  for (const f of fields) {
+    if (f.kind === "object" || f.schema.default === undefined) continue
+    if (isEqual(normalized(f, values[f.key]), normalized(f, seed[f.key]))) delete out[f.key]
+  }
+  return out
+}
+
+const isEqual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Visible fields by pointer, nested objects included. */
+function visibleByPointer(fields: Field[], values: Values, base = ""): Map<string, Field> {
+  const out = new Map<string, Field>()
+  for (const f of fields) {
+    if (!visible(f, fields, values)) continue
+    if (f.kind === "object") for (const [k, v] of visibleByPointer(fieldsOf(f.schema, 1), (values[f.key] as Values) ?? {}, `${base}/${f.key}`)) out.set(k, v)
+    else out.set(`${base}/${f.key}`, f)
+  }
+  return out
+}
+
 /** Pointers (`/title`, `/a/b`) of the visible required fields with no value. */
 export function missingRequired(fields: Field[], values: Values, base = ""): string[] {
   const out: string[] = []
   for (const f of fields) {
-    if (!visible(f, fields, values)) continue
+    if (f.disabled || !visible(f, fields, values)) continue
     const v = values[f.key]
     if (f.kind === "object") out.push(...missingRequired(fieldsOf(f.schema, 1), (v as Values) ?? {}, `${base}/${f.key}`))
     // A required checkbox only means "present": false is a value, so it never blocks.
@@ -162,7 +219,7 @@ interface FieldViewProps {
 
 function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
   const t = useT()
-  const common = { id, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-error` : undefined, "aria-required": field.required || undefined }
+  const common = { id, disabled: field.disabled || undefined, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-error` : undefined, "aria-required": field.required || undefined }
   const text = typeof value === "string" || typeof value === "number" ? String(value) : ""
   switch (field.kind) {
     case "textarea":
@@ -223,7 +280,7 @@ function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; v
               </Label>
               <FieldControl field={f} id={id} value={values[f.key]} error={error} onChange={(v) => onChange(f.key, v)} />
               {error ? (
-                <p id={`${id}-error`} className="text-sm text-destructive">
+                <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               ) : null}
@@ -238,42 +295,89 @@ export interface SchemaFormProps {
   schema: JsonSchema
   /** Top-level properties the caller may write (capabilities.writable); undefined offers all of them. */
   writable?: readonly string[]
+  /** Type with categories (ADR-015 D11): the form follows the selected category; `readable` hides, `writable` disables. */
+  categories?: Categories
+  readable?: readonly string[]
   /** The caller's own groups: when given, a writable assignment group is a choice among them. */
   groups?: readonly GroupChoice[]
   submitting: boolean
   /** Field errors from the server, by schema pointer (`/title`), already mapped with schemaPointer. */
   serverErrors?: Record<string, string>
+  /** A 422 `field_not_writable` (ADR-010-E5 E5-3): the schema pointers the server named, possibly none. */
+  refusal?: readonly string[]
+  /** How many submissions the server has refused with a 422, so focus returns to the summary on each one. */
+  rejections?: number
   onSubmit: (data: Values) => void
   onCancel?: () => void
   /** Called when a value changes, so the page can start a new Idempotency-Key. */
   onEdit?: () => void
 }
 
-export function SchemaForm({ schema, writable, groups, submitting, serverErrors = {}, onSubmit, onCancel, onEdit }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, categories, readable, groups, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit }: SchemaFormProps) {
   const t = useT()
   const { zone } = useDisplayTimeZone()
-  const fields = React.useMemo(() => fieldsOf(schema, 0, writable, groups), [schema, writable, groups])
-  const [values, setValues] = React.useState<Values>(() => defaultsOf(fields, zone))
+  const catMode = categories !== undefined && readable !== undefined
+  // The seed is captured once, with the values (TA-42-2): a zone changed later must not move it. With categories it
+  // holds every category's fields, so one that appears later follows the same E5-1 rule.
+  const [seed] = React.useState<Values>(() => defaultsOf(catMode ? categoryCandidates(schema, writable, groups) : fieldsOf(schema, 0, writable, groups), zone))
+  const [values, setValues] = React.useState<Values>(seed)
+  const selected = categories ? values[categories.field] : undefined
+  const fields = React.useMemo(
+    () => (catMode ? categoryFieldsOf(schema, categories, readable, writable, selected, groups) : fieldsOf(schema, 0, writable, groups)),
+    [catMode, schema, categories, readable, writable, selected, groups],
+  )
+  const [announce, setAnnounce] = React.useState("")
   const [clientErrors, setClientErrors] = React.useState<Record<string, string>>({})
+  const [attempts, setAttempts] = React.useState(0)
   const summary = React.useRef<HTMLParagraphElement>(null)
-  const errors = { ...serverErrors, ...clientErrors }
+  // E5-3b/c: a refused field is marked only when the server named it and it is shown; the rest is a form-level banner.
+  const shown = visibleByPointer(fields, values)
+  const matched = (refusal ?? []).filter((p) => shown.has(p))
+  const banner = refusal !== undefined && (refusal.length === 0 || matched.length < refusal.length)
+  // E5-3e: only when the group control is drawn as a choice of the caller's own groups and is still empty.
+  const hint = !!groups?.length && !!writable?.includes(ASSIGNMENT_GROUP) && shown.has(`/${ASSIGNMENT_GROUP}`) && isEmpty(values[ASSIGNMENT_GROUP])
+  const noun = groups ? "workspace" : "portal"
+  const refusedErrors = Object.fromEntries(
+    matched.map((p) => {
+      const f = shown.get(p)!
+      const reset = f.required && f.schema.default !== undefined
+      return [p, t(hint ? `workspace.raise.refused.${reset ? "groupReset" : "groupOptional"}` : `${noun}.raise.refused.${reset ? "reset" : "optional"}`)]
+    }),
+  )
+  // E5-3c: the summary counts only marked fields. A 422 that names none of them still needs a message.
+  const named = Object.entries(serverErrors)
+  const marked = named.filter(([p]) => shown.has(p))
+  const unplaced = named.length > 0 && marked.length === 0
+  const errors = { ...Object.fromEntries(marked), ...refusedErrors, ...clientErrors }
   const count = Object.keys(errors).length
 
+  // Focus follows every submission (client errors) and every 422 (server errors), not a change in `count`.
   React.useEffect(() => {
-    if (count > 0) summary.current?.focus()
-  }, [count])
+    if (count > 0 || banner || unplaced) summary.current?.focus()
+  }, [attempts, rejections])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting) return
+    setAttempts((n) => n + 1)
     const missing = missingRequired(fields, values)
     const invalid = invalidDates(fields, values, zone).filter((p) => !missing.includes(p))
     setClientErrors({ ...Object.fromEntries(invalid.map((p) => [p, t("form.invalid")])), ...Object.fromEntries(missing.map((p) => [p, t("form.required")])) })
-    if (missing.length === 0 && invalid.length === 0) onSubmit(toData(fields, values, zone))
+    if (missing.length === 0 && invalid.length === 0) onSubmit(dataToSend(fields, values, seed, zone))
   }
 
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
+      {banner ? (
+        <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+          {t(`${noun}.raise.refused.banner`)}
+        </p>
+      ) : null}
+      {unplaced ? (
+        <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+          {t("portal.raise.failed")}
+        </p>
+      ) : null}
       {count > 0 ? (
         <p ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
           {t("portal.raise.errors", { count })}
@@ -285,11 +389,22 @@ export function SchemaForm({ schema, writable, groups, submitting, serverErrors 
         errors={errors}
         base=""
         onChange={(k, v) => {
+          if (catMode && k === categories.field) {
+            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
+            const before = names(values)
+            const after = names({ ...values, [k]: v })
+            const added = after.filter((n) => !before.includes(n))
+            const gone = before.filter((n) => !after.includes(n))
+            setAnnounce([added.length ? t("form.category.shown", { fields: added.join(", ") }) : "", gone.length ? t("form.category.hidden", { fields: gone.join(", ") }) : ""].filter(Boolean).join(" "))
+          }
           setValues((prev) => ({ ...prev, [k]: v }))
           setClientErrors({})
           onEdit?.()
         }}
       />
+      <div role="status" aria-live="polite" className="sr-only" data-testid="category-live">
+        {announce}
+      </div>
       <div className="flex gap-3">
         <Button type="submit" disabled={submitting} aria-disabled={submitting}>
           {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}
