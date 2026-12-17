@@ -2,14 +2,16 @@
 
 Story TICK-1471 · task TICK-1472 (P15-09) · ADR-015 · CI-C5, CI-C7.
 
-**Result (2026-12-17): PASS, story steps 1 to 7 and tenant isolation, on a fresh stack built from the clean commit `37be13d18`.**
+**Result (2026-12-17): PASS, story steps 1 to 7 and tenant isolation, on a fresh stack built from the clean commit `58ff7d540`** (the story branch with `main` merged in and the publish fix, PR #1341).
 
 | Run | Product code | Result | Log |
 | --- | --- | --- | --- |
-| `s61.sh`: Chromium journey, step 5, stub canary walk | images `37be13d18f66` | steps and isolation pass; canary walk 29 of 29 | `fresh-stack-run.txt` |
-| The journey in three browsers, and the real-stack canary walk | the PR's head commit | GitHub Actions, label `ci:full` | [PR checks](https://github.com/Navaladi2019/TicketingSystem/pull/1333/checks) |
+| `s61.sh`: Chromium journey, step 5, stub canary walk | images `58ff7d54089f` | steps and isolation pass; canary walk 29 of 29 | `fresh-stack-run.txt` |
+| The journey in three browsers, and the real-stack canary walk | the PR's head commit | GitHub Actions, label `ci:full` | [PR checks](https://github.com/Navaladi2019/TicketingSystem/pull/1342/checks) |
 
-Commits after `37be13d18` changed only this kit's README and evidence.
+Commits after `58ff7d540` changed only this kit's README and evidence.
+
+The second Publish in step 5 was also tried with `nava-core` from before the fix (image `37be13d18f66`): it was refused again with a 422, so the check catches the bug.
 
 ## What you can now do
 
