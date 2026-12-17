@@ -124,11 +124,7 @@ func TestTick1422WideningPutNeedsASecondAdmin(t *testing.T) {
 	body := "{" + strings.Replace(readWrite(e.a.admin.PrincipalID, e.a.user.PrincipalID, e.a.lookalike.PrincipalID, e.bob), `"document"`, `"rules"`, 1) + "}"
 	before := e.written(t)
 	rec := e.doIfMatch(t, http.MethodPut, crPutPath, "admin-a", uuid.NewString(), `W/"1"`, body)
-	var p struct {
-		Code    problem.Code           `json:"code"`
-		Reasons []problem.ChangeReason `json:"reasons"`
-	}
-	p = decodeInto[struct {
+	p := decodeInto[struct {
 		Code    problem.Code           `json:"code"`
 		Reasons []problem.ChangeReason `json:"reasons"`
 	}](t, rec, http.StatusConflict)
