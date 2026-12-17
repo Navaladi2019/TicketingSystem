@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-012-E1 explained: two people means two people</title>
+<title>ADR-012-E1 explained: closing two gaps in the two-person rule</title>
 <style>
 :root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
 @media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
@@ -22,8 +22,8 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-17</span> <span class="src">ADR-012 erratum E1 · issue TICK-1420</span>
-<h1>The two-person rule needs two real people</h1>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-17</span> <span class="src">ADR-012 erratum E1 · issue TICK-1420</span>
+<h1>Closing two gaps in the two-person rule</h1>
 <blockquote><strong>The decision.</strong> A program's login can no longer ask for wider access, and an account with no email address can't be used to show that two admins are different people.</blockquote>
 <h2>1. The problem</h2>
 <p>When a change gives someone more access, one admin asks for it and a second admin approves it. The system refuses the approval if the two accounts look like the same person, for example because they share an email address.</p>
@@ -50,11 +50,11 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>4. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>How serious</th></tr>
-<tr><td>An admin with no email address can't take part until someone adds one in the sign-in system. Once it is added and copied over, a waiting request can be approved.</td><td>Low. Users can't remove their own address.</td></tr>
-<tr><td>One person with two accounts and two different email addresses still passes.</td><td>Medium, and already accepted on 2026-12-09. Software can't prove that two accounts are two people.</td></tr>
+<tr><td>An admin with no email address can't take part until someone adds one in the sign-in system. Our system copies it within about 5 minutes, and then a waiting request can be approved.</td><td>Low. Users can't remove their own address.</td></tr>
+<tr><td>One person with two accounts and two different email addresses still passes. So does a program's login that someone with control of the sign-in system set up by hand as if it were a person, once it has an email address.</td><td>Medium, and already accepted on 2026-12-09. Software can't prove that two accounts are two people.</td></tr>
 </table>
 <h2>5. What has to change</h2>
 <p>A small code change in the same piece of work that builds the rule (PR #1307). No stored data changes.</p>
 <h2>6. Evidence</h2>
-<p>The security reviewer wrote two automated tests that try these tricks against a real database, and reports that both succeed on the code as it was. The fix is done when both tests show a refusal.</p>
+<p>The security reviewer wrote two automated tests that try these tricks against a real database, and both tricks worked on the code as it was. The Technical Architect then built both checks in a throwaway copy: every trick was refused, and the existing tests for the rule still passed. The real fix is done when the same tests pass in PR #1307.</p>
 </main></body></html>

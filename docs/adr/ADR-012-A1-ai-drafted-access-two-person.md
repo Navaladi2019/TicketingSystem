@@ -17,7 +17,7 @@ deciders: "Solution Architect (author; verdict); Technical Architect (round 1 CH
 
 **Status: ACCEPTED** on 2026-12-09 by the Solution Architect (TICK-1395, PR #1185), under the merge and close policy set by vknavaladi, after the comprehension Goldfish. OQ1 (the default for single-admin tenants) is configuration and is put to the owner without blocking. Round 1: Security returned CHANGES (S1 blocking), and the Technical Architect returned CHANGES (F4, F10, F11 blocking). Rev-1 accepted every item, and both reviewers returned APPROVE in round 2 with nothing blocking. No tie-break was needed. The form layout half of the same RFC is [[ADR-014-entity-layout]].
 
-> **Corrected by [[ADR-012-E1-requester-is-a-person-missing-email]] (PROPOSED 2026-12-17).** A1-8 and A1-12: only a `user` files a change request, and a missing email refuses the approval.
+> **Corrected by [[ADR-012-E1-requester-is-a-person-missing-email]] (ACCEPTED 2026-12-17).** A1-8 and A1-12: only a `user` files a change request, and a missing email refuses the approval.
 
 > **Invariants source.** The project description defines no invariants, so the invariant check against the project is **incomplete**. This amendment was checked against ADR-001 I1–I9 as amended by ADR-012 D12. It touches I1 (new tenant table), I4 (one publish path), I5 (masks, the dry run) and I8 (AI drafts only). I2, I3, I6, I7 and I9 are unchanged.
 
