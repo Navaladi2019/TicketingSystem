@@ -96,10 +96,10 @@ export interface NavaClient {
     /** The tenant's theme with the `ETag` a change must send (any signed-in user; `{light: {}}` when unset). */
     getTheme(): Promise<TenantTheme & { etag: string }>;
     /**
-     * Replaces the theme (tenant admin). `etag` is from `getTheme` or the last `putTheme`; a stale one is a
+     * Replaces the theme (tenant admin). `etag` is from `getTheme` or the last `setTheme`; a stale one is a
      * VersionConflict, a refused value or contrast pair a 422. One `Idempotency-Key` per submit.
      */
-    putTheme(theme: TenantTheme, o: { etag: string; idempotencyKey?: string }): Promise<TenantTheme & { etag: string }>;
+    setTheme(theme: TenantTheme, o: { etag: string; idempotencyKey?: string }): Promise<TenantTheme & { etag: string }>;
   };
   groups: {
     /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
@@ -254,7 +254,7 @@ export function createClient(opts: ClientOptions): NavaClient {
         const r = await api.GET("/api/v1/tenant/settings/theme");
         return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
       },
-      async putTheme(theme, o) {
+      async setTheme(theme, o) {
         const r = await api.PUT("/api/v1/tenant/settings/theme", {
           params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
           body: theme,

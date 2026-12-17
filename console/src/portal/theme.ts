@@ -18,7 +18,7 @@ export const FONT_STACKS: Readonly<Record<string, string>> = {
   inter: "Inter, system-ui, sans-serif",
   "system-sans": "system-ui, sans-serif",
   "system-serif": "ui-serif, Georgia, serif",
-  "system-mono": "ui-monospace, Menlo, Consolas, monospace",
+  "system-mono": "ui-monospace, monospace",
 }
 
 const COLOURS: readonly string[] = [...COLOUR_GROUPS.accent, ...COLOUR_GROUPS.surface]
@@ -76,13 +76,13 @@ export function applyResolved(style: Style, resolved: Readonly<ThemeValues>): vo
   }
 }
 
-/** One empty rule in a constructed style sheet (CSP allows no inline styles). `selector` is always our own text. */
-export function themeRule(selector: string, doc: Document = document): { style: CSSStyleDeclaration; remove: () => void } {
+/**
+ * A constructed style sheet (CSP allows no inline styles) with one empty rule per selector, and each rule's
+ * style to set values on. Selectors are always our own text.
+ */
+export function themeSheet(selectors: readonly string[], doc: Document = document): { styles: CSSStyleDeclaration[]; remove: () => void } {
   const sheet = new CSSStyleSheet()
-  sheet.insertRule(`${selector} {}`)
+  const styles = selectors.map((selector, i) => (sheet.cssRules[sheet.insertRule(`${selector} {}`, i)] as CSSStyleRule).style)
   doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
-  return {
-    style: (sheet.cssRules[0] as CSSStyleRule).style,
-    remove: () => void (doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((s) => s !== sheet)),
-  }
+  return { styles, remove: () => void (doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((s) => s !== sheet)) }
 }

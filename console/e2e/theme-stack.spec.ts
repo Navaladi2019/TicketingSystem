@@ -5,8 +5,10 @@ import type { Page } from "@playwright/test"
 
 import { call, TENANT_B_USER, token, USERS } from "./category/seed.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
-import { signInRequester } from "./portal/stack.ts"
+import { env, signInRequester } from "./portal/stack.ts"
 
+// Tenant A's seeded requester of the two-tenant journeys.
+const ALICE = { username: "alice@tenant-a.test", password: env("NAVA_ALICE_PASSWORD", "dev-only-alice") }
 const ACCENT = "#0f766e"
 const DEFAULT_ACCENT = "#1f5fbf"
 
@@ -48,7 +50,7 @@ test("S52: the saved accent is on tenant A's portal after sign-in and not on ten
   await guard.a11y(page, "theme saved")
 
   await signOut(page)
-  await signInRequester(page, USERS.requester)
+  await signInRequester(page, ALICE)
   await expect.poll(() => rootAccent(page)).toBe(ACCENT)
   await guard.a11y(page, "branded portal")
 

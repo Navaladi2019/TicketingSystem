@@ -14,12 +14,12 @@ import { useMe } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { themeKey } from "~/portal/PortalTheme"
 import {
-  applyResolved, checkValue, COLOUR_GROUPS, FONT_STACKS, FONT_TOKEN, RADIUS_TOKENS, resolvedValues, themeRule,
+  applyResolved, checkValue, COLOUR_GROUPS, FONT_STACKS, FONT_TOKEN, RADIUS_TOKENS, resolvedValues, themeSheet,
   type Mode, type Reason, type ThemeValues,
 } from "~/portal/theme"
 import { tenantLabel } from "~/shell/Shell"
 import { ApiErrorState, StatePanel } from "~/states/states"
-import { inputClass, useIdempotencyKey, useTenantId, useUnsavedWarning } from "../common"
+import { inputClass, useIdempotencyKey, useTenantId, useUnsavedWarning } from "./common"
 
 const MODES = ["light", "dark"] as const
 const MODE_LABEL: Record<Mode, MessageId> = { light: "admin.theme.light", dark: "admin.theme.dark" }
@@ -112,7 +112,7 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
     setDraft(draftOf(next))
   }
   const save = useMutation({
-    mutationFn: () => api.tenantSettings.putTheme(bodyOf(draft), { etag: base.etag, idempotencyKey: key.current() }),
+    mutationFn: () => api.tenantSettings.setTheme(bodyOf(draft), { etag: base.etag, idempotencyKey: key.current() }),
     onSuccess: (stored) => {
       key.renew()
       adopt(stored)
@@ -357,14 +357,14 @@ function Preview({ mode, values }: { mode: Mode; values: ThemeValues }) {
   const t = useT()
   const me = useMe().data
   const tenant = me ? tenantLabel(me) : ""
-  const [rule, setRule] = React.useState<ReturnType<typeof themeRule> | null>(null)
+  const [rule, setRule] = React.useState<ReturnType<typeof themeSheet> | null>(null)
   React.useLayoutEffect(() => {
-    const made = themeRule("[data-theme-preview]")
+    const made = themeSheet(["[data-theme-preview]"])
     setRule(made)
     return made.remove
   }, [])
   React.useLayoutEffect(() => {
-    if (rule) applyResolved(rule.style, values)
+    if (rule) applyResolved(rule.styles[0]!, values)
   }, [rule, values])
   const box = "border border-nava-border bg-nava-surface rounded-[var(--nava-radius-lg)]"
   return (

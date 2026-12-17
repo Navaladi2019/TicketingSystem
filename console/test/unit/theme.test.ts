@@ -38,6 +38,17 @@ describe("theme grammar", () => {
     expect(THEME_TOKENS).toHaveLength(14)
   })
 
+  it.each([
+    ["inter", "Inter, system-ui, sans-serif"],
+    ["system-sans", "system-ui, sans-serif"],
+    ["system-serif", "ui-serif, Georgia, serif"],
+    ["system-mono", "ui-monospace, monospace"],
+  ])("maps the font name %s to our stack before setProperty", (name, stack) => {
+    const s = style()
+    applyTheme(s, { "font-family-sans": name })
+    expect(Object.fromEntries(s.set)).toEqual({ "--nava-font-family-sans": stack })
+  })
+
   it("clears what an earlier theme set", () => {
     const s = style()
     applyTheme(s, { "color-accent": "#000000", "color-bg": "#ffffff" })

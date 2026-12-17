@@ -438,7 +438,7 @@ test("tenant theme: GET gives the ETag, PUT sends it as If-Match with an Idempot
     () => json(200, { light: { "radius-md": "8px" } }, { ETag: '"b"' }),
   ]);
   assert.deepEqual(await h.client.tenantSettings.getTheme(), { light: {}, etag: '"a"' });
-  const out = await h.client.tenantSettings.putTheme({ light: { "radius-md": "8px" } }, { etag: '"a"', idempotencyKey: "k1" });
+  const out = await h.client.tenantSettings.setTheme({ light: { "radius-md": "8px" } }, { etag: '"a"', idempotencyKey: "k1" });
   assert.deepEqual(out, { light: { "radius-md": "8px" }, etag: '"b"' });
   assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/tenant/settings/theme");
   assert.equal(h.calls[1]!.headers.get("If-Match"), '"a"');

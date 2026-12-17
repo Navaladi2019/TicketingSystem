@@ -2,7 +2,7 @@ import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { useApi } from "~/api/context"
-import { applyTheme, themeRule } from "./theme"
+import { applyTheme, themeSheet } from "./theme"
 
 export const themeKey = (tenantId: string) => ["tenant-theme", tenantId] as const
 
@@ -15,17 +15,13 @@ export function PortalTheme({ tenantId }: { tenantId: string }) {
   const theme = useQuery({ queryKey: themeKey(tenantId), queryFn: () => api.tenantSettings.getTheme() }).data
   React.useLayoutEffect(() => {
     if (!theme) return
-    const rule = themeRule(":root")
-    const root = document.documentElement
-    // Dark values only under dark mode; a tenant without them keeps the dark defaults.
-    const apply = () => applyTheme(rule.style, root.getAttribute("data-nava-theme") === "dark" ? (theme.dark ?? {}) : theme.light)
-    apply()
-    const mode = new MutationObserver(apply)
-    mode.observe(root, { attributeFilter: ["data-nava-theme"] })
-    return () => {
-      mode.disconnect()
-      rule.remove()
-    }
+    // One rule per mode: a plain :root rule would win over the dark defaults and leak light values into dark.
+    const sheet = themeSheet([':root:not([data-nava-theme="dark"])', ':root[data-nava-theme="dark"]'])
+    const [light, dark] = sheet.styles
+    applyTheme(light!, theme.light)
+    // A tenant without dark values keeps the dark defaults.
+    applyTheme(dark!, theme.dark ?? {})
+    return sheet.remove
   }, [theme])
   return null
 }

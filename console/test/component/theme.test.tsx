@@ -23,7 +23,7 @@ function themeApi(opts: { theme?: TenantTheme; put?: Array<Error | "ok">; get?: 
     if (fail) throw fail
     return { ...structuredClone(theme), etag: `"t${n}"` }
   }
-  fake.api.tenantSettings.putTheme = async (body, o) => {
+  fake.api.tenantSettings.setTheme = async (body, o) => {
     puts.push({ theme: structuredClone(body) as TenantTheme, etag: o.etag, key: o.idempotencyKey })
     const next = opts.put?.shift()
     if (next instanceof Error) throw next
@@ -142,8 +142,21 @@ describe("Portal theme screen", () => {
     await expect.element(page.getByRole("alert")).toMatchTextContent(has("Someone else saved this theme first. Reloaded the latest saved values, replacing your unsaved edits. Re-enter your changes and save again if you still want them."))
     await expect.element(field("radius-md")).toHaveValue("4px")
     await save().click()
-    await expect.poll(() => t.puts.length).toBe(2)
+    await expect.element(page.getByText("Theme saved. Signed-in users now see this brand in the hosted portal.")).toBeVisible()
     expect(t.puts[1]!.etag).toBe('"t1"')
+  })
+
+  it("works by keyboard: arrows change the mode, Enter saves", async () => {
+    const t = themeApi()
+    await renderApp(t.api, "/admin/theme")
+    await expect.element(field("color-accent")).toBeVisible()
+    ;(page.getByRole("tab", { name: "Light" }).element() as HTMLElement).focus()
+    await userEvent.keyboard("{ArrowRight}{Enter}")
+    await expect.element(page.getByRole("tab", { name: "Dark" })).toHaveAttribute("aria-selected", "true")
+    ;(field("radius-md").element() as HTMLElement).focus()
+    await userEvent.keyboard("{Control>}a{/Control}8px{Enter}")
+    await expect.poll(() => t.puts.length).toBe(1)
+    expect(t.puts[0]!.theme).toEqual({ light: {}, dark: { "radius-md": "8px" } })
   })
 
   it("keeps the edit and the key when the save fails on the server", async () => {
@@ -185,6 +198,40 @@ describe("portal theme", () => {
     await renderApp(t.api, "/portal")
     await expect.poll(() => t.gets.count).toBe(1)
     expect(rootVar("--nava-color-accent")).toBe("#5b8def")
+  })
+
+  it("puts each mode's values on its own rule, never on a plain :root", async () => {
+    await renderApp(themeApi({ theme }, {}).api, "/portal")
+    await expect.poll(() => rootVar("--nava-color-accent")).toBe("#0f766e")
+    const selectors = document.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => (r as CSSStyleRule).selectorText))
+    expect(selectors).toContain(':root:not([data-nava-theme="dark"])')
+    expect(selectors).toContain(':root[data-nava-theme="dark"]')
+    expect(selectors).not.toContain(":root")
+  })
+
+  it("is removed on leaving the portal", async () => {
+    await renderApp(themeApi({ theme }).api, "/portal")
+    await expect.poll(() => rootVar("--nava-color-accent")).toBe("#0f766e")
+    await page.getByTestId("account-menu").click()
+    await page.getByRole("menuitem", { name: "Admin" }).click()
+    await expect.element(page.getByRole("link", { name: "Portal theme" })).toBeVisible()
+    await expect.poll(() => rootVar("--nava-color-accent")).toBe("#1f5fbf")
+  })
+
+  it("is removed when the signed-in app goes away (sign-out)", async () => {
+    const screen = await renderApp(themeApi({ theme }, {}).api, "/portal")
+    await expect.poll(() => rootVar("--nava-color-accent")).toBe("#0f766e")
+    await screen.unmount()
+    expect(rootVar("--nava-color-accent")).toBe("#1f5fbf")
+  })
+
+  it("keeps the defaults and shows no error when the theme cannot be read", async () => {
+    const t = themeApi({ get: [new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" })] }, {})
+    await renderApp(t.api, "/portal")
+    await expect.element(page.getByTestId("area-portal")).toBeVisible()
+    await expect.poll(() => t.gets.count).toBeGreaterThan(0)
+    expect(rootVar("--nava-color-accent")).toBe("#1f5fbf")
+    expect(page.getByRole("alert").elements()).toHaveLength(0)
   })
 
   it("is not applied outside the portal", async () => {
