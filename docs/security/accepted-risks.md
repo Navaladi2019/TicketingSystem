@@ -252,3 +252,4 @@ proven; the row stays for the audit trail and names what reopens it).
   a `TODO(TODO-<story>-NN)` comment and delete the row here.
 - Owners marked † were inferred from the area of the code; confirm them when
   the risk is next reviewed.
+| AR-TICK-1422-01 (the operator override can run just after a second admin is added) | 🟡 Low | `nava-onboard two-person-off` counts the admin users as `nava_app` and writes as `nava_onboard`, in two transactions. An admin added between them is missed, and the rule is turned off for a tenant with two admins. It takes an operator running the command, which is audited with the reason. | Accepted (ADR-012-A1 A1-12, TICK-1422) | Security & Multi-Tenancy Reviewer | The override gets an API route, or one role can do both | [internal/onboard/twoperson.go](../../internal/onboard/twoperson.go) |
