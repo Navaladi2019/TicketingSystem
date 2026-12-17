@@ -2,7 +2,7 @@
 
 Story TICK-1401 · tasks TICK-1411 (P8A2-10) and TICK-1412 (P8A2-11) · ADR-007-A2 (A2-5, A2-6, A2-8, SEC-S3) · CI-C5, CI-C7.
 
-**Result (2026-12-18): PASS, story lines 1 to 4 and tenant isolation, on a fresh stack** with images built from `85b18e4cc` (the later commits of TICK-1412 change only tests and this kit). The hover colour pair of ADR-007-E2 was not on the story branch yet; run the kit again once it is.
+**Result (2026-12-18): PASS, story lines 1 to 4 and tenant isolation, on a fresh stack** with images built from `85b18e4cc` (the later commits of TICK-1412 change only tests and this kit). The run predates the hover colour pair of ADR-007-E2 (PR #1349) on the story branch; the run on the finished story branch covers it.
 
 | Run | Result | Log |
 | --- | --- | --- |
