@@ -1907,6 +1907,10 @@
     {
       "file": "20261214160000_two_person_guard.sql",
       "on_main": false
+    },
+    {
+      "file": "20261217100000_access_two_person_operator.sql",
+      "on_main": false
     }
   ]
 }
