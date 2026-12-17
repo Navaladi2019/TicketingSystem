@@ -2,17 +2,20 @@
 type: adr-amendment
 id: ADR-011-A1
 title: "Amendment A1 to ADR-011: webhook and mailbox addresses carry a permanent random label per tenant"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-17
+accepted: 2026-12-17 (Solution Architect verdict, TICK-1591)
 issue: TICK-1591
 rfc: "none of its own; the address form was settled in docs/adr/ADR-021/rfc/RFC-044-tenant-pods.md §3.2"
 supersedes: none
 amends: "[[ADR-011-inbound-caller-identity]] D1, D2, D3, D4, D6, D11, D12, IR9, IR11; [[ADR-011-E1-mtls-request-client-cert]] (the listener no longer offers HTTP/2); [[ADR-012-ai-in-workflows]] D6 (the host of the tool calls)"
-evidence: "docs/adr/ADR-011/A1/spikes/address-label-spike.md (PostgreSQL 16.10, go1.27.5); docs/adr/ADR-011/A1/critique/ (security-round1.md, technical-architect-round1.md, technical-architect-tls-test.md)"
-deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 APPROVE on condition of finding S1, which is included); Technical Architect (round 1 CHANGES, T1; revised, re-check of T1 open)"
+evidence: "docs/adr/ADR-011/A1/spikes/address-label-spike.md (PostgreSQL 16.10, go1.27.5); docs/adr/ADR-011/A1/critique/ (security-round1.md, technical-architect-round1.md, technical-architect-tls-test.md, technical-architect-recheck.md)"
+deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 APPROVE on condition of finding S1, which is included); Technical Architect (round 1 CHANGES, finding T1; re-check APPROVE); CTO (no tie-break needed)"
 ---
 
 # ADR-011 amendment A1: a permanent name for each customer in its addresses
+
+**Status: ACCEPTED, 2026-12-17** by the Solution Architect, after both reviewers approved and the comprehension check.
 
 **What changes:** every address that a customer gives to another system to send us messages or email will contain a permanent, random name for that customer.
 **Why:** today's design puts all customers on one shared address. If we later spread customers over several copies of the platform, we could not tell from the address which copy a message is for. Each customer's IT team would then have to change the addresses it has stored.
@@ -39,7 +42,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 | **A1-7 · shared functions** | In `internal/inbound/verify`:<br/>`ValidLabel(s string) bool`<br/>`LabelFromHost(host, inboundDomain string) (label string, ok bool)`<br/>`NormalizeMailbox(addr, inboundDomain string) (label, key string, replyToken []byte, ok bool)`<br/>The domain must be exactly one valid label in front of `inboundDomain` (which is `in.<domain>`), compared without regard to ASCII case. A trailing dot or a second level is refused. **`LabelFromHost` first removes a port and ignores its value.** `MailDeliveryKey`, which recognizes copies of a mail, takes `key@label` instead of `key`. |
 | **A1-8 · certificate and DNS** | One wildcard certificate for `*.in.<domain>`. **Only `nava-inbound` holds its key**: not the ingress (it passes connections through unopened), the router, the mail gateway or any other service. The installation's certificate tool renews it through a DNS check, outside `nava-inbound`, which holds no DNS credentials and rereads the files every minute. A CAA record limits who may issue it. DNS has one wildcard address record and one wildcard mail (MX) record, so a made-up label resolves like a real one. The MX record points to the name where the mail gateway receives internet mail. That name is outside `in.<domain>`, for example `mx.<domain>`, and has its own certificate. |
 | **A1-9 · listener** (D1, E1) | **HTTP/2 is off:** `NextProtos` is `http/1.1` only, `http.Server.Protocols` allows HTTP/1 only, and the server runs with `Serve` on a `tls.NewListener`. With `ServeTLS` alone, Go adds HTTP/2 back. The TLS handshake is refused unless the SNI is a well-formed label host or the mail host. This checks the form only, never whether the label exists. A sender that sends no SNI can't connect; some relays, such as nginx by default, send none. Refused handshakes are counted by reason (`no_sni`, `bad_form`). |
-| **A1-10 · mail route** | `POST /in/v1/mail` carries recipients of many tenants, so it has no label. It is served only on the **mail host**, where the gateway hands mail over to `nava-inbound`: `mail.in.<domain>` by default. That name can't have the form of a label. Label hosts serve only `/in/v1/{endpoint_id}`. A path on the wrong host gets the `401`. No customer stores this host, so it may later name a pod. If one recipient's tenant is paused, the others are stored and the answer is `503`. The gateway sends again, and D9 discards the copies.<br/>**What the gateway must do, or it isn't eligible:**<br/>• It accepts and stores a message before it hands it over. Nothing `nava-inbound` answers for a recipient may reach the sender, as an SMTP reply or as a bounce, also when retries run out. Unknown labels and names are accepted and dropped. Otherwise an outsider could find out during a move which mailbox names a customer has.<br/>• It retries from its own queue, with the same delivery id and recipients. If it can't, it must send one request per recipient.<br/>• It retries for at least 24 hours and at most 6 days (proposed). A pause should last 5 minutes, but can take hours if a move breaks off (ADR-021 R9). After D9's 7 days a late retry would be stored twice. |
+| **A1-10 · mail route** | `POST /in/v1/mail` carries recipients of many tenants, so it has no label. It is served only on the **mail host**, where the gateway hands mail over to `nava-inbound`: `mail.in.<domain>` by default. That name can't have the form of a label. Label hosts serve only `/in/v1/{endpoint_id}`. A path on the wrong host gets the `401`. No customer stores this host, so it may later name a pod. If one recipient's tenant is paused, the others are stored and the answer is `503`. The gateway sends again, and D9 discards the copies.<br/>**What the gateway must do, or it isn't eligible:**<br/>• It accepts and stores a message before it hands it over. Nothing `nava-inbound` answers for a recipient may reach the sender, as an SMTP reply or as a bounce, also when retries run out. Unknown labels and names are accepted and dropped. Otherwise an outsider could find out during a move which mailbox names a customer has.<br/>• It retries from its own queue, with the same delivery id and recipients. If it can't, it must send one request per recipient.<br/>• It retries for at least 24 hours and at most 6 days (proposed), and always less than D9's `dedup_horizon`. A pause should last 5 minutes, but can take hours if a move breaks off (ADR-021 R9). After D9's 7 days a late retry would be stored twice. |
 | **A1-11 · AI agents** (ADR-012) | **The callback ("doorbell") gets the label without extra work,** because it is an ordinary ADR-011 endpoint. A running task keeps that address for up to 30 days, so it must survive a move.<br/>**Tool calls with a run token go to `nava-core`, not to `nava-inbound`.** An agent's owner may store that address too, and a router can't read a tenant from an opaque token. So they use the same label on their own host: `{label}.agents.<domain>`. `nava-core` finds the tenant from the token, as ADR-012 D6 says, and refuses with the same `401` as for a bad token when the label isn't that tenant's. The host serves only the tool API. It has its own wildcard DNS record and certificate, held where `nava-core`'s TLS ends (the ingress today, the router later). S41 builds it, with its setting. |
 
 ### Order of checks for a webhook
@@ -111,7 +114,7 @@ These add to ADR-011's scenarios, or replace them where they differ.
 | **TICK-1323** handbook | The address form, the settings, the certificate and who holds its key. Senders must send SNI |
 | **TICK-1313** (S34 story) | Acceptance step 3 says B gets `409 route_taken` for A's mailbox name. Now B gets 201 and its own mailbox |
 | **TICK-1314** (S35 story) | The address examples; A and B can both use `support`; A1-10; CI-D12's mail half |
-| **TICK-1324** spike S3 (what the mail gateway can do), and the open choice of mail gateway | New question: can the gateway accept mail for **every** name under `in.<domain>` without registering each one? Also: does it meet the three rules in A1-10? After a `503`, it must retry from its own queue with the same delivery id and recipients. A gateway that fails isn't eligible |
+| **TICK-1324** spike S3 (what the mail gateway can do), and the open choice of mail gateway | New question: can the gateway accept mail for **every** name under `in.<domain>` without registering each one? Also: does it meet the three rules in A1-10? After a `503`, it must retry from its own queue with the same delivery id and recipients. A gateway that fails isn't eligible. Optional: can it keep a message that still isn't delivered after its last retry, and alert an operator? The sender can't be told |
 | **TICK-1334** (S41) | `{label}.agents.<domain>` with its own wildcard certificate, and CI-D18 |
 | **TICK-1336** (S43) | None: the doorbell inherits the label |
 
@@ -139,7 +142,7 @@ These add to ADR-011's scenarios, or replace them where they differ.
 | One certificate per label | Public certificate logs would list every label, and onboarding would wait for a certificate |
 | Keep 63-character mailbox names | Reply addresses could be 98 characters before the `@`; the limit is 64 |
 
-**Dissent:** none. Every finding of both reviews is included: findings S1 to S3 and T1 to T6. The Technical Architect still has to confirm the fix for finding T1.
+**Dissent:** none. Every finding of both reviews is included: findings S1 to S3 and T1 to T6. Both reviewers approved.
 
 **Changes after round 1:** ports in `Host` (T1); a stricter way to switch HTTP/2 off (T2); endpoint ids stay unique across tenants (T3); moving back and the fence's rights (T4, T5); rules for the mail gateway (finding S1, T6); where the label is read from (S2); labels given for a move (S3).
 

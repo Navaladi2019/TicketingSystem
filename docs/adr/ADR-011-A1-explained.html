@@ -23,7 +23,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill">PROPOSED · 2026-12-17</span> <span class="src">ADR-011-A1 · issue TICK-1591 · amends ADR-011, follows ADR-021 D6</span>
+<span class="pill">ACCEPTED · 2026-12-17</span> <span class="src">ADR-011-A1 · issue TICK-1591 · amends ADR-011, follows ADR-021 D6</span>
 
 <h1>Webhook and mailbox addresses that stay valid when a customer moves</h1>
 
@@ -88,5 +88,5 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>The server refuses malformed names and HTTP/2</td><td>Tested with a small server</td></tr>
 <tr><td>The whole service works together</td><td><strong>Not built yet</strong></td></tr>
 </tbody></table>
-<p>The test scripts and their output are in <a href="ADR-011/A1/spikes/address-label-spike.md">the spike report</a>. <strong>Reviews:</strong> Security approved on condition that email senders can't find out mailbox names; that is included. The Technical Architect found that a correct sender could be refused when the address contains a port number. That is corrected, and the re-check is open.</p>
+<p>The test scripts and their output are in <a href="ADR-011/A1/spikes/address-label-spike.md">the spike report</a>. <strong>Reviews:</strong> Security approved on condition that email senders can't find out mailbox names; that is included. The Technical Architect found that a correct sender could be refused when the address contains a port number. That is corrected, and the Technical Architect has approved too.</p>
 </main></body></html>

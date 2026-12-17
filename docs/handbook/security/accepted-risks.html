@@ -2081,7 +2081,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1591-01 (A1-R1, a move can be noticed)</td>
 <td>🟡 Low</td>
 <td>While a tenant is being moved, someone with a complete webhook address but not its secret gets <code>503</code> instead of <code>401</code>, and so learns that this tenant is being moved.</td>
-<td>Accepted with ADR-011-A1 (PROPOSED 2026-12-17, TICK-1591)</td>
+<td>Accepted with ADR-011-A1 (ACCEPTED 2026-12-17, TICK-1591)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A customer objects, or the fence allows reads</td>
 <td><a href="../../../docs/adr/ADR-011-A1-customer-labels-in-addresses.md#risks-and-residuals">ADR-011-A1</a></td>
@@ -2090,7 +2090,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1591-02 (A1-R2, the label is visible)</td>
 <td>🟡 Low</td>
 <td>The label of a tenant shows in DNS queries, in the TLS server name and in email addresses, so an observer can link traffic to one customer. The label alone gets only <code>401</code>.</td>
-<td>Accepted with ADR-011-A1 (PROPOSED 2026-12-17, TICK-1591)</td>
+<td>Accepted with ADR-011-A1 (ACCEPTED 2026-12-17, TICK-1591)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A contract requires hiding who our customers are</td>
 <td><a href="../../../docs/adr/ADR-011-A1-customer-labels-in-addresses.md#risks-and-residuals">ADR-011-A1</a></td>
@@ -2099,7 +2099,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1591-03 (A1-R3, the receiving domain is fixed)</td>
 <td>🟡 Low</td>
 <td><code>in.&lt;domain&gt;</code> can't change after customers have stored addresses, or each of them must edit its settings.</td>
-<td>Accepted with ADR-011-A1 (PROPOSED 2026-12-17, TICK-1591)</td>
+<td>Accepted with ADR-011-A1 (ACCEPTED 2026-12-17, TICK-1591)</td>
 <td>Technical Lead</td>
 <td>The installation's domain has to change</td>
 <td><a href="../../../docs/adr/ADR-011-A1-customer-labels-in-addresses.md#risks-and-residuals">ADR-011-A1</a></td>
