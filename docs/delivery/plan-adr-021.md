@@ -4,7 +4,7 @@ id: PLAN-021
 title: Implementing ADR-021 (customer pods), only the work before the first customer
 adr: "[[ADR-021-customer-pods]] (ACCEPTED 2026-12-16, TICK-1585; PR #1319)"
 issue: TICK-1588
-status: APPROVED (2026-12-16, PLAN VERDICT by the Solution Architect on TICK-1588, four edits folded in; D-21-3 agreed by the CTO)
+status: APPROVED (2026-12-16, PLAN VERDICT by the Solution Architect on TICK-1588, four edits folded in; D-21-3 agreed by the CTO; triggers set 2026-12-17 from vknavaladi's decision on TICK-1585)
 date: 2026-12-16
 owner: Technical Lead
 ---
@@ -13,17 +13,28 @@ owner: Technical Lead
 
 ## Summary
 
-**What ships:** running workflows number their signals and save their position (story S36), the address rule is written into ADR-011, and a load test says how many customers fit in one copy of the platform. **Building pods and moves is not planned here.** It waits for vknavaladi's answer on TICK-1585.
+**What ships:** running workflows number their signals and save their position (story S36), the address rule is written into ADR-011, and a load test says how many customers fit in one copy of the platform. **Building pods and moves is not planned here.**
+
+**DECISION (vknavaladi, 2026-12-17, TICK-1585): stay on PostgreSQL, launch on one copy, scale later.** The CTO reads this as covering S36 and the load test too. Only the address rule goes ahead now. The rest is parked:
+
+| Parked | Starts when | Must be finished |
+|---|---|---|
+| Load test (TICK-1590), harness included | A first customer or pilot has a date | Before they go live |
+| Workflow positions (TICK-1589, S36) | The same | Before they go live |
+| Signal numbers (TICK-1345, S36) | The AI steps or the workflow positions need them, whichever is first | Before what needs them |
+| Pods and moves | A trigger under "The cut" fires | |
+
+No CPU slot is requested until the load test's trigger fires. **A go-live date needs at least about 7 working days for S36** (a guess). The load test can run beside it: 3 days of harness and one CPU slot.
 
 | Item | Issue | Owner | Can start |
 |---|---|---|---|
-| Signal numbers, with ADR-021's unique index | TICK-1345 (in S36, TICK-1329) | Postgres & Data Modeling Specialist | **vknavaladi's go-ahead for S36** |
-| Workflow positions, the purge rule, and closing failed runs (R10) | **TICK-1589**, new in S36 | Principal Software Engineer | TICK-1345 merged |
+| Signal numbers, with ADR-021's unique index | TICK-1345 (in S36, TICK-1329) | Postgres & Data Modeling Specialist | **Parked:** the AI steps or TICK-1589 need it |
+| Workflow positions, the purge rule, and closing failed runs (R10) | **TICK-1589**, new in S36 | Principal Software Engineer | **Parked:** a first customer or pilot has a date. Then after TICK-1345 |
 | Acceptance kit and handbook for S36 | TICK-1346, TICK-1347 | Quality, Testing & CI Advisor; Technical Lead | After the two above |
-| Address rule: ADR-011-A1 | **TICK-1591**, new | Solution Architect | Plan approval |
-| Load test, `Design spike` | **TICK-1590**, new | Technical Architect | Harness: TICK-1587 merged. Run: a CPU slot |
+| Address rule: ADR-011-A1 | **TICK-1591**, new | Solution Architect | Now: this plan is approved |
+| Load test, `Design spike` | **TICK-1590**, new | Technical Architect | **Parked:** a first customer or pilot has a date. The run also needs a CPU slot |
 
-**Can TICK-1345 move up without the rest of its story?** Technically yes: it needs no other task. But S36 is on hold. vknavaladi parked the whole AI plan (PLAN-013 D-13-14), S36 included, until an explicit go-ahead. Moving it up for pods is a good reason to ask, not permission. So S36 stays in `backlog` until vknavaladi says yes.
+**Can TICK-1345 move up without the rest of its story?** Technically yes: it needs no other task. But nothing needs it yet, so it stays parked with S36.
 
 **The one risk that matters most:** the purge rule. If purge deletes a signal its workflow hasn't taken, an approval is lost without a trace. So purge keeps every signal unless it can see that the workflow took it or ended, and TICK-1589 tests the cases where it can't see.
 
@@ -31,14 +42,15 @@ owner: Technical Lead
 
 ```mermaid
 flowchart LR
-  OK["vknavaladi: go-ahead for S36"]:::ext --> T1
+  OK["First customer or pilot<br/>has a date"]:::ext --> T1
+  AI["AI steps released"]:::ext --> T1
   subgraph S36["S36 (TICK-1329)"]
     T1["TICK-1345<br/>signal numbers"] --> T2["TICK-1589<br/>positions, purge,<br/>failed runs"]
     T2 --> T3["TICK-1346<br/>kit"] --> T4["TICK-1347<br/>handbook"]
   end
-  P20["TICK-1587<br/>512 shards"]:::ext --> H["TICK-1590<br/>harness"] --> SLOT["CPU slot"]:::ext --> R["TICK-1590<br/>run"]
+  OK --> H["TICK-1590<br/>harness"] --> SLOT["CPU slot"]:::ext --> R["TICK-1590<br/>run"]
   AP["Plan approved"]:::ext --> A["TICK-1591<br/>ADR-011-A1"] --> S34["S34 webhooks"]:::ext
-  S36 --> C["First production customer"]:::ext
+  S36 --> C["First customer goes live"]:::ext
   R --> C
   classDef ext fill:#eee,stroke:#999,color:#222,stroke-dasharray: 4 3
 ```
@@ -48,28 +60,28 @@ gantt
   dateFormat YYYY-MM-DD
   axisFormat day %j
   title Working days from each item's own start (guesses)
-  section S36, from the go-ahead
+  section S36, from its trigger
   TICK-1345 :a, 2026-01-01, 2d
   TICK-1589 :b, after a, 3d
   TICK-1346 :c, after b, 1d
   TICK-1347 and acceptance :d, after c, 1d
   section Address rule, from approval
   TICK-1591 :e, 2026-01-01, 2d
-  section Load test, from TICK-1587
+  section Load test, from its trigger
   Harness :f, 2026-01-01, 3d
   Run, in one CPU slot :g, after f, 1d
 ```
 
-**Critical path:** go-ahead, TICK-1345, TICK-1589, kit, handbook.
+**Critical path, once a customer has a date:** TICK-1345, TICK-1589, kit, handbook.
 
 ## Decisions this plan makes
 
 | # | Decision |
 |---|---|
-| **D-21-1** | **S36 is released only on vknavaladi's go-ahead,** for S36 alone. The rest of PLAN-013 stays on hold. |
+| **D-21-1** | **S36 is released when a first customer or pilot has a date,** for S36 alone; the rest of PLAN-013 stays on hold (D-13-14). If the AI steps are released first, TICK-1345 starts then; TICK-1589 keeps its own trigger and leaves S36 if that hasn't fired. Replaces "on vknavaladi's go-ahead" (decision of 2026-12-17). |
 | **D-21-2** | **Positions join S36 instead of getting their own story.** They need TICK-1345, change the same tables, and share its kit and handbook task. That adds one task instead of three. PLAN-013 D-13-3 still holds: S36 ships before any AI story. |
 | **D-21-3** | **S36 may run beside S53: an exception to "no two open stories change the same file", agreed by the CTO on TICK-1588.** S53 changes nothing in the outbox, the workflows or purge. **It covers four files only:** `db/grants.yaml`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` and `docs/handbook/src/database/migration-history.json` (regenerated, never merged by hand). Any other shared file needs a new decision. **Conditions:** (1) S36 changes only the `outbox` and `workflow_ref` entries and adds its own tests and seed rows; new database tests go in new files. (2) The second story to reach `main` merges `main` first, gives its unmerged migrations new timestamps if they sort before `main`'s newest, and reruns full CI, isolation suite included, before its verdict. |
-| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first and S36 follows, before S63. If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority, and no customer date exists. |
+| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first and S36 follows, before S63. If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority. **If a customer date makes this order too slow, the Technical Lead asks the CTO.** |
 | **D-21-5** | **The fix for R10 is in TICK-1589.** A failing workflow closes its own row before it ends. It is the same code and the same replay test. |
 | **D-21-6** | **`signal_taken_seq` survives a continue-as-new in the row, not in the workflow's input.** RFC-044 says the run carries it. A run continues only right after `NextStep` has saved the number, and the update never lowers it, so the result is the same. It also avoids a field that an older worker would refuse. |
 | **D-21-7** | **The list of tenant tables waits for TICK-38.** It is optional in ADR-021, and its categories depend on how TICK-38 exports and deletes. Writing it now would probably mean writing it twice. Waiting costs the same work for a few more tables. |
@@ -116,12 +128,15 @@ S36, in this order: run the migrations, stop **all** old workers, then start the
 
 | Left out | Why | Trigger to revisit | Owner |
 |---|---|---|---|
-| **Pods without moves** (6 to 7 tasks) | vknavaladi hasn't chosen when (TICK-1585) | vknavaladi asks; a pod reaches 70% of its tested size; or a contract requires separation | Technical Lead |
+| **Pods without moves** (6 to 7 tasks) | One copy is enough at launch (decision of 2026-12-17) | vknavaladi asks; a pod reaches 70% of its tested size; or a contract requires separation | Technical Lead |
 | **Moves** (12 to 14 tasks, plus TICK-38 and TICK-1490), with spikes SP-M2 to SP-M5 | As above. They come with or after pods, once the spikes pass | Pods are planned | Technical Lead |
 | **List of tenant tables** | D-21-7 | TICK-38 starts, or pods are planned | Technical Lead |
 | **Rows of workflows that were terminated by hand in Temporal,** or whose close failed | Nothing inside the workflow can close them. They keep ids only, and a move asks Temporal about every open run first | Any row open for over 31 days (R10) | Technical Lead |
+| **One shared Temporal instead of one per pod** | With one copy, both designs look the same. Compared on TICK-1585 (source below); ADR-021 stands | **Before a second copy opens, compare ADR-021 with one shared Temporal again** | Solution Architect |
 
-No isolation, ordering or exactly-once work is cut.
+The comparison is the Solution Architect's comment of 2026-12-17 on [TICK-1585](mention://issue/01a27cc7-7e5a-74ed-9b48-dc34fedc8824) (comment `01a281b0-8b5c-7b7c-b304-8ea54b8716b6`).
+
+No isolation, ordering or exactly-once work is cut. S36 and the load test are parked, not cut: both must be finished before the first customer goes live.
 
 ## Size
 
