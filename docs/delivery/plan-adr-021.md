@@ -95,7 +95,8 @@ gantt
 |---|---|---|
 | TICK-1345 | TICK-1589 | `workflow_ref.signal_seq`; a run's signals arrive in number order; a start has 0; `outbox_interpreter_target_seq` makes numbers unique per run |
 | TICK-1589 | Moves (later) | The six position columns, with the meanings in its body. Only rows with `position_tracked` can be moved |
-| TICK-1591 | S34, S35 | The new address form. PLAN-012 and their tasks are updated before S34 leaves `backlog` |
+| TICK-1591 | S34, S35 | The new address form (ADR-011-A1, accepted 2026-12-17). PLAN-012 and their tasks are updated |
+| ADR-011-A1 | Moves (later) | What moves must add for addresses: see "What moves must cover for addresses" |
 
 ## Files
 
@@ -137,6 +138,20 @@ S36, in this order: run the migrations, stop **all** old workers, then start the
 The comparison is the Solution Architect's comment of 2026-12-17 on [TICK-1585](mention://issue/01a27cc7-7e5a-74ed-9b48-dc34fedc8824) (comment `01a281b0-8b5c-7b7c-b304-8ea54b8716b6`).
 
 No isolation, ordering or exactly-once work is cut. S36 and the load test are parked, not cut: both must be finished before the first customer goes live.
+
+## What moves must cover for addresses
+
+Moves have no issue yet. Whoever plans them takes these points from [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md):
+
+| Point | Source |
+|---|---|
+| While a customer is paused or has moved, a message to a complete, active address gets `503` with `Retry-After`. Everything else keeps the same `401`. **CI-D17** tests it. For mail, the sender sees no difference between an existing and an unknown mailbox | A1-5, A1-10 |
+| `nava_inbound` may read `id` and `move_phase` of its own tenant, because the fence runs as the calling role. CI-D3 changes with it | A1-5 |
+| `nava_onboard` may insert `tenants.address_label`, only for a move, and only the label that the directory holds for that same tenant. CI-D3 changes with it | A1-2 |
+| A tenant that moves back to a copy it was on before: update the `tenants` row that was kept there, with its label and bindings. A second insert would fail | A1-2 |
+| Onboarding also reserves each label in the directory, and those rows are never deleted | A1-2 |
+
+TICK-38 (deleting a customer) must keep the `tenants` row, its label and its bindings once the customer has had an address, so nobody else can ever get that address.
 
 ## Size
 
