@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 amendment A3 explained: actions and rules on each kind of record</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status" style="background:var(--warnbg);color:var(--warn);border-color:var(--warn)">PROPOSED · 2026-12-17</span> <span class="src">ADR-019-A3 · issue TICK-1595 · RFC-046</span>
+<h1>Actions and routing rules on each kind of record</h1>
+<blockquote><strong>The decision.</strong> An administrator edits named actions ("Assign to team") and routing rules ("network tickets go to the network team") on the kind of record they belong to, such as incident. The planned shared document that described the whole business is dropped. Three gaps in how people and AI run actions are closed.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let an administrator change what can be done to one kind of record without touching the others, and make sure neither a person nor an AI can do more than the administrator allows.</td></tr>
+<tr><td><strong>Today</strong></td><td>None of this is built. The accepted plan was one shared document for the whole business: a mistake about contracts would have stopped a change to incidents, and two administrators would have got in each other's way. It was shared mainly so that records could be connected, such as a contract with its sites. Those connections are postponed.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Each kind of record has its own list of actions and rules, and each change to it is kept as a new version. We expect this to work because our access rules are already kept the same way. An AI's suggestion is checked against two versions of the list: the one its workflow (the automatic steps it is part of) was set up with, and the newest one.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators have less to learn, but write an action once for each kind of record that needs it. They get two ready-made assignment actions to start from. Support agents see no difference, except that an action is refused when it depends on information they may not see. The stories now being built don't change.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Copies of the same action can drift apart. Automatic steps already under way finish with the conditions they started with, even if an administrator has made them stricter since. After an action changes, AI steps that use it stop until someone publishes their workflow again.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: two administrators change two kinds of record at the same moment and both succeed. At the end: an AI suggests an action, an administrator makes its conditions stricter, and the person who then clicks "accept" is refused.</td></tr>
+</table>
+
+<h2>2. Before and after</h2>
+<figure>
+<svg viewBox="0 0 720 210" role="img" aria-label="Before: one shared document holds the actions and rules of all record types. After: incident, request and contract each have their own document.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<text x="160" y="18" font-weight="bold">Planned until now</text><text x="530" y="18" font-weight="bold">This amendment</text>
+<rect x="20" y="35" width="280" height="150" rx="8" fill="#fff8c5" stroke="#9a6700"/>
+<text x="160" y="58">One document for the whole business</text>
+<rect x="40" y="75" width="75" height="90" rx="6" fill="#fff" stroke="#59636e"/><text x="77" y="124">Incident</text>
+<rect x="122" y="75" width="75" height="90" rx="6" fill="#fff" stroke="#59636e"/><text x="160" y="124">Request</text>
+<rect x="205" y="75" width="75" height="90" rx="6" fill="#fff" stroke="#59636e"/><text x="242" y="124">Contract</text>
+<rect x="360" y="35" width="105" height="150" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="412" y="90">Incident</text><text x="412" y="112" fill="#59636e">actions, rules</text><text x="412" y="130" fill="#59636e">version 5</text>
+<rect x="478" y="35" width="105" height="150" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="530" y="90">Request</text><text x="530" y="112" fill="#59636e">actions, rules</text><text x="530" y="130" fill="#59636e">version 2</text>
+<rect x="596" y="35" width="105" height="150" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="648" y="90">Contract</text><text x="648" y="112" fill="#59636e">actions, rules</text><text x="648" y="130" fill="#59636e">version 9</text>
+</g></svg>
+<figcaption>A mistake on the left blocks everything. On the right it blocks one kind of record.</figcaption>
+</figure>
+
+<h2>3. The three gaps</h2>
+<table>
+<tr><th>Gap</th><th>What could happen</th><th>Fix</th></tr>
+<tr><td>A hidden field counted as "empty"</td><td>An action requires "legal hold is not on". Someone who may not see the legal-hold field could run it on a record that <em>is</em> on legal hold</td><td>If an action's conditions use a field you may not see, it is refused. The message doesn't say why</td></tr>
+<tr><td>Nothing compared the person with the team</td><td>A ticket is given to the network team and to someone who isn't in it</td><td>A new condition: "this person is in the chosen team"</td></tr>
+<tr><td>An AI could start a workflow (a chain of automatic steps)</td><td>A workflow's changes skip the access check, so the AI could cause changes it may not make itself</td><td>A person must always approve such an action, whatever the settings say</td></tr>
+</table>
+
+<h2>4. An administrator tightens an action while an AI's suggestion waits</h2>
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="The AI suggests an action under version 3. An administrator publishes a stricter version 5. The person who accepts is checked against both versions. Only if both pass does the action run, after the same checks again.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="20" width="150" height="62" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="85" y="46">1. AI suggests</text><text x="85" y="64" fill="#59636e">conditions of version 3</text>
+<rect x="195" y="20" width="150" height="62" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="270" y="46">2. Administrator</text><text x="270" y="64" fill="#59636e">stricter version 5</text>
+<rect x="380" y="20" width="150" height="62" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="455" y="46">3. Person accepts</text><text x="455" y="64" fill="#59636e">checked against 3 and 5</text>
+<rect x="565" y="20" width="145" height="62" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="637" y="46">4. Just before saving</text><text x="637" y="64" fill="#59636e">checked again</text>
+<rect x="380" y="160" width="150" height="62" rx="8" fill="#fff" stroke="#cf222e"/><text x="455" y="186">Refused</text><text x="455" y="204" fill="#59636e">suggestion stays open</text>
+<rect x="565" y="160" width="145" height="62" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="637" y="186">Saved</text><text x="637" y="204" fill="#59636e">as that person</text>
+<text x="428" y="126" fill="#cf222e">no</text><text x="620" y="126" fill="#1a7f37">yes</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"><line x1="160" y1="51" x2="193" y2="51"/><line x1="345" y1="51" x2="378" y2="51"/><line x1="530" y1="51" x2="563" y2="51"/><line x1="455" y1="82" x2="455" y2="158"/><line x1="637" y1="82" x2="637" y2="158"/></g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>If the last check fails, nothing is saved and the workflow takes its error path.</figcaption>
+</figure>
+<p><strong>The principle:</strong> the version the workflow was published with is the most the AI may do. The newest version can only take away.</p>
+<ul>
+<li><strong>Stricter conditions</strong> count at once.</li>
+<li><strong>Looser conditions, or more changes added to the action,</strong> reach the AI only after someone publishes the workflow again.</li>
+<li><strong>The action now does something different, or was removed:</strong> the suggestion can't be accepted. Otherwise a person would approve one change and get another.</li>
+</ul>
+
+<h2>5. Which version counts</h2>
+<table>
+<tr><th>Who runs it</th><th>Version</th><th>Why</th></tr>
+<tr><td>A person</td><td>The newest</td><td>They see the result at once</td></tr>
+<tr><td>A workflow, a named action</td><td>The one the workflow was published with</td><td>An edit must not break steps already under way</td></tr>
+<tr><td>A workflow, a routing rule</td><td>The newest</td><td>A routing change should take effect at once</td></tr>
+<tr><td>An AI step, or a person accepting its suggestion</td><td>Both must pass</td><td>See section 4</td></tr>
+</table>
+
+<h2>6. The five choices this amendment had to make</h2>
+<table>
+<tr><th>Question</th><th>Decision</th><th>Rejected, and why</th></tr>
+<tr><td>Which version does an AI step check?</td><td>Both</td><td><strong>Only the older one:</strong> a person could do by accepting what they'd be refused directly. <strong>Only the newest:</strong> an edit could widen what the AI does with nobody reviewing it</td></tr>
+<tr><td>What if a workflow needs a rule table that was removed?</td><td>Removing it is refused while the newest version of a workflow uses it. An older workflow still running changes nothing, goes on by its "no rule matched" path, and records why</td><td><strong>Stop the workflow:</strong> nobody could repair it. <strong>Use the deleted rules:</strong> the administrator deleted them on purpose</td></tr>
+<tr><td>Do the built-in kinds of record come with "Assign to team"?</td><td>Yes: "assign to team" and "assign to person" for incident, request and change. Existing customers get them from a command our operators run, only where nothing has been set up yet. They give nobody new rights</td><td><strong>An example in the handbook only:</strong> every administrator would retype it</td></tr>
+<tr><td>Where is the list of states that count as "open"?</td><td>Next to the rules that use it</td><td><strong>With the record's fields and states:</strong> each change would look like a change to every record's format</td></tr>
+<tr><td>How much may one kind of record have?</td><td>50 actions, 10 rule tables of up to 200 rules, 256 KiB of text in all. Chosen, not measured</td><td><strong>A limit for the whole customer:</strong> administrators of different kinds of record would block each other again</td></tr>
+</table>
+
+<h2>7. Other options</h2>
+<table>
+<tr><th>Option</th><th>Why not</th></tr>
+<tr><td>Keep the one shared document</td><td>Better only if connected records, or actions shared by many kinds of record, were expected soon. The owner expects neither</td></tr>
+<tr><td>Store actions with the record's field definitions</td><td>Each routing change would create a new version of the format that every record refers to</td></tr>
+<tr><td>Keep actions and rules apart</td><td>A rule could point at an action that is gone</td></tr>
+<tr><td>A person approves every AI action</td><td>Safer, but administrators may already choose this for each step</td></tr>
+</table>
+
+<h2>8. How it is built and introduced</h2>
+<ul>
+<li><strong>One new database table</strong> replaces the one planned before. Each customer's rows are kept apart by the database itself, and stored versions can't be changed.</li>
+<li><strong>The database refuses</strong> a workflow that points at another customer's version, or at another kind of record's.</li>
+<li><strong>Try before publishing:</strong> an administrator can ask what a change would affect. The answer lists the workflows, also older ones, and the AI steps that would stop.</li>
+<li><strong>Nothing to migrate:</strong> no customer uses any of this yet.</li>
+<li><strong>If connected records return,</strong> they get their own small part; the shared document doesn't come back.</li>
+</ul>
+
+<h2>9. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Proposed rating</th><th>Look again when</th></tr>
+<tr><td>Stricter conditions don't reach workflow steps that were published earlier. The preview names those workflows</td><td class="warn">Medium</td><td>A customer needs a stricter rule to stop something already running</td></tr>
+<tr><td>An AI's change to a record can still set off a workflow that an administrator made to start on any change. We only require approval when the action itself starts one</td><td class="warn">Medium</td><td>An AI may act by itself on records that have such a workflow</td></tr>
+<tr><td>AI steps stop after their action changes, until the workflow is published again</td><td>Low</td><td>Customers report it</td></tr>
+<tr><td>Someone who can edit a ticket can find out, by trying, whether a colleague is in a team</td><td>Low</td><td>A customer treats team membership as confidential</td></tr>
+<tr><td>Copies of one action drift apart</td><td>Low</td><td>A customer keeps the same action on five or more kinds of record</td></tr>
+<tr><td>No saved draft for a future screen</td><td>Low</td><td>The workflow screen needs one</td></tr>
+</table>
+<p>Security has not reviewed these ratings yet.</p>
+
+<h2>10. Evidence</h2>
+<ul>
+<li><strong>The hidden-field gap is real in today's code:</strong> a missing field makes "not equal" true (<code>internal/condition/compare.go</code>). Nobody can reach it yet, because actions aren't built.</li>
+<li><strong>Not measured:</strong> no speed test was run, and the limits are our choice.</li>
+<li><strong>Still to be proven by tests:</strong> 13 acceptance tests are defined. Three must first fail without the protection they check: the hidden field, the stricter conditions, and two publishes at the same moment.</li>
+<li><strong>Not checked:</strong> our project description contains no ground rules, so we used the nine in the platform blueprint (ADR-001). None is weakened.</li>
+</ul>
+<p class="src">Full text: <a href="ADR-019-A3-actions-on-the-record-type.md">ADR-019-A3</a> · Proposal: <a href="ADR-019/A3/rfc/RFC-046-actions-on-the-record-type.md">RFC-046</a> · Amends <a href="ADR-019-explained.html">ADR-019</a> and its first amendment (PR #1315)</p>
+</main></body></html>
