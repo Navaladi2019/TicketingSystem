@@ -1,0 +1,18 @@
+1. The defaults on the new pair
+   light: 8.82; all 15 pairs: pass
+   dark: 7.52; all 15 pairs: pass
+2. Themes, light mode: failures on the 14-pair list -> on the 15-pair list
+   yellow accent, black text, default hover: pass -> ['on-accent/accent-hover 2.38 (needs 4.5)']
+   the same with a yellow hover: pass -> pass
+   yellow accent only (white text): ['on-accent/accent 1.43 (needs 4.5)'] -> ['on-accent/accent 1.43 (needs 4.5)']
+   teal accent only (the e2e theme): pass -> pass
+   blue accent, white text (the S50 tests): pass -> pass
+3. Every on-accent grey that passes on some accent but fails on the default hover
+   light: #000000 to #b9b9b9, worst 1.0
+   dark: #3b3b3b to #ffffff, worst 1.0
+4. Not covered: `text` on `surface-sunken` (hover of outline buttons), worst grey text, surface and bg that pass the list
+   light: 5.29 (text #656565 on surface/bg #e2e2e2)
+   dark: 4.81 (text #8e8e8e on surface/bg #000000)
+5. Not covered: `text` on the see-through dark background of an outline button (border-strong at 30% at rest, 50% on hover)
+   default text #eceef1: rest 11.38, hover 8.38
+   weakest grey text that passes the list #8e8e8e: rest 4.04, hover 2.97
