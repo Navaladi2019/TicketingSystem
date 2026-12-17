@@ -2,7 +2,8 @@
 type: adr-amendment
 id: ADR-019-A3
 title: "Amendment A3 to ADR-019 D1 to D9, D12 and D13, and to ADR-019-A1: actions and routing rules belong to one record type; no ontology_versions"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-17 (Solution Architect verdict, TICK-1595)
 date: 2026-12-17
 issue: TICK-1595
 rfc: RFC-046 (docs/adr/ADR-019/A3/rfc/RFC-046-actions-on-the-record-type.md)
@@ -13,22 +14,23 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 
 # ADR-019 amendment A3: actions and routing rules on each record type
 
-> **Status: PROPOSED.** The owner (vknavaladi) approved the direction on 2026-12-17. Revised once after the first reviews ([reviews and answers](ADR-019/A3/critique/)); the blocking items wait for their re-check. It merges only after ADR-019-A1 (PR #1315).
+> **Status: ACCEPTED, 2026-12-17,** by the Solution Architect (TICK-1595). The owner (vknavaladi) approved the direction the same day. The Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist approve the revised text, and the CTO settled the one disagreement ([reviews and answers](ADR-019/A3/critique/)). It merges only after ADR-019-A1 (PR #1315).
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
-**What changes:** an administrator opens one kind of record, such as "incident", and edits its named actions and its routing rules there. There is no longer one shared document that describes the whole business. Three gaps in how people and AI run actions are closed.
-**Why:** connections between records were the main reason for a shared document, and they are postponed. What is left belongs to one kind of record, and one bad edit shouldn't block all the others. Nothing is built yet, so the change costs little now.
-**What you'll see when it's done:** change a routing rule on "incident" and only "incident" is checked and changed. Tighten what an action requires, and an AI suggestion already waiting for approval must meet the new requirement too.
+**What changes:** an administrator opens one kind of record, such as "incident", and edits two things there: its named actions, such as "assign to team", and its routing rules, which decide which team or person gets a new record. The plan for one shared document about the whole business is dropped. Three gaps in that plan are closed too: an action could pass a condition on a field the person can't see, nothing checked that a chosen person is in the chosen team, and an AI could start a chain of automatic steps without a person's approval.
+**Why:** connections between records, such as a contract and its sites, were the main reason for a shared document, and they are postponed. What is left belongs to one kind of record, and one bad edit shouldn't block all the others. Nothing is built yet, so the change costs little now.
+**What you'll see when it's done:** change a routing rule on "incident" and only "incident" is checked and changed. Tighten what an action requires, and a change that an AI suggested earlier, and that still waits for a person's approval, must meet the new requirement too.
 
 **Codes used below:**
-- **ADR-019** = the accepted design for actions, rules and date starts; **Dn** = its parts. **A1** = its first amendment (who can be assigned, and the kept count); **A1-n** = its rules. **A2** = its second, still proposed ([PR #1324](https://github.com/Navaladi2019/TicketingSystem/pull/1324)). **A3-n** = the rules here; **Pn** = the RFC's numbers for them. **ADR-010** = access rules, **ADR-012** = AI in workflows, **ADR-001** = the platform's ground rules, **I1 to I9**.
+- [**ADR-019**](ADR-019-tenant-ontology.md) = the accepted design for actions, rules and date starts. Its parts: **D1** one document for the tenant, the "**ontology**", stored in `ontology_versions`; **D2** record types; **D3** links; **D4** actions; **D5** running one; **D6** criteria; **D7** the condition language; **D8** rule sets; **D9** workflow steps; **D10** when a workflow starts; **D11** starting on a date; **D12** why a record changed; **D13** what AI may propose; **D14** every new step ships in two releases. **CI-n** = its acceptance tests, not build jobs.
+- **A1** = its first amendment, [PR #1315](https://github.com/Navaladi2019/TicketingSystem/pull/1315). **A1-1** who can be assigned; **A1-2** which states count as open; **A1-3** a kept count of each person's records, which the first `least_open` rule of a type fills (the **fill**), or publish fails with `publish_busy`; **A1-11** what is recorded when nothing ran. **A2** = its second, still proposed ([PR #1324](https://github.com/Navaladi2019/TicketingSystem/pull/1324)). **A3-n** = the rules here; **Pn** = the RFC's numbers for them. **ADR-010** = access rules, **ADR-012** = AI in workflows, **ADR-001** = the platform's ground rules, **I1 to I9**.
 - **S79 to S84** = the stories that build ADR-019: S79 and S80 actions, S81 and S82 routing, S83 and S84 links. **S40** = the first AI step. **TICK-1360** = the task that checks and runs what an AI proposes. **AR-…** = an accepted risk.
 - **Type** = a record type (entity type), such as incident. **Tenant** = one customer. **Action** = a named change with typed **inputs**, **criteria** (conditions that must hold), **edits** and **side effects**; the only side effect so far is `start_workflow`. **Rule set** = an ordered table "when this, take that action". **Strategy** = how a rule picks a person: `fixed`, `round_robin`, `least_open` (fewest open records).
 - **Document** = one type's actions and rule sets, new here. **Current** = its newest version. **Pin** = the document version a workflow version was published against.
 - **`ApplyStep`** = the one database transaction that runs a workflow's `action` or `rules` step. **`on_rejected`**, **`on_no_match`**, **`on_error`**, **`on_suggested`** = where a workflow goes next when criteria fail, when no rule gave it anything to do, when an AI step can't go on, and when its proposal waits for a person.
 - **Autonomy** = an AI step's setting: `suggest` (a person decides) or act by itself. **Suggestion** = a stored proposal waiting for a person, the **accepter**. **Agent** = the account an AI step acts as. **Gate** = the checks in Go on everything an AI proposes.
-- **Mask** = the fields a reader may not see. **Row security** = PostgreSQL itself hides other tenants' rows. **`nava_app`**, **`nava_worker`** = the database roles of the API and of the workers. **`decisions`** = the API that shows why a record changed; **`action_run`** = the audit entry behind it.
+- **Mask** = the fields a reader may not see. **Hidden category** = a record's category the reader may not see; every field that belongs to the category is then masked too. **`x-nava-ref`** = a mark on an input that says it names a person or a team, so that Go checks it exists in this tenant. **Signal** = the message, sent through the **outbox** (the table of follow-up work), that wakes a waiting workflow. **Row security** = PostgreSQL itself hides other tenants' rows. **`nava_app`**, **`nava_worker`** = the database roles of the API and of the workers. **`decisions`** = the API that shows why a record changed; **`action_run`** = the audit entry behind it.
 
 ## Decision
 
@@ -37,7 +39,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 | **A3-1 · one document per type** (P1; replaces D1) | New table `entity_action_versions`, one row per type and version. Rows never change. `PUT` with `If-Match` publishes the next version, as access rules do today (`acl_versions`). There is no draft, no tenant-wide document and no `ontology_versions`. **Only tenant admins publish.** Two exceptions (A3-11), both our own code writing version 1 only: onboarding, and the operator command `reconcile-default-actions`. AI never publishes: the document joins ADR-012 D8's list of things AI can't change. |
 | **A3-2 · what is in it** (P2) | Format `nava.actions/v1`: `actions`, `rule_sets`, `open_states`. They are checked and switched together, so a rule can't name an action that is gone. |
 | **A3-3 · an action belongs to its type** (P3, P11; changes D4) | `targets` is gone. Keys are unique per type. The same action on five types is written five times; the owner accepted that. |
-| **A3-4 · publish checks** (P4) | Every field, state, team, person and workflow named must be this tenant's. An unknown id and another tenant's id get the same answer. D6 stands: no criterion compares an input with a stored field. A rule uses only actions in the same document. `start_workflow` names only a workflow of the same type. Parts not built yet are refused (`not_available`). |
+| **A3-4 · publish checks** (P4) | Every field, state, team, person and workflow named must be this tenant's. An unknown id and another tenant's id get the same answer. D6 stands: no criterion compares an input with a stored field. A rule uses only actions in the same document. `start_workflow` names only a workflow of the same type. Parts not built yet are refused (`not_available`): rule sets and `open_states` until S82, links and any side effect but `start_workflow` until their own story. |
 | **A3-5 · the pin** (P5; replaces D9's) | `workflow_definition_versions` gains `action_version`, which may be empty. Publishing a workflow sets it to the current version if the workflow has an `action` step, a `rules` step or an AI step that lists actions. For a `rules` step it is only a record, so that the publish report finds the workflow; the step still runs the current version. A foreign key makes PostgreSQL refuse a version of another type or tenant. |
 | **A3-6 · which version runs** | `action` step: the pin. `rules` step: the current one. A person: the current one. **An AI step: both, and both must agree** (A3-7). [Details](#which-version-runs). |
 | **A3-7 · AI: the pin is the most it may do, and the current version can only take away** | Five checks, all of which must hold: (1) the action is in the pin **and** in the current version; (2) its edits and side effects are equal in both; (3) the proposed input values are valid against **both** versions' inputs; (4) the **pinned** criteria pass; (5) the **current** criteria pass. The pinned edits are the ones that run. [What counts as a change](#what-counts-as-a-change-a3-7). |
@@ -71,7 +73,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 - **Both publishes run at `READ COMMITTED` and take the lock in a statement of its own. Everything they compare or check is read in later statements: the document's current version, the type's schema and states, and the current workflows. Nothing read before the lock is used for a check or for the pin.** Publishing a document never changes the locked row, so PostgreSQL gives no error when an earlier read is out of date. `Store.Publish` in `internal/workflowdefs` reads the type before its first lock today, so that order must change.
 - Publishing a document locks the type's row in `entity_definitions` `FOR NO KEY UPDATE`, then compares `If-Match`, checks, and inserts. **Don't copy `FOR UPDATE` from `internal/authz/publish.go`:** A1-3 forbids it here, because a save's audit entry needs that row while publish waits for the save.
 - Publishing a workflow with an `action` or `rules` step, or an AI step that lists actions, locks the same row `FOR SHARE`, before it creates or locks its own definition. So a workflow can't start naming a rule set while another admin removes it. Neither lock blocks a save.
-- A1-3's fill stays the last work before the commit. It now covers at most one type per publish.
+- A1-3's fill stays the last work before the commit. The fill now covers at most one type per publish.
 - Onboarding and the operator command use one transaction per type. Locking several types in one could deadlock with another run that takes them in a different order (the Postgres review reproduced it).
 
 **Cache.** Document versions may be cached by `(tenant_id, entity_definition_id, version)`, because they never change. **Which version is current is never cached:** it is read in the transaction that runs the action. Read the version number first, and fetch `doc` only if that version isn't cached. The cache is limited by bytes, 64 MiB per process by default (chosen, not measured), and drops the least recently used first; nothing else would ever expire.
@@ -134,6 +136,7 @@ The start payload and Temporal's history don't change. `ApplyStep` looks the ver
 
 - **Edits and side effects** are equal as parsed JSON: key order and spacing don't matter, list order does.
 - **Inputs are not compared.** The proposed values must be valid against both versions' input schemas.
+- **Both versions are checked with the same input values, and the pinned edits use those values too. Publish refuses `default` on an action's input, so no version can fill in a value of its own. "Valid" includes each version's `x-nava-ref` checks, not only its JSON Schema.** The refusal covers a `default` at any depth of an input's schema. Otherwise the current criteria could pass on one version's default while the pinned edit writes the other's.
 - **If a criterion in the current version names an input that the pinned version doesn't have, the action is refused with 409 `action_changed`.** The AI can't supply an input it was never shown, and "not equal" is true for a missing value.
 - **When the step starts,** an action that fails check 1 or 2, or the rule above, is not offered to the model. The step takes `on_error` only if none is left. The offered list is worked out once, in an activity, and stored on `agent_run`. If any action was left out, the step runs as `suggest`, because with fewer choices a model acting by itself could settle for a worse one.
 - **Each proposal, accept and run** makes all the checks again.
@@ -142,7 +145,7 @@ The start payload and Temporal's history don't change. `ApplyStep` looks the ver
 |---|---|
 | Title, description, or the text of an input | Keep running |
 | Optional input added that no criterion names | Keep running |
-| Input's allowed values narrowed | Keep running; refused only if the proposed value is no longer allowed |
+| Input's allowed values narrowed, or `x-nava-ref` added to it | Keep running; refused only if the proposed value is no longer allowed |
 | Criteria tightened | Keep running; both versions' criteria must pass |
 | Criterion added on a new input | That action is refused |
 | Required input added, or an input renamed | That action is refused, because the values don't fit. This is noticed only after a call to the model, so the publish report marks it, using the same Go function as the gate |
@@ -150,7 +153,7 @@ The start payload and Temporal's history don't change. `ApplyStep` looks the ver
 
 **Why this is safe:** the pinned edits run, with inputs the pin allows, under both versions' criteria. So the current version can only refuse.
 
-**Dissent.** The Security & Multi-Tenancy Reviewer asked that every input count as a change. The CTO ruled for this text, proposed by the Technical Architect, with the rule on new inputs added: otherwise correcting a description would stop every workflow that lists the action.
+**Dissent.** The Security & Multi-Tenancy Reviewer asked that every input count as a change. The CTO ruled for this text, proposed by the Technical Architect, with the rule on new inputs added: otherwise correcting a description would stop every workflow that lists the action. On the re-check Security dropped that condition and found one remaining case, an input's `default`; its fix is the rule above. No disagreement is left.
 
 ### An administrator tightens an action while a suggestion waits
 
@@ -211,7 +214,7 @@ An AI step that acts by itself passes the same checks, as the agent, in the tran
 - **Publishing a workflow** reports each action the workflow uses whose content differs between its previous pin and the new one. Republishing to change a timer also adopts every other change to those actions, and this is where the administrator sees them.
 - **Warning `ai_edit_may_start_workflow`,** when a workflow is published and its type has both an AI step that acts by itself and a workflow with one of the triggers in `AR-TICK-1595-02`.
 - **Warning `criterion_field_masked`:** a criterion names a field that the type's current access rules hide from someone. It uses the same check as A3-8, computed masks included. Those people will always be refused (A3-8), and the refusal won't say why.
-- **A refused document** is 422 `invalid_actions`, with a pointer and a rule for each problem. A criterion on a field marked secret (`x-nava-secret`) is one of them. So are a duplicate key and the character `\u0000`, which the `json` column would accept and the audit step would fail on. A1's `open_states_required` becomes such a rule.
+- **A refused document** is 422 `invalid_actions`, with a pointer and a rule for each problem. A criterion on a field marked secret (`x-nava-secret`) is one of them. So are a `default` in an input, a duplicate key and the character `\u0000`, which the `json` column would accept and the audit step would fail on. A1's `open_states_required` becomes such a rule.
 - **D1's error `ontology_reference` is gone.** Publishing a type already refuses to remove a field, state or transition (`Breaking`, `internal/metadata/classify.go`), and no route deletes a type. The test stays and expects that refusal.
 - **Audit.** A diff holds at most 64 KiB; above that the entry stores `[]`, marked as truncated. The version's row and its hash are then the full record.
 
@@ -241,11 +244,11 @@ Today a missing field makes "not equal" true (`Field.Holds`, `internal/condition
 
 Unchanged: D10, D11, D14, the route that runs an action, A1's three tables and trigger. S77 and S78 use none of this. The Technical Lead updates PLAN-019 and the stories after acceptance.
 
-**Rollout.** The table, the empty pin column and its key ship before any service writes them. Older services insert workflow versions without a pin. That is valid, because they refuse the steps that need one. Both new steps still take two releases (D14).
+**Rollout.** The table, the empty pin column and its key ship before any service writes them. Older services insert workflow versions without a pin. That is valid, because they refuse the steps that need one. Both new steps still take two releases (D14): S81 teaches every service to run them while publish refuses them, and S82 lets administrators publish them.
 
 ## Acceptance tests
 
-ADR-019's tests stand. CI-1, CI-5, CI-7 and CI-8 read "the type's document" for "the ontology".
+[ADR-019's tests](ADR-019-tenant-ontology.md#acceptance-tests) stand. CI-1, CI-5, CI-7 and CI-8 read "the type's document" for "the ontology".
 
 | # | Proves | Story |
 |---|---|---|
@@ -256,7 +259,7 @@ ADR-019's tests stand. CI-1, CI-5, CI-7 and CI-8 read "the type's document" for 
 | A3-T5 | Legal hold is true and hidden from the caller, and the criterion is "legal hold is not true": refused, with the same body as an ordinary failed criterion. The same with the field false, missing, inside `not`, and in an `any` whose other branch passes. The same for an agent, for an accepter whose mask differs from the agent's, and for a field hidden only because its category is hidden. A criterion `not {cmp: assignment_group_id …}`, a `ref`, an `under` and a `shared` are each refused at publish. The warning `criterion_field_masked` appears in the same cases. **With today's evaluation the first case must pass, which is the bug** | S80; S40 for AI |
 | A3-T6 | `in_group_param`: a member passes. A non-member, a removed or disabled person, a deleted team, and another tenant's person or team are refused. Publish refuses it on an optional input, in a rule's condition and in a trigger's `when`. A reader without write access gets 403 for a member and for a non-member alike | S80 |
 | A3-T7 | AI suggests, then the administrator tightens the criteria: accepting is 422 with no signal, and the suggestion is still open. The same change made between accept and run: nothing written, `on_error`. **With pinned criteria only, both must wrongly run** | S40 |
-| A3-T8 | Each row of the [table of changes](#what-counts-as-a-change-a3-7), between suggestion and accept. Runs: new text on an input, an unused optional input added, narrowed values that still allow the proposed one. 409 `action_changed`: narrowed values that don't, a required input added, an input renamed, a "not equal" criterion on a new optional input, an edit or side effect changed, the action removed. Reordered keys: no change. Reordered edits: a change. With the criteria loosened, the pinned criteria still refuse | S40 |
+| A3-T8 | Each row of the [table of changes](#what-counts-as-a-change-a3-7), between suggestion and accept. Runs: new text on an input, an unused optional input added, narrowed values that still allow the proposed one. 409 `action_changed`: narrowed values that don't, `x-nava-ref` added to an input whose proposed value doesn't pass it, a required input added, an input renamed, a "not equal" criterion on a new optional input, an edit or side effect changed, the action removed. Reordered keys: no change. Reordered edits: a change. With the criteria loosened, the pinned criteria still refuse | S40 |
 | A3-T14 | An AI step lists two actions and one was changed before it starts: the model is offered the other, and the step only suggests, even if set to act by itself. With both changed: `on_error` and no call to the model. Retrying the activity gives the same list | S40 |
 | A3-T9 | An AI step set to act by itself, with confidence 1, proposes an action with `start_workflow`: a suggestion, no write and no start. Accepted by a person: one start. Accepted by an integration account or by the agent: 403, no signal and no start. If the accepter is no longer a person's account when the step runs: nothing written, no start, `on_error` | S40 |
 | A3-T10 | A rule set is removed while an older workflow version waits before its `rules` step: the step takes `on_no_match`, changes nothing and leaves one `not_run` entry, also after a retry. The same if the rule set is put back after the save and before the retry: the retry still takes `on_no_match`. An admin sees `rule_set_removed`; anyone else sees no reason | S82 |
@@ -271,7 +274,7 @@ Every row also tests 401, and that another tenant's type or record gets the same
 | Operation | Scenarios |
 |---|---|
 | `GET /api/v1/entity-types/{key}/actions` | 200 with `ETag`; 403 not an admin; 404 unknown type, or no document yet (same body) |
-| `PUT /api/v1/entity-types/{key}/actions` | 200 with the report, one version and one audit entry; 200 replay with the same `Idempotency-Key`, writes once; 400 not a JSON object, or no `Idempotency-Key`; 403; 404; 409 key reused with another body; 412 stale; 428 no `If-Match`; 422 `invalid_actions` for each of: bad shape; unknown field, state or workflow; a team or person that is unknown or another tenant's; an input compared with a stored field; a secret field; a condition criteria may not use; a duplicate key; `\u0000`; `rule_set_in_use`; `open_states_required`; `not_available`; over a limit. 503 `publish_busy` (A1-3), then 200 with the same key |
+| `PUT /api/v1/entity-types/{key}/actions` | 200 with the report, one version and one audit entry; 200 replay with the same `Idempotency-Key`, writes once; 400 not a JSON object, or no `Idempotency-Key`; 403; 404; 409 key reused with another body; 412 stale; 428 no `If-Match`; 422 `invalid_actions` for each of: bad shape; unknown field, state or workflow; a team or person that is unknown or another tenant's; an input compared with a stored field; a secret field; a condition criteria may not use; an input with a `default`, at its top level or nested; a duplicate key; `\u0000`; `rule_set_in_use`; `open_states_required`; `not_available`; over a limit. 503 `publish_busy` (A1-3), then 200 with the same key |
 | `PUT …/actions?dry_run=true` | 200 with the report and nothing written; 403, 404, 412, 422 and 428 as above. The same key then works for the real publish |
 | `GET /api/v1/entity-types/{key}/actions/versions/{n}` | 200; 403; 404 unknown type or version |
 | `POST /api/v1/records/{entity}/{id}/actions/{key}` (changed) | ADR-019's list, plus: 422 `action_criteria_failed` for a hidden field, identical to an ordinary failure; the same 422 for a person outside the chosen team; 403 before any criterion for a caller who can't write; 404 for an action of another type |
@@ -306,11 +309,11 @@ The five open points list theirs above. The others:
 
 ## Competitive Gate (ADR-008)
 
-**Result:** PASS with accepted risk CP-SN-05, as ADR-019. That risk, "hard to learn", was accepted partly because templates ship filled in. They go here. In their place come one concept fewer, two ready-made actions and a handbook example. The axis (X2), its measure (M-X2) and the revisit trigger stay: a trial administrator can't add a routing rule unaided.
+**Result:** PASS with accepted risk CP-SN-05, as ADR-019. That risk, "hard to learn", was accepted partly because templates ship filled in. They go here. In their place come one concept fewer, two ready-made actions and a handbook example. The axis (X2, configuration) and its measure (M-X2) stay. So does the trigger for looking at this risk again, which is a trial administrator who can't add a routing rule unaided.
 
 ## Residual risks
 
-Security accepted `-01` and `-02` at Medium and `-04` at Low; the others are our proposals. The rows go into `docs/security/accepted-risks.md` on acceptance.
+Security accepted `-01` and `-02` at Medium and `-04` at Low; the others are our proposals. The rows are in `docs/security/accepted-risks.md`.
 
 | Id | Risk | Rating | Owner | Revisit when |
 |---|---|---|---|---|
