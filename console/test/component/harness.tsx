@@ -165,6 +165,8 @@ export function fakeApi(over: FakeOver = {}) {
         if (over.timeZone instanceof Error) throw over.timeZone
         return { time_zone: over.timeZone ?? "Europe/Berlin" }
       },
+      getTheme: async () => ({ light: {}, etag: '"t0"' }),
+      putTheme: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},

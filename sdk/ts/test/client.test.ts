@@ -431,3 +431,17 @@ test("groups.list reads GET /groups and returns items and truncated", async () =
   assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/groups");
   await assert.rejects(h.client.groups.list(), (e) => e instanceof NavaProblem && e.status === 403);
 });
+
+test("tenant theme: GET gives the ETag, PUT sends it as If-Match with an Idempotency-Key", async () => {
+  const h = harness([
+    () => json(200, { light: {} }, { ETag: '"a"' }),
+    () => json(200, { light: { "radius-md": "8px" } }, { ETag: '"b"' }),
+  ]);
+  assert.deepEqual(await h.client.tenantSettings.getTheme(), { light: {}, etag: '"a"' });
+  const out = await h.client.tenantSettings.putTheme({ light: { "radius-md": "8px" } }, { etag: '"a"', idempotencyKey: "k1" });
+  assert.deepEqual(out, { light: { "radius-md": "8px" }, etag: '"b"' });
+  assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/tenant/settings/theme");
+  assert.equal(h.calls[1]!.headers.get("If-Match"), '"a"');
+  assert.equal(h.calls[1]!.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await h.calls[1]!.json(), { light: { "radius-md": "8px" } });
+});

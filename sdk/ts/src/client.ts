@@ -65,6 +65,8 @@ export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
+/** The tenant's brand theme (ADR-007-A2 § Theme); `dark` is absent when the tenant set none. */
+export type TenantTheme = components["schemas"]["TenantTheme"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
@@ -91,6 +93,13 @@ export interface NavaClient {
   tenantSettings: {
     /** The tenant's time zone (tenant admins only: others get a 403 NavaProblem). */
     getTimeZone(): Promise<TenantTimeZone>;
+    /** The tenant's theme with the `ETag` a change must send (any signed-in user; `{light: {}}` when unset). */
+    getTheme(): Promise<TenantTheme & { etag: string }>;
+    /**
+     * Replaces the theme (tenant admin). `etag` is from `getTheme` or the last `putTheme`; a stale one is a
+     * VersionConflict, a refused value or contrast pair a 422. One `Idempotency-Key` per submit.
+     */
+    putTheme(theme: TenantTheme, o: { etag: string; idempotencyKey?: string }): Promise<TenantTheme & { etag: string }>;
   };
   groups: {
     /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
@@ -240,6 +249,17 @@ export function createClient(opts: ClientOptions): NavaClient {
     tenantSettings: {
       async getTimeZone() {
         return check(await api.GET("/api/v1/tenant/settings/time-zone")).data;
+      },
+      async getTheme() {
+        const r = await api.GET("/api/v1/tenant/settings/theme");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async putTheme(theme, o) {
+        const r = await api.PUT("/api/v1/tenant/settings/theme", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: theme,
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
       },
     },
     groups: {
