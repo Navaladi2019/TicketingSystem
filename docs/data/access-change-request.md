@@ -86,6 +86,54 @@ from database `now()` and the current ACL version (A1-8).
   created_at)` serves the list, and the single-use key serves lookups by
   definition.
 
+## Gate and decisions in Go (TICK-1420)
+
+`internal/authz/twoperson.go` (gate, approver checks, audit entries) and
+`internal/authz/changerequest.go` (the four operations). Tests:
+`internal/server/two_person_integration_test.go`,
+`internal/authz/twoperson_test.go`.
+
+`publishRaw` holds the only insert into `acl_versions`, so every publish path
+meets the gate, under the definition's row lock:
+
+```mermaid
+flowchart TD
+    P["publishRaw: PUT access, PublishIfNone,<br/>LimitWriteFields, the test seam"] --> V{"has the type a version?"}
+    V -- no --> I["insert the version and its audit entry"]
+    V -- yes --> C{"ClassifyChange against the newest version"}
+    C -- narrowing --> I
+    C -- widening --> S{"tenants.access_two_person?"}
+    S -- off --> I
+    S -- on --> R["ErrSecondApprovalRequired with the reasons,<br/>nothing written"]
+    A["ApproveChangeRequest"] --> Q{"request row: approved with decided_at = now(),<br/>by this publisher, same definition, version and bytes?"}
+    Q -- yes --> I
+    Q -- no --> R
+```
+
+The approval reaches `publishRaw` in an unexported field that only
+`approveACL` sets. `TestAccessVersionsAreInsertedBehindTheGate` checks both
+that and the single insert.
+
+| Operation | Order of checks | Errors |
+|---|---|---|
+| `CreateChangeRequest` | No AI run, admin, base version is the newest, ids are the tenant's, widening | `ErrAIRunNotAccepted`, `ErrForbidden`, `ConflictError`, `InvalidPolicyError`, `ErrNotWidening` |
+| `ApproveChangeRequest` | Lock the request, then the definition. Admin, user, not the requester, separate. Pending, not expired, not stale. Stored policy checked again, same bytes, still widening. | `ErrNoChangeRequest`, `ErrForbidden`, `ErrApproverNotUser`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
+| `RejectChangeRequest` | Lock, admin, pending | `ErrNoChangeRequest`, `ErrForbidden`, `ErrRequestDecided` |
+| `WithdrawChangeRequest` | Lock, requester, pending | `ErrNoChangeRequest`, `ErrNotRequester`, `ErrRequestDecided` |
+
+- **Separate** means: no shared email (compared without case and surrounding
+  space), no shared federated identity (provider and user id), and an admin
+  membership older than the request. Unknown is refused: a NULL `added_at`,
+  NULL `federated_links`, or a link to a common provider with no user id.
+- **The caller must roll back on an error.** The request is marked approved
+  before its version is published. `tenancy.InTenantTx` does this.
+- **Checks the route adds.** Mask fields, policy fields, transition targets
+  and the number-format coupling need the definition's reader, so the route
+  runs them in the same transaction, for a filing and an approval as for a
+  `PUT`.
+- **Fixtures.** The rule is on by default. A test fixture that publishes
+  widening versions directly calls `acltest.TwoPersonOff` as the superuser.
+
 ## Guard (TICK-1420)
 
 A column grant cannot say "only with an approval", so the database checks it.
@@ -140,7 +188,9 @@ UPDATE of a decision column, must have an audit entry about the request in
 the same transaction. So the service writes one entry on create and one on
 each decision (approve, reject, withdraw). An approval also writes its
 `acl_policy` publish entry, with `CausationID` the request entry (A1-8). The
-DB enforces the request entries; it does not enforce the causation link.
+DB enforces the request entries; it does not enforce the causation link. A
+setting approval writes a `tenant_setting` entry instead, with the same
+`CausationID`.
 
 ## Columns on existing tables
 
