@@ -33,8 +33,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dt>Today</dt><dd>The service that receives messages isn't built yet. The current design puts all customers on one shared address. With several copies of the platform, we couldn't tell from that address which copy a message is for, and every customer would have to change the settings of its other systems.</dd>
 <dt>What's new</dt><dd>Each customer gets a permanent, random name, which we call its label. The label is part of every address the customer gives out. It works like a postal code: it says where to deliver, but it doesn't prove who sent a message. When another system sends us a message over the web, it still has to prove who it is, with a password-like secret that works for one address only. Anyone may write to a mailbox, as with any email address.</dd>
 <dt>Who is affected</dt><dd>No one today. Later, customers will see longer addresses, and two customers can both have a mailbox called "support". Our engineers change a few tasks that haven't started, and a small part of code that nothing uses yet.</dd>
-<dt>Risks</dt><dd>All these addresses share one proof that they are really ours (a certificate). If the secret file behind it were stolen, someone who can also send a customer's internet traffic to their own server could pretend to be us, and read the messages. During a move, our answer "try again later" shows anyone who has a full address that the customer is being moved, but nothing else.</dd>
-<dt>How we'll know it worked</dt><dd>So far we have only tried out the main ideas in small experiments: how labels are created and looked up, and how wrong names are refused. Once the service is built, automatic tests will send messages for one customer to another customer's label. They will check that the sender always gets the same refusal and that nothing is stored.</dd>
+<dt>Risks</dt><dd>All these addresses share one proof that they are really ours (a certificate). If the secret file behind it were stolen, someone who can also send a customer's internet traffic to their own server could pretend to be us, and read the messages. For a few minutes during a move, we ask other systems to send their message again later. That answer shows anyone who has a full web address that the customer is being moved, but nothing else. People who send email don't see it.</dd>
+<dt>How we'll know it worked</dt><dd>So far we have only tried out the main ideas in small experiments: how labels are created and looked up, and how wrong names are refused. Once the service is built, automatic tests will send messages for one customer to another customer's label. They will check that nothing is stored and that a system with a wrong label gets the same answer as one with an unknown address. When moving customers is built, trial moves will check that the old addresses still work.</dd>
 </dl>
 
 <h2>2. The new addresses</h2>
@@ -56,7 +56,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <li><strong>The label is permanent.</strong> It is random, and it is never given to another customer, also after a customer has left.</li>
 <li><strong>The label isn't a password.</strong> The secret or certificate of the single address still proves the sender.</li>
 <li><strong>Mailbox names belong to the customer.</strong> Two customers can both use "support", and neither can see the other's mail. Names can have up to 29 characters, so that reply addresses stay within the limit of email.</li>
-<li><strong>During a move the sender hears "try again later" (503),</strong> so no message is given up. Only someone with the complete address gets this answer.</li>
+<li><strong>During a move the sender hears "try again later" (503),</strong> so no message is given up. Only someone with the complete web address gets this answer. Someone who sends email never sees it, because that would show which mailboxes a customer has.</li>
 <li><strong>One connection, one address.</strong> We switch off HTTP/2, a newer way of sending web requests, for these addresses. With it, a sender could use one connection for two customers and reach the wrong copy.</li>
 <li><strong>AI agents get the label too.</strong> This covers the address where an agent reports that it has finished, and the address where it uses our tools.</li>
 </ol>
@@ -64,7 +64,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>5. What has to be done</h2>
 <table><thead><tr><th>Part</th><th>When</th></tr></thead><tbody>
 <tr><td>The label, the new address form and the certificate</td><td>In the existing webhook tasks (story S34). No new task</td></tr>
-<tr><td>Email to labelled mailboxes</td><td>In the existing email story (S35). The mail provider we choose must accept mail for every name under our receiving domain</td></tr>
+<tr><td>Email to labelled mailboxes</td><td>In the existing email story (S35). The mail provider we choose must accept mail for every name under our receiving domain, and must not tell senders whether a mailbox exists</td></tr>
 <tr><td>Tool address for AI agents</td><td>In the existing story for outside agents (S41)</td></tr>
 <tr><td>The "try again later" answer</td><td>When moving customers is built</td></tr>
 </tbody></table>
@@ -74,7 +74,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <ul>
 <li><strong>One certificate key for all addresses.</strong> While there is one copy of the platform, this is no worse than one shared address. Only the receiving service holds the key.</li>
 <li><strong>The label can be seen.</strong> Someone who watches a sender's network can tell that messages go to the same customer. With the label alone they can't send or read anything.</li>
-<li><strong>A move can be noticed</strong> by someone who has a complete address, without its secret.</li>
+<li><strong>A move can be noticed</strong> by someone who has a complete web address, without its secret.</li>
+<li><strong>Some senders must change a setting.</strong> A sending system has to name our address when it opens the connection. Nearly all do, but some company relay servers don't by default.</li>
 <li><strong>The receiving domain is fixed.</strong> The part after the label can't change once customers use it.</li>
 </ul>
 
@@ -87,5 +88,5 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>The server refuses malformed names and HTTP/2</td><td>Tested with a small server</td></tr>
 <tr><td>The whole service works together</td><td><strong>Not built yet</strong></td></tr>
 </tbody></table>
-<p>The test scripts and their output are in <a href="ADR-011/A1/spikes/address-label-spike.md">the spike report</a>. Reviews are still open.</p>
+<p>The test scripts and their output are in <a href="ADR-011/A1/spikes/address-label-spike.md">the spike report</a>. <strong>Reviews:</strong> Security approved on condition that email senders can't find out mailbox names; that is included. The Technical Architect found that a correct sender could be refused when the address contains a port number. That is corrected, and the re-check is open.</p>
 </main></body></html>

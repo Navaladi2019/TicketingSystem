@@ -4,6 +4,8 @@
 
 **Verdict:** ADR-011-A1 A1-1, A1-3, A1-4, A1-6 and A1-9 work as written.
 
+**Corrected in review.** This test compares `Host` with the server name including a port, which refuses correct senders. A1 removes the port first (finding T1). It also needs `Serve` on a `tls.NewListener`: `ServeTLS` would switch HTTP/2 back on (T2). See the [Technical Architect's review](../critique/technical-architect-round1.md).
+
 **Limits.** The tables are reduced copies, not the real migrations. The label column was added to a table with forced row-level security, owned by a role that isn't a superuser, as in the real schema. The TLS test has no PROXY protocol and no client certificates; spike S1 covers those. Adding the column rewrites `tenants` under an exclusive lock. The table is small, but the time wasn't measured.
 
 ## Database: output
