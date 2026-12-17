@@ -22,12 +22,18 @@ func TestTick1422OnboardCannotCarryStateWithTheOverride(t *testing.T) {
 	const row = "SELECT state || '/' || access_two_person FROM tenants WHERE id = $1"
 	// Each is 0 rows and no error: the guard skips the row.
 	for name, sql := range map[string]string{
-		"state back, with the setting":      "UPDATE tenants SET access_two_person = false, state = 'provisioning' WHERE id = $1",
-		"setting after state":               "UPDATE tenants SET state = 'provisioning', access_two_person = false WHERE id = $1",
+		// platform-entry: refused (0 rows)
+		"state back, with the setting": "UPDATE tenants SET access_two_person = false, state = 'provisioning' WHERE id = $1",
+		// platform-entry: refused (0 rows)
+		"setting after state": "UPDATE tenants SET state = 'provisioning', access_two_person = false WHERE id = $1",
+		// platform-entry: refused (0 rows)
 		"state unchanged, with the setting": "UPDATE tenants SET state = 'active', access_two_person = false WHERE id = $1",
-		"state from itself":                 "UPDATE tenants SET state = state WHERE id = $1",
+		// platform-entry: refused (0 rows)
+		"state from itself": "UPDATE tenants SET state = state WHERE id = $1",
+		// platform-entry: refused (0 rows)
 		"merge": "MERGE INTO tenants t USING (SELECT $1::uuid AS id) s ON t.id = s.id " +
 			"WHEN MATCHED THEN UPDATE SET state = 'provisioning', access_two_person = false",
+		// platform-entry: refused (0 rows)
 		"upsert": "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning') " +
 			"ON CONFLICT (id) DO UPDATE SET state = 'provisioning', access_two_person = false",
 	} {
@@ -56,6 +62,7 @@ func TestTick1422OnboardCannotCarryStateWithTheOverride(t *testing.T) {
 	// Tenant B by id, from a transaction of tenant A.
 	e.setTwoPerson(t, e.b.id, true)
 	if err := tenancy.InTenantTx(t.Context(), pool, e.a.id, func(tx pgx.Tx) error {
+		// platform-entry: refused (0 rows)
 		tag, err := tx.Exec(t.Context(), "UPDATE tenants SET access_two_person = false WHERE id = $1", e.b.id)
 		if err == nil && tag.RowsAffected() != 0 {
 			t.Errorf("tenant B: %d rows, want 0", tag.RowsAffected())

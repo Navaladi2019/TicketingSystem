@@ -296,8 +296,8 @@ platform:
   # own function, because tenants has no tenant_id for audit_commit_check to
   # read, so CI-A3 does not check its shape; TestTick1420* in
   # internal/db/dbtest pins it. nava_onboard is not checked by it: its change
-  # (TICK-1422, 20261217100000) needs a platform entry, by the third trigger
-  # below.
+  # (TICK-1422, 20261217100000) needs a platform entry, by
+  # tenants_access_two_person_operator_audit_check.
   tenants:
     subject_type: tenant
     key_column: id

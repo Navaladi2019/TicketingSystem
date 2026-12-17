@@ -253,7 +253,8 @@ Migration `20261217100000_access_two_person_operator.sql` lets
 - The policy `tenants_onboard_two_person` lets it update the transaction's own
   tenant while it is `active`, and leaves it `active`.
 - The deferred trigger `tenants_access_two_person_operator_audit_check`
-  refuses the commit (23514) without a platform audit entry for the tenant. It
+  refuses the commit (23514) without an `update` platform audit entry for the
+  tenant (an activation's `state_change` entry does not count). It
   runs for `nava_onboard` only; `nava_app` keeps the `tenant_setting` check. It
   is not a `platform_audit_commit_check` trigger, because that would mark the
   column as one only `nava_onboard` may write (A3-10 rule (i)).

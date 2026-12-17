@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
@@ -482,6 +483,12 @@ func (h *handlers) ApproveAccessChangeRequest(ctx context.Context, req api.Appro
 		return h.notFound(ctx), nil
 	case err != nil:
 		if ps, ok := pgCheckProblem(err); ok {
+			// A check no request can cause, such as a missing audit entry, is
+			// a 422 too: the constraint name tells the on-call which it was.
+			var pg *pgconn.PgError
+			errors.As(err, &pg)
+			h.log.WarnContext(ctx, "access change request approval refused by the database backstop",
+				slog.String("code", ps[0].Rule), slog.String("constraint", pg.ConstraintName))
 			return nil, h.invalidPolicy(ctx, inDocument(ps))
 		}
 		return nil, h.changeRequestProblem(ctx, err)

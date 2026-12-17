@@ -39,4 +39,4 @@ Run `run-kit.sh` once per fresh stack. It adds Bob and the two groups, adds a `s
 
 ## Operator override
 
-A tenant left with one admin cannot approve anything. The platform operator turns the rule off with `nava-onboard two-person-off --tenant <uuid> --reason "<text>"`; it refuses unless the tenant has exactly one admin who is a person, and writes a platform audit entry. `internal/onboard/twoperson_integration_test.go` covers it.
+A tenant left with one admin cannot approve anything. The platform operator turns the rule off with `nava-onboard two-person-off --tenant <uuid> --reason "<text>"`; it refuses unless the tenant has exactly one admin who is a person, and writes a platform audit entry. `internal/server/twopersonoff_integration_test.go` covers it.
