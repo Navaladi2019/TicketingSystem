@@ -710,11 +710,15 @@ jobs:
     # Each half starts at most seven. Its profile is merged by coverage, a
     # required check, so a red or missing integration-solo fails coverage
     # too. Reads the integration job's Go build cache and never writes one.
-    # Timeout as integration (TICK-1199).
+    # 28 on GitHub-hosted, was 20 as integration (TICK-1472): the same groups
+    # take about 8 or about 15 min by runner speed alone, and run 49932345125
+    # hit the 14m go test -timeout in solo-server-2 with no test failing. The
+    # step's NAVA_IT_GO_TIMEOUT goes up with it and stays 8 min below, so a
+    # hung test still prints its goroutine dump.
     needs: [runner, changes]
     if: needs.changes.outputs.integration == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 28 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Per-run Docker names (self-hosted)
@@ -740,6 +744,8 @@ jobs:
       - name: Integration tests, solo groups (-tags integration)
         env:
           NAVA_IT_PART: solo
+          NAVA_IT_GO_TIMEOUT: 20m
+          NAVA_IT_WARN_S: "1060"
         run: make test-integration
       - name: Integration coverage profile, solo groups
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -898,10 +904,13 @@ jobs:
     # of cases. Each phase starts from a fresh stack, as those jobs did, and
     # runs even when an earlier phase failed, so one red run still reports all
     # three.
+    # 50 on GitHub-hosted, was 40 (TICK-1472): a green full run takes about
+    # 32 min, and run 49932345125 was cancelled at 40 in its stack cases, after
+    # 6 min 44 s of downloading Ubuntu packages for Firefox and WebKit.
     needs: [runner, changes]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 60 || 40 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 60 || 50 }}
     env:
       # gha on GitHub-hosted; on self-hosted the BuildKit cache of the
       # persistent nava-ci builder (TICK-641).
@@ -951,8 +960,8 @@ jobs:
           restore-keys: |
             go-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ github.job }}-
-      # TICK-1472: the pinned BuildKit, by digest, from our own copy or the next
-      # source in docs/pins.md, with a retry. Without it the builder below pulls
+      # TICK-1472: the pinned BuildKit, by digest, from the first source in
+      # docs/pins.md that answers, with a retry. Without it the builder below pulls
       # the floating buildx-stable-1 from Docker Hub, once.
       - name: BuildKit image by digest
         run: make buildkit-pull
