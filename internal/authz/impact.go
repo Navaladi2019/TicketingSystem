@@ -79,20 +79,20 @@ type memberSet struct {
 }
 
 // unnamed stands for the id of a user, or of a group, that no version names.
-var unnamed = uuid.Max
+func unnamed() uuid.UUID { return uuid.Max }
 
 func (s memberSet) principal() identity.Principal {
 	p := identity.Principal{PrincipalID: s.user, Groups: s.groups}
 	if p.PrincipalID == uuid.Nil {
-		p.PrincipalID = unnamed
+		p.PrincipalID = unnamed()
 	}
 	if len(p.Groups) == 0 && s.anyGroup {
-		p.Groups = []uuid.UUID{unnamed}
+		p.Groups = []uuid.UUID{unnamed()}
 	}
 	return p
 }
 
-var impactOps = []string{OpRead, OpWrite, OpInternal, OpTransition}
+func impactOps() []string { return []string{OpRead, OpWrite, OpInternal, OpTransition} }
 
 // grant is what a policy gives a user for an op.
 type grant uint8
@@ -143,15 +143,15 @@ func (c *OpCounts) add(g grant, n int) {
 // foldImpact counts the sets under both policies. A nil policy grants and
 // masks nothing. The caller sets Approximate and PrincipalsTotal.
 func foldImpact(before, after *Policy, sets []memberSet) *Impact {
-	ops := make(map[string]OpImpact, len(impactOps))
+	ops := make(map[string]OpImpact, len(impactOps()))
 	masks := maskedFieldImpacts(before, after)
-	for _, op := range impactOps {
+	for _, op := range impactOps() {
 		ops[op] = OpImpact{}
 	}
 	for _, s := range sets {
 		p := s.principal()
 		was, is := grants(before, p), grants(after, p)
-		for _, op := range impactOps {
+		for _, op := range impactOps() {
 			o := ops[op]
 			o.Before.add(was[op], s.count)
 			o.After.add(is[op], s.count)

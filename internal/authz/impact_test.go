@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//nolint:gochecknoglobals // fixed ids, never changed
 var (
 	impHR, impMgr, impOther = uuid.MustParse("0c000000-0000-4000-8000-000000000001"), uuid.MustParse("0c000000-0000-4000-8000-000000000002"), uuid.MustParse("0c000000-0000-4000-8000-000000000003")
 	impUser                 = uuid.MustParse("0c000000-0000-4000-8000-000000000009")
