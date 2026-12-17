@@ -546,7 +546,10 @@ stories:
   - id: S61
     issue: TICK-1471
     title: "Set up ticket categories in the admin console"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-17
+    verdict_comment: "TICK-1471 VERDICT: ACCEPTED; story PR #1343 into main"
     evidence:
       - docs/acceptance/S61/README.md
       - docs/acceptance/S61/fresh-stack-run.txt

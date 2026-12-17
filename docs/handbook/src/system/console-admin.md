@@ -72,7 +72,7 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 
 ## Categories (S61)
 
-Added by [S61](../stories/s61.md), on its story branch until it merges. The **Categories** tab gives each category of a ticket type its own fields ([ADR-015](../adr/adr-015.md)). Every control edits a draft; nothing changes until **Publish new version**. What the server accepts is in [The metadata engine](core-metadata.md#categories-s59).
+Added by [S61](../stories/s61.md). The **Categories** tab gives each category of a ticket type its own fields ([ADR-015](../adr/adr-015.md)). Every control edits a draft; nothing changes until **Publish new version**. What the server accepts is in [The metadata engine](core-metadata.md#categories-s59).
 
 **The selector** is the drop-down whose choice is the ticket's category. The tab offers shared text drop-downs that have no default, no show rule, no secret or write-only flag and no fixed column. With none, it says so and links to **Edit fields**. After the first publish the selector can't be changed.
 
@@ -153,7 +153,7 @@ sequenceDiagram
 - The page never sends the edits again by itself.
 - A background refresh never replaces what you are editing, and never moves the version that will be sent.
 - A message from a refused save stays with the rule or mask it was returned for, even after another one is removed. It goes when that rule or mask is removed, or at the next save.
-- Pressing Save again after a network error reuses the same `Idempotency-Key`, so it can't publish twice. Any edit makes a new key.
+- Pressing Save again after a network error reuses the same `Idempotency-Key`, so it can't publish twice. The same goes for a server error (5xx) and for `409 idempotency_in_flight`, when the first request may still be running. Any edit makes a new key, and so does any other refusal (4xx): the server repeats a stored refusal for its key, so the next try needs a new one (S61, PR #1341).
 
 ## Explain access
 

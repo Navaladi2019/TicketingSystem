@@ -18,7 +18,7 @@ Category fields ([ADR-015](../adr/adr-015.md), [S59](../stories/s59.md)) are off
 
 Off, everything else still works: saves and reads of tickets of a type that already has categories, and a publish that leaves `categories` out, which keeps the stored ones. `nava-worker` does not read the variable.
 
-**What an administrator sees.** Tenant admins set categories up in the console: **Admin**, a ticket type, the **Categories** tab ([S61](../stories/s61.md), on its story branch until it merges). The tab is there whether the switch is on or off, because the server doesn't tell the console in advance. While it is off, **Publish new version** answers "Categories are not turned on for this installation" and "Ask your operator to enable categories before publishing." Nothing is saved, and what was typed stays on the page. After you turn the switch on, they must change something on the tab before they publish: the server repeats its stored refusal for an unchanged request.
+**What an administrator sees.** Tenant admins set categories up in the console: **Admin**, a ticket type, the **Categories** tab ([S61](../stories/s61.md)). The tab is there whether the switch is on or off, because the server doesn't tell the console in advance. While it is off, **Publish new version** answers "Categories are not turned on for this installation" and "Ask your operator to enable categories before publishing." Nothing is saved, and what was typed stays on the page. After you turn the switch on, they can press Publish again.
 
 ## Why it waits for the new build
 

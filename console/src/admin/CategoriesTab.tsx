@@ -34,7 +34,8 @@ interface Refusal {
   layout: string[]
 }
 
-const noRefusal = (): Refusal => ({ categories: {}, fields: {}, top: [], notEnabled: false, layout: [] })
+// The maps are keyed by the admin's category names: without a prototype, "constructor" is just another name.
+const noRefusal = (): Refusal => ({ categories: Object.create(null), fields: Object.create(null), top: [], notEnabled: false, layout: [] })
 
 /** A refused publish, with the screen's own words for the codes it knows; other rules show as the field editor shows them. */
 function refusalOf(e: unknown, d: CategoryDraft, t: Translate): Refusal {
@@ -347,11 +348,13 @@ interface Props {
   typeKey: string
   /** The version the tab mounted with: the `If-Match` one. A refetch never replaces it. */
   version: EntityTypeVersion
-  /** Discards the draft and loads the newest version (after a publish, or "Load the latest version"). */
+  /** "Load the latest version": discards the draft once the newest version has been read. */
   onReload: () => void
+  /** Discards the draft and starts again from the version the publish returned. */
+  onPublished: (version: EntityTypeVersion) => void
 }
 
-export function CategoriesTab({ typeKey, version, onReload }: Props) {
+export function CategoriesTab({ typeKey, version, onReload, onPublished }: Props) {
   const t = useT()
   const api = useApi()
   const [v] = React.useState(version)
@@ -396,9 +399,9 @@ export function CategoriesTab({ typeKey, version, onReload }: Props) {
     setBusy(true)
     setRefusal(noRefusal())
     try {
-      await api.entityTypes.publish(typeKey, { definition: publishBody(draft) }, { version: v.version, idempotencyKey: key.current() })
+      const next = await api.entityTypes.publish(typeKey, { definition: publishBody(draft) }, { version: v.version, idempotencyKey: key.current() })
       published.current = true
-      onReload()
+      onPublished(next)
     } catch (e) {
       key.refused(e)
       if (problemOf(e).conflict) setConflict(true)

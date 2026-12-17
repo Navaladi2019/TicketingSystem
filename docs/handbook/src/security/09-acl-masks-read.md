@@ -260,7 +260,7 @@ data is in it:
 | [Workspace](../system/console-workspace.md) (S48, S76) | The queue, its No group view, New ticket, the ticket | Submits the form. Checks the details, conversation and history one by one, and clicks every **Copy id** button |
 | [Admin](../system/console-admin.md) (S49, S61) | A type's Fields and Categories tabs, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
 
-The Fields and Categories tabs read the type's definition, never a ticket, so they can't show a ticket's value. They are walked for leaks, but the "mask removed" red path leaves them out. The Categories tab is [S61](../stories/s61.md), on its story branch until it merges.
+The Fields and Categories tabs read the type's definition, never a ticket, so they can't show a ticket's value. They are walked for leaks, but the "mask removed" red path leaves them out. The Categories tab came with [S61](../stories/s61.md).
 
 The walk lets a request go straight to Keycloak only when it goes to Keycloak's own origin **and** a `/realms/` path. Before S61 the path alone was enough, so a console page under `/realms/` would have skipped the stub (`console/e2e/canary/gaps.spec.ts`).
 

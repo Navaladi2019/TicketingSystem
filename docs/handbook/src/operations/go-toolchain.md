@@ -49,9 +49,9 @@ Never run `make ci*` or `make stack-*` to verify a change: open a PR and read th
 
 ### When the GitHub run stops and no test failed
 
-Two causes, both in `docs/quality/ci-pipeline.md` (TICK-1472, on the S61 story branch until it merges):
+Two causes, both in `docs/quality/ci-pipeline.md` (TICK-1472):
 
-- **A registry refused a download.** CI pulls images by digest from the sources in `docs/pins.md` ("Image sources"), mostly ECR Public, Quay and GHCR, with Docker Hub last. It retries, then fails naming the image or the registry. PgBouncer and the Temporal UI are published on Docker Hub only, so a long refusal there still stops a run. The `acceptance-*.yml` workflows and a plain `docker compose up` don't use these sources: they pull the names in `compose.yaml`.
+- **A registry refused a download.** CI pulls images by digest from the sources in `docs/pins.md` ("Image sources"), mostly ECR Public, Quay and GHCR, with Docker Hub last. It retries, then fails naming the image or the registry. PgBouncer and the Temporal UI are published on Docker Hub only, so a long refusal there still stops a run. The `acceptance-*.yml` workflows and a plain `docker compose up` pull ready-made images, such as PostgreSQL, by the names in `compose.yaml`. Images built from our Dockerfiles get their base images from the new sources everywhere.
 - **The job ran out of time.** On GitHub's runners, `stack` may take 50 minutes and `integration-solo` 28, with 20 for its Go tests. A slow runner can take twice as long as a fast one.
 
 ## What changed with Go 1.27

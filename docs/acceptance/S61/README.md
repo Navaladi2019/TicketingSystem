@@ -2,14 +2,16 @@
 
 Story TICK-1471 · task TICK-1472 (P15-09) · ADR-015 · CI-C5, CI-C7.
 
-**Result (2026-12-17): PASS, story steps 1 to 7 and tenant isolation, on a fresh stack built from the clean commit `37be13d18`.**
+**Result (2026-12-17): PASS, story steps 1 to 7 and tenant isolation, on a fresh stack built from the clean commit `d95f18dc0`** (the story branch with `main` merged in and every fix from the story review, PR #1342).
 
 | Run | Product code | Result | Log |
 | --- | --- | --- | --- |
-| `s61.sh`: Chromium journey, step 5, stub canary walk | images `37be13d18f66` | steps and isolation pass; canary walk 29 of 29 | `fresh-stack-run.txt` |
-| The journey in three browsers, and the real-stack canary walk | the PR's head commit | GitHub Actions, label `ci:full` | [PR checks](https://github.com/Navaladi2019/TicketingSystem/pull/1333/checks) |
+| `s61.sh`: Chromium journey, step 5, stub canary walk | images `d95f18dc0951` | steps and isolation pass; canary walk 29 of 29 | `fresh-stack-run.txt` |
+| The journey in three browsers, and the real-stack canary walk | the story PR's head commit | GitHub Actions, label `ci:full` | [PR checks](https://github.com/Navaladi2019/TicketingSystem/pull/1343/checks) |
 
-Commits after `37be13d18` changed only this kit's README and evidence.
+Commits after `d95f18dc0` changed only this kit's README and evidence, and the handbook.
+
+The second Publish in step 5 was also tried, in the run before this one, with `nava-core` from before the fix (image `37be13d18f66`): it was refused again with a 422, so the check catches the bug.
 
 ## What you can now do
 
@@ -40,7 +42,7 @@ NAVA_CATEGORIES_ENABLED=false docker compose up -d --wait --no-build nava-core  
 NAVA_CATEGORIES_ENABLED=true  docker compose up -d --wait --no-build nava-core   # on again
 ```
 
-`s61.sh` does both itself, and turns it back on if the step fails.
+`s61.sh` does both itself: the step 5 browser test turns it on again between its two publishes. If the step fails, the script turns it back on.
 
 ## The checks
 
@@ -54,7 +56,7 @@ Each test in `console/e2e/category-admin-stack.spec.ts` makes its own ticket typ
 | 2 | A third category is a new drop-down value and its field in one publish | `step2-add-network.png` |
 | 3 | Retired and published: New ticket no longer offers it, a ticket already in it can still be edited; brought back, it is offered again | `step3-*` |
 | 4 | A shared field's name is refused on the field; a published category offers no delete or type change and says why; leaving with unpublished edits asks first; after another admin's publish the screen says so, keeps what was typed and loads the newer version | `step4-*` |
-| 5 | With categories off, publishing says they are not turned on, and nothing is saved | `step5-not-enabled.png` |
+| 5 | With categories off, publishing says they are not turned on, and nothing is saved. Once they are turned on, **Publish new version** works with no edit and no reload (TICK-1473) | `step5-*` |
 | 6 | A requester opening the type gets permission-denied | `step6-forbidden.png` |
 | 7 | Lock switch off: a ticket with a category shows it read-only, one without can still be given one; on again, it can be changed | `step7-*` |
 | Isolation | Tenant B's administrator opening tenant A's type gets "not found"; a publish to it through the API is refused (404) and tenant A's version is unchanged | `isolation-tenant-b.png` |

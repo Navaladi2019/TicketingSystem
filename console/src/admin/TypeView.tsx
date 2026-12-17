@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@nava/ui"
 
 import { useApi } from "~/api/context"
@@ -143,6 +143,7 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   const t = useT()
   const api = useApi()
   const tenant = useTenantId()
+  const qc = useQueryClient()
   const q = useType(typeKey)
   const [tab, setTab] = React.useState<Tab>("fields")
   // The Categories tab keeps its draft while another tab shows, so it stays mounted once opened.
@@ -175,8 +176,18 @@ export function TypeView({ typeKey }: { typeKey: string }) {
     select(next)
     e.currentTarget.querySelector<HTMLElement>(`#tab-${next}`)?.focus()
   }
-  // A publish or "Load the latest version": read again, then start the tab over on what was read.
-  const reload = () => void q.refetch().then(() => setLoads((n) => n + 1))
+  const restart = () => setLoads((n) => n + 1)
+  // "Load the latest version": the draft goes only once the newer version has been read.
+  const reload = () => void q.refetch().then((r) => (r.isError ? undefined : restart()))
+  // After a publish the tab starts over on what was saved, whether or not the next read works.
+  const published = async (saved: EntityTypeVersion) => {
+    const queryKey = ["admin", "type", tenant, typeKey]
+    await qc.cancelQueries({ queryKey })
+    qc.setQueryData(queryKey, saved)
+    restart()
+    // The publish answer has no `form_schema` or `backfill`.
+    await q.refetch()
+  }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -202,7 +213,7 @@ export function TypeView({ typeKey }: { typeKey: string }) {
       </div>
       {opened ? (
         <div role="tabpanel" id="panel-categories" aria-labelledby="tab-categories" hidden={tab !== "categories"}>
-          <CategoriesTab key={loads} typeKey={typeKey} version={v} onReload={reload} />
+          <CategoriesTab key={loads} typeKey={typeKey} version={v} onReload={reload} onPublished={(saved) => void published(saved)} />
         </div>
       ) : null}
       {tab !== "categories" ? (

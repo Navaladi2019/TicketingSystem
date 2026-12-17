@@ -2,6 +2,7 @@
 // keyboard, and step 5 when the stack runs with categories off (S61_CATEGORIES_OFF=1, scripts/acceptance/s61.sh). Run by
 // the console_e2e stack case in three engines and by the S61 kit, which sets S61_EVIDENCE for the screenshots. Each test
 // creates its own ticket type through the API, so it runs again and beside the other engines.
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -116,6 +117,16 @@ async function publish(page: Page, admin: string, key: string) {
   // The tab reloads from the new version.
   await expect(publishButton(page)).toBeEnabled()
   await expect(page.getByTestId("categories-tab")).toBeVisible()
+}
+
+/** The operator's side of step 5: nava-core recreated with categories on. Only the kit gets here, never CI. */
+function turnCategoriesOn() {
+  execFileSync("docker", ["compose", "up", "-d", "--wait", "--no-build", "nava-core"], {
+    cwd: join(import.meta.dirname, "../.."),
+    env: { ...process.env, NAVA_CATEGORIES_ENABLED: "true" },
+    stdio: "pipe",
+    timeout: 180_000,
+  })
 }
 
 async function addField(page: Page, key: string) {
@@ -287,20 +298,33 @@ test.describe("S61", () => {
     await guard.storage(page, "S61 journey end")
   })
 
-  whenOff("story step 5: with categories off, publishing says they are not turned on", async ({ guard, browserName }) => {
-    test.setTimeout(120_000)
+  whenOff("story step 5: with categories off, publishing says they are not turned on; once they are, the same Publish works", async ({ guard, browserName }) => {
+    test.setTimeout(300_000)
     const { page } = guard
     const { key, admin } = await makeType()
     await signIn(guard, USERS.fulfiller)
     await openTab(page, key)
     await choose(page.getByLabel("Category selector"), "category", "Category", browserName)
     await addField(page, "device_model")
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/entity-types/${key}/versions`))
     await press(publishButton(page))
+    const refusedKey = (await sent).headers()["idempotency-key"]
+    expect(refusedKey).toBeTruthy()
     await expect(page.getByTestId("publish-errors")).toContainText("Categories are not turned on for this installation")
     await expect(page.getByTestId("field-device_model")).toBeVisible()
     await guard.a11y(page, "S61 categories not enabled")
     await shot(page, "step5-not-enabled")
     expect(((await call(admin, "GET", `/api/v1/entity-types/${key}`)).body as { version: number }).version).toBe(1)
+
+    // TICK-1473: the server replays a stored refusal for its Idempotency-Key, so pressing Publish again, with no edit and
+    // no reload, must send a new one.
+    turnCategoriesOn()
+    const again = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/entity-types/${key}/versions`))
+    await publish(page, admin, key)
+    expect((await again).headers()["idempotency-key"]).not.toBe(refusedKey)
+    await expect(page.getByTestId("publish-errors")).toHaveCount(0)
+    await expect(page.getByTestId("field-device_model").or(page.getByRole("button", { name: "Edit device_model" })).first()).toBeVisible()
+    await shot(page, "step5-published-after-on")
   })
 
   whenTenantB("isolation: tenant B's administrator gets no tenant A type and cannot publish to it", async ({ guard }) => {

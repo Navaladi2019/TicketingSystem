@@ -29,6 +29,8 @@ export interface AdminState {
   failures?: { record_id: string; code: string }[]
   putError?: Error
   publishError?: Error
+  /** Makes reading the type fail, as after a lost connection. */
+  getError?: Error
   createError?: Error
   explain?: (q: { entity: string; record: string; user: string }) => unknown
 }
@@ -53,7 +55,11 @@ export function adminApi(state: AdminState, types: FakeType[] = [{ key: "inciden
     ...base.api,
     entityTypes: {
       ...base.api.entityTypes,
-      get: async () => (calls.typeGets++, full()),
+      get: async () => {
+        calls.typeGets++
+        if (state.getError) throw state.getError
+        return full()
+      },
       version: async (_k: string, n: number) => {
         calls.versionReads.push(n)
         return { ...full(), ...(state.versions?.[n] ?? {}), version: n }
