@@ -56,18 +56,12 @@ func (r result) count(verb string) int {
 // docker first on PATH and no waits between tries.
 func run(t *testing.T, env []string, script string, args ...string) result {
 	t.Helper()
-	return runWith(t, fakeDocker, env, script, args...)
-}
-
-// runWith is run with another fake docker.
-func runWith(t *testing.T, docker string, env []string, script string, args ...string) result {
-	t.Helper()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh on PATH")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(fakeDocker), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(dir, "calls")
@@ -75,7 +69,7 @@ func runWith(t *testing.T, docker string, env []string, script string, args ...s
 	cmd.Dir = filepath.Join("..", "..", "..")
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"FAKE_LOG="+filepath.ToSlash(log), "FAKE_LOCAL=", "FAKE_FAIL=", "FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_WRONG=", "GITHUB_ENV=",
+		"FAKE_LOG="+filepath.ToSlash(log), "FAKE_LOCAL=", "FAKE_FAIL=", "FAKE_REFUSE=", "FAKE_DIGEST=", "GITHUB_ENV=",
 		"PULL_ATTEMPTS=", "PULL_TIMEOUT=", "PULL_BACKOFF=0", "GITHUB_ACTIONS=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer

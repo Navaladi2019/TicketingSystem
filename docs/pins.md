@@ -84,20 +84,19 @@ run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
 - Images a Dockerfile builds `FROM` have one source; the `FROM` line names that
   source, the tag and the digest, and `make check-pins` holds the three to this
   table.
-- `ghcr.io/navaladi2019/nava-mirror-*` are our own copies, for images with no
-  other home or only a third party's. The `prebuilt-images` workflow makes them
-  on `main` (`make mirror-images`). Until a copy exists, its image comes from the
-  next source, which for PgBouncer and the Temporal UI is Docker Hub.
+- PgBouncer and the Temporal UI are published on Docker Hub only, so a refusal
+  there can still stop a run. Accepted on TICK-1472: we keep no copies of
+  third-party images.
 
 To bump an image, change its **Images** row and its row here together.
 
 | Image | Digest | Sources, in order |
 | --- | --- | --- |
 | `postgres:16.10` | `sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1` | `public.ecr.aws/docker/library/postgres`, `docker.io/library/postgres` |
-| `edoburu/pgbouncer:v1.24.1-p1` | `sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e` | `ghcr.io/navaladi2019/nava-mirror-pgbouncer`, `docker.io/edoburu/pgbouncer` |
-| `temporalio/ui:2.40.1` | `sha256:afc274fbc21e217ff4585394b604aa2f97fac71059bf301d9e70269bd164bd3a` | `ghcr.io/navaladi2019/nava-mirror-temporal-ui`, `docker.io/temporalio/ui` |
+| `edoburu/pgbouncer:v1.24.1-p1` | `sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e` | `docker.io/edoburu/pgbouncer` |
+| `temporalio/ui:2.40.1` | `sha256:afc274fbc21e217ff4585394b604aa2f97fac71059bf301d9e70269bd164bd3a` | `docker.io/temporalio/ui` |
 | `prom/prometheus:v3.7.3` | `sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038` | `quay.io/prometheus/prometheus`, `docker.io/prom/prometheus` |
-| `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `ghcr.io/navaladi2019/nava-mirror-buildkit`, `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
+| `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
 | `otel/opentelemetry-collector-contrib:0.139.0` | `sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd` | `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib` |
 | `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine` |
 | `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang` |

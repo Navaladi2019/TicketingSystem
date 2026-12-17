@@ -82,11 +82,10 @@ func TestDockerHubRefusalDoesNotStopThePull(t *testing.T) {
 	}
 }
 
-// A source that refuses (our copy before main has published it) costs nothing:
-// the same try goes on to the next one.
+// A source that refuses costs nothing: the same try goes on to the next one.
 func TestNextSourceIsTriedInTheSameTry(t *testing.T) {
-	ref, r := image(t, "edoburu/pgbouncer")
-	res := run(t, []string{"FAKE_REFUSE=ghcr.io", "PULL_ATTEMPTS=1"}, pull, ref)
+	ref, r := image(t, "postgres")
+	res := run(t, []string{"FAKE_REFUSE=public.ecr.aws", "PULL_ATTEMPTS=1"}, pull, ref)
 	want := []string{r.sources[0] + "@" + r.digest, r.sources[1] + "@" + r.digest}
 	if res.code != 0 || !slices.Equal(res.pulled(), want) {
 		t.Fatalf("exit %d, pulled %v, want %v\n%s", res.code, res.pulled(), want, res.out)
@@ -124,7 +123,7 @@ func TestLocalImageMustHaveThePinnedDigest(t *testing.T) {
 func TestBuildKitRefIsExported(t *testing.T) {
 	_, r := image(t, "moby/buildkit")
 	env := filepath.Join(t.TempDir(), "env")
-	res := run(t, []string{"FAKE_REFUSE=ghcr.io", "GITHUB_ENV=" + filepath.ToSlash(env)}, "scripts/ci/pull-buildkit.sh")
+	res := run(t, []string{"FAKE_REFUSE=public.ecr.aws", "GITHUB_ENV=" + filepath.ToSlash(env)}, "scripts/ci/pull-buildkit.sh")
 	got, _ := os.ReadFile(env)
 	if want := "BUILDKIT_IMAGE=" + r.sources[1] + "@" + r.digest + "\n"; res.code != 0 || string(got) != want {
 		t.Errorf("exit %d, GITHUB_ENV %q, want %q\n%s", res.code, got, want, res.out)
@@ -149,8 +148,10 @@ func dockerHub(ref string) bool {
 }
 
 // Every Docker Hub image compose.yaml starts has a source that is not Docker
-// Hub, tried first; every source is fully spelled.
+// Hub, tried first; every source is fully spelled. dockerHubOnly is the
+// accepted exception: the Technical Lead decided on TICK-1472 to keep no copies.
 func TestComposeImagesHaveAnotherSource(t *testing.T) {
+	dockerHubOnly := []string{"edoburu/pgbouncer", "temporalio/ui"}
 	b, err := os.ReadFile(filepath.Join(repo, "compose.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -169,8 +170,9 @@ func TestComposeImagesHaveAnotherSource(t *testing.T) {
 			continue
 		}
 		n++
-		if r, ok := rows[s.Image]; !ok || dockerHub(r.sources[0]) {
-			t.Errorf("service %s: %s needs an Image sources row in docs/pins.md whose first source is not Docker Hub", name, s.Image)
+		img, _, _ := strings.Cut(s.Image, ":")
+		if r, ok := rows[s.Image]; !ok || dockerHub(r.sources[0]) != slices.Contains(dockerHubOnly, img) {
+			t.Errorf("service %s: %s needs an Image sources row in docs/pins.md whose first source is not Docker Hub (or is, for dockerHubOnly)", name, s.Image)
 		}
 	}
 	if n == 0 {

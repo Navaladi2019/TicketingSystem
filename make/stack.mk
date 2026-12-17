@@ -1,4 +1,4 @@
-.PHONY: stack-mem buildkit-pull mirror-images openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
+.PHONY: stack-mem buildkit-pull openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
 
 # Builds the images, brings the stack up, runs every stack test, then tears
 # it down (logs first on failure). The workflow runs `make stack-tests JOB=<job>`
@@ -108,11 +108,6 @@ prebuilt-publish:
 # (GITHUB_ENV); run it before the builder is made (TICK-1472).
 buildkit-pull:
 	@sh scripts/ci/pull-buildkit.sh
-
-# Copy the images with a nava-mirror source in docs/pins.md "Image sources" to
-# GHCR (the prebuilt-images workflow, main only; GH_TOKEN, GH_ACTOR).
-mirror-images:
-	@sh scripts/ci/mirror-images.sh
 
 # TICK-1128: when the stack starts the operator profile, pull OpenObserve by
 # compose.yaml's digest, from ECR Public or else Docker Hub, and export

@@ -3,9 +3,12 @@ package compose
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -59,4 +62,47 @@ func TestStackJobBuildKitAndTraces(t *testing.T) {
 			t.Errorf("traces upload leaves out %s", p)
 		}
 	}
+}
+
+// TICK-1472: the go test limit of integration-solo ends a hung test, with its
+// goroutine dump, at least 6 minutes before GitHub cancels the job (about 1.5
+// to start, 4.5 for the dump and teardown).
+func TestSoloGoLimitLeavesRoomForTheDump(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Timeout string `yaml:"timeout-minutes"`
+			Steps   []struct {
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	solo := wf.Jobs["integration-solo"]
+	m := regexp.MustCompile(`\|\| (\d+) }}$`).FindStringSubmatch(solo.Timeout)
+	if m == nil {
+		t.Fatalf("timeout-minutes %q", solo.Timeout)
+	}
+	job, _ := strconv.Atoi(m[1])
+	for _, s := range solo.Steps {
+		if strings.TrimSpace(s.Run) != "make test-integration" {
+			continue
+		}
+		limit, err := time.ParseDuration(s.Env["NAVA_IT_GO_TIMEOUT"])
+		if err != nil {
+			t.Fatal("NAVA_IT_GO_TIMEOUT:", err)
+		}
+		// 840 s was not enough on a slow runner (run 49932345125).
+		if limit < 18*time.Minute || limit+6*time.Minute > time.Duration(job)*time.Minute {
+			t.Errorf("go test limit %s in a job of %d min", limit, job)
+		}
+		return
+	}
+	t.Error("integration-solo does not run make test-integration")
 }
