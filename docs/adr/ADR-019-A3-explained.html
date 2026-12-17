@@ -34,7 +34,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>None of this is built. The accepted plan was one shared document for the whole business: a mistake about contracts would have stopped a change to incidents, and two administrators would have got in each other's way. It was shared mainly so that records could be connected, such as a contract with its sites. Those connections are postponed.</td></tr>
 <tr><td><strong>What's new</strong></td><td>Each kind of record has its own list of actions and rules, and each change to it is kept as a new version. We expect this to work because our access rules are already kept the same way. An AI's suggestion is checked against two versions of the list: the one its workflow (the automatic steps it is part of) was set up with, and the newest one.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td>Administrators have less to learn, but write an action once for each kind of record that needs it. They get two ready-made assignment actions to start from. Support agents see no difference, except that an action is refused when it depends on information they may not see. The stories now being built don't change.</td></tr>
-<tr><td><strong>Risks</strong></td><td>Copies of the same action can drift apart. Automatic steps already under way finish with the conditions they started with, even if an administrator has made them stricter since. After an action changes, AI steps that use it stop until someone publishes their workflow again.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Copies of the same action can drift apart. Automatic steps already under way finish with the conditions they started with, even if an administrator has made them stricter since. After an administrator changes what an action does, AI steps can't use it until someone publishes their workflow again.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: two administrators change two kinds of record at the same moment and both succeed. At the end: an AI suggests an action, an administrator makes its conditions stricter, and the person who then clicks "accept" is refused.</td></tr>
 </table>
 
@@ -60,7 +60,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Gap</th><th>What could happen</th><th>Fix</th></tr>
 <tr><td>A hidden field counted as "empty"</td><td>An action requires "legal hold is not on". Someone who may not see the legal-hold field could run it on a record that <em>is</em> on legal hold</td><td>If an action's conditions use a field you may not see, it is refused. The message doesn't say why</td></tr>
 <tr><td>Nothing compared the person with the team</td><td>A ticket is given to the network team and to someone who isn't in it</td><td>A new condition: "this person is in the chosen team"</td></tr>
-<tr><td>An AI could start a workflow (a chain of automatic steps)</td><td>A workflow's changes skip the access check, so the AI could cause changes it may not make itself</td><td>A person must always approve such an action, whatever the settings say</td></tr>
+<tr><td>An AI could start a workflow (a chain of automatic steps)</td><td>A workflow's changes skip the access check, so the AI could cause changes it may not make itself</td><td>A person must always approve such an action, whatever the settings say. Another program's account can't approve it</td></tr>
 </table>
 
 <h2>4. An administrator tightens an action while an AI's suggestion waits</h2>
@@ -83,7 +83,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li><strong>Stricter conditions</strong> count at once.</li>
 <li><strong>Looser conditions, or more changes added to the action,</strong> reach the AI only after someone publishes the workflow again.</li>
-<li><strong>The action now does something different, or was removed:</strong> the suggestion can't be accepted. Otherwise a person would approve one change and get another.</li>
+<li><strong>The action now does something different, asks for something new, or was removed:</strong> the suggestion can't be accepted. Otherwise a person would approve one change and get another.</li>
+<li><strong>Only a text was corrected:</strong> nothing stops. An AI step that lists several actions loses only the ones that changed, and then only suggests.</li>
 </ul>
 
 <h2>5. Which version counts</h2>
@@ -98,7 +99,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>6. The five choices this amendment had to make</h2>
 <table>
 <tr><th>Question</th><th>Decision</th><th>Rejected, and why</th></tr>
-<tr><td>Which version does an AI step check?</td><td>Both</td><td><strong>Only the older one:</strong> a person could do by accepting what they'd be refused directly. <strong>Only the newest:</strong> an edit could widen what the AI does with nobody reviewing it</td></tr>
+<tr><td>Which version does an AI step check?</td><td>Both</td><td><strong>Only the older one:</strong> a person could do by accepting what they'd be refused directly. <strong>Only the newest:</strong> an edit could widen what the AI does with nobody reviewing it. <strong>Both, where any difference counts:</strong> correcting a typo would stop every workflow that lists the action. Security preferred this stricter form; the CTO decided against it</td></tr>
 <tr><td>What if a workflow needs a rule table that was removed?</td><td>Removing it is refused while the newest version of a workflow uses it. An older workflow still running changes nothing, goes on by its "no rule matched" path, and records why</td><td><strong>Stop the workflow:</strong> nobody could repair it. <strong>Use the deleted rules:</strong> the administrator deleted them on purpose</td></tr>
 <tr><td>Do the built-in kinds of record come with "Assign to team"?</td><td>Yes: "assign to team" and "assign to person" for incident, request and change. Existing customers get them from a command our operators run, only where nothing has been set up yet. They give nobody new rights</td><td><strong>An example in the handbook only:</strong> every administrator would retype it</td></tr>
 <tr><td>Where is the list of states that count as "open"?</td><td>Next to the rules that use it</td><td><strong>With the record's fields and states:</strong> each change would look like a change to every record's format</td></tr>
@@ -118,28 +119,29 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li><strong>One new database table</strong> replaces the one planned before. Each customer's rows are kept apart by the database itself, and stored versions can't be changed.</li>
 <li><strong>The database refuses</strong> a workflow that points at another customer's version, or at another kind of record's.</li>
-<li><strong>Try before publishing:</strong> an administrator can ask what a change would affect. The answer lists the workflows, also older ones, and the AI steps that would stop.</li>
+<li><strong>Try before publishing:</strong> an administrator can ask what a change would affect. The answer lists the workflows, also older ones, and the AI steps that could no longer use an action.</li>
 <li><strong>Nothing to migrate:</strong> no customer uses any of this yet.</li>
 <li><strong>If connected records return,</strong> they get their own small part; the shared document doesn't come back.</li>
 </ul>
 
 <h2>9. What we accept</h2>
 <table>
-<tr><th>Risk</th><th>Proposed rating</th><th>Look again when</th></tr>
-<tr><td>Stricter conditions don't reach workflow steps that were published earlier. The preview names those workflows</td><td class="warn">Medium</td><td>A customer needs a stricter rule to stop something already running</td></tr>
-<tr><td>An AI's change to a record can still set off a workflow that an administrator made to start on any change. We only require approval when the action itself starts one</td><td class="warn">Medium</td><td>An AI may act by itself on records that have such a workflow</td></tr>
-<tr><td>AI steps stop after their action changes, until the workflow is published again</td><td>Low</td><td>Customers report it</td></tr>
+<tr><th>Risk</th><th>Rating</th><th>Look again when</th></tr>
+<tr><td>Stricter conditions, or removing an action, don't reach workflows that were published earlier. A run already started can't be stopped and finishes as before. The preview names those workflows</td><td class="warn">Medium</td><td>A customer needs a stricter rule to stop something already running</td></tr>
+<tr><td>An AI's change to a record can still set off a workflow that an administrator made to start on a change or on a date, or one that is waiting for a change. We only require approval when the action itself starts one. Administrators get a warning when they publish such a combination</td><td class="warn">Medium</td><td>A customer needs the AI's limits to hold along the whole chain</td></tr>
+<tr><td>AI steps can't use an action whose effect changed until the workflow is published again. Runs already started can't use it at all</td><td>Low</td><td>Customers report it</td></tr>
 <tr><td>Someone who can edit a ticket can find out, by trying, whether a colleague is in a team</td><td>Low</td><td>A customer treats team membership as confidential</td></tr>
 <tr><td>Copies of one action drift apart</td><td>Low</td><td>A customer keeps the same action on five or more kinds of record</td></tr>
 <tr><td>No saved draft for a future screen</td><td>Low</td><td>The workflow screen needs one</td></tr>
 </table>
-<p>Security has not reviewed these ratings yet.</p>
+<p>Security accepted the first two at Medium and the one about team membership at Low. The other ratings are our proposals.</p>
 
 <h2>10. Evidence</h2>
 <ul>
 <li><strong>The hidden-field gap is real in today's code:</strong> a missing field makes "not equal" true (<code>internal/condition/compare.go</code>). Nobody can reach it yet, because actions aren't built.</li>
+<li><strong>Locks tested:</strong> our database specialist tried two publishes at the same moment on a small test database. It showed that the order of reading matters, and the text now fixes that order.</li>
 <li><strong>Not measured:</strong> no speed test was run, and the limits are our choice.</li>
-<li><strong>Still to be proven by tests:</strong> 13 acceptance tests are defined. Three must first fail without the protection they check: the hidden field, the stricter conditions, and two publishes at the same moment.</li>
+<li><strong>Still to be proven by tests:</strong> 14 acceptance tests are defined. Three must first fail without the protection they check: the hidden field, the stricter conditions, and two publishes at the same moment.</li>
 <li><strong>Not checked:</strong> our project description contains no ground rules, so we used the nine in the platform blueprint (ADR-001). None is weakened.</li>
 </ul>
 <p class="src">Full text: <a href="ADR-019-A3-actions-on-the-record-type.md">ADR-019-A3</a> · Proposal: <a href="ADR-019/A3/rfc/RFC-046-actions-on-the-record-type.md">RFC-046</a> · Amends <a href="ADR-019-explained.html">ADR-019</a> and its first amendment (PR #1315)</p>
