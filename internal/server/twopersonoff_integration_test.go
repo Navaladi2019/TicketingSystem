@@ -131,7 +131,7 @@ func TestTick1422OnboardRoleOnTenants(t *testing.T) {
 
 	// An active tenant cannot be moved back.
 	err = inA(func(ctx context.Context, tx pgx.Tx) error {
-		if err := platformtest.Append(ctx, tx, subjects.PlatformTenant, e.a.id.String(), "update"); err != nil {
+		if err := platformtest.Tenant(ctx, tx, "update", e.a.id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", e.a.id)
