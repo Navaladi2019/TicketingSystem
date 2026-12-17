@@ -95,7 +95,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   }
   const root = createRootRoute({
     component: () => <Shell navSections={navSections} />,
-    notFoundComponent: NotFoundState,
+    notFoundComponent: () => <NotFoundState />,
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })
   const index = createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => redirect({ to: "/portal" }) })

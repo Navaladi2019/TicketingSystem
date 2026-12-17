@@ -155,6 +155,8 @@ export function workspaceApi(): WorkspaceStub {
     if (path === "/api/v1/principals") {
       return { status: 200, body: { items: [{ id: ME, kind: "user", display_name: "Ada Lovelace" }, { id: OTHER, kind: "user", display_name: "Grace Hopper" }] } }
     }
+    // TICK-1412: the portal request view asks for the requester's actions; this journey offers none.
+    if (/^\/api\/v1\/records\/incident\/[0-9a-f-]{36}\/transitions$/.test(path)) return { status: 200, body: [] }
     const m = /^\/api\/v1\/records\/incident\/([0-9a-f-]{36})(\/comments|\/history)?$/.exec(path)
     if (m) {
       const r = ctl.records.find((x) => x.id === m[1])
