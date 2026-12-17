@@ -1,7 +1,7 @@
 meta {
   name: 03 Alice - me
   type: http
-  seq: 4
+  seq: 6
 }
 
 get {
@@ -17,4 +17,5 @@ headers {
 tests {
   test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
   bru.setVar('alice_id', res.getBody().user_id);
+  bru.setVar('acme', res.getBody().tenant_id);
 }
