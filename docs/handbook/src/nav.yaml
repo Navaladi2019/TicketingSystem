@@ -351,6 +351,8 @@
         children:
           - page: adr/adr-012-a1.md
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
+          - page: adr/adr-012-e1.md
+            label: "E1: the requester is a person, and a missing email refuses"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
