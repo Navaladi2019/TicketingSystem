@@ -43,6 +43,12 @@ func (m *ActionMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http
 		m.ServeMux.HandleFunc(shared, func(w http.ResponseWriter, r *http.Request) {
 			segment := r.PathValue(name + "Action")
 			colon := strings.LastIndexByte(segment, ':')
+			if colon < 0 && m.servesGet(r) {
+				// The path exists; it takes this method only with a verb.
+				w.Header().Set("Allow", "GET, HEAD")
+				m.reg.Write(w, r, problem.MethodNotAllowed)
+				return
+			}
 			if colon < 0 || verbs[segment[colon+1:]] == nil {
 				m.reg.Write(w, r, problem.NotFound)
 				return
@@ -52,4 +58,12 @@ func (m *ActionMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http
 		})
 	}
 	m.verbs[shared][verb] = h
+}
+
+// servesGet reports whether the mux has a GET route for r's path.
+func (m *ActionMux) servesGet(r *http.Request) bool {
+	get := r.Clone(r.Context())
+	get.Method = http.MethodGet
+	_, pattern := m.Handler(get)
+	return strings.HasPrefix(pattern, http.MethodGet+" ")
 }

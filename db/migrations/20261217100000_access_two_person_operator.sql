@@ -10,8 +10,9 @@
 --     permissive policies combine with OR, so a looser check would let it move
 --     an active tenant back to provisioning.
 --   * tenants_access_two_person_operator_audit_check: nava_onboard's change of
---     the setting needs a platform_audit_log entry for the tenant in the same
---     transaction, else 23514 at COMMIT. It does not fire for nava_app, which
+--     the setting needs an 'update' platform_audit_log entry for the tenant in
+--     the same transaction (an activation's state_change does not count), else
+--     23514 at COMMIT. It does not fire for nava_app, which
 --     cannot read that table and has its own check
 --     (tenants_access_two_person_audit_commit_check, TICK-1420). It has its
 --     own function: a platform_audit_commit_check trigger says that only
@@ -43,6 +44,7 @@ CREATE FUNCTION tenants_access_two_person_operator_audit_check() RETURNS trigger
 BEGIN
     PERFORM 1 FROM platform_audit_log
      WHERE txid = pg_current_xact_id() AND subject_type = 'tenant' AND subject_key = NEW.id::text
+       AND action = 'update'
      LIMIT 1;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'platform_audit_missing: tenants tenant written without a platform audit entry in this transaction'
