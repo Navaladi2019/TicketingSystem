@@ -427,11 +427,10 @@ func TestRealPlatformIsTheRegistry(t *testing.T) {
 		t.Error("pending_invite must stay exempt (A3-11)")
 	}
 	ten := a.Platform["tenants"]
-	if ten.KeyColumn != "id" || len(ten.Triggers) != 3 || !slices.Equal(ten.Triggers[2].UpdateOf, []string{"access_two_person"}) ||
-		ten.Triggers[2].When != "((old.access_two_person IS DISTINCT FROM new.access_two_person) AND (CURRENT_USER = 'nava_onboard'::name))" || !slices.Equal(ten.Triggers[1].UpdateOf, []string{"state"}) ||
-		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 1 ||
+	if ten.KeyColumn != "id" || len(ten.Triggers) != 2 || !slices.Equal(ten.Triggers[1].UpdateOf, []string{"state"}) ||
+		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 2 || ten.MirrorExempt[1].Role != "nava_onboard" ||
 		ten.MirrorExempt[0].Role != "nava_app" || ten.MirrorExempt[0].Privilege != "UPDATE" {
-		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, UPDATE OF access_two_person by nava_onboard, keyed by id, nava_app UPDATE exempt", ten)
+		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, keyed by id, nava_app and nava_onboard UPDATE exempt", ten)
 	}
 	for _, name := range []string{"tenant_admin_group", "tenant_auditor_group"} {
 		if me := a.Platform[name].MirrorExempt; len(me) != 1 || me[0].Role != "nava_groupsync" || me[0].Privilege != "DELETE" {
