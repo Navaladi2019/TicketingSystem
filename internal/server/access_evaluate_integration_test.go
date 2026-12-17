@@ -261,7 +261,7 @@ func TestEvaluateAccessReportsAMaskTheNumberFormatUses(t *testing.T) {
 }
 
 func TestEvaluateAccessAboveTheCapCountsPerGroup(t *testing.T) {
-	e := newPatchEnvWith(t, server.WithImpactSets(3)) // HR, Managers, both and neither are 4 sets
+	e := newPatchEnvWith(t, server.WithImpactSets(2)) // HR only, Managers only and both are 3 sets; the seeded users are named
 	hr, mgr, _ := e.evalPeople(t)
 	draft := evalDraft("", `"read"`, evalIn(hr), `"write"`, `{"all":[`+evalIn(hr)+`,`+evalIn(mgr)+`]}`)
 	got := e.evaluate(t, draft).Impact
@@ -394,11 +394,20 @@ func TestEvaluateAccessReadsNoRecordAndWritesNothing(t *testing.T) {
 }
 
 // The counts stay inside the tenant: the fold run in tenant A's transaction
-// for a policy naming tenant B's group and user counts none of them.
+// for a policy naming tenant B's group and user counts none of them. It runs as
+// the superuser, which row-level security does not hold, so the statements'
+// own tenant predicates are what is tested.
 func TestImpactCountsOnlyTheTransactionsTenant(t *testing.T) {
 	e := newPatchEnv(t)
 	rule := acltest.AllowGroups(e.b.adminGroup)
 	rule.Who.Users = []uuid.UUID{e.b.user.PrincipalID}
+	su, cfg := etSuperConfig(t), e.pool.Config().Copy()
+	cfg.ConnConfig.User, cfg.ConnConfig.Password = su.User, su.Password
+	super, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(super.Close)
 	e.publishACL(t, e.b.id, "job", rule)
 	var b *authz.Published
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.b.id, func(tx pgx.Tx) (err error) {
@@ -408,12 +417,17 @@ func TestImpactCountsOnlyTheTransactionsTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	for tenant, want := range map[uuid.UUID]authz.OpCounts{e.a.id: {None: 3}, e.b.id: {All: 2, None: 1}} {
-		if err := tenancy.InTenantTx(t.Context(), e.pool, tenant, func(tx pgx.Tx) error {
-			got, err := authz.ImpactOf(t.Context(), tx, nil, b.Policy("job"), 0)
-			if err == nil && (got.PrincipalsTotal != 3 || got.Ops["read"].After != want) {
-				t.Errorf("tenant %s: impact = %+v, want read %+v of 3", tenant, got, want)
+		if err := tenancy.InTenantTx(t.Context(), super, tenant, func(tx pgx.Tx) error {
+			for _, maxSets := range []int{0, 1} { // the exact statements, then the per-group ones
+				got, err := authz.ImpactOf(t.Context(), tx, nil, b.Policy("job"), maxSets)
+				if err != nil {
+					return err
+				}
+				if got.PrincipalsTotal != 3 || got.Ops["read"].After != want {
+					t.Errorf("tenant %s, cap %d: impact = %+v, want read %+v of 3", tenant, maxSets, got, want)
+				}
 			}
-			return err
+			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}

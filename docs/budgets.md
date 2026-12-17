@@ -116,3 +116,11 @@ ADR-007 D2 (TICK-813). The client gate reads the tenant's `embedding_client` row
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
 | D2 lookup (`SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1` in `InTenantTx`), p95 | Histogram `embedding_client_gate_seconds` (no tenant label); S4 method: 20,000 lookups, concurrency 8 | 3.2 ms p95 | S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (`scratch/adr-007-s4/bench-result.txt`) | ADR-007 D2, RFC-017 §7 S4 | Backend |
+
+## Access dry run
+
+ADR-012-A1 A1-9 (TICK-1421). `POST /api/v1/entity-types/{key}/access:evaluate` folds the planner once per distinct membership set and per named user, under both versions.
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| `access:evaluate` impact, p95 | Set query plus one fold per set and version, at most 256 sets (`authz.DefaultImpactSets`); above it, one fold per named group | 2 s p95 | Spike: 256 sets x 2 versions about 0.38 s, set query up to 0.19 s (50,000 users, 250,000 memberships of 10 named groups), one laptop run, not a p95 | TICK-1416 (SP-T2), 2026-12-09, postgres 16.10, i7-1260P | Principal Software Engineer |

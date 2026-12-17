@@ -71,8 +71,8 @@ type Impact struct {
 // memberSet is a class of users the two versions cannot tell apart.
 type memberSet struct {
 	groups []uuid.UUID // the named groups they are in
-	// anyGroup: they are in some group. With no named group, a my_groups
-	// leaf still holds on the records of their own groups.
+	// anyGroup: they are in some group, looked up only for a my_groups leaf,
+	// which holds on the records of any group they are in, named or not.
 	anyGroup bool
 	user     uuid.UUID // the named user, Nil for a class of others
 	count    int
@@ -193,9 +193,8 @@ func maskedFieldImpacts(pols ...*Policy) []MaskImpact {
 	return out
 }
 
-// namedIDs is every group and user the policies name in a member_of or in a
-// mask, sorted and without repeats.
-func namedIDs(pols ...*Policy) (groups, users []uuid.UUID) {
+// eachLeaf calls f on every leaf of the policies' conditions and whens.
+func eachLeaf(f func(Node), pols ...*Policy) {
 	var walk func(n Node)
 	walk = func(n Node) {
 		switch n.Kind() {
@@ -209,9 +208,8 @@ func namedIDs(pols ...*Policy) (groups, users []uuid.UUID) {
 			}
 		case NodeNot:
 			walk(*n.Not)
-		case NodeMemberOf:
-			groups = append(groups, n.MemberOf.Groups...)
-			users = append(users, n.MemberOf.Users...)
+		default:
+			f(n)
 		}
 	}
 	for _, pol := range pols {
@@ -224,14 +222,37 @@ func namedIDs(pols ...*Policy) (groups, users []uuid.UUID) {
 		for _, np := range pol.Document.Policies {
 			walk(np.When)
 		}
+	}
+}
+
+// namedIDs is every group and user the policies name in a member_of or in a
+// mask, sorted and without repeats.
+func namedIDs(pols ...*Policy) (groups, users []uuid.UUID) {
+	eachLeaf(func(n Node) {
+		if n.Kind() == NodeMemberOf {
+			groups = append(groups, n.MemberOf.Groups...)
+			users = append(users, n.MemberOf.Users...)
+		}
+	}, pols...)
+	for _, pol := range pols {
+		if pol == nil {
+			continue
+		}
 		for _, m := range pol.Masks {
-			for _, s := range []Subject{m.Read, m.Write} {
-				groups = append(groups, s.Groups...)
-				users = append(users, s.Users...)
-			}
+			groups = append(append(groups, m.Read.Groups...), m.Write.Groups...)
+			users = append(append(users, m.Read.Users...), m.Write.Users...)
 		}
 	}
 	return sortedIDs(groups), sortedIDs(users)
+}
+
+// readsMyGroups reports whether any policy has a my_groups leaf.
+func readsMyGroups(pols ...*Policy) bool {
+	found := false
+	eachLeaf(func(n Node) {
+		found = found || n.Kind() == NodeCmp && n.Cmp.Caller == CallerMyGroups
+	}, pols...)
+	return found
 }
 
 // impactUserSQL is who is counted: the tenant's people. An integration is no
@@ -239,8 +260,9 @@ func namedIDs(pols ...*Policy) (groups, users []uuid.UUID) {
 const impactUserSQL = `p.tenant_id = $1 AND p.kind = 'user' AND p.deleted_at IS NULL`
 
 // anyGroupSQL: the principal is in some group, the direct memberships
-// principalSQL (internal/identity/pgstore) gives a signed-in user.
-const anyGroupSQL = `EXISTS (SELECT 1 FROM group_members x WHERE x.tenant_id = p.tenant_id AND x.principal_id = p.id)`
+// principalSQL (internal/identity/pgstore) gives a signed-in user. It is
+// looked up only when $4 says a version has a my_groups leaf.
+const anyGroupSQL = `$4::boolean AND EXISTS (SELECT 1 FROM group_members x WHERE x.tenant_id = p.tenant_id AND x.principal_id = p.id)`
 
 // namedMembersSQL is the users' direct memberships projected onto the named
 // groups $2, one row per user that has one.
@@ -252,17 +274,17 @@ const namedMembersSQL = `(
 
 // namedUsersSQL is the named users ($3) the tenant has, each with its set.
 const namedUsersSQL = `
-SELECT p.id, COALESCE(m.groups, '{}'), ` + anyGroupSQL + `
+SELECT p.id, COALESCE(m.groups, '{}'), (` + anyGroupSQL + `)
 FROM principals p LEFT JOIN ` + namedMembersSQL + ` m ON m.principal_id = p.id
 WHERE ` + impactUserSQL + ` AND p.id = ANY($3::uuid[])`
 
-// memberSetsSQL is the distinct sets of every other user, at most $4.
+// memberSetsSQL is the distinct sets of every other user, at most $5.
 const memberSetsSQL = `
-SELECT COALESCE(m.groups, '{}') AS groups, m.groups IS NOT NULL OR ` + anyGroupSQL + ` AS any_group, count(*)
+SELECT COALESCE(m.groups, '{}') AS groups, m.groups IS NOT NULL OR (` + anyGroupSQL + `) AS any_group, count(*)
 FROM principals p LEFT JOIN ` + namedMembersSQL + ` m ON m.principal_id = p.id
 WHERE ` + impactUserSQL + ` AND p.id <> ALL($3::uuid[])
 GROUP BY 1, 2
-LIMIT $4`
+LIMIT $5`
 
 // groupSetsSQL is the fallback above the cap: the other users of each named
 // group, then those in none of them.
@@ -272,7 +294,7 @@ FROM group_members gm JOIN principals p ON p.tenant_id = gm.tenant_id AND p.id =
 WHERE gm.tenant_id = $1 AND gm.group_id = ANY($2::uuid[]) AND ` + impactUserSQL + ` AND p.id <> ALL($3::uuid[])
 GROUP BY gm.group_id
 UNION ALL
-SELECT '{}'::uuid[], ` + anyGroupSQL + `, count(*)
+SELECT '{}'::uuid[], (` + anyGroupSQL + `), count(*)
 FROM principals p
 WHERE ` + impactUserSQL + ` AND p.id <> ALL($3::uuid[])
   AND NOT EXISTS (SELECT 1 FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id AND gm.group_id = ANY($2::uuid[]))
@@ -294,9 +316,9 @@ func ImpactOf(ctx context.Context, tx pgx.Tx, before, after *Policy, maxSets int
 		maxSets = DefaultImpactSets
 	}
 	groups, users := namedIDs(before, after)
-	g, u := UUIDTexts(groups), UUIDTexts(users)
+	g, u, other := UUIDTexts(groups), UUIDTexts(users), readsMyGroups(before, after)
 
-	rows, err := tx.Query(ctx, namedUsersSQL, tenant, g, u)
+	rows, err := tx.Query(ctx, namedUsersSQL, tenant, g, u, other)
 	if err != nil {
 		return nil, fmt.Errorf("authz: read named users: %w", err)
 	}
@@ -308,14 +330,14 @@ func ImpactOf(ctx context.Context, tx pgx.Tx, before, after *Policy, maxSets int
 	if err != nil {
 		return nil, fmt.Errorf("authz: read named users: %w", err)
 	}
-	sets, err := readSets(ctx, tx, memberSetsSQL, tenant, g, u, maxSets+1)
+	sets, err := readSets(ctx, tx, memberSetsSQL, tenant, g, u, other, maxSets+1)
 	if err != nil {
 		return nil, err
 	}
 	approximate := len(sets) > maxSets
 	total := len(named)
 	if approximate {
-		if sets, err = readSets(ctx, tx, groupSetsSQL, tenant, g, u); err != nil {
+		if sets, err = readSets(ctx, tx, groupSetsSQL, tenant, g, u, other); err != nil {
 			return nil, err
 		}
 		if err := tx.QueryRow(ctx, countUsersSQL, tenant).Scan(&total); err != nil {

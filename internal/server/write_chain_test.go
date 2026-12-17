@@ -96,6 +96,9 @@ func TestTenantWriteRoutesMountAuthnRatelimitIdempotency(t *testing.T) {
 			tel := newTripwireTelemetry(t)
 			lim := &spyLimiter{}
 			for _, f := range probeWriteChain(t, newTripwireHandler(t, tel, lim), tel, lim, op) {
+				if slices.Contains(readOnlyPosts, op) && strings.HasPrefix(f, "P3 no Idempotency-Key") {
+					continue
+				}
 				t.Errorf("%s: %s", op, f)
 			}
 		})
@@ -162,6 +165,12 @@ func TestWriteChainTripwireIsRedOnTheRealHandler(t *testing.T) {
 		}
 	}
 }
+
+// readOnlyPosts are the POSTs of the contract that write nothing, so they
+// take no Idempotency-Key (idempotency.Middleware.PassReads). Each needs a test
+// that captures its statements and proves it:
+// TestEvaluateAccessReadsNoRecordAndWritesNothing.
+var readOnlyPosts = []writeOp{{http.MethodPost, "/api/v1/entity-types/{key}/access:evaluate"}} //nolint:gochecknoglobals // a constant list
 
 type writeOp struct{ Method, Path string }
 

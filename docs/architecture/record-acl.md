@@ -236,3 +236,36 @@ an id it did not get from the tenant's own policy row, and the publish route
 refuses every id outside the tenant (and every tombstoned group or user of it,
 with the same 422 as an unknown id), so a stored policy names only its own
 tenant's groups and users.
+
+## The dry run (ADR-012-A1 A1-9, TICK-1421)
+
+`POST /api/v1/entity-types/{key}/access:evaluate` says what publishing a draft
+would do. It writes nothing and reads no record, share or comment.
+
+```mermaid
+flowchart LR
+  D[draft document, masks] --> C[the publish route's checks]
+  C -- any problem --> P[200 problems, no counts]
+  C -- none --> K[ClassifyDraft: the two-person gate's classifier]
+  C -- none --> S[membership sets from principals and group_members]
+  S --> F[fold the planner once per set, for the published version and the draft]
+  K --> R[200 classification and impact]
+  F --> R
+```
+
+- **Who is counted:** the tenant's users (`kind = 'user'`, not tombstoned).
+  Integrations are left out, also when a policy names one.
+- **Sets (`internal/authz/impact.go`).** Users are grouped by their direct
+  memberships projected onto the groups either version names, the predicate
+  `principalSQL` uses; a user either version names is folded alone. A user who is
+  in some other group is told apart from one in none only when a `my_groups`
+  leaf needs it.
+- **All, conditional, none.** What the planner folds to true, to a tree, or
+  drops. The plan is a probe plan, so `under` is always conditional: the
+  user's units are not looked up.
+- **Masks** include the computed category masks (ADR-015 D7).
+- **Above 256 sets** (`DefaultImpactSets`) each named group is folded as if it
+  were the user's only one, and the answer says `approximate`.
+- **No Idempotency-Key:** the route is registered with
+  `idempotency.Middleware.PassReads`.
+  `TestEvaluateAccessReadsNoRecordAndWritesNothing` captures its statements.

@@ -350,6 +350,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entity-types/{key}/access:evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dry run of an access policy draft (tenant admin)
+         * @description Says what publishing the draft `{document, masks}` with `PUT .../access` would do, and **writes nothing** (ADR-012-A1 A1-9). Tenant admins only, own tenant only. It reads no record: the answer holds field keys and numbers of users, never a value.
+         *     `problems` is every reason the draft would be refused, with a pointer into the draft: `/policies/2/when` is in `document`, `/masks/0/field` in `masks`. The codes are the `rule` values of `invalid_access_policy`, and `mask_conflicts_number_format`. A draft with problems is still a 200; `classification` and `impact` are then null.
+         *     `classification` is the change from the published version: `initial` when there is none, `narrowing` when it can only take access away, `widening` when it may give someone more, with every reason. While the tenant's two-person rule is on, a widening draft needs a second admin.
+         *     `impact` counts the tenant's users, before and after. An op is `all` for a user who holds it on every record, `conditional` when a `when` still depends on the record (a list of org units and `{"of": "caller"}` included), `none` otherwise. `masks` has a `read` and a `write` entry for each field either version masks, and for each category field a mask on the category hides with it. Integrations are not counted. When more than 256 different combinations of the named groups occur, `approximate` is true and a user in several named groups is counted once per group, as if it were their only one: counts can then add up to more than `principals_total`, and a policy that needs two groups shows as `none`.
+         *     `If-Match` is optional: with it, a draft based on another version than the newest is 412 (`W/"0"` when none is published). Check order: authentication, admin (403), entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400 `unknown_field`; there is no `explain`. A repeated member name or invalid UTF-8 is 422 `invalid_access_policy`.
+         *     **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
+         */
+        post: operations["evaluateEntityTypeAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entity-types/{key}/capabilities": {
         parameters: {
             query?: never;
@@ -973,6 +998,70 @@ export interface components {
             definition?: unknown;
             /** @description Optional, needs `definition`: `{id, version}` or `null`, as in the version publish. */
             number_format?: unknown;
+        };
+        /** @description Deliberately unconstrained here, like PutAccessPolicyRequest: a draft that is not valid is answered with `problems`, not refused. Kept as the request bytes. */
+        EvaluateAccessRequest: {
+            /** @description The draft, a format-2 `AccessDocument`. */
+            document?: unknown;
+            /** @description Array of `{field, read, write}`; optional. */
+            masks?: unknown;
+        };
+        AccessEvaluation: {
+            /** @description Empty when the draft can be published. */
+            problems: {
+                /** @description JSON pointer into `document`, or `/masks/...`. */
+                pointer: string;
+                code: string;
+                /** @description The code in English. Never a value from the draft. */
+                message: string;
+            }[];
+            classification: components["schemas"]["AccessClassification"] | null;
+            impact: components["schemas"]["AccessImpact"] | null;
+        };
+        AccessClassification: {
+            /** @enum {string} */
+            kind: "initial" | "narrowing" | "widening";
+            /** @description Every reason the change is widening; empty otherwise. */
+            reasons: components["schemas"]["AccessChangeReason"][];
+        };
+        AccessChangeReason: {
+            /** @description `policy_added`, `op_added`, `condition_relaxed`, `transition_to_added`, `subject_added`, `mask_removed`, `mask_relaxed`, `mask_property_dropped` or `undecidable`. */
+            code: string;
+            /** @description JSON pointer into the body `PUT .../access` takes: `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that is gone. */
+            pointer: string;
+            op?: string;
+            field?: string;
+        };
+        AccessImpact: {
+            approximate: boolean;
+            /** @description The tenant's users. */
+            principals_total: number;
+            ops: {
+                read: components["schemas"]["AccessOpImpact"];
+                write: components["schemas"]["AccessOpImpact"];
+                internal: components["schemas"]["AccessOpImpact"];
+                transition: components["schemas"]["AccessOpImpact"];
+            };
+            masks: {
+                field: string;
+                /** @enum {string} */
+                op: "read" | "write";
+                before: components["schemas"]["AccessHiddenCount"];
+                after: components["schemas"]["AccessHiddenCount"];
+            }[];
+        };
+        AccessOpImpact: {
+            before: components["schemas"]["AccessOpCounts"];
+            after: components["schemas"]["AccessOpCounts"];
+        };
+        AccessOpCounts: {
+            all: number;
+            conditional: number;
+            none: number;
+        };
+        AccessHiddenCount: {
+            /** @description Users who may not read (or write) the field. */
+            hidden_from: number;
         };
         AccessPolicy: {
             version: number;
@@ -2278,6 +2367,54 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    evaluateEntityTypeAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of the version the draft is based on. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft's problems, or its classification and impact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessEvaluation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The `If-Match` version is not the newest; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
