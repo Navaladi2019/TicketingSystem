@@ -62,3 +62,58 @@ test("schemaPointer maps /data, #/ and bare pointers to schema pointers", () => 
   assert.equal(schemaPointer("#/addr/city"), "/addr/city");
   assert.equal(schemaPointer("/amount"), "/amount");
 });
+
+import { categoryChoices, categoryFieldKeys, categoryLocked, errorTarget, formSchemaOf, parseCategories, requiredNames } from "../src/index.ts";
+
+const rule = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } });
+const formSchema = {
+  required: ["title"],
+  properties: {
+    title: { type: "string" },
+    category: { type: "string", enum: ["hardware", "software", "legacy"], "x-nava-immutable": true },
+    device_model: { type: "string", title: "Device model", ...rule("hardware") },
+    app_name: { type: "string", ...rule("software") },
+    bad: { type: "string", "x-nava-rule": { effect: "SHOW" } },
+  },
+};
+const cats = parseCategories({ format: 1, field: "category", items: { hardware: { required: ["device_model"] }, software: {}, legacy: { retired: true } } });
+
+test("categories: parse, malformed, formSchemaOf", () => {
+  assert.equal(parseCategories(undefined), undefined);
+  assert.equal(parseCategories({ field: 1 }), undefined);
+  assert.deepEqual(cats?.items.hardware, { required: ["device_model"], retired: false });
+  assert.deepEqual(formSchemaOf({ schema: { a: 1 } }), { a: 1 });
+  assert.deepEqual(formSchemaOf({ schema: { a: 1 }, form_schema: { b: 2 } }), { b: 2 });
+  assert.deepEqual(formSchemaOf(undefined), {});
+});
+
+test("categories: category field keys are those with a rule on the selector", () => {
+  assert.deepEqual([...categoryFieldKeys(formSchema, cats)].sort(), ["app_name", "device_model"]);
+  assert.deepEqual([...categoryFieldKeys(formSchema, undefined)], []);
+});
+
+test("categories: required per category", () => {
+  assert.deepEqual(requiredNames(formSchema, cats, "hardware"), ["title", "device_model"]);
+  assert.deepEqual(requiredNames(formSchema, cats, "software"), ["title"]);
+  assert.deepEqual(requiredNames(formSchema, cats, "unknown"), ["title"]);
+  assert.deepEqual(requiredNames(formSchema, undefined, "hardware"), ["title"]);
+});
+
+test("categories: retired is not offered unless saved; lock only with immutable and a saved value", () => {
+  const opts = ["hardware", "software", "legacy"].map((v) => ({ value: v, label: v }));
+  assert.deepEqual(categoryChoices(opts, cats).map((o) => o.value), ["hardware", "software"]);
+  assert.deepEqual(categoryChoices(opts, cats, "legacy").map((o) => o.value), ["hardware", "software", "legacy"]);
+  assert.equal(categoryLocked(formSchema, cats, "legacy"), true); // immutable + saved => locked (retired alone never locks)
+  assert.equal(categoryLocked(formSchema, cats, undefined), false);
+  assert.equal(categoryLocked(formSchema, cats, ""), false);
+  const open = { properties: { category: { type: "string" } } };
+  assert.equal(categoryLocked(open, cats, "legacy"), false);
+  assert.equal(categoryLocked(formSchema, undefined, "x"), false);
+});
+
+test("categories: 422 pointer on a drawn field or in the summary", () => {
+  const drawn = new Set(["device_model"]);
+  assert.deepEqual(errorTarget("/data/device_model", drawn), { kind: "field", key: "device_model" });
+  assert.deepEqual(errorTarget("/data/app_name", drawn), { kind: "summary" });
+  assert.deepEqual(errorTarget("/data", drawn), { kind: "summary" });
+});

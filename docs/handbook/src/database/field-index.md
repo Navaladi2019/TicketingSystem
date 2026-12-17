@@ -372,7 +372,7 @@ workflows: removal](../workflows/field-index-backfill.md#removal).
 
 ## Categories and the quota (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` (ADR-015 D9, amends ADR-006 D12; TICK-1462). A category field may be `x-nava-filterable` like a shared one, and uses the same registry row and side table: two categories that share a field name share its definition, so one name never has two value types.
+Built by [S59](../stories/s59.md) (ADR-015 D9, amends ADR-006 D12; TICK-1462). A category field may be `x-nava-filterable` like a shared one, and uses the same registry row and side table: two categories that share a field name share its definition, so one name never has two value types.
 
 - **Per type:** the shared flagged fields plus the largest category's, counted in the new version, stay within 5, or the tenant's raised limit up to 10. A ticket has only one category's fields, so the quota counts what one ticket can carry.
 - **Registry rows per type:** at most 15, those being removed included, so a type cannot pile up side-table work across categories.

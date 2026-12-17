@@ -1,0 +1,8 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": { "on": "record.updated", "entity": "incident" },
+  "start": "done",
+  "steps": [
+    { "key": "done", "type": "end" }
+  ]
+}

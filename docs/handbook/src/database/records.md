@@ -83,7 +83,7 @@ audited.
 
 ## Set-aside values: `dormant_data` (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D5; TICK-1461, TICK-1464). `records.dormant_data jsonb`, nullable, holds the values a ticket **set aside** when it left a category: the category's fields the new one lacks, keyed by the category left.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D5; TICK-1461, TICK-1464). `records.dormant_data jsonb`, nullable, holds the values a ticket **set aside** when it left a category: the category's fields the new one lacks, keyed by the category left.
 
 ```json
 {"hardware": {"device_model": "X1", "serial_number": "SN-42"}}

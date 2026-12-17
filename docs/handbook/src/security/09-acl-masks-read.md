@@ -2,11 +2,11 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/src/canary/route.tsx, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
+sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S48]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead]
@@ -229,7 +229,7 @@ All seven pass without their mutation (2026-12-02). No exploitable finding.
 The I5 agreement suite also checks `CompileOp(internal)` against
 `Allows(internal)`.
 
-## The browser canary (CI-C5, S46 story branch)
+## The browser canary (CI-C5)
 
 The server drops masked fields before they leave `nava-core`; the canary
 proves that no browser screen ever receives one (ADR-013 D5, PLAN-014
@@ -240,8 +240,10 @@ export range. It then walks every registered console screen as the masked
 role. A screen fails when:
 
 - `CANARY-M` appears in any response or request body, download, the DOM
-  (form values included) or browser storage, as plain text, JSON
-  `\u`-escaped, URL-encoded (either hex case) or base64;
+  (form values included), browser storage or the clipboard, as plain text,
+  JSON `\u`-escaped, URL-encoded (either hex case) or base64. A gzip or zip
+  (xlsx) download is unpacked first; a download that cannot be read or
+  decoded is a failure;
 - the key `secret` appears in a record-carrying response
   (`/api/v1/records/...`); it may still appear in the schema, the
   capabilities answer and `masked_field`, and an audit diff may keep the
@@ -249,17 +251,60 @@ role. A screen fails when:
 - `CANARY-V` is **not** on the screen: the positive control, so a screen
   that never loaded the record cannot pass.
 
-S47 registers three portal screens: My requests, the raise form (which is
-submitted) and the request ([The requester portal](../system/console-portal.md)).
-S48 registers three workspace screens, on the stub only: the queue, New ticket
-(which is submitted) and the ticket ([The fulfiller workspace](../system/console-workspace.md)).
-S46 had no record screen, so it registered a test-only
-route, `/__canary/$type/$id`, that loads the record, its history and its
-audit entries through `@nava/sdk` and renders every key and value. It exists
-only in the canary build (`vite build --mode canary`, `dist-canary/`); a
-production bundle that holds its marker is refused by `task console:embed`
-and by `nava-core` at start-up. Every later screen task registers its screen
-in `console/e2e/canary/screens.ts` ([README](../../../../console/e2e/canary/README.md)).
+**The full walk (S49, TICK-1389).** Every console screen that loads ticket
+data is in it:
+
+| Area | Screens walked | What the walk does there |
+|---|---|---|
+| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button |
+| [Workspace](../system/console-workspace.md) (S48, S76) | The queue, its No group view, New ticket, the ticket | Submits the form. Checks the details, conversation and history one by one, and clicks every **Copy id** button |
+| [Admin](../system/console-admin.md) (S49, S61) | A type's Fields and Categories tabs, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
+
+The Fields and Categories tabs read the type's definition, never a ticket, so they can't show a ticket's value. They are walked for leaks, but the "mask removed" red path leaves them out. The Categories tab came with [S61](../stories/s61.md).
+
+The walk lets a request go straight to Keycloak only when it goes to Keycloak's own origin **and** a `/realms/` path. Before S61 the path alone was enough, so a console page under `/realms/` would have skipped the stub (`console/e2e/canary/gaps.spec.ts`).
+
+Each part must show `CANARY-V` on its own, so one failed call cannot hide
+behind another. Each **Copy id** button must copy a principal id.
+
+### Types with categories (S60)
+
+Added in [S60](../stories/s60.md). The raise form, New ticket and the ticket page are walked again on a type with [categories](../system/core-masks.md#hidden-category-s59). These screens are named `categories: …`, and the canary sits in a category field. There are two runs:
+
+| Masked | Must be in no API response and nowhere on the page |
+|---|---|
+| One category field | That field's name and value |
+| The category itself | The category, every category field, and the value |
+
+The type's own definition (`getEntityType`) is exempt: it is configuration and names every field, as `schema` always has (`AR-TICK-1366-04`). Each run has its own red path: with the mask removed, all three screens must fail.
+
+These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category or category field; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
+
+### Adding a console route
+
+**A new route turns the `console` job red until it is covered.**
+`console/e2e/canary/routes.ts` reads the route table in
+`console/src/routes/router.tsx`. Each route needs one of these, in the same
+change:
+
+1. A `registerScreen` call in `console/e2e/canary/screens.ts`, when the screen
+   loads ticket data. It opens each tab and panel, starts each download, and
+   checks `CANARY-V` in each part.
+2. A one-line reason in `NO_RECORD_ROUTES` (`routes.ts`), when it loads none.
+   Today: `/`, the type picker, the types list, new type, edit type and the
+   access rules page.
+
+A reason for a route that is gone, or that has a screen, is red too. A
+download in a format the walk cannot read fails as well. The steps are in the
+canary's [README](../../../../console/e2e/canary/README.md).
+
+### The walk runs on the production bundle
+
+S46 had no record screen, so it used a test-only route in a separate canary
+build. TICK-1389 retired both, because the real screens now make every check
+it made, so the walk runs on the production bundle. A bundle that holds the
+route's marker is still refused by `task console:embed` and by `nava-core` at
+start-up.
 
 The capabilities endpoint (`GET /api/v1/entity-types/{key}/capabilities`)
 lists `readable` and `writable` from the same mask code the record routes
@@ -268,14 +313,18 @@ policies list); `TestCapabilitiesEqualAuthzForEveryMaskFixtureField` checks them
 field by field against `authz` for every mask fixture.
 
 **Red paths (permanent).** The walk runs in `console/e2e/canary/canary.spec.ts`
-against a stub that answers as `nava-core` does, and in `real-stack.spec.ts` against the real stack for the three portal screens (TICK-1470: a canary type seeded through the API; the red path removes the mask through `PUT .../access`). It must be green for the
+against a stub that answers as `nava-core` does, and in `real-stack.spec.ts` against the real stack, every screen in Chromium,
+Firefox and WebKit: the portal as the requester, the workspace and admin
+screens as the admin, whom the mask hides the field from too (TICK-1470,
+TICK-1389: a canary type per engine, seeded through the API; the red path
+removes the mask through `PUT .../access`). It must be green for the
 masked role, and red for each mutation: the mask removed (`secret` returned),
 the record not loaded (`CANARY-V` missing), only the record `GET` failing
-while history and audit load, and the canary route present in `dist/`. A response the browser cannot
+while the lists, history and comments load, a route with no screen, and a
+bundle holding the canary route's marker. A response the browser cannot
 read is a failure too, unless it is a redirect. These
 are `Browser` paths in the isolation registry (`console_paths.go`);
-`TestBrowserPathsExist` fails if one is renamed, removed or skipped. P14-17
-walks every M1 screen on the real stack.
+`TestBrowserPathsExist` fails if one is renamed, removed or skipped.
 
 ## Write fields and masks (ADR-010-A7)
 

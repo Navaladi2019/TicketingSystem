@@ -13,7 +13,7 @@ import { useMe } from "~/hooks/useMe"
 import { useT } from "~/i18n/i18n"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
-import { useRaisableTypes, useTypeSchema } from "./data"
+import { useRaisableTypes, useTypeForm } from "./data"
 import { hasUnsupportedRequired, SchemaForm, type Values } from "./SchemaForm"
 
 export interface RaiseSubmissionProps {
@@ -33,10 +33,13 @@ export function RaiseSubmission({ type, onCreated, onCancel, signInPath, header,
   const api = useApi()
   const me = useMe()
   const raisable = useRaisableTypes()
-  const schema = useTypeSchema(type)
+  const form = useTypeForm(type)
+  const schema = { ...form, data: form.data?.schema }
   const key = React.useRef<string | null>(null)
   const inFlight = React.useRef(false) // a second click in the same tick must not send a second request
   const [serverErrors, setServerErrors] = React.useState<Record<string, string>>({})
+  const [refusal, setRefusal] = React.useState<string[] | undefined>()
+  const [rejections, setRejections] = React.useState(0)
   const [failed, setFailed] = React.useState(false)
   const groups = React.useMemo(() => (ownGroups ? (me.data?.group_paths ?? []) : undefined), [ownGroups, me.data?.group_paths])
   const create = useMutation({
@@ -53,11 +56,21 @@ export function RaiseSubmission({ type, onCreated, onCancel, signInPath, header,
       onCreated(record)
     },
     onError: (error) => {
-      if (error instanceof NavaProblem && error.status === 422 && error.fields?.length) {
+      if (error instanceof NavaProblem && error.status === 422 && error.code === "field_not_writable") {
+        // ADR-010-E5 E5-3a: the code picks the copy (the server's rule is "mask"); SchemaForm marks only fields it shows.
+        setRefusal((error.fields ?? []).map((f) => schemaPointer(f.pointer)))
+        setRejections((n) => n + 1)
+        setServerErrors({})
+        setFailed(false)
+        key.current = null
+      } else if (error instanceof NavaProblem && error.status === 422 && error.fields?.length) {
+        setRefusal(undefined)
+        setRejections((n) => n + 1)
         setServerErrors(Object.fromEntries(error.fields.map((f) => [schemaPointer(f.pointer), t("form.invalid")])))
         setFailed(false)
         key.current = null // a refused body stored nothing against the key
       } else {
+        setRefusal(undefined)
         setServerErrors({})
         setFailed(true)
       }
@@ -84,12 +97,17 @@ export function RaiseSubmission({ type, onCreated, onCancel, signInPath, header,
       <SchemaForm
         schema={schema.data}
         {...(writable ? { writable } : {})}
+        // Missing capabilities draw no fields (fails closed): a masked field is never drawn by default.
+        {...(form.data?.categories ? { categories: form.data.categories, readable: found.caps?.readable ?? [] } : {})}
         {...(groups ? { groups } : {})}
         submitting={create.isPending}
         serverErrors={serverErrors}
+        {...(refusal ? { refusal } : {})}
+        rejections={rejections}
         onEdit={() => {
           key.current = null
           setServerErrors({})
+          setRefusal(undefined)
           setFailed(false)
         }}
         onSubmit={(data) => {

@@ -463,6 +463,16 @@ stories:
     evidence:
       - docs/acceptance/S48/README.md
       - docs/acceptance/S48/fresh-stack-run.txt
+  - id: S49
+    issue: TICK-1372
+    title: "Admin console: ticket types, access rules, explainer and audit log"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-16
+    verdict_comment: "TICK-1372 VERDICT: ACCEPTED; story PR #1312 into main"
+    evidence:
+      - docs/acceptance/S49/README.md
+      - docs/acceptance/S49/fresh-stack-run.txt
   - id: S50
     issue: TICK-1399
     title: "A requester reopens or cancels their own request; a tenant saves its brand theme"
@@ -514,11 +524,35 @@ stories:
   - id: S59
     issue: TICK-1460
     title: "A ticket type's categories each add their own fields"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-13
+    verdict_comment: "TICK-1460 VERDICT: ACCEPTED; story PR #1295 into main"
     bruno: [S59]
     evidence:
       - docs/acceptance/S59/README.md
       - docs/acceptance/S59/fresh-stack-run.txt
+  - id: S60
+    issue: TICK-1456
+    title: "The ticket form changes with the category"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-16
+    verdict_comment: "TICK-1456 VERDICT: ACCEPTED; story PR #1330 into main"
+    evidence:
+      - docs/acceptance/S60/README.md
+      - docs/acceptance/S60/fresh-stack-run.txt
+      - docs/acceptance/S60/widget-run.txt
+  - id: S61
+    issue: TICK-1471
+    title: "Set up ticket categories in the admin console"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-17
+    verdict_comment: "TICK-1471 VERDICT: ACCEPTED; story PR #1343 into main"
+    evidence:
+      - docs/acceptance/S61/README.md
+      - docs/acceptance/S61/fresh-stack-run.txt
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"
@@ -542,7 +576,10 @@ stories:
   - id: S76
     issue: TICK-1530
     title: See and hand out tickets that no team has
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-12
+    verdict_comment: "TICK-1530 VERDICT: ACCEPTED; story PR #1292 into main"
     evidence:
       - docs/acceptance/S76/README.md
       - docs/acceptance/S76/fresh-stack-run.txt

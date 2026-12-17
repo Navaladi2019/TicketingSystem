@@ -1,13 +1,14 @@
 // Security probes for the CI-C5 harness (TICK-1382 review). Each state must give at least one violation.
 import { createServer } from "node:http"
+import { gzipSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import { startStub, type StubOptions } from "../stub-server.ts"
-import { checkScreen, registeredScreens, seedCanary, type Canary } from "./harness.ts"
+import { checkScreen, isIdpRequest, issuerOrigin, registeredScreens, seedCanary, type Canary } from "./harness.ts"
 import "./screens.ts"
 import { stubCanaryStack } from "./stub-stack.ts"
 
-const distCanary = fileURLToPath(new URL("../../dist-canary", import.meta.url))
+const dist = fileURLToPath(new URL("../../dist", import.meta.url))
 const c: Canary = { type: "canary", recordId: "r1", maskedKey: "secret", visibleKey: "visible", masked: "CANARY-M-11111111-2222", visible: "CANARY-V-1" }
 async function raw(kind: "direct" | "redirect" | "reset") {
   let n = 0
@@ -25,6 +26,16 @@ async function raw(kind: "direct" | "redirect" | "reset") {
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r))
   return { s, url: `http://127.0.0.1:${(s.address() as { port: number }).port}` }
 }
+// TICK-1472 (left over from S49): only the Keycloak origin's realm paths skip the route handler.
+test("a console page under /realms/ is not taken for the identity provider", () => {
+  const idp = issuerOrigin('{"issuer":"http://localhost:18081/realms/nava"}')
+  expect(isIdpRequest("http://localhost:18081/realms/nava/protocol/openid-connect/auth", idp)).toBe(true)
+  expect(isIdpRequest("http://localhost:18080/realms/nava/anything", idp)).toBe(false)
+  expect(isIdpRequest("http://localhost:18081/resources/x.js", idp)).toBe(false)
+  expect(isIdpRequest("http://localhost:18081/realms/nava", undefined)).toBe(false)
+  expect(issuerOrigin("not json")).toBeUndefined()
+})
+
 for (const kind of ["direct", "redirect", "reset"] as const)
   test(`leak: ${kind}`, async ({ page }) => {
     const { s, url } = await raw(kind)
@@ -39,11 +50,38 @@ for (const [screen, part] of [["portal: request view (S47)", "/history"], ["port
     const stack = stubCanaryStack("masked")
     const k = await seedCanary(stack)
     const api: NonNullable<StubOptions["api"]> = (p, q, r) => (p.endsWith(part) ? boom : stack.api(p, q, r))
-    const stub = await startStub({ dist: distCanary, api })
+    const stub = await startStub({ dist, api })
     await page.goto(stub.url + "/")
     await expect(page.getByTestId("account-menu")).toBeVisible()
     const sc = registeredScreens().find((x) => x.name === screen)!
     const v = await checkScreen(page, { ...sc, path: stub.url + (typeof sc.path === "function" ? sc.path(k) : sc.path) }, k)
     stub.server.close()
     expect(v.length).toBeGreaterThan(0)
+  })
+
+// TICK-1389 (TICK-1382 review): a download the walk cannot read is a violation, never dropped. Each kind is served
+// by a raw server behind a link the steps click: a file cut off mid-transfer, a binary file, and a gzip that hides
+// CANARY-M (caught after it is unpacked).
+async function file(kind: "cut" | "binary" | "gzip") {
+  const s = createServer((req, res) => {
+    if (req.url === "/file") {
+      res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=export.bin", ...(kind === "cut" ? { "content-length": "100000" } : {}) })
+      if (kind === "cut") {
+        res.write("x".repeat(1000))
+        return void setTimeout(() => req.socket.destroy(), 100)
+      }
+      return void res.end(kind === "binary" ? Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x00, 0x81]) : gzipSync(Buffer.from(`{"secret":"${c.masked}"}`)))
+    }
+    res.writeHead(200, { "content-type": "text/html" })
+    res.end(`<p>${c.visible}</p><a id=f href="/file" download>file</a>`)
+  })
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r))
+  return { s, url: `http://127.0.0.1:${(s.address() as { port: number }).port}` }
+}
+for (const [kind, want] of [["cut", /download export\.bin unread \(not read/], ["binary", /download export\.bin unread \(binary/], ["gzip", /CANARY-M in the download export\.bin/]] as const)
+  test(`download: ${kind}`, async ({ page }) => {
+    const { s, url } = await file(kind)
+    const v = await checkScreen(page, { name: kind, path: url + "/", steps: async (p) => { const d = p.waitForEvent("download"); await p.locator("#f").click(); await d } }, c)
+    s.close()
+    expect(v.some((x) => want.test(x)), v.join("\n")).toBe(true)
   })

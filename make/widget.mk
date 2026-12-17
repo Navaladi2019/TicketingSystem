@@ -40,6 +40,7 @@ PW_WITH_DEPS := $(if $(filter github-hosted,$(RUNNER_ENVIRONMENT)),--with-deps,)
 
 ## Playwright's browsers (WIDGET_BROWSERS, default all three) for the widget's e2e tests.
 widget-browsers: widget-deps
+	$(if $(PW_WITH_DEPS),sh scripts/ci/playwright-deps.sh $(WIDGET_BROWSERS))
 	cd $(WIDGET_DIR) && npx playwright install $(PW_WITH_DEPS) $(WIDGET_BROWSERS)
 
 ## Spike S1 sample hosts (ADR-007-A2): installs and builds the React, Vue, Svelte and Angular browser hosts and the

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-021 explained: customer pods</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-16</span> <span class="src">ADR-021 · issue TICK-1585 · from RFC-044</span>
+
+<h1>Several copies of the platform, and moving a customer between them</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Be able to spread customers over several separate copies of the platform, and move one customer from one copy to another without losing any work. This is designed, not built or tested as a whole.</dd>
+<dt>Today</dt><dd>All customers share one copy. If it breaks, everyone stops. If one customer is very busy, others can be slowed down. Nobody has measured how many customers one copy can carry.</dd>
+<dt>What's new</dt><dd>We call a copy a "pod". Each pod has its own database and passwords, so a fault in one pod doesn't stop the others. Sign-in and a few small shared parts are the exception. An operator (one of our own staff) can move a customer: the data is copied while the customer keeps working, and then the customer is paused for a few minutes while the last changes follow.</dd>
+<dt>Who is affected</dt><dd>At first, no customer. When a customer is moved, its users see "being moved, try again shortly" for a few minutes. Their tickets, reminders and waiting approvals carry on afterwards. Other customers keep working. We still have to measure whether the copying slows them down.</dd>
+<dt>Risks</dt><dd>The pause should be 5 minutes at most, but we haven't measured it. If the move program stops at the very last moment, the customer stays offline until we start it again. Sign-in and the entry point to all pods stay shared, so a fault there still affects everyone.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests stop a move at every step and check that nothing is lost, done twice or visible to another customer. Trial moves of a large customer measure the pause.</dd>
+</dl>
+
+<h2>2. The problem in more detail</h2>
+<figure><svg viewBox="0 0 700 225" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328"><rect x="10" y="85" width="130" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="75.0" y="109" text-anchor="middle" font-weight="700">Customers</text><text x="75.0" y="127" text-anchor="middle">browser, webhook</text><line x1="140" y1="113" x2="180" y2="113" stroke="#59636e"/><rect x="180" y="85" width="150" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="255.0" y="109" text-anchor="middle" font-weight="700">Router</text><text x="255.0" y="127" text-anchor="middle">chooses the copy</text><line x1="330" y1="113" x2="400" y2="48" stroke="#59636e"/><line x1="330" y1="113" x2="400" y2="178" stroke="#59636e"/><rect x="400" y="20" width="290" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="545.0" y="44" text-anchor="middle" font-weight="700">Pod 1: customers A, B, C</text><text x="545.0" y="62" text-anchor="middle">own database, engine and passwords</text><rect x="400" y="150" width="290" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="545.0" y="174" text-anchor="middle" font-weight="700">Pod 2: customers D, E</text><text x="545.0" y="192" text-anchor="middle">own database, engine and passwords</text><rect x="180" y="165" width="150" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="255.0" y="189" text-anchor="middle" font-weight="700">Directory</text><text x="255.0" y="207" text-anchor="middle">who is where</text><line x1="255" y1="141" x2="255" y2="165" stroke="#59636e"/><text x="545" y="117" text-anchor="middle" fill="#59636e">no connection between pods</text></svg><figcaption>Each pod is complete. The directory (a small list of which customer is where) only helps the router choose; each pod still checks who the caller is.</figcaption></figure>
+<p>Starting a second copy is the easy part. Moving a customer is hard for three reasons:</p>
+<ul>
+<li><strong>The data keeps changing</strong> while it is copied, and deleted data must not come back.</li>
+<li><strong>Work is in progress:</strong> a workflow (a series of automatic steps) may be waiting days for an approval. That wait must continue, and end at the original time.</li>
+<li><strong>Two copies must never act for one customer</strong> at the same time. That could send every message twice.</li>
+</ul>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>One copy now, with the choices that are hard to change later already made; pods when needed</strong></td><td class="good">Recommended. Four small tasks before launch, one more optional.</td></tr>
+<tr><td>Pods at launch, moves later</td><td>Possible. About 6–7 more tasks, and a second copy to pay for from day one.</td></tr>
+<tr><td>Pods and moves at launch</td><td>Possible. About 18–21 more tasks, plus customer deletion and workflow holding. The latest launch.</td></tr>
+<tr><td>Separate databases, but one shared workflow engine</td><td class="bad">Rejected: one fault in the engine would still stop everyone.</td></tr>
+<tr><td>Pause the customer for the whole copy</td><td class="bad">Rejected: the more data, the longer the pause. The owner decided on minutes.</td></tr>
+<tr><td>The database's built-in replication</td><td class="bad">Rejected: the account it needs could read every customer's changes.</td></tr>
+</tbody></table>
+<p>Task counts are estimates. We have no hosting prices yet. The first row includes one task from ADR-020 (a fixed setting of the workflow engine) and one that was already planned for the AI steps. The other rows come on top of those four.</p>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 700 160" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328"><text x="10" y="20" font-weight="700">What the customer experiences</text><rect x="10" y="35" width="270" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="145.0" y="59" text-anchor="middle" font-weight="700">Works as usual</text><text x="145.0" y="77" text-anchor="middle">hours: copy, catch up, check all</text><rect x="280" y="35" width="180" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="370.0" y="59" text-anchor="middle" font-weight="700">Paused</text><text x="370.0" y="77" text-anchor="middle">5 minutes at most (goal)</text><rect x="460" y="35" width="230" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="575.0" y="59" text-anchor="middle" font-weight="700">Works as usual</text><text x="575.0" y="77" text-anchor="middle">in the new copy</text><text x="370" y="115" text-anchor="middle">Checks not passed after 4 minutes:</text><text x="370" y="133" text-anchor="middle">switched back on in the old copy</text></svg><figcaption>The long work happens while the customer is active. Only the last changes happen in the pause.</figcaption></figure>
+<ol>
+<li><strong>A pod is a full copy.</strong> Only sign-in, the directory, the router, mail and monitoring are shared.</li>
+<li><strong>The directory can't redirect customers to outsiders.</strong> It holds no network addresses, and a pod can change only its own entries.</li>
+<li><strong>A move copies first and pauses late.</strong> Every change made during the copy is noted and copied too, deletions included.</li>
+<li><strong>The pause undoes itself.</strong> If the checks haven't passed after 4 minutes, the customer is switched back on where it was.</li>
+<li><strong>The old copy closes before the new one opens.</strong> So the two never act together.</li>
+<li><strong>Addresses never name a pod.</strong> Webhook (automatic message) and mailbox addresses contain a permanent random name for the customer, so nobody has to change settings after a move.</li>
+<li><strong>Suspending a customer always wins.</strong> During the copy it cancels the move. During the pause, or in the wrong pod, the operator is told that it did not happen and what to do.</li>
+</ol>
+
+<h2>5. The fix, in order</h2>
+<table><thead><tr><th>Part</th><th>When</th></tr></thead><tbody>
+<tr><td>The address rule</td><td>Before customers can register webhooks or mailboxes. Later, each customer would have to change its settings</td></tr>
+<tr><td>Every running workflow saves where it is</td><td>Best before the first customer. Later, the first move may have to wait up to 30 days. It needs numbered workflow messages first, a task that was already planned for the AI steps</td></tr>
+<tr><td>Pods</td><td>When a copy reaches 70% of its tested size, a contract requires separation, or the owner asks</td></tr>
+<tr><td>Moves</td><td>With or after pods, once the trials pass. Customer deletion must exist first, to remove the old copy</td></tr>
+</tbody></table>
+
+<h2>6. What we are accepting</h2>
+<ul>
+<li><strong>The pause length is a goal, not a measurement.</strong></li>
+<li><strong>A failed switch means offline, not doubled.</strong> If the move program stops after the old copy is closed, the customer waits until it is started again. An alarm goes off after a minute. All reviewers prefer this to two active copies.</li>
+<li><strong>The move program is powerful.</strong> It can read the customer being moved in both pods. An operator must open each move, and the access expires.</li>
+<li><strong>Sign-in stays shared</strong> by all pods, and the router sees every customer's sign-in tokens, which it doesn't store.</li>
+<li><strong>Every pod holds the same webhook certificate key.</strong> If one leaks, someone could pose as our webhook address.</li>
+<li><strong>Until pods are built, one fault can affect everyone.</strong></li>
+</ul>
+<p>The ADR lists ten accepted risks, each with an owner.</p>
+
+<h2>7. Evidence</h2>
+<table><thead><tr><th>Claim</th><th>How we know</th></tr></thead><tbody>
+<tr><td>Writes can be stopped without freezing requests</td><td>Tested on our database version. The rejected method made a request hang for 12.8 seconds</td></tr>
+<tr><td>Changes during the copy aren't missed</td><td>The change log was tested on our real tables, also with changes that finish out of order. The full move was not</td></tr>
+<tr><td>Extra load while being copied</td><td>35% more database log per new ticket, measured. The time isn't measured</td></tr>
+<tr><td>The copy account can't read other customers</td><td>Tested</td></tr>
+<tr><td>The pause fits in 5 minutes</td><td><strong>Not measured.</strong> Two trials are planned</td></tr>
+<tr><td>How many customers fit in a pod</td><td><strong>Not measured.</strong> A load test is designed, not run</td></tr>
+<tr><td>The whole design works together</td><td><strong>Not built yet</strong></td></tr>
+</tbody></table>
+<p><strong>Reviews:</strong> two rounds. Security and the database specialist approved with conditions. The Technical Architect asked for three corrections. All are included, and the CTO closed the debate.</p>
+</main></body></html>

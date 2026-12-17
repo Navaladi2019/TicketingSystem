@@ -23,6 +23,7 @@ console-test: console-deps console-browsers
 ## PW_WITH_DEPS comes from make/widget.mk (--with-deps on a GitHub-hosted runner only).
 CONSOLE_BROWSERS ?= chromium firefox webkit
 console-browsers: console-deps
+	$(if $(PW_WITH_DEPS),sh scripts/ci/playwright-deps.sh $(CONSOLE_BROWSERS))
 	cd console && npx playwright install $(PW_WITH_DEPS) $(CONSOLE_BROWSERS)
 
 console-build: console-deps
@@ -32,7 +33,7 @@ console-build: console-deps
 ## Chromium, Firefox and WebKit: the HAR contract (CI-C1), storage (CI-C3), logout and tenant switch
 ## (CI-C4), axe and the keyboard journey (CI-C7), plus each guard's negative test. HARs and traces
 ## land in console/test-results. Then the CI-C5 browser canary for field masks on the canary build
-## (console/e2e/canary, ADR-013 D5, TICK-1379). npm run e2e builds dist and dist-canary first.
+## (console/e2e/canary, ADR-013 D5, TICK-1379), on dist itself (TICK-1389 retired the canary build).
 console-e2e: console-deps console-browsers
 	npm run e2e -w @nava/console
 
@@ -48,10 +49,11 @@ console-hashed: console-build
 
 ## ADR-013 D3, D4: sign in, reload, sign out, the second tab, keyboard only, with the HAR, storage and axe
 ## guards, in Chromium, Firefox and WebKit against nava-core at CONSOLE_URL (the console_e2e stack case
-## runs it). Needs a running stack whose nava-core embeds this console build.
+## runs it), and the CI-C5 canary walk of every screen in the same three engines (TICK-1389). Needs a running
+## stack whose nava-core embeds this console build.
 console-e2e-stack: console-browsers
 	@test -n "$(CONSOLE_URL)" || { echo "console-e2e-stack: set CONSOLE_URL (a running stack)" >&2; exit 2; }
-	cd console && CONSOLE_URL="$(CONSOLE_URL)" npx playwright test --project stack-chromium --project stack-firefox --project stack-webkit --project canary-stack
+	cd console && CONSOLE_URL="$(CONSOLE_URL)" npx playwright test --project stack-chromium --project stack-firefox --project stack-webkit --project canary-stack-chromium --project canary-stack-firefox --project canary-stack-webkit --project canary-stack-red-chromium --project canary-stack-red-firefox --project canary-stack-red-webkit
 
 ## S57 (TICK-1443, TICK-1444): the drafts live only in the drafts build. The release build (console/dist, the
 ## bundle nava-core serves) must have no drafts/ chunk and no data-nava-draft marker; the drafts build

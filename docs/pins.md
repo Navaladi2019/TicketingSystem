@@ -65,11 +65,44 @@ Exact versions, locked in the root `package-lock.json`. `scripts/ci/check-ui-pin
 | `otel/opentelemetry-collector-contrib` | 0.139.0 | The Collector (tail sampling, redaction layer two). | T01, T02 |
 | `public.ecr.aws/zinclabs/openobserve` | v1.1.2-debug | Traces and searchable logs UI for the local stack, `operator` profile only (UI on `127.0.0.1:5080`; OTLP/HTTP shares that port and is not published). The `-debug` variant is used because the plain image has no shell or curl for a health check. **Local dev only, not a production backend choice.** `compose.yaml` also pins the index digest; a full CI run pulls that digest from ECR Public or, when that fails, from `docker.io/openobserve/openobserve`, which publishes the same index (`scripts/ci/pull-openobserve.sh`). Bump the tag and the digest together. | TICK-634, TICK-1128 |
 | `prom/prometheus` | v3.7.3 | Metrics UI for the local stack, `operator` profile only (`127.0.0.1:9091`); scrapes the nava admin `/metrics`. Not a production backend choice. | TICK-330 |
+| `moby/buildkit` | v0.35.2 | The BuildKit of CI's buildx builder (`make buildkit-pull`, `make ci-builder`), the version the floating `buildx-stable-1` tag named on 2026-12-17. Bump it with its row in Image sources. | TICK-1472 |
 | `golang` | 1.27.5-alpine @deploy/compose, 1.27.5-bookworm @temporal-server | Build stages: 1.27.5 for nava-core, nava-db and the custom Temporal server (raised from 1.25.8-bookworm in TICK-111, then from 1.26.9 for GO-2026-6809 in TICK-124, then from 1.26.10 for GO-2026-6859 in TICK-699, then to 1.27.4 in TICK-962, then to 1.27.5 in TICK-1518). Matches each module's toolchain. | D-P3, T27a, TICK-111, TICK-124, TICK-699, TICK-962 |
 | `node` | 22.12.0-alpine | Build stage of the widget bundle that nava-core embeds (`deploy/compose/nava-core/Dockerfile`, TICK-837): it builds `sdk/ts` and `widget/` and ships nothing. Same Node as `widget/.nvmrc` and `sdk/ts/.nvmrc` (22.12.0); a bump changes the three together. ADR-001-E4 rule 8 allows it as a pinned non-Go builder stage only while the stage runs no Go (`builderImages` in `tools/ci/checkpins/samego.go`): Go is still built only in the pinned `golang:` stage. | TICK-837 |
 | `alpine` | 3.22.1 | Runtime base of nava-core, nava-worker, nava-relay, nava-db and the Collector wrapper. | T02 |
 | `debian` | bookworm-20261005-slim (digest `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587`) | Runtime base of the custom Temporal server. A dated Debian tag, digest-pinned in `temporal-server/Dockerfile`; replaces the floating `bookworm-slim`. Bump tag and digest together. | T27a, TICK-111 |
 | `nava/nava-core`, `nava/nava-db`, `nava/nava-groupsync`, `nava/nava-onboard`, `nava/nava-relay`, `nava/nava-worker`, `nava/nava-worker-interptest`, `nava/nava-purge`, `nava/otel-collector`, `nava/temporal-server`, `nava/keycloak` | dev | Built locally from this repo by `docker compose build`; never pulled. `nava/temporal-server` is the T27a custom server (`temporal-server/Dockerfile`), used by the `temporal-schema`, `temporal-server` and `temporal` services. `nava/nava-worker-interptest` is the `nava-worker` Dockerfile built with `NAVA_BUILD_TAGS=interptest` (the S11a fakes), for the interpreter stack cases only (`compose.test.yaml`, TICK-367). `nava/keycloak` is `quay.io/keycloak/keycloak` (row above) with `kc.sh build` run at image time, so compose starts it with `start --optimized` (`deploy/compose/keycloak/Dockerfile`). The compose files spell the tag `${NAVA_IMAGE_TAG:-dev}`; `make check-pins` resolves it (the value in `.env.example`, else the default) and fails when the result is not this row's version, or when a `nava/*` image has no name here. `nava/temporal-server` compiles in the D9 workload allow-list (`temporal-server/authz/policy.go`), so a change to it is a policy PR with Security review plus a rebuild of this image (`docker compose build temporal-server`; ADR-001-A1 RS5). Last change: worker child starts with a `CronSchedule` or a workflow `RetryPolicy` denied (E1, TICK-576), after relay starts with either (D9a, TICK-573). | T02, T28, TICK-143, TICK-156, TICK-193, TICK-367, TICK-438, TICK-573, TICK-576 |
+
+## Image sources
+
+Where CI gets each Docker Hub image, so that a Docker Hub refusal need not stop a
+run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
+2026-12-17; every source serves those same bytes.
+
+- Images a script or compose starts: `scripts/ci/pull-images.sh` pulls
+  `<source>@<digest>` from the first source that answers and tags it with the
+  name in the first column. Docker Hub is the last source.
+- Images a Dockerfile builds `FROM` have one source; the `FROM` line names that
+  source, the tag and the digest, and `make check-pins` holds the three to this
+  table.
+- PgBouncer and the Temporal UI are published on Docker Hub only, so a refusal
+  there can still stop a run. Accepted on TICK-1472: we keep no copies of
+  third-party images.
+
+To bump an image, change its **Images** row and its row here together.
+
+| Image | Digest | Sources, in order |
+| --- | --- | --- |
+| `postgres:16.10` | `sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1` | `public.ecr.aws/docker/library/postgres`, `docker.io/library/postgres` |
+| `edoburu/pgbouncer:v1.24.1-p1` | `sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e` | `docker.io/edoburu/pgbouncer` |
+| `temporalio/ui:2.40.1` | `sha256:afc274fbc21e217ff4585394b604aa2f97fac71059bf301d9e70269bd164bd3a` | `docker.io/temporalio/ui` |
+| `prom/prometheus:v3.7.3` | `sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038` | `quay.io/prometheus/prometheus`, `docker.io/prom/prometheus` |
+| `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
+| `otel/opentelemetry-collector-contrib:0.139.0` | `sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd` | `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib` |
+| `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine` |
+| `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang` |
+| `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` | `public.ecr.aws/docker/library/golang` |
+| `node:22.12.0-alpine` | `sha256:51eff88af6dff26f59316b6e356188ffa2c422bd3c3b76f2556a2e7e89d080bd` | `public.ecr.aws/docker/library/node` |
+| `debian:bookworm-20261005-slim` | `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587` | `public.ecr.aws/docker/library/debian` |
 
 ## Go modules
 
