@@ -186,6 +186,7 @@ func TestTick1422FileAChangeRequest(t *testing.T) {
 		{"a user of another tenant", crFilePath, "admin-a", "{" + readWrite(e.b.user.PrincipalID) + `, "base_acl_version": 1}`, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
 		{"a mask of no field", crFilePath, "admin-a", strings.Replace(e.widening(), `"masks": []`, `"masks": [{"field": "nope", "read": {"users": []}}]`, 1), http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
 		{"no base", crFilePath, "admin-a", "{" + readWrite(e.a.admin.PrincipalID) + "}", http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
+		{"an unknown operation", crFilePath, "admin-a", strings.Replace(e.widening(), `"ops": ["read", "write"]`, `"ops": ["fly"]`, 1), http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
 		{"an unknown member", crFilePath, "admin-a", strings.Replace(e.widening(), "{", `{"tenant_id": "x", `, 1), http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
 	}
 	for _, c := range cases {
@@ -414,6 +415,7 @@ func TestTick1422TwoPersonSetting(t *testing.T) {
 	e.refused(t, file("user-a", off), http.StatusForbidden, problem.Forbidden)
 	e.refused(t, file("admin-a", `{"kind": "acl", "setting_value": false}`), http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
 	e.refused(t, file("admin-a", `{"kind": "setting", "setting_value": true}`), http.StatusConflict, problem.NotWidening)
+	e.refused(t, file("admin-a", `{"kind": "setting", "setting_value": "no"}`), http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
 	r := decodeInto[crBody](t, file("admin-a", off)(), http.StatusCreated)
 	if r.Kind != "setting" || r.EntityType != nil || len(r.Reasons) != 0 {
 		t.Errorf("setting request = %+v", r)

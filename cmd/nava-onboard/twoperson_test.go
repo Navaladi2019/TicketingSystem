@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,38 @@ func TestTwoPersonOffRefusesBadInput(t *testing.T) {
 	}
 	if err := twoPersonOff(t.Context(), lookup, io.Discard, []string{"--tenant", "00000000-0000-4000-8000-0000000000a1", "--reason", "r"}); err == nil {
 		t.Fatal("ran with no configuration")
+	}
+}
+
+// With a configuration and no database to reach, the command gets as far as
+// counting the admins. The override itself is tested in internal/server.
+func TestTwoPersonOffFailsWithoutADatabase(t *testing.T) {
+	env := map[string]string{
+		"NAVA_DATABASE_URL":            "postgres://nava_app:p@127.0.0.1:1/nava",
+		"NAVA_ONBOARD_DATABASE_URL":    "postgres://nava_onboard:p@127.0.0.1:1/nava",
+		"NAVA_OIDC_ISSUERS":            "http://kc/realms/nava",
+		"NAVA_ONBOARD_ISSUER":          "http://kc/realms/nava",
+		"NAVA_OPERATORS":               "http://kc/realms/nava|op-1",
+		"NAVA_KEYCLOAK_URL":            "http://kc",
+		"NAVA_DIRECTORY_CLIENT_ID":     "dir",
+		"NAVA_DIRECTORY_CLIENT_SECRET": "dir-secret",
+		"NAVA_ONBOARD_CLIENT_ID":       "onb",
+		"NAVA_ONBOARD_CLIENT_SECRET":   "onb-secret",
+		"NAVA_FIRST_PARTY_CLIENTS":     "nava-web",
+	}
+	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	args := []string{"--tenant", "00000000-0000-4000-8000-0000000000a1", "--reason", "one admin"}
+	if err := twoPersonOff(t.Context(), lookup, io.Discard, args); err == nil {
+		t.Fatal("ran without a database")
+	}
+	if err := twoPersonOff(t.Context(), lookup, io.Discard, append(args, "--operator", "someone-else")); err == nil {
+		t.Fatal("accepted an operator that is not configured")
+	}
+	// A pool setting that is not a number: each of the two pools refuses it.
+	for _, name := range []string{"NAVA_ONBOARD_DATABASE_URL", "NAVA_DATABASE_URL"} {
+		env[name] += "?pool_min_conns=many"
+		if err := twoPersonOff(t.Context(), lookup, io.Discard, args); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s with a bad pool setting: %v", name, err)
+		}
 	}
 }

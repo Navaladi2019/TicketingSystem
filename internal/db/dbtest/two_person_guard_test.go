@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // TICK-1420 Part 1 (S53 P13A1-04; ADR-012-A1 A1-7, A1-8, A1-12): the database
