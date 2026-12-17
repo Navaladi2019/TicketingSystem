@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-011-E2 explained: messages for a suspended customer</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-17</span> <span class="src">ADR-011-E2 · issue TICK-1591 · corrects ADR-011-A1</span>
+
+<h1>Messages for a suspended customer are refused</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>When we switch a customer off, for example because of unpaid bills, other systems must not be able to keep sending data into that customer's account.</dd>
+<dt>Today</dt><dd>The service that receives such messages isn't built yet. Its design says that messages for a suspended customer are refused. It also says that the service may not look up whether a customer is suspended. Both can't be true.</dd>
+<dt>What's new</dt><dd>The service may look up one more fact: whether the customer is switched on. It looks only at the customer the message is for, and only after the sending system has proven who it is with its secret. For email, our own mail server does that.</dd>
+<dt>Who is affected</dt><dd>No one today. Later, a system that sends messages over the web for a suspended customer, with the right secret, is told that access is suspended. With a wrong secret it gets the same refusal as always. People who send email are told nothing.</dd>
+<dt>Risks</dt><dd>Email that arrives while a customer is suspended is thrown away, and nobody is told. We will decide before the email part is built whether to keep such mail instead.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests will suspend a customer, send a message with the right secret, and check that it is refused and not stored. After the customer is switched on again, the message must be accepted when it is sent again.</dd>
+</dl>
+
+<h2>2. Who gets which answer</h2>
+<figure><svg viewBox="0 0 700 215" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328">
+<rect x="10" y="20" width="190" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="105" y="44" text-anchor="middle" font-weight="700">Is the proof right?</text><text x="105" y="62" text-anchor="middle">secret or certificate</text>
+<line x1="200" y1="48" x2="255" y2="48" stroke="#59636e"/><text x="227" y="40" text-anchor="middle">yes</text>
+<rect x="255" y="20" width="200" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="355" y="44" text-anchor="middle" font-weight="700">Is the customer on?</text><text x="355" y="62" text-anchor="middle">the new look-up</text>
+<line x1="455" y1="48" x2="510" y2="48" stroke="#59636e"/><text x="482" y="40" text-anchor="middle">yes</text>
+<rect x="510" y="20" width="180" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="600" y="44" text-anchor="middle" font-weight="700">Stored</text><text x="600" y="62" text-anchor="middle">as usual</text>
+<line x1="105" y1="76" x2="105" y2="130" stroke="#59636e"/><text x="120" y="107">no</text>
+<rect x="10" y="130" width="190" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="105" y="154" text-anchor="middle" font-weight="700">"Not authenticated"</text><text x="105" y="172" text-anchor="middle">says nothing more</text>
+<line x1="355" y1="76" x2="355" y2="130" stroke="#59636e"/><text x="370" y="107">no</text>
+<rect x="255" y="130" width="200" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="355" y="154" text-anchor="middle" font-weight="700">"Access is suspended"</text><text x="355" y="172" text-anchor="middle">nothing is stored</text>
+</svg><figcaption>Only a sender with the right proof learns that a customer is suspended.</figcaption></figure>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Let the service read the customer's state, after the sender is verified</strong></td><td class="good">Chosen.</td></tr>
+<tr><td>Check before the sender is verified</td><td class="bad">Rejected: strangers could find out who is suspended.</td></tr>
+<tr><td>Give the right only when suspension is built</td><td class="bad">Rejected: depending on the order of the work, the check could be forgotten.</td></tr>
+<tr><td>Keep a second copy of the state with each address</td><td class="bad">Rejected: two copies can differ.</td></tr>
+</tbody></table>
+
+<h2>4. The decision and the work</h2>
+<ol>
+<li><strong>One more right, for one customer at a time.</strong> The service sees only the state of the customer it is working for. It can't see the name or anything about others.</li>
+<li><strong>Closed by default.</strong> If the customer isn't clearly switched on, the message is refused. This is built with the service itself.</li>
+<li><strong>The clear answer "access is suspended"</strong> is added once both the service and suspension exist.</li>
+</ol>
+<p>The work is part of tasks that already exist (stories S34, S35 and S67). No data has to be changed.</p>
+
+<h2>5. What we are accepting</h2>
+<ul><li><strong>Email during a suspension is lost,</strong> without notice. We don't tell the sender, because that would show which mailboxes exist.</li></ul>
+
+<h2>6. Evidence</h2>
+<p>Both reviewers tested the new right on our database version: the service sees only the state of the one customer, and can't change anything. The service itself isn't built, so its answers haven't been tested. Our workflow service already reads another fact, the time zone, from its own customer's row in the same way. The tests are listed in <a href="ADR-011-E2-suspended-tenant-state.md">the erratum</a>. Security and the Technical Architect approved.</p>
+</main></body></html>
