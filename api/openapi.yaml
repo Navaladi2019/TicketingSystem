@@ -44,6 +44,8 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions~1{n}"
   /api/v1/entity-types/{key}/access:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
+  /api/v1/entity-types/{key}/access:evaluate:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access:evaluate"
   /api/v1/entity-types/{key}/capabilities:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1capabilities"
   /api/v1/number-formats:

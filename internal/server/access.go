@@ -284,34 +284,11 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if prep, problems = authz.Prepare(raw, h.aclLimit()); len(problems) > 0 {
 			return &accessPolicyError{problems}
 		}
-		props, states, err := h.definitionNames(ctx, tx, req.Key)
-		if err != nil {
+		if problems, err = h.policyProblems(ctx, tx, req.Key, prep, coupled); err != nil {
 			return err
 		}
-		if coupled != nil {
-			// The state model this publish leaves current (ADR-010-A6 A6-3).
-			states = coupled.def.States.States
-		}
-		fieldProblems := authz.CheckMaskFields(prep.MaskList, props)
-		fieldProblems = append(fieldProblems, prep.CheckFields(props)...)
-		fieldProblems = append(fieldProblems, prep.CheckTargets(states)...)
-		scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
-		if err != nil {
-			return err
-		}
-		if prep.Format == 2 {
-			for i := range scope {
-				scope[i].Rule = authz.RuleForeignID
-			}
-			// SP-1e: no under leaf lists a unit and its ancestor.
-			nested, err := authz.NestedUnderUnits(ctx, tx, prep.Refs)
-			if err != nil {
-				return err
-			}
-			scope = append(scope, nested...)
-		}
-		if all := append(fieldProblems, scope...); len(all) > 0 {
-			return &accessPolicyError{all}
+		if len(problems) > 0 {
+			return &accessPolicyError{problems}
 		}
 		pub, err := store.PublishPrepared(ctx, tx, req.Key, have, authz.Publisher{Principal: &p.PrincipalID, Source: audit.SourceUser}, prep)
 		if err != nil {
@@ -379,6 +356,39 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", req.Key),
 		slog.Int("version", resp.pub.Version), slog.Int("policies", len(resp.pub.Document.Policies)), slog.Int("masks", len(resp.pub.Masks)))
 	return resp, nil
+}
+
+// policyProblems is what a prepared policy names that the entity type's
+// current definition or the tenant does not have. coupled is the definition
+// publish of the same request, nil for none.
+func (h *handlers) policyProblems(ctx context.Context, tx pgx.Tx, key string, prep *authz.Prepared, coupled *coupledPublish) ([]authz.Problem, error) {
+	props, states, err := h.definitionNames(ctx, tx, key)
+	if err != nil {
+		return nil, err
+	}
+	if coupled != nil {
+		// The state model this publish leaves current (ADR-010-A6 A6-3).
+		states = coupled.def.States.States
+	}
+	problems := authz.CheckMaskFields(prep.MaskList, props)
+	problems = append(problems, prep.CheckFields(props)...)
+	problems = append(problems, prep.CheckTargets(states)...)
+	scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
+	if err != nil {
+		return nil, err
+	}
+	if prep.Format == 2 {
+		for i := range scope {
+			scope[i].Rule = authz.RuleForeignID
+		}
+		// SP-1e: no under leaf lists a unit and its ancestor.
+		nested, err := authz.NestedUnderUnits(ctx, tx, prep.Refs)
+		if err != nil {
+			return nil, err
+		}
+		scope = append(scope, nested...)
+	}
+	return append(problems, scope...), nil
 }
 
 func contains(vs []int, v int) bool {

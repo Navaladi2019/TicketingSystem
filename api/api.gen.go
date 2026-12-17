@@ -19,6 +19,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessClassificationKind.
+const (
+	AccessClassificationKindInitial   AccessClassificationKind = "initial"
+	AccessClassificationKindNarrowing AccessClassificationKind = "narrowing"
+	AccessClassificationKindWidening  AccessClassificationKind = "widening"
+)
+
+// Valid indicates whether the value is a known member of the AccessClassificationKind enum.
+func (e AccessClassificationKind) Valid() bool {
+	switch e {
+	case AccessClassificationKindInitial:
+		return true
+	case AccessClassificationKindNarrowing:
+		return true
+	case AccessClassificationKindWidening:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccessDocumentFormat.
 const (
 	N2 AccessDocumentFormat = 2
@@ -36,22 +57,22 @@ func (e AccessDocumentFormat) Valid() bool {
 
 // Defines values for AccessDocumentPoliciesOps.
 const (
-	Internal   AccessDocumentPoliciesOps = "internal"
-	Read       AccessDocumentPoliciesOps = "read"
-	Transition AccessDocumentPoliciesOps = "transition"
-	Write      AccessDocumentPoliciesOps = "write"
+	AccessDocumentPoliciesOpsInternal   AccessDocumentPoliciesOps = "internal"
+	AccessDocumentPoliciesOpsRead       AccessDocumentPoliciesOps = "read"
+	AccessDocumentPoliciesOpsTransition AccessDocumentPoliciesOps = "transition"
+	AccessDocumentPoliciesOpsWrite      AccessDocumentPoliciesOps = "write"
 )
 
 // Valid indicates whether the value is a known member of the AccessDocumentPoliciesOps enum.
 func (e AccessDocumentPoliciesOps) Valid() bool {
 	switch e {
-	case Internal:
+	case AccessDocumentPoliciesOpsInternal:
 		return true
-	case Read:
+	case AccessDocumentPoliciesOpsRead:
 		return true
-	case Transition:
+	case AccessDocumentPoliciesOpsTransition:
 		return true
-	case Write:
+	case AccessDocumentPoliciesOpsWrite:
 		return true
 	default:
 		return false
@@ -70,6 +91,24 @@ func (e AccessExplanationDecision) Valid() bool {
 	case Allow:
 		return true
 	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessImpactMasksOp.
+const (
+	AccessImpactMasksOpRead  AccessImpactMasksOp = "read"
+	AccessImpactMasksOpWrite AccessImpactMasksOp = "write"
+)
+
+// Valid indicates whether the value is a known member of the AccessImpactMasksOp enum.
+func (e AccessImpactMasksOp) Valid() bool {
+	switch e {
+	case AccessImpactMasksOpRead:
+		return true
+	case AccessImpactMasksOpWrite:
 		return true
 	default:
 		return false
@@ -201,19 +240,19 @@ func (e EntityTypeSummaryNumberingMode) Valid() bool {
 
 // Defines values for EntityTypeVersionCompat.
 const (
-	Compatible    EntityTypeVersionCompat = "compatible"
-	Initial       EntityTypeVersionCompat = "initial"
-	NeedsBackfill EntityTypeVersionCompat = "needs_backfill"
+	EntityTypeVersionCompatCompatible    EntityTypeVersionCompat = "compatible"
+	EntityTypeVersionCompatInitial       EntityTypeVersionCompat = "initial"
+	EntityTypeVersionCompatNeedsBackfill EntityTypeVersionCompat = "needs_backfill"
 )
 
 // Valid indicates whether the value is a known member of the EntityTypeVersionCompat enum.
 func (e EntityTypeVersionCompat) Valid() bool {
 	switch e {
-	case Compatible:
+	case EntityTypeVersionCompatCompatible:
 		return true
-	case Initial:
+	case EntityTypeVersionCompatInitial:
 		return true
-	case NeedsBackfill:
+	case EntityTypeVersionCompatNeedsBackfill:
 		return true
 	default:
 		return false
@@ -607,6 +646,28 @@ func (e ExportAuditEntriesParamsFormat) Valid() bool {
 	}
 }
 
+// AccessChangeReason defines model for AccessChangeReason.
+type AccessChangeReason struct {
+	// Code `policy_added`, `op_added`, `condition_relaxed`, `transition_to_added`, `subject_added`, `mask_removed`, `mask_relaxed`, `mask_property_dropped` or `undecidable`.
+	Code  string  `json:"code"`
+	Field *string `json:"field,omitempty"`
+	Op    *string `json:"op,omitempty"`
+
+	// Pointer JSON pointer into the body `PUT .../access` takes: `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that is gone.
+	Pointer string `json:"pointer"`
+}
+
+// AccessClassification defines model for AccessClassification.
+type AccessClassification struct {
+	Kind AccessClassificationKind `json:"kind"`
+
+	// Reasons Every reason the change is widening; empty otherwise.
+	Reasons []AccessChangeReason `json:"reasons"`
+}
+
+// AccessClassificationKind defines model for AccessClassification.Kind.
+type AccessClassificationKind string
+
 // AccessDocument The format-2 access document. Always the form a response returns, whichever format was published. A node is an object with exactly one key: `all`, `any` (1 to 16 nodes), `not`, `ref` (a condition name), `member_of`, `cmp`, `shared` or `under`.
 type AccessDocument struct {
 	Conditions []struct {
@@ -632,6 +693,23 @@ type AccessDocumentFormat int
 // AccessDocumentPoliciesOps defines model for AccessDocument.Policies.Ops.
 type AccessDocumentPoliciesOps string
 
+// AccessEvaluation defines model for AccessEvaluation.
+type AccessEvaluation struct {
+	Classification *AccessClassification `json:"classification"`
+	Impact         *AccessImpact         `json:"impact"`
+
+	// Problems Empty when the draft can be published.
+	Problems []struct {
+		Code string `json:"code"`
+
+		// Message The code in English. Never a value from the draft.
+		Message string `json:"message"`
+
+		// Pointer JSON pointer into `document`, or `/masks/...`.
+		Pointer string `json:"pointer"`
+	} `json:"problems"`
+}
+
 // AccessExplanation defines model for AccessExplanation.
 type AccessExplanation struct {
 	AclVersion int                       `json:"acl_version"`
@@ -654,6 +732,48 @@ type AccessExplanation struct {
 
 // AccessExplanationDecision defines model for AccessExplanation.Decision.
 type AccessExplanationDecision string
+
+// AccessHiddenCount defines model for AccessHiddenCount.
+type AccessHiddenCount struct {
+	// HiddenFrom Users who may not read (or write) the field.
+	HiddenFrom int `json:"hidden_from"`
+}
+
+// AccessImpact defines model for AccessImpact.
+type AccessImpact struct {
+	Approximate bool `json:"approximate"`
+	Masks       []struct {
+		After  AccessHiddenCount   `json:"after"`
+		Before AccessHiddenCount   `json:"before"`
+		Field  string              `json:"field"`
+		Op     AccessImpactMasksOp `json:"op"`
+	} `json:"masks"`
+	Ops struct {
+		Internal   AccessOpImpact `json:"internal"`
+		Read       AccessOpImpact `json:"read"`
+		Transition AccessOpImpact `json:"transition"`
+		Write      AccessOpImpact `json:"write"`
+	} `json:"ops"`
+
+	// PrincipalsTotal The tenant's users.
+	PrincipalsTotal int `json:"principals_total"`
+}
+
+// AccessImpactMasksOp defines model for AccessImpact.Masks.Op.
+type AccessImpactMasksOp string
+
+// AccessOpCounts defines model for AccessOpCounts.
+type AccessOpCounts struct {
+	All         int `json:"all"`
+	Conditional int `json:"conditional"`
+	None        int `json:"none"`
+}
+
+// AccessOpImpact defines model for AccessOpImpact.
+type AccessOpImpact struct {
+	After  AccessOpCounts `json:"after"`
+	Before AccessOpCounts `json:"before"`
+}
 
 // AccessPolicy defines model for AccessPolicy.
 type AccessPolicy struct {
@@ -956,6 +1076,9 @@ type EntityTypeVersionCompat string
 
 // EntityTypeVersionNumberingMode How the type numbers its records (D-3-9). Belongs to the type, not the version.
 type EntityTypeVersionNumberingMode string
+
+// EvaluateAccessRequest Deliberately unconstrained here, like PutAccessPolicyRequest: a draft that is not valid is answered with `problems`, not refused. Kept as the request bytes.
+type EvaluateAccessRequest = json.RawMessage
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -1558,6 +1681,12 @@ type PutEntityTypeAccessParams struct {
 	IdempotencyKey string  `json:"Idempotency-Key"`
 }
 
+// EvaluateEntityTypeAccessParams defines parameters for EvaluateEntityTypeAccess.
+type EvaluateEntityTypeAccessParams struct {
+	// IfMatch The `ETag` of the version the draft is based on.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // ListEntityTypeBackfillFailuresParams defines parameters for ListEntityTypeBackfillFailures.
 type ListEntityTypeBackfillFailuresParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1731,6 +1860,9 @@ type CreateEntityTypeJSONRequestBody = CreateEntityTypeRequest
 // PutEntityTypeAccessJSONRequestBody defines body for PutEntityTypeAccess for application/json ContentType.
 type PutEntityTypeAccessJSONRequestBody = PutAccessPolicyRequest
 
+// EvaluateEntityTypeAccessJSONRequestBody defines body for EvaluateEntityTypeAccess for application/json ContentType.
+type EvaluateEntityTypeAccessJSONRequestBody = EvaluateAccessRequest
+
 // PublishEntityTypeVersionJSONRequestBody defines body for PublishEntityTypeVersion for application/json ContentType.
 type PublishEntityTypeVersionJSONRequestBody = PublishEntityTypeVersionRequest
 
@@ -1823,6 +1955,9 @@ type ServerInterface interface {
 	// PutEntityTypeAccess Publish the next access policy version (tenant admin)
 	// (PUT /api/v1/entity-types/{key}/access)
 	PutEntityTypeAccess(w http.ResponseWriter, r *http.Request, key Key, params PutEntityTypeAccessParams)
+	// EvaluateEntityTypeAccess Dry run of an access policy draft (tenant admin)
+	// (POST /api/v1/entity-types/{key}/access:evaluate)
+	EvaluateEntityTypeAccess(w http.ResponseWriter, r *http.Request, key Key, params EvaluateEntityTypeAccessParams)
 	// ListEntityTypeBackfillFailures The records the newest schema backfill job could not rewrite (entity-type admin)
 	// (GET /api/v1/entity-types/{key}/backfill/failures)
 	ListEntityTypeBackfillFailures(w http.ResponseWriter, r *http.Request, key Key, params ListEntityTypeBackfillFailuresParams)
@@ -2622,6 +2757,56 @@ func (siw *ServerInterfaceWrapper) PutEntityTypeAccess(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutEntityTypeAccess(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EvaluateEntityTypeAccess operation middleware
+func (siw *ServerInterfaceWrapper) EvaluateEntityTypeAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key Key
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params EvaluateEntityTypeAccessParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EvaluateEntityTypeAccess(w, r, key, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4673,6 +4858,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/entity-types/{key}/versions/{n}", wrapper.GetEntityTypeVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/entity-types/{key}/access", wrapper.GetEntityTypeAccess)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/entity-types/{key}/access", wrapper.PutEntityTypeAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/entity-types/{key}/access:evaluate", wrapper.EvaluateEntityTypeAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/entity-types/{key}/capabilities", wrapper.GetEntityTypeCapabilities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/number-formats", wrapper.ListNumberFormats)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/number-formats", wrapper.CreateNumberFormat)
@@ -6211,6 +6397,168 @@ func (response PutEntityTypeAccess500ApplicationProblemPlusJSONResponse) VisitPu
 type PutEntityTypeAccess501ApplicationProblemPlusJSONResponse Problem
 
 func (response PutEntityTypeAccess501ApplicationProblemPlusJSONResponse) VisitPutEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccessRequestObject struct {
+	Key    Key `json:"key"`
+	Params EvaluateEntityTypeAccessParams
+	Body   *EvaluateEntityTypeAccessJSONRequestBody
+}
+
+type EvaluateEntityTypeAccessResponseObject interface {
+	VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error
+}
+
+type EvaluateEntityTypeAccess200JSONResponse AccessEvaluation
+
+func (response EvaluateEntityTypeAccess200JSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response EvaluateEntityTypeAccess400ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess401ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess401ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess403ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess403ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response EvaluateEntityTypeAccess404ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess412ResponseHeaders struct {
+	ETag string
+}
+
+type EvaluateEntityTypeAccess412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers EvaluateEntityTypeAccess412ResponseHeaders
+}
+
+func (response EvaluateEntityTypeAccess412ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess422ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess422ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess429ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess429ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess500ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess500ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateEntityTypeAccess501ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateEntityTypeAccess501ApplicationProblemPlusJSONResponse) VisitEvaluateEntityTypeAccessResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -11753,6 +12101,9 @@ type StrictServerInterface interface {
 	// PutEntityTypeAccess Publish the next access policy version (tenant admin)
 	// (PUT /api/v1/entity-types/{key}/access)
 	PutEntityTypeAccess(ctx context.Context, request PutEntityTypeAccessRequestObject) (PutEntityTypeAccessResponseObject, error)
+	// EvaluateEntityTypeAccess Dry run of an access policy draft (tenant admin)
+	// (POST /api/v1/entity-types/{key}/access:evaluate)
+	EvaluateEntityTypeAccess(ctx context.Context, request EvaluateEntityTypeAccessRequestObject) (EvaluateEntityTypeAccessResponseObject, error)
 	// ListEntityTypeBackfillFailures The records the newest schema backfill job could not rewrite (entity-type admin)
 	// (GET /api/v1/entity-types/{key}/backfill/failures)
 	ListEntityTypeBackfillFailures(ctx context.Context, request ListEntityTypeBackfillFailuresRequestObject) (ListEntityTypeBackfillFailuresResponseObject, error)
@@ -12213,6 +12564,40 @@ func (sh *strictHandler) PutEntityTypeAccess(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutEntityTypeAccessResponseObject); ok {
 		if err := validResponse.VisitPutEntityTypeAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EvaluateEntityTypeAccess operation middleware
+func (sh *strictHandler) EvaluateEntityTypeAccess(w http.ResponseWriter, r *http.Request, key Key, params EvaluateEntityTypeAccessParams) {
+	var request EvaluateEntityTypeAccessRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	var body EvaluateEntityTypeAccessJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EvaluateEntityTypeAccess(ctx, request.(EvaluateEntityTypeAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EvaluateEntityTypeAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EvaluateEntityTypeAccessResponseObject); ok {
+		if err := validResponse.VisitEvaluateEntityTypeAccessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

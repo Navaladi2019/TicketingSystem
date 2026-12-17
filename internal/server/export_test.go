@@ -30,6 +30,10 @@ func WithHistoryCap(limit int, rows func(int)) Option {
 // truncated (TICK-1243).
 func WithLinkCap(n int) Option { return func(o *options) { o.linkCap = n } }
 
+// WithImpactSets lowers the cap on membership sets of an access dry run, so a
+// test reaches the approximate counts with a few users (TICK-1421).
+func WithImpactSets(n int) Option { return func(o *options) { o.impactSets = n } }
+
 // WithLinkPageSize sets how many raw links a links read checks per round, so a
 // test can reach the paging path with a few links.
 func WithLinkPageSize(n int) Option { return func(o *options) { o.linkPageSize = n } }

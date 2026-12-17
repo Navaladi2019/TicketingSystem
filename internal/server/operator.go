@@ -96,6 +96,9 @@ type options struct {
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// impactSets overrides the cap on an access dry run's membership sets
+	// (WithImpactSets); tests only.
+	impactSets int
 	// linkCap overrides the links read cap (WithLinkCap); tests only.
 	linkCap      int
 	linkPageSize int
