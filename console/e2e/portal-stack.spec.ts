@@ -47,7 +47,8 @@ test("S52 (stack): reopen with a comment, then cancel; a resolved request offers
   await signInAndSettle(page)
   await page.goto(`/portal/requests/incident/${id}`)
   const actions = page.getByTestId("request-actions").getByRole("button")
-  await expect(actions).toHaveText(["Reopen"])
+  // A full load signs in again (the session is in memory): allow for the round trip.
+  await expect(actions).toHaveText(["Reopen"], { timeout: 20_000 })
 
   await page.getByRole("button", { name: "Reopen" }).click()
   await page.getByLabel("Comment (optional)").fill("Still broken")
@@ -80,7 +81,7 @@ test("S52 (stack): another tenant's requester gets not-found and no actions", as
   await signInRequester(page, TENANT_B_USER)
   await page.waitForLoadState("networkidle")
   await page.goto(`/portal/requests/incident/${id}`)
-  await expect(page.getByTestId("state-not-found")).toBeVisible()
+  await expect(page.getByTestId("state-not-found")).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId("request-actions")).toHaveCount(0)
   expect(await page.locator("body").innerText()).not.toContain(title)
 })
