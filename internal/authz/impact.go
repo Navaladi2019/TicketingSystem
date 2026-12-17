@@ -141,14 +141,18 @@ func (c *OpCounts) add(g grant, n int) {
 }
 
 // foldImpact counts the sets under both policies. A nil policy grants and
-// masks nothing. The caller sets Approximate and PrincipalsTotal.
-func foldImpact(before, after *Policy, sets []memberSet) *Impact {
+// masks nothing. The caller sets Approximate and PrincipalsTotal. It stops
+// with ctx's error when ctx ends between two sets.
+func foldImpact(ctx context.Context, before, after *Policy, sets []memberSet) (*Impact, error) {
 	ops := make(map[string]OpImpact, len(impactOps()))
 	masks := maskedFieldImpacts(before, after)
 	for _, op := range impactOps() {
 		ops[op] = OpImpact{}
 	}
 	for _, s := range sets {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("authz: fold impact: %w", err)
+		}
 		p := s.principal()
 		was, is := grants(before, p), grants(after, p)
 		for _, op := range impactOps() {
@@ -171,7 +175,7 @@ func foldImpact(before, after *Policy, sets []memberSet) *Impact {
 			}
 		}
 	}
-	return &Impact{Ops: ops, Masks: masks}
+	return &Impact{Ops: ops, Masks: masks}, nil
 }
 
 // maskedFieldImpacts is an empty entry per field either policy masks and op.
@@ -302,12 +306,21 @@ GROUP BY 2`
 
 const countUsersSQL = `SELECT count(*) FROM principals p WHERE ` + impactUserSQL
 
-// ImpactOf counts what replacing before (nil for none published) with after
-// changes for the users of the transaction's tenant. Both policies carry
-// their computed category masks (CategoryMasks). maxSets is the cap on
-// membership sets, DefaultImpactSets when not positive; above it the counts
-// are approximate. It only reads, and reads no record.
-func ImpactOf(ctx context.Context, tx pgx.Tx, before, after *Policy, maxSets int) (*Impact, error) {
+// ImpactSets is what an impact is counted from: the two policies and the
+// classes of users they can tell apart. It holds no transaction.
+type ImpactSets struct {
+	before, after *Policy
+	sets          []memberSet
+	approximate   bool
+	total         int
+}
+
+// ReadImpactSets reads what Fold needs to count what replacing before (nil
+// for none published) with after changes for the users of the transaction's
+// tenant. Both policies carry their computed category masks (CategoryMasks).
+// maxSets is the cap on membership sets, DefaultImpactSets when not positive;
+// above it the counts are approximate. It only reads, and reads no record.
+func ReadImpactSets(ctx context.Context, tx pgx.Tx, before, after *Policy, maxSets int) (*ImpactSets, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
 		return nil, fmt.Errorf("authz: %w", err)
@@ -348,8 +361,17 @@ func ImpactOf(ctx context.Context, tx pgx.Tx, before, after *Policy, maxSets int
 			total += s.count
 		}
 	}
-	out := foldImpact(before, after, append(named, sets...))
-	out.Approximate, out.PrincipalsTotal = approximate, total
+	return &ImpactSets{before: before, after: after, sets: append(named, sets...), approximate: approximate, total: total}, nil
+}
+
+// Fold counts the impact: CPU only, so it runs after the transaction, where
+// it holds no connection. It stops with ctx's error when ctx ends.
+func (s *ImpactSets) Fold(ctx context.Context) (*Impact, error) {
+	out, err := foldImpact(ctx, s.before, s.after, s.sets)
+	if err != nil {
+		return nil, err
+	}
+	out.Approximate, out.PrincipalsTotal = s.approximate, s.total
 	return out, nil
 }
 

@@ -34,6 +34,12 @@ func WithLinkCap(n int) Option { return func(o *options) { o.linkCap = n } }
 // test reaches the approximate counts with a few users (TICK-1421).
 func WithImpactSets(n int) Option { return func(o *options) { o.impactSets = n } }
 
+// WithImpactFold calls f in every access dry run, after its transaction and
+// before it counts, so a test can hold, cancel or break one (TICK-1421).
+func WithImpactFold(f func(ctx context.Context, tenant uuid.UUID)) Option {
+	return func(o *options) { o.onImpactFold = f }
+}
+
 // WithLinkPageSize sets how many raw links a links read checks per round, so a
 // test can reach the paging path with a few links.
 func WithLinkPageSize(n int) Option { return func(o *options) { o.linkPageSize = n } }

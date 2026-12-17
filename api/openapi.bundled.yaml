@@ -878,7 +878,9 @@ paths:
 
         `impact` counts the tenant's users, disabled users included, before and after. An op is `all` for a user who holds it on every record, `conditional` when a `when` still depends on the record (a list of org units and `{"of": "caller"}` included), `none` otherwise. `masks` has a `read` and a `write` entry for each field either version masks, and for each category field a mask on the category hides with it. Integrations are not counted. When more than 256 different combinations of the named groups occur, `approximate` is true and a user in several named groups is counted once per group, as if it were their only one: counts can then add up to more than `principals_total`, and a policy that needs two groups shows as `none`.
 
-        `If-Match` is optional: with it, a draft based on another version than the newest is 412 (`W/"0"` when none is published). Check order: authentication, admin (403), entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400 `unknown_field`; there is no `explain`. A repeated member name or invalid UTF-8 is 422 `invalid_access_policy`.
+        `If-Match` is optional: with it, a draft based on another version than the newest is 412 (`W/"0"` when none is published). Check order: authentication, admin (403), a dry run already running (429), entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400 `unknown_field`; there is no `explain`. A repeated member name or invalid UTF-8 is 422 `invalid_access_policy`.
+
+        **One at a time:** a tenant runs one dry run at a time on each server replica. A second one meanwhile is 429 `rate_limited` with `Retry-After`; it does not wait. This is checked after the admin check, so a caller who is not an admin still gets 403.
 
         **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
 

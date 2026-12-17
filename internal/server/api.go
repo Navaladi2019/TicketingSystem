@@ -167,7 +167,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -355,6 +355,10 @@ type handlers struct {
 	aclMaxBytes int // the access policy byte limit (A1-2a)
 	// impactSets overrides authz.DefaultImpactSets; tests only (WithImpactSets).
 	impactSets int
+	// onImpactFold is called before a dry run counts; tests only (WithImpactFold).
+	onImpactFold func(context.Context, uuid.UUID)
+	// dryRuns is the per-tenant limit on access dry runs.
+	dryRuns dryRunSlots
 	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
 	linkCap int
 	// linkPageSize overrides the links read page size; tests only.
@@ -610,6 +614,11 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				// create's claim rolled back with the write (TICK-688), so
 				// its retry can run at once: it advises ClaimRetryAfter.
 				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter(r)/time.Second)))
+			}
+			if pe.code == problem.RateLimited {
+				// Only a tenant's second access dry run; the rate limit
+				// itself answers before the handlers.
+				w.Header().Set("Retry-After", dryRunRetryAfter)
 			}
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
 			return

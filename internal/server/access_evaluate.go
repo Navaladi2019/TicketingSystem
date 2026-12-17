@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -73,7 +74,9 @@ var (
 
 // EvaluateEntityTypeAccess serves POST /api/v1/entity-types/{key}/access:evaluate.
 // The check order is the publish route's: admin (403), entity type (404),
-// If-Match when sent (412), then the body.
+// If-Match when sent (412), then the body. After the admin check it takes the
+// tenant's one dry-run slot (429 when taken), and keeps it until it returns.
+// The fold runs after the transaction, so it holds no pool connection.
 func (h *handlers) EvaluateEntityTypeAccess(ctx context.Context, req api.EvaluateEntityTypeAccessRequestObject) (api.EvaluateEntityTypeAccessResponseObject, error) {
 	p, ok := identity.FromContext(ctx)
 	if !ok || p.PrincipalID == uuid.Nil {
@@ -87,10 +90,20 @@ func (h *handlers) EvaluateEntityTypeAccess(ctx context.Context, req api.Evaluat
 		raw = *req.Body
 	}
 	draft, bodyErr := publishBodyOf(raw)
-	var out evaluationBody
+	held := false
+	// Deferred, so an error, a panic and a cancelled request release it too.
+	defer func() {
+		if held {
+			h.dryRuns.finish(p.TenantID)
+		}
+	}()
+	var ev *draftEvaluation
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
+		}
+		if held = h.dryRuns.start(p.TenantID); !held {
+			return &problemError{problem.RateLimited, nil, errDryRunRunning}
 		}
 		if impossibleKey(req.Key) {
 			return authz.ErrNoEntityType
@@ -109,7 +122,7 @@ func (h *handlers) EvaluateEntityTypeAccess(ctx context.Context, req api.Evaluat
 		if bodyErr != nil {
 			return bodyErr
 		}
-		out, err = h.evaluateDraft(ctx, tx, req.Key, cur, draft)
+		ev, err = h.evaluateDraft(ctx, tx, req.Key, cur, draft)
 		return err
 	})
 	var conflict *authz.ConflictError
@@ -121,6 +134,10 @@ func (h *handlers) EvaluateEntityTypeAccess(ctx context.Context, req api.Evaluat
 	case errors.As(err, &conflict):
 		return h.versionConflict(ctx, int64(conflict.Current)), nil
 	case err != nil:
+		return nil, err
+	}
+	out, err := h.foldDraft(ctx, p.TenantID, ev)
+	if err != nil {
 		return nil, err
 	}
 	attrs := []any{slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", req.Key), slog.Int("problems", len(out.Problems))}
@@ -154,36 +171,95 @@ func publishBodyOf(raw json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(body)
 }
 
+// draftEvaluation is what the transaction read of a draft: its problems, or
+// what classifying and counting it need.
+type draftEvaluation struct {
+	problems []authz.Problem
+	cur      *authz.Published
+	prep     *authz.Prepared
+	sets     *authz.ImpactSets
+}
+
 // evaluateDraft checks draft as a publish over cur (nil for none) would be,
-// and when it has no problem classifies it and counts its impact.
-func (h *handlers) evaluateDraft(ctx context.Context, tx pgx.Tx, key string, cur *authz.Published, draft json.RawMessage) (evaluationBody, error) {
+// and when it has no problem reads what foldDraft counts.
+func (h *handlers) evaluateDraft(ctx context.Context, tx pgx.Tx, key string, cur *authz.Published, draft json.RawMessage) (*draftEvaluation, error) {
 	prep, problems, err := h.checkDraft(ctx, tx, key, draft)
-	if err != nil {
-		return evaluationBody{}, err
-	}
-	out := evaluationBody{Problems: draftProblems(problems)}
-	if len(problems) > 0 {
-		return out, nil
+	if err != nil || len(problems) > 0 {
+		return &draftEvaluation{problems: problems}, err
 	}
 	// The category masks of the current definition (ADR-015 D7), as every
 	// read applies them.
 	before, err := authz.CategoryMasks(ctx, tx, h.store, cur.Policy(key), key)
 	if err != nil {
-		return evaluationBody{}, err
+		return nil, err
 	}
 	after, err := authz.CategoryMasks(ctx, tx, h.store, &authz.Policy{EntityType: key, Document: prep.Document, Masks: prep.MaskList}, key)
 	if err != nil {
+		return nil, err
+	}
+	sets, err := authz.ReadImpactSets(ctx, tx, before, after, h.impactSets)
+	if err != nil {
+		return nil, err
+	}
+	return &draftEvaluation{cur: cur, prep: prep, sets: sets}, nil
+}
+
+// foldDraft classifies a draft with no problem and counts its impact. It is
+// the costly part and needs no transaction.
+func (h *handlers) foldDraft(ctx context.Context, tenant uuid.UUID, ev *draftEvaluation) (evaluationBody, error) {
+	out := evaluationBody{Problems: draftProblems(ev.problems)}
+	if ev.sets == nil {
+		return out, nil
+	}
+	if h.onImpactFold != nil {
+		h.onImpactFold(ctx, tenant)
+	}
+	impact, err := ev.sets.Fold(ctx)
+	if err != nil {
 		return evaluationBody{}, err
 	}
-	if out.Impact, err = authz.ImpactOf(ctx, tx, before, after, h.impactSets); err != nil {
-		return evaluationBody{}, err
-	}
-	change := authz.ClassifyDraft(cur, prep)
-	out.Classification = &classificationBody{Kind: change.Kind, Reasons: change.Reasons}
+	change := authz.ClassifyDraft(ev.cur, ev.prep)
+	out.Impact, out.Classification = impact, &classificationBody{Kind: change.Kind, Reasons: change.Reasons}
 	if change.Reasons == nil {
 		out.Classification.Reasons = []authz.ChangeReason{}
 	}
 	return out, nil
+}
+
+// dryRunRetryAfter is the Retry-After, in seconds, of a dry run refused
+// because another is running: one takes well under a second (SP-T2).
+const dryRunRetryAfter = "1"
+
+var errDryRunRunning = errors.New("server: an access dry run of this tenant is running")
+
+// dryRunSlots lets each tenant run one access dry run at a time on this
+// replica: 256 sets cost about 0.4 s of CPU, which the request rate limit
+// alone does not contain (AR-TICK-1421-01). It holds only the tenants with
+// one running. The zero value is ready.
+type dryRunSlots struct {
+	mu      sync.Mutex
+	running map[uuid.UUID]struct{}
+}
+
+// start takes tenant's slot and reports whether it was free. It never waits.
+func (s *dryRunSlots) start(tenant uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, busy := s.running[tenant]; busy {
+		return false
+	}
+	if s.running == nil {
+		s.running = map[uuid.UUID]struct{}{}
+	}
+	s.running[tenant] = struct{}{}
+	return true
+}
+
+// finish gives the slot back; only the call that started it may.
+func (s *dryRunSlots) finish(tenant uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.running, tenant)
 }
 
 // checkDraft is every check the publish route makes of a body, with the

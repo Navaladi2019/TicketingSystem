@@ -423,7 +423,11 @@ func TestImpactCountsOnlyTheTransactionsTenant(t *testing.T) {
 	for tenant, want := range map[uuid.UUID]authz.OpCounts{e.a.id: {None: 3}, e.b.id: {All: 2, None: 1}} {
 		if err := tenancy.InTenantTx(t.Context(), super, tenant, func(tx pgx.Tx) error {
 			for _, maxSets := range []int{0, 1} { // the exact statements, then the per-group ones
-				got, err := authz.ImpactOf(t.Context(), tx, nil, b.Policy("job"), maxSets)
+				sets, err := authz.ReadImpactSets(t.Context(), tx, nil, b.Policy("job"), maxSets)
+				if err != nil {
+					return err
+				}
+				got, err := sets.Fold(t.Context())
 				if err != nil {
 					return err
 				}

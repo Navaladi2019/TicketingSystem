@@ -253,9 +253,9 @@ flowchart LR
   F --> R
 ```
 
-- **Who is counted:** the tenant's users (`kind = 'user'`, not tombstoned), disabled users
-  included.
-  Integrations are left out, also when a policy names one.
+- **Who is counted:** the tenant's users (`kind = 'user'`, not tombstoned),
+  disabled users included. Integrations are left out, also when a policy names
+  one.
 - **Sets (`internal/authz/impact.go`).** Users are grouped by their direct
   memberships projected onto the groups either version names, the predicate
   `principalSQL` uses; a user either version names is folded alone. A user who is
@@ -267,6 +267,13 @@ flowchart LR
 - **Masks** include the computed category masks (ADR-015 D7).
 - **Above 256 sets** (`DefaultImpactSets`) each named group is folded as if it
   were the user's only one, and the answer says `approximate`.
+- **One at a time (AR-TICK-1421-01).** Each tenant has one dry-run slot per
+  replica (`dryRunSlots`, in memory), taken after the admin check and released
+  however the call ends. A second call meanwhile is 429 `rate_limited`, with
+  `Retry-After: 1`. One tenant can still keep about one core busy per replica:
+  see the [accepted risk](../security/accepted-risks.md).
+- **The fold runs after the transaction**, so a counting call holds no pool
+  connection, and it stops when the request is cancelled.
 - **No Idempotency-Key:** the route is registered with
   `idempotency.Middleware.PassReads`.
   `TestEvaluateAccessReadsNoRecordAndWritesNothing` captures its statements.

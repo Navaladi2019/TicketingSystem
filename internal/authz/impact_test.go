@@ -38,13 +38,22 @@ func member(g uuid.UUID) string { return `{"member_of":{"groups":["` + g.String(
 
 func ids(g ...uuid.UUID) []uuid.UUID { return g }
 
+func mustFold(t *testing.T, before, after *Policy, sets []memberSet) *Impact {
+	t.Helper()
+	got, err := foldImpact(t.Context(), before, after, sets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func TestImpactCountsEveryMembershipSetOnce(t *testing.T) {
 	t.Parallel()
 	// 3 in HR only, 2 in Managers only, 4 in both, 5 in neither.
 	sets := []memberSet{{groups: ids(impHR), count: 3}, {groups: ids(impMgr), count: 2}, {groups: ids(impHR, impMgr), count: 4}, {count: 5}}
 	before := impPolicy(t, nil, `"read"`, member(impHR))
 	after := impPolicy(t, nil, `"read"`, `{"all":[`+member(impHR)+`,`+member(impMgr)+`]}`, `"write"`, `{"all":[`+member(impMgr)+`,{"cmp":{"column":"state","op":"eq","values":["new"]}}]}`)
-	got := foldImpact(before, after, sets)
+	got := mustFold(t, before, after, sets)
 	want := map[string]OpImpact{
 		OpRead:       {Before: OpCounts{All: 7, None: 7}, After: OpCounts{All: 4, None: 10}},
 		OpWrite:      {Before: OpCounts{None: 14}, After: OpCounts{Conditional: 6, None: 8}},
@@ -78,7 +87,7 @@ func TestImpactLeavesThatDependOnMoreThanTheNamedGroups(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := foldImpact(nil, impPolicy(t, nil, `"read"`, tc.when), []memberSet{tc.set}).Ops[OpRead]
+			got := mustFold(t, nil, impPolicy(t, nil, `"read"`, tc.when), []memberSet{tc.set}).Ops[OpRead]
 			if got.After != tc.want || got.Before != (OpCounts{None: 1}) {
 				t.Errorf("read = %+v, want after %+v", got, tc.want)
 			}
@@ -98,7 +107,7 @@ func TestImpactMasksOfOneFieldCombineWithAnd(t *testing.T) {
 		{Field: "salary", Op: OpRead, Before: HiddenCount{7}, After: HiddenCount{10}},
 		{Field: "salary", Op: OpWrite, Before: HiddenCount{7}, After: HiddenCount{14}},
 	}
-	if got := foldImpact(before, after, sets).Masks; !reflect.DeepEqual(got, want) {
+	if got := mustFold(t, before, after, sets).Masks; !reflect.DeepEqual(got, want) {
 		t.Errorf("masks = %+v, want %+v", got, want)
 	}
 }
@@ -118,7 +127,7 @@ func TestNamedIDsReadsConditionsPoliciesAndMasksOfBothVersions(t *testing.T) {
 // The response of a type with no mask has an empty list, not null.
 func TestImpactJSONHasNoNulls(t *testing.T) {
 	t.Parallel()
-	b, err := json.Marshal(foldImpact(nil, impPolicy(t, nil), nil))
+	b, err := json.Marshal(mustFold(t, nil, impPolicy(t, nil), nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +138,7 @@ func TestImpactJSONHasNoNulls(t *testing.T) {
 	}
 }
 
-// impactTx answers ImpactOf's statements: every set statement has two rows,
+// impactTx answers ReadImpactSets's statements: every set statement has two rows,
 // so a cap of 1 reaches the per-group fallback. failSQL is refused, or with
 // rowErr set fails while its rows are read.
 type impactTx struct {
@@ -179,7 +188,7 @@ func (r *impactRows) Scan(...any) error { return r.err }
 func (r *impactRows) Err() error        { return nil }
 func (r *impactRows) Close()            {}
 
-func TestImpactOfReturnsEveryDatabaseError(t *testing.T) {
+func TestReadImpactSetsReturnsEveryDatabaseError(t *testing.T) {
 	t.Parallel()
 	for name, tx := range map[string]impactTx{
 		"tenant":             {},
@@ -193,10 +202,34 @@ func TestImpactOfReturnsEveryDatabaseError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tx.err = errors.New("database down")
-			got, err := ImpactOf(t.Context(), tx, nil, impPolicy(t, nil, `"read"`, member(impHR)), 1)
+			got, err := ReadImpactSets(t.Context(), tx, nil, impPolicy(t, nil, `"read"`, member(impHR)), 1)
 			if !errors.Is(err, tx.err) || got != nil {
-				t.Errorf("ImpactOf = %+v, %v, want no impact and the database's error", got, err)
+				t.Errorf("ReadImpactSets = %+v, %v, want no sets and the database's error", got, err)
 			}
 		})
+	}
+}
+
+// endingCtx ends after n checks, as a request cancelled during the fold.
+type endingCtx struct {
+	context.Context
+	checks *int
+	n      int
+}
+
+func (c endingCtx) Err() error {
+	if *c.checks++; *c.checks > c.n {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestImpactFoldStopsWhenTheRequestIsCancelled(t *testing.T) {
+	t.Parallel()
+	checks := 0
+	s := &ImpactSets{after: impPolicy(t, nil, `"read"`, member(impHR)), sets: make([]memberSet, 100)}
+	got, err := s.Fold(endingCtx{t.Context(), &checks, 3})
+	if !errors.Is(err, context.Canceled) || got != nil || checks != 4 {
+		t.Errorf("Fold = %+v, %v after %d checks, want it to stop at the 4th of 100 sets", got, err, checks)
 	}
 }

@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
@@ -27,5 +29,23 @@ func TestProblemMessageSaysEveryCodeInEnglish(t *testing.T) {
 		if got := problemMessage(code); got != want {
 			t.Errorf("problemMessage(%q) = %q, want %q", code, got, want)
 		}
+	}
+}
+
+func TestDryRunSlotsGiveEachTenantOneAndKeepNoIdleTenant(t *testing.T) {
+	t.Parallel()
+	var s dryRunSlots
+	a, b := uuid.New(), uuid.New()
+	if !s.start(a) || s.start(a) || !s.start(b) {
+		t.Fatal("want one slot per tenant")
+	}
+	s.finish(a)
+	if !s.start(a) {
+		t.Error("the slot is not free after finish")
+	}
+	s.finish(a)
+	s.finish(b)
+	if len(s.running) != 0 {
+		t.Errorf("idle tenants are kept: %v", s.running)
 	}
 }
