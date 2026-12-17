@@ -1939,7 +1939,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><strong>The trigger fired.</strong> SP-2 (TICK-1583) measured p95 at 800k records: <code>round_robin</code> on one shared cursor 149 ms, <code>least_open</code> in a large tenant 66 to 84 ms, <code>linked</code> from a record with 10,000 links 81 to 699 ms. <code>linked</code> on ordinary records passes (22 to 33 ms). A second run with ADR-019-A1's fixes still misses: <code>least_open</code> 54 to 66 ms for small teams, and conditions asked by people past 5,000 links 60 ms and up. Capped workflow conditions (11 to 22 ms) and <code>round_robin</code> with a rule per client (24 to 37 ms) pass. The owner accepted the <code>least_open</code> misses in small teams. Links are postponed with S83 and S84; the total limit is not decided.</td>
 <td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558); the <code>least_open</code> misses accepted by the owner (2026-12-16, option B, TICK-1583)</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
-<td>p95 of <code>ApplyStep</code> over 50 ms at 800k records</td>
+<td><code>least_open</code> p95 over 70 ms for any team size, or any other scored <code>ApplyStep</code> cell over 50 ms, once S81 is built; or work on links restarts</td>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a>, <a href="../../../docs/adr/ADR-019/spikes/sp2/README.md">SP-2</a></td>
 </tr>
 <tr>

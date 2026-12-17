@@ -149,7 +149,7 @@ After each candidate repeat: every claimed position distinct, the cursor equal t
 - **Host:** laptop, Intel i7-1260P (16 threads), 24 GB for the Docker VM (WSL2, kernel 5.15), NVMe. `postgres:16.10`: `shared_buffers` 2 GB, `effective_cache_size` 6 GB, `max_wal_size` 8 GB, `work_mem` 4 MB, `jit` off, `fsync` and `synchronous_commit` on.
 - **Noisy host, flagged.** The local stack and desktop apps ran alongside; the CPU clock moved between about 58% and 82%. A fixed CPU probe took 0.67 to 1.20 s, and one flush (`fdatasync`) 1 to 4 ms, with one reading of 15 ms. Single repeats jump (320 ms in one `exists` cell); medians are stable.
 - **Data:** as the brief says. Every repeat starts from a copy of the seed, because the cells move open records to one team.
-- **Correctness,** at 20,000 and 800,000 records: one key run twice writes once; 50 clients on one cursor took 1,000 distinct positions, 5 per person; tenant 1's step left tenant 2's rows unchanged.
+- **Correctness,** at 20,000 and 800,000 records: one key run twice writes once; 50 clients on one cursor took 1,000 distinct positions, 5 per person; tenant 1's step left tenant 2's rows unchanged. `isolation.sql`: all reads and updates 0 rows, all six inserts refused, read by eye.
 - **Plans at 20,000:** one whole-tenant read found and fixed. `least_open` read 37,399 pages (59 ms); with `records_assignee_state (tenant_id, assignee_id, state)` 461 pages (3.2 ms). The index is 6 MB at 800,000 records. Its write cost was not measured.
 - **Not used:** a first run on mains stopped in repeat 2 of 3 and had no restore between repeats. It misses the same cells, plus the small tenant's teams of 10 and 50 on two-repeat medians of 56 and 60 ms. A second run was on battery at about 30% clock and overlapped another, so it was discarded.
 - **Sweep driver changed after its timed run:** it now opens transactions with `tenancy.InTenantTx`, as the lint gate requires; the statements are the same, but the page read is no longer `REPEATABLE READ`. Checked at 20,000 records only: 250 due, 250 fired, 5 ms a record, and a second sweep fires nothing.
@@ -159,7 +159,7 @@ Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish
 
 ## Second run
 
-**Verdict: FAIL, 10 of 34 scored cells** ([outcome](#sp-2-rule-speed-at-800000-records)). 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells of ADR-019-A1, "Second SP-2 run: what must pass". The laptop stayed on mains and no transaction failed.
+**Verdict: FAIL, 10 of 34 scored cells** ([outcome](#sp-2-rule-speed-at-800000-records)). 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells ADR-019-A1 set before the run (PR #1315 at `bae75e910`). The laptop stayed on mains and no transaction failed. Measured with the count kept for every record type. A1 has since limited it to types that use `least_open`, which adds one shared lock and one lookup per save; their cost isn't in these figures. The migration fill measured here is no longer part of A1.
 
 | Question | Result |
 |---|---|
