@@ -1,11 +1,14 @@
 package authz
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 //nolint:gochecknoglobals // fixed ids, never changed
@@ -123,5 +126,77 @@ func TestImpactJSONHasNoNulls(t *testing.T) {
 	want := `{"approximate":false,"principals_total":0,"ops":{"internal":` + zero + `,"read":` + zero + `,"transition":` + zero + `,"write":` + zero + `},"masks":[]}`
 	if string(b) != want {
 		t.Errorf("impact = %s, want %s", b, want)
+	}
+}
+
+// impactTx answers ImpactOf's statements: every set statement has two rows,
+// so a cap of 1 reaches the per-group fallback. failSQL is refused, or with
+// rowErr set fails while its rows are read.
+type impactTx struct {
+	pgx.Tx
+	failSQL string
+	rowErr  bool
+	err     error
+}
+
+type impactRow func(dest ...any) error
+
+func (r impactRow) Scan(dest ...any) error { return r(dest...) }
+
+func (x impactTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	return impactRow(func(dest ...any) error {
+		if sql == x.failSQL {
+			return x.err
+		}
+		if s, ok := dest[0].(*string); ok { // tenancy.TenantOf
+			if x.failSQL == "" {
+				return x.err
+			}
+			*s = impOther.String()
+		}
+		return nil
+	})
+}
+
+func (x impactTx) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	if sql != x.failSQL {
+		return &impactRows{left: 2}, nil
+	}
+	if x.rowErr {
+		return &impactRows{left: 2, err: x.err}, nil
+	}
+	return nil, x.err
+}
+
+type impactRows struct {
+	pgx.Rows
+	left int
+	err  error
+}
+
+func (r *impactRows) Next() bool        { r.left--; return r.left >= 0 }
+func (r *impactRows) Scan(...any) error { return r.err }
+func (r *impactRows) Err() error        { return nil }
+func (r *impactRows) Close()            {}
+
+func TestImpactOfReturnsEveryDatabaseError(t *testing.T) {
+	t.Parallel()
+	for name, tx := range map[string]impactTx{
+		"tenant":             {},
+		"named users":        {failSQL: namedUsersSQL},
+		"a named user's row": {failSQL: namedUsersSQL, rowErr: true},
+		"sets":               {failSQL: memberSetsSQL},
+		"a set's row":        {failSQL: memberSetsSQL, rowErr: true},
+		"per-group sets":     {failSQL: groupSetsSQL},
+		"user count":         {failSQL: countUsersSQL},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tx.err = errors.New("database down")
+			got, err := ImpactOf(t.Context(), tx, nil, impPolicy(t, nil, `"read"`, member(impHR)), 1)
+			if !errors.Is(err, tx.err) || got != nil {
+				t.Errorf("ImpactOf = %+v, %v, want no impact and the database's error", got, err)
+			}
+		})
 	}
 }

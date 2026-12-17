@@ -755,7 +755,7 @@ type AccessImpact struct {
 		Write      AccessOpImpact `json:"write"`
 	} `json:"ops"`
 
-	// PrincipalsTotal The tenant's users.
+	// PrincipalsTotal The tenant's users, disabled users included.
 	PrincipalsTotal int `json:"principals_total"`
 }
 

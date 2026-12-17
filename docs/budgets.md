@@ -123,4 +123,4 @@ ADR-012-A1 A1-9 (TICK-1421). `POST /api/v1/entity-types/{key}/access:evaluate` f
 
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
-| `access:evaluate` impact, p95 | Set query plus one fold per set and version, at most 256 sets (`authz.DefaultImpactSets`); above it, one fold per named group | 2 s p95 | Spike: 256 sets x 2 versions about 0.38 s, set query up to 0.19 s (50,000 users, 250,000 memberships of 10 named groups), one laptop run, not a p95 | TICK-1416 (SP-T2), 2026-12-09, postgres 16.10, i7-1260P | Principal Software Engineer |
+| `access:evaluate` impact, p95 | Set query plus one fold per set and version, at most 256 sets (`authz.DefaultImpactSets`); above it, one fold per named group. Named users come on top, one fold each per version, limited by the 32 KB document size | 2 s p95 | Spike: 256 sets x 2 versions about 0.38 s, set query up to 0.19 s (50,000 users, 250,000 memberships of 10 named groups), one laptop run, not a p95 | TICK-1416 (SP-T2), 2026-12-09, postgres 16.10, i7-1260P | Principal Software Engineer |

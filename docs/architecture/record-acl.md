@@ -253,7 +253,8 @@ flowchart LR
   F --> R
 ```
 
-- **Who is counted:** the tenant's users (`kind = 'user'`, not tombstoned).
+- **Who is counted:** the tenant's users (`kind = 'user'`, not tombstoned), disabled users
+  included.
   Integrations are left out, also when a policy names one.
 - **Sets (`internal/authz/impact.go`).** Users are grouped by their direct
   memberships projected onto the groups either version names, the predicate

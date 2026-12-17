@@ -408,6 +408,10 @@ func TestImpactCountsOnlyTheTransactionsTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(super.Close)
+	// A disabled user keeps their memberships and is still counted.
+	if tag, err := super.Exec(t.Context(), `UPDATE principals SET enabled = false WHERE tenant_id = $1 AND id = $2`, e.b.id, e.b.user.PrincipalID); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("disable a user: %v, %v", tag, err)
+	}
 	e.publishACL(t, e.b.id, "job", rule)
 	var b *authz.Published
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.b.id, func(tx pgx.Tx) (err error) {
