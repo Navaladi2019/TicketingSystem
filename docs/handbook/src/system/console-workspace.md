@@ -166,7 +166,7 @@ flowchart TD
     C -- "use theirs, or Discard my change" --> D
 ```
 
-**A change that can't be completed (S61).** If the server refuses the change because a required field is missing that this page can't fill in (a date and time, a kind with no edit control, or a field the person may not read or write), the whole change is dropped. The category goes back to the saved one, and the page says why: "Can't switch to Hardware: "Installed at" is required, and it can't be filled in here. Switched back to Software." A field the person may not read is not named. The change is always sent first, because the server may bring back a value set aside earlier. The Categories tab doesn't offer Required for such fields, so this needs a category published through the API, or a field the person has no right to.
+**A change that can't be completed (S61).** If the server refuses the change because a required field is missing that this page can't fill in (a date and time, a `uuid`, a read-only field, a kind with no edit control, or a field the person may not read or write), the whole change is dropped. The category goes back to the saved one, and the page says why: "Can't switch to Hardware: "Installed at" is required, and it can't be filled in here. Switched back to Software." A field the person may not read is not named. The change is always sent first, because the server may bring back a value set aside earlier. The Categories tab doesn't offer Required for such fields, so this needs a category published through the API, or a field the person has no right to.
 
 | While a change waits | What happens |
 |---|---|

@@ -3,13 +3,16 @@ type: plan
 id: PLAN-012
 title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
+amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591)
 date: 2026-12-08
 owner: Technical Lead
 ---
 
 # PLAN-012: ADR-011 inbound caller identity
+
+> **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
 
 ## Summary
 
@@ -101,12 +104,35 @@ gantt
 
 **C4 · request path** (P12-05 → P12-07, P12-08): tx1 / verify / tx2 and the 401, 200 `duplicate`, 202, 413, 429 responses as in TICK-1319's body; the 401 body is one constant RFC 9457 document, `type` `inbound_unauthenticated`.
 
+**C5 · the address** (A1; P12-03 → P12-04, P12-05, P12-08): the label is `tenants.address_label`, and `nava-core` copies it into `inbound_binding.label`. The API returns the full address in a read-only `address` field, without a port. `nava-core` and `nava-inbound` get the same `NAVA_INBOUND_DOMAIN` (`in.<domain>`: lower-case ASCII, no port, no trailing dot) and refuse to start if it is missing or malformed. The certificate files are `NAVA_INBOUND_TLS_CERT_FILE` and `NAVA_INBOUND_TLS_KEY_FILE`, read only by `nava-inbound`.
+
+## What ADR-011-A1 changes
+
+Normative text: [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md). Each task's body carries its own part.
+
+| Task | Change | Tests |
+|---|---|---|
+| TICK-1317 schema | `tenants.address_label`; `label`, the new key, the foreign key and the partial unique index on `inbound_binding`; mailbox names of at most 29 characters, **in the database and in `verify.maxMailboxKeyLen`** (D-12-13) | CI-D3, database half of CI-D12, mailbox half of CI-D16 |
+| TICK-1318 endpoint API | Returns `address`; reads the label from its own `tenants` row, never from the request; `409 route_taken` only within a tenant | A1's API scenarios |
+| TICK-1319 `nava-inbound` | TLS and `Host` checks, HTTP/1 only, lookup by (label, endpoint id), certificate reload, mail host reserved; the label functions in `internal/inbound/verify` (A1-7) | CI-D15, label half of CI-D16 |
+| TICK-1320 events, re-drive | None | |
+| TICK-1321 isolation suite | Both tenants hold the same mailbox name; A's endpoint id under B's label gets the 401 | CI-D1, CI-D12 as amended |
+| TICK-1322 stack, kit | Wildcard test certificate and names; the key is mounted only into `nava-inbound` | |
+| TICK-1323 handbook | Address form, settings, certificate and key holder, advice for senders | |
+| TICK-1324 spike S3 | Can the gateway accept mail for every name under `in.<domain>`, and does it meet A1-10? | |
+| TICK-1314 (S35) | Address examples, mail host, gateway rules | Mail half of CI-D12 |
+| TICK-1334 (S41, PLAN-013) | Tool calls on `{label}.agents.<domain>` with its own certificate | CI-D18 |
+
+**Q1 (vknavaladi) gets one more condition:** a mail vendor that can't accept every name under `in.<domain>`, or that shows senders whether a mailbox exists, isn't eligible.
+
+**Not in S34 or S35:** the `503` for a paused tenant and CI-D17. They need ADR-021's fence and belong to "Moves" (PLAN-021).
+
 ## Files each story is expected to change
 
 | Story | Files and packages |
 |---|---|
 | P12-02 (no story) | `internal/inbound/verify/**` only |
-| S34 | `db/migrations/*` (new files), `db/grants.yaml`, `db/audited-tables.yaml`, `db/global-tables.yaml`, `internal/db/catalog/policy.go`, `internal/purge/*`, `internal/inbound/**` (except `verify`), `cmd/nava-inbound/**`, `internal/server/*inbound*` + route registration, `api/` OpenAPI, export allow/deny list, permission catalogue, `deploy/compose/*`, CI workflow, `internal/tenancy/isolation/inbound_*`, `docs/acceptance/S34/**`, handbook pages |
+| S34 | `db/migrations/*` (new files), `db/grants.yaml`, `db/audited-tables.yaml`, `db/global-tables.yaml`, `internal/db/catalog/policy.go`, `internal/purge/*`, `internal/inbound/**` (with `verify`, since A1), `cmd/nava-inbound/**`, `internal/server/*inbound*` + route registration, `api/` OpenAPI, export allow/deny list, permission catalogue, `deploy/compose/*`, CI workflow, `internal/tenancy/isolation/inbound_*`, `docs/acceptance/S34/**`, handbook pages |
 | S35 | `cmd/nava-inbound/**`, `internal/inbound/mail/**`, `deploy/compose/*` (gateway), `docs/acceptance/S35/**` |
 
 **Overlap:** S35 overlaps S34 (`cmd/nava-inbound`, compose), so S35 waits for S34 to merge into `main`. S34's shared files (`db/grants.yaml`, `policy.go`, `internal/purge`, compose, CI workflow) are touched by most stories; whoever is open when S34 is released is checked then, because S34 will not start for weeks.
@@ -127,6 +153,8 @@ gantt
 | **D-12-11** | **D9 under `mtls-pinned` (Solution Architect ruling at plan verdict; interprets D9, not an erratum).** `mtls-pinned` has no signed string, but the TLS channel authenticates the whole request. So `delivery_key` = SHA-256 of the adapter's declared delivery-id header (`webhook-id` for `generic`), and the ± window applies to the adapter's timestamp header. A missing header gets the uniform 401 before tx2, as under `hmac-sha256`. In TICK-1319 with a test. |
 | **D-12-12** | **Plan-verdict fold-ins.** (1) CI-D14's deferral (D-12-5) holds only while S34 registers no consumer or trigger for inbound-event outbox rows; TICK-1321's reviewer confirms that, and the CI-D14 trigger is written into Epic 18 (TICK-21). (2) The CI-D11 case "empty discriminator for a declaring adapter → 422" moves with CI-D5 to Epic 21. (3) Epic 21 still adds one migration, for `inbound_correlation`. (4) CI-D4 is named on TICK-1319's mTLS tests. (5) The CTO created the D21 RFC as TICK-1325, parked in `backlog` until the owner promotes Epic 17. |
 | **D-12-10** | **Handbook:** the ADR-011 page is already on `main` (PR #1161). This plan's PR adds a pointer to PLAN-012 on it. Each story's last task is its Handbook update (P12-09 for S34; S35's created with its tasks). |
+| **D-12-13** | **The 29-character limit (A1-6) is set in TICK-1317, in the CHECK and in `maxMailboxKeyLen` together.** A1 puts all changes to `verify` in TICK-1319, and the Solution Architect suggested TICK-1318 for this constant. Both start after TICK-1317 and run in parallel, so neither has to wait for the other. The other functions of A1-7 stay in TICK-1319. |
+| **D-12-14** | **A suspended tenant's messages are refused from S34 on** ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md)). TICK-1317 gives `nava_inbound` `SELECT (id, state)` on its own tenant; TICK-1319 lets only `active` through, and anything else gets the uniform `401`. Whichever of S34 and S67 (TICK-1488) reaches `main` second changes the answer for `suspended` to `403 tenant_suspended`, with CI-D19: TICK-1319 and TICK-1321, or TICK-1494. S35 drops and counts such mail; whether to keep it is decided again before S35 is planned (AR-TICK-1591-04). |
 
 ## The cut, said out loud
 
@@ -140,5 +168,6 @@ gantt
 | Item | Owner | Needed for |
 |---|---|---|
 | D21 RFC (TICK-1325, parked) starts: option A (pull forward) or B (keep later wave) | Owner (vknavaladi), CTO recommends B | S34 |
+| Should mail that arrives during a suspension be kept instead of dropped? ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) E2-R1) | Solution Architect | Planning S35 |
 | Q1: self-hosted SMTP receiver or signing vendor | Owner (vknavaladi) | S35 (spike S3) |
 | Replace "Epic 17 …" in TICK-1317/1318/1319 `Depends on:` with real issue ids | Technical Lead | Releasing S34 |

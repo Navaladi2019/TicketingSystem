@@ -153,7 +153,7 @@ sequenceDiagram
 - The page never sends the edits again by itself.
 - A background refresh never replaces what you are editing, and never moves the version that will be sent.
 - A message from a refused save stays with the rule or mask it was returned for, even after another one is removed. It goes when that rule or mask is removed, or at the next save.
-- Pressing Save again after a network error reuses the same `Idempotency-Key`, so it can't publish twice. Any edit makes a new key.
+- Pressing Save again after a network error reuses the same `Idempotency-Key`, so it can't publish twice. The same goes for a server error (5xx) and for `409 idempotency_in_flight`, when the first request may still be running. Any edit makes a new key, and so does any other refusal (4xx): the server repeats a stored refusal for its key, so the next try needs a new one (S61, PR #1341).
 
 ## Explain access
 
