@@ -1924,6 +1924,24 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A new system publisher of ACL versions is added</td>
 <td><a href="../../../docs/adr/ADR-010-A7-write-field-allow-list.md#residuals">ADR-010-A7</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1421-01 (one tenant's access dry runs can keep a core busy)</td>
+<td>🟠 Medium</td>
+<td>A tenant admin who repeats <code>access:evaluate</code> with a draft of 256 membership sets can keep about one core busy on each replica, which slows other tenants there. One call costs about 0.38 s of CPU for the sets (SP-T2), and named users come on top. Controls: one dry run at a time per tenant and replica (429 above that), and the count holds no pool connection. Availability only, no data crosses tenants. An estimate, not load-tested.</td>
+<td>Accepted (TICK-1421, 2026-12-17)</td>
+<td>Technical Lead</td>
+<td>The route misses its 2 s p95 budget, or one tenant's dry runs measurably slow another tenant</td>
+<td><a href="../../../docs/architecture/record-acl.md#the-dry-run-adr-012-a1-a1-9-tick-1421">record-acl.md</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1422-01 (the operator override can run just after a second admin is added)</td>
+<td>🟡 Low</td>
+<td><code>nava-onboard two-person-off</code> counts the admin users as <code>nava_app</code> and writes as <code>nava_onboard</code>, in two transactions. An admin added between them is missed, and the rule is turned off for a tenant with two admins. It takes an operator running the command, which is audited with the reason.</td>
+<td>Accepted (ADR-012-A1 A1-12, TICK-1422)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>The override gets an API route, or one role can do both</td>
+<td><a href="../../../internal/onboard/twoperson.go">internal/onboard/twoperson.go</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -1933,7 +1951,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/13-console-sign-in.html">&larr; 13. Console sign-in: PKCE, memory-only tokens, logout</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 7113eb0448a2 (2026-12-14)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ d2a679918b65 (2026-12-14)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

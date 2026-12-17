@@ -987,8 +987,19 @@ export interface components {
             code: string;
             detail: string;
         };
-        /** @description A Problem that, on `second_approval_required`, says why the change widens access. */
-        SecondApprovalProblem: components["schemas"]["Problem"] & {
+        /** @description A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        SecondApprovalProblem: {
+            /** @description A URN naming the problem type, `urn:nava:problem:<code>`. */
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            /** @description Fixed text per code; never carries request input. */
+            detail: string;
+            /** @description `urn:nava:request:<request id>`, the X-Request-Id of the response. */
+            instance: string;
+            /** @description Present on validation_failed. Never carries request input. */
+            errors?: components["schemas"]["FieldError"][];
             /** @description Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off. */
             reasons?: components["schemas"]["AccessChangeReason"][];
         };

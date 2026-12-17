@@ -589,6 +589,33 @@
 </tr>
 </tbody>
 </table>
+<h3 id="access-dry-run-adr-012-a1-a1-9">Access dry run (ADR-012-A1 A1-9)</h3>
+<table>
+<thead>
+<tr>
+<th>Budget</th>
+<th>Threshold</th>
+<th>Latest result</th>
+<th>Verdict</th>
+<th>Date</th>
+<th>Commit</th>
+<th>Host class</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>access:evaluate impact, p95</td>
+<td>2 s p95</td>
+<td>no recorded result. No p95 measured yet. The spike TICK-1416 (SP-T2, 2026-12-09) is one laptop run, not a p95: 256 sets x 2 versions about 0.38 s, set query up to 0.19 s (50,000 users, 250,000 memberships of 10 named groups; postgres 16.10, i7-1260P)</td>
+<td><strong>no result yet</strong></td>
+<td>-</td>
+<td>-</td>
+<td>None</td>
+<td><a href="../../../docs/budgets.md#access-dry-run">source</a></td>
+</tr>
+</tbody>
+</table>
 <h3 id="other-budgets">Other budgets</h3>
 <table>
 <thead>
@@ -863,6 +890,11 @@
 <td>D2 lookup (<code>SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1</code> in <code>InTenantTx</code>), p95</td>
 <td>Backend</td>
 </tr>
+<tr>
+<td>Access dry run</td>
+<td><code>access:evaluate</code> impact, p95</td>
+<td>Principal Software Engineer</td>
+</tr>
 </tbody>
 </table>
 </article>
@@ -876,7 +908,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 7113eb0448a2 (2026-12-14)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ d2a679918b65 (2026-12-14)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
