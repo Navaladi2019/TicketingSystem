@@ -56,6 +56,8 @@ export default defineConfig({
     { name: "s49-kit", testMatch: "s49-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S76 acceptance kit (scripts/acceptance/s76.sh): the No group queue on a fresh stack with no routing workflow.
     { name: "s76-kit", testMatch: "s76-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S52 acceptance kit (scripts/acceptance/s52.sh): the branded portal and its Reopen and Cancel actions.
+    { name: "s52-kit", testMatch: "s52-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.
