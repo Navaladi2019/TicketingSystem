@@ -1,9 +1,14 @@
 // TICK-1412 (P8A2-11): the portal request view's actions, taken through the transitions routes.
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { render } from "vitest-browser-react"
+import { QueryClient } from "@tanstack/react-query"
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 
-import { axeViolations, fakeApi, rec, renderApp, REQUESTER_TYPE } from "./harness"
+import { I18nProvider } from "~/i18n/i18n"
+import { createAppRouter } from "~/routes/router"
+import { axeViolations, fakeApi, Providers, rec, renderApp, REQUESTER_TYPE } from "./harness"
 
 const requester = { me: { group_paths: [{ id: "g", path: "/requesters" }] }, types: [REQUESTER_TYPE] }
 const problem = (status: number) =>
@@ -50,6 +55,30 @@ describe("request actions", () => {
     expect(actionNames()).toEqual(["Reopen", "Cancel request"])
     expect(s.lists[0]!.acceptLanguage).toBe("en")
     await expect.poll(() => axeViolations()).toEqual([])
+  })
+
+  it("asks for labels in a locale other than en", async () => {
+    const s = setup([REOPEN])
+    const router = createAppRouter(new QueryClient(), createMemoryHistory({ initialEntries: [s.path] }))
+    await render(
+      <Providers api={s.api}>
+        <I18nProvider locale="fr">
+          <RouterProvider router={router} />
+        </I18nProvider>
+      </Providers>,
+    )
+    await expect.element(button("Reopen")).toBeVisible()
+    expect(s.lists.map((l) => l.acceptLanguage)).toEqual(["fr"])
+  })
+
+  it("describes a too long comment's box by the hint and the error", async () => {
+    const s = setup([REOPEN])
+    await renderApp(s.api, s.path)
+    await button("Reopen").click()
+    const box = page.getByLabelText("Comment (optional)")
+    await expect.element(box).toHaveAccessibleDescription("Visible to you and the support team.")
+    await box.fill("x".repeat(65_537))
+    await expect.element(box).toHaveAccessibleDescription("Visible to you and the support team. A comment can have at most 65,536 characters.")
   })
 
   it("shows no action area for an empty list", async () => {

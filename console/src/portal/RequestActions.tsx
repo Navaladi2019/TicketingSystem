@@ -180,7 +180,7 @@ function ActionDialog({
               placeholder={t("portal.request.actions.comment.placeholder")}
               readOnly={take.isPending}
               aria-invalid={tooLong || undefined}
-              aria-describedby="transition-comment-hint"
+              aria-describedby={tooLong ? "transition-comment-hint transition-comment-error" : "transition-comment-hint"}
               onChange={(e) => {
                 setComment(e.target.value)
                 submission.current = null
@@ -190,7 +190,7 @@ function ActionDialog({
             <p id="transition-comment-hint" className="text-xs text-muted-foreground">
               {t("portal.request.actions.comment.hint")}
             </p>
-            {tooLong ? <p className="text-sm text-destructive">{t("portal.request.comments.tooLong")}</p> : null}
+            {tooLong ? <p id="transition-comment-error" className="text-sm text-destructive">{t("portal.request.comments.tooLong")}</p> : null}
           </div>
         )}
         {failed ? (
@@ -202,7 +202,7 @@ function ActionDialog({
           <Button ref={safe} type="button" variant="outline" disabled={take.isPending} onClick={onClose}>
             {cancels ? t("portal.request.actions.keep") : t("portal.request.actions.dismissDialog")}
           </Button>
-          <Button type="submit" disabled={take.isPending || tooLong} className={cancels ? "bg-destructive text-background hover:bg-destructive/90" : undefined}>
+          <Button type="submit" disabled={take.isPending || tooLong} className={cancels ? "bg-destructive text-nava-text-inv hover:bg-destructive/90" : undefined}>
             {transition.label}
           </Button>
         </DialogFooter>

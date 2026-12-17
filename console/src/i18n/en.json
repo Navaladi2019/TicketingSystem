@@ -146,7 +146,7 @@
   "portal.request.actions.backToProgress": "Your request moves back to In progress.",
   "portal.request.actions.comment": "Comment (optional)",
   "portal.request.actions.comment.placeholder": "What still needs fixing?",
-  "portal.request.actions.comment.hint": "Visible to you and the support team when the request reopens.",
+  "portal.request.actions.comment.hint": "Visible to you and the support team.",
   "portal.request.actions.dismissDialog": "Cancel",
   "portal.request.actions.cancel.title": "Cancel request {number}?",
   "portal.request.actions.cancel.body": "This marks the request as cancelled. The support team will see the change.",
