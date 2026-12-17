@@ -6,7 +6,7 @@ sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, conso
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead]
@@ -262,6 +262,19 @@ data is in it:
 
 Each part must show `CANARY-V` on its own, so one failed call cannot hide
 behind another. Each **Copy id** button must copy a principal id.
+
+### Types with categories (S60)
+
+Added in [S60](../stories/s60.md). The raise form, New ticket and the ticket page are walked again on a type with [categories](../system/core-masks.md#hidden-category-s59). These screens are named `categories: …`, and the canary sits in a category field. There are two runs:
+
+| Masked | Must be in no API response and nowhere on the page |
+|---|---|
+| One category field | That field's name and value |
+| The category itself | The category, every category field, and the value |
+
+The type's own definition (`getEntityType`) is exempt: it is configuration and names every field, as `schema` always has (`AR-TICK-1366-04`). Each run has its own red path: with the mask removed, all three screens must fail.
+
+These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category or category field; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
 
 ### Adding a console route
 

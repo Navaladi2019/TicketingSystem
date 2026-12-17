@@ -265,6 +265,14 @@ var deniedByDefault = []string{
 // command may start it as a child, so every job is a relay start of a row the
 // publish or the rollout migration wrote under RLS.
 //
+// date.sweep is the ADR-019 D11 date sweep (annex 2, PLAN-019 P19-01,
+// TICK-1574), on nava-tq with the start rules of audit.seal: nava-relay starts
+// it under a `t:<tenant>:` id, one chain per tenant. It is in
+// startOnlyWorkflowTypes: each run books the next one through the outbox
+// while it holds the tenant's date_sweep_head lock, so no worker command may
+// start it as a child or continue as it, and no run can start another
+// outside the lock.
+//
 // The sets are built by functions, not held in package variables
 // (gochecknoglobals, TICK-610): each call returns a fresh set, so no caller can
 // widen the allow-list for another.
@@ -287,12 +295,14 @@ const schemaBackfillWorkflowType = "schema.backfill"
 
 func platformWorkflowTypes() map[string]struct{} {
 	return set("nava.interpreter", "audit.seal", "field_index.coordinator", "field_index.backfill.run", "field_index.remove.run",
-		"field_index.promote.run", "field_index.demote.run", "schema.backfill")
+		"field_index.promote.run", "field_index.demote.run", "schema.backfill", "date.sweep")
 }
 
 // startOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
 // relay start may name; a child or continue-as-new of one is denied.
-func startOnlyWorkflowTypes() map[string]struct{} { return set("audit.seal", "schema.backfill") }
+func startOnlyWorkflowTypes() map[string]struct{} {
+	return set("audit.seal", "schema.backfill", "date.sweep")
+}
 
 // childOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
 // worker command (a child or continue-as-new) may name; a relay start or

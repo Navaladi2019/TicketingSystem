@@ -36,32 +36,37 @@ func main() {
 		case "proxy":
 			err = runProxy(os.Args[2:])
 		default:
-			serve()
-			return
+			err = serve(os.Args[1:])
 		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "temporal-server:", err)
-			os.Exit(1)
-		}
+		exitOn(err)
 		return
 	}
-	serve()
+	exitOn(serve(nil))
 }
 
-func serve() {
-	configDir := flag.String("config", "/etc/temporal/config", "config directory")
-	env := flag.String("env", "development", "config environment (file <env>.yaml)")
-	zone := flag.String("zone", "", "config zone")
-	boot := flag.Bool("bootstrap", false, "register the nava namespace and the NavaTenantId search attribute once the frontend serves")
-	flag.Parse()
-
-	if err := run(*configDir, *env, *zone, *boot); err != nil {
+func exitOn(err error) {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "temporal-server:", err)
 		os.Exit(1)
 	}
 }
 
+func serve(args []string) error {
+	fs := flag.NewFlagSet("temporal-server", flag.ExitOnError)
+	configDir := fs.String("config", "/etc/temporal/config", "config directory")
+	env := fs.String("env", "", "config environment (file <env>.yaml in the config directory); required")
+	zone := fs.String("zone", "", "config zone")
+	boot := fs.Bool("bootstrap", false, "register the nava namespace and the NavaTenantId search attribute once the frontend serves")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	return run(*configDir, *env, *zone, *boot)
+}
+
 func run(configDir, env, zone string, boot bool) error {
+	if err := checkEnv(configDir, env); err != nil {
+		return err
+	}
 	cfg, err := config.LoadConfig(env, configDir, zone)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -73,7 +78,7 @@ func run(configDir, env, zone string, boot bool) error {
 		return err
 	}
 
-	s, err := newServer(cfg, logger, dc, temporal.InterruptOn(temporal.InterruptCh()))
+	s, err := newServer(env, cfg, logger, dc, temporal.InterruptOn(temporal.InterruptCh()))
 	if err != nil {
 		return err
 	}
@@ -112,11 +117,17 @@ func dynamicConfigClient(cfg *config.Config, configDir string, logger log.Logger
 
 // newServer builds the server with the nava Authorizer and ClaimMapper. It
 // refuses a config that weakens them (see checkSecurityConfig) and pins the
-// D6-K keys at their checked values (see guardedClient).
-func newServer(cfg *config.Config, logger log.Logger, dc dynamicconfig.Client, extra ...temporal.ServerOption) (temporal.Server, error) {
+// D6-K keys at their checked values (see guardedClient). It also refuses a
+// wrong history shard number or a missing connection limit for env (see
+// checkPersistence and checkStoredShards). The caller must exit on an error:
+// the server may already hold its membership ports.
+func newServer(env string, cfg *config.Config, logger log.Logger, dc dynamicconfig.Client, extra ...temporal.ServerOption) (temporal.Server, error) {
 	// Check the snapshot the server will run with, not a second read of the file.
 	g := newGuardedClient(dc)
 	if err := checkSecurityConfig(cfg, g); err != nil {
+		return nil, err
+	}
+	if err := checkPersistence(env, cfg); err != nil {
 		return nil, err
 	}
 	mh, err := metrics.MetricsHandlerFromConfig(logger, cfg.Global.Metrics)
@@ -132,9 +143,14 @@ func newServer(cfg *config.Config, logger log.Logger, dc dynamicconfig.Client, e
 		temporal.WithAuthorizer(authz.NewAuthorizer(logger, mh)),
 		temporal.WithClaimMapper(func(*config.Config) authorization.ClaimMapper { return authz.ClaimMapper{} }),
 	}, extra...)
+	// NewServer overwrites the field with the number stored in the database.
+	configuredShards := cfg.Persistence.NumHistoryShards
 	s, err := temporal.NewServer(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("create server: %w", err)
+	}
+	if err := checkStoredShards(configuredShards, cfg.Persistence.NumHistoryShards); err != nil {
+		return nil, err
 	}
 	return s, nil
 }

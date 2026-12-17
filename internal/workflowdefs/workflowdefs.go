@@ -61,6 +61,9 @@ const (
 	// RuleEntityTypeMismatch: a condition step's policy names an entity type
 	// other than the trigger entity (ADR-010 D9).
 	RuleEntityTypeMismatch = "entity_type_mismatch"
+	// RuleNotAvailable: the definition uses a trigger or condition every
+	// service can read but admins cannot publish yet (ADR-019 D14).
+	RuleNotAvailable = "not_available"
 )
 
 // FieldError is one failing position. Pointer is an RFC 6901 pointer into the
@@ -179,6 +182,9 @@ func (Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Publ
 		return nil, err
 	}
 
+	if bad := checkAvailable(d); len(bad) > 0 {
+		return nil, &InvalidError{Fields: bad}
+	}
 	if bad := checkPolicyEntities(d); len(bad) > 0 {
 		return nil, &InvalidError{Fields: bad}
 	}
@@ -321,6 +327,22 @@ func checkPolicyEntities(d *def.Definition) []FieldError {
 		if s.Type == def.TypeCondition && s.Policy != nil && s.Policy.EntityType != d.Trigger.Entity {
 			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/policy/entity_type", Rule: RuleEntityTypeMismatch})
 		}
+	}
+	return bad
+}
+
+// checkAvailable refuses, with RuleNotAvailable, what this release reads and
+// runs but does not let an admin publish yet (ADR-019 D14, PLAN-019 P19-01): a
+// date.due trigger at /trigger/on and a trigger's when at /trigger/when. Only
+// Publish calls it, so reading or running a stored definition never refuses
+// one. P19-07 deletes it.
+func checkAvailable(d *def.Definition) []FieldError {
+	var bad []FieldError
+	if d.Trigger.On == def.OnDateDue {
+		bad = append(bad, FieldError{Pointer: "/trigger/on", Rule: RuleNotAvailable})
+	}
+	if d.Trigger.When != nil {
+		bad = append(bad, FieldError{Pointer: "/trigger/when", Rule: RuleNotAvailable})
 	}
 	return bad
 }

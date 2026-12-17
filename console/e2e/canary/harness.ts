@@ -29,6 +29,11 @@ export interface Canary {
   masked: string
   /** CANARY-V-<uuid>: must reach every screen. */
   visible: string
+  /**
+   * Field names the masked role must not get at all (a masked category field, or the category and every field of it):
+   * in no API response and nowhere on the page. The entity-type response is configuration, as `schema` is, and is exempt.
+   */
+  hidden?: string[]
 }
 
 /**
@@ -429,6 +434,13 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
     if (AUDIT_ROUTE.test(new URL(r.url).pathname)) {
       for (const hit of auditKeyHits(json, c.maskedKey)) v.push(`${where}: ${hit} (${r.url})`)
     }
+  }
+  for (const name of c.hidden ?? []) {
+    for (const r of w.seen.responses) {
+      const path = new URL(r.url).pathname
+      if (path.startsWith("/api/") && path !== `/api/v1/entity-types/${c.type}` && r.body?.includes(name)) v.push(`${where}: field ${name} in the response body of ${r.url}`)
+    }
+    if (state.dom.includes(name)) v.push(`${where}: field ${name} in the DOM`)
   }
   for (const r of w.seen.requests) if (found(r, c.masked)) v.push(`${where}: CANARY-M in a request: ${r.slice(0, 200)}`)
   for (const d of w.seen.downloads) {

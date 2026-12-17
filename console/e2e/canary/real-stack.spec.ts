@@ -15,7 +15,8 @@ const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), passwor
 
 /** Who walks a screen: the requester has no workspace, so the portal is theirs; the admin holds `internal` and the admin area. */
 const portal = () => registeredScreens().filter((s) => s.name.startsWith("portal:"))
-const staff = () => registeredScreens().filter((s) => !s.name.startsWith("portal:"))
+// The "categories:" screens (S60) need a type with categories, which only the stub stack seeds (README.md).
+const staff = () => registeredScreens().filter((s) => !s.name.startsWith("portal:") && !s.name.startsWith("categories:"))
 
 let stack: RealCanaryStack
 

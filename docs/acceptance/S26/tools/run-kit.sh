@@ -66,7 +66,7 @@ step "4. Playwright in Chromium, Firefox and WebKit through the sample host"
 set +e
 ( cd widget && WIDGET_E2E=kit HOST_CONFIG="../$WORK/host-config.json" S26_TENANTS="../$WORK/kit-tenants.jsonl" \
     S26_SETUP="../$WORK/setup.json" S26_EVIDENCE="../$EV" PLATFORM_URL="http://localhost:${NAVA_CORE_PORT:-18080}" \
-    npx playwright test --reporter=list ) 2>&1 | tee "$EV/playwright.txt"
+    npx playwright test kit/s26 --reporter=list ) 2>&1 | tee "$EV/playwright.txt"
 set -e
 grep -Eq '^ +[0-9]+ passed' "$EV/playwright.txt" && ! grep -Eq '^ +[0-9]+ failed' "$EV/playwright.txt"
 rc=$?

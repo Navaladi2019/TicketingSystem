@@ -31,5 +31,5 @@ USER 10001
 EXPOSE 7233 9090
 # Certificates are mounted at /etc/temporal/certs (see config/development.yaml).
 # `temporal-server health` and `temporal-server proxy` are helper subcommands.
+# No CMD: --env must be given (ADR-020 D3).
 ENTRYPOINT ["/usr/local/bin/temporal-server", "--config", "/etc/temporal/config"]
-CMD ["--env", "development"]
