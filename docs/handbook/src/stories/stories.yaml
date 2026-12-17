@@ -543,6 +543,16 @@ stories:
       - docs/acceptance/S60/README.md
       - docs/acceptance/S60/fresh-stack-run.txt
       - docs/acceptance/S60/widget-run.txt
+  - id: S61
+    issue: TICK-1471
+    title: "Set up ticket categories in the admin console"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-17
+    verdict_comment: "TICK-1471 VERDICT: ACCEPTED; story PR #1343 into main"
+    evidence:
+      - docs/acceptance/S61/README.md
+      - docs/acceptance/S61/fresh-stack-run.txt
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"

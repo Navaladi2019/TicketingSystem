@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import { startStub, type StubOptions } from "../stub-server.ts"
-import { checkScreen, registeredScreens, seedCanary, type Canary } from "./harness.ts"
+import { checkScreen, isIdpRequest, issuerOrigin, registeredScreens, seedCanary, type Canary } from "./harness.ts"
 import "./screens.ts"
 import { stubCanaryStack } from "./stub-stack.ts"
 
@@ -26,6 +26,16 @@ async function raw(kind: "direct" | "redirect" | "reset") {
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r))
   return { s, url: `http://127.0.0.1:${(s.address() as { port: number }).port}` }
 }
+// TICK-1472 (left over from S49): only the Keycloak origin's realm paths skip the route handler.
+test("a console page under /realms/ is not taken for the identity provider", () => {
+  const idp = issuerOrigin('{"issuer":"http://localhost:18081/realms/nava"}')
+  expect(isIdpRequest("http://localhost:18081/realms/nava/protocol/openid-connect/auth", idp)).toBe(true)
+  expect(isIdpRequest("http://localhost:18080/realms/nava/anything", idp)).toBe(false)
+  expect(isIdpRequest("http://localhost:18081/resources/x.js", idp)).toBe(false)
+  expect(isIdpRequest("http://localhost:18081/realms/nava", undefined)).toBe(false)
+  expect(issuerOrigin("not json")).toBeUndefined()
+})
+
 for (const kind of ["direct", "redirect", "reset"] as const)
   test(`leak: ${kind}`, async ({ page }) => {
     const { s, url } = await raw(kind)

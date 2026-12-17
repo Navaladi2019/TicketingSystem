@@ -23,6 +23,7 @@ console-test: console-deps console-browsers
 ## PW_WITH_DEPS comes from make/widget.mk (--with-deps on a GitHub-hosted runner only).
 CONSOLE_BROWSERS ?= chromium firefox webkit
 console-browsers: console-deps
+	$(if $(PW_WITH_DEPS),sh scripts/ci/playwright-deps.sh $(CONSOLE_BROWSERS))
 	cd console && npx playwright install $(PW_WITH_DEPS) $(CONSOLE_BROWSERS)
 
 console-build: console-deps

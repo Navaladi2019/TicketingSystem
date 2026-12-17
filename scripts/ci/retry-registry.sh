@@ -1,0 +1,71 @@
+#!/bin/sh
+# retry-registry.sh <command>...: runs an image build and runs it again only
+# when a registry refused it or the network failed (TICK-1472, run 49925044236:
+# ECR Public answered "429 Too Many Requests" for a base image). Any other
+# failure, such as a compile error, ends at once with the command's own status.
+#
+# What counts is BuildKit's final error, from its last "ERROR:" line on, never
+# the build's output above it. A step of the Dockerfile that failed is not
+# retried, whatever it printed.
+#
+# PULL_ATTEMPTS tries (default 4); the waits start at PULL_BACKOFF seconds
+# (default 10) and double. When every try is refused: one line naming the
+# registry, a GitHub annotation under GITHUB_ACTIONS, and exit 3, as
+# pull-images.sh does. docs/quality/ci-pipeline.md "Image pulls".
+set -eu
+
+attempts=${PULL_ATTEMPTS:-4}
+wait_s=${PULL_BACKOFF:-10}
+for v in "$attempts" "$wait_s"; do
+    case $v in '' | *[!0-9]*) echo "retry-registry: PULL_ATTEMPTS and PULL_BACKOFF are whole numbers" >&2; exit 2 ;; esac
+done
+[ "$attempts" -ge 1 ] || { echo "retry-registry: PULL_ATTEMPTS must be at least 1" >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: retry-registry.sh <command>..." >&2; exit 2; }
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+log() { echo "retry-registry: $*" >&2; }
+
+# final_error: the last "ERROR:" line and what follows it, without blank lines
+# and Docker Desktop's link.
+final_error() { awk '/^$/ || /^View build details/ { next } /^ERROR: / { out = "" ; on = 1 } on { out = out $0 "\n" } END { printf "%s", out }' "$dir/log"; }
+
+# registry_fault <error>: the error is a refusal or a network fault.
+registry_fault() {
+    case $1 in *'did not complete successfully'*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -Eqi -e 'too ?many ?requests' -e 'rate exceeded' \
+        -e 'unexpected status[^:]*: [^ ]+ 5[0-9][0-9]' -e '(status|https?://[^ ]+): 5[0-9][0-9] ' \
+        -e 'authentication required' -e 'failed to authorize' -e 'failed to fetch (anonymous|oauth) token' \
+        -e 'connection (reset|refused|timed out)' -e 'i/o timeout' -e 'TLS handshake timeout' \
+        -e 'no such host' -e 'server misbehaving' -e 'network is unreachable' -e 'unexpected EOF' \
+        -e 'context deadline exceeded'
+}
+
+# registry_of <error>: the host of the image that failed.
+registry_of() {
+    host=$(printf '%s\n' "$1" | sed -n 's|.*failed to solve: \([^/ ]*[.:][^/ ]*\)/.*|\1|p' | head -n 1)
+    [ -n "$host" ] || host=$(printf '%s\n' "$1" | sed -n 's|.*https\{0,1\}://\([^/" ]*\)/.*|\1|p' | head -n 1)
+    echo "${host:-unknown}"
+}
+
+n=1
+while :; do
+    echo 0 >"$dir/status"
+    { "$@" 2>&1 || echo $? >"$dir/status"; } | tee "$dir/log"
+    status=$(cat "$dir/status")
+    [ "$status" -ne 0 ] || exit 0
+    err=$(final_error)
+    registry_fault "$err" || exit "$status"
+    reg=$(registry_of "$err")
+    last=$(printf '%s\n' "$err" | tail -n 1)
+    if [ "$n" -ge "$attempts" ]; then
+        msg="image build failed: registry $reg refused or did not answer after $attempts tries; last error: $last. This is a registry or network fault, not a build error."
+        log "$msg"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=Image build failed ($reg)::$msg" >&2
+        exit 3
+    fi
+    log "try $n of $attempts: registry $reg failed ($last); retrying in $wait_s s"
+    sleep "$wait_s"
+    wait_s=$((wait_s * 2))
+    n=$((n + 1))
+done

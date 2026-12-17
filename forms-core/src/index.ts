@@ -69,6 +69,14 @@ export function fieldKind(s: JsonSchema, depth: 0 | 1 = 0): Kind {
   }
 }
 
+/** The kinds a person gets a control for on both the create forms and the ticket page. */
+export const EDITABLE_KINDS: readonly Kind[] = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"];
+
+/** Whether staff can always fill in a property: an editable kind that the forms also draw (never a `uuid` or read-only field). */
+export function staffCanFill(s: JsonSchema): boolean {
+  return EDITABLE_KINDS.includes(fieldKind(s)) && s.format !== "uuid" && s.readOnly !== true;
+}
+
 /** The `x-nava-rule` of a property, or undefined when it is absent or cannot be read. */
 export function parseRule(s: JsonSchema): Rule | undefined {
   const r = s["x-nava-rule"];

@@ -173,12 +173,15 @@ it("one click on Resolve straight from an edited field opens the dialog, and the
 
 it("Next clicked twice quickly moves one page", async () => {
   const all = Array.from({ length: 80 }, (_, i) => rec(i + 1))
+  // Page 2 is held until both clicks are done: on a timer, a slow host landed it between them, and the second moved on.
+  let release!: () => void
+  const held = new Promise<void>((r) => (release = r))
   let slow = false
-  const { api } = fakeApi({ me, list: async (_t, o) => { if (slow) await wait(500); const f = Number(o?.cursor ?? 0); return { items: all.slice(f, f + 25), next_cursor: f + 25 < 80 ? String(f + 25) : null, total: null, total_state: "unknown" } } })
+  const { api } = fakeApi({ me, list: async (_t, o) => { if (slow) await held; const f = Number(o?.cursor ?? 0); return { items: all.slice(f, f + 25), next_cursor: f + 25 < 80 ? String(f + 25) : null, total: null, total_state: "unknown" } } })
   await renderApp(api, "/workspace")
   const nx = page.getByRole("button", { name: /next/i })
   await expect.element(nx).toBeVisible(); slow = true
-  await nx.click(); await nx.click(); await wait(1500)
+  await nx.click(); await nx.click(); release(); await wait(1500)
   const first = () => document.querySelector('[data-testid="queue-table"]')?.textContent?.match(/INC\d+/)?.[0]
   expect(first()).toBe("INC0026")
   slow = false

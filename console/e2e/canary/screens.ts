@@ -177,6 +177,18 @@ registerScreen(
   },
 )
 
+// S61 (TICK-1472): the Categories tab is configuration (field names, never values). It stays in the DOM, hidden, after
+// the walk goes back to Fields, so the check at the end reads both.
+registerScreen(
+  "admin: entity type, categories (S61)",
+  (c) => `/admin/types/${c.type}`,
+  async (page) => {
+    await page.getByRole("tab", { name: "Categories" }).click()
+    await expect(page.getByTestId("categories-tab").or(page.getByTestId("categories-no-selector"))).toBeVisible({ timeout: 5_000 })
+    await page.getByRole("tab", { name: "Fields" }).click()
+  },
+)
+
 /** Opens the log's record entries one by one until one's diff shows CANARY-V (the canary's update). The real stack writes audit entries after the commit, so it reloads until one has landed. */
 async function openCanaryEntry(page: Page, c: Canary) {
   const deadline = Date.now() + 30_000

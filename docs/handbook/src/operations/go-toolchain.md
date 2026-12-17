@@ -2,7 +2,7 @@
 title: "Go toolchain and setup"
 section: operations
 status: in-progress
-sources: [go.mod, temporal-server/go.mod, tools/ci/checkpins/samego.go, tools/ci/checkpins/adversarial_toolchain_test.go, tools/navalint/go.mod, tools/workflowcheck/go.mod, docs/pins.md, .github/workflows/ci.yml, .golangci.yml, deploy/compose/nava-core/Dockerfile, temporal-server/Dockerfile, Taskfile.yml, make/lint.mk, docs/delivery/decisions/2026-11-15-tick-961-go-1-27-upgrade.md]
+sources: [go.mod, temporal-server/go.mod, tools/ci/checkpins/samego.go, tools/ci/checkpins/adversarial_toolchain_test.go, tools/navalint/go.mod, tools/workflowcheck/go.mod, docs/pins.md, docs/quality/ci-pipeline.md, scripts/ci/pull-images.sh, scripts/ci/test-integration.sh, .github/workflows/ci.yml, .golangci.yml, deploy/compose/nava-core/Dockerfile, temporal-server/Dockerfile, Taskfile.yml, make/lint.mk, docs/delivery/decisions/2026-11-15-tick-961-go-1-27-upgrade.md]
 stories: [GO127]
 packages: [tools/navalint, tools/workflowcheck]
 ---
@@ -13,7 +13,7 @@ The Go version every module builds with, what a developer installs to build and 
 
 | Module | `go` line | `toolchain` | Image that builds it |
 |---|---|---|---|
-| Platform (`go.mod`, root) | `go 1.27.0` | `go1.27.5` | `golang:1.27.5-alpine` (every `deploy/compose/*/Dockerfile`) |
+| Platform (`go.mod`, root) | `go 1.27.0` | `go1.27.5` | `golang:1.27.5-alpine` (every `deploy/compose/nava-*/Dockerfile`) |
 | `temporal-server` | `go 1.27.0` | `go1.27.5` | `golang:1.27.5-bookworm` |
 | `tools/navalint`, `tools/workflowcheck` | `go 1.27.0` (each in its own `go.mod`) | `go1.27.5` | not built into an image; `task lint` runs them. A toolchain bump edits these two `go.mod` files too |
 
@@ -46,6 +46,13 @@ task lint                  # golangci-lint, navalint (uuidv7 among them), workfl
 ```
 
 Never run `make ci*` or `make stack-*` to verify a change: open a PR and read the GitHub `ci` run (see `docs/quality/ci-pipeline.md`).
+
+### When the GitHub run stops and no test failed
+
+Two causes, both in `docs/quality/ci-pipeline.md` (TICK-1472):
+
+- **A registry refused a download.** CI pulls images by digest from the sources in `docs/pins.md` ("Image sources"), mostly ECR Public, Quay and GHCR, with Docker Hub last. It retries, then fails naming the image or the registry. PgBouncer and the Temporal UI are published on Docker Hub only, so a long refusal there still stops a run. The `acceptance-*.yml` workflows and a plain `docker compose up` pull ready-made images, such as PostgreSQL, by the names in `compose.yaml`. Images built from our Dockerfiles get their base images from the new sources everywhere.
+- **The job ran out of time.** On GitHub's runners, `stack` may take 50 minutes and `integration-solo` 28, with 20 for its Go tests. A slow runner can take twice as long as a fast one.
 
 ## What changed with Go 1.27
 

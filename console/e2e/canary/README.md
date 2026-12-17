@@ -85,6 +85,8 @@ Every M1 screen is registered in `screens.ts`:
 - **Admin (S49):** the type's Fields page (CANARY-V in a field title; it reads the schema, not a record); the audit
   log (the canary's record entry, its diff showing CANARY-V and `{"redacted":"mask"}` for `secret`) and the export,
   downloaded as JSON Lines and as CSV, each file holding CANARY-V.
+- **Admin (S61):** the type's Categories tab. Like the Fields page it reads the definition, never a record, so the
+  "mask removed" red path leaves both out.
 
 ## Types with categories (S60)
 
