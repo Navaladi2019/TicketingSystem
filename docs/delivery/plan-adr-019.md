@@ -53,8 +53,8 @@ flowchart LR
   S78 --> S79["S79<br/>describe"] --> S80["S80<br/>run actions"]
   SP2["SP-2<br/>speed test"] --> S81["S81<br/>rule engine"]
   S80 --> S81 -->|deployed| S82["S82<br/>rule tables"]
-  SP2 --> S83["S83<br/>links engine"]
-  S82 --> S83 -->|deployed| S84["S84<br/>link types"]
+  SP2 -.-> S83["S83<br/>links engine<br/>(postponed)"]
+  S82 -.-> S83 -.->|deployed| S84["S84<br/>link types<br/>(postponed)"]
   S80 --> AI["S40, S42<br/>AI proposes"]
   GO["owner's<br/>go-ahead"] --> AI
 ```
@@ -80,7 +80,7 @@ gantt
   SP-2 prepare :s, 2026-01-01, 3d
 ```
 
-**Estimate:** phase 1 takes 18 to 25 days, counting one review round per task. Phases 2 to 4 take another 50 to 75. Both are guesses; the second is the weaker one, because SP-2 can change the tables. The critical path of phase 1 is every task in a row: each needs the one before.
+**Estimate:** phase 1 takes 18 to 25 days, counting one review round per task. Phases 2 to 4 take another 50 to 75; that still counts the postponed S83 and S84, so the work that ships now takes less. Both are guesses; the second is the weaker one, because SP-2 can change the tables. The critical path of phase 1 is every task in a row: each needs the one before.
 
 ## Decisions this plan makes
 
