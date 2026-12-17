@@ -258,6 +258,24 @@ func TestTenantThemeContrastPairs(t *testing.T) {
 	}
 }
 
+// ADR-007-E2: a theme whose button text is unreadable on hover is refused and
+// leaves the stored theme and its ETag as they were.
+func TestTenantThemeHoverContrast(t *testing.T) {
+	e := newETEnv(t)
+	if r := e.putTheme(t, "admin-a", "h1", `{"light":{"color-accent":"#0b5cad"}}`); r.Code != http.StatusOK {
+		t.Fatalf("seed put = %d %s", r.Code, r.Body)
+	}
+	before := e.do(t, http.MethodGet, thPath, "admin-a", "", "")
+	p := thProblemOf(t, e.putTheme(t, "admin-a", "h2", `{"light":{"color-accent":"#ffd400","color-on-accent":"#000000"}}`), 422, "theme_contrast")
+	if len(p.Errors) != 1 || p.Errors[0].Mode != "light" || p.Errors[0].Pair != "on-accent/accent-hover" || p.Errors[0].Ratio != 2.38 || p.Errors[0].Required != 4.5 {
+		t.Errorf("errors %+v", p.Errors)
+	}
+	after := e.do(t, http.MethodGet, thPath, "admin-a", "", "")
+	if after.Body.String() != before.Body.String() || after.Header().Get("ETag") != before.Header().Get("ETag") {
+		t.Errorf("theme changed: %s etag %s, was %s etag %s", after.Body, after.Header().Get("ETag"), before.Body, before.Header().Get("ETag"))
+	}
+}
+
 // Scenario 5: If-Match, then replay.
 // covers: putTenantTheme 428
 // covers: putTenantTheme 412

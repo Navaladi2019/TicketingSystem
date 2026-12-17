@@ -55,7 +55,7 @@ describe("Portal theme screen", () => {
     await expect.element(field("color-accent")).toHaveValue("#1f5fbf")
     for (const token of ["color-accent-hover", "color-on-accent", "color-border", "color-focus", "radius-sm", "radius-lg"]) await expect.element(field(token)).toBeVisible()
     await expect.element(page.getByRole("combobox", { name: "font-family-sans" })).toHaveValue("inter")
-    await expect.element(page.getByText("All 14 contrast pairs pass (WCAG 2.2 AA)")).toBeVisible()
+    await expect.element(page.getByText("All 15 contrast pairs pass (WCAG 2.2 AA)")).toBeVisible()
     await expect.element(page.getByRole("link", { name: "Portal theme" })).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
@@ -73,6 +73,18 @@ describe("Portal theme screen", () => {
     const found = await axe.run({ include: [document.body], exclude: ["[data-theme-preview]"] })
     expect(found.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([])
     await page.getByRole("button", { name: "Reset color-accent", exact: true }).click()
+    await expect.element(save()).toBeEnabled()
+  })
+
+  it("blocks button text that is unreadable on hover, and shows it under the hover colour (ADR-007-E2)", async () => {
+    await renderApp(themeApi().api, "/admin/theme")
+    await userEvent.fill(field("color-accent"), "#ffd400")
+    await userEvent.fill(field("color-on-accent"), "#000000")
+    await expect.element(page.getByRole("alert")).toMatchTextContent(has("on-accent/accent-hover — 2.38:1 (needs 4.5:1)"))
+    await expect.element(field("color-accent-hover")).toHaveAttribute("aria-invalid", "true")
+    await expect.element(field("color-accent-hover")).toHaveAccessibleDescription("Fails 4.5:1 on on-accent")
+    await expect.element(save()).toBeDisabled()
+    await userEvent.fill(field("color-accent-hover"), "#e6bf00")
     await expect.element(save()).toBeEnabled()
   })
 
