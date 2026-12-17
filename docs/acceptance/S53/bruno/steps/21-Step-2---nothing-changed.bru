@@ -1,0 +1,20 @@
+meta {
+  name: 21 Step 2 - nothing changed
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('nothing changed', () => expect(res.getBody().version).to.eql(Number(bru.getVar('acl_version'))));
+}

@@ -1,0 +1,21 @@
+meta {
+  name: 44 Step 4 - Bob approves
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{off}}:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob}}
+  Idempotency-Key: s53-{{run}}-off-bob
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('off', () => expect(res.getBody().enabled).to.eql(false));
+}

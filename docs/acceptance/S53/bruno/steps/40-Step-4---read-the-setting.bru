@@ -1,0 +1,21 @@
+meta {
+  name: 40 Step 4 - read the setting
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('on', () => expect(res.getBody().enabled).to.eql(true));
+  bru.setVar('setting_etag', res.getHeader('etag'));
+}

@@ -1,0 +1,22 @@
+meta {
+  name: 04 Find the group Contractors
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{core_url}}/api/v1/groups?q=Contractors
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  const g = res.getBody().items.find(i => i.path === '/Contractors');
+  test('found', () => expect(g).to.exist);
+  bru.setVar('contractors_group', g.id);
+}

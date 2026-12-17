@@ -1,0 +1,20 @@
+meta {
+  name: 03 Bob - me
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('bob_id', res.getBody().user_id);
+}

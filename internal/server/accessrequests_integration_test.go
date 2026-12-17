@@ -289,17 +289,42 @@ func TestTick1422AnIntegrationFilesNothing(t *testing.T) {
 // A field the definition no longer has is refused when a request is filed and
 // when one filed before is approved.
 //
+// The same holds for a property a policy lets its subject write and for a
+// state a transition policy names.
+//
 // covers: approveAccessChangeRequest 422
 func TestTick1422RemovedFieldRefusesFilingAndApproval(t *testing.T) {
-	e := newAPIEnv(t)
-	masked := strings.Replace(e.widening(), `"masks": []`, fmt.Sprintf(`"masks": [{"field": "note", "read": {"users": [%s]}}]`, uuidList(e.a.admin.PrincipalID)), 1)
-	r := decodeInto[crBody](t, e.post(t, crFilePath, "admin-a", masked), http.StatusCreated)
-	e.sql(t, `UPDATE entity_definition_versions v SET schema = (schema::jsonb #- '{properties,note}')::text::json
-		FROM entity_definitions d WHERE d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.key = 'job' AND d.tenant_id = $1`, e.a.id)
-	e.refused(t, func() *httptest.ResponseRecorder { return e.decide(t, r.ID, "approve", "bob-a") }, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
-	e.refused(t, func() *httptest.ResponseRecorder { return e.post(t, crFilePath, "admin-a", masked) }, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
-	if s := e.state(t, r.ID); s != "pending" {
-		t.Errorf("state = %s", s)
+	const (
+		dropNote   = "schema = (schema::jsonb #- '{properties,note}')::text::json"
+		dropClosed = `states = '{"initial": "new", "states": ["new"], "transitions": []}'::jsonb`
+	)
+	for name, c := range map[string]struct {
+		body   func(e apiEnv) string
+		change string
+	}{
+		"mask field": {func(e apiEnv) string {
+			return strings.Replace(e.widening(), `"masks": []`, fmt.Sprintf(`"masks": [{"field": "note", "read": {"users": [%s]}}]`, uuidList(e.a.admin.PrincipalID)), 1)
+		}, dropNote},
+		"policy field": {func(e apiEnv) string {
+			return strings.Replace(e.widening(), `"ops": ["read", "write"]`, `"ops": ["read", "write"], "fields": ["note"]`, 1)
+		}, dropNote},
+		"transition target": {func(e apiEnv) string {
+			return strings.Replace(e.widening(), `"policies": [`,
+				fmt.Sprintf(`"policies": [{"name": "test_close", "ops": ["transition"], "to": ["closed"], "when": %s}, `, users(e.bob)), 1)
+		}, dropClosed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newAPIEnv(t)
+			body := c.body(e)
+			r := decodeInto[crBody](t, e.post(t, crFilePath, "admin-a", body), http.StatusCreated)
+			e.sql(t, "UPDATE entity_definition_versions v SET "+c.change+
+				" FROM entity_definitions d WHERE d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.key = 'job' AND d.tenant_id = $1", e.a.id)
+			e.refused(t, func() *httptest.ResponseRecorder { return e.decide(t, r.ID, "approve", "bob-a") }, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
+			e.refused(t, func() *httptest.ResponseRecorder { return e.post(t, crFilePath, "admin-a", body) }, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
+			if s := e.state(t, r.ID); s != "pending" {
+				t.Errorf("state = %s", s)
+			}
+		})
 	}
 }
 

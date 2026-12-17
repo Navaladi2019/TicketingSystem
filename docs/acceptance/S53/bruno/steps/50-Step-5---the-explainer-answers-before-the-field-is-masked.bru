@@ -1,0 +1,19 @@
+meta {
+  name: 50 Step 5 - the explainer answers before the field is masked
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{core_url}}/api/v1/access/explain?entity=incident&record={{ticket}}&user={{hanna_id}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+}

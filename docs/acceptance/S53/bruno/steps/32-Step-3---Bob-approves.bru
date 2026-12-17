@@ -1,0 +1,22 @@
+meta {
+  name: 32 Step 3 - Bob approves
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{cr}}:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob}}
+  Idempotency-Key: s53-{{run}}-bob
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('a new version', () => expect(res.getBody().version).to.eql(Number(bru.getVar('acl_version')) + 1));
+  test('published by Bob', () => expect(res.getBody().published_by).to.eql(bru.getVar('bob_id')));
+}
