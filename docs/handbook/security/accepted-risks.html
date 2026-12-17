@@ -2069,6 +2069,51 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1583-01 (a burst goes mostly to one person)</td>
+<td>🟡 Low</td>
+<td>A burst of tickets still goes mostly to one person if they are clearly the least busy, for example just back from leave.</td>
+<td>Accepted with ADR-019-A1 (ACCEPTED 2026-12-17, TICK-1593)</td>
+<td>Technical Lead</td>
+<td>A tenant reports it</td>
+<td><a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md#residual-risks">ADR-019-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1583-02 (saves wait on one count row)</td>
+<td>🟡 Low</td>
+<td>Saves that change the same person's counts wait for each other until commit.</td>
+<td>Accepted with ADR-019-A1 (ACCEPTED 2026-12-17, TICK-1593)</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+<td>Lock waits on <code>assignee_state_count</code> in production</td>
+<td><a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md#residual-risks">ADR-019-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1583-04 (one <code>round_robin</code> rule has a limit)</td>
+<td>🟡 Low</td>
+<td>One <code>round_robin</code> rule handles about 100 assignments a second; beyond that they queue.</td>
+<td>Accepted with ADR-019-A1 (ACCEPTED 2026-12-17, TICK-1593)</td>
+<td>Technical Lead</td>
+<td>A tenant needs more on one rule</td>
+<td><a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md#residual-risks">ADR-019-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1583-05 (least busy misses 50 ms)</td>
+<td>🟡 Low</td>
+<td><code>least_open</code> misses 50 ms under constant load: about 65 ms p95 for a team of 10, 54.3 ms for a team of 50 at the large tenant. Measured before the lock and the lookup of A1-3 were added; their cost isn't included.</td>
+<td>Accepted with ADR-019-A1 (ACCEPTED 2026-12-17, TICK-1593)</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+<td>p95 of <code>ApplyStep</code> over 100 ms in production, or a tenant reports slow assignment</td>
+<td><a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md#residual-risks">ADR-019-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1583-06 (filling a count can slow other tenants)</td>
+<td>🟡 Low</td>
+<td>While publish fills the counts for a type's first <code>least_open</code> rule, that tenant's saves that change an assignee or a state of that type wait. They hold connections all tenants share, so <strong>other tenants can wait too</strong>. Limited to 5 seconds for each publish. The fill wasn't timed. Same cause as <code>AR-S10-01</code>.</td>
+<td>Accepted with ADR-019-A1 (ACCEPTED 2026-12-17, TICK-1593)</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+<td>P19-18 times a fill at over 1 second, or publishes fail with <code>publish_busy</code></td>
+<td><a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md#residual-risks">ADR-019-A1</a></td>
+</tr>
+<tr>
 <td>AR-S60-01 (no real-stack browser test opens the workspace with a masked category)</td>
 <td>🟡 Low</td>
 <td>New ticket and the ticket page are walked with a masked category, or a masked category field, only against the stub server. On the real stack those walks open only the portal. The server hides both from every record answer, and integration tests cover each mask on reads and on saves.</td>
@@ -2086,7 +2131,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/13-console-sign-in.html">&larr; 13. Console sign-in: PKCE, memory-only tokens, logout</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ e131f3752395 (2026-12-16)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 1a263295b5a9 (2026-12-17)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

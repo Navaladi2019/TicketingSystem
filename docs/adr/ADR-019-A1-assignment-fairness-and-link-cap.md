@@ -2,7 +2,7 @@
 type: adr-amendment
 id: ADR-019-A1
 title: "Amendment A1 to ADR-019 D2, D7, D8, D9, D11 and D12: who can be assigned, a kept count for least busy, and a list of skipped dates; rules for links are postponed"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-17
 issue: TICK-1583, TICK-1593
 rfc: none (from the SP-2 result and the discussion on TICK-1583; see docs/adr/ADR-019/A1/README.md)
@@ -13,11 +13,11 @@ evidence: "SP-2, both runs (docs/adr/ADR-019/spikes/sp2/README.md, PR #1314): FA
 
 # ADR-019 amendment A1: fair assignment (rules for links are postponed)
 
-> **Status: PROPOSED.** It becomes ACCEPTED when the Technical Architect and the Security & Multi-Tenancy Reviewer approve this text.
+> **Status: ACCEPTED, 2026-12-17,** by the Solution Architect (TICK-1593), after the Technical Architect, Security and the Postgres & Data Modeling Specialist approved the text ([reviews](ADR-019/A1/critique/reviews-2026-12-17.md)).
 >
 > **The speed test failed, and the owner accepted that.** The second SP-2 run missed 10 of 34 cells. On 2026-12-16 the owner (vknavaladi) chose option B on TICK-1583: postpone links, build the rest. With that they accepted two known misses of the 50 ms limit for `least_open` under constant load: **about 65 ms p95 for a team of 10** (both tenants), and **54.3 ms for a team of 50** at the large tenant.
 >
-> **Two parts.** The **assignment part** (A1-1 to A1-5, A1-10, A1-11) is in force once this is accepted. The **links part** (A1-6 to A1-9) is **postponed with S83 and S84**: nothing in it may be built, and its total limit is not decided.
+> **Two parts.** The **assignment part** (A1-1 to A1-5, A1-10, A1-11) is in force. The **links part** (A1-6 to A1-9) is **postponed with S83 and S84**: nothing in it may be built, and its total limit is not decided.
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**; this doesn't block acceptance. Checked against ADR-001 I1–I9 instead.
 
@@ -220,4 +220,4 @@ Every row also tests 401, and that another tenant's id is 404, unless the row sa
 | `AR-TICK-1583-05` | `least_open` misses 50 ms under constant load: about 65 ms p95 for a team of 10, 54.3 ms for a team of 50 at the large tenant. Measured before the lock and the lookup of A1-3 were added; their cost isn't included. | Low. The owner accepted the miss, 2026-12-16 | Postgres & Data Modeling Specialist | p95 of `ApplyStep` over 100 ms in production, or a tenant reports slow assignment |
 | `AR-TICK-1583-06` | While publish fills the counts for a type's first `least_open` rule, that tenant's saves that change an assignee or a state of that type wait. They hold connections all tenants share, so **other tenants can wait too**. Limited to 5 seconds for each publish. The fill wasn't timed. Same cause as `AR-S10-01`. | Low, accepted by Security | Postgres & Data Modeling Specialist | P19-18 times a fill at over 1 second, or publishes fail with `publish_busy` |
 
-They go into `docs/security/accepted-risks.md` when this is accepted, except `AR-TICK-1583-03`, which waits for the links part.
+They are in `docs/security/accepted-risks.md`, except `AR-TICK-1583-03`, which waits for the links part.
