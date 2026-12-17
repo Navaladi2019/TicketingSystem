@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
 adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-010-E5, ADR-015]
-stories: [S47, S46, S48, S58, S60]
+stories: [S47, S46, S48, S58, S60, S61]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -100,6 +100,7 @@ Added in [S60](../stories/s60.md). When the type has [categories](core-metadata.
 | The chosen category's required fields | Marked "(required)", from `categories`. An empty one stops the submit, with the error on the field; the server checks again. |
 | A field not in `capabilities.readable` | Not drawn. Without Category in the list, neither it nor any category field is drawn, and the shared fields still work. If the capabilities are missing, nothing is drawn. |
 | A field that is readable but not writable | Drawn disabled, never sent, and never stops the submit |
+| The category requires a field this form can't fill in (S61) | Under the category: "Can't submit Hardware: "Asset id" is required, but this form can't show it. Choose another category or ask a tenant admin." Submit is off until another category is chosen. This covers a kind the form can't draw, a `uuid`, a read-only field, and a field the person may not read. A field they may not read is never named: "this category needs a field that can't be filled in here". |
 | A retired category | Not offered |
 | What is sent | Only the fields on the form, as the table above says. A value typed and then hidden is not sent; if its category is chosen again before submitting, it is back. |
 | A `422` when none of the refused fields is on the form | One general message that does not name them. If at least one is on the form, only those on it are marked. |
@@ -142,6 +143,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | My requests | [Portal / My Requests](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2b352531fe6147d3ab1599a9ac3835fa), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=282cf65414ac4a58b7990e142f77cde0) |
 | Pick a type, the form | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=acf18f097b9e4cbfb91389bb6815645d) |
 | The form: a category picked (S60) | [Category picked, fields shown](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=950ec7e0f2194f50b80cb86cb07bb66a), [Required category field missing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a886bf341ba040a2ba5b25cf6c184326) |
+| The form: a category needs a field it can't show (S61) | [Category has a required field the form can't show](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f9995cc4a64c419cb494b3ff1b8957de) |
 | The request | No owner-drawn screen. It follows `epic26-ux-spec.md`, attached on TICK-1367. |
 
 Empty, loading and error states follow the same spec. Features a Stitch screen shows beyond S47's scope are not built here.
@@ -154,6 +156,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 | The whole journey, with accessibility checks, in three browsers on the stub and on the real stack | `console/e2e/portal-stub.spec.ts`, `console/e2e/portal-stack.spec.ts` (CI-C8) |
 | Raising a request by keyboard alone | `console/e2e/portal-stub.spec.ts` (CI-C7) |
 | Category fields: shown, hidden, required, announced, masked, refused (S60) | `console/test/component/category-forms.test.tsx`, `category-masking.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
+| A category that needs a field the form can't fill in, and never naming a hidden one (S61) | `console/test/component/admin-categories.test.tsx`, `admin-categories-masked.test.tsx`, `category-masking.test.tsx` |
 | No masked value on any portal screen | `console/e2e/canary/` (CI-C5) |
 
 **Known gap:** the accessibility scan skips the request screen in Firefox only, because Firefox crashes when the scan runs there. Chromium and WebKit scan it in full.
