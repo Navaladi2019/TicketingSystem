@@ -120,6 +120,15 @@ const (
 	// has not enabled, and an Origin not on its allow-list.
 	ClientNotEnabled Code = "client_not_enabled"
 	OriginNotAllowed Code = "origin_not_allowed"
+	// The two-person rule (ADR-012-A1 A1-7, A1-8).
+	SecondApprovalRequired Code = "second_approval_required"
+	NotWidening            Code = "not_widening"
+	ApproverIsRequester    Code = "approver_is_requester"
+	ApproverNotSeparate    Code = "approver_not_separate"
+	RequesterNotUser       Code = "requester_not_user"
+	RequestExpired         Code = "request_expired"
+	RequestStale           Code = "request_stale"
+	RequestDecided         Code = "request_decided"
 )
 
 // Codes lists every Code constant.
@@ -136,6 +145,7 @@ func Codes() []Code {
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
+		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
 	}
 }
 
@@ -161,6 +171,16 @@ type FieldError struct {
 	Pair     string  `json:"pair,omitempty"`
 	Ratio    float64 `json:"ratio,omitempty"`
 	Required float64 `json:"required,omitempty"`
+}
+
+// ChangeReason is one reason an access change widens: a code, a JSON pointer
+// into the submitted body, and the op and field it is about. It never holds an
+// id or a value.
+type ChangeReason struct {
+	Code    string `json:"code"`
+	Pointer string `json:"pointer"`
+	Op      string `json:"op,omitempty"`
+	Field   string `json:"field,omitempty"`
 }
 
 // Registry maps a Code to its status, title and fixed detail text.
@@ -213,6 +233,8 @@ type Body struct {
 	// field_not_ready only. It is read from the registry row and is the only
 	// thing the body says about the field (ADR-006 D6).
 	IndexProgress *int `json:"index_progress,omitempty"`
+	// Reasons is on second_approval_required only: why the change widens.
+	Reasons []ChangeReason `json:"reasons,omitempty"`
 }
 
 // Write sends the problem for code, for a 4xx only: a 5xx goes through
@@ -229,6 +251,14 @@ func (reg *Registry) Write(w http.ResponseWriter, r *http.Request, code Code, er
 func (reg *Registry) WriteNotReady(w http.ResponseWriter, r *http.Request, progress int) {
 	b := reg.Body(r.Context(), FieldNotReady)
 	b.IndexProgress = &progress
+	write(w, r, b)
+}
+
+// WriteSecondApproval sends the 409 second_approval_required problem with the
+// reasons the change widens access (ADR-012-A1 A1-7).
+func (reg *Registry) WriteSecondApproval(w http.ResponseWriter, r *http.Request, reasons []ChangeReason) {
+	b := reg.Body(r.Context(), SecondApprovalRequired)
+	b.Reasons = reasons
 	write(w, r, b)
 }
 

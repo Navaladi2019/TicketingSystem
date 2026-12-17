@@ -44,6 +44,8 @@ func main() {
 		err = reconcileAuditors(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "reconcile-default-acl":
 		err = reconcileDefaultACL(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "two-person-off":
+		err = twoPersonOff(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
 	default:
 		err = run(ctx, os.LookupEnv, os.Stdout)
 	}

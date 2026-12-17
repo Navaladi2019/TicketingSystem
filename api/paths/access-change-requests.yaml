@@ -1,0 +1,281 @@
+# Path group /api/v1/access-change-requests (ADR-012-A1 A1-8, A1-12; TICK-1422).
+# Shared schemas (Problem, ChangeReason) are in ../openapi.yaml.
+paths:
+  /api/v1/access-change-requests:
+    get:
+      operationId: listAccessChangeRequests
+      summary: List the tenant's access change requests (tenant admin)
+      description: >
+        Tenant admins only, own tenant only. Newest first, 50 per page.
+        `expired` and `stale` are computed when the list is read, for pending
+        requests only.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected, withdrawn]
+        - name: entity_type
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: A page of change requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequestList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createAccessSettingChangeRequest
+      summary: File a request to turn the two-person rule off (tenant admin)
+      description: >
+        Tenant admins only, and a person. The body is
+        `{"kind": "setting", "setting_value": false}`. Another admin approves
+        it. 409 `not_widening` when the value is `true` or the rule is already
+        off. A request to change an entity type's access is filed with
+        `POST /api/v1/entity-types/{key}/access-change-requests`.
+        `Idempotency-Key` is required.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessSettingChangeRequest"
+      responses:
+        "201":
+          description: The pending request.
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:
+    get:
+      operationId: getAccessChangeRequest
+      summary: One access change request (tenant admin)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:approve:
+    post:
+      operationId: approveAccessChangeRequest
+      summary: Approve and apply a change request (another tenant admin)
+      description: >
+        The approver is a tenant admin, a person, not the requester, shares no
+        email address or federated identity with the requester, and was an
+        admin before the request was filed. An `acl` request publishes exactly
+        the stored policy, published by the approver, and answers that version.
+        A `setting` request answers the setting now in force. The policy is
+        checked again against the current entity type and tenant: a failure is
+        422 and nothing is published. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: >
+            The published access version (`acl`, the `AccessPolicy` shape, with
+            its `ETag`), or `{enabled}` (`setting`).
+          headers:
+            ETag:
+              required: true
+              description: ETag of what is now in force.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:reject:
+    post:
+      operationId: rejectAccessChangeRequest
+      summary: Reject a pending change request (tenant admin)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The rejected request.
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:withdraw:
+    post:
+      operationId: withdrawAccessChangeRequest
+      summary: Withdraw a pending change request (its requester)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The withdrawn request.
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  parameters:
+    ChangeRequestID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    CreateAccessSettingChangeRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the
+        admin check. Kept as the request bytes (`json.RawMessage`).
+      x-go-type: json.RawMessage
+      properties:
+        kind:
+          description: Always `setting`.
+        setting_value:
+          description: Always `false`.
+    AccessChangeRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "../openapi.yaml#/components/schemas/AccessChangeRequest"
+        next_cursor:
+          type: string

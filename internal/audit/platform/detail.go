@@ -47,6 +47,12 @@ type TenantDetail struct {
 	// DisplayName is the tenant's optional display name (ADR-013-E1 E1-6),
 	// set at onboarding. A label an operator typed, never an address or secret.
 	DisplayName string `json:"display_name,omitempty"`
+	// AccessTwoPerson is the tenant's two-person setting, on the entry of an
+	// operator override (ADR-012-A1 A1-12, TICK-1422).
+	AccessTwoPerson *bool `json:"access_two_person,omitempty"`
+	// Reason is why an operator made the change: a sentence the operator
+	// typed, checked for secret shapes like the rest of the detail.
+	Reason string `json:"reason,omitempty"`
 }
 
 func (TenantDetail) subjectType() subjects.PlatformType { return subjects.PlatformTenant }

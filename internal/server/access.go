@@ -241,6 +241,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	// A body may carry the definition publish that goes with the ACL change
 	// (TICK-681); the ACL checks below see the body without it.
 	raw, coupled, coupledErr := splitCoupled(raw)
+	raw, aiErr := dropAIRun(raw)
 	// The limit and every check that needs no database come before the
 	// transaction opens: a refused body costs no connection (A1-2c).
 	if problems := authz.CheckSize(raw, h.aclLimit()); len(problems) > 0 {
@@ -278,6 +279,9 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		// The rest of the body checks, after the checks that come first in the
 		// documented order (403, 404, 428, 412).
 		var problems []authz.Problem
+		if aiErr != nil {
+			return aiErr
+		}
 		if coupledErr != nil {
 			return coupledErr
 		}
@@ -541,6 +545,28 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 	}
 	out.Invalid = &invalid
 	return api.ExplainAccess200JSONResponse(out), nil
+}
+
+// dropAIRun takes a null ai_run_id out of a publish body. A run cannot be
+// checked until S56 (TICK-1432), so naming one is refused.
+func dropAIRun(raw json.RawMessage) (json.RawMessage, error) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return raw, nil
+	}
+	v, ok := top["ai_run_id"]
+	if !ok {
+		return raw, nil
+	}
+	if string(v) != "null" {
+		return raw, &accessPolicyError{[]authz.Problem{{Pointer: "/ai_run_id", Rule: authz.RuleValue}}}
+	}
+	delete(top, "ai_run_id")
+	rest, err := json.Marshal(top)
+	if err != nil {
+		return raw, err
+	}
+	return rest, nil
 }
 
 // coupledPublish is the definition publish a PUT access body may carry:

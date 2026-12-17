@@ -62,6 +62,8 @@ func AllowList() map[string]Policy {
 
 // PinnedTenantPolicies are the tenant policies whose predicate adds a state
 // test to the tenant predicate (the onboarding path), keyed as AllowList.
+// tenants_onboard_two_person (TICK-1422) lets the operator override set
+// access_two_person on its own active tenant, and keep it active.
 // email_domain_onboard (T18a) lets nava_onboard claim email domains only for
 // its own tenant while it is provisioning, as binding_onboard binds one;
 // email_domain_release (TICK-280) frees them under the same guard.
@@ -147,6 +149,7 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (state = 'pending'::text) AND (rewritten = 0) AND (skipped = 0) AND (failed = 0) AND (started_at IS NULL) AND (finished_at IS NULL))"},
 		"public.tenants.tenants_onboard_insert":                                {"INSERT", "nava_onboard", "", and("provisioning")},
 		"public.tenants.tenants_activate":                                      {"UPDATE", "nava_onboard", and("provisioning"), and("active")},
+		"public.tenants.tenants_onboard_two_person":                            {"UPDATE", "nava_onboard", and("active"), and("active")},
 		"public.tenant_email_domain.email_domain_onboard":                      {"INSERT", "nava_onboard", "", ownProvisioning},
 		"public.tenant_email_domain.email_domain_release":                      {"DELETE", "nava_onboard", ownProvisioning, ""},
 		"public.pending_invite.pending_invite_insert":                          {"INSERT", "nava_onboard", "", ownProvisioning},
