@@ -489,3 +489,63 @@ it("ticket page: completing a waiting category change that is then refused for a
   expect(page.getByLabelText(/^App name/).elements()).toHaveLength(0)
   expect(made.calls.update).toHaveLength(2)
 })
+
+it("after a 412, a failed read keeps the edits, and a second press loads the newer version", async () => {
+  const s = state({}, { publishError: conflict() })
+  const { calls } = await open(s)
+  await page.getByRole("button", { name: "Retire Hardware" }).click()
+  await publish().click()
+  s.getError = new TypeError("network")
+  const load = page.getByRole("button", { name: "Load the latest version" })
+  const before = calls.typeGets
+  await load.click()
+  await expect.poll(() => calls.typeGets).toBeGreaterThan(before)
+  await new Promise((r) => setTimeout(r, 200))
+  await expect.element(page.getByText(/Hardware is retired/)).toBeVisible()
+  await expect.element(load).toBeVisible()
+  s.getError = undefined
+  s.version = { ...s.version, version: 9 }
+  await load.click()
+  await expect.element(page.getByText("Version 9")).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Retire Hardware" })).toBeVisible()
+  await expect.element(load).not.toBeInTheDocument()
+})
+
+it("when the read after a publish fails, the new version and the new category are still shown", async () => {
+  const s = state()
+  const made = adminApi(s)
+  const send = made.api.entityTypes.publish
+  made.api.entityTypes.publish = async (key, body, o) => {
+    await send(key, body, o)
+    s.version = { ...s.version, ...(body.definition as Partial<AdminState["version"]>) }
+    const out = await made.api.entityTypes.get(key)
+    s.getError = new TypeError("network")
+    return out
+  }
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Categories" }).click()
+  await page.getByRole("textbox", { name: "Add category" }).fill("Facilities")
+  await page.getByRole("button", { name: "Add category" }).click()
+  await addField("floor")
+  await publish().click()
+  await expect.element(page.getByText("Version 9")).toBeVisible()
+  await expect.element(rail("Facilities")).toBeVisible()
+  await new Promise((r) => setTimeout(r, 200))
+  await expect.element(page.getByText("Version 9")).toBeVisible()
+  await expect.element(rail("Facilities")).toBeVisible()
+  await expect.element(publish()).toBeEnabled()
+})
+
+// "constructor" is an allowed category name, and also a member of every plain JavaScript object.
+it("a category named constructor can be added", async () => {
+  await open(state())
+  await page.getByRole("textbox", { name: "Add category" }).fill("constructor")
+  await page.getByRole("button", { name: "Add category" }).click()
+  await expect.element(page.getByRole("heading", { name: "constructor" })).toBeVisible()
+})
+
+it("a type that already has a category named constructor opens", async () => {
+  const schema = { ...SHARED, properties: { ...SHARED.properties, category: { type: "string", title: "Category", enum: ["constructor"] } } }
+  await open(state({ schema, categories: { format: 1, field: "category", items: { constructor: { properties: { serial: { type: "string" } } } } } }))
+  await expect.element(page.getByRole("heading", { name: "constructor" })).toBeVisible()
+})

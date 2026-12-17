@@ -212,3 +212,23 @@ it("a background refetch that brings a newer version keeps the edits, publishes 
   await expect.element(page.getByTestId("conflict")).toBeVisible()
   await expect.element(page.getByLabelText("Title")).toHaveValue("Details")
 })
+
+it("after a 412, a failed read keeps the edits, and a second press loads the newer version", async () => {
+  const s = state({ publishError: conflict() })
+  const { api, calls } = adminApi(s)
+  await renderApp(api, "/admin/types/incident/edit")
+  await edited()
+  await page.getByRole("button", { name: "Publish new version" }).click()
+  s.getError = new TypeError("network")
+  const load = page.getByRole("button", { name: "Load the latest version" })
+  const before = calls.typeGets
+  await load.click()
+  await expect.poll(() => calls.typeGets).toBeGreaterThan(before)
+  await new Promise((r) => setTimeout(r, 200))
+  await expect.element(page.getByLabelText("Title")).toHaveValue("Details")
+  await expect.element(load).toBeVisible()
+  s.getError = undefined
+  await load.click()
+  await expect.element(page.getByTestId("conflict")).not.toBeInTheDocument()
+  await expect.element(page.getByLabelText("Title")).not.toBeInTheDocument()
+})
