@@ -40,7 +40,7 @@ NAVA_CATEGORIES_ENABLED=false docker compose up -d --wait --no-build nava-core  
 NAVA_CATEGORIES_ENABLED=true  docker compose up -d --wait --no-build nava-core   # on again
 ```
 
-`s61.sh` does both itself, and turns it back on if the step fails.
+`s61.sh` does both itself: the step 5 browser test turns it on again between its two publishes. If the step fails, the script turns it back on.
 
 ## The checks
 
@@ -54,7 +54,7 @@ Each test in `console/e2e/category-admin-stack.spec.ts` makes its own ticket typ
 | 2 | A third category is a new drop-down value and its field in one publish | `step2-add-network.png` |
 | 3 | Retired and published: New ticket no longer offers it, a ticket already in it can still be edited; brought back, it is offered again | `step3-*` |
 | 4 | A shared field's name is refused on the field; a published category offers no delete or type change and says why; leaving with unpublished edits asks first; after another admin's publish the screen says so, keeps what was typed and loads the newer version | `step4-*` |
-| 5 | With categories off, publishing says they are not turned on, and nothing is saved | `step5-not-enabled.png` |
+| 5 | With categories off, publishing says they are not turned on, and nothing is saved. Once they are turned on, **Publish new version** works with no edit and no reload (TICK-1473) | `step5-*` |
 | 6 | A requester opening the type gets permission-denied | `step6-forbidden.png` |
 | 7 | Lock switch off: a ticket with a category shows it read-only, one without can still be given one; on again, it can be changed | `step7-*` |
 | Isolation | Tenant B's administrator opening tenant A's type gets "not found"; a publish to it through the API is refused (404) and tenant A's version is unchanged | `isolation-tenant-b.png` |

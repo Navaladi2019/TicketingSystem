@@ -6,7 +6,8 @@
 #   1-4,6,7  the story's steps in Chromium, by keyboard, with the HAR, storage and axe guards; screenshots into
 #            docs/acceptance/S61/evidence
 #   isolation  tenant B's administrator (made as S49's kit makes one) gets 404 for the type and cannot publish to it
-#   5        nava-core restarted with NAVA_CATEGORIES_ENABLED=false, the step-5 test, then on again
+#   5        nava-core restarted with NAVA_CATEGORIES_ENABLED=false, the step-5 test; after the refusal the test restarts it
+#            with categories on and presses Publish again, with no edit or reload (TICK-1473)
 #   canary   the CI-C5 canary walk, the Categories tab included (console `canary` project; stub stack), one worker
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core embeds this
@@ -50,7 +51,7 @@ if journey 0; then pass "steps 1-4, 6, 7 and isolation"; else fail "steps 1-4, 6
 echo "== step 5: NAVA_CATEGORIES_ENABLED=false"
 trap 'NAVA_CATEGORIES_ENABLED=true docker compose up -d --no-build nava-core >/dev/null 2>&1 || true' EXIT
 categories false
-if journey 1; then pass "step 5 (categories off)"; else fail "step 5: see the Playwright output above"; fi
+if journey 1; then pass "step 5 (categories off, then on: the same Publish works)"; else fail "step 5: see the Playwright output above"; fi
 categories true
 echo "categories on again"
 
