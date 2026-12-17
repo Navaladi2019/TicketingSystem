@@ -2,6 +2,15 @@
 export interface FieldError {
   pointer: string;
   rule?: string;
+  /** `theme_invalid`: the refused token and why. */
+  token?: string;
+  reason?: string;
+  /** `theme_invalid` and `theme_contrast`: the mode refused. */
+  mode?: "light" | "dark";
+  /** `theme_contrast`: the failing pair, its ratio and the ratio it needs. */
+  pair?: string;
+  ratio?: number;
+  required?: number;
 }
 
 export interface ProblemInit {
