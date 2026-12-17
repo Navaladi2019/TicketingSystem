@@ -4,6 +4,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "@playwright/test"
 
 import { call, TENANT_B_USER, token, USERS } from "./category/seed.ts"
@@ -70,7 +71,10 @@ test("lines 1 and 2: the admin saves a brand; an unreadable accent names the pai
   await expect(page.locator("body")).toContainText("1.43:1")
   await expect(page.getByRole("button", { name: "Save theme" })).toBeDisabled()
   await shot(page, "line2-contrast")
-  await guard.a11y(page, "theme contrast failure")
+  // The preview paints what was typed, so here it is unreadable on purpose (it is aria-hidden, and Save is off).
+  // Axe checks everything else on the screen.
+  const axe = await new AxeBuilder({ page }).exclude("[data-theme-preview]").analyze()
+  expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([])
 })
 
 test("line 3: Alice's portal carries the brand, light and dark; sign-in and tenant B keep the standard look", async ({ guard }) => {

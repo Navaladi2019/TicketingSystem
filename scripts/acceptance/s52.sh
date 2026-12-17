@@ -51,7 +51,7 @@ echo "== lines 1-4: console/e2e/s52-kit.spec.ts"
 if (cd console && CONSOLE_URL="$CORE" npx playwright test --project s52-kit --reporter=list); then pass "lines 1-4: screenshots in docs/acceptance/S52/evidence"; else fail "lines 1-4: see the Playwright output above"; fi
 
 echo "== the canary walk (CI-C5)"
-if (cd console && npx vite build >/dev/null 2>&1 && npx playwright test --project canary --workers=4 --reporter=list); then pass "canary walk green"; else fail "canary walk"; fi
+if (cd console && npx vite build >/dev/null 2>&1 && npx playwright test --project canary --workers=1 --reporter=list); then pass "canary walk green"; else fail "canary walk"; fi
 
 echo "== two sample requests of alice's for line 4, to try by hand"
 ALICE=$(token alice@tenant-a.test dev-only-alice)
