@@ -91,6 +91,7 @@ from database `now()` and the current ACL version (A1-8).
 `internal/authz/twoperson.go` (gate, approver checks, audit entries) and
 `internal/authz/changerequest.go` (the four operations). Tests:
 `internal/server/two_person_integration_test.go`,
+`internal/server/two_person_security_integration_test.go`,
 `internal/authz/twoperson_test.go`.
 
 `publishRaw` holds the only insert into `acl_versions`, so every publish path
@@ -116,15 +117,18 @@ that and the single insert.
 
 | Operation | Order of checks | Errors |
 |---|---|---|
-| `CreateChangeRequest` | No AI run, admin, base version is the newest, ids are the tenant's, widening | `ErrAIRunNotAccepted`, `ErrForbidden`, `ConflictError`, `InvalidPolicyError`, `ErrNotWidening` |
+| `CreateChangeRequest` | No AI run, admin, user, base version is the newest, ids are the tenant's, widening | `ErrAIRunNotAccepted`, `ErrForbidden`, `ErrRequesterNotUser`, `ConflictError`, `InvalidPolicyError`, `ErrNotWidening` |
 | `ApproveChangeRequest` | Lock the request, then the definition. Admin, user, not the requester, separate. Pending, not expired, not stale. Stored policy checked again, same bytes, still widening. | `ErrNoChangeRequest`, `ErrForbidden`, `ErrApproverNotUser`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
 | `RejectChangeRequest` | Lock, admin, pending | `ErrNoChangeRequest`, `ErrForbidden`, `ErrRequestDecided` |
 | `WithdrawChangeRequest` | Lock, requester, pending | `ErrNoChangeRequest`, `ErrNotRequester`, `ErrRequestDecided` |
 
-- **Separate** means: no shared email (compared without case and surrounding
-  space), no shared federated identity (provider and user id), and an admin
-  membership older than the request. Unknown is refused: a NULL `added_at`,
-  NULL `federated_links`, or a link to a common provider with no user id.
+- **Separate** means: the requester is a user, not an integration; no shared
+  email (compared without case and surrounding space); no shared federated
+  identity (provider and user id); and an admin membership older than the
+  request. Unknown is refused: a missing or blank email on either side, a NULL
+  `added_at`, NULL `federated_links`, or a link to a common provider with no
+  user id. All of it is read at approval, so a pending request can be approved
+  once a missing email is set and group sync has run (ADR-012-E1).
 - **The caller must roll back on an error.** The request is marked approved
   before its version is published. `tenancy.InTenantTx` does this.
 - **Checks the route adds.** Mask fields, policy fields, transition targets

@@ -16,8 +16,8 @@ import (
 // An integration principal in the admins group files the request, and the
 // person who holds its client secret approves it. Group sync records a service
 // account with no email and federated_links '[]' (internal/groupsync), so
-// neither separation check can match. The request may be refused when it is
-// filed or when it is approved; it must not publish.
+// neither separation check can match. The request is refused when it is filed
+// (ADR-012-E1).
 func TestIntegrationRequesterIsNotASecondPerson(t *testing.T) {
 	for _, kind := range []authz.ChangeRequestKind{authz.ChangeRequestACL, authz.ChangeRequestSetting} {
 		t.Run(string(kind), func(t *testing.T) {
@@ -30,16 +30,49 @@ func TestIntegrationRequesterIsNotASecondPerson(t *testing.T) {
 				in.By = as(bot)
 			}
 			versions, _ := e.aclCounts(t)
-			if r, err := e.file(t, in); err == nil {
-				if _, err := e.approve(t, e.a.id, r.ID, as(e.bob)); err == nil {
-					t.Error("a person approved the request of an integration they may control, want a refusal")
-				}
+			if _, err := e.file(t, in); !errors.Is(err, authz.ErrRequesterNotUser) {
+				t.Errorf("file = %v, want ErrRequesterNotUser", err)
+			}
+			if n := e.count(t, "SELECT count(*) FROM access_change_request"); n != 0 {
+				t.Errorf("%d requests stored, want none", n)
 			}
 			if v, _ := e.aclCounts(t); v != versions {
 				t.Errorf("%d acl versions written, want none", v-versions)
 			}
 			if n := e.count(t, "SELECT count(*) FROM tenants WHERE id = $1 AND access_two_person", e.a.id); n != 1 {
 				t.Error("the two-person rule was turned off")
+			}
+		})
+	}
+}
+
+// A stored request whose requester is an integration is refused at approval as
+// well. The requester has an email and the approver another, so only the check
+// on the requester's kind can refuse it.
+func TestStoredRequestOfAnIntegrationIsNotApproved(t *testing.T) {
+	for _, kind := range []authz.ChangeRequestKind{authz.ChangeRequestACL, authz.ChangeRequestSetting} {
+		t.Run(string(kind), func(t *testing.T) {
+			e := newTPEnv(t)
+			bot := e.addAdmin(t, e.a, "bot")
+			in := authz.ChangeRequestInput{Kind: kind, By: as(bot)}
+			if kind == authz.ChangeRequestACL {
+				in = e.aclInput(e.wider(t), 1)
+				in.By = as(bot)
+			}
+			r := e.mustFile(t, in)
+			e.sql(t, "UPDATE principals SET kind = 'integration' WHERE id = $1", bot)
+			versions, _ := e.aclCounts(t)
+			if _, err := e.approve(t, e.a.id, r.ID, as(e.bob)); !errors.Is(err, authz.ErrApproverNotSeparate) {
+				t.Errorf("approve = %v, want ErrApproverNotSeparate", err)
+			}
+			if v, _ := e.aclCounts(t); v != versions {
+				t.Errorf("%d acl versions written, want none", v-versions)
+			}
+			if n := e.count(t, "SELECT count(*) FROM tenants WHERE id = $1 AND access_two_person", e.a.id); n != 1 {
+				t.Error("the two-person rule was turned off")
+			}
+			if got := e.state(t, r.ID); got != "pending" {
+				t.Errorf("state = %s, want pending", got)
 			}
 		})
 	}

@@ -29,9 +29,11 @@ func TestSharedEmail(t *testing.T) {
 		{s("a@x.test"), s("a@x.test"), true},
 		{s(" A@X.test"), s("a@x.TEST "), true},
 		{s("a@x.test"), s("b@x.test"), false},
-		{s(""), s(" "), false}, // no address is not a shared one
-		{nil, nil, false},
-		{nil, s("a@x.test"), false},
+		// An address that is not known cannot show two people (ADR-012-E1).
+		{s(""), s(" "), true},
+		{s(" "), s("a@x.test"), true},
+		{nil, nil, true},
+		{nil, s("a@x.test"), true},
 	} {
 		if got := sharedEmail(c.a, c.b); got != c.want {
 			t.Errorf("sharedEmail(%v, %v) = %v, want %v", c.a, c.b, got, c.want)

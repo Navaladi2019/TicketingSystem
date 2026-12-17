@@ -112,11 +112,28 @@ func requireAdmin(ctx context.Context, tx pgx.Tx, by Publisher) error {
 	return RequireTenantAdminTx(ctx, tx, p)
 }
 
+// userKind is principals.kind of a person; the other kind is integration.
+const userKind = "user"
+
+const principalKindSQL = `SELECT kind FROM principals WHERE tenant_id = $1 AND id = $2`
+
+// requireUser refuses a requester that is not a person.
+func requireUser(ctx context.Context, tx pgx.Tx, tenant, principal uuid.UUID) error {
+	var kind string
+	if err := tx.QueryRow(ctx, principalKindSQL, tenant, principal).Scan(&kind); err != nil {
+		return fmt.Errorf("authz: read requester: %w", err)
+	}
+	if kind != userKind {
+		return ErrRequesterNotUser
+	}
+	return nil
+}
+
 // separationSQL reads the approver $3 and the requester of request $2, and
 // whether the approver was an admin before the request was filed: NULL when
 // the membership has no time.
 const separationSQL = `
-SELECT a.kind, a.email, a.federated_links, q.email, q.federated_links,
+SELECT a.kind, a.email, a.federated_links, q.kind, q.email, q.federated_links,
        (SELECT gm.added_at < r.created_at
         FROM tenant_admin_group ag
         JOIN group_members gm ON gm.tenant_id = ag.tenant_id AND gm.group_id = ag.group_id
@@ -136,25 +153,28 @@ func checkApprover(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *ChangeRe
 		return err
 	}
 	var (
-		kind                  string
+		kind, requesterKind   string
 		email, requesterEmail *string
 		links, requesterLinks []byte
 		adminBefore           *bool
 	)
-	if err := tx.QueryRow(ctx, separationSQL, tenant, r.ID, *by.Principal).Scan(&kind, &email, &links, &requesterEmail, &requesterLinks, &adminBefore); err != nil {
+	if err := tx.QueryRow(ctx, separationSQL, tenant, r.ID, *by.Principal).Scan(&kind, &email, &links, &requesterKind, &requesterEmail, &requesterLinks, &adminBefore); err != nil {
 		return fmt.Errorf("authz: read approver: %w", err)
 	}
-	if kind != "user" {
+	if kind != userKind {
 		return ErrApproverNotUser
 	}
 	if *by.Principal == r.RequestedBy {
 		return ErrApproverIsRequester
 	}
+	if requesterKind != userKind {
+		return fmt.Errorf("%w: the requester is not a person", ErrApproverNotSeparate)
+	}
 	if adminBefore == nil || !*adminBefore {
 		return fmt.Errorf("%w: admin membership is not older than the request", ErrApproverNotSeparate)
 	}
 	if sharedEmail(email, requesterEmail) {
-		return fmt.Errorf("%w: same email address", ErrApproverNotSeparate)
+		return fmt.Errorf("%w: same or unknown email address", ErrApproverNotSeparate)
 	}
 	shared, err := sharedLink(links, requesterLinks)
 	if err != nil {
@@ -166,13 +186,15 @@ func checkApprover(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *ChangeRe
 	return nil
 }
 
-// sharedEmail compares two addresses without case and surrounding space.
+// sharedEmail reports whether two principals may have one email address,
+// compared without case and surrounding space. It fails closed: a missing or
+// blank address may hide a shared one (ADR-012-E1).
 func sharedEmail(a, b *string) bool {
 	if a == nil || b == nil {
-		return false
+		return true
 	}
 	x, y := strings.ToLower(strings.TrimSpace(*a)), strings.ToLower(strings.TrimSpace(*b))
-	return x != "" && x == y
+	return x == "" || y == "" || x == y
 }
 
 // sharedLink reports whether two principals.federated_links values have an

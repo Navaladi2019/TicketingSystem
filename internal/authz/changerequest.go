@@ -32,9 +32,10 @@ var (
 	ErrSecondApprovalRequired = errors.New("authz: the change widens access and needs a second approval")
 	// ErrApproverIsRequester: 403 approver_is_requester.
 	ErrApproverIsRequester = errors.New("authz: the approver filed the change request")
-	// ErrApproverNotSeparate: the approver shares an email address or a login
-	// with the requester, or became an admin after the request was filed (403
-	// approver_not_separate).
+	// ErrApproverNotSeparate: the approver and the requester are not shown to be
+	// two people: a shared or unknown email address or login, a requester that
+	// is not a user, or an approver who became an admin after the request was
+	// filed (403 approver_not_separate).
 	ErrApproverNotSeparate = errors.New("authz: the approver is not separate from the requester")
 	// ErrApproverNotUser: an integration, an AI or a system actor (403).
 	ErrApproverNotUser = errors.New("authz: the approver is not a person")
@@ -53,6 +54,10 @@ var (
 	// ErrNotRequester: only the requester withdraws a request. It is an
 	// ErrForbidden (403).
 	ErrNotRequester = fmt.Errorf("%w: only the requester withdraws a change request", ErrForbidden)
+	// ErrRequesterNotUser: an integration files a request. The person who holds
+	// its secret could approve it, so it is no first person (ADR-012-E1) (403
+	// requester_not_user).
+	ErrRequesterNotUser = errors.New("authz: the requester is not a person")
 	// ErrAIRunNotAccepted: the change names an AI run, and nothing can check
 	// one until S56 (TICK-1432) (422).
 	ErrAIRunNotAccepted = errors.New("authz: ai_run_id is not accepted yet")
@@ -103,7 +108,7 @@ type ChangeRequestInput struct {
 	Policy      *Prepared
 	// SettingValue is a setting request's. Only false needs a request.
 	SettingValue bool
-	// By is the requester, an admin of the tenant.
+	// By is the requester, an admin of the tenant and a user.
 	By Publisher
 	// TTL is how long the request may wait; 0 is DefaultChangeRequestTTL.
 	TTL time.Duration
@@ -139,7 +144,8 @@ VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, $8, $9::text::json
 RETURNING created_at, expires_at`
 
 // CreateChangeRequest files a request for a widening change, with its audit
-// entry, in tx. An acl request is classified against the newest version. It is
+// entry, in tx. The requester must be an admin and a user (ErrRequesterNotUser).
+// An acl request is classified against the newest version. It is
 // refused with *ConflictError when that version is not in.BaseVersion, with
 // *InvalidPolicyError when the policy names a group, user or unit the tenant
 // does not have, and with ErrNotWidening when it needs no second approval: it
@@ -162,6 +168,9 @@ func CreateChangeRequest(ctx context.Context, tx pgx.Tx, in ChangeRequestInput) 
 		return nil, fmt.Errorf("authz: %w", err)
 	}
 	if err := requireAdmin(ctx, tx, in.By); err != nil {
+		return nil, err
+	}
+	if err := requireUser(ctx, tx, tenant, *in.By.Principal); err != nil {
 		return nil, err
 	}
 	r := &ChangeRequest{Kind: in.Kind, RequestedBy: *in.By.Principal, State: ChangeRequestPending, Reasons: []ChangeReason{}}
