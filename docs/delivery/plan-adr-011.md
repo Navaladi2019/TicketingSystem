@@ -3,7 +3,7 @@ type: plan
 id: PLAN-012
 title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
-amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335)"
+amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
 status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591)
 date: 2026-12-08
@@ -12,7 +12,7 @@ owner: Technical Lead
 
 # PLAN-012: ADR-011 inbound caller identity
 
-> **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). One question is open before S34 can start (see Open items).
+> **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
 
 ## Summary
 
@@ -154,6 +154,7 @@ Normative text: [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md).
 | **D-12-12** | **Plan-verdict fold-ins.** (1) CI-D14's deferral (D-12-5) holds only while S34 registers no consumer or trigger for inbound-event outbox rows; TICK-1321's reviewer confirms that, and the CI-D14 trigger is written into Epic 18 (TICK-21). (2) The CI-D11 case "empty discriminator for a declaring adapter → 422" moves with CI-D5 to Epic 21. (3) Epic 21 still adds one migration, for `inbound_correlation`. (4) CI-D4 is named on TICK-1319's mTLS tests. (5) The CTO created the D21 RFC as TICK-1325, parked in `backlog` until the owner promotes Epic 17. |
 | **D-12-10** | **Handbook:** the ADR-011 page is already on `main` (PR #1161). This plan's PR adds a pointer to PLAN-012 on it. Each story's last task is its Handbook update (P12-09 for S34; S35's created with its tasks). |
 | **D-12-13** | **The 29-character limit (A1-6) is set in TICK-1317, in the CHECK and in `maxMailboxKeyLen` together.** A1 puts all changes to `verify` in TICK-1319, and the Solution Architect suggested TICK-1318 for this constant. Both start after TICK-1317 and run in parallel, so neither has to wait for the other. The other functions of A1-7 stay in TICK-1319. |
+| **D-12-14** | **A suspended tenant's messages are refused from S34 on** ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md)). TICK-1317 gives `nava_inbound` `SELECT (id, state)` on its own tenant; TICK-1319 lets only `active` through, and anything else gets the uniform `401`. Whichever of S34 and S67 (TICK-1488) reaches `main` second changes the answer for `suspended` to `403 tenant_suspended`, with CI-D19: TICK-1319 and TICK-1321, or TICK-1494. S35 drops and counts such mail; whether to keep it is decided again before S35 is planned (AR-TICK-1591-04). |
 
 ## The cut, said out loud
 
@@ -167,6 +168,6 @@ Normative text: [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md).
 | Item | Owner | Needed for |
 |---|---|---|
 | D21 RFC (TICK-1325, parked) starts: option A (pull forward) or B (keep later wave) | Owner (vknavaladi), CTO recommends B | S34 |
-| **How `nava-inbound` sees that a tenant is suspended.** A1's check 7 and ADR-016 ask for a `403` after verification. But A1-3 and CI-D3 give `nava_inbound` no right on `tenants`, where the state is. Proposal: `SELECT (id, state)` on its own tenant's row, read in tx2, built by whichever of S34 and S67 (TICK-1488) ships second | Solution Architect | TICK-1317 (grants, CI-D3), TICK-1319 |
+| Should mail that arrives during a suspension be kept instead of dropped? ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) E2-R1) | Solution Architect | Planning S35 |
 | Q1: self-hosted SMTP receiver or signing vendor | Owner (vknavaladi) | S35 (spike S3) |
 | Replace "Epic 17 …" in TICK-1317/1318/1319 `Depends on:` with real issue ids | Technical Lead | Releasing S34 |
