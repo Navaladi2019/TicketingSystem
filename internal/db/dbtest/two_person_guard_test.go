@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
@@ -188,8 +189,8 @@ func TestTick1420SettingChangesAreAudited(t *testing.T) {
 }
 
 // The operator path (nava-onboard two-person-off, TICK-1422) has no request
-// and no tenant_setting entry: neither trigger refuses nava_onboard. Its
-// grant and policy are TICK-1422's, so this test adds both and rolls back.
+// and no tenant_setting entry: neither of TICK-1420's triggers refuses
+// nava_onboard. TICK-1422's own check asks for its platform audit entry.
 func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	super, _ := guardFixture(t)
 	ctx := t.Context()
@@ -199,8 +200,6 @@ func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	for _, s := range []stmt{
-		{"GRANT UPDATE (access_two_person) ON tenants TO nava_onboard", nil},
-		{"CREATE POLICY test_two_person_off ON tenants FOR UPDATE TO nava_onboard USING (true) WITH CHECK (true)", nil},
 		{"SELECT set_config('app.tenant_id', $1, true)", []any{tenantA}},
 		{"SET LOCAL ROLE nava_onboard", nil},
 	} {
@@ -211,6 +210,9 @@ func TestTick1420OperatorPathStaysOpen(t *testing.T) {
 	tag, err := tx.Exec(ctx, setTwoPerson, tenantA, false)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("nava_onboard turns the setting off: %d rows, %v; want 1, nil", tag.RowsAffected(), err)
+	}
+	if err := platformtest.Tenant(ctx, tx, platformtest.StateChange, tenantA); err != nil {
+		t.Fatal(err)
 	}
 	// Run the deferred checks now, as they would run at COMMIT.
 	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {

@@ -158,6 +158,7 @@ func TestTick1422AIRunIDIsRefused(t *testing.T) {
 // covers: createAccessChangeRequest 201 403 404 409 412 422
 func TestTick1422FileAChangeRequest(t *testing.T) {
 	e := newAPIEnv(t)
+	etCreateIncident(t, e.etEnv) // a type that only tenant A has
 	key := uuid.NewString()
 	first := e.do(t, http.MethodPost, crFilePath, "admin-a", key, e.widening())
 	got := decodeInto[crBody](t, first, http.StatusCreated)
@@ -179,7 +180,7 @@ func TestTick1422FileAChangeRequest(t *testing.T) {
 	}{
 		{"not an admin", crFilePath, "user-a", e.widening(), http.StatusForbidden, problem.Forbidden},
 		{"unknown type", "/api/v1/entity-types/nope/access-change-requests", "admin-a", e.widening(), http.StatusNotFound, problem.NotFound},
-		{"another tenant's type", crFilePath, "admin-b", e.widening(), http.StatusNotFound, problem.NotFound},
+		{"another tenant's type", "/api/v1/entity-types/incident/access-change-requests", "admin-b", e.widening(), http.StatusNotFound, problem.NotFound},
 		{"stale base", crFilePath, "admin-a", strings.Replace(e.widening(), `"base_acl_version": 1`, `"base_acl_version": 0`, 1), http.StatusPreconditionFailed, problem.VersionConflict},
 		{"narrowing", crFilePath, "admin-a", "{" + readWrite(e.a.admin.PrincipalID) + `, "base_acl_version": 1}`, http.StatusConflict, problem.NotWidening},
 		{"a user of another tenant", crFilePath, "admin-a", "{" + readWrite(e.b.user.PrincipalID) + `, "base_acl_version": 1}`, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy},
@@ -253,6 +254,8 @@ func TestTick1422ApproveRefusals(t *testing.T) {
 	e.sql(t, email, e.bob, "bob@second.test")
 	refuse("an integration approver", http.StatusForbidden, problem.Forbidden, "UPDATE principals SET kind = 'integration' WHERE id = $1", e.bob)
 	e.sql(t, "UPDATE principals SET kind = 'user' WHERE id = $1", e.bob)
+	// The request is backdated, so bob's membership must be older still.
+	e.sql(t, "UPDATE group_members SET added_at = now() - interval '3 days' WHERE principal_id = $1", e.bob)
 	refuse("expired", http.StatusConflict, problem.RequestExpired,
 		"UPDATE access_change_request SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", r.ID)
 	list := decodeInto[struct{ Items []crBody }](t, e.do(t, http.MethodGet, crPath, "admin-a", "", ""), http.StatusOK)
@@ -291,7 +294,8 @@ func TestTick1422AnIntegrationFilesNothing(t *testing.T) {
 // covers: approveAccessChangeRequest 422
 func TestTick1422RemovedFieldRefusesFilingAndApproval(t *testing.T) {
 	const (
-		dropNote   = "schema = (schema::jsonb #- '{properties,note}')::text::json"
+		dropNote = "schema = (schema::jsonb #- '{properties,note}')::text::json, " +
+			"schema_sha256 = sha256(convert_to((schema::jsonb #- '{properties,note}')::text, 'UTF8'))"
 		dropClosed = `states = '{"initial": "new", "states": ["new"], "transitions": []}'::jsonb`
 	)
 	for name, c := range map[string]struct {
@@ -299,7 +303,7 @@ func TestTick1422RemovedFieldRefusesFilingAndApproval(t *testing.T) {
 		change string
 	}{
 		"mask field": {func(e apiEnv) string {
-			return strings.Replace(e.widening(), `"masks": []`, fmt.Sprintf(`"masks": [{"field": "note", "read": {"users": [%s]}}]`, uuidList(e.a.admin.PrincipalID)), 1)
+			return strings.Replace(e.widening(), `"masks": []`, fmt.Sprintf(`"masks": [{"field": "note", "read": {"users": [%[1]s]}, "write": {"users": [%[1]s]}}]`, uuidList(e.a.admin.PrincipalID)), 1)
 		}, dropNote},
 		"policy field": {func(e apiEnv) string {
 			return strings.Replace(e.widening(), `"ops": ["read", "write"]`, `"ops": ["read", "write"], "fields": ["note"]`, 1)
@@ -431,7 +435,7 @@ func TestTick1422TwoPersonSetting(t *testing.T) {
 func TestTick1422GroupsSearchAndPages(t *testing.T) {
 	e := newAPIEnv(t)
 	e.sql(t, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path)
-		SELECT $1, gen_random_uuid(), 'bulk-' || n, '/t/' || $1::text || '/bulk/' || lpad(n::text, 5, '0') FROM generate_series(1, 1001) n`, e.a.id)
+		SELECT $1, gen_random_uuid(), 'bulk-' || n, '/t/' || $2::text || '/bulk/' || lpad(n::text, 5, '0') FROM generate_series(1, 1001) n`, e.a.id, e.a.id.String())
 	type page struct {
 		Items []struct {
 			Name, Path string

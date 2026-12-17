@@ -19,8 +19,8 @@
 --     nava_app writes this one.
 --
 --   * tenants_onboard_state_guard: nava_onboard never writes the state of an
---     active tenant. tenants_activate alone ensured that before, by matching
---     provisioning rows only; the policy above now admits active rows to an
+--     active tenant: such an UPDATE changes 0 rows. tenants_activate alone
+--     ensured that before, by matching provisioning rows only; the policy above now admits active rows to an
 --     UPDATE, so without the guard SET state = 'active' would pass on one.
 --
 -- CREATE CONSTRAINT TRIGGER takes SHARE ROW EXCLUSIVE and CREATE POLICY ACCESS
@@ -65,8 +65,9 @@ CREATE CONSTRAINT TRIGGER tenants_access_two_person_operator_audit_check
 CREATE FUNCTION tenants_onboard_state_guard() RETURNS trigger
     LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 BEGIN
-    RAISE EXCEPTION 'tenants: the state of an active tenant cannot be written by %', current_user
-        USING ERRCODE = '42501';
+    -- NULL skips the row: the statement changes nothing and reports 0 rows, as
+    -- it did when no policy showed an active tenant to this UPDATE.
+    RETURN NULL;
 END
 $$;
 -- +goose StatementEnd
