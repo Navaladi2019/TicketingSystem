@@ -134,7 +134,7 @@
 <pre><code class="language-sh">sh scripts/acceptance/s61.sh
 </code></pre>
 <p>By hand: sign in as <code>admin@tenant-a.test</code>, choose <strong>Admin</strong>, open a type that has a drop-down field with no default, and choose <strong>Categories</strong>. The server must have <a href="../operations/categories.html">categories turned on</a>; the kit's stack does.</p>
-<p><strong>Run on a fresh stack on 2026-12-17,</strong> built from commit <code>58ff7d540</code>, in Chromium. All seven acceptance steps passed, and so did the check that tenant B's administrator can't open or publish to tenant A's type. Step 5 also turns categories on after the refusal and presses Publish again, with no edit or reload: the same changes are then published (PR #1341). GitHub Actions runs the other steps in Chromium, Firefox and WebKit.</p>
+<p><strong>Run on a fresh stack on 2026-12-17,</strong> built from commit <code>d95f18dc0</code>, in Chromium. All seven acceptance steps passed, and so did the check that tenant B's administrator can't open or publish to tenant A's type. Step 5 also turns categories on after the refusal and presses Publish again, with no edit or reload: the same changes are then published (PR #1341). GitHub Actions runs the other steps in Chromium, Firefox and WebKit.</p>
 <p>Two of the checks run only in the kit, not in GitHub Actions: publishing with categories turned off (step 5), which needs a server restart, and the tenant B check, because CI seeds no tenant B administrator.</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
