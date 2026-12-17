@@ -299,6 +299,10 @@ func seedTenantWith(t *testing.T, e env, defs ...metadata.Definition) tenantFixt
 	f := tenantFixture{id: uuid.New()}
 	f.principal = identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
 	execTenant(t, e.super, platformtest.Create, f.id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.id)
+	// The ACL tests publish widening versions directly (ADR-012-A1 A1-12).
+	if err := acltest.TwoPersonOff(context.Background(), e.super, f.id); err != nil {
+		t.Fatal(err)
+	}
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, f.id, f.principal.PrincipalID, "kc-"+f.principal.PrincipalID.String())
 	for _, d := range defs {

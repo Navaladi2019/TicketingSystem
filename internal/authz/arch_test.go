@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -119,3 +121,76 @@ func TestInterimAuthorizerCheckFindsEachForm(t *testing.T) {
 		t.Errorf("a clean file: %v", at)
 	}
 }
+
+// The two-person gate is in publishRaw (ADR-012-A1 A1-7), so a version gets
+// past it only if it is inserted elsewhere or with an approval made elsewhere.
+// In the module's non-test files, insertACLSQL and the table's INSERT appear
+// once, insertACLSQL is used by publishRaw only, and an approval is made by
+// approveACL only.
+func TestAccessVersionsAreInsertedBehindTheGate(t *testing.T) {
+	root := moduleRoot(t)
+	var inserts, approvals, literals []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name := d.Name(); path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		for _, decl := range f.Decls {
+			name := rel
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				name = fn.Name.Name
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.BasicLit:
+					if n.Kind == token.STRING && aclInsert.MatchString(n.Value) {
+						literals = append(literals, rel)
+					}
+				case *ast.Ident:
+					if n.Name == "insertACLSQL" && name != rel {
+						inserts = append(inserts, name)
+					}
+				case *ast.CompositeLit:
+					if id, ok := n.Type.(*ast.Ident); ok && id.Name == "approval" && strings.HasPrefix(rel, "internal/authz/") {
+						approvals = append(approvals, name)
+					}
+				}
+				return true
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(inserts, []string{"publishRaw"}) {
+		t.Errorf("insertACLSQL is used by %q, want publishRaw once", inserts)
+	}
+	if !slices.Equal(approvals, []string{"approveACL"}) {
+		t.Errorf("an approval is made by %q, want approveACL once", approvals)
+	}
+	// The isolation suite's attack paths insert directly, to be refused.
+	literals = slices.DeleteFunc(literals, func(p string) bool { return strings.HasPrefix(p, "internal/tenancy/isolation/") })
+	if !slices.Equal(literals, []string{"internal/authz/publish.go"}) {
+		t.Errorf("INSERT INTO acl_versions is in %q, want internal/authz/publish.go once", literals)
+	}
+}
+
+var aclInsert = regexp.MustCompile(`(?i)insert\s+into\s+(public\.)?acl_versions`)

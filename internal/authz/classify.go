@@ -101,10 +101,10 @@ const (
 // and Field the field (a masked property, or a write field), when relevant.
 // It never carries an id or a value from either document.
 type ChangeReason struct {
-	Code    string
-	Pointer string
-	Op      string
-	Field   string
+	Code    string `json:"code"`
+	Pointer string `json:"pointer"`
+	Op      string `json:"op,omitempty"`
+	Field   string `json:"field,omitempty"`
 }
 
 // Change is the class of a change and, when it is widening, every reason,
