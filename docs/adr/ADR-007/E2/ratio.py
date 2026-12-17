@@ -78,3 +78,16 @@ D = T["dark"]
 weakest = next(g for g in greys if not failures("dark", {"text": g}, new))
 for name, text in (("default text", D["color-text"]), ("weakest grey text that passes the list", weakest)):
     print(f"   {name} {text}: rest {ratio(text, over(D['color-border-strong'], 0.3, D['color-bg']))}, hover {ratio(text, over(D['color-border-strong'], 0.5, D['color-bg']))}")
+print("6. Greys that reach 4.5 as a hover colour with both our button text and the tenant's")
+for ours, theirs in (("#ffffff", "#000000"), ("#ffffff", "#111111"), (D["color-on-accent"], "#ffffff")):
+    print(f"   ours {ours}, tenant's {theirs}: {[g for g in greys if ratio(ours, g) >= 4.5 and ratio(theirs, g) >= 4.5] or 'none'}")
+print("7. Not covered: part 4 again, with `accent-subtle` set to the surface colour too")
+for m in ("light", "dark"):
+    far = "#000000" if m == "light" else "#ffffff"
+    found = []
+    for s in greys:
+        base = {"surface": s, "bg": s, "accent-subtle": s, "accent-text": far, "focus": far}
+        if failures(m, {**base, "text": far}, new):
+            continue
+        found += [(ratio(g, T[m]["color-surface-sunken"]), g, s) for g in greys if not failures(m, {**base, "text": g}, new)]
+    print("   {}: {} (text {} on {})".format(m, *min(found)))

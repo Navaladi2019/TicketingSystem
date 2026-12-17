@@ -16,3 +16,10 @@
 5. Not covered: `text` on the see-through dark background of an outline button (border-strong at 30% at rest, 50% on hover)
    default text #eceef1: rest 11.38, hover 8.38
    weakest grey text that passes the list #8e8e8e: rest 4.04, hover 2.97
+6. Greys that reach 4.5 as a hover colour with both our button text and the tenant's
+   ours #ffffff, tenant's #000000: ['#757575', '#767676']
+   ours #ffffff, tenant's #111111: none
+   ours #0f1114, tenant's #ffffff: none
+7. Not covered: part 4 again, with `accent-subtle` set to the surface colour too
+   light: 4.12 (text #767676 on #fefefe)
+   dark: 3.42 (text #757575 on #000000)

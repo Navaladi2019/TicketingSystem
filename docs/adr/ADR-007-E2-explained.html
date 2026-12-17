@@ -38,12 +38,12 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 @media print{table{display:table}}
 </style></head>
 <body><main>
-<div class="banner"><span class="pill">READING GUIDE &middot; ADR-007 E2 PROPOSED</span>
+<div class="banner"><span class="pill">READING GUIDE &middot; ADR-007 E2 ACCEPTED</span>
 <span class="src">This companion explains <code>ADR-007-E2-hover-contrast-pair.md</code>. It is not a decision record and changes nothing. The blue "decision text" box is copied word for word from the erratum.</span></div>
 <table class="front"><tbody>
 <tr><th>title</th><td>ADR-007 erratum E2 explained: the theme check also covers the main button under the mouse</td></tr>
 <tr><th>type</th><td>explainer for the decision-maker (not a decision record)</td></tr>
-<tr><th>explains</th><td>ADR-007-E2 (status PROPOSED, 2026-12-17), an erratum (a correction) to ADR-007-A2 &sect; Theme, raised on TICK-1411</td></tr>
+<tr><th>explains</th><td>ADR-007-E2 (status ACCEPTED, 2026-12-17, after the Technical Architect's APPROVE), an erratum (a correction) to ADR-007-A2 &sect; Theme, raised on TICK-1411</td></tr>
 <tr><th>date</th><td>2026-12-17</td></tr>
 <tr><th>audience</th><td>anyone deciding on it. It assumes no knowledge of colour-contrast rules or of our code.</td></tr>
 </tbody></table>
@@ -105,12 +105,12 @@ A company can give our request portal its own colours, and we refuse colours tha
 <tr><td>The same, plus hover <span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#e6bf00"></span> #e6bf00</td><td><span class="tag green">pass</span></td><td><span class="tag green">pass</span></td></tr>
 <tr><td>Button <span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#0b5cad"></span> #0b5cad, white text</td><td><span class="tag green">pass</span></td><td><span class="tag green">pass</span></td></tr>
 </tbody></table>
-<p>Our standard dark-mode colours also pass, at 7.52:1. Computed with <code>docs/adr/ADR-007/E2/ratio.py</code>; its output is beside it. The code and its tests are not written yet. They follow once this is accepted.</p>
+<p>Our standard dark-mode colours also pass, at 7.52:1. Computed with <code>docs/adr/ADR-007/E2/ratio.py</code>; its output is beside it. The code and its tests are not written yet. They follow in a separate change, which also corrects the release checklist.</p>
 
 <h2 id="accepting">7. What is being accepted</h2>
 <ul>
 <li>A company that picks a bright button colour with dark text has to pick a hover colour as well.</li>
-<li>A theme saved through the API before this change keeps working as it is. Our check before each release names it and holds the release. If our own default colours cannot fix it, we ask that company's admin to change the hover colour.</li>
-<li>One gap stays open. In dark mode, outlined buttons have a partly see-through background that the list cannot check. Our standard text colour is readable there (at least 8.38:1). A company would have to pick a body text colour right at the limit to have a problem, which could then drop to 2.97:1. We will fix the button itself if this is reported or when that button is next changed.</li>
+<li>A theme saved through the API before this change keeps working as it is. Our check before each release names it and holds the release. We then ask that company's admin to set a hover colour. The release waits until they do; if they don't act, the CTO is asked. Changing our own default instead would not work: apart from a mid-grey, no colour is readable under both our white button text and black text.</li>
+<li>One gap stays open. In dark mode, outlined buttons have a partly see-through background that the list cannot check. Our standard text colour is readable there (at least 8.38:1). A company would have to pick a body text colour right at the limit to have a problem, which could then drop to 2.97:1. In light mode the same button can drop to 4.12:1, also only with colours chosen at the limit. We will fix the button itself if this is reported or when that button is next changed.</li>
 </ul>
 </main></body></html>
