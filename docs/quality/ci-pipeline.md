@@ -161,12 +161,13 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 
 | Job | `main`, min / max | Story branch, min / max | Image build, min / max | Cases, min / max | `timeout-minutes` |
 |---|---|---|---|---|---|
-| `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 35 (was 25) |
+| `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 50 (was 40, TICK-1472; 35; 25) |
 | `stack-db` | 381 s / 793 s | 409 s / 789 s | 254 s / 652 s | 43 s / 55 s | 25 |
 | `stack-internal` | 432 s / 795 s | 356 s / 742 s | 256 s / 684 s | 34 s / 47 s | 25 |
 | `lint` | under 5 min | | | | 20 (was 10, TICK-1379) |
 | `unit` | 5 to 6 min with a warm Go build cache; 9 min 59 s in PR #1254 and cancelled at 10 on `main` (run 48773118046, attempt 1) and PR #1270 after the Go 1.27.5 upgrade left every cache stale (TICK-1527). Only a green `unit` on `main` saves a new cache | | | | 20 (was 10, TICK-1527) |
 | `integration` | 254 s / 581 s over 39 green runs of every branch, 2026-11-07 to 11-11; p95 580 s (TICK-701). Full runs with the isolation suite still in this job took 9.5 to 14 min and were cancelled at 15 (TICK-1003). Over the last 100 `ci` runs (69 green integration jobs, 2026-11-19 to 11-20): 390 s / 800 s, p50 569 s, p90 716 s, and attempt 1 of run 44691312477 cancelled at 15 with no failing test; the serial shared group was the long pole, so `internal/server` got its own cluster (TICK-1021): 391 s in `ci:full` run 44771237892, so 15 is a hang guard with 130 % margin. 58 green runs on 2026-11-27: 395 s / 884 s, p50 535 s, p95 858 s; `main` alone 395 s / 682 s; run 46064898762 (PR #931) cancelled at 15 with every group `ok` (TICK-1199, see **integration budget** below) | | | | 20 (was 15, before that 10) |
+| `integration-solo` | 8 to 16 min by runner speed (TICK-1472, "**Measured for TICK-1472**" below) | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
 | `isolation-not-needed` (check name `isolation`) | a pull request with a docs-only diff and no suite run (TICK-1193): one `make isolation-not-needed`, seconds | | | | 5 |
 | `isolation` | full runs and every `ci:run`/`ci:full` pull request run (TICK-1003, TICK-1146): the suite 148 s and `test-integration-cleanup` 50 to 76 s in run 44604840061; measured job times in the TICK-1003 pull request | | | | 15 |
 | `temporal-server` | about 4 min (run 42169424211, PR #484: tests 143 s, golangci-lint 19 s cold) | | | | 10 |
@@ -231,7 +232,31 @@ idle shared one, plus one PgBouncer for `records/pipeline`), and
 `coverage` merges both profiles, so a red or missing `integration-solo` also
 fails that required check. Cost: one more hosted job of about the same
 length (setup and build, about 2 min, plus its lanes). `timeout-minutes`
-stays at 20 for both.
+stayed at 20 for both until TICK-1472.
+
+**Measured for TICK-1472.** Two jobs ran out of time in run 49932345125 (PR
+#1334) with no test failing:
+
+| Run | `integration-solo` job | `internal/server` shards 1 / 2 / 3 | `stack` job |
+|---|---|---|---|
+| 49869506711 (2026-12-16, green) | 8 min 2 s | not read | 32 min 35 s |
+| 49925044236 | 15 min 8 s, green | slowest 815 s | failed at 1 min 31 s (a registry refusal) |
+| 49932345125 | 15 min 38 s, red | 751 s / 840 s (the 14m limit, 13 of 805 tests never ran) / 761 s | cancelled at 40 min 58 s |
+
+- **`integration-solo`:** the same groups take about twice as long on a slow
+  runner. That runner is short of CPU, so more shards on it would not help
+  (TICK-1228). The job now has 28 minutes and sets `NAVA_IT_GO_TIMEOUT=20m`, 43 %
+  over the 840 s. The 8 minutes between the two leave room for start-up (about 1.5), the
+  teardown and the goroutine dump. Its alert line is 1060 s
+  (`NAVA_IT_WARN_S`): 80 % of 20m plus start-up. The `integration` job took 6 min
+  42 s to 7 min 16 s in these runs and keeps its limits.
+- **`stack`:** downloading 155 MB of Ubuntu packages for Firefox and WebKit took
+  6 min 44 s at 383 kB/s; the 36 MB for Chromium had taken under 1 s a minute
+  before. The limit is now 50 minutes on GitHub's runners. Before the browser
+  install, `scripts/ci/playwright-deps.sh` downloads those packages with at most 3
+  tries of 90 s each. A stopped try keeps what it has. It only downloads, so
+  stopping it cannot leave a half-installed package; Playwright then installs, and
+  fetches whatever is missing.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
@@ -253,7 +278,7 @@ is spent waiting:
 Each call inside the two poll loops is also bounded at 15 s. Measured on a local
 fresh stack with a 15 s interval (2026-11-15): 76 s. Expected in CI: 1.5 to
 6.5 minutes. The bound is 11 minutes (360 s placement and 300 s route, plus the
-requests), which fits inside the `stack` job's 35-minute `timeout-minutes`. The
+requests), which fits inside the `stack` job's `timeout-minutes`. The
 `stack` row above was measured before this case existed, so re-measure it at
 the next budget review.
 
@@ -325,7 +350,8 @@ job, grows by about 3 minutes. Its `timeout-minutes` goes from 35 to 40: the
 TICK-400 cold-cache worst case (about 1,600 s) plus the two extra phases (two
 stack starts at 47 s, cases at 55 s and the overlay at about 60 s, teardowns)
 is about 1,850 s (31 min), and 40 keeps about 30 % above it, as TICK-400 did.
-The measured run of this change is in its PR description.
+The measured run of this change is in its PR description. TICK-1472 raised it to
+50 ("Measured for TICK-1472" above).
 
 Revisit when:
 
@@ -412,7 +438,7 @@ run 44760743332, 12 s from the panic; 8m until TICK-1100: run 45012776252 ran
 1.57x slower on westus2 runners and timed out twice with no test failing; 11m
 until TICK-1451: the same solo groups took 345 to 632 s by runner speed alone,
 and run 48427996186 hit 11m with no test failing), against the job's
-`timeout-minutes: 20`. When green runs of the slowest package on a fast runner
+`timeout-minutes: 20`; `integration-solo` has 20m and 28 (TICK-1472). When green runs of the slowest package on a fast runner
 go over about 460 s, split the package instead of raising it again;
 the numbers below are TICK-225's, when the job had 10. A green run
 starts its tests about 2 minutes into the job (set-up 17 s, clusters and test
@@ -544,7 +570,7 @@ Renovate).**
 | A build-tagged test file stops compiling and CI stays green, because `go vet` and `go test` build untagged files only and the tagged suites run only in the stack jobs (TICK-286 finding 4: a duplicate `onboardPostRaw` behind `identitystack && acceptance` on `main`) | `vet-tags` in the lint job (`tools/ci/buildtags`, TICK-320): finds every module (each `go.mod` outside `testdata`), reads every `//go:build` line, takes for each file every minimal set of custom tags that builds it (one for `a && b`, one per side of `a || b`; GOOS, GOARCH and `go1.N` take their linux/amd64 values), and runs `go vet -tags <set> ./...` in the module once per distinct set, so a new tag or module is covered with no edit. A file with more than 16 custom tags fails the step instead of being skipped. `TestBrokenTaggedFileFails` vets a fixture whose `stacktag && accept` test redeclares a `stacktag` helper and expects exactly that set to fail; `TestRepositoryCoversTheAcceptanceTag` keeps the `acceptance,identitystack` set discovered. Tags are never combined beyond what one file needs, so two tags no file uses together are not built together |
 | A security-path change goes without the D-P10 review | `review-paths` prints the summary lines on every PR (fixture: a PR touching `db/`) |
 | A registered isolation suite runs zero tests and CI stays green (a `TestMain` exiting before `m.Run`, a step dropping `-tags`) | `tools/ci/suiteran` (TICK-230) wraps `go test -json` in `test`, `temporal-server-test`, `test-integration`, `isolation`, `stack-test-identity` and `stack-test-sdk`: every `cto_signoff.isolation_tests` file whose package ran and whose build constraints hold for the step's `-tags` must have at least one of its tests pass or fail. Fixtures in `tools/ci/suiteran/testdata/fixture`; `TestEveryRegisteredSuiteHasACheckedStep` fails when a registered suite has no step whose `-tags` builds it |
-| An integration test hangs and the cancelled job's log is empty, so nobody can tell which test | `go test -timeout 14m` in `test-integration.sh` (below the job's 20 minutes; 11m until TICK-1451, 8m until TICK-1100, 6m and 10 until TICK-1021) and the groups' output streamed through `tools/ci/testlog` (TICK-225). Unit tests in `tools/ci/testlog`; the hang itself was proven once on a throwaway PR (not merged) |
+| An integration test hangs and the cancelled job's log is empty, so nobody can tell which test | `go test -timeout 14m` in `test-integration.sh` (below the job's 20 minutes; 20m of 28 in `integration-solo`; 11m until TICK-1451, 8m until TICK-1100, 6m and 10 until TICK-1021) and the groups' output streamed through `tools/ci/testlog` (TICK-225). Unit tests in `tools/ci/testlog`; the hang itself was proven once on a throwaway PR (not merged) |
 | A shallow clone passes `check-openapi` with nothing to compare against | `check-openapi` fails when `BASE` is missing |
 | A merge to `main` during a PR's run makes `check-openapi` report a removal the PR never made (run 45917518839) | `check-openapi.sh` uses `HEAD^1` on `pull_request`, or the merge-base with `BASE` when HEAD is the PR tip; `test-check-openapi-base` |
 | A change to `nava.interpreter` breaks determinism, so runs already in flight fail on their next workflow task after a deploy (Epic 09 AC2) | The replay gate in the `unit` job (`make test`), below: `TestReplayRecordedHistories` replays every history under `internal/workflow/testdata/histories/`; `TestHistoriesAppendOnly` keeps the ones on `main` unchanged; `TestHistoriesHoldReferencesOnly` keeps them references only (ADR-001 R1) |
@@ -1130,18 +1156,16 @@ fails there when `CI` is set. The tests set `PULL_TIMEOUT` (seconds) to shorten
 the limit; nothing else does.
 
 **Remaining limit.** A full run still fails when both registries refuse. Docker
-Hub limits unauthenticated pulls, and the stack's other images already come
-from it. We keep no copy of our own: the image is AGPL-3.0, and a public copy
-on ghcr.io cannot be made private again and carries source-availability duties.
-Trigger to revisit: one full run red because both refused, or Docker Hub limits
-turn a full run red on any image. Publishing a copy then needs the human's
-approval first (TICK-1128).
+Hub limits unauthenticated pulls. We keep no copy of our own: the image is
+AGPL-3.0, and a public copy on ghcr.io cannot be made private again and carries
+source-availability duties. Trigger to revisit: one full run red because both
+refused. Publishing a copy then needs the human's approval first (TICK-1128).
 
 ### Image pulls (TICK-1233)
 
 `make test-integration`, `make isolation` and `make test-commit-check-budget`
-pull their images (`postgres` and `edoburu/pgbouncer` at the `docs/pins.md`
-tags) through `scripts/ci/pull-images.sh` before they create any network or
+pull their images (`postgres`, and for the first two `edoburu/pgbouncer`, at the
+`docs/pins.md` tags; `make test-integration` also `prom/prometheus`) through `scripts/ci/pull-images.sh` before they create any network or
 container. This is the same on a laptop and in CI.
 
 - An image that is already local is not pulled again.
@@ -1156,29 +1180,55 @@ container. This is the same on a laptop and in CI.
   Under GitHub Actions the same line is an `::error` annotation titled
   `Image pull failed (<registry>)`, so the run summary shows it.
 
-**Why a retry, not a mirror or an image cache.** Over 2026-11-01 to
-2026-11-30, 2,719 `ci` runs on all branches had 555 failures. Their logs show
-3 network fetch faults:
+**Sources other than Docker Hub (TICK-1472).** On 2026-12-16 Docker Hub answered
+"authentication required" and "429 Too Many Requests" to GitHub's runners for over
+40 minutes; run 49897058155 failed twice, with the retry. TICK-1233 had chosen a
+retry over a mirror because such faults were rare (3 network faults in 555 failed
+runs in 2026-11), so that choice no longer holds.
 
-| Run | Job | What failed |
-| --- | --- | --- |
-| 46254684660 (schedule, `main`) | integration | `edoburu/pgbouncer` pull: connection reset by Docker Hub's CDN |
-| 41373172427 | stack | `quay.io/keycloak/keycloak` manifest: DNS lookup during `image-ci` |
-| 44867032433 | stack | Go toolchain download from `storage.googleapis.com` |
+- The images, their digests and their sources are the **Image sources** table of
+  `docs/pins.md`. One try asks every source in order; Docker Hub is the last. The
+  script pulls by digest, so every source gives the same bytes, and tags the
+  result with the usual name (`postgres:<tag>`). A local image of that name with
+  another digest is replaced.
+- `make image-ci` pulls the stack's registry images the same way
+  (`scripts/ci/pull-stack-images.sh`), and now fails, with the registry and image
+  named, when a pull fails. Before, the stack start failed later.
+- `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
+  and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
+  BuildKit it was made with until it is removed.
+- Dockerfiles name their base images by source, tag and digest. They
+  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
+  that names Docker Hub or another digest for an image in the table.
+- **Base image refusals.** A bake asks for all its base images in the same instant,
+  and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
+  (run 49925044236). So `make image-ci` first runs
+  `scripts/ci/fetch-base-images.sh`, which fetches the manifests of the
+  digest-pinned base images one at a time. BuildKit keeps them by digest, and the
+  bake does not ask for them again. It still downloads the layers it needs.
+- **Build retry.** `scripts/ci/retry-registry.sh` runs each fetch, both build
+  commands of `image-ci` and the build of `make prebuilt-publish`. It makes up to
+  `PULL_ATTEMPTS` tries (4), waiting `PULL_BACKOFF` s (10 here), doubling: 10, 20,
+  40. It reads BuildKit's final error only. A refusal or network fault is retried;
+  a failed Dockerfile step, such as a compile error, ends at once, even when its
+  output mentions a 429. After the last try it exits 3 and names the registry:
+  `image build failed: registry <registry> refused or did not answer after 4 tries`.
+- **Still on Docker Hub alone.** PgBouncer and the Temporal UI are published there
+  only, so a refusal that outlasts the retries still stops a run. Accepted on
+  TICK-1472: we keep no copies of third-party images. Look at it again if it
+  fails a run. BuildKit comes from ECR Public first.
 
-Only one of them was an on-demand image pull, so it happens in about 1 run in
-2,700. A mirror or a cached image tarball would add a component that has to be
-kept in line with `docs/pins.md`, to fix a fault this rare. A bounded retry
-covers a single reset. The two `stack` faults happen inside buildx and the Go
-toolchain download, which this script does not cover. If they come back,
-that is a follow-up.
+Not covered: the acceptance workflows (`acceptance-*.yml`) and a plain
+`docker compose up` pull from Docker Hub as before.
 
 Tests: `tools/ci/pullimages` runs the real script and
 `scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make
 test`, the `unit` job). It covers one reset then a successful pull, a
 persistent outage (exit 3, registry and image named, annotation), the try
-bound, a local image, and that `test-integration.sh` creates nothing after a
-failed pull.
+bound, a local image, that `test-integration.sh` creates nothing after a failed
+pull, the order of the sources, and that no image in `compose.yaml` (except
+PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
+covers the build retry and the one-at-a-time fetch.
 
 ### Story branches (TICK-322)
 
