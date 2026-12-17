@@ -3097,20 +3097,39 @@ components:
         detail:
           type: string
     SecondApprovalProblem:
+      type: object
       description: >
-        A Problem that, on `second_approval_required`, says why the change widens access.
+        A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read.
 
-      allOf:
-        - $ref: "#/components/schemas/Problem"
-        - type: object
-          properties:
-            reasons:
-              type: array
-              description: >
-                Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
+      required: [type, title, status, code, detail, instance]
+      properties:
+        type:
+          type: string
+          description: A URN naming the problem type, `urn:nava:problem:<code>`.
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+          description: Fixed text per code; never carries request input.
+        instance:
+          type: string
+          description: "`urn:nava:request:<request id>`, the X-Request-Id of the response."
+        errors:
+          type: array
+          description: Present on validation_failed. Never carries request input.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        reasons:
+          type: array
+          description: >
+            Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
 
-              items:
-                $ref: "#/components/schemas/AccessChangeReason"
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
     AccessChangeReason:
       type: object
       required: [code, pointer]

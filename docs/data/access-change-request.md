@@ -258,5 +258,9 @@ Migration `20261217100000_access_two_person_operator.sql` lets
   is not a `platform_audit_commit_check` trigger, because that would mark the
   column as one only `nava_onboard` may write (A3-10 rule (i)).
 
+The trigger `tenants_onboard_state_guard` refuses (42501) any write of an
+active tenant's `state` by `nava_onboard`, which the new policy would
+otherwise let through.
+
 `nava_onboard` cannot read the admins, so the command counts them as
 `nava_app` first (AR-TICK-1422-01).

@@ -18,6 +18,11 @@
 --     nava_onboard may write the column (ADR-004-A3 A3-10 rule (i)), and
 --     nava_app writes this one.
 --
+--   * tenants_onboard_state_guard: nava_onboard never writes the state of an
+--     active tenant. tenants_activate alone ensured that before, by matching
+--     provisioning rows only; the policy above now admits active rows to an
+--     UPDATE, so without the guard SET state = 'active' would pass on one.
+--
 -- CREATE CONSTRAINT TRIGGER takes SHARE ROW EXCLUSIVE and CREATE POLICY ACCESS
 -- EXCLUSIVE on tenants, both for a catalogue change only; lock_timeout bounds
 -- the wait.
@@ -56,6 +61,22 @@ CREATE CONSTRAINT TRIGGER tenants_access_two_person_operator_audit_check
     WHEN (OLD.access_two_person IS DISTINCT FROM NEW.access_two_person AND current_user = 'nava_onboard')
     EXECUTE FUNCTION tenants_access_two_person_operator_audit_check();
 
+-- +goose StatementBegin
+CREATE FUNCTION tenants_onboard_state_guard() RETURNS trigger
+    LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
+BEGIN
+    RAISE EXCEPTION 'tenants: the state of an active tenant cannot be written by %', current_user
+        USING ERRCODE = '42501';
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER tenants_onboard_state_guard
+    BEFORE UPDATE OF state ON tenants
+    FOR EACH ROW
+    WHEN (OLD.state = 'active' AND current_user = 'nava_onboard')
+    EXECUTE FUNCTION tenants_onboard_state_guard();
+
 -- +goose Down
 
 SET LOCAL lock_timeout = '5s';
@@ -63,3 +84,5 @@ SET LOCAL lock_timeout = '5s';
 DROP TRIGGER tenants_access_two_person_operator_audit_check ON tenants;
 DROP FUNCTION tenants_access_two_person_operator_audit_check();
 DROP POLICY tenants_onboard_two_person ON tenants;
+DROP TRIGGER tenants_onboard_state_guard ON tenants;
+DROP FUNCTION tenants_onboard_state_guard();

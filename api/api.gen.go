@@ -1634,7 +1634,7 @@ type RepublishLinkedReportResultsStatus string
 // RepublishLinkedRequest `{version}`, a published version of the format. Kept as the request bytes (`json.RawMessage`); the server checks it after the admin check.
 type RepublishLinkedRequest = json.RawMessage
 
-// SecondApprovalProblem A Problem that, on `second_approval_required`, says why the change widens access.
+// SecondApprovalProblem A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read.
 type SecondApprovalProblem struct {
 	Code string `json:"code"`
 
