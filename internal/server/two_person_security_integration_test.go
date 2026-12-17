@@ -106,3 +106,22 @@ func TestMissingEmailIsNotSeparate(t *testing.T) {
 		})
 	}
 }
+
+// Emails are read at approval: a request that was refused because the
+// approver's address was missing is approved once it is set (ADR-012-E1 E1-3).
+func TestWaitingRequestIsApprovedOnceTheEmailIsSet(t *testing.T) {
+	e := newTPEnv(t)
+	e.sql(t, "UPDATE principals SET email = NULL WHERE id = $1", e.bob)
+	versions, _ := e.aclCounts(t)
+	r := e.mustFile(t, e.aclInput(e.wider(t), 1))
+	if _, err := e.approve(t, e.a.id, r.ID, as(e.bob)); !errors.Is(err, authz.ErrApproverNotSeparate) {
+		t.Errorf("approve with no address = %v, want ErrApproverNotSeparate", err)
+	}
+	e.sql(t, "UPDATE principals SET email = 'bob@second.test' WHERE id = $1", e.bob)
+	if pub, err := e.approve(t, e.a.id, r.ID, as(e.bob)); err != nil || pub.Version != 2 {
+		t.Errorf("approve with the address set = %+v, %v, want version 2", pub, err)
+	}
+	if v, _ := e.aclCounts(t); v != versions+1 {
+		t.Errorf("%d acl versions written, want 1", v-versions)
+	}
+}
