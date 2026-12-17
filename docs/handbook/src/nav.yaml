@@ -466,6 +466,8 @@
             label: "Requester actions and brand theme"
           - page: stories/s51.md
             label: "Requester screens on your own site (in progress)"
+          - page: stories/s53.md
+            label: "Two-person approval of access changes (in progress)"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md
