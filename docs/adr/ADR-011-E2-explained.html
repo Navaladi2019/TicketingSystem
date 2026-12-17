@@ -23,7 +23,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill">PROPOSED · 2026-12-17</span> <span class="src">ADR-011-E2 · issue TICK-1591 · corrects ADR-011-A1</span>
+<span class="pill">ACCEPTED · 2026-12-17</span> <span class="src">ADR-011-E2 · issue TICK-1591 · corrects ADR-011-A1</span>
 
 <h1>Messages for a suspended customer are refused</h1>
 
@@ -34,7 +34,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dt>What's new</dt><dd>The service may look up one more fact: whether the customer is switched on. It looks only at the customer the message is for, and only after the sending system has proven who it is with its secret. For email, our own mail server does that.</dd>
 <dt>Who is affected</dt><dd>No one today. Later, a system that sends messages over the web for a suspended customer, with the right secret, is told that access is suspended. With a wrong secret it gets the same refusal as always. People who send email are told nothing.</dd>
 <dt>Risks</dt><dd>Email that arrives while a customer is suspended is thrown away, and nobody is told. We will decide before the email part is built whether to keep such mail instead.</dd>
-<dt>How we'll know it worked</dt><dd>Automatic tests will suspend a customer, send a message with the right secret, and check that it is refused and not stored. After the customer is switched on again, the same message must be accepted.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests will suspend a customer, send a message with the right secret, and check that it is refused and not stored. After the customer is switched on again, the message must be accepted when it is sent again.</dd>
 </dl>
 
 <h2>2. Who gets which answer</h2>
@@ -70,5 +70,5 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <ul><li><strong>Email during a suspension is lost,</strong> without notice. We don't tell the sender, because that would show which mailboxes exist.</li></ul>
 
 <h2>6. Evidence</h2>
-<p>The service isn't built, so nothing has been tested yet. Our workflow service already reads another fact, the time zone, from its own customer's row in the same way. The tests are listed in <a href="ADR-011-E2-suspended-tenant-state.md">the erratum</a>. Reviews are still open.</p>
+<p>Both reviewers tested the new right on our database version: the service sees only the state of the one customer, and can't change anything. The service itself isn't built, so its answers haven't been tested. Our workflow service already reads another fact, the time zone, from its own customer's row in the same way. The tests are listed in <a href="ADR-011-E2-suspended-tenant-state.md">the erratum</a>. Security and the Technical Architect approved.</p>
 </main></body></html>

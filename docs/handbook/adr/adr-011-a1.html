@@ -22,7 +22,7 @@
 <article>
 <h1 class="page-title">ADR-011-A1: webhook and mailbox addresses carry a permanent label per customer</h1>
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-17, by the Solution Architect (TICK-1591), after the Technical Architect and the Security &amp; Multi-Tenancy Reviewer approved. Nothing is built yet. Amends <a href="../adr/adr-011.html">ADR-011</a>, and follows D6 of <a href="../adr/adr-021.html">ADR-021</a>. Normative text: <a href="../../../docs/adr/ADR-011-A1-customer-labels-in-addresses.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-011-A1-explained.html">ADR-011-A1-explained.html</a>; evidence: <a href="../../../docs/adr/ADR-011/A1/spikes/address-label-spike.md">the spike</a> and <a href="../../../docs/adr/ADR-011/A1/critique">both reviews</a>.</p>
-<p>Erratum <a href="../adr/adr-011-e2.html">E2</a> (proposed) lets <code>nava_inbound</code> read the state of its own customer.</p>
+<p>Erratum <a href="../adr/adr-011-e2.html">E2</a> lets <code>nava_inbound</code> read the state of its own customer.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>ADR-011 put all customers on one shared host and one mail domain. If customers are later spread over several copies of the platform, such an address doesn't say which copy a message is for, and every customer would have to change the addresses it has stored.</p>
@@ -76,7 +76,7 @@
 <h3>ADR ADR-012</h3><ul><li><a href="../adr/adr-012-a1.html">ADR-012-A1: AI-drafted access rules, two-person approval, ACL dry run</a></li><li><a href="../adr/adr-012.html">ADR-012: AI in durable workflows (agents, A2A, own models, evals)</a></li><li><a href="../adr/adr-019.html">ADR-019: one shared model for workflows, assignment and AI</a></li><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li><li><a href="../stories/s57.html">S57: Draft screens: five future console screens to try on mock data</a></li></ul>
 <h3>ADR ADR-021</h3><ul><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 37646a4c3319 (2026-12-17)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 1c34b94c2f10 (2026-12-17)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

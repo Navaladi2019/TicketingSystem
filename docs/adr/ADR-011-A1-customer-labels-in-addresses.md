@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 
 **Status: ACCEPTED, 2026-12-17** by the Solution Architect, after both reviewers approved and the comprehension check.
 
-> **Correction proposed: [[ADR-011-E2-suspended-tenant-state]].** A1-3, check 7 and CI-D3: `nava_inbound` may read the `state` of its own tenant.
+> **Corrected by [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17).** A1-3, check 7 and CI-D3: `nava_inbound` may read the `state` of its own tenant.
 
 **What changes:** every address that a customer gives to another system to send us messages or email will contain a permanent, random name for that customer.
 **Why:** today's design puts all customers on one shared address. If we later spread customers over several copies of the platform, we could not tell from the address which copy a message is for. Each customer's IT team would then have to change the addresses it has stored.
