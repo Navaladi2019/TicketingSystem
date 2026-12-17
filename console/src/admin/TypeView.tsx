@@ -8,6 +8,7 @@ import { signIn } from "~/auth/session"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
 import { ApiErrorState, Spinner } from "~/states/states"
+import { CategoriesTab } from "./CategoriesTab"
 import { tagClass, useTenantId, useType } from "./common"
 import { kindOf, maskedFields, properties, requiredOf, TAGS, type Obj } from "./model"
 import type { BackfillStatus, EntityTypeVersion } from "@nava/sdk"
@@ -136,7 +137,7 @@ function VersionRow({ typeKey, n }: { typeKey: string; n: number }) {
   )
 }
 
-type Tab = "fields" | "states" | "versions"
+type Tab = "fields" | "categories" | "states" | "versions"
 
 export function TypeView({ typeKey }: { typeKey: string }) {
   const t = useT()
@@ -144,6 +145,9 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   const tenant = useTenantId()
   const q = useType(typeKey)
   const [tab, setTab] = React.useState<Tab>("fields")
+  // The Categories tab keeps its draft while another tab shows, so it stays mounted once opened.
+  const [opened, setOpened] = React.useState(false)
+  const [loads, setLoads] = React.useState(0)
   const access = useQuery({
     queryKey: ["admin", "access-masks", tenant, typeKey],
     queryFn: async () => {
@@ -158,7 +162,21 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   if (q.error && !q.data) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (!q.data) return <Spinner />
   const v = q.data
-  const tabs: Tab[] = ["fields", "states", "versions"]
+  const tabs: Tab[] = ["fields", "categories", "states", "versions"]
+  const select = (x: Tab) => {
+    setTab(x)
+    if (x === "categories") setOpened(true)
+  }
+  const arrows = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
+    if (step === 0) return
+    e.preventDefault()
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]!
+    select(next)
+    e.currentTarget.querySelector<HTMLElement>(`#tab-${next}`)?.focus()
+  }
+  // A publish or "Load the latest version": read again, then start the tab over on what was read.
+  const reload = () => void q.refetch().then(() => setLoads((n) => n + 1))
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -175,24 +193,31 @@ export function TypeView({ typeKey }: { typeKey: string }) {
         </div>
       </div>
       <Banner typeKey={typeKey} status={v.backfill} />
-      <div role="tablist" aria-label={t("admin.type.tabs")} className="flex gap-2">
+      <div role="tablist" aria-label={t("admin.type.tabs")} className="flex gap-2" onKeyDown={arrows}>
         {tabs.map((x) => (
-          <Button key={x} role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls={`panel-${x}`} variant={tab === x ? "default" : "outline"} onClick={() => setTab(x)}>
+          <Button key={x} role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls={`panel-${x}`} tabIndex={tab === x ? 0 : -1} variant={tab === x ? "default" : "outline"} onClick={() => select(x)}>
             {t(`admin.tab.${x}`)}
           </Button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "fields" ? <FieldsTab v={v} masked={maskedFields(access.data)} /> : null}
-        {tab === "states" ? <StatesTab v={v} /> : null}
-        {tab === "versions" ? (
-          <ul className="flex flex-col gap-2" aria-label={t("admin.tab.versions")}>
-            {Array.from({ length: v.version }, (_, i) => v.version - i).map((n) => (
-              <VersionRow key={n} typeKey={typeKey} n={n} />
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      {opened ? (
+        <div role="tabpanel" id="panel-categories" aria-labelledby="tab-categories" hidden={tab !== "categories"}>
+          <CategoriesTab key={loads} typeKey={typeKey} version={v} onReload={reload} />
+        </div>
+      ) : null}
+      {tab !== "categories" ? (
+        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          {tab === "fields" ? <FieldsTab v={v} masked={maskedFields(access.data)} /> : null}
+          {tab === "states" ? <StatesTab v={v} /> : null}
+          {tab === "versions" ? (
+            <ul className="flex flex-col gap-2" aria-label={t("admin.tab.versions")}>
+              {Array.from({ length: v.version }, (_, i) => v.version - i).map((n) => (
+                <VersionRow key={n} typeKey={typeKey} n={n} />
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }
