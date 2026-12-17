@@ -346,6 +346,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       qc.setQueryData(["admin", "access", tenant, typeKey], out)
       await qc.invalidateQueries({ queryKey: ["admin", "access-masks"] })
     } catch (e) {
+      idem.refused(e)
       const p = problemOf(e)
       if (p.conflict) setConflict(true)
       else {

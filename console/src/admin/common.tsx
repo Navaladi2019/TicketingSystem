@@ -127,10 +127,18 @@ export function IdSetEditor({ label, value, onChange }: { label: string; value: 
   )
 }
 
-/** One idempotency key per submit: kept while nothing changes, renewed by `renew()` on every edit. */
+/**
+ * One idempotency key per submit: kept while nothing changes, renewed by `renew()` on every edit and by `refused(error)`
+ * after a 4xx. The server replays a stored 4xx for its key, so an unchanged retry needs a new one once the cause is fixed.
+ * A lost connection, a 5xx or `idempotency_in_flight` may still have written, so those keep the key.
+ */
 export function useIdempotencyKey() {
   const ref = React.useRef(globalThis.crypto.randomUUID())
-  return { current: () => ref.current, renew: () => void (ref.current = globalThis.crypto.randomUUID()) }
+  const renew = () => void (ref.current = globalThis.crypto.randomUUID())
+  const refused = (e: unknown) => {
+    if (e instanceof NavaProblem && e.status >= 400 && e.status < 500 && e.code !== "idempotency_in_flight") renew()
+  }
+  return { current: () => ref.current, renew, refused }
 }
 
 /** Warns before leaving while `dirty()` (a refresh or a closed tab). Edits live in memory only. */

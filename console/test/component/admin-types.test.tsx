@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { page } from "vitest/browser"
+import { NavaProblem } from "@nava/sdk"
 
 import { adminApi, conflict, DESC_MASK, INCIDENT_RULES, refusal, type AdminState } from "./admin-fake"
 import { axeViolations, fakeApi, INCIDENT_SCHEMA, renderApp } from "./harness"
@@ -176,6 +177,20 @@ it("a publish retried after a network error reuses its idempotency key; an edit 
   await publish.click()
   await expect.poll(() => calls.publish.length).toBe(3)
   expect(calls.publish[2]!.idem).not.toBe(calls.publish[0]!.idem)
+})
+
+// The server stores a 4xx against its key and replays it, so the same key would be refused forever.
+it("after a refusal, publishing again with no edit sends a new idempotency key", async () => {
+  const s = state({ publishError: new NavaProblem({ status: 422, code: "index_quota_exceeded", title: "quota", detail: "Too many filterable fields" }) })
+  const { api, calls } = adminApi(s)
+  await renderApp(api, "/admin/types/incident/edit")
+  await edited()
+  const publish = page.getByRole("button", { name: "Publish new version" })
+  await publish.click()
+  await expect.poll(() => calls.publish.length).toBe(1)
+  await publish.click()
+  await expect.poll(() => calls.publish.length).toBe(2)
+  expect(calls.publish[1]!.idem).not.toBe(calls.publish[0]!.idem)
 })
 
 it("a background refetch that brings a newer version keeps the edits, publishes with the version it loaded and shows the conflict", async () => {
