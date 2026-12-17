@@ -490,6 +490,13 @@ stories:
     status: in-progress
     evidence:
       - docs/acceptance/S51/README.md
+  - id: S52
+    issue: TICK-1401
+    title: "A portal in the company's own colours, where people reopen or cancel their requests"
+    status: in-progress
+    evidence:
+      - docs/acceptance/S52/README.md
+      - docs/acceptance/S52/fresh-stack-run.txt
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"

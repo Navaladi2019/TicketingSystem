@@ -2,19 +2,19 @@
 title: "The admin console"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts]
-adrs: [ADR-013, ADR-004, ADR-010, ADR-010-A7, ADR-015]
-stories: [S49, S46, S47, S48, S16, S30, S61]
-operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts]
+adrs: [ADR-013, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-015]
+stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52]
+operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme]
 packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
 
-Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). This page covers the admin screens; [The console](console.md) covers the app they run in.
+Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md), on its story branch. This page covers the admin screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 
-A tenant's administrators get their own part of the console. There they look at and change the fields of each ticket type, decide who may see and do what, ask why a given person can or can't see a given ticket, and read and download the log of every change. Before this, all of it needed a developer and the API.
+A tenant's administrators get their own part of the console. There they look at and change the fields of each ticket type, decide who may see and do what, ask why a given person can or can't see a given ticket, and read and download the log of every change. They also choose the portal's colours, corners and font (S52). Before this, all of it needed a developer and the API.
 
 The screens have no special rights. The server already had every route, and it checks every request again.
 
@@ -34,6 +34,7 @@ The audit API also accepts members of the tenant's auditors group. The console d
 | Edit fields | `/admin/types/<key>/edit` | The field editor. |
 | Access rules | `/admin/types/<key>/access` | The rules, the masks, and **Explain access**. |
 | Audit log | `/admin/audit` | The timeline, one entry's details, and **Export**. |
+| Portal theme (S52) | `/admin/theme` | The portal's colours, corner sizes and font, with a preview and a contrast check. In the side menu under **Embedding & settings**. |
 
 ## API calls each screen makes
 
@@ -47,8 +48,9 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | Edit fields | `getEntityType`, `publishEntityTypeVersion` with `If-Match` |
 | Access rules | `getEntityType` for the fields and states, `getEntityTypeAccess`, `putEntityTypeAccess` with `If-Match`, `explainAccess`, `listPrincipals` for the names in rules and masks |
 | Audit log | `listAuditEntries`, `exportAuditEntries`, `listPrincipals` for names |
+| Portal theme | `getTenantTheme`, `putTenantTheme` with `If-Match` |
 
-<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals -->
+<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals,getTenantTheme,putTenantTheme -->
 
 ## Entity types
 
@@ -216,6 +218,27 @@ sequenceDiagram
 - The file is held in memory until it is complete, which is one reason for the 31-day cap.
 - Check a file with `nava audit verify <file>` ([Audit chain](../security/10-audit-chain.md)). Every export is itself an audit entry.
 
+## Portal theme (S52)
+
+Added by [S52](../stories/s52.md). The screen sets the [tenant's theme](tenant-theme.md): ten colours, three corner sizes and one of four fonts. The [portal](console-portal.md#the-tenants-theme-s52) uses it after sign-in. Status colours, spacing and motion can't be changed.
+
+- **Light** and **Dark** are separate tabs. Dark mode keeps our standard colours until dark values are set.
+- Each row shows the value in use: the tenant's, or our default. **Reset** puts one row back to our default. **Reset unsaved** goes back to the last saved theme.
+- The **live preview** is a picture of a portal page in the mode of the open tab. Only that box takes the edited colours, not the admin screen around it.
+
+**Checks while you edit.** The browser makes the server's checks on both tabs: the format of each value, then the 15 [contrast pairs](design-system.md#the-contrast-pairs). While anything fails, **Save theme** is off, and the page says why and lists every problem. A problem on the other tab is listed with that tab's name, and the tab gets a warning icon. With `color-accent` at `#ffd400`, for example, it lists `on-accent/accent` at 1.43:1, which needs 4.5:1.
+
+The message sits under the colour to change. For button text that is the background, so a pair that fails only under the mouse shows under `color-accent-hover` ([ADR-007-E2](../adr/adr-007-e2.md)).
+
+**Saving** sends the whole theme, with the version that was read in `If-Match`. The form is locked until the answer comes.
+
+| Answer | What the page shows |
+|---|---|
+| `200` | "Theme saved", with a link to the portal. **Save theme** is off until the next edit. |
+| `412`: someone else saved first | The latest saved values **replace what was typed**, and the page says so. The type and access editors keep the edits instead ([above](#when-someone-else-saved-first)). |
+| `422 theme_invalid` or `theme_contrast` | The server's reason, on the field and at the top, with that mode's tab opened |
+| Anything else | "We couldn't save the theme. Try again." The edits stay, and trying again after a server error reuses the same `Idempotency-Key`. |
+
 ## Hidden fields on these screens
 
 The [browser canary](../security/09-acl-masks-read.md#the-browser-canary-ci-c5) opens the Fields page, the audit log and both export formats as an admin the mask hides the field from: on the stub in Chromium, and on the real stack in Chromium, Firefox and WebKit. The other admin screens load no ticket data; `console/e2e/canary/routes.ts` lists each with its reason.
@@ -235,6 +258,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | Access rules and Explain access | [Explain allowed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=de3844cc662e4b31a46a3b69c56bfb5d), [Explain denied](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d479e919161c44efb606a020fdd8f79c), [Access Explain](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=4cbd981f98874101892b980630d753c9) |
 | Audit log | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11e102a6f27148718514adbddafd35c7), [Audit Log & Verifiable Export](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2eaa120faead493d957abc742443c263) |
 | Export | [Export dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1b47d593b9234cf6ab4001b516e98e32) |
+| Portal theme (S52) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=56003028db944e1b892b9b6da9b5b8de), [Contrast failure](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=034a3e9372c54084acf22043ec5cc568), [Server refusal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee92c71aef38481e9eced96dea2d0986), [Changed elsewhere](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a3369648753948eba06f9e19d713c2fd), [Saved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b4b845db597c420e96bb182b1a009921), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0a501ba7f8764dc1b8a319dcf87ebe73), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c8a68d627aed46a9b135fa6ceb5d0bdf) |
 | Permission denied | [Permission denied](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ba70f0f463ea40919f422ded5405f964) |
 | The Copy id button | [States](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7) |
 
@@ -260,6 +284,8 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 | The Categories tab: setup, retire, lock, limits, every refusal, what is sent (S61) | `console/test/component/admin-categories.test.tsx`, `console/test/unit/admin-categories.test.ts` |
 | The Categories journey by keyboard, on the real stack in three browsers (S61) | `console/e2e/category-admin-stack.spec.ts`. The switched-off and tenant B checks run only in the S61 kit |
 | The log, the diff, filters, every export state, the 31-day cap | `console/test/component/admin-audit.test.tsx` |
+| Portal theme: preview, every check and refusal, the `412`, keyboard (S52) | `console/test/component/theme.test.tsx`, `console/test/unit/theme.test.ts` |
+| Portal theme saved, then seen in the portal and not by tenant B (S52) | `console/e2e/theme-stub.spec.ts` in three browsers; on the real stack in Chromium, `console/e2e/theme-stack.spec.ts` |
 | The editors' rules and the date checks | `console/test/unit/admin-model.test.ts`, `console/test/unit/audit.test.ts` |
 | The admin's journey, with a rule edited by keyboard alone, in three browsers on the stub | `console/e2e/admin-stub.spec.ts` |
 | Log, entry, 31-day export, 32 days refused, "already running", no token in any address, in three browsers on the stub | `console/e2e/admin-audit-stub.spec.ts` |
@@ -269,7 +295,7 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 
 ## Related
 
-- [The console](console.md), [Access API](access-api.md), [Record access rules](core-acl.md), [Field masks](core-masks.md), [The metadata engine](core-metadata.md), [Audit](../database/audit.md)
-- [S49](../stories/s49.md), [S61](../stories/s61.md), [ADR-015](../adr/adr-015.md), [ADR-013](../adr/adr-013.md)
+- [The console](console.md), [Access API](access-api.md), [Record access rules](core-acl.md), [Field masks](core-masks.md), [The metadata engine](core-metadata.md), [Audit](../database/audit.md), [The tenant theme](tenant-theme.md)
+- [S49](../stories/s49.md), [S52](../stories/s52.md), [S61](../stories/s61.md), [ADR-015](../adr/adr-015.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)
