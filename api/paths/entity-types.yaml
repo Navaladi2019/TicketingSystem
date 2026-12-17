@@ -608,6 +608,104 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/entity-types/{key}/access:evaluate:
+    post:
+      operationId: evaluateEntityTypeAccess
+      summary: Dry run of an access policy draft (tenant admin)
+      description: >
+        Says what publishing the draft `{document, masks}` with
+        `PUT .../access` would do, and **writes nothing** (ADR-012-A1 A1-9).
+        Tenant admins only, own tenant only. It reads no record: the answer
+        holds field keys and numbers of users, never a value.
+
+        `problems` is every reason the draft would be refused, with a
+        pointer into the draft: `/policies/2/when` is in `document`,
+        `/masks/0/field` in `masks`. The codes are the `rule` values of
+        `invalid_access_policy`, and `mask_conflicts_number_format`. A draft
+        with problems is still a 200; `classification` and `impact` are then
+        null.
+
+        `classification` is the change from the published version:
+        `initial` when there is none, `narrowing` when it can only take
+        access away, `widening` when it may give someone more, with every
+        reason. While the tenant's two-person rule is on, a widening draft
+        needs a second admin.
+
+        `impact` counts the tenant's users, disabled users included, before
+        and after. An op is `all` for a user who holds it on every record,
+        `conditional` when a `when` still depends on the record (a list of
+        org units and `{"of": "caller"}` included), `none` otherwise. `masks` has a `read` and a
+        `write` entry for each field either version masks, and for each
+        category field a mask on the category hides with it. Integrations
+        are not counted. When more than 256 different combinations of the
+        named groups occur, `approximate` is true and a user in several
+        named groups is counted once per group, as if it were their only
+        one: counts can then add up to more than `principals_total`, and a
+        policy that needs two groups shows as `none`.
+
+        `If-Match` is optional: with it, a draft based on another version
+        than the newest is 412 (`W/"0"` when none is published). Check
+        order: authentication, admin (403), a dry run already running (429),
+        entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400
+        `unknown_field`; there is no `explain`. A repeated member name or
+        invalid UTF-8 is 422 `invalid_access_policy`.
+
+        **One at a time:** a tenant runs one dry run at a time on each server
+        replica. A second one meanwhile is 429 `rate_limited` with
+        `Retry-After`; it does not wait. This is checked after the admin
+        check, so a caller who is not an admin still gets 403.
+
+        **Idempotency does not apply:** the request writes nothing, so it
+        takes no `Idempotency-Key`, ignores one that is sent, and is safe to
+        repeat.
+      parameters:
+        - $ref: "#/components/parameters/Key"
+        - name: If-Match
+          in: header
+          required: false
+          description: The `ETag` of the version the draft is based on.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluateAccessRequest"
+      responses:
+        "200":
+          description: The draft's problems, or its classification and impact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessEvaluation"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "412":
+          description: The `If-Match` version is not the newest; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     Key:
@@ -662,6 +760,138 @@ components:
           description: >
             Optional, needs `definition`: `{id, version}` or `null`, as in
             the version publish.
+    EvaluateAccessRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here, like PutAccessPolicyRequest: a draft
+        that is not valid is answered with `problems`, not refused. Kept as
+        the request bytes.
+      x-go-type: json.RawMessage
+      properties:
+        document:
+          description: The draft, a format-2 `AccessDocument`.
+        masks:
+          description: "Array of `{field, read, write}`; optional."
+    AccessEvaluation:
+      type: object
+      required: [problems, classification, impact]
+      properties:
+        problems:
+          type: array
+          description: Empty when the draft can be published.
+          items:
+            type: object
+            required: [pointer, code, message]
+            properties:
+              pointer:
+                type: string
+                description: JSON pointer into `document`, or `/masks/...`.
+              code:
+                type: string
+              message:
+                type: string
+                description: The code in English. Never a value from the draft.
+        classification:
+          oneOf:
+            - $ref: "#/components/schemas/AccessClassification"
+            - type: "null"
+        impact:
+          oneOf:
+            - $ref: "#/components/schemas/AccessImpact"
+            - type: "null"
+    AccessClassification:
+      type: object
+      required: [kind, reasons]
+      properties:
+        kind:
+          type: string
+          enum: [initial, narrowing, widening]
+        reasons:
+          type: array
+          description: Every reason the change is widening; empty otherwise.
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+    AccessChangeReason:
+      type: object
+      required: [code, pointer]
+      properties:
+        code:
+          type: string
+          description: >
+            `policy_added`, `op_added`, `condition_relaxed`,
+            `transition_to_added`, `subject_added`, `mask_removed`,
+            `mask_relaxed`, `mask_property_dropped` or `undecidable`.
+        pointer:
+          type: string
+          description: >
+            JSON pointer into the body `PUT .../access` takes:
+            `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that
+            is gone.
+        op:
+          type: string
+        field:
+          type: string
+    AccessImpact:
+      type: object
+      required: [approximate, principals_total, ops, masks]
+      properties:
+        approximate:
+          type: boolean
+        principals_total:
+          type: integer
+          description: The tenant's users, disabled users included.
+        ops:
+          type: object
+          required: [read, write, internal, transition]
+          properties:
+            read:
+              $ref: "#/components/schemas/AccessOpImpact"
+            write:
+              $ref: "#/components/schemas/AccessOpImpact"
+            internal:
+              $ref: "#/components/schemas/AccessOpImpact"
+            transition:
+              $ref: "#/components/schemas/AccessOpImpact"
+        masks:
+          type: array
+          items:
+            type: object
+            required: [field, op, before, after]
+            properties:
+              field:
+                type: string
+              op:
+                type: string
+                enum: [read, write]
+              before:
+                $ref: "#/components/schemas/AccessHiddenCount"
+              after:
+                $ref: "#/components/schemas/AccessHiddenCount"
+    AccessOpImpact:
+      type: object
+      required: [before, after]
+      properties:
+        before:
+          $ref: "#/components/schemas/AccessOpCounts"
+        after:
+          $ref: "#/components/schemas/AccessOpCounts"
+    AccessOpCounts:
+      type: object
+      required: [all, conditional, none]
+      properties:
+        all:
+          type: integer
+        conditional:
+          type: integer
+        none:
+          type: integer
+    AccessHiddenCount:
+      type: object
+      required: [hidden_from]
+      properties:
+        hidden_from:
+          type: integer
+          description: Users who may not read (or write) the field.
     AccessPolicy:
       type: object
       required: [version, rules, masks, published_at]

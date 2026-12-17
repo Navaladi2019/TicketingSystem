@@ -165,6 +165,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 	_, tenant := contractWriteOps(t)
 	var routes []string
 	for _, op := range tenant {
+		if slices.Contains(readOnlyPosts, op) {
+			continue // no write, no key
+		}
 		routes = append(routes, op.String())
 		drive, ok := drivers[op.String()]
 		if !ok {

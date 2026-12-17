@@ -2525,6 +2525,59 @@ test('items is an array of ids and codes, never values', () => {
         req("S10.70 The failures without a token: 401", "GET",
             "{{core_url}}/api/v1/entity-types/incident/backfill/failures",
             tests="N.problem('invalid_token', 401);"),
+        # ---- the dry run (ADR-012-A1 A1-9, TICK-1421): no Idempotency-Key, nothing written
+        req("S10.71 Dry run of the published policy: 200, narrowing, the same counts before and after", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {}}, pre=LOAD_PRE + r"""
+const cur = JSON.parse(bru.getVar('s10_policy'));
+req.setBody({ document: cur.rules, masks: [] });
+""",
+            desc="The draft is S10.10's policy, unchanged, so nothing changes for anyone. The request takes no `Idempotency-Key`: it writes nothing.",
+            tests="""N.status(200);
+const b = N.json();
+test('no problems, narrowing, no reasons', () => {
+  expect(b.problems).to.eql([]);
+  expect(b.classification).to.eql({ kind: 'narrowing', reasons: [] });
+});
+test('four ops, each with the same counts before and after', () => {
+  expect(Object.keys(b.impact.ops).sort()).to.eql(['internal', 'read', 'transition', 'write']);
+  Object.values(b.impact.ops).forEach(o => expect(o.after).to.eql(o.before));
+});
+test('every user is counted once', () => {
+  const c = b.impact.ops.read.after;
+  expect(b.impact.approximate).to.eql(false);
+  expect(c.all + c.conditional + c.none).to.eql(b.impact.principals_total);
+});"""),
+        req("S10.72 Dry run of a draft that lets nobody in: every user loses read", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="""N.status(200);
+const i = N.json().impact;
+test('nobody reads after', () => expect(i.ops.read.after).to.eql({ all: 0, conditional: 0, none: i.principals_total }));"""),
+        req("S10.73 Dry run naming a group the tenant does not have: 200 with the problem, no counts", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": [{"name": "x", "ops": ["read"], "when": {"member_of": {"groups": ["00000000-0000-4000-8000-00000000dead"]}}}]}},
+            tests="""N.status(200);
+const b = N.json();
+test('foreign_id at the group', () => expect(b.problems.map(p => p.pointer + ' ' + p.code)).to.eql(['/policies/0/when/member_of/groups/0 foreign_id']));
+test('no classification, no impact', () => { expect(b.classification).to.eql(null); expect(b.impact).to.eql(null); });"""),
+        req("S10.74 Dry run with an explain member: 400", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}, "explain": {"record_id": "{{s10_rec}}"}},
+            desc="The dry run never reads a record.",
+            tests="N.problem('unknown_field', 400);"),
+        req("S10.75 Dry run based on a stale version: 412", "POST", et + ":evaluate", auth="admin_a_token",
+            headers={"If-Match": 'W/"0"'}, body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="N.problem('version_conflict', 412);"),
+        req("S10.76 Alice (not an admin) asks for a dry run: 403", "POST", et + ":evaluate", auth="alice_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="N.problem('forbidden', 403);"),
+        req("S10.77 Dry run for an unknown entity type: 404", "POST", "{{core_url}}/api/v1/entity-types/no_such_type/access:evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests=no404),
+        req("S10.78 Dry run without a token: 401", "POST", et + ":evaluate", body={"document": {}},
+            tests="N.problem('invalid_token', 401);"),
+        req("S10.79 Dry run with a member sent twice: 422", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {}}, pre=LOAD_PRE + r"""
+req.setBody('{"document": {"format": 2, "format": 2, "conditions": [], "policies": []}}');
+""",
+            tests="N.problem('invalid_access_policy', 422);"),
     ]
 
 

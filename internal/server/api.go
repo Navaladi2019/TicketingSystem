@@ -46,6 +46,10 @@ const baseURL = ""
 // fails if the generated router's pattern ever differs.
 const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 
+// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, the one
+// POST that writes nothing and so takes no Idempotency-Key (ADR-012-A1 A1-9).
+const evaluateAccessPattern = "POST " + baseURL + "/api/v1/entity-types/{key}/access:evaluate"
+
 // strictBodyRefusals answers, per operation with a request body, a body with
 // a duplicate member name or invalid UTF-8 (TICK-964): a 422 with the code the
 // operation already uses for a body it does not accept. A test fails if an
@@ -54,6 +58,9 @@ const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	invalidDefinition := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidDefinition, fe)
+	}
+	invalidAccessPolicy := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidAccessPolicy, fe)
 	}
 	recordInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.RecordInvalid, fe)
@@ -73,9 +80,8 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		},
 		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
 		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
-			reg.Write(w, r, problem.InvalidAccessPolicy, fe)
-		},
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":    invalidAccessPolicy,
+		evaluateAccessPattern:                                     invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
 		},
@@ -161,7 +167,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -257,6 +263,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// Record create claims its key in its own write transaction, one
 		// synchronous commit (TICK-688); CreateRecord settles it.
 		m.ClaimInTx(createRecordPattern)
+		m.PassReads(evaluateAccessPattern)
 		idem = m.Handler
 	} else {
 		idem = refuseWrites(reg, log)
@@ -346,6 +353,12 @@ type handlers struct {
 	countPool   *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// impactSets overrides authz.DefaultImpactSets; tests only (WithImpactSets).
+	impactSets int
+	// onImpactFold is called before a dry run counts; tests only (WithImpactFold).
+	onImpactFold func(context.Context, uuid.UUID)
+	// dryRuns is the per-tenant limit on access dry runs.
+	dryRuns dryRunSlots
 	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
 	linkCap int
 	// linkPageSize overrides the links read page size; tests only.
@@ -601,6 +614,11 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				// create's claim rolled back with the write (TICK-688), so
 				// its retry can run at once: it advises ClaimRetryAfter.
 				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter(r)/time.Second)))
+			}
+			if pe.code == problem.RateLimited {
+				// Only a tenant's second access dry run; the rate limit
+				// itself answers before the handlers.
+				w.Header().Set("Retry-After", dryRunRetryAfter)
 			}
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
 			return
