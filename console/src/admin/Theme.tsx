@@ -172,7 +172,8 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
     const refused = refusal && refusal.error.mode === mode ? refusal.error : null
     if (refused?.token === token) {
       const reason = refused.reason ?? refused.rule ?? ""
-      return t("admin.theme.refusedField", { reason, line: reasonText(token, reason) })
+      const line = reasonText(token, reason)
+      return line ? t("admin.theme.refusedField", { reason, line }) : t("admin.theme.refusedBare", { reason })
     }
     const bad = invalid.find((i) => i.mode === mode && i.token === token)
     if (bad) return reasonText(token, bad.reason)
@@ -183,6 +184,12 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
     if (!first) return null
     const others = new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(shown.map((f) => blamed(f.pair).other))
     return t("admin.theme.failsOn", { required: String(first.required), others })
+  }
+
+  /** `Dark: radius-sm — Use px or rem.`, without repeating a token the reason already starts with. */
+  const invalidLine = ({ mode: m, token, reason }: (typeof invalid)[number]) => {
+    const why = reasonText(token, reason)
+    return inMode(m, why.startsWith(token) ? why : t("admin.theme.tokenReason", { token, reason: why }))
   }
 
   const row = (token: string, stacked = false) => {
@@ -248,11 +255,11 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Heading />
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="border-input" onClick={() => change(draftOf(base))}>{t("admin.theme.resetUnsaved")}</Button>
-          <Button type="submit" disabled={blocked || notice === "saved" || save.isPending} {...(failures.length ? { "aria-describedby": "theme-blocked" } : {})}>
+          <Button type="button" variant="outline" className="border-input" disabled={save.isPending} onClick={() => change(draftOf(base))}>{t("admin.theme.resetUnsaved")}</Button>
+          <Button type="submit" disabled={blocked || notice === "saved" || save.isPending} {...(blocked ? { "aria-describedby": "theme-blocked" } : {})}>
             {t("admin.theme.save")}
           </Button>
-          {failures.length ? <p id="theme-blocked" className="text-sm text-destructive">{t("admin.theme.blocked")}</p> : null}
+          {blocked ? <p id="theme-blocked" className="text-sm text-destructive">{t(invalid.length ? "admin.theme.blockedInvalid" : "admin.theme.blocked")}</p> : null}
         </div>
       </div>
 
@@ -298,26 +305,41 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
             : t("admin.theme.refusedInvalid")}
         </div>
       ) : null}
-      {failures.length ? (
+      {blocked ? (
         <div role="alert" className={ALERT}>
-          <p className="font-semibold">{t("admin.theme.fixFailures", { count: failures.length })}</p>
-          <ul>
-            {failures.map((f) => (
-              <li key={`${f.mode} ${f.pair}`}>{f.mode === mode ? failureLine(f) : inMode(f.mode, failureLine(f))}</li>
-            ))}
-          </ul>
+          {invalid.length ? (
+            <>
+              <p className="font-semibold">{t("admin.theme.fixInvalid", { count: invalid.length })}</p>
+              <ul>
+                {invalid.map((i) => (
+                  <li key={`${i.mode} ${i.token}`}>{invalidLine(i)}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {failures.length ? (
+            <>
+              <p className="font-semibold">{t("admin.theme.fixFailures", { count: failures.length })}</p>
+              <ul>
+                {failures.map((f) => (
+                  <li key={`${f.mode} ${f.pair}`}>{f.mode === mode ? failureLine(f) : inMode(f.mode, failureLine(f))}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </div>
       ) : null}
         </div>
         <TabsContent value={mode}>
           <div className="grid items-start gap-6 pt-4 lg:grid-cols-12">
-            <div className={`${CARD} divide-y lg:col-span-7`}>
+            {/* The answer replaces the form: anything typed while a save is pending would be lost. */}
+            <fieldset disabled={save.isPending} className={`${CARD} min-w-0 divide-y lg:col-span-7`}>
               {group("admin.theme.group.accent", COLOUR_GROUPS.accent)}
               {group("admin.theme.group.surface", COLOUR_GROUPS.surface)}
               {group("admin.theme.group.radius", RADIUS_TOKENS, "admin.theme.radiusHint")}
               {group("admin.theme.group.font", [FONT_TOKEN])}
               <p className="px-6 py-4 text-xs text-muted-foreground">{t("admin.theme.fixedNote")}</p>
-            </div>
+            </fieldset>
             <div className="flex flex-col gap-5 lg:sticky lg:top-6 lg:col-span-5">
               <Preview mode={mode} values={resolved} />
               <section className={`${CARD} flex flex-col gap-2 p-4`}>

@@ -170,6 +170,67 @@ describe("Portal theme screen", () => {
     expect(t.puts[1]!.key).toBe(t.puts[0]!.key)
   })
 
+  it("locks the form while a save is pending, so nothing typed then can be lost", async () => {
+    const t = themeApi()
+    let answer = () => {}
+    const stored = t.api.tenantSettings.setTheme
+    t.api.tenantSettings.setTheme = async (body, o) => {
+      await new Promise<void>((resolve) => void (answer = resolve))
+      return stored(body, o)
+    }
+    await renderApp(t.api, "/admin/theme")
+    await userEvent.fill(field("radius-md"), "8px")
+    await save().click()
+    const locked = () => [
+      field("color-accent"),
+      field("radius-md"),
+      page.getByLabelText("color-accent colour picker"),
+      page.getByRole("combobox", { name: "font-family-sans" }),
+      page.getByRole("button", { name: "Reset color-accent", exact: true }),
+      page.getByRole("button", { name: "Reset unsaved" }),
+      save(),
+    ]
+    for (const control of locked()) await expect.element(control).toBeDisabled()
+    answer()
+    await expect.element(page.getByText("Theme saved. Signed-in users now see this brand in the hosted portal.")).toBeVisible()
+    for (const control of locked().slice(0, -1)) await expect.element(control).toBeEnabled()
+  })
+
+  it("says why Save is off for an invalid value on the other tab, and names the mode and token", async () => {
+    await renderApp(themeApi().api, "/admin/theme")
+    await page.getByRole("tab", { name: "Dark" }).click()
+    await userEvent.fill(field("radius-sm"), "4")
+    await userEvent.fill(field("radius-md"), "99px")
+    await page.getByRole("tab", { name: "Light" }).click()
+    const alert = page.getByRole("alert")
+    await expect.element(alert).toMatchTextContent(has("Fix 2 invalid values before saving"))
+    await expect.element(alert).toMatchTextContent(has("Dark: radius-sm — Use px or rem."))
+    // The range reason already starts with the token.
+    await expect.element(alert).toMatchTextContent(has("Dark: radius-md must be 0 to 32px or 0 to 2rem."))
+    expect(alert.element().textContent).not.toContain("radius-md — radius-md")
+    expect(alert.element().textContent).not.toContain("contrast")
+    await expect.element(save()).toBeDisabled()
+    await expect.element(save()).toHaveAccessibleDescription("Save disabled until all values are valid and contrast pairs pass.")
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it("keeps the contrast wording for contrast failures, and lists both kinds under their own headings", async () => {
+    await renderApp(themeApi().api, "/admin/theme")
+    await userEvent.fill(field("color-accent"), "#ffd400")
+    await expect.element(save()).toHaveAccessibleDescription("Save disabled until all pairs pass.")
+    await userEvent.fill(field("radius-sm"), "4")
+    await expect.element(save()).toHaveAccessibleDescription("Save disabled until all values are valid and contrast pairs pass.")
+    await expect.element(page.getByRole("alert")).toMatchTextContent(has("Fix 1 invalid value before saving"))
+    await expect.element(page.getByRole("alert")).toMatchTextContent(has("Fix 1 contrast failure before saving"))
+  })
+
+  it("leaves no dangling colon for a server reason it does not know", async () => {
+    const refusal = new NavaProblem({ status: 422, code: "theme_invalid", title: "Invalid theme", detail: "", fields: [{ pointer: "/light/radius-md", rule: "type", reason: "type", token: "radius-md", mode: "light" }] })
+    await renderApp(themeApi({ put: [refusal] }).api, "/admin/theme")
+    await save().click()
+    await expect.element(page.getByText("Server refused (type)", { exact: true })).toBeVisible()
+  })
+
   it("shows the load error and retries", async () => {
     await renderApp(themeApi({ get: [new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" })] }).api, "/admin/theme")
     await expect.element(page.getByText("We couldn't load the portal theme. Try again.")).toBeVisible()
