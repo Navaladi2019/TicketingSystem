@@ -173,11 +173,7 @@ func (s Sink) start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipelin
 			}
 			continue
 		}
-		e, err := outbox.InterpreterStart(c, t.version)
-		if err != nil {
-			return fmt.Errorf("eventsink: %w", err)
-		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, e); err != nil {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.version)); err != nil {
 			return fmt.Errorf("eventsink: enqueue start: %w", err)
 		}
 	}

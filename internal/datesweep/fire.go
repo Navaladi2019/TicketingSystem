@@ -146,11 +146,7 @@ func Fire(ctx context.Context, tx pgx.Tx, t Trigger, recordID uuid.UUID, value t
 	if err != nil {
 		return "", err
 	}
-	e, err := outbox.InterpreterStart(c, t.VersionID)
-	if err != nil {
-		return "", fmt.Errorf("datesweep: %w", err)
-	}
-	if _, err := outbox.EnqueueStart(ctx, tx, c, e); err != nil {
+	if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.VersionID)); err != nil {
 		return "", fmt.Errorf("datesweep: enqueue start: %w", err)
 	}
 	return o, nil

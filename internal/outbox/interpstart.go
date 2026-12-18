@@ -2,7 +2,6 @@ package outbox
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/google/uuid"
 
@@ -20,11 +19,12 @@ const InterpreterKindVersion = 1
 // by every caller that starts the interpreter (the record EventSink and
 // internal/datesweep, ADR-019 D11), so the rows they write cannot drift. The
 // causation is left empty: EnqueueStart takes the claim's.
-func InterpreterStart(c cascade.Claim, versionID uuid.UUID) (Entry, error) {
-	payload, err := json.Marshal(map[string]uuid.UUID{"definition_version_id": versionID, "record_id": c.RecordID()})
-	if err != nil {
-		return Entry{}, fmt.Errorf("outbox: start payload: %w", err)
-	}
+//
+// The payload is built directly: two UUIDs in their canonical form need no
+// escaping, so it cannot fail, and the bytes equal json.Marshal's of the map
+// (TestInterpreterStartPayload).
+func InterpreterStart(c cascade.Claim, versionID uuid.UUID) Entry {
+	payload := json.RawMessage(`{"definition_version_id":"` + versionID.String() + `","record_id":"` + c.RecordID().String() + `"}`)
 	return Entry{
 		Kind:        InterpreterKind,
 		KindVersion: InterpreterKindVersion,
@@ -32,7 +32,7 @@ func InterpreterStart(c cascade.Claim, versionID uuid.UUID) (Entry, error) {
 		RecordID:    c.RecordID(),
 		Target:      TargetStart{Kind: InterpreterKind},
 		Payload:     payload,
-	}, nil
+	}
 }
 
 // StartDedupeKey is the dedupe_key of the start row whose id is the claim's
