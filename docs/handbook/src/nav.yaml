@@ -395,6 +395,8 @@
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
         label: "ADR-021 Customer pods, and moving a customer"
+      - page: adr/adr-022.md
+        label: "ADR-022 Removing a tenant and its data"
     - page: stories/index.md
       label: "Stories"
       children:
