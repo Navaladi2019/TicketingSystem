@@ -2144,7 +2144,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-01 (R9, the tenant delete is not tamper-evident)</td>
 <td>🟡 Low</td>
 <td>Each <code>nava-offboard</code> delete transaction is audited by one <code>platform_audit_log</code> entry with row counts per table (ADR-022 D15), not by the tenant's hash-chained <code>audit_log</code>. The platform log has no hash chain, so the owner role could alter the counts without trace (same class as AR-TICK-1260-01).</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Solution Architect</td>
 <td>External anchoring (ADR-004 R-A1), or a customer disputes a deletion report</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
@@ -2153,7 +2153,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-02 (R1, backups keep a deleted tenant)</td>
 <td>🟠 Medium</td>
 <td>A deleted tenant stays in the PostgreSQL and Temporal (<code>temporal</code>, <code>temporal_visibility</code>) backups until <code>offboard.backup_retention</code> passes. Restoring an older backup brings it back until the restore runbook re-runs <code>nava-offboard delete</code> for every later deletion report.</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Operations; Solution Architect</td>
 <td>A contract requires erasure from backups sooner than the window</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
@@ -2162,7 +2162,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-03 (R4, the final export is unencrypted)</td>
 <td>🟠 Medium</td>
 <td>The <code>nava.tenant.export/v1</code> ZIP leaves through the operator unencrypted. Two operators must approve it (ADR-022 D4); encrypting it to a customer-supplied key is deferred.</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Solution Architect</td>
 <td>A customer asks for it, or the first export of a regulated customer</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
@@ -2171,7 +2171,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-04 (R5, the Terminate-only Temporal identity)</td>
 <td>🟡 Low</td>
 <td>The <code>nava-offboard</code> certificate on the operator host can terminate any tenant-prefixed workflow (availability only; it reads nothing). The existing <code>nava-operator</code> identity already can do more.</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Any second use of that host credential</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
@@ -2180,7 +2180,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-05 (R6, the platform log keeps company identifiers)</td>
 <td>🟡 Low</td>
 <td>After deletion, <code>platform_audit_log</code> still holds the tenant's display name, IdP aliases, email domains, issuer and older free-text reasons (<code>TenantDetail</code>). These identify a company, but old free text may name a person.</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A legal opinion that any of them is personal data</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
@@ -2189,7 +2189,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-38-06 (R7, logs and sign-in events outlive the tenant)</td>
 <td>🟡 Low</td>
 <td>Application logs, metrics and Keycloak login and admin events keep tenant ids, user ids and IP addresses after the tenant is deleted, until their own retention.</td>
-<td>Proposed with ADR-022 (PROPOSED 2026-12-18, TICK-38); accepted on the verdict</td>
+<td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Operations</td>
 <td>Log or event retention set above 30 days</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
