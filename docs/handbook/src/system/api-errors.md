@@ -171,7 +171,7 @@ A record error's pointer is `/data/<field>`; a definition error's is under `/def
 
 ## Two-person codes (S53)
 
-On the story branch `TICK-1417/s53-two-person-approval` ([ADR-012-A1](../adr/adr-012-a1.md)). The routes are on [Access API](access-api.md#two-person-approval-s53).
+Delivered by S53 ([ADR-012-A1](../adr/adr-012-a1.md)). The routes are on [Access API](access-api.md#two-person-approval-s53).
 
 | Code | Status | When |
 |---|---|---|
