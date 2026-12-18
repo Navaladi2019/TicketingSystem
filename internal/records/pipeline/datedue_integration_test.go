@@ -44,7 +44,9 @@ const (
 	notDue    = "2027-04-01"
 )
 
-func dueSink(now time.Time) eventsink.Sink { return eventsink.Sink{Now: func() time.Time { return now }} }
+func dueSink(now time.Time) eventsink.Sink {
+	return eventsink.Sink{Now: func() time.Time { return now }}
+}
 
 func seedDueTenant(t *testing.T, e env) tenantFixture {
 	t.Helper()
