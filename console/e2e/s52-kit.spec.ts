@@ -10,7 +10,7 @@ import type { Page } from "@playwright/test"
 import { call, TENANT_B_USER, token, USERS } from "./category/seed.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { countPosts, incident, state } from "./portal/actions.ts"
-import { env, signInRequester } from "./portal/stack.ts"
+import { env, signInRequester, signOut } from "./portal/stack.ts"
 
 const EVIDENCE = process.env.S52_EVIDENCE ?? fileURLToPath(new URL("../../docs/acceptance/S52/evidence", import.meta.url))
 mkdirSync(EVIDENCE, { recursive: true })
@@ -29,13 +29,6 @@ async function signIn(guard: Guard, user: { username: string; password: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
   await signInRequester(guard.page, user)
   await guard.page.waitForLoadState("networkidle")
-}
-
-async function signOut(page: Page) {
-  await page.getByTestId("account-menu").click()
-  await page.getByRole("menuitem", { name: "Sign out" }).click()
-  await expect(page.locator("#username")).toBeVisible()
-  await page.context().clearCookies()
 }
 
 /** Puts tenant A's theme back to unset, through the public API. */

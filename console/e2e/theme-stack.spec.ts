@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test"
 
 import { call, TENANT_B_USER, token, USERS } from "./category/seed.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
-import { env, signInRequester } from "./portal/stack.ts"
+import { env, signInRequester, signOut } from "./portal/stack.ts"
 
 // Tenant A's seeded requester of the two-tenant journeys.
 const ALICE = { username: "alice@tenant-a.test", password: env("NAVA_ALICE_PASSWORD", "dev-only-alice") }
@@ -20,12 +20,6 @@ async function signIn(guard: Guard, user: { username: string; password: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
   await signInRequester(guard.page, user)
   await guard.page.waitForLoadState("networkidle")
-}
-
-async function signOut(page: Page) {
-  await page.getByTestId("account-menu").click()
-  await page.getByRole("menuitem", { name: "Sign out" }).click()
-  await page.context().clearCookies()
 }
 
 /** Puts tenant A's theme back to unset, through the public API. */
