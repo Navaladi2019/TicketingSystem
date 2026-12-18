@@ -1,0 +1,21 @@
+meta {
+  name: X6.7 List the pending requests: 200
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests?state=pending&entity_type={{x6_type}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('holds the request', () => expect(N.json().items.map(i => i.id)).to.include(bru.getVar('x6_cr')));
+}

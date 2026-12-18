@@ -1,0 +1,55 @@
+meta {
+  name: X6.6 File a widening request: 201
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{x6_type}}/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-file1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": [
+        {
+          "name": "x6_admin",
+          "ops": [
+            "read",
+            "write"
+          ],
+          "when": {
+            "member_of": {
+              "users": [
+                "{{x6_admin}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "masks": [],
+    "base_acl_version": 1
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('x6_cr', N.json().id);
+  test('pending', () => expect(N.json().state).to.eql('pending'));
+}
+
+docs {
+  Nothing is published until another administrator approves.
+}

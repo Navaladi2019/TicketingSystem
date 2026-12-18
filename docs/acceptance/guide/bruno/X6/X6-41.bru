@@ -1,0 +1,28 @@
+meta {
+  name: X6.41 A setting request with no token: 401
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1422-x6-{{x6_run}}-n2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "kind": "setting",
+    "setting_value": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

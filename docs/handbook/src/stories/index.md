@@ -59,6 +59,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S49: Admin console: ticket types, access rules, explainer and audit log](s49.md)
 - [S50: A requester reopens or cancels their own request; a tenant saves its brand theme](s50.md)
 - [S51: Requester widget v2: embed the requester screens in any framework](s51.md) (in progress, story branch)
+- [S53: Two-person approval and the access dry run (API)](s53.md)
 - [S54: Form layout in the ticket type definition](s54.md)
 - [S57: Draft screens: five future console screens to try on mock data](s57.md)
 - [S58: Your own time zone in the console](s58.md)

@@ -502,6 +502,19 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("tenant_theme: the worker reads tenant B's theme", "nava_worker", Denied,
 			"SELECT body FROM tenant_theme WHERE tenant_id = $1", TenantB),
+		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
+		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("access_change_request: tenant A approves tenant B's change request", "nava_app", Denied,
+			"UPDATE access_change_request SET state = 'rejected', decided_by = requested_by, decided_at = now() WHERE tenant_id = $1", TenantB),
+		// refused (42501 RLS WITH CHECK; Denied probe, always rolled back)
+		sql("access_change_request: tenant A files a request under tenant B", "nava_app", Denied,
+			"INSERT INTO access_change_request (tenant_id, id, kind, setting_value, requested_by, expires_at) "+
+				"VALUES ($1, gen_random_uuid(), 'setting', false, '0b000000-0000-4000-8000-0000000003b1', now() + interval '1 day')", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("access_change_request: the worker reads tenant B's change request", "nava_worker", Denied,
+			"SELECT state FROM access_change_request WHERE tenant_id = $1", TenantB),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)

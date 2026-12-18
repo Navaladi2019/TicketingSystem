@@ -159,6 +159,22 @@ type Middleware struct {
 	// inTx: the route patterns whose handler claims the key in its own
 	// transaction (ClaimInTx). Set before the middleware serves.
 	inTx map[string]bool
+	// reads: the route patterns that write nothing whatever their method
+	// (PassReads). Set before the middleware serves.
+	reads map[string]bool
+}
+
+// PassReads makes the routes with these patterns (http.Request.Pattern) pass
+// through like a GET: they need no key, and none is stored. Only for a route
+// that writes nothing, so repeating it is safe. Call it before the middleware
+// serves a request.
+func (m *Middleware) PassReads(patterns ...string) {
+	if m.reads == nil {
+		m.reads = map[string]bool{}
+	}
+	for _, p := range patterns {
+		m.reads[p] = true
+	}
 }
 
 // ClaimInTx makes the routes with these patterns (http.Request.Pattern, as
@@ -192,8 +208,8 @@ func New(pool *pgxpool.Pool, reg *problem.Registry, log *slog.Logger, mp metric.
 	return &Middleware{pool: pool, reg: reg, log: log, requests: c}, nil
 }
 
-// Handler wraps next. Reads (GET, HEAD, OPTIONS, TRACE) pass through; every
-// other method needs the header. Operator routes are not wrapped (T21 does its
+// Handler wraps next. Reads (GET, HEAD, OPTIONS, TRACE, and the routes of
+// PassReads) pass through; every other method needs the header. Operator routes are not wrapped (T21 does its
 // own idempotency).
 //
 // The response of the first run is normalised so a replay is byte-identical:
@@ -211,6 +227,10 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if m.reads[r.Pattern] {
 			next.ServeHTTP(w, r)
 			return
 		}

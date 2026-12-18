@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
@@ -77,6 +78,9 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
+	// changeRequestTTL is how long an access change request may wait; 0 is
+	// the default.
+	changeRequestTTL time.Duration
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
@@ -96,6 +100,12 @@ type options struct {
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// impactSets overrides the cap on an access dry run's membership sets
+	// (WithImpactSets); tests only.
+	impactSets int
+	// onImpactFold is called before an access dry run counts, after its
+	// transaction (WithImpactFold); tests only.
+	onImpactFold func(context.Context, uuid.UUID)
 	// linkCap overrides the links read cap (WithLinkCap); tests only.
 	linkCap      int
 	linkPageSize int
@@ -184,6 +194,12 @@ func WithCursors(k *cursor.Keyring) Option { return func(o *options) { o.cursors
 // policy's rules and masks (NAVA_ACL_MAX_DOCUMENT_BYTES). Without it the route
 // uses the 32 KiB default.
 func WithACLMaxDocumentBytes(n int) Option { return func(o *options) { o.aclMaxBytes = n } }
+
+// WithChangeRequestTTL sets how long an access change request may wait for
+// its approval (NAVA_ACCESS_REQUEST_TTL). Without it the default is 7 days.
+func WithChangeRequestTTL(d time.Duration) Option {
+	return func(o *options) { o.changeRequestTTL = d }
+}
 
 // OperatorOnly restricts the handler to the operator routes.
 func OperatorOnly() Option { return func(o *options) { o.operatorOnly = true } }

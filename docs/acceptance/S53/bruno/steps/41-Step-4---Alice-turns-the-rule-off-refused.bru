@@ -1,0 +1,30 @@
+meta {
+  name: 41 Step 4 - Alice turns the rule off, refused
+  type: http
+  seq: 27
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-off
+  If-Match: {{setting_etag}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  test('HTTP 409 second_approval_required', () => {
+    expect(res.getStatus()).to.eql(409);
+    expect(res.getBody().code).to.eql('second_approval_required');
+  });
+}

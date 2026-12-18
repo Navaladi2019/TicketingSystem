@@ -2,6 +2,235 @@
   "version": 1,
   "tables": [
     {
+      "name": "access_change_request",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "definition_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "base_acl_version",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "rules",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "masks",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "setting_value",
+          "type": "boolean",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "reasons",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "requested_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "ai_run_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": "'pending'::text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "decided_by",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "applied_version",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "access_change_request_decided_by_fkey",
+          "columns": [
+            "tenant_id",
+            "decided_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "access_change_request_definition_fkey",
+          "columns": [
+            "tenant_id",
+            "definition_id"
+          ],
+          "ref_table": "entity_definitions",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "access_change_request_requested_by_fkey",
+          "columns": [
+            "tenant_id",
+            "requested_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "access_change_request_applied_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "applied_version"
+          ],
+          "include": [],
+          "predicate": "applied_version IS NOT NULL"
+        },
+        {
+          "name": "access_change_request_list",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "state",
+            "created_at"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "access_change_request_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "access_change_request_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "access_change_request_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "access_change_request_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "acl_versions",
       "kind": "table",
       "partition_of": "",
@@ -53,6 +282,12 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "change_request_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -61,6 +296,19 @@
         "version"
       ],
       "foreign_keys": [
+        {
+          "name": "acl_versions_change_request_fkey",
+          "columns": [
+            "tenant_id",
+            "change_request_id"
+          ],
+          "ref_table": "access_change_request",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
         {
           "name": "acl_versions_entity_definition_fkey",
           "columns": [
@@ -2086,6 +2334,12 @@
           "type": "boolean",
           "nullable": false,
           "default": "true"
+        },
+        {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": "now()"
         }
       ],
       "primary_key": [
@@ -7353,6 +7607,12 @@
           "type": "text",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "access_two_person",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
         }
       ],
       "primary_key": [
@@ -7401,6 +7661,16 @@
           "permissive": true,
           "using": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
           "check": ""
+        },
+        {
+          "name": "tenants_onboard_two_person",
+          "command": "UPDATE",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "((id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (state = 'active'::text))",
+          "check": "((id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (state = 'active'::text))"
         },
         {
           "name": "tenants_own_row_update",

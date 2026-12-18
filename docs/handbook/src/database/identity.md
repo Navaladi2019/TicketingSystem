@@ -3,9 +3,9 @@ title: "Identity and directory"
 section: database
 status: delivered
 tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
-adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017]
-stories: [S24, S46, S58, S68]
-sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1]
+stories: [S24, S46, S58, S68, S53]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -26,6 +26,15 @@ only from these rows.
   its row with `deleted_at` set (ADR-004-E5). Audit entries and records that
   name it keep a valid foreign key. `group_members` rows are inserted and
   deleted.
+- **When a membership started (S53).** `group_members.added_at timestamptz
+  NULL DEFAULT now()` (TICK-1419, [ADR-012-A1](../adr/adr-012-a1.md) A6). A
+  second admin may approve an access change request only if their admin
+  membership is older than the request. Group sync inserts only new pairs and
+  deletes only pairs no longer wanted, so an unchanged membership keeps its
+  value (`TestA6AddedAtSurvivesResync`); removing and re-adding a member gives
+  a newer value, which fails closed. Rows that existed before the migration read
+  the migration time. A NULL refuses the approval. See
+  [change requests](acl.md#change-requests-accesschangerequest-s53).
 - **Integration principals (S24).** `principals.kind` is `user` (the
   default) or `integration`: a host backend's Keycloak service account,
   recorded with `federated_links = []` and no email only when its client is

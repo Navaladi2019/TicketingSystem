@@ -1,0 +1,34 @@
+meta {
+  name: X6.15 File a change that widens nothing: 409
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{x6_type}}/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-same
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    },
+    "masks": [],
+    "base_acl_version": 1
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_widening', 409);
+}

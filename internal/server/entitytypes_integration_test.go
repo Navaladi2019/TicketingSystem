@@ -229,6 +229,10 @@ func etSeedTenant(t *testing.T, super *pgx.Conn, tag string) etTenant {
 		}
 	}
 	execTenant(t, super, platformtest.Create, tn.id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tn.id)
+	// The ACL tests publish widening versions directly; two_person_integration_test.go turns the rule on.
+	if err := acltest.TwoPersonOff(ctx, super, tn.id); err != nil {
+		t.Fatal(err)
+	}
 	prefix := "/t/" + tn.id.String()
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.adminGroup, tag+"-admins", prefix+"/admins")
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.lookalikeGroup, tag+"-renamed", prefix+"/admins")

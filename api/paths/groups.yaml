@@ -9,10 +9,25 @@ paths:
         picker: `{id, path}` with the path relative to the tenant root and a
         leading `/`, sorted bytewise by path. At most 1,000 items; `truncated`
         is true when there are more. A removed group is absent, and so is
-        another tenant's. Tenant admins only: anyone else, including a member
+        another tenant's. `q` keeps the groups whose path contains it, without
+        case. `cursor` continues after a page: `next_cursor` is present when
+        `truncated` is true. Tenant admins only: anyone else, including a member
         of a subgroup of `admins` and any caller of a tenant with no `admins`
-        group, gets 403 `forbidden`. There are no parameters. Read-only: it
-        writes no audit or outbox row.
+        group, gets 403 `forbidden`. No other parameter is accepted. Read-only:
+        it writes no audit or outbox row.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
       responses:
         "200":
           description: The tenant's live groups.
@@ -45,14 +60,20 @@ components:
             $ref: "#/components/schemas/GroupItem"
         truncated:
           type: boolean
-          description: True when the tenant has more than 1,000 live groups; `items` holds the first 1,000 by path.
+          description: True when more than 1,000 live groups match; `items` holds 1,000 of them by path.
+        next_cursor:
+          type: string
+          description: Pass as `cursor` for the next page. Present only when `truncated` is true.
     GroupItem:
       type: object
-      required: [id, path]
+      required: [id, name, path]
       properties:
         id:
           type: string
           format: uuid
+        name:
+          type: string
+          description: The last segment of the path.
         path:
           type: string
           description: The group's path relative to the tenant root, with a leading `/`.
