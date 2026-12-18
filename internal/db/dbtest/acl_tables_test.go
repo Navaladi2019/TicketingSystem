@@ -269,6 +269,7 @@ func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*gran
 	m, a = beforePrincipalPreferences(fsys, m, a)
 	m, a = beforeTenantTheme(fsys, m, a)
 	m, a = beforeAccessChangeRequest(fsys, m, a)
+	m, a = beforeDateSweep(fsys, m, a)
 	m, a = beforeEntityRecordEstimates(fsys, m, a)
 	m, a = beforeNumberFormats(fsys, m, a)
 	m, a = beforeNumberingMode(fsys, m, a)

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/lineage"
+	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 )
 
 // Policy is one row of pg_policies as the allow-list guard compares it: the
@@ -52,6 +53,9 @@ func AllowList() map[string]Policy {
 		"public.workflow_ref.workflow_ref_purge_select":    {"SELECT", "nava_purge", refExpired, ""},
 		// P5-34f (TICK-590): R17's predicate, shared with the chain:reseed gate.
 		"public.audit_chain_head.audit_chain_head_purge_select": {"SELECT", "nava_purge", lineage.PolicyQual, ""},
+		// P19-02 (TICK-1575, ADR-019 D11): the chain-dead alert's predicate,
+		// shared with the date-sweep restart route.
+		"public.date_sweep_head.date_sweep_head_purge_select": {"SELECT", "nava_purge", datesweep.DeadPolicyQual, ""},
 		// P6-10 (TICK-675, ADR-005 §4.3): period counters past the 2-day grace.
 		"public.record_counters.record_counters_purge":        {"DELETE", "nava_purge", periodExpired, ""},
 		"public.record_counters.record_counters_purge_select": {"SELECT", "nava_purge", periodExpired, ""},

@@ -123,6 +123,15 @@ roles:
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
       # is always filed pending, now and undecided (access_change_request_decide_once guards UPDATE).
       access_change_request: { SELECT: [], INSERT: [tenant_id, id, kind, definition_id, base_acl_version, rules, masks, setting_value, reasons, requested_by, ai_run_id, expires_at], UPDATE: [state, decided_by, decided_at, applied_version] }
+      # TICK-1575 (ADR-019 D11, annex 4): date triggers. Publishing inserts the
+      # tenant's head and books the first run; it and the restart route repoint
+      # it under the lock. UPDATE never moves a row to another tenant. Publish
+      # creates, resets or deletes a trigger's sweep state, and a save whose
+      # date is already due writes its fired row. No update or delete of a
+      # fired row, no delete of a head.
+      date_sweep_head: { SELECT: [], INSERT: [], UPDATE: [version, next_outbox_id, next_at] }
+      date_sweep_state: { SELECT: [], INSERT: [], UPDATE: [sweep_from, swept_through, last_completed_at], DELETE: [] }
+      date_trigger_fired: { SELECT: [], INSERT: [] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }
@@ -330,6 +339,13 @@ roles:
       audit_chain_head:
         SELECT: []
         UPDATE: [version, seq, entry_hash, next_seal_outbox_id, next_seal_at, seal_interval_s]
+      # TICK-1575 (ADR-019 D11, annex 4): the date.sweep run books the next run
+      # and ends the chain on its head, advances its triggers' sweep state, and
+      # writes each fired row. Never inserts a head or a state row (publish
+      # does), never sweep_from, never deletes.
+      date_sweep_head: { SELECT: [], UPDATE: [version, next_outbox_id, next_at] }
+      date_sweep_state: { SELECT: [], UPDATE: [swept_through, last_completed_at] }
+      date_trigger_fired: { SELECT: [], INSERT: [] }
       record_write_keys: { SELECT: [], INSERT: [] }
       cascade_start: { SELECT: [], INSERT: [] }
       record_counters: { SELECT: [], INSERT: [], UPDATE: [next] }
@@ -417,6 +433,10 @@ roles:
       # and R17's column behind audit_chain_head_purge_select, whose USING is
       # R17's predicate: only dead heads, never written.
       audit_chain_head: { SELECT: [tenant_id, next_seal_at] }
+      # TICK-1575 (ADR-019 D11, annex 2): the chain-dead alert reads the key and
+      # next_at behind date_sweep_head_purge_select, whose USING is
+      # datesweep.DeadPredicate: only dead heads, never written.
+      date_sweep_head: { SELECT: [tenant_id, next_at] }
       # P6-10 (TICK-675, ADR-005 §4.3): the key and period_end of period
       # counters past the 2-day grace, under record_counters_purge_select and
       # record_counters_purge. Never next. The batch DELETE needs the key, as

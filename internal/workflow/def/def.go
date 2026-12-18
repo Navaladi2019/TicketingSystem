@@ -48,6 +48,11 @@ const (
 	OnDateDue = "date.due"
 )
 
+// Triggers returns every trigger event. The CHECK
+// workflow_definition_versions_trigger_on_check mirrors it exactly
+// (TestP1902TriggerAndAuditChecks).
+func Triggers() []string { return []string{OnRecordCreated, OnRecordUpdated, OnDateDue} }
+
 // MaxOffsetDays bounds a date.due offset either way (ADR-019 D11).
 const MaxOffsetDays = 3650
 
