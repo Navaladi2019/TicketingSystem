@@ -197,8 +197,11 @@ nava-onboard two-person-off --tenant <tenant uuid> --reason "<one line>" [--oper
   ([Audit log](../database/audit.md#the-two-person-override-s53)).
 - **Two roles, two transactions.** `nava_onboard` cannot read the admins, so
   the command counts them as `nava_app` (`NAVA_DATABASE_URL`), then writes as
-  `nava_onboard` (`NAVA_ONBOARD_DATABASE_URL`), which has SELECT and UPDATE on
-  `tenants.access_two_person` only, for an `active` tenant. An admin added
+  `nava_onboard` (`NAVA_ONBOARD_DATABASE_URL`), which, for this command,
+  updates only `tenants.access_two_person` of an `active` tenant (policy
+  `tenants_onboard_two_person`). The role also holds `UPDATE (state)` on
+  `tenants` for onboarding; `tenants_onboard_state_guard` stops it from
+  touching an active tenant's state. An admin added
   between the two is missed: accepted risk `AR-TICK-1422-01`.
 - There is no API route for it. Turning the rule back **on** is the tenant
   admin's own `PUT /api/v1/tenant/settings/access-two-person`.

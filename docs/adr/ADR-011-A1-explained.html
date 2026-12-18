@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-011-A1 explained: addresses that stay valid</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-17</span> <span class="src">ADR-011-A1 · issue TICK-1591 · amends ADR-011, follows ADR-021 D6</span>
+
+<h1>Webhook and mailbox addresses that stay valid when a customer moves</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Customers will give our addresses to other systems, so that those systems can send us messages and email. Such an address should never have to change, even if we later run several separate installations ("copies") of the platform and move a customer from one copy to another.</dd>
+<dt>Today</dt><dd>The service that receives messages isn't built yet. The current design puts all customers on one shared address. With several copies of the platform, we couldn't tell from that address which copy a message is for, and every customer would have to change the settings of its other systems.</dd>
+<dt>What's new</dt><dd>Each customer gets a permanent, random name, which we call its label. The label is part of every address the customer gives out. It works like a postal code: it says where to deliver, but it doesn't prove who sent a message. When another system sends us a message over the web, it still has to prove who it is, with a password-like secret that works for one address only. Anyone may write to a mailbox, as with any email address.</dd>
+<dt>Who is affected</dt><dd>No one today. Later, customers will see longer addresses, and two customers can both have a mailbox called "support". Our engineers change a few tasks that haven't started, and a small part of code that nothing uses yet.</dd>
+<dt>Risks</dt><dd>All these addresses share one proof that they are really ours (a certificate). If the secret file behind it were stolen, someone who can also send a customer's internet traffic to their own server could pretend to be us, and read the messages. For a few minutes during a move, we ask other systems to send their message again later. That answer shows anyone who has a full web address that the customer is being moved, but nothing else. People who send email don't see it.</dd>
+<dt>How we'll know it worked</dt><dd>So far we have only tried out the main ideas in small experiments: how labels are created and looked up, and how wrong names are refused. Once the service is built, automatic tests will send messages for one customer to another customer's label. They will check that nothing is stored and that a system with a wrong label gets the same answer as one with an unknown address. When moving customers is built, trial moves will check that the old addresses still work.</dd>
+</dl>
+
+<h2>2. The new addresses</h2>
+<figure><svg viewBox="0 0 700 150" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328"><text x="350" y="36" text-anchor="middle" font-size="17" font-family="monospace">https://<tspan fill="#1a7f37" font-weight="700">t3f9a0c1d2b4e5f607182</tspan>.in.example.com/in/v1/<tspan fill="#0969da" font-weight="700">8c1e…</tspan></text><text x="350" y="64" text-anchor="middle" font-size="17" font-family="monospace">support@<tspan fill="#1a7f37" font-weight="700">t3f9a0c1d2b4e5f607182</tspan>.in.example.com</text><text x="350" y="100" text-anchor="middle" fill="#1a7f37" font-weight="700">Green: the label. Permanent, random, one per customer.</text><text x="350" y="124" text-anchor="middle" fill="#0969da" font-weight="700">Blue: the number of one receiving address.</text></svg><figcaption>Both addresses carry the same label. Neither says which copy of the platform holds the data.</figcaption></figure>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>A random label, created by the database when a customer is set up</strong></td><td class="good">Chosen. Nobody can pick or change one, and existing customers get theirs without extra work.</td></tr>
+<tr><td>The customer's name in the address, such as <code>acme</code></td><td class="bad">Rejected: someone else could claim it, it changes when a company is renamed, and it shows our customer list.</td></tr>
+<tr><td>Our internal customer number</td><td class="bad">Rejected: it would publish an internal number.</td></tr>
+<tr><td>Create the label when the first address is made</td><td class="bad">Rejected: the part of the system that serves customers would need the right to create labels.</td></tr>
+<tr><td>A separate certificate per customer</td><td class="bad">Rejected: certificates are listed publicly, so every label would be too.</td></tr>
+<tr><td>Keep one shared address</td><td class="bad">Rejected in ADR-021: every customer would have to change its settings when we split the platform.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328"><rect x="10" y="20" width="150" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="85.0" y="44" text-anchor="middle" font-weight="700">Message</text><text x="85.0" y="62" text-anchor="middle">to a label + number</text><line x1="160" y1="48" x2="200" y2="48" stroke="#59636e"/><rect x="200" y="20" width="210" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="305.0" y="44" text-anchor="middle" font-weight="700">Do they belong together?</text><text x="305.0" y="62" text-anchor="middle">one look in the list</text><line x1="410" y1="48" x2="450" y2="48" stroke="#59636e"/><rect x="450" y="20" width="230" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="565.0" y="44" text-anchor="middle" font-weight="700">Is the secret right?</text><text x="565.0" y="62" text-anchor="middle">checked per address</text><line x1="565" y1="76" x2="565" y2="110" stroke="#59636e"/><rect x="450" y="110" width="230" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="565.0" y="134" text-anchor="middle" font-weight="700">Stored</text><text x="565.0" y="152" text-anchor="middle">for the owner of the address</text><line x1="305" y1="76" x2="305" y2="110" stroke="#59636e"/><rect x="200" y="110" width="210" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="305.0" y="134" text-anchor="middle" font-weight="700">"Not authenticated"</text><text x="305.0" y="152" text-anchor="middle">same answer for every reason</text><line x1="450" y1="62" x2="410" y2="125" stroke="#59636e"/><text x="350" y="205" text-anchor="middle">Wrong label, unknown label, unknown number and wrong secret all get the same answer.</text><text x="350" y="225" text-anchor="middle">So nobody can test which labels exist.</text></svg><figcaption>A web message: the label can only lead to a refusal. It never decides whose message it is.</figcaption></figure>
+<ol>
+<li><strong>The label is permanent.</strong> It is random, and it is never given to another customer, also after a customer has left.</li>
+<li><strong>The label isn't a password.</strong> The secret or certificate of the single address still proves the sender.</li>
+<li><strong>Mailbox names belong to the customer.</strong> Two customers can both use "support", and neither can see the other's mail. Names can have up to 29 characters, so that reply addresses stay within the limit of email.</li>
+<li><strong>During a move the sender hears "try again later" (503),</strong> so no message is given up. Only someone with the complete web address gets this answer. Someone who sends email never sees it, because that would show which mailboxes a customer has.</li>
+<li><strong>One connection, one address.</strong> We switch off HTTP/2, a newer way of sending web requests, for these addresses. With it, a sender could use one connection for two customers and reach the wrong copy.</li>
+<li><strong>AI agents get the label too.</strong> This covers the address where an agent reports that it has finished, and the address where it uses our tools.</li>
+</ol>
+
+<h2>5. What has to be done</h2>
+<table><thead><tr><th>Part</th><th>When</th></tr></thead><tbody>
+<tr><td>The label, the new address form and the certificate</td><td>In the existing webhook tasks (story S34). No new task</td></tr>
+<tr><td>Email to labelled mailboxes</td><td>In the existing email story (S35). The mail provider we choose must accept mail for every name under our receiving domain, and must not tell senders whether a mailbox exists</td></tr>
+<tr><td>Tool address for AI agents</td><td>In the existing story for outside agents (S41)</td></tr>
+<tr><td>The "try again later" answer</td><td>When moving customers is built</td></tr>
+</tbody></table>
+<p>No customer data has to be converted, because no address is in use.</p>
+
+<h2>6. What we are accepting</h2>
+<ul>
+<li><strong>One certificate key for all addresses.</strong> While there is one copy of the platform, this is no worse than one shared address. Only the receiving service holds the key.</li>
+<li><strong>The label can be seen.</strong> Someone who watches a sender's network can tell that messages go to the same customer. With the label alone they can't send or read anything.</li>
+<li><strong>A move can be noticed</strong> by someone who has a complete web address, without its secret.</li>
+<li><strong>Some senders must change a setting.</strong> A sending system has to name our address when it opens the connection. Nearly all do, but some company relay servers don't by default.</li>
+<li><strong>The receiving domain is fixed.</strong> The part after the label can't change once customers use it.</li>
+</ul>
+
+<h2>7. Evidence</h2>
+<table><thead><tr><th>Claim</th><th>How we know</th></tr></thead><tbody>
+<tr><td>Existing customers get a label of their own</td><td>Tested: 2,002 customers, 2,002 different labels</td></tr>
+<tr><td>Nobody can choose or change a label</td><td>Tested: the database refuses both</td></tr>
+<tr><td>One customer can't use another's label</td><td>Tested: the database refuses it</td></tr>
+<tr><td>A wrong label looks exactly like an unknown address</td><td>The lookup finds nothing in both cases (tested). The full answer is tested when the service is built</td></tr>
+<tr><td>The server refuses malformed names and HTTP/2</td><td>Tested with a small server</td></tr>
+<tr><td>The whole service works together</td><td><strong>Not built yet</strong></td></tr>
+</tbody></table>
+<p>The test scripts and their output are in <a href="ADR-011/A1/spikes/address-label-spike.md">the spike report</a>. <strong>Reviews:</strong> Security approved on condition that email senders can't find out mailbox names; that is included. The Technical Architect found that a correct sender could be refused when the address contains a port number. That is corrected, and the Technical Architect has approved too.</p>
+</main></body></html>

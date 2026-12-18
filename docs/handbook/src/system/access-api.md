@@ -259,7 +259,7 @@ A request answer carries `id`, `kind`, `entity_type`, `base_acl_version`,
 (always null), `state`, `created_at`, `expires_at`, `expired`, `stale`,
 `decided_by`, `decided_at` and `applied_version`.
 
-An approval is refused with `403 approver_is_requester`, `403
+An approver who is not a person (an integration or AI) gets `403 forbidden`; there is no `approver_not_user` code. An approval is also refused with `403 approver_is_requester`, `403
 approver_not_separate`, `409 request_expired`, `409 request_stale`, `409
 request_decided`, or the publish checks' `422` (a group the request names was
 removed since). A rejection and a withdrawal of a decided request are `409

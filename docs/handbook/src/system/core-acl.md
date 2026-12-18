@@ -5,7 +5,7 @@ status: delivered
 normative: docs/architecture/record-acl.md
 sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md, internal/authz/writefields.go, internal/authz/upgrade.go, internal/server/capabilities.go, docs/adr/ADR-010-A7-write-field-allow-list.md, internal/authz/classify.go, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/authz/changerequest_read.go, internal/authz/impact.go, internal/server/access_evaluate.go, internal/server/accessrequests.go, docs/data/access-change-request.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7, ADR-012-A1]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7, ADR-010-E5, ADR-012-A1]
 stories: [S10, S30, S31, S21, S12, S50, S53]
 invariants: [I5, I1, I8]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord, createRecord, getEntityTypeCapabilities, evaluateEntityTypeAccess, approveAccessChangeRequest]
@@ -470,8 +470,12 @@ and Cancel are unchanged. A tenant whose admin published their own incident
 rules keeps the old behaviour until the admin adds `fields`.
 
 **One list for create and update.** `writable` does not say which side it is
-for, so a custom rule set may offer a field the server then refuses. The
-default rules never do.
+for, so a form may offer a field the server then refuses. The default rules do
+this for a service-desk member creating a ticket with no assignment group: they
+write it only as its requester. So the create forms leave out defaults the user
+did not change, and show the `422` on the field
+([ADR-010-E5](../adr/adr-010-e5.md)). The server is unchanged: a default sent
+explicitly is still refused.
 
 **Upgrade order.** A `nava-core` from before TICK-1550 cannot read a stored
 document with `fields` and fails closed on it, so upgrade every `nava-core`
@@ -536,10 +540,10 @@ versions turn the rule off as the superuser (`acltest.TwoPersonOff`).
 
 ### Change requests (`changerequest.go`)
 
-| Operation | Checks, in order | Errors |
+| Operation | Checks | Errors |
 |---|---|---|
 | `CreateChangeRequest` | No AI run; tenant admin; a person; base version is the newest; ids are the tenant's; the change widens | `ErrAIRunNotAccepted`, `ErrForbidden`, `ErrRequesterNotUser`, conflict, `InvalidPolicyError`, `ErrNotWidening` |
-| `ApproveChangeRequest` | Lock the request, then the type. Tenant admin; a person; not the requester; separate. Pending, not expired, not stale. The stored policy checked again, same bytes, still widening. Then publish with `published_by` the approver. | `ErrNoChangeRequest`, `ErrForbidden`, `ErrApproverNotUser`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
+| `ApproveChangeRequest` | Lock the request, then the type. No AI run; a person; tenant admin; not the requester; separate. Pending, not expired, not stale. The stored policy checked again, same bytes, still widening. Then publish with `published_by` the approver. | `ErrNoChangeRequest`, `ErrAIRunNotAccepted`, `ErrApproverNotUser`, `ErrForbidden`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
 | `RejectChangeRequest` | Lock; tenant admin; pending | `ErrNoChangeRequest`, `ErrForbidden`, `ErrRequestDecided` |
 | `WithdrawChangeRequest` | Lock; the requester; pending | `ErrNoChangeRequest`, `ErrNotRequester`, `ErrRequestDecided` |
 

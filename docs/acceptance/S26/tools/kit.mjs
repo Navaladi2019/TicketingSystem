@@ -250,6 +250,30 @@ async function setup(file, out) {
   console.log(`s26: setup done: kit-host registered (HTTP ${reg.status}), enabled for Kit A, disabled for Kit B, ${seeded.incidents.length} incidents`);
 }
 
+// ---- S60 AC6 (TICK-1456): the category type on Kit A, after `setup`. Two types from the S60 seed's definition:
+// incident_by_category (the agent reads and writes every field) and incident_category_ro (the agent may read Category
+// but not set it). Needs node --experimental-strip-types (it imports console/e2e/category/seed.ts).
+async function category(file, out) {
+  const { DEFINITION } = await import("../../../../console/e2e/category/seed.ts");
+  const [A] = readFileSync(file, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const admin = await webSignIn(A, A.admin_user);
+  const agent = await webSignIn(A, A.agent_user);
+  const meAdmin = must(await api(admin, "GET", "/api/v1/me"), 200, "admin /me");
+  const agentId = must(await api(agent, "GET", "/api/v1/me"), 200, "agent /me").user_id;
+  const groups = (meAdmin.group_paths || []).filter((g) => g.path === "/admins").map((g) => g.id);
+  if (groups.length === 0) throw new Error("no /admins group in the admin's /me");
+  const rules = { format: 2, conditions: [], policies: [memberOf("admins", ["read", "write", "internal"], { groups }), memberOf("agent", ["read", "write"], { users: [agentId] })] };
+  const readOnly = [{ field: "category", read: { groups, users: [agentId] }, write: { groups } }];
+  for (const [key, name, number_prefix, masks] of [["incident_by_category", "Incident by category", "IBC", []], ["incident_category_ro", "Incident, category read-only", "IBR", readOnly]]) {
+    const type = `/api/v1/entity-types/${key}`;
+    if ((await api(admin, "GET", type)).status === 404) must(await api(admin, "POST", "/api/v1/entity-types", { key, name, number_prefix, definition: DEFINITION }), 201, `create ${key}`);
+    const acl = await api(admin, "GET", `${type}/access`);
+    must(await api(admin, "PUT", `${type}/access`, { rules, masks }, { "If-Match": acl.status === 200 ? acl.headers.etag : 'W/"0"' }), 200, `${key} access policy`);
+  }
+  writeFileSync(join(out, "category-setup.json"), JSON.stringify({ log }, null, 2) + "\n");
+  console.log("s60: incident_by_category and incident_category_ro published on Kit A");
+}
+
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "setup" && args.length === 2) {
   await setup(args[0], args[1]).catch((e) => {
@@ -257,7 +281,12 @@ if (mode === "setup" && args.length === 2) {
     console.error(`s26: setup FAILED: ${e instanceof Error ? e.message : e}`);
     process.exit(1);
   });
+} else if (mode === "category" && args.length === 2) {
+  await category(args[0], args[1]).catch((e) => {
+    console.error(`s60: category setup FAILED: ${e instanceof Error ? e.message : e}`);
+    process.exit(1);
+  });
 } else {
-  console.error("usage: node kit.mjs setup <kit-tenants.jsonl> <out-dir>");
+  console.error("usage: node kit.mjs setup|category <kit-tenants.jsonl> <out-dir>");
   process.exit(2);
 }

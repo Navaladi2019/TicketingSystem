@@ -12,8 +12,9 @@
 #                    (.github/workflows/govulncheck.yml): every second day,
 #                    by hand and on every pull request (ADR-001-E4, TICK-1150)
 #   unit             go test -race (no containers)
-#   temporal-server  the custom server module's unit tests and golangci-lint
-#                    (TICK-584) (no containers); only when the module or how
+#   temporal-server  the custom server module's unit tests, its PostgreSQL
+#                    tests (TICK-1587, one throwaway container) and
+#                    golangci-lint (TICK-584); only when the module or how
 #                    it is built, tested or linted changed
 #                    (make ci-temporal-server-changed, TICK-641), story-branch
 #                    pull requests included (TICK-695)
@@ -112,8 +113,8 @@
 # the images first (4 to 13 minutes, by how much of the image cache survives),
 # then runs about 10 to 12 minutes of stack cases and 2 to 3 of database and
 # overlay cases on a full run (about 2 to 3 of smoke cases and no other phase
-# on a fast run, TICK-652), so its timeout-minutes is 40 (TICK-400, TICK-563);
-# integration is at 20 (TICK-1199), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
+# on a fast run, TICK-652), so its timeout-minutes is 50 (TICK-400, TICK-563, TICK-1472);
+# integration is at 20 (TICK-1199), integration-solo at 28 (TICK-1472), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
 # or 5. Each job keeps its
 # own Go build cache (key per job, refreshed every run on main), the CI tools
 # are cached by version, and image layers live in the Actions cache (gha).
@@ -603,6 +604,10 @@ jobs:
         run: make tools
       - name: temporal-server unit tests
         run: make temporal-server-test
+      # The history shard checks (ADR-020, TICK-1587) against a throwaway
+      # PostgreSQL the target starts and removes.
+      - name: temporal-server integration tests
+        run: make temporal-server-test-integration
       # make lint's ./... stops at this module's go.mod (TICK-584). Only
       # findings in changed lines until the existing backlog is fixed.
       - name: golangci-lint (temporal-server)
@@ -705,11 +710,15 @@ jobs:
     # Each half starts at most seven. Its profile is merged by coverage, a
     # required check, so a red or missing integration-solo fails coverage
     # too. Reads the integration job's Go build cache and never writes one.
-    # Timeout as integration (TICK-1199).
+    # 28 on GitHub-hosted, was 20 as integration (TICK-1472): the same groups
+    # take about 8 or about 15 min by runner speed alone, and run 49932345125
+    # hit the 14m go test -timeout in solo-server-2 with no test failing. The
+    # step's NAVA_IT_GO_TIMEOUT goes up with it and stays 8 min below, so a
+    # hung test still prints its goroutine dump.
     needs: [runner, changes]
     if: needs.changes.outputs.integration == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 28 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Per-run Docker names (self-hosted)
@@ -735,6 +744,8 @@ jobs:
       - name: Integration tests, solo groups (-tags integration)
         env:
           NAVA_IT_PART: solo
+          NAVA_IT_GO_TIMEOUT: 20m
+          NAVA_IT_WARN_S: "1060"
         run: make test-integration
       - name: Integration coverage profile, solo groups
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -893,10 +904,13 @@ jobs:
     # of cases. Each phase starts from a fresh stack, as those jobs did, and
     # runs even when an earlier phase failed, so one red run still reports all
     # three.
+    # 50 on GitHub-hosted, was 40 (TICK-1472): a green full run takes about
+    # 32 min, and run 49932345125 was cancelled at 40 in its stack cases, after
+    # 6 min 44 s of downloading Ubuntu packages for Firefox and WebKit.
     needs: [runner, changes]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 60 || 40 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 60 || 50 }}
     env:
       # gha on GitHub-hosted; on self-hosted the BuildKit cache of the
       # persistent nava-ci builder (TICK-641).
@@ -946,12 +960,19 @@ jobs:
           restore-keys: |
             go-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ github.job }}-
+      # TICK-1472: the pinned BuildKit, by digest, from the first source in
+      # docs/pins.md that answers, with a retry. Without it the builder below pulls
+      # the floating buildx-stable-1 from Docker Hub, once.
+      - name: BuildKit image by digest
+        run: make buildkit-pull
       # GitHub-hosted: a fresh builder and the Actions runtime env for
       # type=gha. Self-hosted: neither (setup-buildx-action's builder is
       # throwaway, its cache gone after the job); the persistent nava-ci
       # builder instead, selected through BUILDX_BUILDER (TICK-641).
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: needs.runner.outputs.self_hosted != 'true'
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
         if: needs.runner.outputs.self_hosted != 'true'
       - name: Persistent buildx builder nava-ci (self-hosted)
@@ -1082,6 +1103,22 @@ jobs:
         with:
           name: s28-first-routed-record-report
           path: docs/acceptance/guide/reports/S28.*
+          if-no-files-found: warn
+          retention-days: 14
+      # TICK-1472: traces, screenshots and the HTML report of a failed console_e2e
+      # or widget_e2e case (the console job's own report covers only the stub). The
+      # traces hold the dev-only seed passwords and this run's short-lived tokens of a stack
+      # torn down below, like the reports above. warn: another case can be the failure.
+      - name: Playwright traces on failure (stack)
+        if: always() && steps.cases-stack.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stack-playwright-report
+          path: |
+            console/playwright-report
+            console/test-results
+            widget/playwright-report
+            widget/test-results
           if-no-files-found: warn
           retention-days: 14
       - name: Logs on failure (stack)

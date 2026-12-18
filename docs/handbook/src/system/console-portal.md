@@ -3,8 +3,8 @@ title: "The requester portal"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-007]
-stories: [S47, S46, S48, S58]
+adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-010-E5, ADR-015]
+stories: [S47, S46, S48, S58, S60, S61]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -80,11 +80,33 @@ sequenceDiagram
 | An optional field of a kind the form cannot draw | Left out |
 | A required field of a kind the form cannot draw | The form is replaced by a message: it could never be submitted |
 | A required field left empty | "This field is required." under it, and a summary at the top that takes focus |
-| A `422` from the server | "invalid" under each field the server named |
+| A `422 field_not_writable` | Under each field the server named: "You cannot set this field on this request.", or for a required field with a default "You cannot change this field on a new request. Reset it to its default value." If it named no field, or one not on the form, a banner: "You cannot set one or more fields on this request." |
+| Any other `422` that names fields | "invalid" under each named field on the form. If none of them is on the form, the "could not be submitted" message |
+| A top-level field with a schema `default` the user did not change, or changed back | Shown, not sent: the server stores the same default ([ADR-010-E5](../adr/adr-010-e5.md)). It counts as filled when required |
 | A hidden or empty field | Not sent |
 | A date and time | Read in the zone the portal shows times in ([your own time zone](console.md#your-own-time-zone-s58)) and sent as an instant in UTC |
 
+After every `422` the summary or the banner takes focus again, even when the errors are the same as before. The summary counts only the fields marked on the form.
+
 The form follows the schema's order. It does not read `definition.layout` ([S54](../stories/s54.md)) yet.
+
+### Types with categories (S60)
+
+Added in [S60](../stories/s60.md). When the type has [categories](core-metadata.md#categories-s59), the form is drawn from `form_schema` instead of `schema` and follows the chosen category. A type without categories draws as before. The portal and the workspace's **New ticket** share this code.
+
+| Case | What the form does |
+|---|---|
+| A category is chosen | Its fields appear after the shared ones; the other categories' fields go. A show rule the form cannot read leaves the field shown. |
+| The chosen category's required fields | Marked "(required)", from `categories`. An empty one stops the submit, with the error on the field; the server checks again. |
+| A field not in `capabilities.readable` | Not drawn. Without Category in the list, neither it nor any category field is drawn, and the shared fields still work. If the capabilities are missing, nothing is drawn. |
+| A field that is readable but not writable | Drawn disabled, never sent, and never stops the submit |
+| The category requires a field this form can't fill in (S61) | Under the category: "Can't submit Hardware: "Asset id" is required, but this form can't show it. Choose another category or ask a tenant admin." Submit is off until another category is chosen. This covers a kind the form can't draw, a `uuid`, a read-only field, and a field the person may not read. A field they may not read is never named: "this category needs a field that can't be filled in here". |
+| A retired category | Not offered |
+| What is sent | Only the fields on the form, as the table above says. A value typed and then hidden is not sent; if its category is chosen again before submitting, it is back. |
+| A `422` when none of the refused fields is on the form | One general message that does not name them. If at least one is on the form, only those on it are marked. |
+| Accessibility | The focus stays on the category. A polite live region reads "Now shown: Device model." or "No longer shown: Device model." |
+
+The request page takes its field labels from the same schema, so it says "Device model", not `device_model`.
 
 ## What a requester never sees
 
@@ -92,7 +114,13 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 - **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
 - **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
 
-The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). Since S49 (TICK-1389) the real-stack run covers every console screen in three browsers. Forms with categories have [their own walk](../security/09-acl-masks-read.md#types-with-categories-s60).
+
+## Copy a person's id (S49)
+
+Each person's name in the request's comments and history has a small **Copy id** button beside it. It copies that person's full id, which a tenant admin can paste into [Explain access](console-admin.md#explain-access). It says "Copied" only after the copy worked, and says so when it did not. System entries have no button, and neither do people named inside a changed value.
+
+The code is `console/src/shared/CopyIdButton.tsx`, shared by the portal and the workspace. Stitch: [comment and history rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e6f435ed70b3444d9280c1b1125cfb55), [the button's states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7).
 
 ## Who gets which area
 
@@ -114,6 +142,8 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 |---|---|
 | My requests | [Portal / My Requests](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2b352531fe6147d3ab1599a9ac3835fa), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=282cf65414ac4a58b7990e142f77cde0) |
 | Pick a type, the form | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=acf18f097b9e4cbfb91389bb6815645d) |
+| The form: a category picked (S60) | [Category picked, fields shown](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=950ec7e0f2194f50b80cb86cb07bb66a), [Required category field missing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a886bf341ba040a2ba5b25cf6c184326) |
+| The form: a category needs a field it can't show (S61) | [Category has a required field the form can't show](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f9995cc4a64c419cb494b3ff1b8957de) |
 | The request | No owner-drawn screen. It follows `epic26-ux-spec.md`, attached on TICK-1367. |
 
 Empty, loading and error states follow the same spec. Features a Stitch screen shows beyond S47's scope are not built here.
@@ -125,13 +155,15 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 | Each screen's states, keys, retries, time zone, masked fields, comments and history | `console/test/component/portal.test.tsx` |
 | The whole journey, with accessibility checks, in three browsers on the stub and on the real stack | `console/e2e/portal-stub.spec.ts`, `console/e2e/portal-stack.spec.ts` (CI-C8) |
 | Raising a request by keyboard alone | `console/e2e/portal-stub.spec.ts` (CI-C7) |
+| Category fields: shown, hidden, required, announced, masked, refused (S60) | `console/test/component/category-forms.test.tsx`, `category-masking.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
+| A category that needs a field the form can't fill in, and never naming a hidden one (S61) | `console/test/component/admin-categories.test.tsx`, `admin-categories-masked.test.tsx`, `category-masking.test.tsx` |
 | No masked value on any portal screen | `console/e2e/canary/` (CI-C5) |
 
 **Known gap:** the accessibility scan skips the request screen in Firefox only, because Firefox crashes when the scan runs there. Chromium and WebKit scan it in full.
 
 ## Related
 
-- [The console](console.md), [The fulfiller workspace](console-workspace.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
-- [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
+- [The console](console.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
+- [S47](../stories/s47.md), [S60](../stories/s60.md), [ADR-013](../adr/adr-013.md), [ADR-015](../adr/adr-015.md)
 
 [Back to the system map](index.md)

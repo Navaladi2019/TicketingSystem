@@ -98,6 +98,14 @@ type pins struct {
 	forbidden []string          // module path prefixes
 	literalRe *regexp.Regexp    // a pinned image name followed by a tag
 	env       map[string]string // .env.example, for compose image refs
+	sources   map[string]source // image:tag -> its Image sources row
+}
+
+// source is one row of the Image sources table (TICK-1472): where CI gets a
+// Docker Hub image, and the digest every source must serve.
+type source struct {
+	digest string
+	repos  []string // in the order scripts/ci/pull-images.sh tries them
 }
 
 // check returns one line per problem found under root.
@@ -109,7 +117,7 @@ func check(root, pinsPath string) ([]string, error) {
 	if p.env, err = parseEnv(filepath.Join(root, ".env.example")); err != nil {
 		return nil, err
 	}
-	var problems []string
+	problems := checkSources(p)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -246,7 +254,7 @@ func parsePins(path string) (*pins, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	p := &pins{modules: map[string]string{}, images: map[string]string{}}
+	p := &pins{modules: map[string]string{}, images: map[string]string{}, sources: map[string]source{}}
 	section := ""
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -272,6 +280,12 @@ func parsePins(path string) (*pins, error) {
 				p.images[name] = cells[1]
 			case "forbidden":
 				p.forbidden = append(p.forbidden, name)
+			case "image sources":
+				src, err := parseSource(name, cells)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", path, err)
+				}
+				p.sources[name] = src
 			}
 		}
 	}
@@ -291,6 +305,69 @@ func parsePins(path string) (*pins, error) {
 	sort.Strings(names)
 	p.literalRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])((?:` + strings.Join(names, "|") + `):[0-9][A-Za-z0-9._-]*)`)
 	return p, nil
+}
+
+// digestRe is a whole image digest.
+var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// parseSource reads one Image sources row: image:tag, digest, repositories.
+func parseSource(name string, cells []string) (source, error) {
+	var src source
+	if _, tag := splitImage(name); tag == "" || len(cells) < 3 {
+		return src, fmt.Errorf("image sources row %s: want image:tag, a digest and the sources", name)
+	}
+	src.digest = strings.Trim(strings.TrimSpace(cells[1]), "`")
+	if !digestRe.MatchString(src.digest) {
+		return src, fmt.Errorf("image sources row %s: %q is not a sha256 digest", name, src.digest)
+	}
+	for _, m := range codeRe.FindAllStringSubmatch(cells[2], -1) {
+		src.repos = append(src.repos, m[1])
+	}
+	if len(src.repos) == 0 {
+		return src, fmt.Errorf("image sources row %s names no source", name)
+	}
+	return src, nil
+}
+
+// checkSources reports an Image sources row whose image:tag the Images table
+// does not pin, so a bump of one table without the other fails.
+func checkSources(p *pins) []string {
+	var problems []string
+	for ref := range p.sources {
+		name, tag := splitImage(ref)
+		if !slices.Contains(tokenRe.FindAllString(noteRe.ReplaceAllString(p.images[name], " "), -1), tag) {
+			problems = append(problems, fmt.Sprintf("docs/pins.md: image sources row %s, but the Images table pins %q", ref, strings.TrimSpace(p.images[name])))
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+// fromSource maps a Dockerfile FROM ref to the image it is a copy of. An image
+// with an Image sources row must be named by its first source, tag and digest,
+// never by its Docker Hub name; problem says what is wrong.
+func fromSource(ref string, p *pins) (name, problem string) {
+	name, tag := splitImage(ref)
+	_, digest, _ := strings.Cut(ref, "@")
+	copyOf := ""
+	for image, src := range p.sources {
+		upstream, pinned := splitImage(image)
+		isCopy := name == src.repos[0]
+		if isCopy {
+			copyOf = upstream
+		}
+		if tag != pinned || (!isCopy && officialImage(name) != upstream) {
+			continue
+		}
+		if !isCopy || digest != src.digest {
+			return upstream, fmt.Sprintf("image %s must be %s:%s@%s (docs/pins.md Image sources)", ref, src.repos[0], pinned, src.digest)
+		}
+		return upstream, ""
+	}
+	if copyOf != "" {
+		return copyOf, fmt.Sprintf("image %s: docs/pins.md Image sources has no row for %s:%s", ref, copyOf, tag)
+	}
+	return name, ""
 }
 
 // require is one require line of a go.mod.
@@ -447,6 +524,13 @@ func checkImages(path, rel string, p *pins, re *regexp.Regexp, compose bool) ([]
 			ref = resolved
 		}
 		name, tag := splitImage(ref)
+		if !compose {
+			var problem string
+			if name, problem = fromSource(ref, p); problem != "" {
+				problems = append(problems, at+": "+problem)
+				continue
+			}
+		}
 		if tag == "" || tag == "latest" {
 			problems = append(problems, fmt.Sprintf("%s: image %s has no exact tag", at, ref))
 			continue

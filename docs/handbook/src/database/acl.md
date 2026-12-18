@@ -192,7 +192,7 @@ flowchart TD
 |---|---|
 | `tenants_access_two_person_guard` (BEFORE UPDATE on `tenants`, `nava_app`) | Turning the rule off without a setting request approved in the same transaction: 42501. |
 | `tenants_access_two_person_audit_commit_check` (deferred, `nava_app`) | Any change of the setting without a `tenant_setting` entry for the tenant in the same transaction: 23514 at COMMIT. |
-| `access_change_request_decide_once` (BEFORE UPDATE on `access_change_request`) | Changing a decided request, or a `decided_at` other than the database's `now()`: 42501. Without it an old approval could be stamped again and pass the guard. |
+| `access_change_request_decide_once` (BEFORE UPDATE on `access_change_request`, `nava_app`) | Changing a decided request, or a `decided_at` other than the database's `now()`: 42501. Without it an old approval could be stamped again and pass the guard. |
 | `tenants_access_two_person_operator_audit_check` (deferred, `nava_onboard` only) | The operator override without an `update` platform audit entry for the tenant in the same transaction: 23514 at COMMIT. An activation's `state_change` entry does not count. |
 
 The operator override (`nava-onboard two-person-off`, see

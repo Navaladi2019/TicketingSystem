@@ -155,7 +155,7 @@ code; its answers are on [the write pipeline](core-write-pipeline.md#transitions
 
 ## Category codes (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
 
 | Code | Status | When | `errors[].rule` |
 |---|---|---|---|

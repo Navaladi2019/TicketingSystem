@@ -4,7 +4,8 @@
 # per namespace included, is not that value. Every key is false except
 # frontend.enableTokenNamespaceEnforcement, which must be true. Only the two
 # authorizer keys may be left out; leaving out any other refuses too.
-# Keep temporal-server/config/dynamicconfig/development.yaml in step.
+# Keep these three in step: this file, and development.yaml and production.yaml
+# in temporal-server/config/dynamicconfig/.
 system.disableStreamingAuthorizer:
   - value: false
 frontend.exposeAuthorizerErrors:

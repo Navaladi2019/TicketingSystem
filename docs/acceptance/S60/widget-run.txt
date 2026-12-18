@@ -1,0 +1,76 @@
+== setup
+ Container nava-nava-core-1 Recreate 
+ Container nava-nava-core-1 Recreated 
+ Container nava-nava-core-1 Starting 
+ Container nava-nava-core-1 Started 
+ Container nava-nava-core-1 Waiting 
+ Container nava-nava-core-1 Healthy 
+check-images: 13 nava/* container(s) on tag aabf65525e78
+tunnels: 127.0.0.1:18082 -> nava-onboard:8081
+tunnels: 127.0.0.1:19090 -> nava-core:9090
+tunnels: 127.0.0.1:19091 -> nava-onboard:9090
+tunnels: 127.0.0.1:19092 -> nava-groupsync:9090
+tunnels: 127.0.0.1:19093 -> nava-relay:9090
+tunnels: 127.0.0.1:19094 -> nava-worker:9090
+tunnels: 127.0.0.1:19095 -> nava-purge:9090
+tunnels: temporal-ui is not running (set COMPOSE_PROFILES=operator, then docker compose up -d); skipped
+stack: keycloak http://127.0.0.1:18081 (issuer base http://localhost:18081), nava-core http://127.0.0.1:18080
+Kit A: onboarded, tenant feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: created IdP realm kit-idp-a
+created admin@kit-a.test in kit-idp-a
+created agent@kit-a.test in kit-idp-a
+pointed idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4 at realm kit-idp-a
+Kit A: created nava user admin@kit-a.test
+Kit A: linked admin@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: added admin@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: put admin@kit-a.test in group 58a9203a-7e2e-4573-a75a-e09b8ed34282
+Kit A: put admin@kit-a.test in group 77ad1770-ab08-4a6c-b627-0205c7c34809
+Kit A: created nava user agent@kit-a.test
+Kit A: linked agent@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: added agent@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: put agent@kit-a.test in group 58a9203a-7e2e-4573-a75a-e09b8ed34282
+Kit B: onboarded, tenant 5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: created IdP realm kit-idp-b
+created admin@kit-b.test in kit-idp-b
+created agent@kit-b.test in kit-idp-b
+pointed idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b at realm kit-idp-b
+Kit B: created nava user admin@kit-b.test
+Kit B: linked admin@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: added admin@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: put admin@kit-b.test in group 91cc3471-94a8-4a18-a850-153ecd7ea53a
+Kit B: put admin@kit-b.test in group d212e709-a3fa-4bb7-bede-84e9a9c22ac1
+Kit B: created nava user agent@kit-b.test
+Kit B: linked agent@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: added agent@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: put agent@kit-b.test in group 91cc3471-94a8-4a18-a850-153ecd7ea53a
+groupsync: one --once cycle (round 1) placed every kit user
+check Kit A: GET http://localhost:18081/realms/nava/protocol/openid-connect/auth client_id=nava-web scope="openid organization:t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4" kc_idp_hint=idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4 code_challenge_method=S256
+check Kit A: brokered to kit-idp-a's login form; signing in as agent@kit-a.test
+check Kit A: token iss=http://localhost:18081/realms/nava azp=nava-web organization=[t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4]
+check Kit A: GET /api/v1/me -> 200 tenant_id=feeaad30-ff00-5fff-8b22-5ccb6f9519d4 idp_alias=idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+check Kit A: PASS
+check Kit B: GET http://localhost:18081/realms/nava/protocol/openid-connect/auth client_id=nava-web scope="openid organization:t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b" kc_idp_hint=idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b code_challenge_method=S256
+check Kit B: brokered to kit-idp-b's login form; signing in as agent@kit-b.test
+check Kit B: token iss=http://localhost:18081/realms/nava azp=nava-web organization=[t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b]
+check Kit B: GET /api/v1/me -> 200 tenant_id=5f174b93-b001-5fbb-8c14-3bbbbb555e8b idp_alias=idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+check Kit B: PASS
+s26: setup done: kit-host registered (HTTP 201), enabled for Kit A, disabled for Kit B, 2 incidents
+s60: incident_by_category and incident_category_ro published on Kit A
+== AC6: widget/e2e/kit/s60.spec.ts at 9b089c17c2acf76d2eb501220b21fa3f9e6a4682
+[WebServer] sample host on http://localhost:5174 (platform http://localhost:18080, CSP "script-src 'self' http://localhost:18080; style-src 'self'")
+Running 12 tests using 1 worker
+  ok  1 [kit-chromium] › e2e\kit\s60.spec.ts:73:1 › AC6: Hardware shows Device model, Software hides it, and a Hardware ticket saves (3.2s)
+  ok  2 [kit-chromium] › e2e\kit\s60.spec.ts:100:1 › AC6: Hardware without Device model is refused, with the server's error on that field (2.3s)
+  ok  3 [kit-chromium] › e2e\kit\s60.spec.ts:116:1 › AC6: a value typed for Hardware is not sent once Software is picked (2.1s)
+  ok  4 [kit-chromium] › e2e\kit\s60.spec.ts:130:1 › AC6: a user who may read Category but not set it sees no category field, and the ticket saves (2.1s)
+  ok  5 [kit-firefox] › e2e\kit\s60.spec.ts:73:1 › AC6: Hardware shows Device model, Software hides it, and a Hardware ticket saves (8.1s)
+  ok  6 [kit-firefox] › e2e\kit\s60.spec.ts:100:1 › AC6: Hardware without Device model is refused, with the server's error on that field (3.7s)
+  ok  7 [kit-firefox] › e2e\kit\s60.spec.ts:116:1 › AC6: a value typed for Hardware is not sent once Software is picked (3.3s)
+  ok  8 [kit-firefox] › e2e\kit\s60.spec.ts:130:1 › AC6: a user who may read Category but not set it sees no category field, and the ticket saves (3.3s)
+  ok  9 [kit-webkit] › e2e\kit\s60.spec.ts:73:1 › AC6: Hardware shows Device model, Software hides it, and a Hardware ticket saves (5.5s)
+  ok 10 [kit-webkit] › e2e\kit\s60.spec.ts:100:1 › AC6: Hardware without Device model is refused, with the server's error on that field (5.5s)
+  ok 11 [kit-webkit] › e2e\kit\s60.spec.ts:116:1 › AC6: a value typed for Hardware is not sent once Software is picked (5.8s)
+  ok 12 [kit-webkit] › e2e\kit\s60.spec.ts:130:1 › AC6: a user who may read Category but not set it sees no category field, and the ticket saves (5.5s)
+  12 passed (1.0m)
+PASS AC6 embedded form
+s60-widget: PASS

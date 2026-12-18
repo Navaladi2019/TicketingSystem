@@ -1,7 +1,7 @@
 // The ticket page's data and its pure rules (S48, ADR-013 D8): the published state model, the legal next states,
 // and how an edit that got a 412 is merged with the record as someone else left it.
 import { useQuery } from "@tanstack/react-query"
-import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, type JsonSchema } from "@nava/forms-core"
+import { EDITABLE_KINDS, fieldKind, formSchemaOf, isRecord, optionsOf, parseCategories, parseRule, ruleVisible, type Categories, type JsonSchema } from "@nava/forms-core"
 import type { components, Me } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
@@ -83,11 +83,10 @@ export function missingKeys(c: Change, r: NavaRecord): string[] {
   })
 }
 
-const BLANK_EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
 /** E5-1 (the schema half): a property the page has an edit control for, that is no secret and no rule hides. */
 export function blankDrawable(schema: JsonSchema, data: Record<string, unknown>): boolean {
   if (schema["x-nava-secret"] || schema.writeOnly === true) return false
-  if (!BLANK_EDITABLE.includes(fieldKind(schema))) return false
+  if (!EDITABLE_KINDS.includes(fieldKind(schema))) return false
   const rule = parseRule(schema)
   return !rule || ruleVisible(rule, data[rule.when.field])
 }
@@ -128,7 +127,7 @@ export function useTypeModel(type: string) {
     staleTime: 60_000,
     queryFn: async () => {
       const v = await api.entityTypes.get(type)
-      return { schema: (isRecord(v.schema) ? v.schema : {}) as JsonSchema, states: parseStates(v.states) }
+      return { schema: formSchemaOf(v), base: (isRecord(v.schema) ? v.schema : {}) as JsonSchema, categories: parseCategories(v.categories) as Categories | undefined, states: parseStates(v.states) }
     },
   })
 }

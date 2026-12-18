@@ -83,6 +83,8 @@
             label: "The requester portal"
           - page: system/console-workspace.md
             label: "The fulfiller workspace"
+          - page: system/console-admin.md
+            label: "The admin console"
           - page: system/design-system.md
             label: "Design system"
           - page: system/keycloak.md
@@ -301,6 +303,8 @@
             label: "A2: requester widget v2, design tokens, tenant theme"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
+          - page: adr/adr-007-e2.md
+            label: "E2: the contrast check covers main button text on hover"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -333,16 +337,24 @@
             label: "E3: CI-6 rewrite (c), one-group my_groups renders scalar ="
           - page: adr/adr-010-e4.md
             label: "E4: the region tree is kept current with partial writes"
+          - page: adr/adr-010-e5.md
+            label: "E5: create forms send only the fields the user set"
       - page: adr/adr-011.md
         label: "ADR-011 Inbound caller identity (webhooks, callbacks, email)"
         children:
+          - page: adr/adr-011-a1.md
+            label: "A1: addresses carry a permanent label per customer"
           - page: adr/adr-011-e1.md
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
+          - page: adr/adr-011-e2.md
+            label: "E2: messages for a suspended customer are refused"
       - page: adr/adr-012.md
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
         children:
           - page: adr/adr-012-a1.md
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
+          - page: adr/adr-012-e1.md
+            label: "E1: the requester is a person, and a missing email refuses"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -377,6 +389,12 @@
             label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
+      - page: adr/adr-019.md
+        label: "ADR-019 One shared model: links, actions, rules, dates"
+      - page: adr/adr-020.md
+        label: "ADR-020 Workflow engine: 512 history shards"
+      - page: adr/adr-021.md
+        label: "ADR-021 Customer pods, and moving a customer"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -462,6 +480,8 @@
             label: "Requester portal"
           - page: stories/s48.md
             label: "Fulfiller workspace"
+          - page: stories/s49.md
+            label: "Admin console"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
           - page: stories/s51.md
@@ -476,6 +496,10 @@
             label: "Your own time zone"
           - page: stories/s59.md
             label: "Category fields"
+          - page: stories/s60.md
+            label: "Forms that follow the category"
+          - page: stories/s61.md
+            label: "Set up categories in the console"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
@@ -514,3 +538,5 @@
       label: "Troubleshooting"
     - page: operations/listeners.md
       label: "Unpublished listeners"
+    - page: operations/temporal-production.md
+      label: "Temporal server in production"

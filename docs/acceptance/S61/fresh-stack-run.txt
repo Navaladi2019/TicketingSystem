@@ -1,0 +1,65 @@
+== setup
+== steps 1-4, 6, 7 and isolation: console/e2e/category-admin-stack.spec.ts
+
+Running 4 tests using 1 worker
+
+  ok 1 [stack-chromium] › e2e\category-admin-stack.spec.ts:164:3 › S61 › story steps 1 to 4 and 7: set up, add, retire, refusals, lock (24.3s)
+  -  2 [stack-chromium] › e2e\category-admin-stack.spec.ts:301:3 › S61 › story step 5: with categories off, publishing says they are not turned on; once they are, the same Publish works
+  ok 3 [stack-chromium] › e2e\category-admin-stack.spec.ts:330:3 › S61 › isolation: tenant B's administrator gets no tenant A type and cannot publish to it (3.4s)
+  ok 4 [stack-chromium] › e2e\category-admin-stack.spec.ts:352:3 › S61 › story step 6: a non-admin gets permission-denied (3.4s)
+
+  1 skipped
+  3 passed (33.4s)
+PASS steps 1-4, 6, 7 and isolation
+== step 5: NAVA_CATEGORIES_ENABLED=false
+
+Running 4 tests using 1 worker
+
+  -  1 [stack-chromium] › e2e\category-admin-stack.spec.ts:164:3 › S61 › story steps 1 to 4 and 7: set up, add, retire, refusals, lock
+  ok 2 [stack-chromium] › e2e\category-admin-stack.spec.ts:301:3 › S61 › story step 5: with categories off, publishing says they are not turned on; once they are, the same Publish works (13.9s)
+  -  3 [stack-chromium] › e2e\category-admin-stack.spec.ts:330:3 › S61 › isolation: tenant B's administrator gets no tenant A type and cannot publish to it
+  -  4 [stack-chromium] › e2e\category-admin-stack.spec.ts:352:3 › S61 › story step 6: a non-admin gets permission-denied
+
+  3 skipped
+  1 passed (15.6s)
+PASS step 5 (categories off, then on: the same Publish works)
+categories on again
+== the canary walk (CI-C5)
+
+Running 29 tests using 1 worker
+
+  ok  1 [canary] › e2e\canary\canary.spec.ts:39:1 › CI-C5 canary: the masked role's walk is green (18.1s)
+  ok  2 [canary] › e2e\canary\canary.spec.ts:44:1 › CI-C5 canary red path: mask removed turns the walk red (22.3s)
+  ok  3 [canary] › e2e\canary\canary.spec.ts:52:1 › CI-C5 canary red path: mask removed turns every registered screen red (26.2s)
+  ok  4 [canary] › e2e\canary\canary.spec.ts:62:1 › CI-C5 canary red path: record not loaded turns the walk red (1.5m)
+  ok  5 [canary] › e2e\canary\canary.spec.ts:68:1 › CI-C5 canary red path: a failed record call alone turns the walk red (53.5s)
+  ok  6 [canary] › e2e\canary\canary.spec.ts:79:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (63ms)
+  ok  7 [canary] › e2e\canary\canary.spec.ts:89:1 › CI-C5 canary: every console route has a canary screen or a reason (9ms)
+  ok  8 [canary] › e2e\canary\canary.spec.ts:95:1 › CI-C5 canary red path: a route added without a canary screen turns the audit red (10ms)
+  ok  9 [canary] › e2e\canary\canary.spec.ts:132:1 › CI-C5 canary: a download is unpacked (gzip, zip, xlsx) before the leak check, and an undecodable one is unread (21ms)
+  ok 10 [canary] › e2e\canary\canary.spec.ts:146:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (6ms)
+  ok 11 [canary] › e2e\canary\canary.spec.ts:155:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (24.7s)
+  ok 12 [canary] › e2e\canary\canary.spec.ts:160:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (15ms)
+  ok 13 [canary] › e2e\canary\canary.spec.ts:172:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (7ms)
+  ok 14 [canary] › e2e\canary\canary.spec.ts:179:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (31.4s)
+  ok 15 [canary] › e2e\canary\canary.spec.ts:184:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (44.3s)
+  ok 16 [canary] › e2e\canary\canary.spec.ts:189:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (29.4s)
+  ok 17 [canary] › e2e\canary\canary.spec.ts:197:3 › CI-C5 canary (S60): with the category field masked, the walk of the category forms is green (7.6s)
+  ok 18 [canary] › e2e\canary\canary.spec.ts:202:3 › CI-C5 canary (S60) red path: the mask on the category field removed turns each category form red (10.3s)
+  ok 19 [canary] › e2e\canary\canary.spec.ts:197:3 › CI-C5 canary (S60): with the category masked, the walk of the category forms is green (8.6s)
+  ok 20 [canary] › e2e\canary\canary.spec.ts:202:3 › CI-C5 canary (S60) red path: the mask on the category removed turns each category form red (9.5s)
+  ok 21 [canary] › e2e\canary\gaps.spec.ts:30:1 › a console page under /realms/ is not taken for the identity provider (13ms)
+  ok 22 [canary] › e2e\canary\gaps.spec.ts:40:3 › leak: direct (985ms)
+  ok 23 [canary] › e2e\canary\gaps.spec.ts:40:3 › leak: redirect (990ms)
+  ok 24 [canary] › e2e\canary\gaps.spec.ts:40:3 › leak: reset (940ms)
+  ok 25 [canary] › e2e\canary\gaps.spec.ts:49:3 › failed /history on portal: request view (S47) (8.4s)
+  ok 26 [canary] › e2e\canary\gaps.spec.ts:49:3 › failed /comments on portal: request view (S47) (7.7s)
+  ok 27 [canary] › e2e\canary\gaps.spec.ts:82:3 › download: cut (1.1s)
+  ok 28 [canary] › e2e\canary\gaps.spec.ts:82:3 › download: binary (792ms)
+  ok 29 [canary] › e2e\canary\gaps.spec.ts:82:3 › download: gzip (801ms)
+
+  Slow test file: [canary] › e2e\canary\canary.spec.ts (6.3m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  29 passed (6.7m)
+PASS canary walk green
+s61: PASS

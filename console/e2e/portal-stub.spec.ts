@@ -4,6 +4,7 @@
 import { fileURLToPath } from "node:url"
 
 import { expect, test } from "./guards/fixture.ts"
+import { copyIdCheck, stubClipboard } from "./copy-id.ts"
 import { keyboardRaise, portalJourney } from "./portal/journey.ts"
 import { startStub, TENANTS, type Stub } from "./stub-server.ts"
 
@@ -39,12 +40,12 @@ function portalApi() {
     if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create", "write"], readable: Object.keys(schema.properties), writable: Object.keys(schema.properties) } }
     if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema } }
     if (path === "/api/v1/records/incident" && req.method === "POST") {
-      // As the server does: a body without the required `state` is refused, so a form that drops the default fails here too.
+      // As the server does (ADR-010-E5): the form leaves out untouched defaults and the server fills them.
       const sent = (req.body as { data?: Record<string, unknown> }).data ?? {}
-      if (typeof sent.state !== "string" || typeof sent.short_description !== "string") return { status: 422, body: { type: "urn:nava:problem:record_invalid", title: "invalid", status: 422, code: "record_invalid", detail: "", fields: [{ pointer: "/data/state" }] } }
+      if (sent.state !== undefined || sent.priority !== undefined || typeof sent.short_description !== "string") return { status: 422, body: { type: "urn:nava:problem:record_invalid", title: "invalid", status: 422, code: "record_invalid", detail: "", fields: [{ pointer: "/data/state" }] } }
       if (!stored.has(key)) {
         const n = records.length + 1
-        records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: (req.body as { data: object }).data, created_at: at, updated_at: at })
+        records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: { state: "new", priority: 3, ...sent }, created_at: at, updated_at: at })
         stored.set(key, records[n - 1])
       }
       return { status: 201, body: stored.get(key) }
@@ -82,6 +83,7 @@ async function begin(guard: import("./guards/fixture.ts").Guard) {
 test("CI-C8 portal journey (stub): raise, my requests, open, comment; double click creates one record; axe at every state", async ({ guard }) => {
   test.slow()
   const s = await begin(guard)
+  await stubClipboard(guard.page)
   const { number } = await portalJourney({
     guard,
     base: s.url,
@@ -92,12 +94,21 @@ test("CI-C8 portal journey (stub): raise, my requests, open, comment; double cli
     },
   })
   expect(number).toBe("INC0001")
+  // TICK-1387: Copy id on the comment author and the history actor.
+  await guard.page.goto(`${s.url}/portal/requests/incident/00000000-0000-4000-8000-000000000001`)
+  await expect(guard.page.getByTestId("request-view")).toBeVisible({ timeout: 15_000 })
+  await copyIdCheck(guard, guard.page, "request-history", "Ada Lovelace", ME, "portal: copy id (history)")
+  await copyIdCheck(guard, guard.page, "request-comments", "Ada Lovelace", ME, "portal: copy id (comments)")
 })
 
 test("CI-C7 portal: raise by keyboard alone", async ({ guard }) => {
   test.slow()
   const s = await begin(guard)
+  // Wait for the capabilities answer before leaving: WebKit reports a request cut short by the next navigation as a
+  // page error ("due to access control checks").
+  const capabilities = guard.page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/entity-types/incident/capabilities")
   await guard.page.goto(s.url + "/portal")
   await expect(guard.page.getByTestId("account-menu")).toBeVisible()
+  await capabilities
   await keyboardRaise(guard, s.url, "From the keyboard")
 })
