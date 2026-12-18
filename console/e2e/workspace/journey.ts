@@ -84,11 +84,12 @@ export async function fulfillerJourney({ guard, number, note, reply, signIn, bas
   await ticketA11y(guard, page, "ticket: work note")
   await page.getByRole("button", { name: "Add work note" }).click()
   await expect(page.getByTestId("ticket-conversation")).toContainText(note)
-  await expect(page.getByTestId("ticket-conversation").locator('[data-visibility="internal"]')).toContainText("Work note · team only")
+  // Filtered to this note and this reply: on the real stack the ticket already holds the requester's public comment.
+  await expect(page.getByTestId("ticket-conversation").locator('[data-visibility="internal"]').filter({ hasText: note })).toContainText("Work note · team only")
   await page.getByLabel("Public reply", { exact: true }).click()
   await page.getByLabel("Write a reply").fill(reply)
   await page.getByRole("button", { name: "Send reply" }).click()
-  await expect(page.getByTestId("ticket-conversation").locator('[data-visibility="public"]')).toContainText(reply)
+  await expect(page.getByTestId("ticket-conversation").locator('[data-visibility="public"]').filter({ hasText: reply })).toHaveCount(1)
 
   // History, with names (never a bare id).
   await page.getByRole("tab", { name: "History" }).click()
