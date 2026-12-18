@@ -3,8 +3,8 @@ title: "Design system: tokens, components and the form model"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
-adrs: [ADR-013, ADR-007-A2, ADR-007-E1, ADR-015]
-stories: [S46, S47, S51, S60]
+adrs: [ADR-013, ADR-007-A2, ADR-007-E1, ADR-007-E2, ADR-015]
+stories: [S46, S47, S51, S52, S60]
 ---
 
 Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
@@ -35,11 +35,11 @@ shadcn's own variables (`--background`, `--primary`, `--sidebar`, …) are alias
 
 ### The contrast pairs
 
-`tokens/src/contrast.ts` lists the colour pairs that must stay readable (WCAG 2 AA, [ADR-007-E1](../adr/adr-007-e1.md)). The tests check each one in light and dark.
+`tokens/src/contrast.ts` lists the colour pairs that must stay readable (WCAG 2 AA, [ADR-007-E1](../adr/adr-007-e1.md), [ADR-007-E2](../adr/adr-007-e2.md)). The tests check each one in light and dark. The server ([The tenant theme](tenant-theme.md#the-contrast-check)) and the [Portal theme](console-admin.md#portal-theme-s52) screen check a tenant's colours against the same 15 pairs.
 
 | Foreground | On | At least |
 |---|---|---|
-| `on-accent` | `accent` | 4.5:1 |
+| `on-accent` | `accent`, `accent-hover` (S52) | 4.5:1 |
 | `accent-text` | `surface`, `bg`, `accent-subtle` | 4.5:1 |
 | `text` | `surface`, `bg`, `accent-subtle` | 4.5:1 |
 | `text-2` | `surface`, `bg` | 4.5:1 |
@@ -47,7 +47,7 @@ shadcn's own variables (`--background`, `--primary`, `--sidebar`, …) are alias
 | `focus` | `surface`, `bg` | 3:1 |
 | `border-strong` | `surface`, `bg` | 3:1 |
 
-`border` is decorative only (dividers, card edges, table rules) and has no pair; a control's outline uses `border-strong`. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (`accent-hover`), never a see-through version of a colour.
+`border` is decorative only (dividers, card edges, table rules) and has no pair; a control's outline uses `border-strong`. The list covers one hover colour, `accent-hover`, the main button's background under the mouse. It covers no other hover background, such as an outline button's ([accepted in ADR-007-E2](../adr/adr-007-e2.md#accepted-risk)). A filled button must use a hover token, never a see-through version of a colour, because no pair can check that.
 
 ## The form model: `@nava/forms-core`
 

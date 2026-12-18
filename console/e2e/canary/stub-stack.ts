@@ -127,6 +127,8 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
       if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }
       if (path === rec) return { status: 200, body: record() }
+      // TICK-1412: the portal's actions. Labels are the tenant's own text; the list carries no field.
+      if (path === rec + "/transitions") return { status: 200, body: [{ to: "in_progress", label: "Reopen" }] }
       if (path === rec + "/history" && fixture === "history fetch fails") return { status: 0, body: null, destroy: true }
       if (path === rec + "/history" && fixture === "history redirect leak") return { status: 302, body: {}, headers: { location: rec + "/history-moved" } }
       if (path === rec + "/history-moved") return { status: 200, body: { items: [{ at, actor_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", source: "api", action: "update", changed: [], after: { [c.maskedKey]: c.masked, [c.visibleKey]: c.visible } }] } }

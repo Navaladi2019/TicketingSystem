@@ -29,5 +29,5 @@ A new default colour can leave a theme that a tenant saved while it passed below
 1. Dump every stored theme as an operator (`tenant_theme`, one row per tenant that set one) into a JSON array of `{"tenant": "<tenant id>", "theme": <body>}`, where `<body>` is the row's `body`. Keep the file off the repository and delete it afterwards.
 2. From the release commit, run `go run ./cmd/nava-themecheck --themes <dump.json>`.
 
-**Passes when** it prints `nava-themecheck: N theme(s) pass` and exits 0. Exit 1 names each failing tenant and pair (never a colour value): the release is blocked and the defaults are fixed, because there is no tenant notification channel. Exit 2 means the dump could not be read. **Record** the date, the release and the result in the release's acceptance notes.
+**Passes when** it prints `nava-themecheck: N theme(s) pass` and exits 0. Exit 1 names each failing tenant and pair (never a colour value): the release is blocked and the defaults are fixed, because there is no tenant notification channel. Exception (ADR-007-E2): for `on-accent/accent-hover`, the Technical Lead asks the tenant's admin to set `color-accent-hover`. Exit 2 means the dump could not be read. **Record** the date, the release and the result in the release's acceptance notes.
 

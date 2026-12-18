@@ -256,7 +256,7 @@ data is in it:
 
 | Area | Screens walked | What the walk does there |
 |---|---|---|
-| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button |
+| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button. Opens the dialog of the first action the request offers ([S52](../stories/s52.md)) |
 | [Workspace](../system/console-workspace.md) (S48, S76) | The queue, its No group view, New ticket, the ticket | Submits the form. Checks the details, conversation and history one by one, and clicks every **Copy id** button |
 | [Admin](../system/console-admin.md) (S49, S61) | A type's Fields and Categories tabs, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
 

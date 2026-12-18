@@ -14,13 +14,14 @@ import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
 import { Ticket } from "~/workspace/ticket/Ticket"
 import { Access } from "~/admin/Access"
+import { ThemeSettings } from "~/admin/Theme"
 import { AuditLog } from "~/admin/AuditLog"
 import { EditType } from "~/admin/EditType"
 import { NewType } from "~/admin/NewType"
 import { TypesList } from "~/admin/TypesList"
 import { TypeView } from "~/admin/TypeView"
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
-import { ScrollTextIcon, ShapesIcon } from "lucide-react"
+import { PaletteIcon, ScrollTextIcon, ShapesIcon } from "lucide-react"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
 function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
@@ -40,6 +41,7 @@ function AdminNav() {
   const { areas } = useAreas(me.data)
   if (!areas.includes("admin")) return null
   return (
+    <>
     <SidebarGroup>
       <SidebarGroupLabel>{t("admin.nav.label")}</SidebarGroupLabel>
       <SidebarMenu>
@@ -57,6 +59,18 @@ function AdminNav() {
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>
+    <SidebarGroup>
+      <SidebarGroupLabel>{t("admin.nav.embedding")}</SidebarGroupLabel>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/theme" />}>
+            <PaletteIcon />
+            <span>{t("admin.theme.title")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+    </>
   )
 }
 
@@ -81,7 +95,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   }
   const root = createRootRoute({
     component: () => <Shell navSections={navSections} />,
-    notFoundComponent: NotFoundState,
+    notFoundComponent: () => <NotFoundState />,
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })
   const index = createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => redirect({ to: "/portal" }) })
@@ -173,7 +187,8 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
     },
   })
   const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminAudit]
+  const adminTheme = createRoute({ getParentRoute: () => root, path: "/admin/theme", component: () => <AreaGate area="admin"><ThemeSettings /></AreaGate> })
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminAudit, adminTheme]
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }

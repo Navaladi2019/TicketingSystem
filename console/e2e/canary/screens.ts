@@ -45,6 +45,14 @@ registerScreen(
     // TICK-1387: the comment and history rows carry a copy-id button; each must copy a principal id and nothing else.
     await copyEveryId(page, "request-comments")
     await copyEveryId(page, "request-history")
+    // TICK-1412: an action's dialog, where the record offers one, shows the record's number and no field of it.
+    const actions = page.getByTestId("request-actions").getByRole("button")
+    if ((await actions.count()) > 0) {
+      await actions.first().click()
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5_000 })
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+    }
   },
 )
 
