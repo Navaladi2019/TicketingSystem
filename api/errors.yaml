@@ -139,7 +139,7 @@ codes:
   - code: masked_field
     status: 400
     title: Masked field
-    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you. See errors for the field.
+    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you, or the access decision you asked to explain tests such a field. See errors for the field, when the request named it.
   - code: field_not_writable
     status: 422
     title: Field not writable
@@ -280,3 +280,35 @@ codes:
     status: 422
     title: Embedding client body invalid
     detail: The request body is not strict JSON. See errors for the failing member. Nothing was written.
+  - code: second_approval_required
+    status: 409
+    title: Second approval required
+    detail: The change widens access and needs a change request that another tenant admin approves. Nothing was written.
+  - code: not_widening
+    status: 409
+    title: No approval needed
+    detail: The change does not widen access, so it needs no change request.
+  - code: approver_is_requester
+    status: 403
+    title: Approver is the requester
+    detail: Another tenant admin must approve this change request.
+  - code: approver_not_separate
+    status: 403
+    title: Approver is not separate from the requester
+    detail: The approver cannot be shown to be a different person from the requester, or became an admin after the request was filed.
+  - code: requester_not_user
+    status: 403
+    title: Requester is not a person
+    detail: Only a person can file a change request.
+  - code: request_expired
+    status: 409
+    title: Change request expired
+    detail: The change request has expired. File a new one.
+  - code: request_stale
+    status: 409
+    title: Change request is stale
+    detail: What the change request was filed against has changed. File a new one.
+  - code: request_decided
+    status: 409
+    title: Change request already decided
+    detail: The change request is already approved, rejected or withdrawn.

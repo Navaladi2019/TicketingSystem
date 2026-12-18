@@ -237,6 +237,8 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.HistoryTooLong: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true,
 		problem.NumberFormatExists: true, problem.NumberingTemplatesUnavailable: true,
 		problem.LinkTargetNotFound: true, problem.LinkExists: true,
+		problem.SecondApprovalRequired: true, problem.NotWidening: true, problem.ApproverIsRequester: true, problem.ApproverNotSeparate: true,
+		problem.RequesterNotUser: true, problem.RequestExpired: true, problem.RequestStale: true, problem.RequestDecided: true,
 		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
 		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true,
 	}

@@ -3,14 +3,14 @@ title: "Access API: publish, read and explain an entity type's access"
 section: system
 status: delivered
 normative: docs/architecture/access-document-format2.md
-sources: [internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md]
+sources: [internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md, internal/server/access_evaluate.go, internal/server/accessrequests.go, internal/server/twopersonsetting.go, internal/server/groups.go, internal/platform/apihttp/actions.go, api/paths/access-change-requests.yaml, api/paths/groups.yaml, docs/architecture/record-acl.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md]
 packages: [internal/server, internal/authz]
-adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-001]
-stories: [S30, S10, S31, S19, S50]
+adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-001, ADR-012-A1]
+stories: [S30, S10, S31, S19, S50, S53]
 invariants: [I5, I8, I1]
-operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess]
-tables: [acl_versions]
-tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestSplitCoupledLeavesAPlainACLBodyAlone, TestSplitCoupledTakesTheDefinitionAndFormatOut, TestSplitCoupledRefusals, TestMaskPublishCoupledWithADefinitionThatKeepsTheFieldIsRefused, TestCoupledPublishLinkingAnotherFormatTakesANewEpoch, TestMaskCouplingInvalidReplayAndCrossTenant, TestPutAccessStoresTransitionPolicies, TestPutAccessRefusesMalformedTransitionPolicies, TestPutAccessChecksTransitionTargetsAgainstTheCoupledDefinition]
+operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listGroups]
+tables: [acl_versions, access_change_request]
+tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestSplitCoupledLeavesAPlainACLBodyAlone, TestSplitCoupledTakesTheDefinitionAndFormatOut, TestSplitCoupledRefusals, TestMaskPublishCoupledWithADefinitionThatKeepsTheFieldIsRefused, TestCoupledPublishLinkingAnotherFormatTakesANewEpoch, TestMaskCouplingInvalidReplayAndCrossTenant, TestPutAccessStoresTransitionPolicies, TestPutAccessRefusesMalformedTransitionPolicies, TestPutAccessChecksTransitionTargetsAgainstTheCoupledDefinition, TestTick1422WideningPutNeedsASecondAdmin, TestTwoPersonGate, TestTwoPersonGateOnTheCoupledPublish, TestTick1422FileAChangeRequest, TestTick1422Approve, TestTick1422ApproveRefusals, TestTick1422StaleRequest, TestTick1422RejectAndWithdraw, TestTick1422ListAndGet, TestTick1422ReasonsPointIntoTheStoredDocument, TestTick1422AIRunIDIsRefused, TestTick1422EdgeRefusals, TestTick1422TwoPersonSetting, TestTick1422GroupsSearchAndPages, TestListGroupsRefusals, TestEvaluateAccessReadsNoRecordAndWritesNothing, TestEvaluateAccessRunsOneAtATimePerTenant, TestEvaluateAccessFreesTheSlotHoweverItEnds, TestEvaluateAccessCountsOverlappingMembershipsExactly, TestEvaluateAccessAboveTheCapCountsPerGroup, TestReadsMaskedFieldCoversTheTrace]
 ---
 
 ## Purpose
@@ -96,6 +96,7 @@ wrong.
 | 6 | Grammar, references, caps, mask fields, ids not in this tenant | `422 invalid_access_policy` with every problem and its pointer |
 | 6a | S19, coupled publish only: the body's `definition` and `number_format` are published as by `POST .../versions` (same checks, same answers) in the same transaction | `422 number_format_invalid`, `schema_breaking_change`, ... |
 | 6b | S19: re-check masks against the type's current number format (`Store.CheckMaskCoupling`) | `422 mask_conflicts_number_format` |
+| 6c | S53: the change widens access and the tenant's two-person rule is on | `409 second_approval_required` with `reasons` ([two-person approval](#two-person-approval-s53)) |
 | 7 | Insert the version and one `acl_policy` audit entry | `200` with the new `ETag` |
 
 Step 1 comes first so an oversized body costs no database connection
@@ -187,8 +188,109 @@ in the caller's tenant.
 | `rule_id` | Kept for one release (ADR-010 D10): the policy's original format-1 id when it was converted from one, else the policy name; `null` on a deny |
 | `trace` | Each named condition reached, with `condition`, `policy` and its boolean `value` |
 | `invalid` | Each voided policy, with `policy`, `code` and its `/policies/<index>` pointer. A voided policy grants nothing (D5) and is counted in `authz_policy_invalid_total` |
-| `masked_fields` | Fields hidden from the target user that the asking admin may read |
+| `masked_fields` | Fields hidden from the target user that the asking admin may read. When the decision itself tests a field hidden from the admin, there is no answer at all: `400 masked_field` (S53) |
 | `acl_version` | The version evaluated |
+
+## Two-person approval (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-7 to
+A1-12. Every route below is tenant-admin only (`RequireTenantAdminTx`, first,
+in the route's own transaction): anyone else gets `403 forbidden`, and an id
+or key of another tenant is the same `404` as an unknown one. What the server
+decides, and why, is on [Core: record ACL](core-acl.md#two-person-approval-s53).
+
+### `PUT …/access` and a widening change
+
+After the checks in [PUT check order](#put-check-order), the publish compares
+the new document with the newest version under the type's lock
+(`authz.ClassifyChange`). While the tenant's rule is on, a **widening**
+change answers `409 second_approval_required` with `reasons[]` and writes
+nothing; a narrowing change, or the type's first version, is published as
+before. Each reason has a `code` (`policy_added`, `op_added`,
+`condition_relaxed`, `transition_to_added`, `subject_added`, `mask_removed`,
+`mask_relaxed`, `mask_property_dropped` or `undecidable`) and a JSON
+`pointer` into the body `PUT` takes, for example `/rules/policies/3/to/1` or
+`/masks/2`.
+
+A non-null `ai_run_id` is `422 invalid_access_policy` at `/ai_run_id` on `PUT`
+and on a filing: AI drafting comes with S56. A null one is accepted.
+
+### The dry run: `POST …/access:evaluate`
+
+`evaluateEntityTypeAccess` takes the draft `{document, masks}` and an optional
+`If-Match` (a stale one is `412`), and answers `200 {problems, classification,
+impact}`:
+
+| Member | Meaning |
+|---|---|
+| `problems` | What the publish would refuse, with a pointer, a code and an English message that never repeats a value of the draft. When there are any, `classification` and `impact` are null. |
+| `classification` | `initial`, `narrowing` or `widening`, with the reasons above; the same classifier as the publish gate. |
+| `impact` | For each op (`read`, `write`, `internal`, `transition`) and each masked field: how many of the tenant's users hold it in `all` records, `conditional`ly or in `none`, before and after. `principals_total` counts the tenant's users, disabled ones included; integrations are left out. `approximate` is true above 256 membership sets. |
+
+- **It writes nothing and reads no record, share or comment**
+  (`TestEvaluateAccessReadsNoRecordAndWritesNothing` captures its statements).
+  So it is the one `POST` that takes **no `Idempotency-Key`**: it is registered
+  with `idempotency.Middleware.PassReads`.
+- **One at a time per tenant and replica.** A second call while one runs is
+  `429 rate_limited` with `Retry-After: 1`. The slot is released however the
+  call ends (`TestEvaluateAccessFreesTheSlotHoweverItEnds`), and the count runs
+  after the transaction, so it holds no pool connection. One tenant can still
+  keep about one core busy on each replica: accepted risk `AR-TICK-1421-01`.
+  Its budget (2 s p95) is in [Benchmarks](../benchmarks/index.md).
+- Any other body member, `explain` included, is `400 unknown_field`; a repeated
+  member name is `422 invalid_access_policy`.
+
+How the counts are computed is on [Core: record ACL](core-acl.md#the-dry-run-s53).
+
+### Change requests
+
+| Route | Operation | Does |
+|---|---|---|
+| `POST /api/v1/entity-types/{key}/access-change-requests` | `createAccessChangeRequest` | Files `{document, masks, base_acl_version}`: 201 `pending`. A stale base is `412`; a narrowing change is `409 not_widening`; the publish checks give the same `422`s as `PUT`; an integration is `403 requester_not_user`. |
+| `POST /api/v1/access-change-requests` | `createAccessSettingChangeRequest` | Files `{"kind": "setting", "setting_value": false}`: turning the two-person rule off. |
+| `GET /api/v1/access-change-requests` | `listAccessChangeRequests` | The tenant's requests, filtered by `state` and `entity_type`, paged with `cursor`. |
+| `GET /api/v1/access-change-requests/{id}` | `getAccessChangeRequest` | One request, with the computed `expired` and `stale`. |
+| `POST /api/v1/access-change-requests/{id}:approve` | `approveAccessChangeRequest` | Publishes the stored bytes, `published_by` the approver, and answers 200 with the new version. A setting request sets the rule instead. |
+| `POST /api/v1/access-change-requests/{id}:reject` | `rejectAccessChangeRequest` | Any tenant admin rejects a pending request. |
+| `POST /api/v1/access-change-requests/{id}:withdraw` | `withdrawAccessChangeRequest` | The requester withdraws it; anyone else is `403`. |
+
+A request answer carries `id`, `kind`, `entity_type`, `base_acl_version`,
+`document`, `masks`, `setting_value`, `reasons`, `requested_by`, `ai_run_id`
+(always null), `state`, `created_at`, `expires_at`, `expired`, `stale`,
+`decided_by`, `decided_at` and `applied_version`.
+
+An approver who is not a person (an integration or AI) gets `403 forbidden`; there is no `approver_not_user` code. An approval is also refused with `403 approver_is_requester`, `403
+approver_not_separate`, `409 request_expired`, `409 request_stale`, `409
+request_decided`, or the publish checks' `422` (a group the request names was
+removed since). A rejection and a withdrawal of a decided request are `409
+request_decided`. The writes take an `Idempotency-Key`; a replay writes once.
+
+`POST /api/v1/access-change-requests/{id}` with no verb is `405` with `Allow:
+GET, HEAD` (`apihttp.ActionMux`); an unknown verb is `404`.
+
+### The setting: `/api/v1/tenant/settings/access-two-person`
+
+`getTenantAccessTwoPerson` answers `{enabled}` with an `ETag`.
+`putTenantAccessTwoPerson` takes `{enabled}` with `If-Match`. Turning it **on**
+is written at once, with a `tenant_setting` audit entry. Turning it **off** is
+`409 second_approval_required`: the admin files a setting request and a second
+admin approves it, which sets `{"enabled": false}`. A tenant with one admin
+asks the operator ([nava-onboard](nava-onboard.md#turning-the-two-person-rule-off-for-a-one-admin-tenant-s53)).
+
+### Groups: `GET /api/v1/groups`
+
+`listGroups` lists the tenant's live groups as `{id, name, path}`, sorted by
+path, at most 1,000 a page. `q` keeps the groups whose path contains it,
+without case; `next_cursor` (present when `truncated` is true) is passed back
+as `cursor`. Any other query parameter is refused. Tenant admins only. It
+writes nothing.
+
+### The explainer and masked fields
+
+`GET /api/v1/access/explain` answers `400 masked_field`, with no decision, no
+trace and no field named, when the read or `internal` decision for the user
+tests a field the asking admin cannot read (A1-10). Otherwise each call told
+the admin one bit of the hidden value.
 
 ## Proving tests
 
@@ -204,10 +306,18 @@ in the caller's tenant.
 | Lint on `not` over a caller test | `TestPrepareWarnsOnNotOverCallerLeaves` |
 | The setting's default and range | `TestLoadACLMaxDocumentBytes` |
 | Explainer `policy`, `trace`, `invalid` | `TestExplainPolicyTraceAndInvalid`, `TestS30Format2DenyTraceHasAFalseStep` |
+| S53: a widening `PUT` is 409 and writes nothing | `TestTick1422WideningPutNeedsASecondAdmin`, `TestTwoPersonGate`, `TestTwoPersonGateOnTheCoupledPublish` |
+| S53: filing, approving, refusals, the stale request | `TestTick1422FileAChangeRequest`, `TestTick1422Approve`, `TestTick1422ApproveRefusals`, `TestTick1422StaleRequest`, `TestTick1422RejectAndWithdraw`, `TestTick1422ListAndGet` |
+| S53: reasons point into the stored document | `TestTick1422ReasonsPointIntoTheStoredDocument` |
+| S53: `ai_run_id` refused; 405 and other edges | `TestTick1422AIRunIDIsRefused`, `TestTick1422EdgeRefusals` |
+| S53: the setting | `TestTick1422TwoPersonSetting` |
+| S53: `GET /groups` search and pages | `TestTick1422GroupsSearchAndPages`, `TestListGroupsRefusals` |
+| S53: the dry run reads no record, one at a time | `TestEvaluateAccessReadsNoRecordAndWritesNothing`, `TestEvaluateAccessRunsOneAtATimePerTenant`, `TestEvaluateAccessCountsOverlappingMembershipsExactly`, `TestEvaluateAccessAboveTheCapCountsPerGroup` |
+| S53: the explainer's `masked_field` | `TestReadsMaskedFieldCoversTheTrace` |
 
 ## Links
 
 - Evaluation, planner and the list read path: [Core: record ACL](core-acl.md).
 - The table and its constraints: [Access control and masks](../database/acl.md).
 - Operator setting: [Access document size limit](../operations/acl-document-limit.md).
-- Stories: [S30](../stories/s30.md), [S31](../stories/s31.md); decisions: [ADR-010](../adr/adr-010.md), [ADR-010-A1](../adr/adr-010-a1.md), [ADR-010-A2](../adr/adr-010-a2.md).
+- Stories: [S30](../stories/s30.md), [S31](../stories/s31.md), [S53](../stories/s53.md); decisions: [ADR-010](../adr/adr-010.md), [ADR-010-A1](../adr/adr-010-a1.md), [ADR-010-A2](../adr/adr-010-a2.md), [ADR-012-A1](../adr/adr-012-a1.md).

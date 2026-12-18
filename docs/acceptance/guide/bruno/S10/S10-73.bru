@@ -1,0 +1,48 @@
+meta {
+  name: S10.73 Dry run naming a group the tenant does not have: 200 with the problem, no counts
+  type: http
+  seq: 73
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": [
+        {
+          "name": "x",
+          "ops": [
+            "read"
+          ],
+          "when": {
+            "member_of": {
+              "groups": [
+                "00000000-0000-4000-8000-00000000dead"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('foreign_id at the group', () => expect(b.problems.map(p => p.pointer + ' ' + p.code)).to.eql(['/policies/0/when/member_of/groups/0 foreign_id']));
+  test('no classification, no impact', () => { expect(b.classification).to.eql(null); expect(b.impact).to.eql(null); });
+}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/lineage"
 )
 
@@ -62,6 +64,8 @@ func AllowList() map[string]Policy {
 
 // PinnedTenantPolicies are the tenant policies whose predicate adds a state
 // test to the tenant predicate (the onboarding path), keyed as AllowList.
+// tenants_onboard_two_person (TICK-1422) lets the operator override set
+// access_two_person on its own active tenant, and keep it active.
 // email_domain_onboard (T18a) lets nava_onboard claim email domains only for
 // its own tenant while it is provisioning, as binding_onboard binds one;
 // email_domain_release (TICK-280) frees them under the same guard.
@@ -110,6 +114,26 @@ var pinnedRequires = map[string]string{
 	"public.audit_log.audit_log_limits_onboard_select": "public.tenant_limits",
 }
 
+// pinnedRequiresFunction is pinnedRequires for a migration that creates no
+// table: the policy is due once the function the same migration creates
+// exists (TICK-1422).
+//
+//nolint:gochecknoglobals // read-only, set once
+var pinnedRequiresFunction = map[string]string{
+	"public.tenants.tenants_onboard_two_person": "public.tenants_onboard_state_guard()",
+}
+
+// functionExists reports whether the function with signature fn exists. No
+// answer counts as yes, so the policy is still reported missing.
+func functionExists(ctx context.Context, q Querier, fn string) (bool, error) {
+	rows, err := q.Query(ctx, "SELECT to_regprocedure($1) IS NOT NULL", fn)
+	if err != nil {
+		return false, err
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	return len(found) == 0 || found[0], err
+}
+
 func pinnedTenantPolicies() map[string]Policy {
 	own := TenantPred("id")
 	and := func(state string) string { return "(" + own + " AND (state = '" + state + "'::text))" }
@@ -147,6 +171,7 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (state = 'pending'::text) AND (rewritten = 0) AND (skipped = 0) AND (failed = 0) AND (started_at IS NULL) AND (finished_at IS NULL))"},
 		"public.tenants.tenants_onboard_insert":                                {"INSERT", "nava_onboard", "", and("provisioning")},
 		"public.tenants.tenants_activate":                                      {"UPDATE", "nava_onboard", and("provisioning"), and("active")},
+		"public.tenants.tenants_onboard_two_person":                            {"UPDATE", "nava_onboard", and("active"), and("active")},
 		"public.tenant_email_domain.email_domain_onboard":                      {"INSERT", "nava_onboard", "", ownProvisioning},
 		"public.tenant_email_domain.email_domain_release":                      {"DELETE", "nava_onboard", ownProvisioning, ""},
 		"public.pending_invite.pending_invite_insert":                          {"INSERT", "nava_onboard", "", ownProvisioning},
@@ -288,6 +313,7 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 			expectedRestrictive[key] = Policy{}
 		}
 	}
+	var missing []string
 	for _, m := range []map[string]Policy{allow, pinned, expectedRestrictive} {
 		for key := range m {
 			parts := strings.SplitN(key, ".", 3)
@@ -301,9 +327,21 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 				table = dep
 			}
 			if !seen[key] && withPolicies[table] {
-				problems = append(problems, key+" is missing")
+				missing = append(missing, key)
 			}
 		}
+	}
+	for _, key := range missing {
+		if fn, ok := pinnedRequiresFunction[key]; ok {
+			due, err := functionExists(ctx, q, fn)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !due {
+				continue
+			}
+		}
+		problems = append(problems, key+" is missing")
 	}
 	slices.Sort(problems)
 	slices.Sort(untested)

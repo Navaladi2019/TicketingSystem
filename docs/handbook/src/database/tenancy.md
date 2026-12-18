@@ -3,11 +3,11 @@ title: "Tenancy"
 section: database
 status: delivered
 tables: [tenants, tenant_limits, tenant_theme]
-stories: [S22, S46, S50]
-operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
-adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2]
-sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml]
-tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit]
+stories: [S22, S46, S50, S53]
+operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson]
+adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1]
+sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md]
+tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit, TestAccessTwoPerson, TestSetAccessTwoPersonRefusals, TestTick1420GuardRefusesTurningOff, TestTick1422TwoPersonSetting, TestTick1422OnboardRoleOnTenants]
 ---
 
 `tenants` is the root of every other table. It is the one table whose tenant
@@ -55,6 +55,30 @@ the user's name.
   is `428 if_match_required`, stale is `412 version_conflict` with the
   current `ETag`, and nothing is written or audited. For `time-zone` this is
   a breaking change: a caller that did not send `If-Match` now gets `428`.
+
+## The two-person rule: `tenants.access_two_person` (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-12
+(TICK-1419, TICK-1420, TICK-1422). `boolean NOT NULL DEFAULT true`: on for
+every tenant, existing ones included. While it is on, a widening access
+publish needs an approved change request
+([Core: record ACL](../system/core-acl.md#two-person-approval-s53)).
+
+- **Who writes it.** `nava_app` reads and updates the column for the publish
+  gate, the setting route (`PUT /api/v1/tenant/settings/access-two-person`) and
+  a setting request's approval. Turning it **on** is a plain write. Turning it
+  **off** needs a `setting` change request approved in the same transaction:
+  the trigger `tenants_access_two_person_guard` refuses anything else with
+  42501. Every change needs a `tenant_setting` audit entry, or the commit fails
+  (23514).
+- **The operator override.** `nava_onboard` has SELECT and UPDATE on this one
+  column for `nava-onboard two-person-off`. The policy
+  `tenants_onboard_two_person` lets it update its transaction's own tenant only
+  while it is `active`, and leaves it `active`; the trigger
+  `tenants_onboard_state_guard` skips (0 rows) any write of an active tenant's
+  `state` by `nava_onboard`. The override needs an `update` platform audit entry
+  ([Audit log](audit.md#the-two-person-override-s53)).
+- Details and the guard diagram: [Access control and masks](acl.md#the-guard-on-tenantsaccesstwoperson).
 
 ## Per-tenant limits: `tenant_limits` (S22)
 

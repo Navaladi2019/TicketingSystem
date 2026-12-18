@@ -681,3 +681,83 @@ func TestPutAccessRefusesATombstonedGroupOrUserLikeAnUnknownId(t *testing.T) {
 		}
 	}
 }
+
+// ADR-012-A1 A1-10 (TICK-1418): when the decision reads a field masked from
+// the asking admin, the explainer answers 400 masked_field with no decision,
+// no trace and no field named; otherwise it would tell the admin one bit of
+// the masked value per call. job maps its state property to the state column.
+// covers: explainAccess 200 400
+func TestExplainAccessRefusesADecisionThatReadsAFieldMaskedFromTheAdmin(t *testing.T) {
+	e := newPatchEnv(t)
+	rec := e.mustCreateRec(t, "user-a", "job", "explain-masked", `{"short_description": "one"}`)
+	// Both explain targets are in who, so each one's planned read tree tests
+	// state: a target outside who plans to nothing, and a decision that reads
+	// no masked field is given (A1-10 is about the planned tree).
+	users := uuidList(e.a.admin.PrincipalID, e.a.user.PrincipalID, e.a.lookalike.PrincipalID)
+	byState := `"rules": [{"id": "r-new", "ops": ["read", "write"], "who": {"users": [` + users + `]},
+		"where": [{"column": "state", "op": "in", "values": ["new"]}]}]`
+	stateMask := func(group uuid.UUID) string {
+		return `"masks": [{"field": "state", "read": {"groups": [` + uuidList(group) + `]}, "write": {"groups": [` + uuidList(group) + `]}}]`
+	}
+	publish := func(etag, idem, body string) {
+		t.Helper()
+		if r := e.access(t, http.MethodPut, accessPath, "admin-a", idem, etag, body); r.Code != http.StatusOK {
+			t.Fatalf("publish %s = %d: %s", idem, r.Code, r.Body)
+		}
+	}
+
+	// Version 2: read depends on state, and state is hidden from the asking
+	// admin (only the lookalike group reads it).
+	publish(`W/"1"`, "masked-v2", `{`+byState+`, `+stateMask(e.a.lookalikeGroup)+`}`)
+	for _, target := range []uuid.UUID{e.a.user.PrincipalID, e.a.lookalike.PrincipalID} {
+		got := e.explain(t, "admin-a", "job", rec.ID, target.String())
+		wantProblem(t, got, http.StatusBadRequest, problem.MaskedField)
+		body := got.Body.String()
+		for _, leak := range []string{`"decision"`, `"trace"`, `"policy"`, `"rule_id"`, `"state"`, `"errors"`} {
+			if strings.Contains(body, leak) {
+				t.Errorf("masked_field body for %s carries %s: %s", target, leak, body)
+			}
+		}
+	}
+
+	// Version 3: the same rules, with state readable by the admins group: the
+	// same request is answered as today.
+	publish(`W/"2"`, "masked-v3", `{`+byState+`, `+stateMask(e.a.adminGroup)+`}`)
+	got := e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String())
+	if got.Code != http.StatusOK {
+		t.Fatalf("explain with state readable = %d: %s", got.Code, got.Body)
+	}
+	if x := decodeExplanation(t, got); x.Decision != "allow" || x.ACLVersion != 3 {
+		t.Errorf("explain with state readable = %+v, want allow at version 3", x)
+	}
+
+	// Version 4: state hidden from the admin again, but no rule reads it:
+	// the decision does not depend on the masked field, so it is given.
+	publish(`W/"3"`, "masked-v4", `{"rules": [{"id": "r-desk", "ops": ["read"], "who": {"users": [`+users+`]}}], `+stateMask(e.a.lookalikeGroup)+`}`)
+	got = e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String())
+	if got.Code != http.StatusOK {
+		t.Fatalf("explain with a mask no rule reads = %d: %s", got.Code, got.Body)
+	}
+	if x := decodeExplanation(t, got); x.Decision != "allow" || len(x.MaskedFields) != 0 {
+		t.Errorf("explain with a mask no rule reads = %+v, want allow listing no field the admin cannot read", x)
+	}
+
+	// Version 5: only an internal rule reads state: the internal answer is a
+	// decision too, so it is refused as well.
+	publish(`W/"4"`, "masked-v5", `{"rules": [{"id": "r-desk", "ops": ["read"], "who": {"users": [`+users+`]}},
+		{"id": "r-notes", "ops": ["internal"], "who": {"users": [`+users+`]}, "where": [{"column": "state", "op": "eq", "values": ["new"]}]}], `+stateMask(e.a.lookalikeGroup)+`}`)
+	wantProblem(t, e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String()), http.StatusBadRequest, problem.MaskedField)
+
+	// Version 6: the target is let in by member_of, so the decision does not
+	// depend on state, but the trace would still say whether is_new holds.
+	publish(`W/"5"`, "masked-v6", `{"rules": {"format": 2,
+		"conditions": [{"name": "is_new", "expr": {"cmp": {"column": "state", "op": "in", "values": ["new"]}}}],
+		"policies": [{"name": "p_read", "ops": ["read"], "when": {"any": [{"member_of": {"users": [`+users+`]}}, {"ref": "is_new"}]}}]}, `+stateMask(e.a.lookalikeGroup)+`}`)
+	got = e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String())
+	wantProblem(t, got, http.StatusBadRequest, problem.MaskedField)
+	for _, leak := range []string{`"decision"`, `"trace"`, `is_new`} {
+		if strings.Contains(got.Body.String(), leak) {
+			t.Errorf("masked_field body carries %s: %s", leak, got.Body)
+		}
+	}
+}

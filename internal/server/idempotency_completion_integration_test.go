@@ -20,6 +20,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
 
@@ -56,7 +57,51 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 	etCreateIncident(t, e)
 	rec := e.mustCreateRec(t, "user-a", "job", "seed-rec", `{"short_description": "one"}`)
 
+	// TICK-1422: the two-person routes need a second admin, and the setting on
+	// only for their own request: the other drivers publish alone.
+	tp := apiEnv{&tpEnv{etEnv: e}}
+	tp.bob = tp.addAdmin(t, e.a, "bob")
+	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Groups: []uuid.UUID{e.a.adminGroup}}
+	withTwoPerson := func(send func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		tp.setTwoPerson(t, e.a.id, true)
+		defer tp.setTwoPerson(t, e.a.id, false)
+		return send()
+	}
+	// decide files a request to turn the setting off, then sends the verb on it.
+	decide := func(verb, token, key string) *httptest.ResponseRecorder {
+		return withTwoPerson(func() *httptest.ResponseRecorder {
+			filed := e.do(t, http.MethodPost, crPath, "admin-a", key+"-seed", `{"kind": "setting", "setting_value": false}`)
+			r := decodeInto[crBody](t, filed, http.StatusCreated)
+			return e.do(t, http.MethodPost, crPath+"/"+r.ID.String()+":"+verb, token, key, "")
+		})
+	}
+
 	drivers := map[string]func(key string) *httptest.ResponseRecorder{
+		"POST /api/v1/access-change-requests": func(key string) *httptest.ResponseRecorder {
+			return withTwoPerson(func() *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, crPath, "admin-a", key, `{"kind": "setting", "setting_value": false}`)
+			})
+		},
+		"POST /api/v1/access-change-requests/{id}:approve": func(key string) *httptest.ResponseRecorder {
+			return decide("approve", "bob-a", key)
+		},
+		"POST /api/v1/access-change-requests/{id}:reject": func(key string) *httptest.ResponseRecorder {
+			return decide("reject", "bob-a", key)
+		},
+		"POST /api/v1/access-change-requests/{id}:withdraw": func(key string) *httptest.ResponseRecorder {
+			return decide("withdraw", "admin-a", key)
+		},
+		"POST /api/v1/entity-types/{key}/access-change-requests": func(key string) *httptest.ResponseRecorder {
+			return withTwoPerson(func() *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, crFilePath, "admin-a", key, tp.widening())
+			})
+		},
+		"PUT /api/v1/tenant/settings/access-two-person": func(key string) *httptest.ResponseRecorder {
+			tp.setTwoPerson(t, e.a.id, false)
+			defer tp.setTwoPerson(t, e.a.id, false)
+			etag := e.do(t, http.MethodGet, settingPath, "admin-a", "", "").Header().Get("ETag")
+			return e.doIfMatch(t, http.MethodPut, settingPath, "admin-a", key, etag, `{"enabled": true}`)
+		},
 		"POST /api/v1/entity-types": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", key, etBody("widget", "WGT"))
 		},
@@ -165,6 +210,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 	_, tenant := contractWriteOps(t)
 	var routes []string
 	for _, op := range tenant {
+		if slices.Contains(readOnlyPosts, op) {
+			continue // no write, no key
+		}
 		routes = append(routes, op.String())
 		drive, ok := drivers[op.String()]
 		if !ok {

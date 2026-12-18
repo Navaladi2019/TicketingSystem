@@ -2,15 +2,16 @@
 title: "Access control and masks"
 section: database
 status: delivered
-tables: [acl_versions, record_shares]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-010-A7]
-stories: [S10, S30, S31, S12, S50]
-sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/migrations/20261201120300_acl_op_internal.sql, db/migrations/20261210130200_acl_op_transition.sql, internal/onboard/acl.go, db/grants.yaml, db/migrations/20261213080000_acl_policy_fields.sql, docs/data/acl-format2-checks.md]
-tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap, TestTick902ACLOpInternal, TestInternalOpValidation, TestTick1404ACLOpTransition, TestTick1550ACLPolicyFields, TestTick1550ACLPolicyFieldsDownAndUp]
+tables: [acl_versions, record_shares, access_change_request, tenants, group_members]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-010-A7, ADR-012-A1]
+stories: [S10, S30, S31, S12, S50, S53]
+sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/migrations/20261201120300_acl_op_internal.sql, db/migrations/20261210130200_acl_op_transition.sql, internal/onboard/acl.go, db/grants.yaml, db/migrations/20261213080000_acl_policy_fields.sql, docs/data/acl-format2-checks.md, docs/data/access-change-request.md, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214103100_access_change_request_validate.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql]
+tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap, TestTick902ACLOpInternal, TestInternalOpValidation, TestTick1404ACLOpTransition, TestTick1550ACLPolicyFields, TestTick1550ACLPolicyFieldsDownAndUp, TestTick1419Grants, TestTick1419Checks, TestTick1419TenantIsolationAndCommitCheck, TestTick1419NewColumns, TestTick1419DownAndUp, TestTick1420GuardRefusesTurningOff, TestTick1420SettingChangesAreAudited, TestTick1420OperatorPathStaysOpen, TestTick1420ActivationEntryIsNotTheOverride, TestTick1420FilingCannotPreApprove, TestTick1420DecisionIsFinal, TestTick1420GuardDownAndUp, TestA6AddedAtSurvivesResync, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride]
 ---
 
 Authorization runs inside the query (ADR-001 I5), from two insert-only
-tables:
+tables (S53 adds a third table, `access_change_request`, for
+[changes that wait for a second admin](#change-requests-accesschangerequest-s53)):
 
 - **`acl_versions`**: one immutable row per published ACL version of an
   entity type. `rules` and `masks` are JSON documents, each checked by a
@@ -115,6 +116,96 @@ the `CHECK` stays validated. Whether a name is a top-level schema property is
 checked by the route and by onboarding (`field`), not here: a `CHECK` cannot
 read the type's definition. Run the down migration only while no stored ACL
 has `fields`.
+
+## Change requests: `access_change_request` (S53)
+
+Story [S53](../stories/s53.md) (TICK-1419, TICK-1420, TICK-1422;
+[ADR-012-A1](../adr/adr-012-a1.md) A1-8, A1-12). The design note is
+[`docs/data/access-change-request.md`](../../../data/access-change-request.md).
+Migrations: `20261214103000_access_change_request` and its validate step
+`20261214103100`, the guard `20261214160000_two_person_guard`, and the
+operator override `20261217100000_access_two_person_operator`.
+
+A widening access change waits in this table for a second tenant admin. One
+row is one request, of one of two kinds:
+
+| `kind` | Holds | Approval does |
+|---|---|---|
+| `acl` | `definition_id`, `base_acl_version`, the canonical `rules` and `masks` | publishes the stored bytes as the next `acl_versions` row, `published_by` the approver, `change_request_id` this request; `applied_version` records the version |
+| `setting` | `setting_value` (`false`: turn the two-person rule off) | sets `tenants.access_two_person` |
+
+`state` is `pending`, `approved`, `rejected` or `withdrawn`. **Expired and
+stale are not states**: they are computed at read and decide time from the
+database `now()` against `expires_at`, and from the current ACL version
+against `base_acl_version`. `expires_at` is set by the writer from
+`NAVA_ACCESS_REQUEST_TTL` (1 h to 30 days, default 7 days).
+
+| Constraint | Rule |
+|---|---|
+| `access_change_request_acl_columns_check` | The `acl` columns are set exactly for `kind = 'acl'`, `setting_value` exactly for `setting`. |
+| `access_change_request_applied_check` | `applied_version` is set exactly when an `acl` request is `approved`. |
+| `access_change_request_applied_key` (unique, partial) | A published version comes from at most one request. |
+| `access_change_request_decision_check` | `decided_by` and `decided_at` are set together, exactly when `state <> 'pending'`. |
+| `access_change_request_approver_check` | An approved request has `decided_by <> requested_by`. |
+| `access_change_request_withdrawer_check` | Only the requester withdraws. |
+| `access_change_request_expires_check`, `reasons_check`, `kind_check`, `state_check`, `base_version_check` | `expires_at > created_at`; `reasons` is a JSON array; closed vocabularies. |
+
+**Access.** `nava_app` may SELECT; INSERT every column except `state`,
+`created_at`, `decided_by`, `decided_at` and `applied_version`, so a request is
+always filed pending, at `now()` and undecided; and UPDATE only those decision
+columns. No role may DELETE: a request is withdrawn, never removed. RLS is
+enabled and forced, with the canonical tenant predicate. Every key leads with
+`tenant_id`; `access_change_request_list (tenant_id, state, created_at)` serves
+the list route.
+
+**Audit.** The `audit_commit_check` trigger is attached with the subject type
+`access_change_request` (subject id the request id): every INSERT and every
+change of a decision column needs an audit entry about the request in the same
+transaction, or the commit fails. See [Audit log](audit.md#access-change-requests-s53).
+
+### New columns on existing tables
+
+All three are catalogue-only: no table is rewritten.
+
+| Column | Meaning |
+|---|---|
+| `acl_versions.change_request_id` | The request a version was approved from; NULL for a direct publish. The foreign key proves only that the request exists in the same tenant: the request's own `applied_version` says which version it produced. |
+| `group_members.added_at` | When a membership started (`DEFAULT now()`). An approver's admin membership must be older than the request. Group sync keeps the value on an unchanged membership (`TestA6AddedAtSurvivesResync`); removing and re-adding a member resets it, which fails closed. A NULL refuses the approval. See [Identity](identity.md). |
+| `tenants.access_two_person` | The two-person rule, `NOT NULL DEFAULT true`: on for every tenant, existing ones included. See [Tenancy](tenancy.md#the-two-person-rule-tenantsaccesstwoperson-s53). |
+
+### The guard on `tenants.access_two_person`
+
+A column grant cannot say "only with an approval", so the database checks it.
+
+```mermaid
+flowchart TD
+    A["nava_app updates tenants.access_two_person"] --> B{"true to false?"}
+    B -- yes --> C{"setting request of this tenant, for false,<br/>approved with decided_at = now()?"}
+    C -- no --> D["42501, at the statement"]
+    C -- yes --> E{"tenant_setting audit entry<br/>in this transaction?"}
+    B -- "no, false to true" --> E
+    E -- no --> F["23514, at COMMIT"]
+    E -- yes --> G["committed"]
+```
+
+| Trigger | Refuses |
+|---|---|
+| `tenants_access_two_person_guard` (BEFORE UPDATE on `tenants`, `nava_app`) | Turning the rule off without a setting request approved in the same transaction: 42501. |
+| `tenants_access_two_person_audit_commit_check` (deferred, `nava_app`) | Any change of the setting without a `tenant_setting` entry for the tenant in the same transaction: 23514 at COMMIT. |
+| `access_change_request_decide_once` (BEFORE UPDATE on `access_change_request`, `nava_app`) | Changing a decided request, or a `decided_at` other than the database's `now()`: 42501. Without it an old approval could be stamped again and pass the guard. |
+| `tenants_access_two_person_operator_audit_check` (deferred, `nava_onboard` only) | The operator override without an `update` platform audit entry for the tenant in the same transaction: 23514 at COMMIT. An activation's `state_change` entry does not count. |
+
+The operator override (`nava-onboard two-person-off`, see
+[nava-onboard](../system/nava-onboard.md#turning-the-two-person-rule-off-for-a-one-admin-tenant-s53))
+runs as `nava_onboard`. It has SELECT and UPDATE on the one column, and the
+policy `tenants_onboard_two_person` lets it update its own tenant only while
+it is `active`. The trigger `tenants_onboard_state_guard` skips (0 rows) any
+write of an active tenant's `state` by `nava_onboard`, which the new policy
+would otherwise let through.
+
+The guard does not check who approved. That the approver is a tenant admin, a
+person, and separate from the requester is checked in Go
+(`authz.ApproveChangeRequest`, see [Core: record ACL](../system/core-acl.md#two-person-approval-s53)).
 
 ## Diagram
 

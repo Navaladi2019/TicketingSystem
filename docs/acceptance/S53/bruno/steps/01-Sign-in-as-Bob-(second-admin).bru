@@ -1,0 +1,24 @@
+meta {
+  name: 01 Sign in as Bob (second admin)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{keycloak_url}}/realms/nava/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: nava-test
+  scope: openid
+  username: admin2@tenant-a.test
+  password: dev-only-admin2
+}
+
+tests {
+  test('signed in', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('bob', res.getBody().access_token);
+}

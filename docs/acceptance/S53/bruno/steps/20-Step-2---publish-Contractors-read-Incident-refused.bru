@@ -1,0 +1,38 @@
+meta {
+  name: 20 Step 2 - publish Contractors read Incident, refused
+  type: http
+  seq: 17
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-wide
+}
+
+body:json {
+  {}
+}
+
+script:pre-request {
+  const tok = bru.getVar('alice');
+  const cur = await bru.sendRequest({ method: 'GET', url: bru.interpolate('{{core_url}}/api/v1/entity-types/incident/access'), headers: { Authorization: 'Bearer ' + tok } });
+  const doc = cur.data.rules;
+  const masks = cur.data.masks;
+  doc.policies.push({ name: 's53_contractors', ops: ['read'], when: { member_of: { groups: [bru.getVar('contractors_group')] } } });
+  req.setHeader('If-Match', cur.headers.etag);
+  req.setBody({ rules: doc, masks });
+}
+
+tests {
+  test('HTTP 409 second_approval_required', () => {
+    expect(res.getStatus()).to.eql(409);
+    expect(res.getBody().code).to.eql('second_approval_required');
+  });
+  test('says why', () => expect(res.getBody().reasons).to.not.be.empty);
+}

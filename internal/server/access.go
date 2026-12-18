@@ -241,6 +241,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	// A body may carry the definition publish that goes with the ACL change
 	// (TICK-681); the ACL checks below see the body without it.
 	raw, coupled, coupledErr := splitCoupled(raw)
+	raw, aiErr := dropAIRun(raw)
 	// The limit and every check that needs no database come before the
 	// transaction opens: a refused body costs no connection (A1-2c).
 	if problems := authz.CheckSize(raw, h.aclLimit()); len(problems) > 0 {
@@ -278,40 +279,20 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		// The rest of the body checks, after the checks that come first in the
 		// documented order (403, 404, 428, 412).
 		var problems []authz.Problem
+		if aiErr != nil {
+			return aiErr
+		}
 		if coupledErr != nil {
 			return coupledErr
 		}
 		if prep, problems = authz.Prepare(raw, h.aclLimit()); len(problems) > 0 {
 			return &accessPolicyError{problems}
 		}
-		props, states, err := h.definitionNames(ctx, tx, req.Key)
-		if err != nil {
+		if problems, err = h.policyProblems(ctx, tx, req.Key, prep, coupled); err != nil {
 			return err
 		}
-		if coupled != nil {
-			// The state model this publish leaves current (ADR-010-A6 A6-3).
-			states = coupled.def.States.States
-		}
-		fieldProblems := authz.CheckMaskFields(prep.MaskList, props)
-		fieldProblems = append(fieldProblems, prep.CheckFields(props)...)
-		fieldProblems = append(fieldProblems, prep.CheckTargets(states)...)
-		scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
-		if err != nil {
-			return err
-		}
-		if prep.Format == 2 {
-			for i := range scope {
-				scope[i].Rule = authz.RuleForeignID
-			}
-			// SP-1e: no under leaf lists a unit and its ancestor.
-			nested, err := authz.NestedUnderUnits(ctx, tx, prep.Refs)
-			if err != nil {
-				return err
-			}
-			scope = append(scope, nested...)
-		}
-		if all := append(fieldProblems, scope...); len(all) > 0 {
-			return &accessPolicyError{all}
+		if len(problems) > 0 {
+			return &accessPolicyError{problems}
 		}
 		pub, err := store.PublishPrepared(ctx, tx, req.Key, have, authz.Publisher{Principal: &p.PrincipalID, Source: audit.SourceUser}, prep)
 		if err != nil {
@@ -381,6 +362,39 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	return resp, nil
 }
 
+// policyProblems is what a prepared policy names that the entity type's
+// current definition or the tenant does not have. coupled is the definition
+// publish of the same request, nil for none.
+func (h *handlers) policyProblems(ctx context.Context, tx pgx.Tx, key string, prep *authz.Prepared, coupled *coupledPublish) ([]authz.Problem, error) {
+	props, states, err := h.definitionNames(ctx, tx, key)
+	if err != nil {
+		return nil, err
+	}
+	if coupled != nil {
+		// The state model this publish leaves current (ADR-010-A6 A6-3).
+		states = coupled.def.States.States
+	}
+	problems := authz.CheckMaskFields(prep.MaskList, props)
+	problems = append(problems, prep.CheckFields(props)...)
+	problems = append(problems, prep.CheckTargets(states)...)
+	scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
+	if err != nil {
+		return nil, err
+	}
+	if prep.Format == 2 {
+		for i := range scope {
+			scope[i].Rule = authz.RuleForeignID
+		}
+		// SP-1e: no under leaf lists a unit and its ancestor.
+		nested, err := authz.NestedUnderUnits(ctx, tx, prep.Refs)
+		if err != nil {
+			return nil, err
+		}
+		scope = append(scope, nested...)
+	}
+	return append(problems, scope...), nil
+}
+
 func contains(vs []int, v int) bool {
 	return slices.Contains(vs, v)
 }
@@ -423,6 +437,10 @@ func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (
 	}
 	return out, v.States.States, nil
 }
+
+// errExplainMasked is an explain request whose decision reads a field masked
+// from the asking admin (ADR-012-A1 A1-10): 400 masked_field.
+var errExplainMasked = errors.New("server: explain reads a field masked from the caller")
 
 // ExplainAccess serves GET /api/v1/access/explain.
 func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessRequestObject) (api.ExplainAccessResponseObject, error) {
@@ -476,10 +494,24 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 		if pol, err = authz.ResolveUnder(ctx, tx, pol, target, row); err != nil {
 			return err
 		}
+		// A1-10: a decision that reads a field masked from the admin is not
+		// given at all, so the explainer cannot be asked one bit at a time.
+		def, _, err := h.store.Current(ctx, tx, req.Params.Entity)
+		if err != nil {
+			return err
+		}
+		if def == nil {
+			return fmt.Errorf("server: explain %s: no definition", req.Params.Entity)
+		}
+		if authz.ReadsMaskedField(pol, p, target, row, def.FixedColumns()) {
+			return errExplainMasked
+		}
 		ex = authz.Explain(pol, p, target, row)
 		return nil
 	})
 	switch {
+	case errors.Is(err, errExplainMasked):
+		return nil, &problemError{problem.MaskedField, nil, err}
 	case errors.Is(err, authz.ErrForbidden):
 		return nil, &problemError{problem.Forbidden, nil, err}
 	case errors.Is(err, pipeline.ErrNotFound):
@@ -513,6 +545,28 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 	}
 	out.Invalid = &invalid
 	return api.ExplainAccess200JSONResponse(out), nil
+}
+
+// dropAIRun takes a null ai_run_id out of a publish body. A run cannot be
+// checked until S56 (TICK-1432), so naming one is refused.
+func dropAIRun(raw json.RawMessage) (json.RawMessage, error) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return raw, nil
+	}
+	v, ok := top["ai_run_id"]
+	if !ok {
+		return raw, nil
+	}
+	if string(v) != "null" {
+		return raw, &accessPolicyError{[]authz.Problem{{Pointer: "/ai_run_id", Rule: authz.RuleValue}}}
+	}
+	delete(top, "ai_run_id")
+	rest, err := json.Marshal(top)
+	if err != nil {
+		return raw, err
+	}
+	return rest, nil
 }
 
 // coupledPublish is the definition publish a PUT access body may carry:

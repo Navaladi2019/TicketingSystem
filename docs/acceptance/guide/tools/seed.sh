@@ -72,7 +72,9 @@ $(platform_entry update "$1" "NOT EXISTS (SELECT 1 FROM tenant_identity_binding 
   OR (EXISTS (SELECT 1 FROM tenants WHERE id = '$1')
       AND NOT EXISTS (SELECT 1 FROM tenant_email_domain WHERE tenant_id = '$1' AND domain = '$3'))")
 -- platform-entry: entry above (platform_entry in this transaction)
-INSERT INTO tenants (id, state) VALUES ('$1', 'active') ON CONFLICT (id) DO NOTHING;
+-- access_two_person off: the kits before S53 publish widening access with one
+-- admin (ADR-012-A1 A1-12). A kit that tests the rule turns it on.
+INSERT INTO tenants (id, state, access_two_person) VALUES ('$1', 'active', false) ON CONFLICT (id) DO NOTHING;
 -- platform-entry: entry above (platform_entry in this transaction)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases)
   VALUES ('$1', '$ISSUER', '$1', '{$2}') ON CONFLICT DO NOTHING;

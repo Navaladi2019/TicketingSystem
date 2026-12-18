@@ -1,0 +1,25 @@
+meta {
+  name: 00 Sign in as Alice (admin)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{keycloak_url}}/realms/nava/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: nava-test
+  scope: openid
+  username: admin@tenant-a.test
+  password: dev-only-admin-a
+}
+
+tests {
+  test('signed in', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('alice', res.getBody().access_token);
+  bru.setVar('run', Math.random().toString(16).slice(2, 10));
+}

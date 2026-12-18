@@ -1,0 +1,21 @@
+meta {
+  name: X6.12 Withdraw the rejected request: 409
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{x6_cr}}:withdraw
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-late
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('request_decided', 409);
+}

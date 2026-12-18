@@ -20,7 +20,11 @@ paths:
         policy's on a deny. `invalid` lists read policies the planner voided
         (they grant nothing) with their problem code. `internal` is whether
         the user may read and add work notes on the record (op `internal`),
-        decided by the same Allows a comment read uses.
+        decided by the same Allows a comment read uses. When the decision
+        (read or `internal`) tests a field the calling admin cannot read, the
+        answer is `400 masked_field` with no decision and no trace, and names
+        no field (ADR-012-A1 A1-10): otherwise each call would tell the admin
+        one bit of the masked value.
       parameters:
         - name: entity
           in: query

@@ -1,0 +1,16 @@
+meta {
+  name: X6.47 Read the setting with no token: 401
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}
