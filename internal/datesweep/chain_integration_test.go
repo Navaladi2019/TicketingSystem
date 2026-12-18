@@ -185,23 +185,18 @@ func TestCI13OneChain(t *testing.T) {
 	third := *readHead(t, e, f.id).next
 	dispatch(t, e, third)
 	publishVersion(t, superExec{e.super}, f, d.id, 3, def.OnRecordCreated, `{"on": "record.created", "entity": "`+entityKey+`"}`)
-	ctx := context.Background()
-	tx, err := e.super.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", f.id.String()); err != nil {
-		t.Fatal(err)
-	}
-	publishVersion(t, txExec{tx}, f, d.id, 4, "date.due", dueTrigger("P0D", ""))
-	if err := datesweep.EnsureChain(ctx, tx, f.id); err != nil {
-		t.Fatal(err)
-	}
 	booked := make(chan error, 1)
-	go func() { booked <- datesweep.Book(asTenant(f.id), e.worker, third) }()
-	time.Sleep(300 * time.Millisecond)
-	if err := tx.Commit(ctx); err != nil {
+	// The publish commits when the function returns, after Book has queued
+	// behind its head lock.
+	if err := tenancy.InTenantTx(context.Background(), e.app, f.id, func(tx pgx.Tx) error {
+		publishVersion(t, txExec{tx}, f, d.id, 4, "date.due", dueTrigger("P0D", ""))
+		if err := datesweep.EnsureChain(context.Background(), tx, f.id); err != nil {
+			return err
+		}
+		go func() { booked <- datesweep.Book(asTenant(f.id), e.worker, third) }()
+		time.Sleep(300 * time.Millisecond)
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-booked; err != nil {
