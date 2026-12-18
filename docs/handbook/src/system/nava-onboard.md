@@ -2,12 +2,12 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7]
-stories: [S62]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1]
+stories: [S62, S53]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput]
 ---
 
 The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It is the only process that holds the onboarding service account's secret and the `nava_onboard` database URL.
@@ -172,6 +172,43 @@ counted as `unchanged`.
 **Upgrade every `nava-core` first.** An older binary cannot read a document
 with `fields` and refuses every incident request. Incidents whose requester
 already chose the routing are not repaired (AR-TICK-1546-01).
+
+## Turning the two-person rule off for a one-admin tenant (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-12 and
+OQ1 (TICK-1422). A tenant with one admin has nobody to approve a widening
+access change while its two-person rule is on. The platform operator turns the
+rule off from the `nava-onboard` image:
+
+```sh
+nava-onboard two-person-off --tenant <tenant uuid> --reason "<one line>" [--operator <subject>]
+```
+
+- **It refuses unless the tenant has exactly one admin who is a person**
+  (`onboard.ErrNotOneAdmin`; an integration in the admins group approves
+  nothing, so it is not counted). The reason must be one line of at most 500 characters.
+- **`--operator`** names one of the configured operators (`NAVA_OPERATORS`).
+  With one configured, it may be left out; with several, it is required. It
+  is the caller's own claim: the command does not authenticate it (low risk,
+  noted below).
+- **It writes a platform audit entry** with action `update`, actor
+  `operator:<subject>`, `access_two_person: false` and the reason, in the same
+  transaction as the change; the database refuses the commit without it
+  ([Audit log](../database/audit.md#the-two-person-override-s53)).
+- **Two roles, two transactions.** `nava_onboard` cannot read the admins, so
+  the command counts them as `nava_app` (`NAVA_DATABASE_URL`), then writes as
+  `nava_onboard` (`NAVA_ONBOARD_DATABASE_URL`), which, for this command,
+  updates only `tenants.access_two_person` of an `active` tenant (policy
+  `tenants_onboard_two_person`). The role also holds `UPDATE (state)` on
+  `tenants` for onboarding; `tenants_onboard_state_guard` stops it from
+  touching an active tenant's state. An admin added
+  between the two is missed: accepted risk `AR-TICK-1422-01`.
+- There is no API route for it. Turning the rule back **on** is the tenant
+  admin's own `PUT /api/v1/tenant/settings/access-two-person`.
+
+Tests: `TestTick1422OperatorOverride`, `TestTick1422OnboardRoleOnTenants`,
+`TestTick1422OnboardCannotCarryStateWithTheOverride`, `TestParseTwoPersonOff`,
+`TestChooseOperator`.
 
 ## Boundary it enforces
 

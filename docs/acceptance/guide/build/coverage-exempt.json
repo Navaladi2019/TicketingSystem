@@ -115,6 +115,11 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
   },
+  "evaluateEntityTypeAccess": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on this route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
   "explainAccess": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
@@ -289,5 +294,55 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
     "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
+  },
+  "getAccessChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "approveAccessChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+      "200": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
+      "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
+      "422": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+  },
+  "createAccessChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "createAccessSettingChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+      "201": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+  },
+  "getTenantAccessTwoPerson": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "listAccessChangeRequests": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "putTenantAccessTwoPerson": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+      "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+  },
+  "rejectAccessChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "withdrawAccessChangeRequest": {
+      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   }
 }

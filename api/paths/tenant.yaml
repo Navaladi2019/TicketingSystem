@@ -236,6 +236,115 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/tenant/settings/access-two-person:
+    get:
+      operationId: getTenantAccessTwoPerson
+      summary: Read whether widening access changes need a second admin (tenant admin)
+      description: >
+        Tenant admins only. The tenant is the token's. On by default
+        (ADR-012-A1 A1-12). The `ETag` is the one `PUT` takes in `If-Match`.
+      responses:
+        "200":
+          description: The setting.
+          headers:
+            ETag:
+              required: true
+              description: Strong ETag of the setting.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantAccessTwoPerson"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putTenantAccessTwoPerson
+      summary: Turn the two-person rule on (tenant admin)
+      description: >
+        Tenant admins only. The body is `{enabled}`. `true` takes effect at
+        once, with one `tenant_setting` audit entry. `false` while the rule is
+        on is 409 `second_approval_required`, and nothing is written: file a
+        `setting` request with `POST /api/v1/access-change-requests` and have
+        another admin approve it. Setting the value the tenant already has
+        writes nothing and answers 200. `If-Match` is required: missing or `*`
+        is 428, a stale one is 412 with the current `ETag`. A body without a
+        boolean `enabled` is 422 `invalid_access_policy` at `/enabled`. Check
+        order: authentication, admin (403), `If-Match` (428), body (422), ETag
+        (412), then 409. `Idempotency-Key` is required.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so
+            that its absence is the registered 428.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTenantAccessTwoPersonRequest"
+      responses:
+        "200":
+          description: The setting now in force.
+          headers:
+            ETag:
+              required: true
+              description: Strong ETag of the setting.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantAccessTwoPerson"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/tenant/settings/theme:
     get:
       operationId: getTenantTheme
@@ -366,6 +475,22 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   schemas:
+    PutTenantAccessTwoPersonRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the
+        admin check and `If-Match`. Kept as the request bytes
+        (`json.RawMessage`).
+      x-go-type: json.RawMessage
+      properties:
+        enabled:
+          description: Whether a widening access change needs a second admin.
+    TenantAccessTwoPerson:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
     PutTenantTimeZoneRequest:
       type: object
       description: >

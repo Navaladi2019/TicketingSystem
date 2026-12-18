@@ -1839,22 +1839,77 @@
     },
     {
       "file": "20261210205000_principals_hide_outside_users.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "e0972fa73",
+      "date": "2026-12-11",
+      "pr": "1270",
+      "story": "",
+      "tickets": [
+        "TICK-1503",
+        "TICK-1510"
+      ]
     },
     {
       "file": "20261211070000_entity_definition_versions_categories.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "411066ec5",
+      "date": "2026-12-13",
+      "pr": "1295",
+      "story": "",
+      "tickets": [
+        "TICK-1460",
+        "TICK-1461"
+      ]
     },
     {
       "file": "20261211070100_entity_definition_versions_categories_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "411066ec5",
+      "date": "2026-12-13",
+      "pr": "1295",
+      "story": "",
+      "tickets": [
+        "TICK-1460",
+        "TICK-1461"
+      ]
     },
     {
       "file": "20261211070200_records_dormant_data.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "411066ec5",
+      "date": "2026-12-13",
+      "pr": "1295",
+      "story": "",
+      "tickets": [
+        "TICK-1460",
+        "TICK-1461"
+      ]
     },
     {
       "file": "20261213080000_acl_policy_fields.sql",
+      "on_main": true,
+      "commit": "7113eb044",
+      "date": "2026-12-14",
+      "pr": "1298",
+      "story": "",
+      "tickets": [
+        "TICK-1550"
+      ]
+    },
+    {
+      "file": "20261214103000_access_change_request.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261214103100_access_change_request_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261214160000_two_person_guard.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261217100000_access_two_person_operator.sql",
       "on_main": false
     }
   ]

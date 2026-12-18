@@ -1,0 +1,35 @@
+meta {
+  name: 51 Step 5 - mask Requester, which the default rules read, from Alice
+  type: http
+  seq: 33
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-requester
+}
+
+body:json {
+  {}
+}
+
+script:pre-request {
+  const tok = bru.getVar('alice');
+  const cur = await bru.sendRequest({ method: 'GET', url: bru.interpolate('{{core_url}}/api/v1/entity-types/incident/access'), headers: { Authorization: 'Bearer ' + tok } });
+  const doc = cur.data.rules;
+  const masks = cur.data.masks;
+  const hr = { groups: [bru.getVar('hr_group')] };
+  masks.push({ field: 'requester', read: hr, write: hr });
+  req.setHeader('If-Match', cur.headers.etag);
+  req.setBody({ rules: doc, masks });
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+}

@@ -497,6 +497,16 @@ stories:
     evidence:
       - docs/acceptance/S52/README.md
       - docs/acceptance/S52/fresh-stack-run.txt
+  - id: S53
+    issue: TICK-1417
+    title: "Two-person approval and the access dry run (API)"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-18
+    verdict_comment: "TICK-1417 VERDICT: ACCEPTED; fresh-stack run 50178152030"
+    evidence:
+      - docs/acceptance/S53/README.md
+      - docs/acceptance/S53/run-kit.sh
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"

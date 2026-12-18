@@ -1,0 +1,21 @@
+meta {
+  name: X6.24 Alice approves: 403
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{x6_cr}}:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-a-ap
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

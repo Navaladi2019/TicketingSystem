@@ -1,0 +1,22 @@
+meta {
+  name: X6.33 Read the two-person setting: 200
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('off for the seeded tenant', () => expect(N.json().enabled).to.eql(false));
+  bru.setVar('x6_etag', N.header('ETag'));
+}

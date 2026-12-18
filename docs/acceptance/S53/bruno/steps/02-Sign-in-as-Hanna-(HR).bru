@@ -1,0 +1,24 @@
+meta {
+  name: 02 Sign in as Hanna (HR)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{keycloak_url}}/realms/nava/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: nava-test
+  scope: openid
+  username: hr@tenant-a.test
+  password: dev-only-hr
+}
+
+tests {
+  test('signed in', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('hanna', res.getBody().access_token);
+}

@@ -488,6 +488,8 @@
             label: "Requester screens on your own site (in progress)"
           - page: stories/s52.md
             label: "Branded portal, reopen and cancel (in progress)"
+          - page: stories/s53.md
+            label: "Two-person approval of access changes"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md

@@ -1,0 +1,20 @@
+meta {
+  name: 43 Step 4 - tenant B cannot approve acme's request
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{off}}:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b}}
+  Idempotency-Key: s53-{{run}}-off-tenant-b
+}
+
+tests {
+  test('HTTP 404', () => expect(res.getStatus()).to.eql(404));
+}

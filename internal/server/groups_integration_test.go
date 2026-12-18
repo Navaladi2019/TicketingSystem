@@ -158,7 +158,7 @@ func TestListGroupsRefusals(t *testing.T) {
 	e.tokens["sub-a"] = member
 	wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups", "sub-a", "", ""), http.StatusForbidden, problem.Forbidden)
 	// Parameters are refused, not ignored.
-	for _, q := range []string{"q", "limit", "cursor", "name", "tenant_id", "anything"} {
+	for _, q := range []string{"limit", "name", "tenant_id", "anything"} {
 		wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups?"+q+"=x", "admin-a", "", ""), http.StatusBadRequest, problem.ValidationFailed)
 	}
 	// Tenant B has no admins group: its former admin is refused too.

@@ -1,0 +1,22 @@
+meta {
+  name: 04 Find the group HR
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{core_url}}/api/v1/groups?q=HR
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  const g = res.getBody().items.find(i => i.path === '/HR');
+  test('found', () => expect(g).to.exist);
+  bru.setVar('hr_group', g.id);
+}
