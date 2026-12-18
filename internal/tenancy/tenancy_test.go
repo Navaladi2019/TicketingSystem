@@ -150,3 +150,26 @@ func TestBeginTenantReadOnlySnapshot(t *testing.T) {
 		}
 	}
 }
+
+// TestReadOnlySnapshotRefusesFirstBatch: BeginInFirstBatch sends its own
+// BEGIN and would drop the snapshot, so the pair is refused before any
+// connection. The pool is nil: reaching Acquire would panic.
+func TestReadOnlySnapshotRefusesFirstBatch(t *testing.T) {
+	t.Parallel()
+	called := false
+	for name, opts := range map[string][]tenancy.TxOption{
+		"snapshot first": {tenancy.ReadOnlySnapshot(), tenancy.BeginInFirstBatch()},
+		"batch first":    {tenancy.BeginInFirstBatch(), tenancy.ReadOnlySnapshot()},
+	} {
+		err := tenancy.InTenantTx(t.Context(), nil, uuid.New(), func(pgx.Tx) error {
+			called = true
+			return nil
+		}, opts...)
+		if !errors.Is(err, tenancy.ErrSnapshotFirstBatch) {
+			t.Errorf("%s: err = %v, want ErrSnapshotFirstBatch", name, err)
+		}
+	}
+	if called {
+		t.Error("fn ran")
+	}
+}

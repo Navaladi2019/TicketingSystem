@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,25 +86,33 @@ func TestCI10FiresOnceAndNeverSeesAnotherTenant(t *testing.T) {
 		t.Fatalf("one minute before the tenant's midnight: fired %v", got)
 	}
 	// A save that sets a date due today is open across the next sweep: the
-	// sweep cannot see it; the run after it does.
+	// sweep cannot see it; the run after it does. The sweep starts once
+	// Write has returned, and the save commits only after the sweep.
 	ctx := context.Background()
 	var open uuid.UUID
+	written := make(chan error, 1)
+	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	defer releaseOnce() // a failed sweep must not leave the save open
 	saved := make(chan error, 1)
 	go func() {
 		saved <- tenancy.InTenantTx(ctx, e.app, k.id, func(tx pgx.Tx) error {
 			res, err := newPipeline(e, earlyClock).Write(ctx, tx, pipeline.Command{Op: pipeline.OpCreate, EntityKey: entityKey,
 				Data: map[string]any{"title": "open", "end_date": "2028-05-01"}, Actor: k.principal, Source: pipeline.SourceUser})
 			open = res.RecordID
+			written <- err
 			if err != nil {
 				return err
 			}
-			// Hold the save open until the sweep has run.
-			_, err = tx.Exec(ctx, "SELECT pg_sleep(1.5)")
-			return err
+			<-release
+			return nil
 		})
 	}()
-	time.Sleep(500 * time.Millisecond)
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
 	sweep(t, e, k, time.Date(2028, 4, 30, 18, 31, 0, 0, time.UTC)) // 00:01 on 1 May there
+	releaseOnce()
 	if err := <-saved; err != nil {
 		t.Fatal(err)
 	}

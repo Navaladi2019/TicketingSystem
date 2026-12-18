@@ -105,6 +105,9 @@ func InTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn 
 	for _, opt := range opts {
 		opt(&o)
 	}
+	if o.readOnlySnapshot && o.beginInFirstBatch {
+		return ErrSnapshotFirstBatch
+	}
 	actx := ctx
 	if o.acquireCtx != nil {
 		actx = o.acquireCtx
