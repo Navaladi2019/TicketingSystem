@@ -11,6 +11,7 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
 
 import { axeProblems } from "./a11y.ts"
 import { checkHar, checkLogs, loadContractFile, type Har } from "./har.ts"
+import { STALL_MS } from "./stall.ts"
 import { checkStorage, dumpStorage } from "./storage.ts"
 
 export const SPEC = fileURLToPath(new URL("../../../api/openapi.bundled.yaml", import.meta.url))
@@ -31,6 +32,8 @@ export interface Guard {
   watch(page: Page): Promise<void>
   /** The labels a11y() and storage() ran at, in order (evidence for the kit). */
   states: { a11y: string[]; storage: string[] }
+  /** The log lines of the WebKit page-load retries in this test (TICK-1597, guards/stall.ts). */
+  stalls: string[]
 }
 
 async function watchPage(page: Page, problems: string[], logs: string[]) {
@@ -44,7 +47,9 @@ async function watchPage(page: Page, problems: string[], logs: string[]) {
   })
 }
 
-export const test = base.extend<{ guard: Guard }>({
+export const test = base.extend<{ guard: Guard; stallMs: number }>({
+  /** How long a WebKit page load may wait for its HTML response before it is opened again (guards/stall.ts). */
+  stallMs: [STALL_MS, { option: true }],
   guard: async ({ browser }, use, info) => {
     const dir = info.outputPath("har")
     mkdirSync(dir, { recursive: true })
@@ -57,6 +62,7 @@ export const test = base.extend<{ guard: Guard }>({
     const forbidden: string[] = []
     let origins: { consoleOrigin: string; issuer: string } | null = null
     const states = { a11y: [] as string[], storage: [] as string[] }
+    const stalls: string[] = []
     // Which document asked for each URL: Keycloak's own pages are judged by Keycloak, not by CI-C1.
     const frameOrigins = new Map<string, Set<string>>()
     // What the browser loaded as a document: CI-C1 never takes a request's own Accept header for it.
@@ -79,6 +85,7 @@ export const test = base.extend<{ guard: Guard }>({
       context,
       page,
       states,
+      stalls,
       setOrigins: (consoleOrigin, issuer) => void (origins = { consoleOrigin, issuer }),
       forbid: (...texts) => void forbidden.push(...texts),
       storage: async (p, label) => {
