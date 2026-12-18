@@ -1,6 +1,7 @@
 // The CI-C8 fulfiller journey (ADR-013 D8, TICK-1385): queue -> ticket -> assign to me -> move to a group (when the
-// caller has two) -> work note -> resolve -> queue. Shared by the stub run (workspace-ticket-stub.spec.ts, three
-// engines, the console job) and the real stack (workspace-stack.spec.ts and the S48 kit). Axe (CI-C7) at every state.
+// caller has two) -> work note -> resolve -> queue. Run on the stub by workspace-ticket-stub.spec.ts (three engines, the
+// console job) and on the real stack by workspace-stack.spec.ts (the cross-role journey, three engines, the console_e2e
+// stack case; TICK-1616). The S48 kit (s48-kit.spec.ts) uses its helpers. Axe (CI-C7) at every state.
 import { expect, type Page } from "@playwright/test"
 
 import type { Guard } from "../guards/fixture.ts"

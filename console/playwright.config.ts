@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test"
 //   canary   CI-C5, the field-mask canary on the production build against the stub (TICK-1379, e2e/canary/README.md).
 //   canary-stack-*  the same walk on the real stack, every screen, three engines (TICK-1470, TICK-1389; the console_e2e stack case);
 //            the canary-stack-red-* red paths run only after every green walk.
-//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case), the S60 journey included.
+//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case), the S60 journey and the
+//            CI-C8 cross-role journey (workspace-stack.spec.ts, TICK-1616) included.
 //   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
 //   s47-kit  the S47 acceptance kit's browser part (scripts/acceptance/s47.sh).
 //   s48-kit  the S48 acceptance kit's browser part (scripts/acceptance/s48.sh).
@@ -45,7 +46,7 @@ export default defineConfig({
       use: { ...device },
     })),
     // The theme journey changes tenant A's one stored theme, so only one engine runs it (engines run side by side).
-    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: name === "chromium" ? /(session|portal-stack|category-stack|category-admin-stack|theme-stack).spec.ts/ : /(session|portal-stack|category-stack|category-admin-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: name === "chromium" ? /(session|portal-stack|workspace-stack|category-stack|category-admin-stack|theme-stack).spec.ts/ : /(session|portal-stack|workspace-stack|category-stack|category-admin-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.
