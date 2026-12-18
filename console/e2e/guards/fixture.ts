@@ -11,7 +11,7 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
 
 import { axeProblems } from "./a11y.ts"
 import { checkHar, checkLogs, loadContractFile, type Har } from "./har.ts"
-import { STALL_MS } from "./stall.ts"
+import { retryStalledLoads, STALL_MS, withoutAbandoned } from "./stall.ts"
 import { checkStorage, dumpStorage } from "./storage.ts"
 
 export const SPEC = fileURLToPath(new URL("../../../api/openapi.bundled.yaml", import.meta.url))
@@ -50,7 +50,7 @@ async function watchPage(page: Page, problems: string[], logs: string[]) {
 export const test = base.extend<{ guard: Guard; stallMs: number }>({
   /** How long a WebKit page load may wait for its HTML response before it is opened again (guards/stall.ts). */
   stallMs: [STALL_MS, { option: true }],
-  guard: async ({ browser }, use, info) => {
+  guard: async ({ browser, browserName, stallMs }, use, info) => {
     const dir = info.outputPath("har")
     mkdirSync(dir, { recursive: true })
     const harPath = join(dir, "run.har")
@@ -63,6 +63,22 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     let origins: { consoleOrigin: string; issuer: string } | null = null
     const states = { a11y: [] as string[], storage: [] as string[] }
     const stalls: string[] = []
+    const abandoned: string[] = []
+    // TICK-1597 (WebKit 327297): in WebKit, a page.goto whose HTML never answers is opened once more.
+    const retry = (p: Page) => {
+      if (browserName !== "webkit") return
+      retryStalledLoads(p, {
+        stallMs,
+        test: info.titlePath.slice(1).join(" › "),
+        abandoned,
+        log: (line) => {
+          stalls.push(line)
+          console.log(line)
+        },
+      })
+    }
+    retry(page)
+    context.on("page", retry)
     // Which document asked for each URL: Keycloak's own pages are judged by Keycloak, not by CI-C1.
     const frameOrigins = new Map<string, Set<string>>()
     // What the browser loaded as a document: CI-C1 never takes a request's own Accept header for it.
@@ -102,7 +118,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     // Assigned in a closure, so TypeScript cannot see it change.
     const checked = origins as { consoleOrigin: string; issuer: string } | null
     if (!checked) throw new Error("guard: the test never called setOrigins()")
-    const har = JSON.parse(readFileSync(harPath, "utf8")) as Har
+    const har = withoutAbandoned(JSON.parse(readFileSync(harPath, "utf8")) as Har, abandoned)
     await info.attach("har", { path: harPath, contentType: "application/json" })
     const issuerOrigin = new URL(checked.issuer).origin
     // Only URLs that no console document ever asked for.

@@ -1,6 +1,108 @@
-import type { Page } from "@playwright/test"
+// TICK-1597: WebKit sometimes never finishes a page load that switches browsing context group, which
+// our Cross-Origin-Opener-Policy: same-origin header makes every load from a page without it do
+// (WebKit bug 327297, https://bugs.webkit.org/show_bug.cgi?id=327297; open, no fix in Playwright
+// 1.65.2 or 1.66.0). The server answers; WebKit never reports the response, and the test hangs until
+// its own timeout. Opening the same URL again worked every time we measured it.
+//
+// So in WebKit only, the guarded fixture wraps page.goto: if the load's HTML request has had no response
+// after `stallMs` (15 s), it opens the same URL once more and logs one line. A second stall fails the
+// test. Any response counts, a 4xx or 5xx included; a network error is not retried; a slow page whose
+// HTML has arrived is left to load. Only page.goto is covered: a redirect or an in-page navigation that
+// stalls still fails the test (known limit, TICK-1597).
+//
+// Remove this file, and its use in fixture.ts, once Playwright ships a WebKit with 327297 fixed.
+import type { Page, Request, Response } from "@playwright/test"
+
 import type { Har } from "./har.ts"
+
+/** Kept at 15 s on purpose: WebKit 327297 reports that retrying while a slow page still loads stalls more. */
 export const STALL_MS = 15_000
-export interface StallOptions { stallMs: number; test: string; log: (line: string) => void; abandoned: string[] }
-export function retryStalledLoads(_page: Page, _opts: StallOptions): void {}
-export function withoutAbandoned(har: Har, _abandoned: string[]): Har { return har }
+
+export interface StallOptions {
+  stallMs: number
+  /** The test's title, for the log line. */
+  test: string
+  log: (line: string) => void
+  /** Receives the URL of each abandoned HTML request, for withoutAbandoned(). */
+  abandoned: string[]
+}
+
+type Goto = Page["goto"]
+type Attempt = { stalled: false; response: Response | null } | { stalled: true; request: string }
+
+/** Wraps page.goto with the one retry described above. Call it only for WebKit pages. */
+export function retryStalledLoads(page: Page, opts: StallOptions): void {
+  const goto: Goto = page.goto.bind(page)
+  page.goto = async (url, options) => {
+    const first = await attempt(page, goto, url, options, opts.stallMs)
+    if (!first.stalled) return first.response
+    const path = pathOf(first.request)
+    opts.abandoned.push(first.request)
+    opts.log(`WebKit page load stalled (WebKit bug 327297): no HTML response after ${opts.stallMs / 1000} s; opening it once more. test: ${opts.test}; path: ${path}`)
+    const second = await attempt(page, goto, url, options, opts.stallMs)
+    if (!second.stalled) return second.response
+    throw new Error(`page.goto: the page load of ${path} stalled twice in WebKit (no HTML response after ${opts.stallMs / 1000} s, two attempts; WebKit bug 327297)`)
+  }
+}
+
+/** One page.goto; reports a stall when its main-frame HTML request has neither a response nor a failure after stallMs. */
+async function attempt(page: Page, goto: Goto, url: string, options: Parameters<Goto>[1], stallMs: number): Promise<Attempt> {
+  let html: Request | undefined
+  let settled = false
+  const onRequest = (r: Request) => {
+    if (!html && r.isNavigationRequest() && r.frame() === page.mainFrame()) html = r
+  }
+  const onResponse = (r: Response) => void (r.request() === html && (settled = true))
+  const onFailed = (r: Request) => void (r === html && (settled = true))
+  page.on("request", onRequest)
+  page.on("response", onResponse)
+  page.on("requestfailed", onFailed)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const load = goto(url, options)
+  try {
+    const stall = new Promise<Attempt>((resolve) => {
+      timer = setTimeout(() => {
+        if (!settled) resolve({ stalled: true, request: html?.url() ?? new URL(url, page.url()).href })
+      }, stallMs)
+    })
+    const result = await Promise.race([load.then((response): Attempt => ({ stalled: false, response })), stall])
+    // The abandoned load rejects once the next navigation replaces it; nobody waits for it.
+    if (result.stalled) load.catch(() => {})
+    return result
+  } finally {
+    clearTimeout(timer)
+    page.off("request", onRequest)
+    page.off("response", onResponse)
+    page.off("requestfailed", onFailed)
+  }
+}
+
+/** The URL's path alone, no query or fragment: a sign-in URL carries a one-time code. */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return url.replace(/[?#].*$/, "")
+  }
+}
+
+interface AnsweredEntry {
+  request: { method: string; url: string }
+  response?: { status?: number }
+}
+
+/**
+ * The HAR without the abandoned HTML requests: for each abandoned URL, the first GET of it that never got
+ * a response. Every other entry, the answered retry included, stays for the CI-C1 check.
+ */
+export function withoutAbandoned(har: Har, abandoned: string[]): Har {
+  const entries = [...har.log.entries]
+  for (const url of abandoned) {
+    const i = entries.findIndex((e) => {
+      const a = e as AnsweredEntry
+      return a.request.method === "GET" && a.request.url === url && !((a.response?.status ?? 0) > 0)
+    })
+    if (i >= 0) entries.splice(i, 1)
+  }
+  return { ...har, log: { ...har.log, entries } }
+}
