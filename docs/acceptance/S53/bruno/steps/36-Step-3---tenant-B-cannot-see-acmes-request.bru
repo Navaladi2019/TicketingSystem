@@ -1,0 +1,35 @@
+meta {
+  name: 36 Step 3 - tenant B cannot see acme's request
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests/{{cr}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b}}
+}
+
+script:pre-request {
+  // The 404 of an id that exists nowhere, to compare with.
+  let r;
+  try {
+    r = await bru.sendRequest({ method: 'GET', url: bru.interpolate('{{core_url}}/api/v1/access-change-requests/00000000-0000-7000-8000-000000000000'), headers: { Authorization: 'Bearer ' + bru.getVar('admin_b') } });
+  } catch (e) {
+    r = e.response || { status: 0, data: null };
+  }
+  bru.setVar('unknown_status', r.status);
+  bru.setVar('unknown_code', r.data && r.data.code);
+}
+
+tests {
+  test('HTTP 404', () => expect(res.getStatus()).to.eql(404));
+  test('the same answer as an unknown id', () => {
+    expect(Number(bru.getVar('unknown_status'))).to.eql(404);
+    expect(res.getBody().code).to.eql(bru.getVar('unknown_code'));
+  });
+}

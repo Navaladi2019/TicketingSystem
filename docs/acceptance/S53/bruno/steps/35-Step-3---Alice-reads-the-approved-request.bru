@@ -1,0 +1,20 @@
+meta {
+  name: 35 Step 3 - Alice reads the approved request
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests/{{cr}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('approved', () => expect(res.getBody().state).to.eql('approved'));
+}

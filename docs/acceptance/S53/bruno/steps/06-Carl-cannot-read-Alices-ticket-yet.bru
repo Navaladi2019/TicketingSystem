@@ -1,0 +1,19 @@
+meta {
+  name: 06 Carl cannot read Alice's ticket yet
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{ticket}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{carl}}
+}
+
+tests {
+  test('HTTP 404 (a record the caller cannot read)', () => expect(res.getStatus()).to.eql(404));
+}

@@ -4,6 +4,7 @@
 //   node setup.mjs users
 //     Keycloak: Bob (a second admin of acme), an HR person and a contractor,
 //     and the groups HR and Contractors. run-kit.sh then runs one group sync.
+//     Also the admin of tenant B, for the cross-tenant requests.
 //     Dev-only passwords. Idempotent.
 //
 //   node setup.mjs data
@@ -14,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 const CORE = `http://127.0.0.1:${process.env.NAVA_CORE_PORT || 18080}`;
 const KC = `http://127.0.0.1:${process.env.KEYCLOAK_PORT || 18081}`;
 const A = '00000000-0000-4000-8000-0000000000a1';
+const B = '00000000-0000-4000-8000-0000000000b1';
 
 async function token(realm, form) {
   const r = await fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, {
@@ -74,6 +76,23 @@ async function users() {
     must(await kc('PUT', `/users/${user.id}/groups/${g.id}`), [204], `${username}: group ${group}`);
     console.log(`s53: ${username} is in /${group}`);
   }
+
+  // The admin of tenant B, for the cross-tenant requests (36, 43): an admin
+  // of B is past B's admin check, so only tenant isolation can stop them.
+  const [bUser, bPassword] = ['admin@tenant-b.test', 'dev-only-admin-b'];
+  const findB = async () => must(await kc('GET', `/users?username=${encodeURIComponent(bUser)}&exact=true`), [200], `find ${bUser}`)[0];
+  let ub = await findB();
+  if (!ub) {
+    must(await kc('POST', '/users', {
+      username: bUser, email: bUser, emailVerified: true, firstName: 'Admin', lastName: 'B', enabled: true,
+      credentials: [{ type: 'password', value: bPassword, temporary: false }],
+    }), [201], `create ${bUser}`);
+    ub = await findB();
+  }
+  must(await kc('POST', `/organizations/${B}/members`, ub.id), [201, 204, 409], `${bUser}: organization`);
+  const gb = must(await kc('GET', `/group-by-path/t/${B}/admins`), [200], 'group admins of tenant B');
+  must(await kc('PUT', `/users/${ub.id}/groups/${gb.id}`), [204], `${bUser}: admins of tenant B`);
+  console.log(`s53: ${bUser} is an admin of tenant B`);
 }
 
 async function data() {
