@@ -189,3 +189,64 @@ func TestStoredFixturesParseToTheSameValue(t *testing.T) {
 		})
 	}
 }
+
+// TICK-1576 build step 8 (the Technical Architect's finding on PR #1322): a
+// plain json.Unmarshal of a trigger gives the same trigger as Parse, or fails.
+// It must never quietly drop when or the offset ("no condition, due today").
+func TestTriggerPlainUnmarshal(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tr   map[string]any
+		bad  []string // nil: decodes to Parse's trigger
+	}{
+		{"good when", map[string]any{"on": "record.updated", "entity": "ticket", "when": when(t)}, nil},
+		{"good offset", map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "-P30D"}, nil},
+		{"good offset and when", map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "+P7D", "when": when(t)}, nil},
+		{"no when", map[string]any{"on": "record.created", "entity": "ticket"}, nil},
+		{"bad when", map[string]any{"on": "record.created", "entity": "ticket", "when": map[string]any{}}, []string{"/trigger/when"}},
+		{"bad when leaf", map[string]any{"on": "record.created", "entity": "ticket", "when": map[string]any{"field": map[string]any{"path": "/a", "op": "nope", "value": 1}}}, nil},
+		{"bad offset", map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "P3651D"}, []string{"/trigger/offset"}},
+		{"bad offset form", map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "P1M"}, []string{"/trigger/offset"}},
+		{"missing offset", map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date"}, []string{"/trigger/offset"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, _ := json.Marshal(tc.tr)
+			var got Trigger
+			err := json.Unmarshal(b, &got)
+			d, perr := Parse(withTrigger(tc.tr))
+			if perr == nil {
+				if err != nil {
+					t.Fatalf("Unmarshal: %v, Parse accepted it", err)
+				}
+				if !reflect.DeepEqual(got, d.Trigger) {
+					t.Fatalf("Unmarshal = %+v (offset %d)\nParse     = %+v (offset %d)", got, got.OffsetDays(), d.Trigger, d.Trigger.OffsetDays())
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("Unmarshal accepted a trigger Parse refuses (%v): %+v", perr, got)
+			}
+			inv, ok := errors.AsType[*ErrInvalidDefinition](err)
+			if !ok {
+				t.Fatalf("Unmarshal error = %T %v, want *ErrInvalidDefinition", err, err)
+			}
+			for _, want := range tc.bad {
+				found := false
+				for _, p := range inv.Paths {
+					found = found || p == want || len(p) > len(want) && p[:len(want)+1] == want+"/"
+				}
+				if !found {
+					t.Errorf("Paths = %q, want %s", inv.Paths, want)
+				}
+			}
+		})
+	}
+	// Inside a Definition too: a stored document decoded without Parse.
+	var d Definition
+	if err := json.Unmarshal(withTrigger(map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "-P30D", "when": when(t)}), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Trigger.When == nil || d.Trigger.OffsetDays() != -30 {
+		t.Fatalf("Definition decode lost when or offset: %+v offset %d", d.Trigger, d.Trigger.OffsetDays())
+	}
+}
