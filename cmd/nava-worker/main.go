@@ -305,7 +305,7 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	w := worker.New(c, taskQueue, workerOptions(g, workflows, fatal))
 	(&workerguard.Activities{Pool: pool}).Register(w)
 	registerSealer(w, &seal.Activities{Pool: pool, Metrics: sm, Log: log}, workflows)
-	registerDateSweep(w, &datesweep.Activities{Pool: pool, Interval: sweepInterval, Metrics: dm, Log: log}, workflows)
+	registerDateSweep(w, &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log}, workflows)
 	registerFieldIndex(w, &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log}, workflows)
 	registerInterpreter(w, acts)
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))

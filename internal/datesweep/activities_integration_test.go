@@ -19,6 +19,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
 
 // The Sweep activity as the worker runs it: the tenant from the guard's
@@ -37,7 +38,7 @@ func TestSweepActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := &logBuffer{}
-	acts := &datesweep.Activities{Pool: e.worker, Metrics: m, Log: logs.logger(), Now: func() time.Time { return at("2027-03-31") }}
+	acts := &datesweep.Activities{Pool: e.worker, Records: recordports.DateSweepRecords{}, Metrics: m, Log: logs.logger(), Now: func() time.Time { return at("2027-03-31") }}
 	var s testsuite.WorkflowTestSuite
 	env := s.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: asTenant(f.id)})
@@ -89,7 +90,7 @@ func TestSweepActivity(t *testing.T) {
 func TestBookActivityNeedsARun(t *testing.T) {
 	e := migrated(t)
 	f := newTenant(t, e, "UTC")
-	acts := &datesweep.Activities{Pool: e.worker}
+	acts := &datesweep.Activities{Pool: e.worker, Records: recordports.DateSweepRecords{}}
 	var s testsuite.WorkflowTestSuite
 	env := s.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: asTenant(f.id)})

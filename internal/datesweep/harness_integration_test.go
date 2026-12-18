@@ -42,6 +42,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline/eventsink"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
 
 const entityKey = "contract"
@@ -419,7 +420,7 @@ func sweeper(e itEnv, now time.Time, log *slog.Logger) *datesweep.Sweeper {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &datesweep.Sweeper{Pool: e.worker, Now: func() time.Time { return now }, Log: log}
+	return &datesweep.Sweeper{Pool: e.worker, Records: recordports.DateSweepRecords{}, Now: func() time.Time { return now }, Log: log}
 }
 
 // sweep runs one sweep of f at now and fails the test on an error.

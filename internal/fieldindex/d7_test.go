@@ -23,6 +23,9 @@ import (
 //   - ADR-010-A5's two reads of rfv_text, by function (matchReaders): the
 //     probe's capped match count and count driver F, each with its own
 //     tenant_id predicate;
+//   - the date sweep's page read (ADR-019 D11, TICK-1577): it finds due
+//     records on a date field's index, rfv_ts or px_ts_1, as a platform read
+//     with no caller ACL, and returns only (date, id) to Go;
 //   - the isolation suite's attack-path fixture (allowedFiles);
 //   - db/migrations, docs and the spike scripts: DDL and notes, not queries.
 //
@@ -34,6 +37,9 @@ func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 	matchReaders := map[string]string{"internal/authz/shape.go": "filterCounts", "internal/authz/acl.go": "BindCountDrivers"}
 	allowedFiles := map[string]bool{
 		"internal/fieldindex/fieldindex.go": true,
+		// The date sweep's page (ADR-019 D11: "ADR-006's date index finds
+		// them: rfv_ts, or px_ts_1 if the field was promoted").
+		"internal/datesweep/sweep.go": true,
 		// The isolation suite's attack paths: adversarial SQL aimed at tenant
 		// B's side rows, run only by the isolation tests.
 		"internal/tenancy/isolation/fieldindex_paths.go": true,
@@ -128,13 +134,15 @@ func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 // pxAllowed are the non-test Go files that may name a px_* column in a string
 // literal (ADR-006-A3 A3-6, CI-A3-2): the slot table itself, the compiler of
 // the list statement, the T4 promote/demote workflow and its sweep, the audit
-// manifest of the derived columns and the isolation suite's attack paths. A
+// manifest of the derived columns, the date sweep's page (ADR-019 D11) and
+// the isolation suite's attack paths. A
 // reader of a slot anywhere else (a payload, an export, a log, a facet) fails
 // TestSlotsAreReadOnlyByTheListCompiler.
 var pxAllowed = map[string]bool{ //nolint:gochecknoglobals // fixed table
 	"internal/fieldindex/fieldindex.go":                  true,
 	"internal/records/store/list.go":                     true,
 	"internal/db/audited/manifest.go":                    true,
+	"internal/datesweep/sweep.go":                        true, // ADR-019 D11: the sweep's page on px_ts_1
 	"internal/tenancy/isolation/s22_s29_attack_paths.go": true,
 }
 

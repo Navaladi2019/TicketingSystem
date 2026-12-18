@@ -35,9 +35,11 @@ const (
 )
 
 // Activities are Book and Sweep on a nava_worker pool. Register them with
-// Register. Metrics, Log and Now may be nil; Interval 0 is DefaultInterval.
+// Register. Records is required (Sweeper.Records); Metrics, Log and Now may
+// be nil; Interval 0 is DefaultInterval.
 type Activities struct {
 	Pool     *pgxpool.Pool
+	Records  Records
 	Interval time.Duration
 	Metrics  *Metrics
 	Log      *slog.Logger
@@ -80,7 +82,7 @@ func (a *Activities) Book(ctx context.Context) error {
 // references, and nothing about records may reach a history. At the end it
 // measures the tenant's oldest completed sweep for the gauge.
 func (a *Activities) Sweep(ctx context.Context) error {
-	s := &Sweeper{Pool: a.Pool, Now: a.Now, Log: a.Log, Metrics: a.Metrics, limit: a.limit,
+	s := &Sweeper{Pool: a.Pool, Records: a.Records, Now: a.Now, Log: a.Log, Metrics: a.Metrics, limit: a.limit,
 		Heartbeat: func() { activity.RecordHeartbeat(ctx) }}
 	res, err := s.Sweep(ctx)
 	a.measure(ctx)
@@ -136,7 +138,7 @@ func errClass(err error) string {
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return "SQLSTATE " + pg.Code
 	}
-	for _, e := range []error{ErrHeadNotFound, context.Canceled, context.DeadlineExceeded} {
+	for _, e := range []error{ErrHeadNotFound, ErrNoRecords, context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}

@@ -14,9 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/cascade"
-	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
@@ -46,6 +44,22 @@ func readable(state string) bool {
 	return state == "ready" || state == "promoting" || state == "demoting"
 }
 
+// Records is the sweep's port to the records pipeline. Only the pipeline's
+// allowed importers may reach it (D-3-6), so the worker passes
+// internal/workflow/recordports.DateSweepRecords.
+type Records interface {
+	// Effective returns the record's effective values under its entity
+	// type's current schema (pipeline.EffectiveUnder), read in tx. found is
+	// false for a record the tenant does not have.
+	Effective(ctx context.Context, tx pgx.Tx, tenant, record uuid.UUID) (values map[string]any, found bool, err error)
+	// AuditSuppressed writes, in tx, the audit entry of a start the claim
+	// suppressed (pipeline.AuditSuppressed, source system).
+	AuditSuppressed(ctx context.Context, tx pgx.Tx, c cascade.Claim) error
+}
+
+// ErrNoRecords is a Sweeper or Activities with no Records port.
+var ErrNoRecords = errors.New("datesweep: no records port")
+
 // Sweeper is one tenant's sweep: it finds the records due for each current
 // date.due definition and fires each once (Fire, with ClaimRootStart). The
 // tenant comes from the worker guard's context only. Every query names
@@ -53,6 +67,8 @@ func readable(state string) bool {
 type Sweeper struct {
 	// Pool is a nava_worker pool.
 	Pool *pgxpool.Pool
+	// Records reads a record and audits a suppressed start; required.
+	Records Records
 	// Now is the clock today is taken from, once per Sweep; nil is
 	// time.Now.
 	Now func() time.Time
@@ -171,6 +187,9 @@ func (s *Sweeper) Sweep(ctx context.Context) (Result, error) {
 	tenant, ok := workerguard.TenantFromContext(ctx)
 	if !ok {
 		return res, tenancy.ErrNoTenant
+	}
+	if s.Records == nil {
+		return res, ErrNoRecords
 	}
 	var (
 		zone    string
@@ -456,27 +475,19 @@ func (s *Sweeper) fireOne(ctx context.Context, tenant uuid.UUID, t *target, r ro
 		case version != t.version:
 			return errVersionChanged
 		}
-		rec, err := pipeline.Get(ctx, tx, tenant, r.id)
-		if errors.Is(err, pipeline.ErrNotFound) {
-			return nil
-		}
+		values, found, err := s.Records.Effective(ctx, tx, tenant, r.id)
 		if err != nil {
 			return failed("read record", err)
 		}
-		cur, curVersion, err := (entitytypes.Store{}).Current(ctx, tx, rec.EntityKey)
-		if err != nil {
-			return failed("read entity type", err)
-		}
-		values, _, err := pipeline.EffectiveUnder(ctx, tx, entitytypes.Store{}, rec.EntityKey, rec, curVersion, cur)
-		if err != nil {
-			return failed("effective values", err)
+		if !found {
+			return nil
 		}
 		value, ok := DueValue(values, t.trigger.Field)
 		if !ok || !value.Equal(r.date) || !IsDue(value, t.trigger.OffsetDays, today) {
 			return nil // the date changed: its new value is in the index
 		}
 		out, err = Fire(ctx, tx, t.trigger, r.id, value, values, cascade.ClaimRootStart, func(c cascade.Claim) error {
-			return pipeline.AuditSuppressed(ctx, tx, c, pipeline.Event{Source: pipeline.SourceSystem})
+			return s.Records.AuditSuppressed(ctx, tx, c)
 		})
 		if err != nil {
 			return failed("fire", err)
