@@ -30,13 +30,15 @@ import (
 )
 
 // schemaDue is the incident type with a date property, end_date.
-var schemaDue = strings.Replace(schemaV1, `"summary": {"type": "string"}`,
-	`"summary": {"type": "string"},
+func schemaDue() string {
+	return strings.Replace(schemaV1, `"summary": {"type": "string"}`,
+		`"summary": {"type": "string"},
     "end_date": {"type": "string", "format": "date"}`, 1)
+}
 
 // dueNow is the sink's clock in most tests: 31 March 2027, midday UTC, so
 // "today" is 2027-03-31 in a UTC tenant.
-var dueNow = time.Date(2027, 3, 31, 12, 0, 0, 0, time.UTC)
+func dueNow() time.Time { return time.Date(2027, 3, 31, 12, 0, 0, 0, time.UTC) }
 
 const (
 	dueToday  = "2027-03-31"
@@ -50,7 +52,7 @@ func dueSink(now time.Time) eventsink.Sink {
 
 func seedDueTenant(t *testing.T, e env) tenantFixture {
 	t.Helper()
-	return seedTenantWith(t, e, definition(schemaDue))
+	return seedTenantWith(t, e, definition(schemaDue()))
 }
 
 // publishBody publishes version 1 of definition def in each tenant of fs,
@@ -209,7 +211,7 @@ func TestP1903_WhenOnRecordTriggers(t *testing.T) {
 func TestP1903_CI19_FalseWhenIsDecidedOnce(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	d, v := publishDue(t, e, f, "P0D", eqWhen("/priority", "high"))
 
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "priority": "low", "end_date": dueToday})
@@ -236,7 +238,7 @@ func TestP1903_CI19_FalseWhenIsDecidedOnce(t *testing.T) {
 func TestP1903_CI17_EditThatKeepsTheDateStartsNothing(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "end_date": dueBefore})
 	d, v := publishDue(t, e, f, "P0D", "")
 
@@ -256,7 +258,7 @@ func TestP1903_CI17_EditThatKeepsTheDateStartsNothing(t *testing.T) {
 func TestP1903_CI16_DateStartedWorkflowMovingItsDateIsRefused(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	d, v := publishDue(t, e, f, "P0D", "")
 
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "end_date": dueToday})
@@ -283,7 +285,7 @@ func TestP1903_CI16_DateStartedWorkflowMovingItsDateIsRefused(t *testing.T) {
 func TestP1903_CI11_DueDateChainStopsAtTheDepthLimit(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	_, v := publishDue(t, e, f, "P0D", "")
 	limit := int(config.CascadeDepthLimit)
 
@@ -296,7 +298,7 @@ func TestP1903_CI11_DueDateChainStopsAtTheDepthLimit(t *testing.T) {
 
 	depth := 1
 	for ; depth < len(recs); depth++ {
-		date := dueNow.AddDate(0, 0, -depth).Format(time.DateOnly)
+		date := dueNow().AddDate(0, 0, -depth).Format(time.DateOnly)
 		_, err := write(context.Background(), e, p, f.id, wfUpdate(f, recs[depth], outbox.Causation{OriginID: origin, Depth: int16(depth)},
 			fmt.Sprintf("chain:%d", depth), map[string]any{"end_date": date}))
 		if errors.Is(err, outbox.ErrCascadeTooDeep) {
@@ -326,7 +328,7 @@ func TestP1903_CI11_DueDateChainStopsAtTheDepthLimit(t *testing.T) {
 func TestP1903_SaveStartKeepsTheWritersCause(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	_, v := publishDue(t, e, f, "P0D", "")
 	ctx := context.Background()
 
@@ -361,7 +363,7 @@ func TestP1903_SaveStartKeepsTheWritersCause(t *testing.T) {
 func TestP1903_DateChangedAwayAndBackStartsOnce(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	d, v := publishDue(t, e, f, "P0D", "")
 
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "end_date": dueToday})
@@ -380,7 +382,7 @@ func TestP1903_DateChangedAwayAndBackStartsOnce(t *testing.T) {
 func TestP1903_IdempotentReplayFiresOnce(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	d, v := publishDue(t, e, f, "P0D", "")
 
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a"})
@@ -415,9 +417,9 @@ func TestP1903_WriteThatFailsAfterTheSinkLeavesNothing(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
 	d, _ := publishDue(t, e, f, "P0D", "")
-	r := mustCreate(t, e, newPipeline(e, dueSink(dueNow)), f, map[string]any{"title": "a"})
+	r := mustCreate(t, e, newPipeline(e, dueSink(dueNow())), f, map[string]any{"title": "a"})
 
-	bad := newPipeline(e, failAfter{dueSink(dueNow)})
+	bad := newPipeline(e, failAfter{dueSink(dueNow())})
 	if _, err := write(context.Background(), e, bad, f.id, updateCmd(f, r.RecordID, r.Version, map[string]any{"end_date": dueToday})); !errors.Is(err, errLater) {
 		t.Fatalf("write: %v, want the later failure", err)
 	}
@@ -441,7 +443,7 @@ func TestP1903_WriteThatFailsAfterTheSinkLeavesNothing(t *testing.T) {
 func TestP1903_RecordAndDateTriggersStartInDefinitionOrder(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 	type pub struct{ def, version uuid.UUID }
 	var pubs []pub
 	for range 3 {
@@ -476,7 +478,7 @@ func TestP1903_UnreadableStoredTriggerFailsTheWrite(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := migrated(t)
 			f := seedDueTenant(t, e)
-			p := newPipeline(e, dueSink(dueNow))
+			p := newPipeline(e, dueSink(dueNow()))
 			r := mustCreate(t, e, p, f, map[string]any{"title": "a"})
 			publishBody(t, e, workflowDefinition(t, e, f), tc.on, tc.trigger, f)
 			auditBefore := recordEntries(t, e, r.RecordID)
@@ -506,7 +508,7 @@ func TestP1903_TwoTenantsStartOnlyTheWritersDefinition(t *testing.T) {
 	a, b := seedDueTenant(t, e), seedDueTenant(t, e)
 	def := workflowDefinition(t, e, a, b)
 	vs := publishBody(t, e, def, "date.due", dueTrigger("P0D", ""), a, b)
-	p := newPipeline(e, dueSink(dueNow))
+	p := newPipeline(e, dueSink(dueNow()))
 
 	r := mustCreate(t, e, p, a, map[string]any{"title": "a", "end_date": dueToday})
 	if n := len(startsOf(t, e, a.id, vs[0])); n != 1 {
@@ -553,7 +555,7 @@ func TestP1903_TodayIsTheTenantsDate(t *testing.T) {
 	f := seedDueTenant(t, e)
 	mustExec(t, e.super, `UPDATE tenants SET time_zone = 'Nowhere/Atlantis' WHERE id = $1`, f.id)
 	publishDue(t, e, f, "P0D", "")
-	if _, err := write(context.Background(), e, newPipeline(e, dueSink(dueNow)), f.id,
+	if _, err := write(context.Background(), e, newPipeline(e, dueSink(dueNow())), f.id,
 		createCmd(f, map[string]any{"title": "a", "end_date": dueToday})); err == nil {
 		t.Error("a create under an unknown time zone committed")
 	}
@@ -580,7 +582,7 @@ func TestP1903_NoTriggerWhenNeverReadsValues(t *testing.T) {
 	e := migrated(t)
 	f := seedDueTenant(t, e)
 	var n atomic.Int64
-	p := newPipeline(e, valuesSpy{dueSink(dueNow), &n})
+	p := newPipeline(e, valuesSpy{dueSink(dueNow()), &n})
 
 	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "end_date": dueToday})
 	dueUpdate(t, e, p, f, &r, map[string]any{"end_date": dueBefore})
