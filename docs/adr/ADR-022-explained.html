@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-022 explained: removing a customer and its data for good</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-18</span> <span class="src">ADR-022 · issue TICK-38 · RFC-047 rev 1</span>
+<h1>Removing a customer and its data for good</h1>
+<blockquote><strong>The decision.</strong> When a customer leaves, our team closes its account in three guarded steps: close, hand back a final copy, then delete everything. Each step that exposes or destroys data needs a second staff member. A deletion report proves what was removed. A few small "tombstone" records stay forever, so that nobody else can take over the departed customer's mail or web addresses.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let our team close a departing customer's account properly. The customer gets a complete copy of its data, the data is then really deleted from the live system, and the customer receives a report that proves it.</td></tr>
+<tr><td><strong>Today</strong></td><td>We can only <em>suspend</em> a customer, which switches its access off but keeps every record. There is no way to hand back the data or delete it, although contracts and data-protection law (for example the EU's "right to erasure") require both.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A suspended customer can be moved to <strong>closing</strong>. From that moment the database refuses any new work for it. Work that had already started is allowed to finish, and nothing is copied or deleted until it has. A second staff member approves a final copy (a single zip file). Later a second staff member approves the deletion, and a command removes every stored record of the customer, its sign-in setup (its company login in our sign-in server) and its running automations (the background processes that move its tickets along). It then checks that nothing is left and writes the report. We expect this to work because, for stored data, the database itself enforces each rule (who may read, who may delete, and in which state), not just our programs. For the sign-in setup and the automations, the command repeats its check until nothing is found. The two delicate database steps were tested by the reviewers: deleting records that point to each other in a tree, and writing the audit line for each deletion batch.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Departing customers</strong> get their data and a deletion report. <strong>Our staff</strong> get one procedure with two-person approval. <strong>Other customers</strong> are not touched; a test compares all of their data before and after. <strong>Operations</strong> must keep the deletion reports, and re-run a deletion if an older backup is ever restored.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Copies remain in backups until the backup retention period (how long we keep old backups) runs out. Our own staff audit log (the record of what our team did) keeps a few company details (name, email domains) forever. The final copy travels through a staff member, unencrypted for now. The record of the deletion is protected against change by permissions, but not by a cryptographic seal (a mathematical fingerprint that would show any later edit). Each is listed in section 6.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, an automated test shows the database refuses new work for a closing customer. At the end, an automated test runs the whole procedure on customer A with data of every kind. It then counts zero stored records for A, except the placeholders kept so its addresses are never reused, and finds customer B's data exactly unchanged. A further check shows that a new customer cannot take A's mail or portal addresses.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<p>A <strong>tenant</strong> is one customer. Its <strong>state</strong> says what it may do. Today the states are <em>active</em> and <em>suspended</em>; this decision adds three.</p>
+<figure>
+<svg viewBox="0 0 760 170" role="img" aria-label="Active and suspended switch back and forth. Suspended goes to closing, which can be undone. Closing goes to deleting with a second operator's approval. Deleting goes to deleted when the job finds zero rows.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle">
+<rect x="10" y="60" width="110" height="44" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="65" y="87">active</text>
+<rect x="160" y="60" width="110" height="44" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="215" y="87">suspended</text>
+<rect x="320" y="60" width="110" height="44" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="375" y="87">closing</text>
+<rect x="480" y="60" width="110" height="44" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="535" y="87">deleting</text>
+<rect x="640" y="60" width="110" height="44" rx="8" fill="#eaeef2" stroke="#59636e"/><text x="695" y="87">deleted</text>
+<path d="M120,72 L160,72" stroke="#59636e" marker-end="url(#a)"/><path d="M160,92 L120,92" stroke="#59636e" marker-end="url(#a)"/>
+<path d="M270,72 L320,72" stroke="#59636e" marker-end="url(#a)"/><path d="M320,92 L270,92" stroke="#59636e" marker-end="url(#a)"/>
+<path d="M430,82 L480,82" stroke="#59636e" marker-end="url(#a)"/><path d="M590,82 L640,82" stroke="#59636e" marker-end="url(#a)"/>
+<text x="295" y="50">staff A</text><text x="295" y="122">undo</text>
+<text x="455" y="40">staff B approves;</text><text x="455" y="55">copy made or waived</text>
+<text x="615" y="45">job: zero rows,</text><text x="615" y="122">no legal hold</text>
+<text x="140" y="50">existing</text>
+<text x="535" y="150" fill="#cf222e">no way back from here</text>
+</g></svg>
+<figcaption>The tenant's states. "Closing" freezes the customer and can be undone; "deleting" cannot.</figcaption>
+</figure>
+<p>The deletion command works in a fixed order, and every step is safe to run again after a crash:</p>
+<ol>
+<li>Delete the customer's queued automation starts, so none can start again.</li>
+<li>End every running automation (a <em>workflow run</em> in Temporal, our automation engine), repeating until two checks a few seconds apart both find none.</li>
+<li>Remove its sign-in setup in Keycloak, our sign-in server: its organization, its company-login link, its groups, and accounts that belong to nobody else.</li>
+<li>Delete its rows, child tables before parent tables, in batches of at most 5,000. Every batch writes a line in our staff audit log in the same database transaction.</li>
+<li>Blank the kept customer row and retire its addresses.</li>
+<li>Release its email domains.</li>
+<li>In one final transaction: confirm the command could see every table, count zero rows, write the report, and mark the customer <em>deleted</em>.</li>
+</ol>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>How to delete</td><td><span class="good">Delete the rows, with checks enforced by the database</span></td><td><span class="bad">Encrypt each customer with its own key and destroy the key.</span> It would also cover backups, but it breaks our search indexes and needs a key-management service: a new vendor and a recurring cost.</td></tr>
+<tr><td>When the data goes</td><td><span class="good">At once, after approval</span></td><td><span class="bad">Mark as deleted and clean up later.</span> The data would stay readable, with no clear moment to prove deletion.</td></tr>
+<tr><td>Who approves the copy and the deletion</td><td><span class="good">A second staff member, both times</span></td><td><span class="bad">One staff member.</span> Security review: one insider could copy a live customer's data and then switch it back on.</td></tr>
+<tr><td>What happens to the audit trail</td><td><span class="good">It is handed to the customer, then deleted; we keep its final fingerprint (hash)</span></td><td><span class="bad">Keep it forever.</span> It contains the customer's content, which the law lets the customer have erased.</td></tr>
+<tr><td>Running automations</td><td><span class="good">End them directly, with a key that can do nothing else</span></td><td><span class="bad">Wait for them to wake up.</span> One waiting on a 30-day timer would hold up deletion for weeks.</td></tr>
+<tr><td>Making the copy consistent</td><td><span class="good">Freeze the customer, then recount every table after the copy</span></td><td><span class="bad">One long database snapshot.</span> It slows clean-up for every customer while it lasts.</td></tr>
+</table>
+
+<h2>4. The decision in detail</h2>
+<h3>What is kept forever, and why</h3>
+<table>
+<tr><th>Kept</th><th>Why</th></tr>
+<tr><td>The customer's row, blanked to its id, state, dates and its random address label</td><td>The label is part of its mail and webhook addresses. Keeping it means no new customer can ever receive mail sent to the old addresses. It also stops an old sign-up request from re-creating the customer.</td></tr>
+<tr><td>Its retired mailbox, webhook and portal addresses</td><td>The same reason: earlier decisions promised these are never handed to anyone else.</td></tr>
+<tr><td>The offboarding record (who approved what, when) and the deletion report</td><td>The proof. It can no longer be changed once the customer is deleted.</td></tr>
+<tr><td>Lines in our staff audit log</td><td>The log of what our staff did; it has no customer column, so it outlives the customer.</td></tr>
+</table>
+<h3>When rules collide</h3>
+<p><strong>Erasure wins over keeping the audit trail unchanged; a legal hold wins over erasure.</strong> The customer's audit trail is chained by hashes so that tampering shows. It was designed from the start so that erasing one person's details leaves the chain checkable. For a whole customer, the chain goes with the data after the customer has its copy. A <strong>legal hold</strong> (an order to keep data, from a court or regulator) blocks the deletion. If one arrives mid-deletion, the command stops at its next batch.</p>
+<h3>The deletion report contains</h3>
+<p>Who asked and who approved; the reason; the fingerprint of the copy (or why it was waived); the audit trail's final fingerprint; how many rows were deleted and kept in each table; what was removed from the sign-in server; how many automations were ended; the date their engine's history disappears (7 days and 30 minutes later); and the date the last backup copy expires. It contains counts only: no names, emails or record ids.</p>
+
+<h2>5. How it ships</h2>
+<ul>
+<li><strong>First, a measurement.</strong> The freeze check runs at the start of every database transaction for every customer. Before building it, a test measures its cost on creating a ticket. Above 5% slower, the design comes back for change.</li>
+<li><strong>Then one story</strong> (S64, about five tasks): the database rules, the staff screens and command, the copy, the deletion, and the automation key. It needs the suspension story (S67) finished first.</li>
+<li>The decision also adjusts eight earlier decisions in small, listed ways. The main one: for this one command, the "every change is audited in the same transaction" rule is satisfied by our staff audit log rather than the customer's own.</li>
+</ul>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>Backups keep the customer until the backup retention period ends; restoring an old backup brings it back until the deletion is re-run</td><td>Erasing inside backups needs per-customer encryption (rejected above)</td><td>A contract that needs erasure from backups sooner</td></tr>
+<tr><td>The deletion record is protected by permissions, not by a cryptographic seal</td><td>Same level as the rest of our staff log today</td><td>Sealing that log externally, or a customer disputing a report</td></tr>
+<tr><td>The final copy travels through a staff member, unencrypted</td><td>Two staff members must approve it; encryption to a customer's key is planned later</td><td>A customer asks, or the first regulated customer leaves</td></tr>
+<tr><td>Our staff log keeps the customer's name, email domains and login-link names</td><td>They identify a company, not a person</td><td>Legal advice that they are personal data</td></tr>
+<tr><td>Server logs and sign-in events keep ids and IP addresses until their own expiry</td><td>Separate systems with their own retention</td><td>Their retention set above 30 days</td></tr>
+<tr><td>The staff key that ends automations could end any customer's automations if stolen</td><td>It cannot read data; an existing staff key can already do more</td><td>Any second use of that key</td></tr>
+</table>
+<p class="warn">Waiting for the owner's answers. The decision is written on these assumptions: (1) no forced waiting period between closing and deletion, because contracts set it; (2) a legal hold arriving mid-deletion stops it, leaving the customer partly deleted and frozen; (3) the backup retention period is a required setting, value to be supplied.</p>
+
+<h2>7. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Tree-shaped tables can be deleted in batches</td><td>Two tests on PostgreSQL 16.10: random batches, leaves-first batches, whole-customer delete</td><td><span class="bad">Random batches fail</span>; <span class="good">leaves-first and whole-customer pass</span>. The design uses leaves first.</td></tr>
+<tr><td>The deleting role can prove its audit line in the same transaction</td><td>Test with every real migration applied</td><td><span class="bad">Without read access: refused at commit</span>; <span class="good">with read access to its own transaction only: passes, and it sees no other lines</span></td></tr>
+<tr><td>The automation engine can list one customer's runs by name prefix</td><td>Source of Temporal 1.29.7</td><td><span class="good">Yes</span> (converted to an escaped text match)</td></tr>
+<tr><td>Ended automations' history really disappears</td><td>Our engine configuration</td><td><span class="good">No archive is configured</span>; retention is 7 days plus up to 30 minutes. Start-up will refuse any archive setting.</td></tr>
+<tr><td>No customer can reach another's data</td><td>Security review, two rounds</td><td><span class="good">No isolation gap found</span></td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-022-tenant-offboarding.md</code>. Proposal, reviews and tests: <code>docs/adr/ADR-022/</code>.</p>
+</main></body></html>
