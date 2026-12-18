@@ -111,6 +111,37 @@ func TestSealPathsRefuseBeforeAnyWrite(t *testing.T) {
 	}
 }
 
+// A date-sweep start has its own entry point (ADR-019 annex 2): EnqueueAtVersion
+// refuses one and any row with its dedupe namespace, and EnqueueDateSweep
+// refuses a head version below 1 and a negative delay, all before any query
+// (tx is nil, so a query would panic).
+func TestDateSweepPathsRefuseBeforeAnyWrite(t *testing.T) {
+	sweep := validEntry()
+	sweep.Kind, sweep.Target = DateSweepKind, TargetStart{Kind: DateSweepKind}
+	if _, err := EnqueueAtVersion(context.Background(), nil, sweep, 1); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("EnqueueAtVersion of a date.sweep start = %v, want ErrInvalidEntry", err)
+	}
+	reserved := validEntry()
+	reserved.DedupeKey = DateSweepDedupeKey(1)
+	if _, err := EnqueueAtVersion(context.Background(), nil, reserved, 1); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("EnqueueAtVersion with a date.sweep dedupe key = %v, want ErrInvalidEntry", err)
+	}
+	for _, v := range []int64{0, -1} {
+		if _, err := EnqueueDateSweep(context.Background(), nil, v); !errors.Is(err, ErrInvalidEntry) {
+			t.Fatalf("EnqueueDateSweep(%d) = %v, want ErrInvalidEntry", v, err)
+		}
+	}
+	if _, err := EnqueueDateSweep(context.Background(), nil, 1, DateSweepDelay(-time.Second)); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("EnqueueDateSweep with a negative delay = %v, want ErrInvalidEntry", err)
+	}
+	if got := DateSweepDedupeKey(42); got != "date.sweep:42" {
+		t.Fatalf("DateSweepDedupeKey(42) = %q", got)
+	}
+	if !ValidKind(DateSweepKind) {
+		t.Fatal("DateSweepKind is not a valid kind, so the relay would mark its rows dead")
+	}
+}
+
 func TestSealDedupeKey(t *testing.T) {
 	if got := SealDedupeKey(42); got != "audit.seal:42" {
 		t.Fatalf("SealDedupeKey(42) = %q", got)
@@ -280,6 +311,8 @@ func TestValidateKindPayload(t *testing.T) {
 		{InterpreterSignalKind, `{}`, false},
 		{SealKind, `{}`, true},
 		{SealKind, `{"record_id":` + ref + `}`, false},
+		{DateSweepKind, `{}`, true},
+		{DateSweepKind, `{"tenant_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `,"record_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"field_id":` + ref + `}`, false},
