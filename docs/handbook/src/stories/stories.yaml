@@ -493,7 +493,10 @@ stories:
   - id: S52
     issue: TICK-1401
     title: "A portal in the company's own colours, where people reopen or cancel their requests"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-18
+    verdict_comment: "TICK-1401 VERDICT: ACCEPTED; ci:full run 50394886349, fresh-stack kit 22ecaca52"
     evidence:
       - docs/acceptance/S52/README.md
       - docs/acceptance/S52/fresh-stack-run.txt
