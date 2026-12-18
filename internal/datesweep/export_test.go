@@ -27,3 +27,6 @@ func SetActivitiesLimit(a *Activities, n int) { a.limit = n }
 
 // SetFailureCap sets how many failed records stop a definition for the run.
 func SetFailureCap(s *Sweeper, n int) { s.failureCap = n }
+
+// ErrClass is errClass: what a log line says about an error.
+func ErrClass(err error) string { return errClass(err) }

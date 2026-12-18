@@ -53,6 +53,9 @@ type itEnv struct {
 	super  *pgx.Conn // the platform database as superuser: seeding and reading back
 	app    *pgxpool.Pool
 	worker *pgxpool.Pool
+	// appCfg and workerCfg are the two pools' configs, for a pool of the same
+	// role with a fault injector (faults_integration_test.go).
+	appCfg, workerCfg *pgxpool.Config
 }
 
 //nolint:gochecknoglobals // one migrated cluster per package run
@@ -135,6 +138,11 @@ func setup(url string) (itEnv, error) {
 			cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 		}
 		cfg.MaxConns = 8
+		if server {
+			e.appCfg = cfg.Copy()
+		} else {
+			e.workerCfg = cfg.Copy()
+		}
 		return pgxpool.NewWithConfig(ctx, cfg)
 	}
 	if e.app, err = pool("nava_app", true); err != nil {
