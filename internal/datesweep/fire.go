@@ -35,15 +35,15 @@ type Claimer func(ctx context.Context, tx pgx.Tx, k cascade.Key) (cascade.Claim,
 type Outcome string
 
 const (
-	// Started: the fired row is written and the start queued.
+	// Started means the fired row is written and the start queued.
 	Started Outcome = "started"
-	// Skipped: when was false. The row is written, so the date is decided
+	// Skipped means when was false. The row is written, so the date is decided
 	// once and never checked again.
 	Skipped Outcome = "skipped"
-	// Refused: the claim was refused as a loop. The cascade_cycle entry is
+	// Refused means the claim was refused as a loop. The cascade_cycle entry is
 	// written and the row too, so the sweep does not start it later.
 	Refused Outcome = "refused"
-	// AlreadyFired: a row for this record, definition and date exists.
+	// AlreadyFired means a row for this record, definition and date exists.
 	// Nothing is written.
 	AlreadyFired Outcome = "already_fired"
 )
