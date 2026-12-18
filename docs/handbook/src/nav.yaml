@@ -303,6 +303,8 @@
             label: "A2: requester widget v2, design tokens, tenant theme"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
+          - page: adr/adr-007-e2.md
+            label: "E2: the contrast check covers main button text on hover"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -484,6 +486,8 @@
             label: "Requester actions and brand theme"
           - page: stories/s51.md
             label: "Requester screens on your own site (in progress)"
+          - page: stories/s52.md
+            label: "Branded portal, reopen and cancel (in progress)"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md
