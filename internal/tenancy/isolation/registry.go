@@ -515,6 +515,40 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("access_change_request: the worker reads tenant B's change request", "nava_worker", Denied,
 			"SELECT state FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// TICK-1575 (ADR-019 D11): the date-sweep tables. Writes are Denied
+		// probes, always rolled back: 0 rows, or 42501 from RLS WITH CHECK.
+		sql("date_sweep_head: read tenant B's chain head", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: tenant A repoints tenant B's chain (restart)", "nava_app", Denied,
+			"UPDATE date_sweep_head SET version = version + 1, next_outbox_id = gen_random_uuid(), next_at = now() WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: tenant A starts a chain under tenant B", "nava_app", Denied,
+			"INSERT INTO date_sweep_head (tenant_id, next_outbox_id, next_at) VALUES ($1, gen_random_uuid(), now())", TenantB),
+		sql("date_sweep_head: the worker reads tenant B's chain head", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: the worker ends tenant B's chain", "nava_worker", Denied,
+			"UPDATE date_sweep_head SET next_outbox_id = NULL, next_at = NULL WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: nava_purge reads tenant B's live chain head", "nava_purge", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: read tenant B's sweep state", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_state WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: tenant A deletes tenant B's sweep state (publish)", "nava_app", Denied,
+			"DELETE FROM date_sweep_state WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: tenant A creates a sweep state under tenant B", "nava_app", Denied,
+			"INSERT INTO date_sweep_state (tenant_id, definition_id) VALUES ($1, '0d000000-0000-4000-8000-0000000009d2')", TenantB),
+		sql("date_sweep_state: the worker advances tenant B's sweep", "nava_worker", Denied,
+			"UPDATE date_sweep_state SET swept_through = '2030-01-01', last_completed_at = now() WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: read tenant B's fired dates", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_trigger_fired WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: the worker reads tenant B's fired dates", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM date_trigger_fired WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: the worker fires tenant B's record under tenant B", "nava_worker", Denied,
+			"INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-02-01', 'started')", TenantB),
+		// CI-10: tenant A's tenant_id with tenant B's record; refused by the
+		// composite foreign key (class 23).
+		sql("date_trigger_fired: the worker fires tenant B's record under tenant A", "nava_worker", Denied,
+			"INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-02-01', 'started')", TenantA),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)

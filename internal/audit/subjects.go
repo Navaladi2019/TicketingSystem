@@ -28,6 +28,7 @@ const (
 	SubjectAuditChain          = subjects.AuditChain
 	SubjectErasureRequest      = subjects.ErasureRequest
 	SubjectAccessChangeRequest = subjects.AccessChangeRequest
+	SubjectDateSweep           = subjects.DateSweep
 )
 
 // SubjectTypes returns every registered subject type, sorted.

@@ -257,6 +257,16 @@ exempt:
     reason: "Schema backfill failure ids and codes, no values; job state (ADR-009 D7)."
   cascade_start:
     reason: "Cascade start key (A5). A suppressed or rejected cascade is audited as a cascade_key entry by the pipeline (ADR-004-E1)."
+  # Date triggers (ADR-019 D11, TICK-1575): sweep bookkeeping, like
+  # cascade_start. The publish that writes a head or a state row and the
+  # restart route that repoints a head (restart / date_sweep) write their own
+  # audit entries.
+  date_sweep_head:
+    reason: "Date-sweep chain head, the next run's outbox id and due time; the publish that starts a chain and the restart route are audited (ADR-019 D11)."
+  date_sweep_state:
+    reason: "Date-sweep progress per trigger (sweep_from, swept_through); the publish that creates, resets or deletes it is audited, the sweep's advance is workflow bookkeeping (ADR-019 D11)."
+  date_trigger_fired:
+    reason: "Once-per-date start key, like cascade_start; the start it queues is audited by the workflow, a refused loop as a cascade_key entry (ADR-019 D11)."
   idempotency_keys:
     reason: "HTTP replay cache; the write it replays is audited."
   pending_invite:
