@@ -31,13 +31,18 @@
 <li><strong>E2-2</strong> A colour the tenant did not set uses our default, and we derive no hover colour. A tenant with dark text on a bright accent sets <code>color-accent-hover</code> too.</li>
 <li><strong>E2-3</strong> The list in <code>@nava/tokens</code> and the server's Go list change in one PR.</li>
 <li><strong>E2-4</strong> That PR is in the S52 story branch before S52 reaches <code>main</code>.</li>
-<li><strong>E2-5</strong> A theme already saved stays as it is. <code>nava-themecheck</code> names it and blocks the release. For this pair the defaults are not changed to repair it; the Technical Lead asks the tenant's admin to set <code>color-accent-hover</code>.</li>
+<li><strong>E2-5</strong> A theme already saved stays as it is. <code>nava-themecheck</code> names it and blocks the release. For this pair the defaults are not changed to repair it; the Technical Lead asks the tenant's admin to set <code>color-accent-hover</code>. The release stays blocked until then; if the admin does not act, the Technical Lead takes it to the CTO.</li>
 </ul>
 <p>Our defaults pass the new pair: 8.82 light, 7.52 dark.</p>
 <h2 id="options-that-lost">Options that lost</h2>
 <p>Leave it (S52 promises to catch unreadable button text). Derive the hover colour, or keep <code>accent</code> on hover (a hidden rule the tenant never chose). Warn but allow saving (API callers never see it). Ask only 3:1 (it is text).</p>
 <h2 id="accepted-risk">Accepted risk</h2>
-<p>No pair covers the hover background of outline buttons. Our default text is readable there. A tenant's <code>color-text</code> chosen at the limit can drop to 2.97:1 in dark mode and 4.12:1 in light mode. It is fixed in the button component when it is first reported, or when that button next changes.</p>
+<p>Two hover backgrounds have no pair. Our default text is readable on both.</p>
+<ol>
+<li><strong>The outline button in dark mode.</strong> A <code>color-text</code> chosen at the limit drops to 2.97:1.</li>
+<li><strong><code>surface-sunken</code></strong> (outline button hover in light mode, hovered rows). When a tenant also sets <code>accent-subtle</code>, text drops to 4.12:1 in light mode and 3.42:1 in dark mode.</li>
+</ol>
+<p>Both are fixed when first reported, or when that component next changes.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-007-e1.html">&larr; ADR-007-E1: the 3:1 contrast check guards control outlines (`border-strong`), and `border` is decorative only</a><a class="next" href="../adr/adr-008.html">ADR-008: Competitive Gate in every ADR &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>

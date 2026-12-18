@@ -158,7 +158,8 @@
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>An existing tenant may see no Reopen or Cancel button.</strong> The rules that allow them come only with the default access rules, which a tenant gets when it has no incident rules yet. Any other tenant's admin adds them (<a href="../stories/s50.html#known-limits">S50</a>).</li>
-<li><strong>A bright main colour with dark text needs a hover colour too.</strong> Our default hover colour is dark blue, so the check fails until the admin also sets <code>color-accent-hover</code>. The screen shows the error under that field.</li>
+<li><strong>In light mode, a bright main colour with dark text needs a hover colour too.</strong> Our default light hover colour is dark blue, so the check fails until the admin also sets <code>color-accent-hover</code>. The screen shows the error under that field.</li>
+<li><strong>Dark mode uses only the dark values.</strong> Colours, corners and a font set only on the Light tab don't apply in dark mode; the admin sets them on the Dark tab too.</li>
 <li><strong>No check covers an outline button's background under the mouse.</strong> Our default text is readable there. A tenant's text colour chosen right at the limit may not be (accepted in ADR-007-E2).</li>
 <li><strong>The request page shows the state as its key</strong>, such as <code>in_progress</code>.</li>
 <li><strong>If the request changes while a dialog is open,</strong> the page's 30-second refresh may pick the change up first. Confirming then acts on the new version, with no "This request changed" message. The server still checks that the move is allowed.</li>

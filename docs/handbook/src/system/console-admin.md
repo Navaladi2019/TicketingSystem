@@ -222,7 +222,7 @@ sequenceDiagram
 
 Added by [S52](../stories/s52.md). The screen sets the [tenant's theme](tenant-theme.md): ten colours, three corner sizes and one of four fonts. The [portal](console-portal.md#the-tenants-theme-s52) uses it after sign-in. Status colours, spacing and motion can't be changed.
 
-- **Light** and **Dark** are separate tabs. Dark mode keeps our standard colours until dark values are set.
+- **Light** and **Dark** are separate tabs. Dark mode keeps our standard colours, corners and font until dark values are set: a value set only on the Light tab does not apply in dark mode.
 - Each row shows the value in use: the tenant's, or our default. **Reset** puts one row back to our default. **Reset unsaved** goes back to the last saved theme.
 - The **live preview** is a picture of a portal page in the mode of the open tab. Only that box takes the edited colours, not the admin screen around it.
 
