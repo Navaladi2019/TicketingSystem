@@ -103,7 +103,6 @@ type Trigger struct {
 	Field  string `json:"field,omitempty"`
 	Offset string `json:"offset,omitempty"`
 
-	whenRaw    json.RawMessage
 	offsetDays int
 }
 
@@ -111,40 +110,49 @@ type Trigger struct {
 // but date.due.
 func (t *Trigger) OffsetDays() int { return t.offsetDays }
 
-// UnmarshalJSON keeps when as raw bytes, so a malformed tree is reported by
-// Parse with every pointer instead of failing the decode.
+// triggerDoc is a trigger as stored, before when and the offset are parsed.
+type triggerDoc struct {
+	On     string          `json:"on"`
+	Entity string          `json:"entity"`
+	When   json.RawMessage `json:"when"`
+	Field  string          `json:"field"`
+	Offset string          `json:"offset"`
+}
+
+// UnmarshalJSON parses when and the offset as Parse does, so a plain decode
+// of a stored trigger never drops either (TICK-1576): a bad when or offset is
+// an *ErrInvalidDefinition with every pointer. It does not run the schema;
+// only Parse does.
 func (t *Trigger) UnmarshalJSON(b []byte) error {
-	var v struct {
-		On     string          `json:"on"`
-		Entity string          `json:"entity"`
-		When   json.RawMessage `json:"when"`
-		Field  string          `json:"field"`
-		Offset string          `json:"offset"`
-	}
+	var v triggerDoc
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	*t = Trigger{On: v.On, Entity: v.Entity, Field: v.Field, Offset: v.Offset, whenRaw: v.When}
+	tr, bad := v.trigger()
+	if len(bad) > 0 {
+		return invalid(bad...)
+	}
+	*t = tr
 	return nil
 }
 
 // offsetPattern is schema.json's offset pattern.
 var offsetPattern = regexp.MustCompile(`^[+-]?P(0|[1-9][0-9]{0,3})D$`)
 
-// check parses when and the offset of a schema-valid trigger and returns the
-// pointer of every problem. A when problem is "/trigger/when" followed by
+// trigger parses when and the offset and returns the trigger with the pointer
+// of every problem. A when problem is "/trigger/when" followed by
 // condition.Parse's pointer.
-func (t *Trigger) check() []string {
+func (v triggerDoc) trigger() (Trigger, []string) {
+	t := Trigger{On: v.On, Entity: v.Entity, Field: v.Field, Offset: v.Offset}
 	var bad []string
-	if t.whenRaw != nil {
-		n, problems := condition.Parse(t.whenRaw)
+	if v.When != nil {
+		n, problems := condition.Parse(v.When)
 		for _, p := range problems {
 			bad = append(bad, "/trigger/when"+p)
 		}
 		if len(problems) == 0 {
 			t.When = &n
 		}
-		t.whenRaw = nil
 	}
 	if t.On == OnDateDue {
 		m := offsetPattern.FindStringSubmatch(t.Offset)
@@ -161,7 +169,7 @@ func (t *Trigger) check() []string {
 			t.offsetDays = n
 		}
 	}
-	return bad
+	return t, bad
 }
 
 // Condition compares one record field with a literal (see Holds).
@@ -340,12 +348,20 @@ func Parse(b []byte) (*Definition, error) {
 		return nil, fmt.Errorf("workflow definition: validate: %w", err)
 	}
 
-	var d Definition
-	if err := json.Unmarshal(b, &d); err != nil {
+	// The trigger is decoded raw here, not by Trigger.UnmarshalJSON, so a bad
+	// when or offset is reported with every other pointer instead of
+	// failing the decode.
+	var stored struct {
+		Definition
+		Trigger triggerDoc `json:"trigger"`
+	}
+	if err := json.Unmarshal(b, &stored); err != nil {
 		// The schema accepted the document, so this is a bug in the Go types.
 		return nil, fmt.Errorf("workflow definition: decode: %w", err)
 	}
-	paths := d.Trigger.check()
+	d := stored.Definition
+	var paths []string
+	d.Trigger, paths = stored.Trigger.trigger()
 	paths = append(paths, d.check()...)
 	if len(paths) > 0 {
 		return nil, invalid(paths...)
