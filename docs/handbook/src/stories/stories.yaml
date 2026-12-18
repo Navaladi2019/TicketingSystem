@@ -490,6 +490,13 @@ stories:
     status: in-progress
     evidence:
       - docs/acceptance/S51/README.md
+  - id: S53
+    issue: TICK-1417
+    title: "Two-person approval and the access dry run (API)"
+    status: in-progress
+    evidence:
+      - docs/acceptance/S53/README.md
+      - docs/acceptance/S53/run-kit.sh
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"
