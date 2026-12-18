@@ -45,24 +45,39 @@ const (
 	beginSuffix = "', true)"
 )
 
-// BeginTenant reports whether sql is the statement InTenantTx opens a
-// transaction with, and the tenant it sets. It is for tracers that check
+// begin is the BEGIN statement for tenant under these options.
+func (o txOptions) begin(tenant uuid.UUID) string {
+	if o.readOnlySnapshot {
+		return snapshotBeginPrefix + tenant.String() + beginSuffix
+	}
+	return beginSQL(tenant)
+}
+
+// BeginTenant reports whether sql is a statement InTenantTx opens a
+// transaction with (with or without ReadOnlySnapshot), and the tenant it sets. It is for tracers that check
 // the GUC ordering from the driver's side (tenancytest.Guard), so the
 // statement's text stays owned by this package.
 func BeginTenant(sql string) (uuid.UUID, bool) {
-	rest, ok := strings.CutPrefix(sql, beginPrefix)
-	if !ok {
-		return uuid.Nil, false
+	for _, o := range [...]txOptions{{}, {readOnlySnapshot: true}} {
+		prefix := beginPrefix
+		if o.readOnlySnapshot {
+			prefix = snapshotBeginPrefix
+		}
+		rest, ok := strings.CutPrefix(sql, prefix)
+		if !ok {
+			continue
+		}
+		id, ok := strings.CutSuffix(rest, beginSuffix)
+		if !ok {
+			return uuid.Nil, false
+		}
+		tenant, err := uuid.Parse(id)
+		if err != nil || tenant == uuid.Nil || o.begin(tenant) != sql {
+			return uuid.Nil, false
+		}
+		return tenant, true
 	}
-	id, ok := strings.CutSuffix(rest, beginSuffix)
-	if !ok {
-		return uuid.Nil, false
-	}
-	tenant, err := uuid.Parse(id)
-	if err != nil || tenant == uuid.Nil || beginSQL(tenant) != sql {
-		return uuid.Nil, false
-	}
-	return tenant, true
+	return uuid.Nil, false
 }
 
 // InTenantTx runs fn in a transaction whose app.tenant_id is tenantID, and
@@ -105,7 +120,7 @@ func InTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn 
 	var tx pgx.Tx
 	if o.beginInFirstBatch {
 		tx = &lazyTx{conn: conn.Conn(), tenant: tenantID}
-	} else if tx, err = conn.BeginTx(ctx, pgx.TxOptions{BeginQuery: beginSQL(tenantID)}); err != nil {
+	} else if tx, err = conn.BeginTx(ctx, pgx.TxOptions{BeginQuery: o.begin(tenantID)}); err != nil {
 		return fmt.Errorf("tenancy: begin: %w", err)
 	}
 	st := &scopedTx{Tx: tx, tenant: tenantID, memo: &memo{m: map[any]any{}}}
