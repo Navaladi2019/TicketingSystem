@@ -68,10 +68,12 @@ flowchart TD
   depth 0). An architecture test allows only `sweep.go` to call it.
 - **Ports.** `datesweep` does not import the records pipeline (D-3-6). It
   reads a record and audits a suppressed start through its `Records` port;
-  the worker passes `recordports.DateSweepRecords`. `sweep.go` is on the
-  ADR-006 D7 allow-lists (`internal/fieldindex/d7_test.go`) for its page
-  read of `rfv_ts` or `px_ts_1`, as ADR-019 D11 specifies. The page returns
-  only `(date, id)` to Go.
+  the worker passes `recordports.DateSweepRecords`. The ADR-006 D7 exception
+  is one function, not the file (ADR-019 erratum E1, TICK-1615): inside
+  `pageSQL` only the literals `rfv_ts v` and `r.px_ts_1` may name the date
+  index (`internal/fieldindex/d7_test.go`, `sweepPageException`). Any other
+  `rfv_*`/`px_*` literal in `sweep.go` fails. The page selects only
+  `(date, record id)` (`TestPageSQLSelectsOnlyDateAndRecordID`).
 - **Stops.** A definition stops for the run when its field index is not
   `ready`, `promoting` or `demoting`, the index storage changed since the
   run began, the version changed, or 1,000 records failed. A failed record
