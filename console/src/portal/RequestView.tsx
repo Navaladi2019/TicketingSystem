@@ -6,6 +6,7 @@ import { NavaProblem } from "@nava/sdk"
 import { Button, Skeleton, Textarea } from "@nava/ui"
 
 import { useApi } from "~/api/context"
+import { useIdempotencyKey } from "~/admin/common"
 import { signIn } from "~/auth/session"
 import { isBlocking } from "~/states/blocking"
 import { useMe } from "~/hooks/useMe"
@@ -71,7 +72,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
-  const key = React.useRef<string | null>(null)
+  const key = useIdempotencyKey()
   const inFlight = React.useRef(false)
   const [body, setBody] = React.useState("")
   const [failed, setFailed] = React.useState(false)
@@ -94,21 +95,23 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
   const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
   const add = useMutation({
     mutationFn: async (text: string) => {
-      key.current ??= globalThis.crypto.randomUUID()
       try {
-        return await api.records.comments.add(type, id, text, { visibility: "public", idempotencyKey: key.current })
+        return await api.records.comments.add(type, id, text, { visibility: "public", idempotencyKey: key.current() })
       } finally {
         inFlight.current = false
       }
     },
     onSuccess: () => {
-      key.current = null
+      key.renew()
       setBody("")
       setFailed(false)
       void qc.invalidateQueries({ queryKey: ["request-comments", tenantId, type, id] })
       void qc.invalidateQueries({ queryKey: ["request-history", tenantId, type, id] })
     },
-    onError: () => setFailed(true),
+    onError: (e) => {
+      key.refused(e)
+      setFailed(true)
+    },
   })
   const tooLong = body.length > 65536
   return (
@@ -148,7 +151,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
           readOnly={add.isPending}
           onChange={(e) => {
             setBody(e.target.value)
-            key.current = null
+            key.renew()
             setFailed(false)
           }}
         />
