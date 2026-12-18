@@ -217,7 +217,8 @@ the primary key on `(tenant_id, record_id, definition_id)` and drops the
 record's other fired dates (one a year; 5 here) on the same leaf page. A
 sweep that passes the due date as a precomputed parameter would put it in the
 index condition; this is noted for the sweep query (P19-04), not a schema
-change. Without the visibility map set, the same plans did 30 heap fetches (34 and 35
+change. The sweep does this: see
+[the date sweep](../architecture/date-sweep.md#the-due-date-bound-is-an-index-condition-p19-02-note). Without the visibility map set, the same plans did 30 heap fetches (34 and 35
 buffers) instead of 0. The sweep relies on autovacuum keeping these tables
 all-visible.
 
