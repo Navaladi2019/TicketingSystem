@@ -10,6 +10,7 @@ import { NavaProblem, VersionConflict } from "@nava/sdk"
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
 import { ChevronRightIcon } from "lucide-react"
 
+import { useIdempotencyKey } from "~/admin/common"
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
 import { useCapabilities, useMe } from "~/hooks/useMe"
@@ -380,7 +381,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const [resolveText, setResolveText] = React.useState("")
   const [replySent, setReplySent] = React.useState(false)
   const [resolveError, setResolveError] = React.useState<string | null>(null)
-  const replyKey = React.useRef<string | null>(null)
+  const replyKey = useIdempotencyKey()
   React.useEffect(() => setDirty("resolve", resolveOpen && resolveText.trim() !== ""), [resolveOpen, resolveText, setDirty])
 
   const r = record.data?.record
@@ -821,7 +822,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     setResolveText("")
     setReplySent(false)
     setResolveError(null)
-    replyKey.current = null
+    replyKey.renew()
   }
   const confirmResolve = async () => {
     if (busy.current || resolveText.trim() === "") return
@@ -833,14 +834,14 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
     setResolveError(null)
     if (!replySent) {
-      replyKey.current ??= globalThis.crypto.randomUUID()
       busy.current = true
       setSaving(true)
       try {
-        await api.records.comments.add(type, id, resolveText, { visibility: "public", idempotencyKey: replyKey.current })
+        await api.records.comments.add(type, id, resolveText, { visibility: "public", idempotencyKey: replyKey.current() })
         setReplySent(true)
         void qc.invalidateQueries({ queryKey: commentsKey(tenantId, type, id) })
-      } catch {
+      } catch (e) {
+        replyKey.refused(e)
         setResolveError(t("workspace.ticket.resolve.replyFailed"))
         return
       } finally {
