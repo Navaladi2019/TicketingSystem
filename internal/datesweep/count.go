@@ -70,10 +70,16 @@ func CountDue(ctx context.Context, tx pgx.Tx, tenant, definition, entity uuid.UU
 	hi := midnight(today.AddDate(0, 0, -offsetDays))
 	negTS := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
 	negDate := pgtype.Date{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
+	if _, err := tx.Exec(ctx, pageOrderOnSQL); err != nil {
+		return nil, fmt.Errorf("datesweep: set page order: %w", err)
+	}
 	var n int
 	if err := tx.QueryRow(ctx, countSQL(storage), tenant, pageKey, negTS, hi, negTS, uuid.Nil, definition,
 		negDate, pgtype.Date{Time: hi, Valid: true}, limit+1).Scan(&n); err != nil {
 		return nil, fmt.Errorf("datesweep: count due records: %w", err)
+	}
+	if _, err := tx.Exec(ctx, pageOrderOffSQL); err != nil {
+		return nil, fmt.Errorf("datesweep: reset page order: %w", err)
 	}
 	if n > limit {
 		return &DueCount{Count: limit, Capped: true}, nil
