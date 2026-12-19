@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 erratum E1 explained: one function of the date sweep is a named exception to ADR-006 D7</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--accbg:#ddf4ff;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--accbg:#0c2d6b;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pill{font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left;overflow-wrap:break-word}
+th{background:var(--soft)}
+table.front th{width:120px}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px;margin-top:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:44px}
+h3{font-size:18px;margin-top:28px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--bd);border-radius:6px;padding:10px 12px;overflow-x:auto}
+pre code{background:none;padding:0}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure.diagram{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure.diagram svg{width:100%;min-width:600px;height:auto;display:block;margin:0 auto;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.tag.red{color:var(--bad);background:var(--badbg);border:1px solid var(--bad)}
+.tag.green{color:var(--good);background:var(--goodbg);border:1px solid var(--good)}
+.tag.amber{color:var(--warn);background:var(--warnbg);border:1px solid var(--warn)}
+.verbatim{border:1px solid var(--acc);border-left:5px solid var(--acc);background:var(--accbg);border-radius:6px;padding:8px 14px;margin:12px 0}
+.vlabel{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.callout{border:1px solid var(--warn);background:var(--warnbg);border-radius:8px;padding:10px 14px;margin:14px 0}
+dl.gloss{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:6px 18px}
+dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
+@media (max-width:640px){dl.gloss{grid-template-columns:minmax(0,1fr)} dl.gloss dd{margin-bottom:8px}}
+@media print{table{display:table}}
+</style></head>
+<body><main>
+<div class="banner"><span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED &middot; 2026-12-19</span>
+<span class="src">Explains <code>docs/adr/ADR-019-E1-d11-sweep-reads-adr-006-date-index.md</code>. If this page and the erratum disagree, the erratum wins. Issue TICK-1615.</span></div>
+<h1>The date sweep may read the filter index: written down, for one function only</h1>
+<table class="front"><tbody>
+<tr><th>Question</th><td>ADR-019 lets the hourly date job find due records using ADR-006's filter index. ADR-006 says that index is read only inside the list query. Is the record clear that this is an allowed exception?</td></tr>
+<tr><th>Decision</th><td>Yes, and now it says so. ADR-019 amends ADR-006 D7 for exactly one function, <code>pageSQL</code> in <code>internal/datesweep/sweep.go</code>, reading only <code>rfv_ts</code> or <code>px_ts_1</code> and returning only the date and record id. Any other reader needs its own decision.</td></tr>
+<tr><th>Changes</th><td>Text only. No code, no design change.</td></tr>
+<tr><th>Status</th><td><b>ACCEPTED</b> on 2026-12-19 (Solution Architect verdict, after the Technical Architect's critique; nothing contested, no CTO tie-break needed).</td></tr>
+</tbody></table>
+
+<h2>1. The problem in plain words</h2>
+<dl class="gloss">
+<dt>Side table / index</dt><dd>A small copy of a filterable field (ADR-006), kept so filters are fast: <code>rfv_ts</code> for dates, or the column <code>px_ts_1</code> once a field is <b>promoted</b> (moved onto the records table for speed).</dd>
+<dt>D7</dt><dd>ADR-006's rule: that copy is read only inside the one list query that also applies the user's access rules, so it can never leak a value. A test enforces it with a list of files allowed to name these tables.</dd>
+<dt>Date sweep</dt><dd>ADR-019 D11's hourly job that starts workflows a set time before or after a date, such as 30 days before a contract ends.</dd>
+</dl>
+<p>D11 said the sweep finds due records through that index. That is a read outside the list query, so it is an exception to D7. The code (PR #1366) added the sweep's file to the allowed list, and both reviewers accepted it on D11's wording. But neither ADR's header recorded the exception. Without that, the next team could point at PR #1366 and say "the sweep did it, so can we".</p>
+
+<h2>2. Options considered</h2>
+<table><tr><th>Option</th><th>Verdict</th></tr>
+<tr><td>Leave it: D11's text is enough</td><td>Rejected. The <code>amends:</code> header is what people search; a silent exception becomes precedent.</td></tr>
+<tr><td>Allow the whole <code>internal/datesweep</code> package, or "any sweep"</td><td>Rejected. Wider than needed; D7's value is that each reader is named.</td></tr>
+<tr><td>Name the one file</td><td>Rejected after review. The test would then accept any side table or column named anywhere in that file.</td></tr>
+<tr><td>Pin the exact SQL text</td><td>Rejected. Every edit to the query's filters or paging would need a new decision, with no security gain.</td></tr>
+<tr><td><b>Name the one function, the tables it may read and what it may return</b></td><td><b>Chosen</b> (Technical Architect's proposal).</td></tr></table>
+
+<h2>3. The decision</h2>
+<figure class="diagram"><svg viewBox="0 0 720 130" role="img" aria-label="Two readers of the date index: the list query with user access rules, and the date sweep returning only date and record id">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="270" y="40" width="180" height="50" rx="8" fill="#f6f8fa" stroke="#57606a"/><text x="360" y="62">Date index</text><text x="360" y="78">rfv_ts or px_ts_1</text>
+<rect x="10" y="40" width="210" height="50" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="115" y="62">List query (D7)</text><text x="115" y="78">user's access rules applied</text>
+<rect x="500" y="40" width="210" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="605" y="62">pageSQL in sweep.go (E1)</text><text x="605" y="78">returns only date + record id</text></g>
+<g stroke="#57606a" stroke-width="1.5"><line x1="220" y1="65" x2="270" y2="65"/><line x1="450" y1="65" x2="500" y2="65"/></g>
+</svg><figcaption>Only these two code paths may read the index. Anything else fails the D7 test.</figcaption></figure>
+<ul>
+<li><b>Who reads:</b> the function <code>pageSQL</code> in <code>internal/datesweep/sweep.go</code> only, naming <code>rfv_ts</code> and <code>px_ts_1</code> and nothing else, as a platform read (the worker's database role, no user involved), inside one tenant with an explicit tenant filter plus row-level security.</li>
+<li><b>What leaves the query:</b> only the date and the record id. No field value reaches a screen, export, log or count.</li>
+<li><b>Per function:</b> another function or file, another table or column, or returning more columns needs a new ADR amendment. Changing the query's filters or paging does not.</li>
+<li><b>Records updated:</b> ADR-019 lists ADR-006 D7 under "amends", and ADR-006 D7 carries "Amended by ADR-019 D11 (erratum E1)".</li>
+</ul>
+
+<h2>4. Competitive Gate</h2>
+<p>The <b>Competitive Gate</b> (ADR-008) is our check that a decision does not leave the product behind the competitors we compare against. <b>Result: N/A.</b> This erratum only writes down an exception ADR-019 already made and tightens the test that enforces it. Customers see no change, so no product comparison moves. ADR-019's own gate result stands.</p>
+
+<h2>5. What is being accepted</h2>
+<p>No new risk. D7 protects against a value leaking past a user's access rules. The sweep has no user and returns no value, only which records are due; each is then started like any other system workflow. The Security &amp; Multi-Tenancy Reviewer found no path between tenants.</p>
+
+<h2>6. Evidence</h2>
+<ul>
+<li>PR #1366 (TICK-1577) adds the sweep's reader to the D7 test in <code>internal/fieldindex/d7_test.go</code>, pinned to <code>pageSQL</code> and its two names; the test fails for any other file or function. A unit test, <code>TestPageSQLSelectsOnlyDateAndRecordID</code>, fails if the select list grows. Both must be in PR #1366 before it merges.</li>
+<li>Technical Architect critique (TICK-1615): the date the index returns is used only for paging and an equality check, and is never sent anywhere; the query names the tenant and reads the right field.</li>
+<li>Technical Architect review TICK-1613, finding NB-2, and the Security reviewer both accepted the exception on D11's wording.</li>
+</ul>
+</main></body></html>

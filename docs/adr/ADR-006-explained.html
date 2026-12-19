@@ -88,7 +88,7 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <li><b>Admins flag a field "filterable"</b> in the type designer. This is configuration: it needs no database change per tenant or per field.</li>
 <li><b>A trigger copies the field on every save</b>, in the same transaction, into one of four typed tables. Four tables instead of one made the database's row estimates accurate. With one shared table some filters took 1.3 to 1.8 s; with four tables the same filter takes 4.7 ms.</li>
 <li><b>Filters</b> support equals, "one of", and before/after or less/more for numbers and dates. Sorting by a custom field is not included.</li>
-<li><b>A filter is always one query</b> that also applies the user's access rules and field masks, so a filter can never reveal a ticket or a hidden field the user cannot see.</li>
+<li><b>A filter is always one query</b> that also applies the user's access rules and field masks, so a filter can never reveal a ticket or a hidden field the user cannot see. <i>(Amended by ADR-019 D11, erratum E1: one function of the hourly date job, <code>pageSQL</code> in <code>internal/datesweep/sweep.go</code>, may read the date index to find due records; it returns only the date and record id. No other reader is allowed without its own decision.)</i></li>
 <li><b>Quota:</b> 5 filterable fields per ticket type, up to 10 with operator approval after a cost check.</li>
 </ol>
 
