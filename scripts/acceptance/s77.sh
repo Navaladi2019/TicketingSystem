@@ -92,6 +92,10 @@ curl -fsS -o "$tmp/body" -X PUT -H "Authorization: Bearer $ADMIN" -H "Content-Ty
 wait_for 120 "SELECT state = 'ready' FROM record_index_fields WHERE tenant_id = '$A' AND field_key = 'end_date'" || die "the end_date index did not become ready"
 # Tenant B gets the same type key, so step 3 has a tenant B contract with the same entity key and end date as
 # tenant A's due one. Tenant B has no date workflow: any start or fired row for it is a cross-tenant leak of A's.
+# admin@tenant-b.test is not in the realm import: the S18 kit's seeder adds it to organization tenant-b and to
+# /t/<B>/admins (idempotent), and one group sync makes it resolve.
+node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
+MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "group sync after seeding admin@tenant-b.test failed"
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
 [ "$(call "$ADMIN_B" GET /api/v1/me)" = 200 ] || die "tenant B admin's me: $(cat "$tmp/body")"
 ADMIN_B_ID=$(json "$tmp/body" j.user_id)
