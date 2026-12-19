@@ -99,6 +99,8 @@ wait_for 120 "SELECT state = 'ready' FROM record_index_fields WHERE tenant_id = 
 node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "group sync after seeding admin@tenant-b.test failed"
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+# Access tokens live 300 s and the steps below take longer: sign in again before each step that calls the API.
+resign() { ADMIN=$(token admin@tenant-a.test dev-only-admin-a); ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b); BOB=$(token bob@tenant-b.test dev-only-bob); }
 [ "$(call "$ADMIN_B" GET /api/v1/me)" = 200 ] || die "tenant B admin's me: $(cat "$tmp/body")"
 ADMIN_B_ID=$(json "$tmp/body" j.user_id)
 [ "$(json "$tmp/body" j.tenant_id)" = "$B" ] || die "admin@tenant-b.test is not in tenant $B: $(cat "$tmp/body")"
@@ -118,6 +120,7 @@ done
 [ "$(psql_su "SELECT count(*) FROM workflow_definitions WHERE tenant_id = '$A' AND key LIKE 's77_probe_%'")" = 0 ] && pass "step 1: nothing stored" || fail "step 1: a refused workflow was stored"
 
 echo "== step 2: load a date workflow by SQL; an active contract due in 30 days starts it once"
+resign
 ENT=$(psql_su "SELECT id FROM entity_definitions WHERE tenant_id = '$A' AND key = 's77_contract'")
 DEF=$(psql_su "SELECT gen_random_uuid()")
 VER=$(psql_su "SELECT gen_random_uuid()")
@@ -150,6 +153,7 @@ eq "step 2: three more sweeps started nothing" "$(starts "$ACTIVE")" 1
 eq "step 2: the draft contract started nothing" "$(starts "$DRAFT")" 0
 
 echo "== step 3: an end date already due starts it once more, at once; tenant B starts nothing"
+resign
 TODAY=$(date -u +%F)
 BCON=$(mk "$ADMIN_B" /api/v1/records/s77_contract active "$TODAY")
 b_rows() { psql_su "SELECT (SELECT count(*) FROM outbox WHERE kind = 'nava.interpreter' AND payload->>'record_id' = '$BCON') || '|' || (SELECT count(*) FROM date_trigger_fired WHERE record_id = '$BCON') || '|' || (SELECT count(*) FROM outbox WHERE tenant_id = '$B' AND kind = 'nava.interpreter' AND payload->>'definition_version_id' = '$VER')"; }
@@ -162,12 +166,14 @@ sleep 70 # at least one more tenant A sweep over the same entity key and due dat
 eq "step 3: tenant B's due contract started nothing (start rows|fired rows|B rows on A's version)" "$(b_rows)" "0|0|0"
 
 echo "== step 4: the chain stops, the alert fires, the restart works once"
+resign
 HEAD=$(psql_su "SELECT next_outbox_id FROM date_sweep_head WHERE tenant_id = '$A'")
 psql_su "UPDATE outbox SET dead_at = now(), dispatched_at = NULL WHERE id = '$HEAD'" >/dev/null 2>&1 || true
 psql_su "UPDATE date_sweep_head SET next_at = now() - interval '11 minutes' WHERE tenant_id = '$A'" >/dev/null || die "could not stop the chain"
 n=150; until alert_firing DateSweepChainDead; do n=$((n - 5)); [ "$n" -gt 0 ] || break; sleep 5; done
 if [ "$n" -gt 0 ]; then pass "step 4: DateSweepChainDead fires"; else fail "step 4: DateSweepChainDead did not fire within 2 minutes"; fi
 # A record falls due while the chain is dead.
+resign # after up to 150 s waiting for the alert
 LATE=$(mk "$ADMIN" /api/v1/records/s77_contract active "$TODAY")
 RK="s77-$RUN-restart"
 eq "step 4: restart" "$(call "$ADMIN" POST /api/v1/workflows/date-sweep:restart "" "$RK")" 200
@@ -175,6 +181,7 @@ NEWOB=$(json "$tmp/body" j.sweep_outbox_id)
 eq "step 4: the head points at the new run" "$(psql_su "SELECT next_outbox_id = '$NEWOB' FROM date_sweep_head WHERE tenant_id = '$A'")" t
 eq "step 4: one restart entry" "$(psql_su "SELECT count(*) FROM audit_log WHERE tenant_id = '$A' AND action = 'restart' AND subject_type = 'date_sweep'")" 1
 wait_for 180 "SELECT count(*) = 1 FROM date_trigger_fired WHERE tenant_id = '$A' AND record_id = '$LATE'" && pass "step 4: the record that came due meanwhile fired once" || fail "step 4: the record that came due meanwhile did not fire"
+resign # after up to 180 s waiting for the late record
 eq "step 4: a second restart is refused" "$(call "$ADMIN" POST /api/v1/workflows/date-sweep:restart)" 409
 grep -q date_sweep_alive "$tmp/body" && pass "step 4: date_sweep_alive" || fail "step 4: the 409 is not date_sweep_alive: $(cat "$tmp/body")"
 eq "step 4: tenant B's user is not an admin and cannot restart" "$(call "$BOB" POST /api/v1/workflows/date-sweep:restart)" 403
