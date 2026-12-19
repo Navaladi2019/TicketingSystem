@@ -28,7 +28,12 @@ const layout = {
   portal: { fields: ["full_name", "dob", "street", "secret_note"], steps: ["applicant", "address"] },
 }
 const type: FakeType = { key: "passport", name: "Passport", ops: ["read", "create"], writable: ["full_name", "dob", "street", "secret_note", "notes"], readable: ["full_name", "dob", "street", "notes"], schema, layout }
-const open = (over = {}) => renderApp(fakeApi({ me: { group_paths: [] }, types: [type], ...over }).api, "/portal/raise/passport")
+const open = async (over = {}) => {
+  const made = fakeApi({ me: { group_paths: [] }, types: [type], ...over })
+  await renderApp(made.api, "/portal/raise/passport")
+  return made
+}
+const noRequired = () => expect(document.body.textContent).not.toContain("This field is required.")
 
 describe("portal raise form with a layout", () => {
   it("draws step 1 with the pinned field first, no masked field, and the title as plain text", async () => {
@@ -43,14 +48,16 @@ describe("portal raise form with a layout", () => {
     expect(await axeViolations()).toEqual([])
   })
 
-  it("blocks Next on a missing required field, then moves on; Back keeps values", async () => {
-    await open()
+  it("blocks Next on a missing required field, then moves on; Back keeps values; Next never submits", async () => {
+    const { calls } = await open()
     await page.getByRole("button", { name: /Next/ }).click()
     await expect.element(page.getByText("Fix the 2 fields marked below.")).toBeVisible()
     await page.getByLabelText(/Full legal name/).fill("Sam")
     await page.getByLabelText(/Date of birth/).fill("1994-05-18")
     await page.getByRole("button", { name: /Next/ }).click()
     await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 2 of 2")
+    expect(calls.create).toHaveLength(0)
+    noRequired()
     await page.getByRole("button", { name: "Back" }).click()
     await expect.element(page.getByLabelText(/Full legal name/)).toHaveValue("Sam")
   })
@@ -98,11 +105,15 @@ describe("portal steps follow the category rules", () => {
   const ty: FakeType = { key: "passport", name: "Passport", ops: ["read", "create"], writable: ["category", "device_model", "street"], readable: ["category", "device_model", "street"], schema: sch, layout: lay }
 
   it("a step whose fields are all hidden leaves the count; the last remaining step has Submit", async () => {
-    await renderApp(fakeApi({ me: { group_paths: [] }, types: [ty] }).api, "/portal/raise/passport")
+    const made = fakeApi({ me: { group_paths: [] }, types: [ty] })
+    await renderApp(made.api, "/portal/raise/passport")
     await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 1 of 2")
     await page.getByLabelText(/Category/).selectOptions("software")
     await page.getByRole("button", { name: /Next/ }).click()
     await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 2 of 2")
+    // Next on the step before the last must not submit, and the step reached shows no required error.
+    expect(made.calls.create).toHaveLength(0)
+    noRequired()
     expect(document.body.textContent).toContain("Street address")
     expect(document.body.textContent).not.toContain("Device model")
     await expect.element(page.getByRole("button", { name: "Submit request" })).toBeVisible()

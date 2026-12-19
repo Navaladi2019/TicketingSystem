@@ -7,6 +7,7 @@ import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
+import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { CategoriesTab } from "./CategoriesTab"
 import { LayoutTab } from "./LayoutTab"
@@ -226,7 +227,7 @@ export function TypeView({ typeKey }: { typeKey: string }) {
         <div role="tabpanel" id="panel-layout" aria-labelledby="tab-layout" hidden={tab !== "layout"}>
           {access.isPending ? (
             <Spinner />
-          ) : access.isError ? (
+          ) : isBlocking(access.error, access.data !== undefined) ? (
             <ApiErrorState error={access.error} onRetry={() => void access.refetch()} onSignIn={() => void signIn("/admin")} />
           ) : (
           <LayoutTab key={loads} typeKey={typeKey} version={v} masked={maskedFields(access.data)} onPublished={(saved) => { setLayoutDone(saved.version); void published(saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />

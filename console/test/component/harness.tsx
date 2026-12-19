@@ -298,6 +298,8 @@ export function renderState(api: NavaClient, ui: React.ReactNode) {
 
 /** Serious and critical axe violations in the document, as readable strings. */
 export async function axeViolations(root: Element = document.body): Promise<string[]> {
+  // A colour transition still running (a tab button that just lost its fill) gives axe a half-way colour: wait it out.
+  for (let i = 0; i < 50 && document.getAnimations().some((a) => a.playState === "running"); i++) await new Promise((r) => setTimeout(r, 20))
   const result = await axe.run(root, { resultTypes: ["violations"] })
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)
 }

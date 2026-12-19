@@ -1,6 +1,7 @@
 // TICK-1428 (S55, ADR-014 L6): the admin's Layout tab, by keyboard-reachable buttons only.
 import { expect, it, vi } from "vitest"
 import { page } from "vitest/browser"
+import { focusManager } from "@tanstack/react-query"
 import { NavaProblem } from "@nava/sdk"
 
 import { adminApi, type AdminState } from "./admin-fake"
@@ -111,4 +112,22 @@ it("the preview draws empty disabled controls of the portal's kinds and no step 
   expect(dob.disabled).toBe(true)
   expect(dob.value).toBe("")
   expect(dob.placeholder).toBe("")
+})
+
+it("keeps the unsaved layout when a background refresh of the mask list fails", async () => {
+  const made = adminApi(state())
+  let fail = false
+  const get = made.api.access.get
+  const api = { ...made.api, access: { ...made.api.access, get: async (k: string) => { if (fail) throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" }); return get(k) } } } as typeof made.api
+  await renderApp(api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await click("Pin full_name")
+  await expect.element(page.getByText("Pinned at top (1 / 6 max)")).toBeVisible()
+  fail = true
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+  await new Promise((r) => setTimeout(r, 600))
+  await expect.element(page.getByText("Pinned at top (1 / 6 max)")).toBeVisible()
+  expect(document.querySelector("[role=alert]")).toBeNull()
+  focusManager.setFocused(undefined)
 })
