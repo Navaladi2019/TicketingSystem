@@ -63,6 +63,9 @@ const (
 	InvalidAccessPolicy       Code = "invalid_access_policy"
 	ExportInProgress          Code = "export_in_progress"
 	ChainAlive                Code = "chain_alive"
+	// ADR-019 D11: the restart of a date sweep chain that is running, or absent.
+	DateSweepAlive  Code = "date_sweep_alive"
+	DateSweepAbsent Code = "date_sweep_absent"
 	// P6-13 (ADR-005 §3.4 rule 2): a write changes or removes the stored
 	// value of an x-nava-immutable property.
 	FieldImmutable Code = "field_immutable"
@@ -137,7 +140,7 @@ func Codes() []Code {
 		TenantUnresolved, InvalidToken, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
-		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
+		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent,
 		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,

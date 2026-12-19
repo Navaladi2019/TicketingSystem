@@ -160,6 +160,14 @@ codes:
     status: 409
     title: Audit chain is alive
     detail: The tenant's audit seal lineage is still running, so it cannot be reseeded. Retry when its next run is more than 10 minutes overdue.
+  - code: date_sweep_alive
+    status: 409
+    title: Date sweep is running
+    detail: The tenant's date sweep chain is still running, so it cannot be restarted. Retry when its next run is more than 10 minutes overdue. Nothing was written.
+  - code: date_sweep_absent
+    status: 409
+    title: No date sweep to restart
+    detail: The tenant has no date sweep chain, either because it never had a date trigger or because its chain ended. Publishing a workflow with a date trigger starts one. Nothing was written.
   - code: filterable_field_not_top_level
     status: 422
     title: Filterable field not top-level

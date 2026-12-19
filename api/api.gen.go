@@ -1059,6 +1059,15 @@ type CreateNumberFormatRequest = json.RawMessage
 // CreateRecordRequest Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`.
 type CreateRecordRequest = json.RawMessage
 
+// DateSweepRestart defines model for DateSweepRestart.
+type DateSweepRestart struct {
+	// RestartId The id of the `config`/`restart` audit entry.
+	RestartId openapi_types.UUID `json:"restart_id"`
+
+	// SweepOutboxId The new run's start row, now the chain's next run.
+	SweepOutboxId openapi_types.UUID `json:"sweep_outbox_id"`
+}
+
 // EmbeddingClient defines model for EmbeddingClient.
 type EmbeddingClient struct {
 	AllowedOrigins []string  `json:"allowed_origins"`
@@ -2054,6 +2063,11 @@ type PublishWorkflowDefinitionVersionParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// RestartDateSweepParams defines parameters for RestartDateSweep.
+type RestartDateSweepParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // CreateAccessSettingChangeRequestJSONRequestBody defines body for CreateAccessSettingChangeRequest for application/json ContentType.
 type CreateAccessSettingChangeRequestJSONRequestBody = CreateAccessSettingChangeRequest
 
@@ -2314,6 +2328,9 @@ type ServerInterface interface {
 	// PublishWorkflowDefinitionVersion Publish the next version of a workflow definition (tenant admin)
 	// (POST /api/v1/workflow-definitions/{key}/versions)
 	PublishWorkflowDefinitionVersion(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PublishWorkflowDefinitionVersionParams)
+	// RestartDateSweep Restart a stopped date sweep (tenant admin)
+	// (POST /api/v1/workflows/date-sweep:restart)
+	RestartDateSweep(w http.ResponseWriter, r *http.Request, params RestartDateSweepParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -5414,6 +5431,51 @@ func (siw *ServerInterfaceWrapper) PublishWorkflowDefinitionVersion(w http.Respo
 	handler.ServeHTTP(w, r)
 }
 
+// RestartDateSweep operation middleware
+func (siw *ServerInterfaceWrapper) RestartDateSweep(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestartDateSweepParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartDateSweep(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -5579,6 +5641,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/tenant/settings/theme", wrapper.PutTenantTheme)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}", wrapper.GetWorkflowDefinition)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/versions", wrapper.PublishWorkflowDefinitionVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflows/date-sweep:restart", wrapper.RestartDateSweep)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/access/explain", wrapper.ExplainAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/audit/entries", wrapper.ListAuditEntries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/audit/entries:export", wrapper.ExportAuditEntries)
@@ -14037,6 +14100,128 @@ func (response PublishWorkflowDefinitionVersion501ApplicationProblemPlusJSONResp
 	return err
 }
 
+type RestartDateSweepRequestObject struct {
+	Params RestartDateSweepParams
+}
+
+type RestartDateSweepResponseObject interface {
+	VisitRestartDateSweepResponse(w http.ResponseWriter) error
+}
+
+type RestartDateSweep200JSONResponse DateSweepRestart
+
+func (response RestartDateSweep200JSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RestartDateSweep400ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep401ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep401ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep403ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep403ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep409ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep409ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep429ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep429ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep500ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep500ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartDateSweep501ApplicationProblemPlusJSONResponse Problem
+
+func (response RestartDateSweep501ApplicationProblemPlusJSONResponse) VisitRestartDateSweepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessChangeRequests List the tenant's access change requests (tenant admin)
@@ -14219,6 +14404,9 @@ type StrictServerInterface interface {
 	// PublishWorkflowDefinitionVersion Publish the next version of a workflow definition (tenant admin)
 	// (POST /api/v1/workflow-definitions/{key}/versions)
 	PublishWorkflowDefinitionVersion(ctx context.Context, request PublishWorkflowDefinitionVersionRequestObject) (PublishWorkflowDefinitionVersionResponseObject, error)
+	// RestartDateSweep Restart a stopped date sweep (tenant admin)
+	// (POST /api/v1/workflows/date-sweep:restart)
+	RestartDateSweep(ctx context.Context, request RestartDateSweepRequestObject) (RestartDateSweepResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -16024,6 +16212,32 @@ func (sh *strictHandler) PublishWorkflowDefinitionVersion(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublishWorkflowDefinitionVersionResponseObject); ok {
 		if err := validResponse.VisitPublishWorkflowDefinitionVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestartDateSweep operation middleware
+func (sh *strictHandler) RestartDateSweep(w http.ResponseWriter, r *http.Request, params RestartDateSweepParams) {
+	var request RestartDateSweepRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestartDateSweep(ctx, request.(RestartDateSweepRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestartDateSweep")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestartDateSweepResponseObject); ok {
+		if err := validResponse.VisitRestartDateSweepResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

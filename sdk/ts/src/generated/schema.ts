@@ -741,6 +741,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/date-sweep:restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart a stopped date sweep (tenant admin)
+         * @description Tenant admins only; the check runs first. While the tenant's date-sweep chain is alive, that is until its next run is more than 10 minutes overdue, the call is refused with 409 `date_sweep_alive` and writes nothing. A tenant that never had a date trigger, or whose chain ended, is refused with 409 `date_sweep_absent`. Otherwise it books a new run for now, retires the old one (which, if it ever starts, books nothing) and writes a `config`/`restart` audit entry on subject type `date_sweep`, whose subject id is the tenant's id and whose `diff` holds the old `next_at` and the new outbox id. Records that came due while the chain was dead are fired by the new run. The tenant is the token's. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more. A refused call writes nothing, but its 409 is the key's stored answer, as on `chain:reseed`: retry with a new key.
+         */
+        post: operations["restartDateSweep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/explain": {
         parameters: {
             query?: never;
@@ -1882,6 +1902,18 @@ export interface components {
             };
             /** Format: date-time */
             published_at: string;
+        };
+        DateSweepRestart: {
+            /**
+             * Format: uuid
+             * @description The id of the `config`/`restart` audit entry.
+             */
+            restart_id: string;
+            /**
+             * Format: uuid
+             * @description The new run's start row, now the chain's next run.
+             */
+            sweep_outbox_id: string;
         };
     };
     responses: {
@@ -3571,6 +3603,35 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    restartDateSweep: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DateSweepRestart"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
