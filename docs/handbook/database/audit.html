@@ -274,7 +274,7 @@ A refused restart (409 <code>date_sweep_alive</code> or <code>date_sweep_absent<
 nothing. The three date-sweep tables themselves are exempt from the audit log
 (<a href="../database/workflow-state.html#date-triggers-s77">Workflow state</a>).</p>
 <h2 id="publishing-a-date-trigger-s78">Publishing a date trigger (S78)</h2>
-<p>The <code>workflow_definition</code> entry of a <code>date.due</code> version carries one more operation in its <code>diff</code>: <code>{&quot;op&quot;: &quot;add&quot;, &quot;path&quot;: &quot;/include_already_due&quot;, &quot;value&quot;: true}</code> (or <code>false</code>). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. A trial run writes no entry.</p>
+<p>The <code>workflow_definition</code> entry of a <code>date.due</code> version carries one more operation in its <code>diff</code>: <code>{&quot;op&quot;: &quot;add&quot;, &quot;path&quot;: &quot;/include_already_due&quot;, &quot;value&quot;: true}</code> (or <code>false</code>). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. It is the value sent: on a republish with the same <code>field</code> and <code>offset</code> it had no effect. A trial run writes no entry.</p>
 <h2 id="platform-audit-log">Platform audit log</h2>
 <p>**S23; ADR-004-A3 (accepted on <code>main</code>, TICK-1260), TICK-1266,
 TICK-1267.** A write that belongs to no tenant, such as the operator

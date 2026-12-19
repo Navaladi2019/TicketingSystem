@@ -63,7 +63,8 @@ flowchart TD
   (`tenancy.ReadOnlySnapshot`), keyset-ordered on `(value, id)`, and skips
   records already in `date_trigger_fired` with `NOT EXISTS`. The subquery ends
   in `OFFSET 0` and the query runs under `SET LOCAL enable_sort = off`, so it
-  reads the date index in order and stops at its limit (`TestSweepPagePlans`).
+  reads the date index in order and stops at its limit (`TestSweepPagePlans`),
+  except within one date on slot storage, which is read whole and sorted.
   `CountDue` (`count.go`) counts the same query for the publish answer.
 - **Per record.** A READ COMMITTED transaction locks the record, checks the
   definition is still current, recomputes the due date under the current

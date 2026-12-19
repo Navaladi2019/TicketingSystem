@@ -23,7 +23,7 @@ transaction while the handler runs. `nava_purge` deletes rows past
 
 A trial publish of a workflow (`publishWorkflowDefinitionVersion` with `dry_run=true`) needs an `Idempotency-Key` header but stores no row: it writes nothing, so there is nothing to replay. The same key may be sent again, and then used for the real publish (`Middleware.PassTrials`, `TestPassTrialsStoresNoKey`).
 
-The request hash covers the method, the path **with its query string as sent**, and the body. Two spellings of one request are therefore different requests: on that route, `include_already_due=false` and leaving it out hash differently, and reusing the key with the other form is 409.
+The request hash covers the method, the path **with its query string as sent**, and the body. A JSON body is hashed in a canonical form, so reordered keys or different whitespace still replay. The query string is not: two spellings of it are different requests. On that route, `include_already_due=false` and leaving it out hash differently, and reusing the key with the other form is 409.
 
 ## Diagram
 

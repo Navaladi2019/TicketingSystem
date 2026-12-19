@@ -3,7 +3,7 @@ title: "Core: metadata engine (entity definitions and versions)"
 section: system
 status: delivered
 normative: docs/architecture/metadata-engine.md
-sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go, internal/metadata/categories.go, internal/metadata/formschema.go]
+sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go, internal/metadata/categories.go, internal/metadata/filterable.go, internal/metadata/formschema.go]
 packages: [internal/metadata, internal/entitytypes]
 adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009, ADR-014, ADR-015]
 stories: [S21, S22, S29, S19, S54, S59, S78]

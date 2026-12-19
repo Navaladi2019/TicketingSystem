@@ -105,7 +105,7 @@ A tenant admin publishes a definition with `publishWorkflowDefinitionVersion`. A
 
 ## Trigger
 
-A start row of kind `nava.interpreter` (`internal/outbox/outbox.go:105`), written only by `outbox.EnqueueStart` under a claimed `cascade.Claim` (ADR-001 A5-6). In production the one producer is the records pipeline's `EventSink`. It enqueues a start on a write whose entity type and operation match the trigger (`record.created` or `record.updated`) of a published definition's current version. The claim is a `cascade_start` row keyed on the record, the definition and the causation origin, so a cascade cycle starts nothing (I9). The relay starts it as `t:<tenant>:nava.interpreter:<outbox id>`.
+A start row of kind `nava.interpreter` (`internal/outbox/outbox.go:105`), written only by `outbox.EnqueueStart` under a claimed `cascade.Claim` (ADR-001 A5-6). In production there are two producers: the records pipeline's `EventSink` and, for dates that come due, the [date sweep](date-sweep.md). The sink enqueues a start on a write whose entity type and operation match the trigger (`record.created` or `record.updated`) of a published definition's current version. The claim is a `cascade_start` row keyed on the record, the definition and the causation origin, so a cascade cycle starts nothing (I9). The relay starts it as `t:<tenant>:nava.interpreter:<outbox id>`.
 
 **Since [S77](../stories/s77.md) (ADR-019 D10, D11); publishable since [S78](../stories/s78.md).** Two more things decide whether a start is queued; the start row itself is unchanged:
 

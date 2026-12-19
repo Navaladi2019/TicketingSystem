@@ -154,7 +154,9 @@ The `skipped` row in `date_trigger_fired` is permanent; no API removes it. The r
 | another `field` or `offset` | starts over from today, or with no lower limit if you include. Dates that already fired still never fire again |
 | no date trigger | stops for this workflow. The tenant's chain ends if it was the last one |
 
-To include old records after all, change the offset or publish under a new key.
+**Starting earlier can skip records.** Example: on 1 March you change `-P30D` to `-P60D`. A contract ending on 20 April was going to start on 21 March. Under the new offset it was due on 19 February, so it counts as already due and is left alone: it never starts for that date. Do a trial run first, and publish with `include_already_due=true` if the count is not 0.
+
+To include old records after all, publish again with another `offset` and `include_already_due=true`. To keep the offset you have, publish twice in a row: first with another offset, then with the original one and `include_already_due=true`. Dates that already fired do not fire again. **Don't publish a copy under a new key:** it is a separate workflow with no history, so it starts again for records the old one already handled, and both then run for every new date.
 
 **Refusals.** Nothing is stored:
 
@@ -170,7 +172,7 @@ A malformed body reports at most 100 places, the same ones each time.
 
 ## What happens on a renewal
 
-A renewed contract gets a later `end_date`. That is a new date, so the workflow starts **once more** for it: at once if the new date is already due, otherwise on its due day. If the date changes before its due day, only the new date counts. Nothing has to be reset.
+A renewed contract gets a later `end_date`. That is a new date, so the workflow starts **once more** for it, if `when` holds: at once if the new date is already due, otherwise on its due day. If the date changes before its due day, only the new date counts. Nothing has to be reset.
 
 ## The date field is protected
 
@@ -231,10 +233,10 @@ The workflow starts no child, never continues as new and returns nothing. The in
 
 ## One sweep
 
-- **Window.** Due dates in `(max(sweep_from, swept_through - 2 days), today]`, shifted by the offset. `sweep_from` is the tenant's date on the publish day, and the window excludes that day; with `include_already_due=true` it is NULL and there is no lower limit. The two-day overlap catches a record saved late in a day.
+- **Window.** Due dates in `(max(sweep_from, swept_through - 2 days), today]`, shifted by the offset. `sweep_from` is the tenant's date on the publish day, and the window excludes that day; with `include_already_due=true` it is NULL and there is no lower limit until the first complete sweep. The two-day overlap catches a record saved late in a day.
 - **Pages.** Each page is one read-only `REPEATABLE READ` transaction, ordered on `(date, record id)`, at most 500 rows, and skips records already in `date_trigger_fired`. One run reads at most 20,000 records, shared evenly among the tenant's date workflows. The page reads the date index (`rfv_ts` or a promoted slot column) directly; this is the one exception to ADR-006 D7, recorded in ADR-019 erratum E1.
-- **Why the query has `OFFSET 0` and `enable_sort = off`.** Both keep a page at its limit however many records are due. `OFFSET 0` inside the `NOT EXISTS` keeps the "already fired" test a primary-key probe per record; without it PostgreSQL may read the whole fired table. `SET LOCAL enable_sort = off` makes PostgreSQL read the date index in order and stop at the limit; without it, it may read every due record and then sort. With 20,000 records due, a 500-row page probes 500 or 501 of them (`TestSweepPagePlans`). The trial run's count is the same query (`TestCountSQLIsThePageQuery`), and turns the setting back on at once because it runs inside the publish.
-- **Known cost.** Records that have already fired are still walked past one by one, in the count and in a first sweep with "include". TICK-1583 measures that at 800,000 records.
+- **Why the query has `OFFSET 0` and `enable_sort = off`.** Together they let a page stop close to its limit instead of reading every due record. `OFFSET 0` inside the `NOT EXISTS` keeps the "already fired" test a primary-key probe per record; without it PostgreSQL may read the whole fired table. `SET LOCAL enable_sort = off` makes PostgreSQL read the date index in order and stop at the limit; without it, it may read every due record and then sort. With 20,000 records due, a 500-row page probed 500 or 501 of them in CI; the test allows up to 750 (`TestSweepPagePlans`). The trial run's count is the same query (`TestCountSQLIsThePageQuery`), and turns the setting back on at once because it runs inside the publish.
+- **Known cost.** Records that have already fired are still walked past one by one, in the count and in a first sweep with "include". Nobody has measured that at 800,000 records yet (TICK-1583). On a promoted field, a page also reads every record of the date it stops in, because that index does not order records within one date. 10,000 contracts ending on the same day are therefore read again by each page that day needs.
 - **Per record.** A short `READ COMMITTED` transaction locks the record, checks the workflow version is still current, recomputes the due date and fires.
 - **Stops.** A workflow stops for the run when its date field's index is not readable, the workflow version changed, or 1,000 records failed. A failed record is logged and counted; it does not fail the run.
 - **Progress.** `date_sweep_state.swept_through` moves to today only for a workflow read to the end with no failure and no stop. A record that keeps failing therefore holds it back, and `DateSweepStuck` fires.

@@ -20,7 +20,7 @@
 <article>
 <h1 class="page-title">Outbox, relay and worker: the durable path</h1>
 <p>Every Temporal workflow on <code>main</code> is started or signalled from one place: an <code>outbox</code> row written in the same tenant transaction as the change that caused it (I6). <code>nava-relay</code> is the only process that turns a row into a Temporal call, and <code>nava-worker</code> runs the workflow behind the <code>workerguard</code> interceptor. <code>nava-core</code> never starts a workflow; it talks to Temporal only for its readiness probe.</p>
-<p>On <code>main</code> there are two workflow start kinds, both listed in <code>internal/outbox/outbox.go</code>. Each has one entry point that may enqueue its start:</p>
+<p>These workflow start kinds are listed in <code>internal/outbox/outbox.go</code>. Each has one entry point that may enqueue its start:</p>
 <table>
 <thead>
 <tr>

@@ -245,7 +245,7 @@ nothing. The three date-sweep tables themselves are exempt from the audit log
 
 ## Publishing a date trigger (S78)
 
-The `workflow_definition` entry of a `date.due` version carries one more operation in its `diff`: `{"op": "add", "path": "/include_already_due", "value": true}` (or `false`). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. A trial run writes no entry.
+The `workflow_definition` entry of a `date.due` version carries one more operation in its `diff`: `{"op": "add", "path": "/include_already_due", "value": true}` (or `false`). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. It is the value sent: on a republish with the same `field` and `offset` it had no effect. A trial run writes no entry.
 
 ## Platform audit log
 

@@ -81,7 +81,7 @@ tests:
 
 Every Temporal workflow on `main` is started or signalled from one place: an `outbox` row written in the same tenant transaction as the change that caused it (I6). `nava-relay` is the only process that turns a row into a Temporal call, and `nava-worker` runs the workflow behind the `workerguard` interceptor. `nava-core` never starts a workflow; it talks to Temporal only for its readiness probe.
 
-On `main` there are two workflow start kinds, both listed in `internal/outbox/outbox.go`. Each has one entry point that may enqueue its start:
+These workflow start kinds are listed in `internal/outbox/outbox.go`. Each has one entry point that may enqueue its start:
 
 | Kind | Start goes through | Registered in | Page |
 |---|---|---|---|

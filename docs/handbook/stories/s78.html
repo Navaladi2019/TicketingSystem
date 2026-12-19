@@ -132,9 +132,9 @@
 <ul>
 <li>No screen for publishing.</li>
 <li>The count ignores <code>when</code>, so it is the most that can start, not a forecast. It stops at 10,000.</li>
-<li><code>include_already_due</code> has no effect on a republish with the same field and offset. Change the offset, or publish under a new key.</li>
+<li><code>include_already_due</code> has no effect on a republish with the same field and offset. To include old records later, <a href="../workflows/date-sweep.html#publish-one">publish with another offset</a>; a copy under a new key would start twice.</li>
 <li><code>when</code> on <code>record.created</code> and <code>record.updated</code> is checked after every write, not only when it becomes true (ruling C4).</li>
-<li>Speed at 800,000 records is not measured yet (TICK-1583). Records that already fired are still walked past one by one.</li>
+<li>The speed test SP-2 passed for the sweep at 800,000 records, but with its own driver (TICK-1583, report not merged yet). The query shipped here is not measured at that size, nor is the cost of walking past records that already fired.</li>
 </ul>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../stories/s77.html">&larr; S77: Workflows learn to start on a date (first release: built, not yet switched on)</a><a class="next" href="../benchmarks/index.html">Benchmarks and budgets &rarr;</a></nav>
