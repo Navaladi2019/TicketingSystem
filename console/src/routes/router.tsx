@@ -14,6 +14,9 @@ import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
 import { Ticket } from "~/workspace/ticket/Ticket"
 import { Access } from "~/admin/Access"
+import { ChangeRequestDetail } from "~/admin/ChangeRequestDetail"
+import { ChangeRequests } from "~/admin/ChangeRequests"
+import { TwoPerson } from "~/admin/TwoPerson"
 import { ThemeSettings } from "~/admin/Theme"
 import { AuditLog } from "~/admin/AuditLog"
 import { EditType } from "~/admin/EditType"
@@ -186,9 +189,19 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
       return <AreaGate area="admin"><Access key={key} typeKey={key} /></AreaGate>
     },
   })
+  const adminRequests = createRoute({ getParentRoute: () => root, path: "/admin/access-change-requests", component: () => <AreaGate area="admin"><ChangeRequests /></AreaGate> })
+  const adminRequest = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/access-change-requests/$id",
+    component: function AdminRequest() {
+      const { id } = useParams({ strict: false }) as { id: string }
+      return <AreaGate area="admin"><ChangeRequestDetail key={id} id={id} /></AreaGate>
+    },
+  })
+  const adminTwoPerson = createRoute({ getParentRoute: () => root, path: "/admin/settings/two-person", component: () => <AreaGate area="admin"><TwoPerson /></AreaGate> })
   const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
   const adminTheme = createRoute({ getParentRoute: () => root, path: "/admin/theme", component: () => <AreaGate area="admin"><ThemeSettings /></AreaGate> })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminAudit, adminTheme]
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminRequests, adminRequest, adminTwoPerson, adminAudit, adminTheme]
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }
