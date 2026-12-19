@@ -18,12 +18,13 @@ type countStep struct {
 	err  error
 }
 
-// countTx replays the two QueryRows of CountDue: the registry row, then the count.
+// countTx replays the two QueryRows of CountDue: the registry row, then the
+// count. calls is every statement but the registry read, in the order sent.
 type countTx struct {
 	pgx.Tx
 	t     *testing.T
 	steps []countStep
-	execs []string
+	calls []string
 }
 
 type countRow struct{ s countStep }
@@ -35,7 +36,10 @@ func (r countRow) Scan(dest ...any) error {
 	return r.s.scan(dest)
 }
 
-func (c *countTx) QueryRow(context.Context, string, ...any) pgx.Row {
+func (c *countTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	if sql != registrySQL {
+		c.calls = append(c.calls, sql)
+	}
 	if len(c.steps) == 0 {
 		c.t.Fatal("unexpected database call")
 	}
@@ -46,7 +50,7 @@ func (c *countTx) QueryRow(context.Context, string, ...any) pgx.Row {
 
 // Exec is the planner setting round the count.
 func (c *countTx) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
-	c.execs = append(c.execs, sql)
+	c.calls = append(c.calls, sql)
 	return pgconn.CommandTag{}, nil
 }
 
@@ -91,11 +95,12 @@ func TestCountDuePaths(t *testing.T) {
 			}
 		}
 	}
-	// The setting is put back, so the rest of a publish plans as before.
+	// The count runs under the setting, which is then put back, so the rest of
+	// a publish plans as before.
 	tx := &countTx{t: t, steps: []countStep{registry("ready", "slot", "ts"), counted(1)}}
 	if _, err := CountDue(context.Background(), tx, uuid.New(), uuid.Nil, uuid.New(), "due", 0, today, 0); err != nil ||
-		!slices.Equal(tx.execs, []string{pageOrderOnSQL, pageOrderOffSQL}) {
-		t.Errorf("planner setting: %q, %v", tx.execs, err)
+		!slices.Equal(tx.calls, []string{pageOrderOnSQL, countSQL("slot"), pageOrderOffSQL}) {
+		t.Errorf("calls: %q, %v; want the setting, the count, the setting back", tx.calls, err)
 	}
 	// One more than the limit is capped at the limit; the default limit applies at zero.
 	if got, _ := run(5, registry("ready", "side", "ts"), counted(6)); got == nil || got.Count != 5 || !got.Capped {
@@ -111,7 +116,7 @@ func TestCountDuePaths(t *testing.T) {
 
 // Query is the page read; it fails so the test stops after the call order is known.
 func (c *countTx) Query(context.Context, string, ...any) (pgx.Rows, error) {
-	c.execs = append(c.execs, "page query")
+	c.calls = append(c.calls, "page query")
 	return nil, errors.New("stop")
 }
 
@@ -126,7 +131,7 @@ func TestReadPageSetsPageOrder(t *testing.T) {
 	if err := readPageIn(context.Background(), tx, uuid.New(), tg, 500, &out); err == nil {
 		t.Fatal("want the scripted page error")
 	}
-	if !slices.Equal(tx.execs, []string{pageOrderOnSQL, "page query"}) {
-		t.Errorf("calls: %q; want the setting, then the page", tx.execs)
+	if !slices.Equal(tx.calls, []string{pageOrderOnSQL, "page query"}) {
+		t.Errorf("calls: %q; want the setting, then the page", tx.calls)
 	}
 }
