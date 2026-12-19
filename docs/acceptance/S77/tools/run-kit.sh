@@ -9,7 +9,8 @@
 # Run with `make acceptance-s77` from the repository root (the GitHub workflow acceptance-s77 does).
 # Deletes the stack's volumes first; about 20 minutes with the image build.
 set -eu
-NAVA_IMAGE_TAG=${NAVA_IMAGE_TAG:-$(sh scripts/acceptance/image-tag.sh)}
+# The Makefile exports NAVA_IMAGE_TAG=dev, which fresh-stack.sh refuses: use this checkout's tag then.
+case ${NAVA_IMAGE_TAG:-dev} in dev) NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh) ;; esac
 export NAVA_IMAGE_TAG
 out=${S77_OUT:-docs/acceptance/S77/fresh-stack-run.txt}
 mkdir -p "$(dirname "$out")"
