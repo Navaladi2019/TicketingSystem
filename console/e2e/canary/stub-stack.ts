@@ -96,6 +96,18 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     },
   })
 
+  // S55 (ADR-014 L4): a layout that places the masked field in a section of its own and on the portal.
+  // The browser must still never draw it: the layout names keys, the field mask decides what shows.
+  const layout = () => ({
+    format: 1,
+    pinned: [],
+    sections: [
+      { key: "main", title: "Main", fields: ["title", c!.visibleKey] },
+      { key: "secret_only", title: "Secret only", fields: [c!.maskedKey] },
+    ],
+    portal: { fields: ["title", c!.visibleKey, c!.maskedKey] },
+  })
+
   const withCategories = () => {
     const shown = (title: string, category: string) => ({ type: "string", title, "x-nava-rule": { effect: "SHOW", when: { field: CATEGORY, enum: [category] } } })
     const base = typeSchema()
@@ -116,7 +128,7 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
       if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title", "state", "assignment_group", "assignee", "requester", ...readableCategory()], writable: [c.visibleKey, "title", ...readableCategory()] } }
-      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, ...(mask ? withCategories() : { schema: typeSchema() }) } }
+      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, ...(mask ? withCategories() : { schema: typeSchema(), layout: layout() }) } }
       // A submitted request: the answer carries the masked field only when the mask is gone.
       if (path === `/api/v1/records/${c.type}` && req.method === "POST") return { status: 201, body: record() }
       if (path === `/api/v1/records/${c.type}` && fixture !== "record not loaded") return { status: 200, body: { items: [record()], total: 1, total_state: "exact" } }

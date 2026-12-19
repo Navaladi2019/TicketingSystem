@@ -7,11 +7,13 @@ import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
+import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { CategoriesTab } from "./CategoriesTab"
+import { LayoutTab } from "./LayoutTab"
 import { tagClass, useTenantId, useType } from "./common"
 import { kindOf, maskedFields, properties, requiredOf, TAGS, type Obj } from "./model"
-import type { BackfillStatus, EntityTypeVersion } from "@nava/sdk"
+import { NavaProblem, type BackfillStatus, type EntityTypeVersion } from "@nava/sdk"
 
 function Banner({ typeKey, status }: { typeKey: string; status: BackfillStatus | undefined }) {
   const t = useT()
@@ -137,7 +139,7 @@ function VersionRow({ typeKey, n }: { typeKey: string; n: number }) {
   )
 }
 
-type Tab = "fields" | "categories" | "states" | "versions"
+type Tab = "fields" | "categories" | "layout" | "states" | "versions"
 
 export function TypeView({ typeKey }: { typeKey: string }) {
   const t = useT()
@@ -148,14 +150,18 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   const [tab, setTab] = React.useState<Tab>("fields")
   // The Categories tab keeps its draft while another tab shows, so it stays mounted once opened.
   const [opened, setOpened] = React.useState(false)
+  const [layoutOpened, setLayoutOpened] = React.useState(false)
+  const [layoutDone, setLayoutDone] = React.useState<number | null>(null)
   const [loads, setLoads] = React.useState(0)
   const access = useQuery({
     queryKey: ["admin", "access-masks", tenant, typeKey],
     queryFn: async () => {
       try {
         return (await api.access.get(typeKey)).masks
-      } catch {
-        return []
+      } catch (e) {
+        // Never published is no masks. Any other failure is an error: the Layout tab must not draw an unmasked preview.
+        if (e instanceof NavaProblem && e.status === 404) return []
+        throw e
       }
     },
   })
@@ -163,10 +169,11 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   if (q.error && !q.data) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (!q.data) return <Spinner />
   const v = q.data
-  const tabs: Tab[] = ["fields", "categories", "states", "versions"]
+  const tabs: Tab[] = ["fields", "categories", "layout", "states", "versions"]
   const select = (x: Tab) => {
     setTab(x)
     if (x === "categories") setOpened(true)
+    if (x === "layout") setLayoutOpened(true)
   }
   const arrows = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
@@ -216,7 +223,18 @@ export function TypeView({ typeKey }: { typeKey: string }) {
           <CategoriesTab key={loads} typeKey={typeKey} version={v} onReload={reload} onPublished={(saved) => void published(saved)} />
         </div>
       ) : null}
-      {tab !== "categories" ? (
+      {layoutOpened ? (
+        <div role="tabpanel" id="panel-layout" aria-labelledby="tab-layout" hidden={tab !== "layout"}>
+          {access.isPending ? (
+            <Spinner />
+          ) : isBlocking(access.error, access.data !== undefined) ? (
+            <ApiErrorState error={access.error} onRetry={() => void access.refetch()} onSignIn={() => void signIn("/admin")} />
+          ) : (
+          <LayoutTab key={loads} typeKey={typeKey} version={v} masked={maskedFields(access.data)} onPublished={(saved) => { setLayoutDone(saved.version); void published(saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />
+          )}
+        </div>
+      ) : null}
+      {tab !== "categories" && tab !== "layout" ? (
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "fields" ? <FieldsTab v={v} masked={maskedFields(access.data)} /> : null}
           {tab === "states" ? <StatesTab v={v} /> : null}
