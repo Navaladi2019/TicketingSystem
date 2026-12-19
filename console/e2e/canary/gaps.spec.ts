@@ -2,9 +2,9 @@
 import { createServer } from "node:http"
 import { gzipSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { startStub, type StubOptions } from "../stub-server.ts"
-import { checkScreen, isIdpRequest, issuerOrigin, registeredScreens, seedCanary, type Canary } from "./harness.ts"
+import { checkScreen, isIdpRequest, issuerOrigin, registeredScreens, seedCanary, unreadRequest, type Canary } from "./harness.ts"
 import "./screens.ts"
 import { stubCanaryStack } from "./stub-stack.ts"
 
@@ -58,6 +58,40 @@ for (const [screen, part] of [["portal: request view (S47)", "/history"], ["port
     stub.server.close()
     expect(v.length).toBeGreaterThan(0)
   })
+
+// TICK-1429: what the console sends is checked too. The raise form is submitted through the SDK with the value in its
+// title; the answer does not repeat it, so only the request body carries it. The control sends the same without it.
+for (const leak of [false, true])
+  test(`sent: the raise form ${leak ? "with CANARY-M in its title is caught in the request body" : "without it stays green"}`, async ({ page }) => {
+    const stack = stubCanaryStack("masked")
+    const k = await seedCanary(stack)
+    const sent: string[] = []
+    const stub = await startStub({ dist, api: (p, q, r) => (r.method === "POST" && sent.push(JSON.stringify(r.body)), stack.api(p, q, r)) })
+    await page.goto(stub.url + "/")
+    await expect(page.getByTestId("account-menu")).toBeVisible()
+    const steps = async (p: Page) => {
+      await p.getByLabel("Title").fill(leak ? k.masked : "canary request")
+      await p.getByLabel(k.visible).fill(k.visible)
+      await p.getByRole("button", { name: "Submit request" }).click()
+      await expect(p.getByTestId("request-view")).toBeVisible()
+    }
+    const v = await checkScreen(page, { name: "sent", path: `${stub.url}/portal/raise/${k.type}`, steps }, k)
+    stub.server.close()
+    expect(sent.join().includes(k.masked)).toBe(leak) // the stub got it: the setup did what it says
+    if (leak) expect(v).toEqual([expect.stringContaining("CANARY-M in a request: POST")])
+    else expect(v).toEqual([])
+  })
+
+test("sent: a write whose body cannot be read is a violation", async ({ page }) => {
+  expect(unreadRequest({ method: "GET", body: null })).toBe(false)
+  expect(unreadRequest({ method: "POST", body: "" })).toBe(false)
+  const { s, url } = await raw("direct")
+  // eslint-disable-next-line no-restricted-globals -- the call the harness has to refuse
+  const steps = (p: Page) => p.evaluate(async () => void (await fetch("/api/v1/other", { method: "POST" })))
+  const v = await checkScreen(page, { name: "sent", path: url + "/", steps }, c)
+  s.close()
+  expect(v).toContainEqual(expect.stringMatching(/request body of POST \S+\/api\/v1\/other unreadable/))
+})
 
 // TICK-1389 (TICK-1382 review): a download the walk cannot read is a violation, never dropped. Each kind is served
 // by a raw server behind a link the steps click: a file cut off mid-transfer, a binary file, and a gzip that hides

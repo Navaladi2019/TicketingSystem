@@ -146,6 +146,12 @@ recorded as unreadable, and so is a response to a request Playwright does not ro
 redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
 spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
+What the page sends follows the same rule (TICK-1429). A write (any method but GET, HEAD and OPTIONS) whose body the
+browser does not give is a violation, because it was not checked. Routing makes the body visible for every call the
+console makes, in all three engines; a Blob or beacon body in WebKit is the known exception. A write with no body at
+all looks the same: a screen that needs one has to change `unreadRequest` in `harness.ts`. `gaps.spec.ts` submits the
+raise form with `CANARY-M` in it and requires the request to be named.
+
 Each screen starts from `about:blank`, so a previous page's requests still in flight (a sign-in landing's prefetches)
 are not answered under the screen's watch. The identity provider's own requests (`/realms/...`, the silent sign-in
 on each page load) are passed to the browser as they are: a request the harness re-sends lacks the browser's

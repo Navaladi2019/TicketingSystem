@@ -29,7 +29,7 @@ export default defineConfig({
     ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub|portal-stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
     // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
     { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
-    { name: "negative", testMatch: /guards-(negative|body-canary|body-canary-gaps)\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    { name: "negative", testMatch: /guards-(negative|body-canary|body-canary-gaps|body-canary-sent)\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the production build (dist) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: /canary\/(?!real-stack)[^/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // TICK-1470, TICK-1389: the same walk on the real stack, as the seeded requester and the masked admin, in each engine (each on its own canary type).

@@ -27,7 +27,7 @@ export interface Guard {
   /**
    * Values that must never reach a screen or an API response body (a masked field's value, TICK-1429 criterion 2).
    * The HAR omits bodies, so the guard reads every `/api/` response and the text of every open page itself, at each
-   * a11y/storage state and when the test ends. A number is also looked for as `424,242` and `424.242`.
+   * a11y/storage state and when the test ends. What the console sends is read too (URLs and request bodies). A number is also looked for as `424,242` and `424.242`.
    */
   forbidValue(...values: string[]): void
   /** CI-C3 at this state; collects the breaches under `label`. */
@@ -53,6 +53,33 @@ async function watchPage(page: Page, problems: string[], logs: string[]) {
   })
 }
 
+/**
+ * Runs in every page before its own scripts: reports the body of each call made with fetch(). In Chromium, Playwright's
+ * postData() is null for the SDK's calls unless the test routes them (canary/harness.ts does), so the network events alone
+ * do not show what the console sends.
+ */
+function reportSentBodies() {
+  const w = window as unknown as { __navaSent?: (method: string, url: string, body: string | null) => Promise<void> }
+  /* eslint-disable no-restricted-properties -- wraps the console's own fetch to read what it sends */
+  const real = window.fetch
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    try {
+      // A clone: the call itself still sends the original, whose body can be read only once.
+      const copy = new Request(input instanceof Request ? input.clone() : input, init)
+      const { method, url } = copy
+      if (method !== "GET" && method !== "HEAD")
+        copy.text().then(
+          (body) => void w.__navaSent?.(method, url, body),
+          () => void w.__navaSent?.(method, url, null),
+        )
+    } catch {
+      // Not reported, so the guard counts the body as unread.
+    }
+    return real.call(window, input, init)
+  }
+  /* eslint-enable no-restricted-properties */
+}
+
 export const test = base.extend<{ guard: Guard; stallMs: number }>({
   /** How long a WebKit page load may wait for its HTML response before it is opened again (guards/stall.ts). */
   stallMs: [STALL_MS, { option: true }],
@@ -62,6 +89,13 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     const harPath = join(dir, "run.har")
     const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale } = info.project.use
     const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, recordHar: { path: harPath, content: "omit" } })
+    // What the pages say they sent, by "METHOD url": null for a body the page could not read either.
+    const reported = new Map<string, (string | null)[]>()
+    await context.exposeBinding("__navaSent", (_source, method: string, url: string, body: string | null) => {
+      const key = `${method} ${url}`
+      reported.set(key, [...(reported.get(key) ?? []), body])
+    })
+    await context.addInitScript(reportSentBodies)
     const page = await context.newPage()
     const problems: string[] = []
     const logs: string[] = []
@@ -72,7 +106,11 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     // Bodies the guard could not check. They only matter to a test that looks for a value, which is known at the end
     // (forbidValue may come after the first request), so they are kept apart from `problems` until then.
     const unchecked: string[] = []
-    const sentUrls: string[] = []
+    // Every body read, judged at the end for the same reason: forbidValue may come after the body did.
+    const bodies: { where: string; text: string }[] = []
+    const sentTexts: string[] = []
+    // The /api/ writes whose body the network event does not give, by "METHOD url": each needs a report from its page.
+    const needReport = new Map<string, number>()
     // The /api/ requests that have not finished: a response that comes after the last check is still read.
     const open = new Set<Request>()
     const isApi = (r: Request) => {
@@ -83,8 +121,13 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       }
     }
     context.on("request", (r) => {
-      sentUrls.push(r.url(), r.postData() ?? "")
+      sentTexts.push(r.url(), r.postData() ?? "")
       if (isApi(r)) open.add(r)
+      // A redirected call repeats the body of the first one.
+      if (isApi(r) && !["GET", "HEAD"].includes(r.method()) && r.postData() === null && !r.redirectedFrom()) {
+        const key = `${r.method()} ${r.url()}`
+        needReport.set(key, (needReport.get(key) ?? 0) + 1)
+      }
     })
     context.on("requestfinished", (r) => void open.delete(r))
     context.on("requestfailed", (r) => {
@@ -103,9 +146,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       if (!path.startsWith("/api/")) return
       bodyReads.push(
         r.text().then(
-          (text) => {
-            for (const v of variants()) if (text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${r.request().method()} ${path}`)
-          },
+          (text) => void bodies.push({ where: `${r.request().method()} ${path}`, text }),
           () => {
             // Only a redirect has no body. Any other body the guard cannot read is one it did not check (as canary/harness.ts: unreadable).
             const status = r.status()
@@ -194,15 +235,24 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     if (open.size > 0) unchecked.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
+    await context.close() // writes the HAR
+    // Everything sent and received is judged after the close: a call the page made during the last check ends there.
+    await Promise.all(bodyReads) // closing ends every read that was still open, so each one is now a text or unchecked
+    for (const b of bodies) for (const v of variants()) if (b.text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${b.where}`)
+    for (const [key, sent] of needReport) {
+      const read = (reported.get(key) ?? []).filter((b) => b !== null).length
+      const [method, url] = key.split(" ") as [string, string]
+      if (read < sent) unchecked.push(`CI-C1: ${sent - read} request body(ies) of ${method} ${new URL(url).pathname} could not be read, so they were not checked`)
+    }
+    sentTexts.push(...[...reported.values()].flat().flatMap((b) => b ?? []))
     // A test that looks for a value fails closed on a body it could not check; one that looks for none has nothing to miss.
     if (valuesForbidden.length > 0) problems.push(...unchecked)
     // The value in a URL, a request body or a console line is a leak too.
     const encoded = (v: string) => [v, encodeURIComponent(v)]
     for (const v of variants().flatMap(encoded)) {
-      if (sentUrls.some((u) => u.includes(v))) problems.push("CI-C1: a forbidden value is in a request URL or body")
+      if (sentTexts.some((u) => u.includes(v))) problems.push("CI-C1: a forbidden value is in a request URL or body")
       if (logs.some((l) => l.includes(v))) problems.push("CI-C1: a forbidden value is in a console line")
     }
-    await context.close() // writes the HAR
     // Assigned in a closure, so TypeScript cannot see it change.
     const checked = origins as { consoleOrigin: string; issuer: string } | null
     if (!checked) throw new Error("guard: the test never called setOrigins()")
