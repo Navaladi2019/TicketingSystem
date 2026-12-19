@@ -2,10 +2,14 @@
 // Tenant `acme` is tenant A of docs/acceptance/guide/tools/seed.sh; Bob, HR and Contractors come from
 // docs/acceptance/S53/tools/setup.mjs (run-seed.sh runs that first).
 //
-//   node seed.mjs
-//     Alice masks the new `salary` property from everyone but HR (a narrowing publish, so it goes live at once)
-//     and files one ticket whose salary is the canary number. The browser checks fail if that number is ever
-//     in a response the Access tab, the request screens or the setting screen load. Idempotent.
+//   node seed.mjs layout   (before setup.mjs data, which turns the two-person rule on)
+//     Alice adds device_name and device_type to the incident type and lets a requester fill them in on a new
+//     ticket, for steps 3 and 4. Idempotent.
+//
+//   node seed.mjs canary   (after setup.mjs data, which adds `salary`)
+//     Alice files three tickets whose salary is the canary number (her own, one for Rita and one for Hanna), then
+//     masks `salary` from everyone but HR (a narrowing publish, so it goes live at once). The browser checks fail if
+//     that number is ever in a response or on a page, except for Hanna, who is in HR. Idempotent.
 import { randomUUID } from 'node:crypto';
 
 const CORE = `http://127.0.0.1:${process.env.NAVA_CORE_PORT || 18080}`;
@@ -39,20 +43,64 @@ function must(r, want, what) {
   return r.body;
 }
 
-const hr = must(await call('GET', '/api/v1/groups?q=HR'), [200], 'find HR').items.find((g) => g.path === '/HR');
-if (!hr) throw new Error('no group /HR: run docs/acceptance/S53/tools/setup.mjs users and a group sync first');
+const me = async (username, password) => {
+  const r = await fetch(`${CORE}/api/v1/me`, { headers: { Authorization: 'Bearer ' + (await token({ username, password })) } });
+  if (r.status !== 200) throw new Error(`GET me as ${username}: HTTP ${r.status}`);
+  return (await r.json()).user_id;
+};
 
-const access = must(await call('GET', '/api/v1/entity-types/incident/access'), [200], 'read the access policy');
-if (!access.masks.some((m) => m.field === 'salary')) {
-  const who = { groups: [hr.id], users: [] };
-  must(await call('PUT', '/api/v1/entity-types/incident/access',
-    { rules: access.rules, masks: [...access.masks, { field: 'salary', read: who, write: who }] },
-    { 'If-Match': `W/"${access.version}"` }), [200], 'mask salary');
+// Before the two-person rule is on: widening what a requester may write would need Bob.
+async function layout() {
+  const type = must(await call('GET', '/api/v1/entity-types/incident'), [200], 'the incident type');
+  if (!type.schema.properties.device_name) {
+    const schema = { ...type.schema, properties: { ...type.schema.properties,
+      device_name: { type: 'string', title: 'Device name', maxLength: 100 },
+      device_type: { type: 'string', title: 'Device type', enum: ['laptop', 'phone', 'printer'] } } };
+    must(await call('POST', '/api/v1/entity-types/incident/versions', { definition: { schema, fixed_columns: type.fixed_columns, states: type.states } }), [201], 'add the device fields');
+  }
+  const access = must(await call('GET', '/api/v1/entity-types/incident/access'), [200], 'read the access policy');
+  const rule = access.rules.policies.find((p) => p.name === 'default_requester_new');
+  if (!rule) throw new Error('no rule default_requester_new on incident');
+  const missing = ['device_name', 'device_type'].filter((f) => !rule.fields.includes(f));
+  if (missing.length > 0) {
+    rule.fields.push(...missing);
+    must(await call('PUT', '/api/v1/entity-types/incident/access', { rules: access.rules, masks: access.masks }, { 'If-Match': `W/"${access.version}"` }), [200], 'let a requester fill in the device fields');
+  }
+  console.log('s55: incident has device_name and device_type, and a requester may fill them in');
 }
-console.log('s55: salary is masked from everyone but HR');
 
-const list = must(await call('GET', '/api/v1/records/incident?filter%5Bshort_description%5D=S55%20canary%20ticket'), [200, 400], 'find the canary ticket');
-if (!Array.isArray(list.items) || list.items.length === 0) {
-  must(await call('POST', '/api/v1/records/incident', { data: { short_description: 'S55 canary ticket', salary: CANARY_SALARY } }), [201], 'create the canary ticket');
+async function canary() {
+  const hr = must(await call('GET', '/api/v1/groups?q=HR'), [200], 'find HR').items.find((g) => g.path === '/HR');
+  if (!hr) throw new Error('no group /HR: run docs/acceptance/S53/tools/setup.mjs users and a group sync first');
+
+  // The tickets first: once the mask is on, Alice may not write a salary either (422 field_not_writable).
+  const items = must(await call('GET', '/api/v1/records/incident?limit=100'), [200], 'list the tickets').items;
+  const tickets = [
+    ['S55 canary ticket', {}],
+    ['S55 canary ticket (Rita)', { requester: await me('requester-emea@tenant-a.test', 'dev-only-requester-emea'), device_name: 'LT-0001' }],
+    ['S55 canary ticket (Hanna)', { requester: await me('hr@tenant-a.test', 'dev-only-hr') }],
+  ];
+  for (const [short_description, more] of tickets) {
+    if (items.some((i) => i.data.short_description === short_description)) continue;
+    const made = must(await call('POST', '/api/v1/records/incident', { data: { short_description, salary: CANARY_SALARY, ...more } }), [201], `create "${short_description}"`);
+    if (made.data.salary !== CANARY_SALARY) throw new Error(`"${short_description}" was stored without the canary salary`);
+  }
+  console.log(`s55: three tickets carry the canary salary ${CANARY_SALARY}`);
+
+  const access = must(await call('GET', '/api/v1/entity-types/incident/access'), [200], 'read the access policy');
+  if (!access.masks.some((m) => m.field === 'salary')) {
+    const who = { groups: [hr.id], users: [] };
+    must(await call('PUT', '/api/v1/entity-types/incident/access',
+      { rules: access.rules, masks: [...access.masks, { field: 'salary', read: who, write: who }] },
+      { 'If-Match': `W/"${access.version}"` }), [200], 'mask salary');
+  }
+  console.log('s55: salary is masked from everyone but HR');
 }
-console.log(`s55: a ticket carries the canary salary ${CANARY_SALARY}`);
+
+const mode = process.argv[2];
+if (mode === 'layout') await layout();
+else if (mode === 'canary') await canary();
+else {
+  console.error('usage: node seed.mjs layout | canary');
+  process.exit(2);
+}

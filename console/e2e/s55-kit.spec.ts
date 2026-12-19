@@ -1,5 +1,6 @@
-// S55 acceptance kit, Access tab part (TICK-1429; docs/acceptance/S55/README.md): steps 1 and 2 and the two-person setting,
-// as two admins of acme, in the real console on a fresh seeded stack (sh docs/acceptance/S55/run-seed.sh).
+// S55 acceptance kit (TICK-1429; docs/acceptance/S55/README.md): the story's five steps and the two-person setting, as two
+// admins and a requester of acme, and what the admin of tenant B can reach, in the real console on a fresh seeded stack
+// (sh docs/acceptance/S55/run-seed.sh).
 // Run: npx playwright test --project s55-kit. The tests run in order and share the one request Alice files.
 // Every test forbids the canary salary (seeded on a ticket, masked from everyone but HR) in any /api/ response body and in the
 // text of every page, as 424242 and 424,242 (guard.forbidValue; the guard reads the bodies itself, the HAR omits them), and runs axe on each state. Screenshots go to S55_EVIDENCE (default docs/acceptance/S55/evidence).
@@ -8,6 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
 
+import { call, token } from "./category/seed.ts"
 import { expect, test } from "./guards/fixture.ts"
 import { env, signInRequester } from "./portal/stack.ts"
 
@@ -16,17 +18,44 @@ mkdirSync(EVIDENCE, { recursive: true })
 const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE, `${name}.png`), fullPage: true })
 const ALICE = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), password: env("NAVA_ADMIN_PASSWORD", "dev-only-admin-a") }
 const BOB = { username: env("NAVA_ADMIN2_USER", "admin2@tenant-a.test"), password: env("NAVA_ADMIN2_PASSWORD", "dev-only-admin2") }
+/** Rita of the story is the seeded requester. */
+const RITA = { username: env("NAVA_REQUESTER_USER", "requester-emea@tenant-a.test"), password: env("NAVA_REQUESTER_PASSWORD", "dev-only-requester-emea") }
+const HANNA = { username: "hr@tenant-a.test", password: "dev-only-hr" }
+const ADMIN_B = { username: "admin@tenant-b.test", password: "dev-only-admin-b" }
 const CANARY = "424242"
+const REQUESTS = "/api/v1/access-change-requests"
+const INCIDENT = "/api/v1/entity-types/incident"
 
 test.describe.configure({ mode: "serial" })
 
-async function start(guard: Parameters<Parameters<typeof test>[2]>[0]["guard"], user: typeof ALICE) {
+async function start(guard: Parameters<Parameters<typeof test>[2]>[0]["guard"], user: typeof ALICE, { forbidCanary = true } = {}) {
   const res = await guard.page.request.get("/console/config.json")
   const { issuer } = (await res.json()) as { issuer: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
-  guard.forbidValue(CANARY)
+  if (forbidCanary) guard.forbidValue(CANARY)
   await signInRequester(guard.page, user)
   return guard.page
+}
+
+/** Step 5: with AI off, the page says nothing about drafting. */
+async function noDrafting(page: Page) {
+  await expect(page.locator("body")).not.toContainText(/draft with ai|describe what/i)
+  await expect(page.locator("body")).not.toContainText(/\bAI\b/)
+}
+
+/** GET as `bearer`, which must answer 200. */
+async function read<T>(bearer: string, path: string): Promise<T> {
+  const r = await call(bearer, "GET", path)
+  expect(r.status, `GET ${path}: ${r.text.slice(0, 300)}`).toBe(200)
+  return r.body as T
+}
+
+/** The id of a ticket docs/acceptance/S55/tools/seed.mjs made, by its short description. */
+async function seededTicket(short: string): Promise<string> {
+  const { items } = await read<{ items: { id: string; data: { short_description?: string } }[] }>(await token(ALICE), "/api/v1/records/incident?limit=100")
+  const found = items.find((i) => i.data.short_description === short)
+  expect(found, `the seeded ticket "${short}"`).toBeDefined()
+  return found!.id
 }
 
 test("step 1: Alice edits Incident access so Contractors can read it; the impact shows the gain; Publish files a request", async ({ guard }) => {
@@ -35,7 +64,7 @@ test("step 1: Alice edits Incident access so Contractors can read it; the impact
   await expect(page.getByRole("heading", { name: "Rules" })).toBeVisible()
   await guard.a11y(page, "access tab")
   // S55 step 5: nothing here mentions AI drafting (S56 adds it).
-  await expect(page.locator("body")).not.toContainText(/draft with ai|describe what/i)
+  await noDrafting(page)
 
   await page.getByRole("button", { name: "Add a rule" }).click()
   await page.getByLabel("Rule name").fill("contractors_read")
@@ -68,8 +97,50 @@ test("step 1: Alice edits Incident access so Contractors can read it; the impact
   await page.getByRole("button", { name: "Request approval" }).focus()
   await page.keyboard.press("Enter")
   await expect(page.getByTestId("request-filed")).toContainText("Request filed")
+  await noDrafting(page)
   await shot(page, "step1-request-filed")
   await guard.a11y(page, "request filed")
+})
+
+// Story acceptance needs two tenants. While acme's request is pending, the admin of tenant B holds its id.
+test("tenant B: the admin cannot read, list, approve, reject or withdraw acme's request, which stays pending", async ({ guard }) => {
+  type Request = { id: string; state: string }
+  const [alice, b] = [await token(ALICE), await token(ADMIN_B)]
+  const pending = (await read<{ items: Request[] }>(alice, `${REQUESTS}?state=pending`)).items
+  expect(pending, "Alice's one pending request").toHaveLength(1)
+  const id = pending[0]!.id
+  const before = { request: await read<Request>(alice, `${REQUESTS}/${id}`), access: await read<{ version: number }>(alice, `${INCIDENT}/access`) }
+  expect(before.request.state).toBe("pending")
+
+  // Every call answers 404, the same as an id that exists nowhere. The list answering 200 shows B passes the admin check,
+  // so only the tenant boundary can be refusing.
+  const nowhere = "00000000-0000-7000-8000-000000000000"
+  for (const [method, op] of [["GET", ""], ["POST", ":approve"], ["POST", ":reject"], ["POST", ":withdraw"]] as const) {
+    const theirs = await call(b, method, `${REQUESTS}/${id}${op}`)
+    const unknown = await call(b, method, `${REQUESTS}/${nowhere}${op}`)
+    expect.soft(theirs.status, `tenant B: ${method} ${op || "read"}`).toBe(404)
+    expect.soft(unknown.status, `an unknown id: ${method} ${op || "read"}`).toBe(404)
+    expect.soft((theirs.body as { code?: string }).code).toBe((unknown.body as { code?: string }).code)
+    expect.soft(theirs.text, "the refusal says nothing of the request").not.toContain("contractors_read")
+  }
+  for (const query of ["", "?state=pending", "?state=approved", "?state=rejected", "?state=withdrawn"]) {
+    const list = await read<{ items: Request[] }>(b, `${REQUESTS}${query}`)
+    expect.soft(list.items.map((r) => r.id), `tenant B's list${query}`).not.toContain(id)
+  }
+  expect(await read(alice, `${REQUESTS}/${id}`), "acme's request after tenant B's calls").toEqual(before.request)
+  expect((await read<{ version: number }>(alice, `${INCIDENT}/access`)).version, "acme's access version").toBe(before.access.version)
+
+  const page = await start(guard, ADMIN_B)
+  await page.goto("/admin/access-change-requests")
+  await expect(page.getByTestId("requests-empty")).toBeVisible()
+  await shot(page, "tenant-b-requests")
+  await guard.a11y(page, "tenant B: no requests")
+  await page.goto(`/admin/access-change-requests/${id}`)
+  await expect(page.getByTestId("request-missing")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^(Approve|Reject|Withdraw request)$/ })).toHaveCount(0)
+  await expect(page.locator("body")).not.toContainText("contractors_read")
+  await shot(page, "tenant-b-request-missing")
+  await guard.a11y(page, "tenant B: acme's request is not found")
 })
 
 test("step 2: Alice cannot approve her own request; Bob sees who asked and the impact, and approves", async ({ guard }) => {
@@ -89,6 +160,7 @@ test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bo
   const page = await start(guard, BOB)
   await page.goto("/admin/access-change-requests")
   await expect(page.getByTestId("pending-count")).toBeVisible()
+  await noDrafting(page)
   await shot(page, "step2-list-as-bob")
   await guard.a11y(page, "list as Bob")
   await page.getByRole("link", { name: /^Review: incident/ }).first().click()
@@ -98,6 +170,7 @@ test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bo
   // What Bob approves is shown in full: the new rule, with its operation and the group it lets in.
   await expect(page.getByTestId("diff-rule-contractors_read")).toContainText("/Contractors")
   await expect(page.getByTestId("diff-rule-contractors_read")).toContainText("read")
+  await noDrafting(page)
   await shot(page, "step2-detail-as-bob")
   await guard.a11y(page, "detail as another admin")
   const approve = page.getByRole("button", { name: "Approve" })
@@ -114,6 +187,7 @@ test("setting: turning the two-person rule off files a request; it stays on unti
   await alice.goto("/admin/settings/two-person")
   const sw = alice.getByRole("switch", { name: "Require a second admin for widening access changes" })
   await expect(sw).toHaveAttribute("aria-checked", "true")
+  await noDrafting(alice)
   await guard.a11y(alice, "setting on")
   await sw.focus()
   await alice.keyboard.press("Space")
@@ -135,4 +209,167 @@ test("setting (Bob): approves the request; the rule is off", async ({ guard }) =
   await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false")
   await shot(page, "setting-off")
   await guard.a11y(page, "setting off")
+})
+
+test("step 3: Alice arranges and publishes the Layout tab with the keyboard alone", async ({ guard }) => {
+  const b = await token(ADMIN_B)
+  const tenantB = await read<{ version: number; layout: unknown }>(b, INCIDENT)
+  expect(tenantB.layout, "tenant B's Incident has no layout to begin with").toBeNull()
+
+  const page = await start(guard, ALICE)
+  const press = async (name: string, key = "Enter") => {
+    await page.getByRole("button", { name, exact: true }).focus()
+    await page.keyboard.press(key)
+  }
+  const offPortal = async (field: string) => {
+    const sw = page.getByRole("switch", { name: `${field} on portal`, exact: true })
+    await sw.focus()
+    await page.keyboard.press("Space")
+    await expect(sw).toHaveAttribute("aria-checked", "false")
+  }
+  const addSection = async (title: string) => {
+    await press("Add section")
+    const name = page.getByRole("textbox", { name: "Section title" })
+    await expect(name).toBeFocused()
+    await page.keyboard.type(title)
+    await page.keyboard.press("Enter")
+    await expect(name).toHaveCount(0)
+  }
+  /** A closed drop-down picks the option that starts with the typed letter. */
+  const moveTo = async (field: string, section: string) => {
+    await page.getByRole("combobox", { name: `Move ${field} to section`, exact: true }).focus()
+    await page.keyboard.press(section[0]!)
+    await expect(page.getByTestId(`section-${section.toLowerCase()}`).getByTestId(`row-${field}`)).toBeVisible()
+  }
+
+  await page.goto("/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("No layout yet (default order)")).toBeVisible()
+  await expect(page.getByTestId("row-salary")).toContainText("Masked for you")
+  await noDrafting(page)
+  await guard.a11y(page, "layout tab, no layout yet")
+
+  await press("Pin priority")
+  await expect(page.getByTestId("pinned").getByTestId("row-priority")).toBeVisible()
+  await offPortal("priority")
+  await offPortal("salary")
+  await addSection("Device")
+  await moveTo("device_name", "Device")
+  await moveTo("device_type", "Device")
+  await press("Move up: device_type")
+  // A section of its own for the masked field: step 4 checks that it disappears.
+  await addSection("Pay")
+  await moveTo("salary", "Pay")
+
+  // The preview follows: the four portal fields in two steps, then the ticket page without the field masked from Alice.
+  const portal = page.getByTestId("preview-portal")
+  await expect(portal.getByRole("listitem")).toHaveText(["Details", "Device"])
+  await expect(portal.locator("input, select, textarea")).toHaveCount(2)
+  await expect(portal.getByTestId("preview-short_description")).toBeVisible()
+  await expect(portal.getByTestId("preview-description")).toBeVisible()
+  await portal.getByRole("button", { name: "Next" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(portal.locator("input, select, textarea")).toHaveCount(2)
+  await expect(portal.getByTestId("preview-device_type")).toBeVisible()
+  await expect(portal.getByTestId("preview-device_name")).toBeVisible()
+  await shot(page, "step3-layout-portal-preview")
+  await guard.a11y(page, "layout tab, portal preview")
+  await press("Workspace")
+  const workspace = page.getByTestId("preview-workspace")
+  await expect(workspace).toContainText("Priority")
+  await expect(workspace.getByRole("heading", { name: "Device" })).toBeVisible()
+  await expect(workspace).not.toContainText(/Pay|Salary/)
+  await shot(page, "step3-layout-workspace-preview")
+
+  await press("Publish layout")
+  await expect(page.getByTestId("layout-status")).toContainText(/Layout published as version \d+/)
+  await noDrafting(page)
+  await shot(page, "step3-layout-published")
+  await guard.a11y(page, "layout tab, published")
+
+  const saved = await read<{ layout: unknown }>(await token(ALICE), INCIDENT)
+  expect(saved.layout).toMatchObject({
+    pinned: ["priority"],
+    sections: [
+      { key: "details", fields: ["short_description", "description"] },
+      { key: "device", title: "Device", fields: ["device_type", "device_name"] },
+      { key: "pay", title: "Pay", fields: ["salary"] },
+    ],
+    portal: { steps: ["details", "device"] },
+  })
+  const asked = (saved.layout as { portal: { fields: string[] } }).portal.fields
+  expect([...asked].sort()).toEqual(["description", "device_name", "device_type", "short_description"])
+  expect(await read(b, INCIDENT), "tenant B's Incident after acme's publish").toEqual(tenantB)
+})
+
+test("step 4 (Rita): the portal asks for the four fields in two steps, and her request never shows Salary", async ({ guard }) => {
+  const page = await start(guard, RITA)
+  await page.goto("/portal/raise/incident")
+  const form = page.getByTestId("raise-form")
+  const controls = form.locator("input, select, textarea")
+  await expect(page.getByTestId("step-of")).toContainText("Step 1 of 2")
+  await expect(controls).toHaveCount(2)
+  await expect(form).not.toContainText(/Priority|Pay|Salary/)
+  await form.getByLabel(/^Short description/).fill("S55 Rita's laptop")
+  await form.getByLabel(/^Description/).fill("The screen stays black.")
+  await shot(page, "step4-portal-step-1")
+  await guard.a11y(page, "portal step 1")
+  await form.getByRole("button", { name: "Next: Device" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("step-of")).toContainText("Step 2 of 2")
+  await expect(controls).toHaveCount(2)
+  await expect(form).not.toContainText(/Priority|Pay|Salary/)
+  await form.getByLabel(/^Device type/).selectOption("laptop")
+  await form.getByLabel(/^Device name/).fill("LT-0417")
+  await shot(page, "step4-portal-step-2")
+  await guard.a11y(page, "portal step 2")
+  const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/v1/records/incident")
+  await form.getByRole("button", { name: "Submit request" }).focus()
+  await page.keyboard.press("Enter")
+  expect((await sent).postDataJSON()).toEqual({ data: { short_description: "S55 Rita's laptop", description: "The screen stays black.", device_type: "laptop", device_name: "LT-0417" } })
+  const view = page.getByTestId("request-view")
+  await expect(view).toContainText("LT-0417")
+  await shot(page, "step4-request-raised")
+
+  // A request of hers that does carry a salary: the portal leaves the field out.
+  await page.goto(`/portal/requests/incident/${await seededTicket("S55 canary ticket (Rita)")}`)
+  await expect(page.getByTestId("request-details")).toContainText("S55 canary ticket (Rita)")
+  await expect(view).not.toContainText("Salary")
+  await shot(page, "step4-request-with-masked-salary")
+  await guard.a11y(page, "request with a masked field")
+  await guard.storage(page, "step 4 portal")
+})
+
+test("step 4 (ticket page): it follows the layout, without the masked Salary or its section", async ({ guard }) => {
+  const id = await seededTicket("S55 canary ticket (Rita)")
+  const page = await start(guard, ALICE)
+  await page.goto(`/workspace/tickets/incident/${id}`)
+  const ticket = page.getByTestId("ticket-view")
+  await expect(ticket.getByTestId("pinned-bar").getByTestId("field-priority")).toBeVisible()
+  await expect(ticket.getByTestId("section-device").getByTestId("field-device_name")).toBeVisible()
+  await expect(ticket.getByTestId("section-pay")).toHaveCount(0)
+  await expect(ticket.getByTestId("field-salary")).toHaveCount(0)
+  await expect(ticket).not.toContainText("Salary")
+  await shot(page, "step4-ticket-page")
+  await guard.a11y(page, "ticket page with the layout")
+})
+
+// The control for the canary: the number is stored and is served to HR, so its absence above is the mask at work.
+test("step 4 (control): Hanna, in HR, does see the Salary of her own request", async ({ guard }) => {
+  const page = await start(guard, HANNA, { forbidCanary: false })
+  await page.goto(`/portal/requests/incident/${await seededTicket("S55 canary ticket (Hanna)")}`)
+  await expect(page.getByTestId("request-details")).toContainText("Salary")
+  await expect(page.getByTestId("request-details")).toContainText(CANARY)
+  // No screenshot: the evidence holds the canary nowhere.
+})
+
+test("tenant B: its Incident still has no layout on the Layout tab", async ({ guard }) => {
+  const page = await start(guard, ADMIN_B)
+  await page.goto("/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect(page.getByText("No layout yet (default order)")).toBeVisible()
+  await expect(page.getByTestId("layout-tab")).not.toContainText(/device_name|device_type|salary/)
+  await shot(page, "tenant-b-layout")
+  await guard.a11y(page, "tenant B: layout tab")
 })
