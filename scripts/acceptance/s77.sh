@@ -30,7 +30,9 @@ die() { echo "s77: $*" >&2; exit 2; }
 json() { node -e 'let v;try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));v=eval(process.argv[2])}catch{v="?"}process.stdout.write(typeof v==="string"?v:String(JSON.stringify(v)))' "$1" "$2"; }
 key() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
 RUN=$(key)
-psql_su() { MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c "PGPASSWORD=\$(cat /run/pg_superuser_password) psql -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c \"$1\""; }
+# The SQL goes on stdin, so no shell parses it: the workflow body's double quotes and $b$ quoting stay intact.
+# -q drops the command tags (INSERT 0 1), so a SELECT prints only its rows.
+psql_su() { printf '%s\n' "$1" | MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec psql -q -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava'; }
 token() { # <username> <password>
 	curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" -d grant_type=password -d client_id=nava-test \
 		-d scope=openid --data-urlencode "username=$1" --data-urlencode "password=$2" -o "$tmp/tok.json" || die "no token for $1 from $KC"
