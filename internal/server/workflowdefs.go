@@ -17,6 +17,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflowdefs"
 )
@@ -61,7 +62,7 @@ func (h *handlers) PublishWorkflowDefinitionVersion(ctx context.Context, req api
 			return err
 		}
 		v, err = h.workflows.Publish(ctx, tx, p.TenantID, workflowdefs.PublishInput{
-			Key: req.Key, PublishedBy: p.PrincipalID, Body: raw, DryRun: dry, IncludeAlreadyDue: include})
+			Key: req.Key, PublishedBy: p.PrincipalID, Body: raw, DryRun: dry, IncludeAlreadyDue: include, FieldMasked: h.fieldMasked(p)})
 		if err != nil || dry {
 			return err // a trial run has no key to complete
 		}
@@ -215,3 +216,23 @@ var (
 	_ api.PublishWorkflowDefinitionVersionResponseObject = (*workflowDefResponse)(nil)
 	_ api.GetWorkflowDefinitionResponseObject            = (*notFoundResponse)(nil)
 )
+
+// fieldMasked is the publish's mask gate for the already-due count: the count
+// is a count on the trigger field, so it goes through the same
+// authz.CheckQueryFields as a record list's filter. A type the caller cannot
+// see at all counts as masked. The publish itself is not refused.
+func (h *handlers) fieldMasked(p identity.Principal) workflowdefs.FieldMasked {
+	return func(ctx context.Context, tx pgx.Tx, entity, field string) (bool, error) {
+		pol, err := h.policy(ctx, tx, p, entity)
+		if errors.Is(err, pipeline.ErrNotFound) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if _, ok := errors.AsType[*authz.ErrMaskedField](authz.CheckQueryFields(pol, p, []string{field})); ok {
+			return true, nil
+		}
+		return false, nil
+	}
+}

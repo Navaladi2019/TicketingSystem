@@ -110,7 +110,7 @@ func TestDateStateErrorPaths(t *testing.T) {
 			if tc.prev != "" {
 				prev = []byte(tc.prev)
 			}
-			dt, err := (Store{}).dateState(context.Background(), tx, tenant, defID, entity, parsed(t, tc.body), prev, tc.include)
+			dt, err := (Store{}).dateState(context.Background(), tx, tenant, defID, entity, parsed(t, tc.body), prev, tc.include, nil)
 			switch {
 			case tc.want == "" && (err != nil || dt != nil):
 				t.Fatalf("got %v, %v; want no error and no date trigger", dt, err)
@@ -200,5 +200,26 @@ func TestAuditVersionErrorPaths(t *testing.T) {
 	}
 	if _, err := withIncludeOp([]byte(`{`), true); err == nil {
 		t.Error("withIncludeOp accepted a diff that is not an array")
+	}
+}
+
+// A field masked from the caller is not counted: no database call, nil.
+func TestCountSkipsAMaskedField(t *testing.T) {
+	d := &def.Definition{Trigger: def.Trigger{On: def.OnDateDue, Entity: "incident", Field: "due", Offset: "-P1D"}}
+	var gotEntity, gotField string
+	hidden := func(_ context.Context, _ pgx.Tx, entity, field string) (bool, error) {
+		gotEntity, gotField = entity, field
+		return true, nil
+	}
+	tx := &scripted{t: t} // any call fails the test
+	got, err := (Store{}).count(context.Background(), tx, uuid.New(), uuid.Nil, uuid.New(), d, hidden)
+	if got != nil || err != nil || gotEntity != "incident" || gotField != "due" {
+		t.Errorf("masked: %+v, %v, asked %q %q", got, err, gotEntity, gotField)
+	}
+	boom := errors.New("policy down")
+	_, err = (Store{}).count(context.Background(), tx, uuid.New(), uuid.Nil, uuid.New(), d,
+		func(context.Context, pgx.Tx, string, string) (bool, error) { return false, boom })
+	if !errors.Is(err, boom) {
+		t.Errorf("policy error: %v", err)
 	}
 }

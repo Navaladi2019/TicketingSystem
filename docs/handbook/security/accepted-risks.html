@@ -2194,6 +2194,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>Log or event retention set above 30 days</td>
 <td><a href="../../../docs/adr/ADR-022-tenant-offboarding.md#risks-and-residuals">ADR-022</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1580-01 (the already-due count includes records the admin cannot read)</td>
+<td>🟡 Low</td>
+<td>The count of a date trigger's publish (and trial run) counts every due record of the type in the tenant, including ones the admin has no read access to. It is meant: the workflow starts for every due record, so a count limited to what the admin can read would be too low. It reveals how many records are due, within one tenant. A masked trigger field is not counted at all (<code>already_due: null</code>).</td>
+<td>Accepted (ADR-019 D11, ruling on TICK-1567)</td>
+<td>Solution Architect</td>
+<td>A tenant treats record volume as confidential</td>
+<td><a href="../../../docs/adr/ADR-019-tenant-ontology.md">ADR-019</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>

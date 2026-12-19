@@ -74,7 +74,7 @@ paths:
         carry `date_trigger`: for a date trigger `already_due` (the records
         due today or earlier that have not fired for this definition, whether
         or not `when` holds, counted up to 10,000, `null` while the field's
-        index is not readable) and `included` (true only if this publish
+        index is not readable, or the field is masked from the caller) and `included` (true only if this publish
         really set the state to include them); null for another trigger.
       parameters:
         - $ref: "#/components/parameters/WorkflowDefinitionKey"
@@ -163,7 +163,7 @@ components:
           nullable: true
           description: >
             The records whose due date is today or earlier and that have not fired for this definition,
-            whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row.
+            whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row, and when the field is masked from the caller (the count would reveal its dates; the publish still succeeds).
           required: [count, capped]
           properties:
             count:
