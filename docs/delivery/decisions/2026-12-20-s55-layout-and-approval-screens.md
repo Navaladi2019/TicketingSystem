@@ -1,0 +1,12 @@
+## 2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted
+- **Decided by:** the Technical Lead, with the UX Design Lead and the Security & Multi-Tenancy Reviewer, on TICK-1428 and TICK-1429.
+- **Yes/No on the portal stays a checkbox.** An untouched one counts as "No" and never blocks a step. A control that forces an answer is out of scope.
+- **The layout applies to the portal raise form and the workspace ticket page only.**
+  - **Workspace "New ticket"** does not use it.
+  - **The requester's own request page** does not either. It lists its fields in schema order and leaves out masked ones. Trigger: the owner or a tenant asks for the same order there. It needs a Stitch design first.
+- **Access rules stays a button to its own page, not a tab.** Accepted by the UX Design Lead.
+- **A layout section can repeat a built-in heading.** With the kit's layout, the ticket page's side panel shows "Details" twice: the built-in heading and the section. Trigger: the next change to that panel, or a tenant reports it. It needs a Stitch design first.
+- **Deferred, for an ADR-014 erratum (Solution Architect):** with no portal layout, the portal still draws fields the caller can write but not read. The inputs are empty, so no value is shown. Trigger: such a field on a real tenant's portal type.
+- **Accepted, Low (security):** AR-S55-01 (an admin who loses the role keeps seeing the definition already on screen) and AR-S55-02 (the `approvals:` canary screens run against the stub only, so `s55-kit` has to stay green) in the [register](../../security/accepted-risks.md).
+- **Not accepted:** the Layout tab leaves out the fields of a type's categories, and a publish from it drops those already placed. TICK-1428 fixes it before S55 is accepted.
+- **Dissent:** none.

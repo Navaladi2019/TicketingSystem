@@ -62,6 +62,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S52: A portal in the company's own colours, where people reopen or cancel their requests](s52.md) (in progress, story branch)
 - [S53: Two-person approval and the access dry run (API)](s53.md)
 - [S54: Form layout in the ticket type definition](s54.md)
+- [S55: Approve access changes, see their impact, and arrange the form in the console](s55.md) (in progress, story branch)
 - [S57: Draft screens: five future console screens to try on mock data](s57.md)
 - [S58: Your own time zone in the console](s58.md)
 - [S59: A ticket type's categories each add their own fields](s59.md)
