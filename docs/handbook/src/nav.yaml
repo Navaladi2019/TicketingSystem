@@ -517,6 +517,8 @@
             label: "The No group queue"
           - page: stories/s77.md
             label: "Workflows start on a date (built, off)"
+          - page: stories/s78.md
+            label: "Publish a workflow that starts on a date"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

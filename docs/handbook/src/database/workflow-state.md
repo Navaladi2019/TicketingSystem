@@ -4,7 +4,7 @@ section: database
 status: delivered
 tables: [workflow_definitions, workflow_definition_versions, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
 adrs: [ADR-001, ADR-001-A5, ADR-019]
-stories: [S11b, S77]
+stories: [S11b, S77, S78]
 sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go]
 tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans]
 ---
@@ -54,7 +54,7 @@ three tables for [the date sweep](../workflows/date-sweep.md). Design note:
 | Table | One row per | Holds |
 |---|---|---|
 | `date_sweep_head` | tenant | `version`, and the only valid next `date.sweep` run: `next_outbox_id` and `next_at`, both NULL (the chain ended) or both set. No foreign key to `outbox`, whose rows are purged. Never deleted |
-| `date_sweep_state` | date-trigger workflow | `sweep_from` (NULL = no floor), `swept_through` (NULL = never swept), `last_completed_at`. The publish creates, resets or deletes it; the sweep moves only the last two |
+| `date_sweep_state` | date-trigger workflow | `sweep_from` (NULL = no floor), `swept_through` (NULL = never swept), `last_completed_at`. The publish creates, resets or deletes it ([rules](#what-a-publish-writes-s78)); the sweep moves only the last two |
 | `date_trigger_fired` | (record, workflow, date value) | `outcome` `started`, `skipped` or `refused`. The once-per-date key: a record fires again only for a new date |
 
 - **Keys.** Every key leads with `tenant_id`, and every foreign key
@@ -89,6 +89,18 @@ three tables for [the date sweep](../workflows/date-sweep.md). Design note:
 - **Size.** About 200 bytes per fired row; rows live as long as the record.
 - **Down migration** fails while a version uses `date.due` or an audit entry
   uses `restart` or `date_sweep`.
+
+## What a publish writes (S78)
+
+In the publish's own transaction, after the version row (`workflowdefs.Store.dateState`, `TestWorkflowPublishDateState`):
+
+| The new version has | `date_sweep_state` |
+|---|---|
+| a date trigger that is new, or with another `field` or `offset` | `sweep_from` and `swept_through` = the tenant's today, or both NULL with `include_already_due=true`. `last_completed_at = now()` either way, so a sweep already running sees the reset and does not finish over it |
+| the same `field` and `offset` | unchanged |
+| no date trigger | row deleted |
+
+For a date trigger it then calls `datesweep.EnsureChain`, which creates the tenant's `date_sweep_head` or books a new run if its chain had ended. A trial run (`dry_run=true`) writes none of this.
 
 ## Diagram
 
