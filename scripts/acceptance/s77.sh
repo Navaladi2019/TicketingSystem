@@ -74,7 +74,7 @@ SCHEMA='{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object
 TAIL='"fixed_columns":{},"states":{"initial":"open","states":["open","closed"],"transitions":[{"from":"open","to":"closed"}]}'
 ACL="{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"kit_admins\",\"ops\":[\"read\",\"write\",\"internal\"],\"when\":{\"member_of\":{\"groups\":[\"$ADMINS\"]}}}]},\"masks\":[]}"
 make_type() { # <token>
-	[ "$(call "$1" POST /api/v1/entity-types "{\"key\":\"s77_contract\",\"name\":\"S77 contract\",\"number_prefix\":\"S77\",\"definition\":{\"schema\":$SCHEMA,$TAIL}}")" = 201 ] || die "create type: $(cat "$tmp/body")"
+	[ "$(call "$1" POST /api/v1/entity-types "{\"key\":\"s77_contract\",\"name\":\"S77 contract\",\"number_prefix\":\"SCON\",\"definition\":{\"schema\":$SCHEMA,$TAIL}}")" = 201 ] || die "create type: $(cat "$tmp/body")"
 }
 make_type "$ADMIN"
 [ "$(call "$ADMIN" GET /api/v1/entity-types/s77_contract/access)" = 200 ] || die "type access: $(cat "$tmp/body")"
