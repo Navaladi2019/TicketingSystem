@@ -77,8 +77,15 @@ make_type() { # <token>
 	[ "$(call "$1" POST /api/v1/entity-types "{\"key\":\"s77_contract\",\"name\":\"S77 contract\",\"number_prefix\":\"SCON\",\"definition\":{\"schema\":$SCHEMA,$TAIL}}")" = 201 ] || die "create type: $(cat "$tmp/body")"
 }
 make_type "$ADMIN"
-[ "$(call "$ADMIN" GET /api/v1/entity-types/s77_contract/access)" = 200 ] || die "type access: $(cat "$tmp/body")"
-V=$(json "$tmp/body" j.version)
+# acl_version <token>: the newest published ACL version; a new type has none (404), and its first publish uses W/"0".
+acl_version() {
+	case $(call "$1" GET /api/v1/entity-types/s77_contract/access) in
+	200) json "$tmp/body" j.version ;;
+	404) echo 0 ;;
+	*) die "type access: $(cat "$tmp/body")" ;;
+	esac
+}
+V=$(acl_version "$ADMIN")
 curl -fsS -o "$tmp/body" -X PUT -H "Authorization: Bearer $ADMIN" -H "Content-Type: application/json" -H "Idempotency-Key: s77-$RUN-acl" -H "If-Match: W/\"$V\"" \
 	--data "$ACL" "$CORE/api/v1/entity-types/s77_contract/access" || die "publish the type's access: $(cat "$tmp/body")"
 # The end_date index backfills in the background; wait until it is ready.
@@ -90,8 +97,7 @@ ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
 ADMIN_B_ID=$(json "$tmp/body" j.user_id)
 [ "$(json "$tmp/body" j.tenant_id)" = "$B" ] || die "admin@tenant-b.test is not in tenant $B: $(cat "$tmp/body")"
 make_type "$ADMIN_B"
-[ "$(call "$ADMIN_B" GET /api/v1/entity-types/s77_contract/access)" = 200 ] || die "tenant B type access: $(cat "$tmp/body")"
-VB=$(json "$tmp/body" j.version)
+VB=$(acl_version "$ADMIN_B")
 ACL_B="{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"kit_admin_b\",\"ops\":[\"read\",\"write\",\"internal\"],\"when\":{\"member_of\":{\"users\":[\"$ADMIN_B_ID\"]}}}]},\"masks\":[]}"
 curl -fsS -o "$tmp/body" -X PUT -H "Authorization: Bearer $ADMIN_B" -H "Content-Type: application/json" -H "Idempotency-Key: s77-$RUN-acl-b" -H "If-Match: W/\"$VB\"" \
 	--data "$ACL_B" "$CORE/api/v1/entity-types/s77_contract/access" || die "publish tenant B's type access: $(cat "$tmp/body")"
