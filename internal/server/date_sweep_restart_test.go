@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -50,5 +52,18 @@ func TestRestartErrorMapping(t *testing.T) {
 	}
 	if got := h.restartError(context.Background(), boom); !errors.Is(got, boom) {
 		t.Errorf("an unknown error must pass through, got %v", got)
+	}
+}
+
+// Ruling C1: isWorkflowTrial reads dry_run as the generated binder does.
+func TestIsWorkflowTrial(t *testing.T) {
+	for q, want := range map[string]bool{
+		"": false, "dry_run=true": true, "dry_run=1": true, "dry_run=T": true, "dry_run=TRUE": true, "dry_run=True": true,
+		"dry_run=false": false, "dry_run=0": false, "dry_run=maybe": false, "dry_run=": false, "include_already_due=true": false,
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/x?"+q, nil)
+		if got := isWorkflowTrial(r); got != want {
+			t.Errorf("%q: %v, want %v", q, got, want)
+		}
 	}
 }

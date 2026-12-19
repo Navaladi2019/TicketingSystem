@@ -254,6 +254,12 @@ func TestWorkflowPublishDateRefusals(t *testing.T) {
 				if got := e.idemKeys(t); got != want {
 					t.Errorf("query %q: %d stored keys, want %d", q, got, want)
 				}
+				if want != keys { // the stored 422 replays under the same key
+					code2, b2 := e.wfPublishQ(t, "admin-a", "w_date", fmt.Sprintf("w-r%d", i), q, tc.body)
+					if code2 != code || string(b2) != string(b) {
+						t.Errorf("query %q: the key did not replay the 422: %d %s", q, code2, b2)
+					}
+				}
 			}
 		})
 	}
@@ -426,6 +432,17 @@ func TestWorkflowPublishDryRun(t *testing.T) {
 	}
 	if code, _ := e.wfPublishQ(t, "admin-a", "w_trial", "w-t3", "?dry_run=maybe", body); code != http.StatusBadRequest {
 		t.Errorf("dry_run=maybe = %d, want 400", code)
+	}
+	// dry_run=1 is a trial run too: it claims no key either.
+	keys = e.idemKeys(t)
+	if code, b := e.wfPublishQ(t, "admin-a", "w_trial", "w-t4", "?dry_run=1", body); code != http.StatusOK {
+		t.Fatalf("dry_run=1 = %d: %s", code, b)
+	}
+	if got := e.idemKeys(t); got != keys {
+		t.Fatalf("dry_run=1 stored a key: %d -> %d", keys, got)
+	}
+	if code, b := e.wfPublish(t, "admin-a", "w_trial_1", "w-t4", body); code != http.StatusCreated {
+		t.Fatalf("real publish with the dry_run=1 key = %d: %s", code, b)
 	}
 	// The key the trial used now works for the real publish.
 	if code, b := e.wfPublish(t, "admin-a", "w_trial", "w-t1", body); code != http.StatusCreated {

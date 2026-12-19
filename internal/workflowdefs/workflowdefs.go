@@ -223,7 +223,7 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 	// A date.due trigger reads the entity type row FOR SHARE first: entity
 	// type publish locks it FOR UPDATE, so a publish of this trigger and an
 	// un-flag of its field cannot pass each other.
-	entityID, err := entityID(ctx, tx, d.Trigger.Entity, isDate)
+	entityID, err := entityID(ctx, tx, tenantID, d.Trigger.Entity, isDate)
 	if err != nil {
 		return nil, err
 	}
@@ -438,13 +438,13 @@ SET sweep_from = EXCLUDED.sweep_from, swept_through = EXCLUDED.swept_through, la
 
 // entityID is the id of the tenant's entity type key; an unknown key is a 422
 // at /trigger/entity.
-func entityID(ctx context.Context, tx pgx.Tx, key string, share bool) (uuid.UUID, error) {
-	q := `SELECT id FROM entity_definitions WHERE key = $1`
+func entityID(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, share bool) (uuid.UUID, error) {
+	q := `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2`
 	if share {
 		q += ` FOR SHARE`
 	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, q, key).Scan(&id)
+	err := tx.QueryRow(ctx, q, tenantID, key).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleUnknownEntity}}}
 	}

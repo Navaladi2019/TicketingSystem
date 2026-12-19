@@ -68,7 +68,8 @@ paths:
         first sweep of a new or changed date trigger start the records that
         are already due; without it only dates from today on start. It is part
         of the request fingerprint, so the same key with another value is
-        409. A republish with the same `field` and `offset` leaves the sweep
+        409, and `include_already_due=false` and leaving the parameter out
+        are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep
         state alone and `include_already_due` has no effect. Both answers
         carry `date_trigger`: for a date trigger `already_due` (the records
         due today or earlier that have not fired for this definition, whether

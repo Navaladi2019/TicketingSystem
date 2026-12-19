@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -27,10 +28,15 @@ import (
 // publishWorkflowPattern is the mux pattern of publishWorkflowDefinitionVersion.
 const publishWorkflowPattern = "POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions"
 
-// isWorkflowTrial reports whether the publish is a trial run (dry_run=true):
-// it stores no idempotency key. Any other value of dry_run is for the handler
-// to refuse, under the key.
-func isWorkflowTrial(r *http.Request) bool { return r.URL.Query().Get("dry_run") == "true" }
+// isWorkflowTrial reports whether the publish is a trial run: it stores no
+// idempotency key. It reads dry_run as the generated binder does
+// (strconv.ParseBool: true, 1, t, T, TRUE, True), so no spelling the handler
+// treats as a trial run can claim a key. A value that is not a boolean is for
+// the binder to refuse, under the key.
+func isWorkflowTrial(r *http.Request) bool {
+	b, err := strconv.ParseBool(r.URL.Query().Get("dry_run"))
+	return err == nil && b
+}
 
 // PublishWorkflowDefinitionVersion serves POST /api/v1/workflow-definitions/{key}/versions.
 // With dry_run=true it runs every check and the count, writes nothing and
@@ -75,11 +81,13 @@ func (h *handlers) PublishWorkflowDefinitionVersion(ctx context.Context, req api
 	case err != nil:
 		return nil, err
 	}
-	h.log.InfoContext(ctx, "workflow definition version published",
-		slog.String("tenant_id", p.TenantID.String()), slog.String("definition_key", v.Key), slog.Int("version", v.Version))
 	if dry {
+		h.log.InfoContext(ctx, "workflow definition trial run",
+			slog.String("tenant_id", p.TenantID.String()), slog.String("definition_key", req.Key))
 		return &workflowDefResponse{status: http.StatusOK, v: v, published: true, trial: true}, nil
 	}
+	h.log.InfoContext(ctx, "workflow definition version published",
+		slog.String("tenant_id", p.TenantID.String()), slog.String("definition_key", v.Key), slog.Int("version", v.Version))
 	return &workflowDefResponse{status: http.StatusCreated, v: v, published: true}, nil
 }
 
