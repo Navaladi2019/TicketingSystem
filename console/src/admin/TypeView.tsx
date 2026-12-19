@@ -9,6 +9,7 @@ import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { CategoriesTab } from "./CategoriesTab"
+import { LayoutTab } from "./LayoutTab"
 import { tagClass, useTenantId, useType } from "./common"
 import { kindOf, maskedFields, properties, requiredOf, TAGS, type Obj } from "./model"
 import type { BackfillStatus, EntityTypeVersion } from "@nava/sdk"
@@ -137,7 +138,7 @@ function VersionRow({ typeKey, n }: { typeKey: string; n: number }) {
   )
 }
 
-type Tab = "fields" | "categories" | "states" | "versions"
+type Tab = "fields" | "categories" | "layout" | "states" | "versions"
 
 export function TypeView({ typeKey }: { typeKey: string }) {
   const t = useT()
@@ -148,6 +149,8 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   const [tab, setTab] = React.useState<Tab>("fields")
   // The Categories tab keeps its draft while another tab shows, so it stays mounted once opened.
   const [opened, setOpened] = React.useState(false)
+  const [layoutOpened, setLayoutOpened] = React.useState(false)
+  const [layoutDone, setLayoutDone] = React.useState<number | null>(null)
   const [loads, setLoads] = React.useState(0)
   const access = useQuery({
     queryKey: ["admin", "access-masks", tenant, typeKey],
@@ -163,10 +166,11 @@ export function TypeView({ typeKey }: { typeKey: string }) {
   if (q.error && !q.data) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (!q.data) return <Spinner />
   const v = q.data
-  const tabs: Tab[] = ["fields", "categories", "states", "versions"]
+  const tabs: Tab[] = ["fields", "categories", "layout", "states", "versions"]
   const select = (x: Tab) => {
     setTab(x)
     if (x === "categories") setOpened(true)
+    if (x === "layout") setLayoutOpened(true)
   }
   const arrows = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
@@ -216,7 +220,12 @@ export function TypeView({ typeKey }: { typeKey: string }) {
           <CategoriesTab key={loads} typeKey={typeKey} version={v} onReload={reload} onPublished={(saved) => void published(saved)} />
         </div>
       ) : null}
-      {tab !== "categories" ? (
+      {layoutOpened ? (
+        <div role="tabpanel" id="panel-layout" aria-labelledby="tab-layout" hidden={tab !== "layout"}>
+          <LayoutTab key={loads} typeKey={typeKey} version={v} masked={maskedFields(access.data)} onPublished={(saved) => { setLayoutDone(saved.version); void published(saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />
+        </div>
+      ) : null}
+      {tab !== "categories" && tab !== "layout" ? (
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "fields" ? <FieldsTab v={v} masked={maskedFields(access.data)} /> : null}
           {tab === "states" ? <StatesTab v={v} /> : null}

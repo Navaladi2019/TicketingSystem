@@ -41,6 +41,8 @@ export interface FakeType {
   /** ADR-015: the form schema and categories the type publishes (absent on a type without categories). */
   form_schema?: Record<string, unknown>
   categories?: Record<string, unknown>
+  /** ADR-014: the form layout the type publishes (absent = null, the default rendering). */
+  layout?: Record<string, unknown>
   /** The published state model (EntityTypeVersion.states); default: the shipped incident one. */
   states?: Record<string, unknown>
 }
@@ -244,7 +246,7 @@ export function fakeApi(over: FakeOver = {}) {
       get: async (key) => {
         const t = types.find((x) => x.key === key)
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
-        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES, ...(t.form_schema ? { form_schema: t.form_schema } : {}), ...(t.categories ? { categories: t.categories } : {}) } as never
+        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES, ...(t.form_schema ? { form_schema: t.form_schema } : {}), ...(t.categories ? { categories: t.categories } : {}), layout: t.layout ?? null } as never
       },
       list: async () => ({ items: types.map((t) => ({ key: t.key, name: t.name, number_prefix: "INC", numbering_mode: "gaps" as const, current_version: 1, updated_at: "2026-12-01T10:00:00Z" })) }),
       capabilities: async (key) => {
