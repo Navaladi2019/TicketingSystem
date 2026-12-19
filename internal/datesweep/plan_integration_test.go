@@ -81,11 +81,56 @@ func TestSweepPagePlans(t *testing.T) {
 		if !strings.Contains(probe, "Index Cond:") || !strings.Contains(probe, "due_value >") || !strings.Contains(probe, "due_value <=") {
 			t.Errorf("%s: the fired probe's due-date bound is not an index condition: %q", c.storage, probe)
 		}
-		if !strings.Contains(text, "Anti Join") {
-			t.Errorf("%s: fired records are not left out by an anti join", c.storage)
+		if !strings.Contains(text, "SubPlan") {
+			t.Errorf("%s: fired records are not left out by a per-row SubPlan (OFFSET 0)", c.storage)
 		}
 		if strings.Contains(text, "Seq Scan") {
 			t.Errorf("%s: a sequential scan", c.storage)
+		}
+	}
+
+	// The unbounded window (lo and $5 -infinity, limit 10,001), the query of
+	// the trial run's count (CountDue) and of an "include already due" first
+	// sweep: once with a real definition and once with none (uuid.Nil), for
+	// both storages. The window index is used, the fired probe goes through
+	// date_trigger_fired_pkey, and nothing reads a table in full.
+	negTS := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
+	negDate := pgtype.Date{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
+	for _, c := range []struct {
+		storage, index string
+		key            uuid.UUID
+	}{{"side", "rfv_ts_value", f.field}, {"slot", "records_px_ts_1_plain", f.entity}} {
+		for _, def := range []struct {
+			name string
+			id   uuid.UUID
+		}{{"real definition", d.id}, {"no definition", uuid.Nil}} {
+			var plan []string
+			err := tenancy.InTenantTx(ctx, e.worker, f.id, func(tx pgx.Tx) error {
+				rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF) "+datesweep.CountSQL(c.storage),
+					f.id, c.key, negTS, to, negTS, uuid.Nil, def.id, negDate, pgtype.Date{Time: to, Valid: true}, 10001)
+				if err != nil {
+					return err
+				}
+				plan, err = pgx.CollectRows(rows, pgx.RowTo[string])
+				return err
+			})
+			if err != nil {
+				t.Fatalf("%s unbounded, %s: %v", c.storage, def.name, err)
+			}
+			text := strings.Join(plan, "\n")
+			t.Logf("%s unbounded count plan, %s:\n%s", c.storage, def.name, text)
+			if !strings.Contains(text, "Index Only Scan using "+c.index) && !strings.Contains(text, "Index Scan using "+c.index) {
+				t.Errorf("%s unbounded, %s: the window is not read through %s", c.storage, def.name, c.index)
+			}
+			if !strings.Contains(text, "using date_trigger_fired_pkey") {
+				t.Errorf("%s unbounded, %s: the fired probe does not go through date_trigger_fired_pkey", c.storage, def.name)
+			}
+			if !strings.Contains(text, "SubPlan") {
+				t.Errorf("%s unbounded, %s: the probe is not a per-row SubPlan", c.storage, def.name)
+			}
+			if strings.Contains(text, "Seq Scan") {
+				t.Errorf("%s unbounded, %s: a sequential scan", c.storage, def.name)
+			}
 		}
 	}
 }

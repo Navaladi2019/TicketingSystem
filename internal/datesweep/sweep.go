@@ -151,6 +151,12 @@ WHERE d.tenant_id = $1 AND d.id = $2 AND v.trigger_on = '` + def.OnDateDue + `'`
 // equality with the column's date is a filter (timezone() is not
 // leakproof), and the bounds keep the probe an index range (P19-02 note).
 //
+// The OFFSET 0 in the NOT EXISTS keeps the probe a per-row SubPlan on
+// date_trigger_fired_pkey: without it the planner may turn the subquery into
+// an anti join and, for an unbounded window (lo -infinity, as the trial
+// run's count and an "include already due" first sweep have), read the whole
+// fired table with a sequential scan.
+//
 // $1 tenant, $2 field id or entity type, $3 and $4 the window (lo, hi],
 // $5 and $6 the last (date, record) read, $7 definition, $8 and $9 the
 // window as dates, $10 the page size.
@@ -166,7 +172,8 @@ WHERE ` + alias + `.tenant_id = $1 AND ` + key + ` = $2
   AND NOT EXISTS (SELECT 1 FROM date_trigger_fired f
       WHERE f.tenant_id = $1 AND f.record_id = ` + id + ` AND f.definition_id = $7
         AND f.due_value > $8::date AND f.due_value <= $9::date
-        AND f.due_value = (` + col + ` AT TIME ZONE 'UTC')::date)
+        AND f.due_value = (` + col + ` AT TIME ZONE 'UTC')::date
+      OFFSET 0)
 ORDER BY ` + col + `, ` + id + `
 LIMIT $10`
 }

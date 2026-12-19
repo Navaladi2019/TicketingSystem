@@ -22,6 +22,9 @@ func SetAfterPage(s *Sweeper, f func(definition uuid.UUID)) { s.afterPage = f }
 // PageSQL is the page query for storage ("side" or "slot").
 func PageSQL(storage string) string { return pageSQL(storage) }
 
+// CountSQL is the trial run's count query for storage.
+func CountSQL(storage string) string { return countSQL(storage) }
+
 // SetActivitiesLimit sets the limit the activity's Sweeper gets.
 func SetActivitiesLimit(a *Activities, n int) { a.limit = n }
 
