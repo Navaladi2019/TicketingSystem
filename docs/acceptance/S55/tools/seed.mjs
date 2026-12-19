@@ -3,8 +3,8 @@
 // docs/acceptance/S53/tools/setup.mjs (run-seed.sh runs that first).
 //
 //   node seed.mjs
-//     Alice masks the new `salary` property from everyone but HR (a narrowing publish, so it goes live at once)
-//     and files one ticket whose salary is the canary number. The browser checks fail if that number is ever
+//     Alice files one ticket whose salary is the canary number, then masks the new `salary` property from everyone
+//     but HR (a narrowing publish, so it goes live at once). The browser checks fail if that number is ever
 //     in a response the Access tab, the request screens or the setting screen load. Idempotent.
 import { randomUUID } from 'node:crypto';
 
@@ -42,6 +42,13 @@ function must(r, want, what) {
 const hr = must(await call('GET', '/api/v1/groups?q=HR'), [200], 'find HR').items.find((g) => g.path === '/HR');
 if (!hr) throw new Error('no group /HR: run docs/acceptance/S53/tools/setup.mjs users and a group sync first');
 
+// The ticket first: once the mask is on, Alice, who is not in HR, may not write a salary either (422 field_not_writable).
+const list = must(await call('GET', '/api/v1/records/incident?filter%5Bshort_description%5D=S55%20canary%20ticket'), [200, 400], 'find the canary ticket');
+if (!Array.isArray(list.items) || list.items.length === 0) {
+  must(await call('POST', '/api/v1/records/incident', { data: { short_description: 'S55 canary ticket', salary: CANARY_SALARY } }), [201], 'create the canary ticket');
+}
+console.log(`s55: a ticket carries the canary salary ${CANARY_SALARY}`);
+
 const access = must(await call('GET', '/api/v1/entity-types/incident/access'), [200], 'read the access policy');
 if (!access.masks.some((m) => m.field === 'salary')) {
   const who = { groups: [hr.id], users: [] };
@@ -50,9 +57,3 @@ if (!access.masks.some((m) => m.field === 'salary')) {
     { 'If-Match': `W/"${access.version}"` }), [200], 'mask salary');
 }
 console.log('s55: salary is masked from everyone but HR');
-
-const list = must(await call('GET', '/api/v1/records/incident?filter%5Bshort_description%5D=S55%20canary%20ticket'), [200, 400], 'find the canary ticket');
-if (!Array.isArray(list.items) || list.items.length === 0) {
-  must(await call('POST', '/api/v1/records/incident', { data: { short_description: 'S55 canary ticket', salary: CANARY_SALARY } }), [201], 'create the canary ticket');
-}
-console.log(`s55: a ticket carries the canary salary ${CANARY_SALARY}`);
