@@ -4,11 +4,11 @@ section: security
 status: delivered
 sources: [docs/security/temporal-ci6.md, docs/security/ci6-report.md, docs/architecture/worker-guards.md, temporal-server/authz, internal/workerguard, docs/adr/ADR-001-A1-temporal-server-1-29-7-workload-allow-list.md, docs/adr/ADR-001-A2-f2-system-workflow-reach.md, docs/security/accepted-risks.md]
 evidence: [docs/security/ci6-report.md]
-adrs: [ADR-001, ADR-001-A1, ADR-001-A2, ADR-006, ADR-006-A3, ADR-009]
+adrs: [ADR-001, ADR-001-A1, ADR-001-A2, ADR-006, ADR-006-A3, ADR-009, ADR-019]
 invariants: [I6]
-stories: [S7, S11a, S22, S29, S21d]
+stories: [S7, S11a, S22, S29, S21d, S77]
 packages: [temporal-server/authz, internal/workerguard, internal/temporalstack]
-tests: [TestCI6_RogueCACertificateRejectedAtHandshake, TestCI6_UnlistedCertificateDeniedByAuthorizer, TestCI6_PlatformNetworkCannotReachInternalPorts, TestCI6_PlatformCertificateRejectedAtInternodeHandshake, TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestCI6_OperatorLimitedToPinnedList, TestCI6_WorkerCrossTenantChildDeniedWithAlert, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestCI6_WorkerCrossTenantCancelExternalDeniedWithAlert, TestCI6_WorkerContinueAsNewMissingTenantHeaderDenied, TestCI6_WorkerContinueAsNewMismatchedTenantHeaderDenied, TestCI6_WorkerContinueAsNewCronScheduleDenied, TestCI6_WorkerUnlistedCommandTypeDenied, TestCI6_WorkerUndecodableTaskTokenDenied, TestCI6_WorkerTaskWithoutTenantPrefixDenied, TestCI6_WorkerStartWithMissingOrMismatchedHeaderFailsWorkflow, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning, TestCI6_Allowed_SameTenantChildCompletes, TestCI7_RecordedHeadersCarryOnlyTenantAndTraceContext, TestCI7_ActivityResultWithRecordDataNotRecorded, TestCI7_WorkflowFailureWithRecordDataNotRecorded, TestAllowListGolden, TestAllowListMatchesADRRules, TestAdversarialF2CoreWorkflowIDTenantPrefix, TestAdversarialF2ActivityTaskTokenTenantPrefix, TestAdversarialF2WorkerHistoryTenantPrefix, TestAdversarialWorkerCrossNamespaceCommandsDenied, TestAdversarialUnverifiedCertificateDenied, TestAdversarialChildNavaTenantIdOtherKeyType, TestAdversarialUpsertNavaTenantIdOtherKeyType, TestSignalGuard, TestChildGuard, TestContinueAsNewGuardMissingHeader, TestWorkflowRefCloseIsTenantScoped, TestRelayStartsSchemaBackfill, TestSchemaBackfillOtherQueuesDenied, TestWorkerCommandsCannotUseTheSchemaBackfillQueue, TestSchemaBackfillIDAndTypeAgree, TestChildOnlyParentRule, TestTransitionsAreChildOnly]
+tests: [TestCI6_RogueCACertificateRejectedAtHandshake, TestCI6_UnlistedCertificateDeniedByAuthorizer, TestCI6_PlatformNetworkCannotReachInternalPorts, TestCI6_PlatformCertificateRejectedAtInternodeHandshake, TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestCI6_OperatorLimitedToPinnedList, TestCI6_WorkerCrossTenantChildDeniedWithAlert, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestCI6_WorkerCrossTenantCancelExternalDeniedWithAlert, TestCI6_WorkerContinueAsNewMissingTenantHeaderDenied, TestCI6_WorkerContinueAsNewMismatchedTenantHeaderDenied, TestCI6_WorkerContinueAsNewCronScheduleDenied, TestCI6_WorkerUnlistedCommandTypeDenied, TestCI6_WorkerUndecodableTaskTokenDenied, TestCI6_WorkerTaskWithoutTenantPrefixDenied, TestCI6_WorkerStartWithMissingOrMismatchedHeaderFailsWorkflow, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning, TestCI6_Allowed_SameTenantChildCompletes, TestCI7_RecordedHeadersCarryOnlyTenantAndTraceContext, TestCI7_ActivityResultWithRecordDataNotRecorded, TestCI7_WorkflowFailureWithRecordDataNotRecorded, TestAllowListGolden, TestAllowListMatchesADRRules, TestAdversarialF2CoreWorkflowIDTenantPrefix, TestAdversarialF2ActivityTaskTokenTenantPrefix, TestAdversarialF2WorkerHistoryTenantPrefix, TestAdversarialWorkerCrossNamespaceCommandsDenied, TestAdversarialUnverifiedCertificateDenied, TestAdversarialChildNavaTenantIdOtherKeyType, TestAdversarialUpsertNavaTenantIdOtherKeyType, TestSignalGuard, TestChildGuard, TestContinueAsNewGuardMissingHeader, TestWorkflowRefCloseIsTenantScoped, TestRelayStartsSchemaBackfill, TestSchemaBackfillOtherQueuesDenied, TestWorkerCommandsCannotUseTheSchemaBackfillQueue, TestSchemaBackfillIDAndTypeAgree, TestChildOnlyParentRule, TestTransitionsAreChildOnly, TestRelayStartsDateSweep, TestDateSweepStartedByRelayOnly, TestDateSweepOtherQueuesDenied, TestDateSweepNeedsTenantPrefix, TestDateSweepLookAlikeTypesDenied, TestWorkerCommandsCannotNameDateSweep, TestDateSweepRunKeepsOrdinaryCommandsAndTenantChecks]
 ---
 
 ## Boundary
@@ -60,7 +60,22 @@ S21d (on `main` since 2026-12-03) adds two:
 | `schema.backfill` (ADR-009 D2, TICK-920) | `platformWorkflowTypes`, `startOnlyWorkflowTypes`; queue `schema-backfill` in `platformTaskQueues` | only nava-relay, with `StartWorkflowExecution`. No worker command, child or continue-as-new can name it, and the `schema-backfill` queue carries no other type | `TestRelayStartsSchemaBackfill`, `TestSchemaBackfillOtherQueuesDenied`, `TestWorkerCommandsCannotUseTheSchemaBackfillQueue`, `TestSchemaBackfillIDAndTypeAgree` |
 
 Both changes were reviewed by the Security & Multi-Tenancy Reviewer, and the
-allow-list golden file was regenerated. See [Schema
+allow-list golden file was regenerated.
+
+**`date.sweep` (ADR-019 D11, TICK-1574; on `main` since 2026-12-16, used from
+[S77](../stories/s77.md)).** The hourly [date sweep](../workflows/date-sweep.md)
+is in `platformWorkflowTypes` and `startOnlyWorkflowTypes`, on `nava-tq`, with
+the start rules of `audit.seal`: only `nava-relay` may start it, with
+`StartWorkflowExecution` under a `t:<tenant>:` id. No worker command may start
+it as a child or continue as it, so each run books the next one only through
+the outbox, under the tenant's `date_sweep_head` lock. Proof:
+`TestRelayStartsDateSweep`, `TestDateSweepStartedByRelayOnly`,
+`TestDateSweepOtherQueuesDenied`, `TestDateSweepNeedsTenantPrefix`,
+`TestDateSweepLookAlikeTypesDenied`, `TestWorkerCommandsCannotNameDateSweep`,
+`TestDateSweepRunKeepsOrdinaryCommandsAndTenantChecks`
+(`temporal-server/authz/workload_date_sweep_test.go`). **Release order
+(D14):** the Temporal server image goes out first, since an older image
+refuses `date.sweep`. See [Schema
 backfill](../workflows/schema-backfill.md).
 
 The workflow id is built from the tenant of the JWT on the platform side, never

@@ -3,9 +3,9 @@ title: "Tenancy"
 section: database
 status: delivered
 tables: [tenants, tenant_limits, tenant_theme]
-stories: [S22, S46, S50, S53]
+stories: [S22, S46, S50, S53, S77]
 operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson]
-adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1]
+adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1, ADR-019]
 sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md]
 tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit, TestAccessTwoPerson, TestSetAccessTwoPersonRefusals, TestTick1420GuardRefusesTurningOff, TestTick1422TwoPersonSetting, TestTick1422OnboardRoleOnTenants]
 ---
@@ -123,6 +123,23 @@ may read it, is on [The tenant theme](../system/tenant-theme.md).
   transaction, or the commit fails.
 - **Two admins at once.** Writers lock the tenant's `tenants` row, since a theme
   that does not exist yet cannot be locked. The second gets `412`.
+
+## Date sweep head (S77)
+
+Each tenant with a date-trigger workflow has one row in
+[`date_sweep_head`](workflow-state.md#date-triggers-s77) (ADR-019 D11), keyed on
+`tenant_id` alone, with a foreign key to `tenants`. It names the tenant's one
+live `date.sweep` run, so a tenant has at most one chain. The row is never
+deleted; a chain that ends sets `next_outbox_id` and `next_at` to NULL.
+
+- **"Today" is the tenant's date.** A date trigger is due when date + offset is
+  on or before today in `tenants.time_zone` (S58), read once per sweep and
+  once per save (`TestP1903_TodayIsTheTenantsDate`). An unknown zone rolls the
+  save back.
+- **The one cross-tenant read.** `nava_purge` may select `tenant_id` and
+  `next_at` of every tenant's head, but only of dead chains (next run more than
+  10 minutes late), through the policy `date_sweep_head_purge_select`. It feeds
+  the `DateSweepChainDead` alert. See [Database security](../security/04-database.md).
 
 ## Diagram
 
