@@ -1682,6 +1682,28 @@ test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
     }
 
 
+# --------------------------------------------------------------------------- S77
+def s77():
+    restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
+    return {
+        "dir": "S77", "name": "S77 date sweep restart",
+        "desc": "Story S77, TICK-1566 (ADR-019 D11), `POST /api/v1/workflows/date-sweep:restart` (TICK-1578). Needs `tools/seed.sh`. Only the refusals can run here: a restart needs a chain whose next run is more than 10 minutes overdue, which the live steps in `scripts/acceptance/s77.sh` build with SQL. Tenant A has no date trigger, so the admin's call is 409 `date_sweep_absent`.",
+        "items": [
+            token("S77.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token"),
+            token("S77.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            problem_req("S77.3 restartDateSweep 409: no date sweep to restart", "POST", restart, "date_sweep_absent", 409,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="admin_a_token",
+                        desc="Tenant A has no date trigger and so no chain; nothing is written."),
+            problem_req("S77.4 restartDateSweep 403: not a tenant admin", "POST", restart, "forbidden", 403,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="alice_token", desc="Alice is an ordinary member."),
+            problem_req("S77.5 restartDateSweep 401: no token", "POST", restart, "invalid_token", 401,
+                        headers={"Idempotency-Key": "{{$guid}}"}, desc="Missing token."),
+            problem_req("S77.6 restartDateSweep 400: no Idempotency-Key", "POST", restart, "validation_failed", 400, auth="admin_a_token",
+                        desc="Every tenant write needs an Idempotency-Key; nothing is written."),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S59
 S59_DEF = LOAD_PRE + r"""
 // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
@@ -6877,7 +6899,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s77, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

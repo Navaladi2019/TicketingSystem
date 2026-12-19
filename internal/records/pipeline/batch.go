@@ -341,7 +341,7 @@ func (w *write) writeCreate(ctx context.Context, rec *store.Record, after []byte
 	rec.Data = data
 	ev := Event{Op: w.cmd.Op, EntityDefinitionID: rec.EntityDefinitionID, RecordID: rec.ID, Version: rec.Version,
 		Causation: w.cmd.Causation, ActorID: w.cmd.Actor.PrincipalID, Source: w.cmd.Source, SourceRef: w.cmd.SourceRef,
-		WorkflowRef: w.cmd.WorkflowRef}
+		WorkflowRef: w.cmd.WorkflowRef, Values: effectiveValues(w.def, nil, got.Payload)}
 	if !w.sinkQuiet {
 		if err := w.p.sink.RecordChanged(ctx, w.tx, ev); err != nil {
 			return Result{}, fmt.Errorf("pipeline: event sink: %w", err)

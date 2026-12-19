@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"reflect"
@@ -267,8 +268,23 @@ func TestAuditAndSinkInTheWriteTransaction(t *testing.T) {
 	defID := sink.events[0].EntityDefinitionID
 	if want := (pipeline.Event{Op: pipeline.OpUpdate, EntityDefinitionID: defID, RecordID: res.RecordID, Version: 2,
 		Causation: outbox.Causation{OriginID: origin, Depth: 1}, ActorID: f.principal.PrincipalID,
-		Source: pipeline.SourceRule}); sink.events[1] != want {
+		Source: pipeline.SourceRule}); !sameEvent(sink.events[1], want) {
 		t.Fatalf("event = %+v, want %+v", sink.events[1], want)
+	}
+	// Values (TICK-1576): the effective values before and after, unmasked,
+	// numbers as json.Number; before is nil on a create.
+	before, after, err := sink.events[1].Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBefore := map[string]any{"title": "printer", "priority": "low", "status": "open", "requester": f.principal.PrincipalID.String()}
+	wantAfter := maps.Clone(wantBefore)
+	wantAfter["summary"] = "x"
+	if !reflect.DeepEqual(before, wantBefore) || !reflect.DeepEqual(after, wantAfter) {
+		t.Fatalf("Values = %v, %v; want %v, %v", before, after, wantBefore, wantAfter)
+	}
+	if before, _, err := sink.events[0].Values(); err != nil || before != nil {
+		t.Fatalf("a create's before = %v, %v; want nil", before, err)
 	}
 	// ADR-004 R1 (P5-13b): one record entry per write, built from the
 	// payloads as PostgreSQL stored them.
@@ -294,7 +310,7 @@ func TestAuditAndSinkInTheWriteTransaction(t *testing.T) {
 	}
 
 	failing := &countingSink{err: errors.New("sink down")}
-	_, err := write(context.Background(), e, newPipeline(e, failing), f.id, createCmd(f, map[string]any{"title": "lost"}))
+	_, err = write(context.Background(), e, newPipeline(e, failing), f.id, createCmd(f, map[string]any{"title": "lost"}))
 	if err == nil || !strings.Contains(err.Error(), "sink down") {
 		t.Fatalf("err = %v, want the sink's", err)
 	}
@@ -608,4 +624,10 @@ func TestPipelineKill(t *testing.T) {
 	}
 	// The tenant still writes normally.
 	mustCreate(t, e, newPipeline(e, nil), f, map[string]any{"title": "after the kill"})
+}
+
+// sameEvent compares two events but Values, a func.
+func sameEvent(a, b pipeline.Event) bool {
+	a.Values, b.Values = nil, nil
+	return reflect.DeepEqual(a, b)
 }

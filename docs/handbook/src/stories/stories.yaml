@@ -603,6 +603,16 @@ stories:
     evidence:
       - docs/acceptance/S76/README.md
       - docs/acceptance/S76/fresh-stack-run.txt
+  - id: S77
+    issue: TICK-1566
+    title: "Workflows learn to start on a date (first release: built, not yet switched on)"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-19
+    verdict_comment: "TICK-1566 VERDICT: ACCEPTED; fresh-stack run 50460516033"
+    bruno: S77
+    evidence:
+      - docs/acceptance/S77/README.md
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story

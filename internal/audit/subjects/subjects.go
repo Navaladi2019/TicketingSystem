@@ -78,6 +78,10 @@ const (
 	// request id. Its creation and each decision (approve, reject, withdraw)
 	// is one entry; an approval's publish is a separate acl_policy entry.
 	AccessChangeRequest Type = "access_change_request"
+	// DateSweep is a tenant's date-sweep chain, date_sweep_head (ADR-019
+	// D11, annex 2; TICK-1575), the subject of the restart route: subject_id
+	// is the tenant's id.
+	DateSweep Type = "date_sweep"
 )
 
 // All returns every registered subject type, sorted.
@@ -98,6 +102,7 @@ func All() []Type {
 		AuditChain,
 		ErasureRequest,
 		AccessChangeRequest,
+		DateSweep,
 	}
 	slices.Sort(out)
 	return out

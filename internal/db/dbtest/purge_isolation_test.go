@@ -16,15 +16,18 @@ import (
 // whatever the purge code asks for.
 
 // The only policies that name nava_purge are the eight paired purge policies
-// (record_counters' from P6-10, TICK-675) and audit_chain_head_purge_select,
+// (record_counters' from P6-10, TICK-675), audit_chain_head_purge_select,
 // R17's read-only dead-lineage policy (TICK-590; internal/audit/lineage tests
-// its rows and columns).
-func TestT13PurgeRoleHasOnlyNinePolicies(t *testing.T) {
+// its rows and columns), and date_sweep_head_purge_select, the date sweep's
+// read-only chain-dead policy (TICK-1575, ADR-019 D11;
+// TestP1902PurgePolicyIsDeadPredicate tests its rows and columns).
+func TestT13PurgeRoleHasOnlyTenPolicies(t *testing.T) {
 	migratedPlatform(t)
 	got := queryString(t, superNava(t), `
 		SELECT string_agg(tablename || '.' || policyname || ':' || cmd, ',' ORDER BY tablename, policyname)
 		FROM pg_policies WHERE 'nava_purge' = ANY (roles) OR 'public' = ANY (roles)`)
 	want := "audit_chain_head.audit_chain_head_purge_select:SELECT," +
+		"date_sweep_head.date_sweep_head_purge_select:SELECT," +
 		"idempotency_keys.idempotency_purge:DELETE,idempotency_keys.idempotency_purge_select:SELECT," +
 		"outbox.outbox_purge:DELETE,outbox.outbox_purge_select:SELECT," +
 		"record_counters.record_counters_purge:DELETE,record_counters.record_counters_purge_select:SELECT," +

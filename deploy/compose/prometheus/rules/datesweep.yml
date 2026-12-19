@@ -1,0 +1,58 @@
+# Date sweep alerts (ADR-019 D11, annex section 2, TICK-1578). Local dev only,
+# like the scrape config; prometheus.yml loads every file in this directory.
+# Runbook: docs/operator/date-sweep.md.
+#
+# date_sweep_dead_chains is nava-purge's count, over every tenant, of the
+# date_sweep_head rows that match datesweep.DeadPredicate (next_at <
+# now() - 10 min), the test POST /api/v1/workflows/date-sweep:restart uses, so
+# DateSweepChainDead fires exactly when a restart is allowed. No tenant label;
+# nava-purge logs "date sweep chain dead" with the tenant_id. nava-purge
+# withdraws the gauge when its read fails.
+#
+# date_sweep_oldest_completed_seconds is, per nava-worker, the age of the
+# oldest last_completed_at of any date trigger over the tenants that worker
+# swept in the last 2 hours. No tenant label; the tenant, definition and
+# record are on the worker's "date sweep: record not fired" log line. The worker
+# withdraws it while a read fails. A first sweep of more than 60,000
+# already-due records also raises it; it clears by itself.
+#
+# DateSweepCheckDown fires when either series has been gone for 5 min, so a
+# check that keeps failing does not look like "nothing is wrong". Tests:
+# ../tests/datesweep_test.yml (lineage.TestAlertRules).
+groups:
+  - name: datesweep
+    rules:
+      - alert: DateSweepChainDead
+        expr: max(date_sweep_dead_chains) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A tenant's date sweep has stopped; its next run is more than 10 min overdue (ADR-019 D11).
+          description: >-
+            No date-trigger record fires until the chain is restarted with
+            POST /api/v1/workflows/date-sweep:restart. The tenant_id is on the
+            nava-purge "date sweep chain dead" log line. See
+            docs/operator/date-sweep.md.
+      - alert: DateSweepStuck
+        expr: max(date_sweep_oldest_completed_seconds) > 10800
+        labels:
+          severity: critical
+        annotations:
+          summary: A date trigger has had no completed sweep for more than 3 hours (ADR-019 D11).
+          description: >-
+            The chain runs but a record keeps failing, so the definition's
+            swept_through does not move. Find the tenant, definition and record
+            on the nava-worker "date sweep: record not fired" log line. A restart
+            does not help. See docs/operator/date-sweep.md.
+      - alert: DateSweepCheckDown
+        expr: absent(date_sweep_dead_chains) or absent(date_sweep_oldest_completed_seconds)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A date sweep check has reported nothing for 5 min, so a stopped or stuck sweep would not alert (ADR-019 D11).
+          description: >-
+            nava-purge withdraws date_sweep_dead_chains and nava-worker
+            withdraws date_sweep_oldest_completed_seconds when their read
+            fails. Check the "date sweep dead chain check failed" and "date
+            sweep" log lines, and that both are up and scraped.

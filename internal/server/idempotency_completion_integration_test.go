@@ -205,6 +205,23 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			}
 			return e.do(t, http.MethodPost, "/api/v1/audit/chain:reseed", "admin-a", key, "")
 		},
+		"POST /api/v1/workflows/date-sweep:restart": func(key string) *httptest.ResponseRecorder {
+			// A tenant with a dead date sweep chain (next_at over 10 minutes late).
+			ctx := t.Context()
+			if _, err := e.super.Exec(ctx, "INSERT INTO date_sweep_head (tenant_id, version) VALUES ($1, 1) ON CONFLICT DO NOTHING", e.a.id); err != nil {
+				t.Fatal(err)
+			}
+			o := uuid.Must(uuid.NewV7())
+			if _, err := e.super.Exec(ctx, `INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq,
+				causation_id, causation_depth, payload) VALUES ($1::uuid, $2::uuid, 'date.sweep', 1, 'date.sweep:1', 'date.sweep:' || $1::text,
+				1, $1::uuid, 0, '{}')`, o, e.a.id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.super.Exec(ctx, "UPDATE date_sweep_head SET next_outbox_id = $2, next_at = now() - interval '11 minutes' WHERE tenant_id = $1", e.a.id, o); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflows/date-sweep:restart", "admin-a", key, "")
+		},
 	}
 
 	_, tenant := contractWriteOps(t)

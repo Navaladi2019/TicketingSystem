@@ -14,8 +14,14 @@ sequenceDiagram
     participant C as cascade
     participant O as outbox
     P->>S: RecordChanged(tx, Event)
-    S->>S: current versions triggered by (entity, op)
+    S->>S: current versions triggered by (entity, op) or date.due,<br/>with the stored trigger and tenants.time_zone (one query)
     loop each triggered definition, by id
+        alt date.due
+            S->>S: create, or this write changed the date, and it is due today
+            S->>O: datesweep.Fire (see below)
+        else when is false after the write
+            S->>S: nothing, no audit
+        end
         S->>C: ClaimStart(record, definition)
         alt claimed
             S->>O: EnqueueStart: nava.interpreter:<outbox id>,<br/>{definition_version_id, record_id}
@@ -44,6 +50,27 @@ sequenceDiagram
   no definition, the sink is not called,
   and an `InsertAtCommit` create keeps its 4 round trips (TICK-692,
   TODO-S10-02).
+
+## `when` and dates on a save (ADR-019 D10, D11, TICK-1576)
+
+- **`when`.** A `record.created` or `record.updated` trigger with `when`
+  starts only if it holds on the record's values after the write
+  (`Event.Values`: the effective values, defaults applied, not masked). False
+  claims nothing and audits nothing. It is not edge-triggered: every write
+  that leaves it true starts again.
+- **Already due when saved.** A `date.due` trigger fires on a create, or on a
+  write that changed its date (the same date sent again is no change), when
+  date + offset is on or before today in the tenant's time zone. It calls
+  `datesweep.Fire` with `cascade.ClaimStart`, never a root claim, so the start
+  keeps the write's cause and depth (I9). `Fire` writes one
+  `date_trigger_fired` row per (record, definition, date): `skipped` when
+  `when` is false, `refused` (plus the `cascade_cycle` entry) when the claim
+  is a loop, `started` otherwise. A row already there means nothing happens.
+  `sweep_from` limits sweeps only.
+- **Cost.** `Event.Values` decodes on its first call, so a write that fires
+  no `when` and no date trigger pays nothing for it.
+- **Errors.** A stored trigger the code can't read, or an unknown time zone,
+  rolls the write back.
 
 ## Causation (Security condition, TICK-88)
 

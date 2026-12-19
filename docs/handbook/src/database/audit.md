@@ -3,8 +3,8 @@ title: "Audit log and seal chain"
 section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1]
-stories: [S18, S21d, S12, S23, S33, S59, S53]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1, ADR-019]
+stories: [S18, S21d, S12, S23, S33, S59, S53, S77]
 sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md]
 tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride]
 ---
@@ -37,7 +37,8 @@ and `audit.Actions()` (`internal/audit/entry.go`): `create`, `update`,
 `publish`, `enable`, `disable`, `delete`, `promote`, `rollback`,
 `state_change`, `export`, `erase`, `reseed`, `cascade_cycle`,
 `cascade_too_deep` (ADR-004-E1), `number_space_exhausted` (ADR-004-E9,
-S18) and `policy_ref_refused` (ADR-010 D9, S32). A `number_space_exhausted` entry records a create refused because its
+S18), `policy_ref_refused` (ADR-010 D9, S32), `read` (ADR-007-A1) and
+`restart` (ADR-019 D11, S77; [below](#date-sweep-restart-s77)). A `number_space_exhausted` entry records a create refused because its
 number format's scope is full: domain `record`, subject `entity_definition`
 (the type), both versions NULL, and a `diff` of one `add` of `/number_space`
 with `epoch`, `scope_key`, `width` and `counter`; never the attempted record
@@ -226,6 +227,21 @@ a `tenant_setting` entry for the tenant in the same transaction
 (`tenants_access_two_person_audit_commit_check`, 23514 at COMMIT); the column is
 `mirror_exempt` from the platform `tenants` entry, like `time_zone`. The
 operator override by `nava_onboard` instead needs a **platform** entry, below.
+
+## Date sweep restart (S77)
+
+[S77](../stories/s77.md) (ADR-019 D11, TICK-1575, TICK-1578) adds the action
+**`restart`** and the subject type **`date_sweep`**, whose subject id is the
+tenant's id (a tenant has one chain). Both CHECKs were widened `NOT VALID` in
+`20261218140000` and validated in `20261218140100`; they mirror
+`audit.Actions()` and `subjects.All()`.
+
+One entry is written per successful `POST /api/v1/workflows/date-sweep:restart`:
+domain `config`, action `restart`, actor the tenant admin, and a `diff` with the
+old `next_at` and the new run's outbox id. Its id is the answer's `restart_id`.
+A refused restart (409 `date_sweep_alive` or `date_sweep_absent`) writes
+nothing. The three date-sweep tables themselves are exempt from the audit log
+([Workflow state](workflow-state.md#date-triggers-s77)).
 
 ## Platform audit log
 

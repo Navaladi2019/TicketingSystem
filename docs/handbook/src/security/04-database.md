@@ -4,9 +4,9 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-017]
+adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019]
 invariants: [I1, I3]
-stories: [S2, S68]
+stories: [S2, S68, S77]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
 tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
@@ -37,12 +37,13 @@ roles):
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. Today it has 13 policies; these are the
+  a fixed `FOR`, `TO` and predicate. Today it has 16 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
     (`dispatched_at IS NULL AND dead_at IS NULL`), `WITH CHECK (true)`.
-  - `binding_lookup`: `SELECT` by `nava_app` and `nava_groupsync`, `USING (true)`.
+  - `binding_lookup`: `SELECT` by `nava_app`, `nava_groupsync` and `nava_worker`
+    (`catalog.BindingLookupRoles`), `USING (true)`.
   - `binding_onboard`: `INSERT` by `nava_onboard`, `WITH CHECK` the tenant is
     `provisioning`.
   - `idempotency_purge` and `idempotency_purge_select`: `DELETE` and `SELECT`
@@ -54,9 +55,20 @@ roles):
     by `nava_purge`, `USING` closed more than 30 days ago.
   - `audit_chain_head_purge_select`: `SELECT` by `nava_purge`, `USING` the R17
     predicate (shared with the `chain:reseed` gate).
+  - `date_sweep_head_purge_select` ([S77](../stories/s77.md), ADR-019 D11):
+    `SELECT` by `nava_purge` of `tenant_id` and `next_at` only, `USING` the
+    chain is dead (`next_at < now() - interval '10 minutes'`,
+    `datesweep.DeadPredicate`, shared with the date-sweep restart route). It
+    feeds the `DateSweepChainDead` alert. Proof:
+    `TestP1902PurgePolicyIsDeadPredicate`, `TestP1902Grants`.
   - `record_counters_purge` and `record_counters_purge_select`: `DELETE` and
     `SELECT` by `nava_purge`, `USING` a period counter more than 2 days past
     its `period_end` (ADR-005 §4.3; never an open, in-grace or NULL row).
+  - `platform_audit_log_onboard_select`: `SELECT` by `nava_onboard`,
+    `USING (true)`. The platform audit sink has no tenant column
+    (ADR-004-A3, TICK-1266), so there is no tenant to test.
+  - `platform_audit_log_onboard_insert`: `INSERT` by `nava_onboard`,
+    `WITH CHECK (true)`, on the same tenantless table.
 
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the

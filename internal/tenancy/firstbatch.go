@@ -38,6 +38,7 @@ type TxOption func(*txOptions)
 type txOptions struct {
 	beginInFirstBatch    bool
 	synchronousCommitOff bool
+	readOnlySnapshot     bool
 	acquireCtx           context.Context
 }
 

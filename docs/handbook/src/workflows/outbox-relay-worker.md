@@ -3,16 +3,19 @@ title: "Outbox, relay and worker: the durable path"
 section: workflows
 status: delivered
 build: production
-workflows: [audit.seal, nava.interpreter]
+workflows: [audit.seal, nava.interpreter, date.sweep]
 activities: [nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004]
+adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-019]
 invariants: [I2, I6, I7, I9]
-tables: [outbox, workflow_ref, cascade_start, audit_chain_head]
-packages: [internal/outbox, internal/relay, internal/workerguard, cmd/nava-relay, cmd/nava-worker]
+stories: [S77]
+tables: [outbox, workflow_ref, cascade_start, audit_chain_head, date_sweep_head, date_trigger_fired]
+packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker]
 sources:
   - docs/architecture/outbox-producer.md
   - docs/architecture/outbox-relay.md
   - docs/architecture/worker-guards.md
+  - docs/architecture/date-sweep.md
+  - internal/outbox/datesweep.go
   - internal/outbox/outbox.go:105,110,300
   - internal/outbox/outbox.go:233
   - internal/outbox/outbox.go:280
@@ -84,6 +87,9 @@ On `main` there are two workflow start kinds, both listed in `internal/outbox/ou
 |---|---|---|---|
 | `audit.seal` | `outbox.EnqueueSeal` | production build, runs in the stack | [Audit sealer](audit-seal.md) |
 | `nava.interpreter` | `outbox.EnqueueStart`, under a `cascade.Claim` | production build, runs in the stack since S11b | [Workflow interpreter](nava-interpreter.md) |
+| `date.sweep` | `outbox.EnqueueDateSweep`, under the tenant's locked `date_sweep_head` | production build, runs in the stack since S77; idle until S78 lets a date trigger be published | [Date sweep](date-sweep.md) |
+
+**`date.sweep` rows (S77, ADR-019 D11).** The dedupe key is `date.sweep:<head version>`, so two bookers of one version write one row; `EnqueueAtVersion` and plain `Enqueue` refuse the kind and that key prefix. A row may be available later (`DateSweepDelay`, the sweep interval). Like `audit.seal`, it has no `workflow_ref` row. The relay starts it as `t:<tenant>:date.sweep:<outbox id>`; a run that finds it is not the head's `next_outbox_id` books nothing, so a redelivered or stale start is harmless.
 
 The story branches add three outbox kinds (S21, S22 and S29; not yet on `main`):
 
@@ -137,6 +143,9 @@ sequenceDiagram
 |---|---|---|---|
 | Record write pipeline `EventSink` (`eventsink.Sink`) | `nava.interpreter` start, one per published definition whose current version's trigger matches the write | `cascade.ClaimStart` claims the start key, then `outbox.EnqueueStart`; a repeat claim enqueues nothing and writes `AuditSuppressed` (A5-4) | `internal/records/pipeline/eventsink/eventsink.go:102-149`, `internal/records/cascade/cascade.go:117`, `internal/outbox/outbox.go:233` |
 | Interpreter signals from a record write (`eventsink.Sink`) | `nava.interpreter.signal` to each open run on the record that waits on `record_changed`, never the writing run | `outbox.EnqueueSignal` at the version the write gave the record | `internal/records/pipeline/eventsink/eventsink.go:155-192`, `internal/outbox/outbox.go:280` |
+| Record write pipeline `EventSink`, date already due (S77) | `nava.interpreter` start for a `date.due` definition whose date the write set and which is already due | `datesweep.Fire`: one `date_trigger_fired` row, then `cascade.ClaimStart` and `outbox.EnqueueStart` | `internal/records/pipeline/eventsink/eventsink.go`, `internal/datesweep/fire.go` |
+| Date sweep (`date.sweep.Sweep`, S77) | `nava.interpreter` start for each due record | `datesweep.Fire` with `cascade.ClaimRootStart` (a new origin) | `internal/datesweep/sweep.go` |
+| Date sweep (`date.sweep.Book`) and the restart route (S77) | the tenant's next `date.sweep` start | `outbox.EnqueueDateSweep`, under the locked head | `internal/datesweep/chain.go`, `internal/datesweep/restart.go` |
 | Sealer A1 (`audit.seal.Reschedule`) | next `audit.seal` start | `outbox.EnqueueSeal` with `WithDelay` (10 s with pending work, else the stored interval, up to 300 s) | `internal/audit/seal/seal.go:140`, `internal/outbox/outbox.go:394` |
 | `chain:reseed` | a new `audit.seal` lineage | `outbox.EnqueueReseed`, its own dedupe key | `internal/audit/reseed/reseed.go:72` |
 | Onboarding (`nava-onboard`) | the tenant's first `audit.seal` start | a plain `INSERT` with the same column list as `EnqueueSeal` | `internal/onboard/store.go:255-266` |

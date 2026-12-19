@@ -121,6 +121,8 @@
       label: "Field-index backfill and removal"
     - page: workflows/schema-backfill.md
       label: "Schema backfill"
+    - page: workflows/date-sweep.md
+      label: "Date sweep"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -513,6 +515,8 @@
             label: "Group sync ignores outside users"
           - page: stories/s76.md
             label: "The No group queue"
+          - page: stories/s77.md
+            label: "Workflows start on a date (built, off)"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

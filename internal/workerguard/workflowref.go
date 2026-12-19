@@ -21,12 +21,12 @@ import (
 // verified from the activity's nava-tenant header. Activities reach the
 // database only through it. With no verified tenant on ctx (the guard did not
 // run) it returns tenancy.ErrNoTenant and opens no transaction.
-func InTenantTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
+func InTenantTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error, opts ...tenancy.TxOption) error {
 	tenant, ok := TenantFromContext(ctx)
 	if !ok {
 		return tenancy.ErrNoTenant
 	}
-	return tenancy.InTenantTx(ctx, pool, tenant, fn)
+	return tenancy.InTenantTx(ctx, pool, tenant, fn, opts...)
 }
 
 // CloseWorkflowRefActivity is the registered name of the activity that sets

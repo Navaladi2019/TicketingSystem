@@ -30,3 +30,11 @@ acceptance-s23: bruno-cli
 ## (default docs/acceptance/S24/evidence).
 acceptance-s24: bruno-cli
 	sh docs/acceptance/S24/tools/run-kit.sh
+
+.PHONY: acceptance-s77
+
+## Story S77 acceptance kit (TICK-1566) on a fresh stack: docs/acceptance/S77/tools/run-kit.sh
+## (deletes the stack's volumes first, then scripts/acceptance/s77.sh with a 1-minute sweep and the
+## S11b case, about 20 min). S77_OUT names the transcript. The GitHub workflow acceptance-s77 runs it.
+acceptance-s77: bruno-cli
+	sh docs/acceptance/S77/tools/run-kit.sh

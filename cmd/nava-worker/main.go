@@ -33,6 +33,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/estimates"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
@@ -168,6 +169,12 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	// The date sweep's interval (ADR-019 D11): out of range stops the worker
+	// here, before it connects to anything.
+	sweepInterval, err := datesweep.IntervalFromEnv(lookup)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	tt, err := tel.NewTemporal(log)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -239,6 +246,11 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 		closeAll()
 		return nil, nil, nil, nil, err
 	}
+	dm, err := datesweep.NewMetrics(tel.MeterProvider)
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
+	}
 	fm, err := backfill.NewMetrics(tel.MeterProvider)
 	if err != nil {
 		closeAll()
@@ -293,6 +305,7 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	w := worker.New(c, taskQueue, workerOptions(g, workflows, fatal))
 	(&workerguard.Activities{Pool: pool}).Register(w)
 	registerSealer(w, &seal.Activities{Pool: pool, Metrics: sm, Log: log}, workflows)
+	registerDateSweep(w, &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log}, workflows)
 	registerFieldIndex(w, &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log}, workflows)
 	registerInterpreter(w, acts)
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
@@ -512,6 +525,16 @@ func recovered(fn func() error) (err error) {
 func registerSealer(w worker.Registry, acts *seal.Activities, workflows bool) {
 	if workflows {
 		seal.RegisterWorkflow(w)
+	}
+	acts.Register(w)
+}
+
+// registerDateSweep registers the date sweep's Book and Sweep activities on
+// w, beside the sealer, and date.sweep itself when workflows is set
+// (ADR-019 D11, annex 2): one chain per tenant on nava-tq.
+func registerDateSweep(w worker.Registry, acts *datesweep.Activities, workflows bool) {
+	if workflows {
+		datesweep.RegisterWorkflow(w)
 	}
 	acts.Register(w)
 }
