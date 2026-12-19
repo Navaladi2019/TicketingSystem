@@ -15,11 +15,10 @@ From the repository root, on the story branch:
 ```sh
 make dev-ca
 export NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)
-sh scripts/acceptance/fresh-stack.sh
-sh scripts/acceptance/s77.sh | tee docs/acceptance/S77/fresh-stack-run.txt
+make acceptance-s77
 ```
 
-You should see `PASS` on every line and a closing `s77: PASS`. The script restarts `nava-worker` with `NAVA_DATE_SWEEP_INTERVAL=1m`, starts Prometheus (the `operator` profile) and takes about 10 minutes. It runs once per fresh stack.
+`make acceptance-s77` (`docs/acceptance/S77/tools/run-kit.sh`) brings up a fresh stack, runs `scripts/acceptance/s77.sh` (steps 1 to 4) and then the S11b case (step 5), and writes the transcript to `docs/acceptance/S77/fresh-stack-run.txt`. You should see `PASS` on every line and a closing `s77-kit: PASS (steps 1-5)`. `s77.sh` restarts `nava-worker` with `NAVA_DATE_SWEEP_INTERVAL=1m` and starts Prometheus (the `operator` profile). About 20 minutes with the image build. The GitHub workflow `acceptance-s77` runs the same target and uploads the transcript as the artifact `s77-acceptance-transcript`.
 
 ## The checks
 
@@ -27,9 +26,9 @@ You should see `PASS` on every line and a closing `s77: PASS`. The script restar
 |---|---|---|
 | 1 | A `date.due` workflow, and one with `when`, are refused: 422 `workflow_definition_invalid`, rule `not_available`; nothing is stored | `POST /workflow-definitions/{key}/versions` as tenant A's admin, then a count in the database |
 | 2 | An active contract due in 30 days starts the workflow once; three more sweeps start nothing; a draft contract due the same day starts nothing | the definition, its state, the head and the first `date.sweep` row are loaded with SQL (publish refuses them); the kit counts `nava.interpreter` start rows |
-| 3 | Saving the active contract with an end date that is already due starts it once more, at once; tenant B starts nothing | `PATCH` the record, then the counts |
+| 3 | Saving the active contract with an end date that is already due starts it once more, at once; tenant B starts nothing | `PATCH` the record, then the counts. Tenant B's admin creates the same `s77_contract` type and an active contract due today; after another tenant A sweep, and again after step 4, it has no start row, no `date_trigger_fired` row, and tenant B has no start row on A's version |
 | 4 | With the next run dead and 11 minutes late, `DateSweepChainDead` fires in Prometheus within 2 minutes; the admin's restart is 200 and a record that came due meanwhile fires once; a second restart is 409 `date_sweep_alive` | SQL on `date_sweep_head` and the outbox, `GET /api/v1/alerts`, then the restart route |
-| 5 | The S11b folder still passes: workflows without these triggers behave as before | `sh docs/acceptance/guide/tools/api-test.sh S11b`, by hand |
+| 5 | The S11b folder still passes: workflows without these triggers behave as before | `deploy/compose/test/cases/s11b_workflows.sh` (seed, the Bruno folder S11b, its database checks), run by `run-kit.sh` on the same stack |
 
 ## Known limits
 
