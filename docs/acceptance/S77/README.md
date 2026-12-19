@@ -1,0 +1,37 @@
+# S77 acceptance kit: the date triggers engine
+
+Story TICK-1566 · task TICK-1578 (P19-05) · ADR-019 D10, D11, D14.
+
+**Result:** not yet run on a fresh stack. The Technical Lead runs the kit and saves the output as `fresh-stack-run.txt` here.
+
+## What you can now do
+
+The system starts a workflow on a date, such as 30 days before a contract ends, and only when a condition is true. Publishing such a workflow is still refused until S78, so this kit loads one by hand. If the hourly check stops for a tenant, operators get the alert `DateSweepChainDead`, and that tenant's admin restarts it with `POST /api/v1/workflows/date-sweep:restart`. `docs/operator/date-sweep.md` explains each alert.
+
+## Try it
+
+From the repository root, on the story branch:
+
+```sh
+make dev-ca
+export NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)
+sh scripts/acceptance/fresh-stack.sh
+sh scripts/acceptance/s77.sh | tee docs/acceptance/S77/fresh-stack-run.txt
+```
+
+You should see `PASS` on every line and a closing `s77: PASS`. The script restarts `nava-worker` with `NAVA_DATE_SWEEP_INTERVAL=1m`, starts Prometheus (the `operator` profile) and takes about 10 minutes. It runs once per fresh stack.
+
+## The checks
+
+| # | Check | How the kit tests it |
+|---|---|---|
+| 1 | A `date.due` workflow, and one with `when`, are refused: 422 `workflow_definition_invalid`, rule `not_available`; nothing is stored | `POST /workflow-definitions/{key}/versions` as tenant A's admin, then a count in the database |
+| 2 | An active contract due in 30 days starts the workflow once; three more sweeps start nothing; a draft contract due the same day starts nothing | the definition, its state, the head and the first `date.sweep` row are loaded with SQL (publish refuses them); the kit counts `nava.interpreter` start rows |
+| 3 | Saving the active contract with an end date that is already due starts it once more, at once; tenant B starts nothing | `PATCH` the record, then the counts |
+| 4 | With the next run dead and 11 minutes late, `DateSweepChainDead` fires in Prometheus within 2 minutes; the admin's restart is 200 and a record that came due meanwhile fires once; a second restart is 409 `date_sweep_alive` | SQL on `date_sweep_head` and the outbox, `GET /api/v1/alerts`, then the restart route |
+| 5 | The S11b folder still passes: workflows without these triggers behave as before | `sh docs/acceptance/guide/tools/api-test.sh S11b`, by hand |
+
+## Known limits
+
+- Step 4's alert is read from Prometheus' `/api/v1/alerts` on `PROMETHEUS_PORT` (default 9091).
+- The kit does not run `DateSweepStuck`: its Go test (a definition whose records all fail while booking works, `last_completed_at` four hours back) and the promtool test cover it.

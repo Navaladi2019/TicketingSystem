@@ -80,6 +80,8 @@ paths:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1versions"
+  /api/v1/workflows/date-sweep:restart:
+    $ref: "paths/workflows.yaml#/paths/~1api~1v1~1workflows~1date-sweep:restart"
   /api/v1/access/explain:
     $ref: "paths/access.yaml#/paths/~1api~1v1~1access~1explain"
   /api/v1/audit/entries:

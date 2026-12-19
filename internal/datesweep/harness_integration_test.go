@@ -53,6 +53,7 @@ type itEnv struct {
 	super  *pgx.Conn // the platform database as superuser: seeding and reading back
 	app    *pgxpool.Pool
 	worker *pgxpool.Pool
+	purge  *pgxpool.Pool // nava_purge: the chain-dead gauge reads every tenant's head
 	// appCfg and workerCfg are the two pools' configs, for a pool of the same
 	// role with a fault injector (faults_integration_test.go).
 	appCfg, workerCfg *pgxpool.Config
@@ -149,6 +150,19 @@ func setup(url string) (itEnv, error) {
 		return itEnv{}, err
 	}
 	if e.worker, err = pool("nava_worker", false); err != nil {
+		return itEnv{}, err
+	}
+	purgeCfg, err := pgxpool.ParseConfig("")
+	if err != nil {
+		return itEnv{}, err
+	}
+	purgeCfg.ConnConfig = super.Copy()
+	purgeCfg.ConnConfig.User = "nava_purge"
+	purgeCfg.ConnConfig.Password, _ = testPassword("nava_purge")
+	purgeCfg.ConnConfig.Database = m.PlatformDatabase
+	purgeCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	purgeCfg.MaxConns = 2
+	if e.purge, err = pgxpool.NewWithConfig(ctx, purgeCfg); err != nil {
 		return itEnv{}, err
 	}
 	return e, nil
