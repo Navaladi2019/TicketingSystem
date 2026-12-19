@@ -1902,8 +1902,26 @@ export interface components {
         WorkflowDefinitionTrial: {
             date_trigger: components["schemas"]["DateTriggerOutcome"];
         };
-        /** @description A published version, with what the publish says about a date trigger. */
-        PublishedWorkflowDefinitionVersion: components["schemas"]["WorkflowDefinitionVersion"] & {
+        /** @description A published version, with what the publish says about a date trigger. The members of WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read. */
+        PublishedWorkflowDefinitionVersion: {
+            key: string;
+            /** @description The key of the trigger entity type. */
+            entity: string;
+            version: number;
+            current: boolean;
+            /**
+             * Format: uuid
+             * @description The id a workflow is pinned to.
+             */
+            version_id: string;
+            /** @description The published definition, the stored bytes. */
+            body: Record<string, never>;
+            body_sha256: string;
+            step_ids: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            published_at: string;
             date_trigger: components["schemas"]["DateTriggerOutcome"];
         };
         WorkflowDefinitionVersion: {

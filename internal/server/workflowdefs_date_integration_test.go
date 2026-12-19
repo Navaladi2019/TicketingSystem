@@ -93,7 +93,19 @@ func (e *etEnv) wfPublishQ(t *testing.T, token, key, idem, query, body string) (
 	return rec.Code, rec.Body.Bytes()
 }
 
-// wfWrites counts everything a publish writes for tenant a.
+// idemKeys counts the tenant's stored idempotency keys. A real publish stores
+// every answer below 500, a refusal too; only a trial run stores none.
+func (e *etEnv) idemKeys(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM idempotency_keys WHERE tenant_id = $1`, e.a.id).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// wfWrites counts everything a publish writes for tenant a, but the
+// idempotency keys (idemKeys).
 func (e *etEnv) wfWrites(t *testing.T) string {
 	t.Helper()
 	var s string
@@ -103,8 +115,7 @@ func (e *etEnv) wfWrites(t *testing.T) string {
   (SELECT count(*) FROM date_sweep_state WHERE tenant_id = $1) || '/' ||
   (SELECT count(*) FROM date_sweep_head WHERE tenant_id = $1) || '/' ||
   (SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind LIKE 'date_sweep%') || '/' ||
-  (SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND subject_type = 'workflow_definition') || '/' ||
-  (SELECT count(*) FROM idempotency_keys WHERE tenant_id = $1 AND key LIKE 'w-%')`, e.a.id).Scan(&s); err != nil {
+  (SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND subject_type = 'workflow_definition')`, e.a.id).Scan(&s); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -223,6 +234,7 @@ func TestWorkflowPublishDateRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, q := range []string{tc.query, wfJoinQuery(tc.query, "dry_run=true")} {
+				keys := e.idemKeys(t)
 				code, b := e.wfPublishQ(t, "admin-a", "w_date", fmt.Sprintf("w-r%d", i), q, tc.body)
 				if code != http.StatusUnprocessableEntity {
 					t.Fatalf("query %q: status = %d: %s", q, code, b)
@@ -233,6 +245,14 @@ func TestWorkflowPublishDateRefusals(t *testing.T) {
 				}
 				if !slices.Equal(p.Errors, tc.want) {
 					t.Errorf("query %q: errors = %+v, want %+v", q, p.Errors, tc.want)
+				}
+				// A real refusal's 4xx is stored under its key and replays; a trial run stores nothing.
+				want := keys
+				if !strings.Contains(q, "dry_run") {
+					want++
+				}
+				if got := e.idemKeys(t); got != want {
+					t.Errorf("query %q: %d stored keys, want %d", q, got, want)
 				}
 			}
 		})
@@ -375,7 +395,7 @@ func TestWorkflowPublishDateState(t *testing.T) {
 func TestWorkflowPublishDryRun(t *testing.T) {
 	e := newDateEnv(t)
 	body := dueBody("due", "P0D", "")
-	before := e.wfWrites(t)
+	before, keys := e.wfWrites(t), e.idemKeys(t)
 	for range 2 {
 		code, b := e.wfPublishQ(t, "admin-a", "w_trial", "w-t1", "?dry_run=true", body)
 		if code != http.StatusOK {
@@ -390,6 +410,9 @@ func TestWorkflowPublishDryRun(t *testing.T) {
 		}
 		if after := e.wfWrites(t); after != before {
 			t.Fatalf("a dry run wrote: %s -> %s", before, after)
+		}
+		if got := e.idemKeys(t); got != keys {
+			t.Fatalf("a dry run stored an idempotency key: %d -> %d", keys, got)
 		}
 	}
 	// A trial for a record trigger answers date_trigger null.
@@ -521,7 +544,7 @@ func TestWorkflowPublishOneChain(t *testing.T) {
 		t.Fatalf("%d chains after two publishes at once, want 1", n)
 	}
 	var runs int
-	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind LIKE 'date_sweep%' AND published_at IS NULL`, e.a.id).Scan(&runs); err != nil || runs != 1 {
+	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind LIKE 'date_sweep%' AND dispatched_at IS NULL`, e.a.id).Scan(&runs); err != nil || runs != 1 {
 		t.Fatalf("%d pending runs (%v), want 1", runs, err)
 	}
 	if code, b := e.wfPublish(t, "admin-a", "w_c1", "w-race-rm1", wfTriggerBody("record.created", "")); code != http.StatusCreated {

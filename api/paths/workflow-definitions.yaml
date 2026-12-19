@@ -181,14 +181,40 @@ components:
         date_trigger:
           $ref: "#/components/schemas/DateTriggerOutcome"
     PublishedWorkflowDefinitionVersion:
-      description: A published version, with what the publish says about a date trigger.
-      allOf:
-        - $ref: "#/components/schemas/WorkflowDefinitionVersion"
-        - type: object
-          required: [date_trigger]
-          properties:
-            date_trigger:
-              $ref: "#/components/schemas/DateTriggerOutcome"
+      description: >
+        A published version, with what the publish says about a date trigger. The members of
+        WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read.
+      type: object
+      required: [key, entity, version, current, version_id, body, body_sha256, step_ids, published_at, date_trigger]
+      properties:
+        key:
+          type: string
+        entity:
+          type: string
+          description: The key of the trigger entity type.
+        version:
+          type: integer
+        current:
+          type: boolean
+        version_id:
+          type: string
+          format: uuid
+          description: The id a workflow is pinned to.
+        body:
+          type: object
+          description: The published definition, the stored bytes.
+        body_sha256:
+          type: string
+        step_ids:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        published_at:
+          type: string
+          format: date-time
+        date_trigger:
+          $ref: "#/components/schemas/DateTriggerOutcome"
     WorkflowDefinitionVersion:
       type: object
       required: [key, entity, version, current, version_id, body, body_sha256, step_ids, published_at]

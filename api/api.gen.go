@@ -1470,7 +1470,7 @@ type PublishNumberFormatRequest = json.RawMessage
 // PublishWorkflowDefinitionRequest A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte.
 type PublishWorkflowDefinitionRequest = json.RawMessage
 
-// PublishedWorkflowDefinitionVersion A published version, with what the publish says about a date trigger.
+// PublishedWorkflowDefinitionVersion A published version, with what the publish says about a date trigger. The members of WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read.
 type PublishedWorkflowDefinitionVersion struct {
 	// Body The published definition, the stored bytes.
 	Body       map[string]interface{} `json:"body"`
