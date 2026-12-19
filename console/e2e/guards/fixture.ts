@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test"
+import { test as base, expect, type BrowserContext, type Page, type Request } from "@playwright/test"
 
 import { axeProblems } from "./a11y.ts"
 import { checkHar, checkLogs, loadContractFile, type Har } from "./har.ts"
@@ -69,6 +69,27 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     const valuesForbidden: string[] = []
     const bodyReads: Promise<void>[] = []
     const variants = () => valuesForbidden.flatMap((v) => (/^\d{4,}$/.test(v) ? [v, Number(v).toLocaleString("en-US"), Number(v).toLocaleString("de-DE")] : [v]))
+    const sentUrls: string[] = []
+    // The /api/ requests that have not finished: a response that comes after the last check is still read.
+    const open = new Set<Request>()
+    const isApi = (r: Request) => {
+      try {
+        return new URL(r.url()).pathname.startsWith("/api/")
+      } catch {
+        return false
+      }
+    }
+    context.on("request", (r) => {
+      sentUrls.push(r.url(), r.postData() ?? "")
+      if (isApi(r)) open.add(r)
+    })
+    context.on("requestfinished", (r) => void open.delete(r))
+    context.on("requestfailed", (r) => {
+      open.delete(r)
+      // A call the page itself cancelled (a route change) has nothing to check; a connection cut or reset may have held the value, and as canary/harness.ts does (N4) it fails closed.
+      const why = r.failure()?.errorText ?? ""
+      if (isApi(r) && !/ERR_ABORTED|aborted|cancel/i.test(why)) problems.push(`CI-C1: ${r.method()} ${new URL(r.url()).pathname} failed (${why}), so its body was not checked`)
+    })
     context.on("response", (r) => {
       let path = ""
       try {
@@ -82,7 +103,11 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
           (text) => {
             for (const v of variants()) if (text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${r.request().method()} ${path}`)
           },
-          () => undefined, // a redirect or an aborted request has no body
+          () => {
+            // Only a redirect has no body. Any other body the guard cannot read is one it did not check (as canary/harness.ts: unreadable).
+            const status = r.status()
+            if (!(status >= 300 && status < 400)) problems.push(`CI-C1: the body of ${r.request().method()} ${path} (${status}) could not be read, so it was not checked`)
+          },
         ),
       )
     })
@@ -90,7 +115,8 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       for (const p of context.pages()) {
         let text = ""
         try {
-          text = await p.evaluate(() => document.body?.innerText ?? "")
+          // innerText leaves out what is typed in a field, so the field values are read as well.
+          text = await p.evaluate(() => [document.body?.innerText ?? "", ...[...document.querySelectorAll("input, textarea, select")].map((e) => (e as HTMLInputElement).value)].join("\n"))
         } catch {
           continue // a page that is navigating or closed
         }
@@ -154,8 +180,23 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       },
       watch: (p) => watchPage(p, problems, logs),
     })
+    // A response that is still coming is waited for (bounded): its body is read and checked before the run is judged.
+    await new Promise((ok) => setTimeout(ok, 250)) // a request the page just made reaches the context's request event first
+    const deadline = Date.now() + 10_000
+    for (let seen = -1; (open.size > 0 || seen !== bodyReads.length) && Date.now() < deadline; ) {
+      seen = bodyReads.length
+      await Promise.all(bodyReads)
+      if (open.size > 0) await new Promise((ok) => setTimeout(ok, 50))
+    }
+    if (open.size > 0) problems.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
+    // The value in a URL, a request body or a console line is a leak too.
+    const encoded = (v: string) => [v, encodeURIComponent(v)]
+    for (const v of variants().flatMap(encoded)) {
+      if (sentUrls.some((u) => u.includes(v))) problems.push("CI-C1: a forbidden value is in a request URL or body")
+      if (logs.some((l) => l.includes(v))) problems.push("CI-C1: a forbidden value is in a console line")
+    }
     await context.close() // writes the HAR
     // Assigned in a closure, so TypeScript cannot see it change.
     const checked = origins as { consoleOrigin: string; issuer: string } | null

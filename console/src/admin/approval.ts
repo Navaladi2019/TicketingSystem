@@ -137,7 +137,8 @@ export function canonical(v: unknown): string {
       const a = x.map((y) => walk(y))
       return key === "groups" || key === "users" ? [...a].sort() : a
     }
-    if (x && typeof x === "object") return Object.fromEntries(Object.keys(x).sort().map((k) => [k, walk((x as Record<string, unknown>)[k], k)]))
+    // `legacy_id` is on older published rules and never on a request; it is not part of what a rule lets in.
+    if (x && typeof x === "object") return Object.fromEntries(Object.keys(x).filter((k) => k !== "legacy_id").sort().map((k) => [k, walk((x as Record<string, unknown>)[k], k)]))
     return x
   }
   return JSON.stringify(walk(v))

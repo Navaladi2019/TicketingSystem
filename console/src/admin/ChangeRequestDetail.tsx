@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { NavaProblem, type AccessChangeRequest, type AccessEvaluation, type AccessPolicy } from "@nava/sdk"
 import { Button } from "@nava/ui"
+import { formSchemaOf } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
@@ -16,6 +17,7 @@ import { canDecide, canWithdraw, reasonText, refusalId, statusOf } from "./appro
 import { DiffView, Snapshot } from "./AccessView"
 import { StatusPill, tone, useRequesterName, ZoneCaption } from "./approvalUi"
 import { useIdempotencyKey, useTenantId } from "./common"
+import { properties } from "./model"
 import { ImpactPanel } from "./ImpactPanel"
 
 export function ChangeRequestDetail({ id }: { id: string }) {
@@ -31,6 +33,15 @@ export function ChangeRequestDetail({ id }: { id: string }) {
   const q = useQuery<AccessChangeRequest>({ queryKey: ["admin", "access-requests", tenant, "one", id], enabled: tenant !== "", queryFn: () => api.accessChangeRequests.get(id) })
   const r = q.data
   const status = r ? statusOf(r) : null
+  // The type's field titles, so the impact reads "Salary (salary)"; the key alone stands in when the type cannot be read.
+  const typeKey = r?.kind === "acl" ? (r.entity_type ?? "") : ""
+  const type = useQuery({ queryKey: ["admin", "type", tenant, typeKey], enabled: typeKey !== "", staleTime: 60_000, retry: false, queryFn: () => api.entityTypes.get(typeKey) })
+  const titles: Record<string, string> = Object.fromEntries(
+    Object.entries(properties(formSchemaOf(type.data) as Record<string, unknown>)).flatMap(([k, p]) => {
+      const title = (p as { title?: unknown } | null)?.title
+      return typeof title === "string" && title ? [[k, title]] : []
+    }),
+  )
   const names = useRequesterName([r?.requested_by ?? "", r?.decided_by ?? ""].filter(Boolean))
   // What the approver reads against: only a pending, not stale request is compared with the published version.
   const comparing = r !== undefined && r.kind === "acl" && r.state === "pending" && !r.stale && r.document !== null && r.entity_type !== null
@@ -204,7 +215,7 @@ export function ChangeRequestDetail({ id }: { id: string }) {
           </div>
           <div className="min-w-0 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
             {evaluable ? (
-              impact.isPending ? <Spinner /> : <ImpactPanel status={impact.isError ? "failed" : "ok"} evaluation={impact.data ?? null} policyName={(n) => policyNames[n]} />
+              impact.isPending ? <Spinner /> : <ImpactPanel status={impact.isError ? "failed" : "ok"} evaluation={impact.data ?? null} policyName={(n) => policyNames[n]} titles={titles} />
             ) : r.kind === "acl" && (status === "stale" || status === "expired") ? (
               <p className="text-sm text-muted-foreground" data-testid="not-evaluated">{t("approval.detail.notEvaluated")}</p>
             ) : null}

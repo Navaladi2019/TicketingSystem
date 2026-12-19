@@ -44,6 +44,11 @@ describe("approval helpers", () => {
     expect(d[3]).toMatchObject({ before: { expr: g("hr") }, after: { expr: g("contractors") } })
     expect(d[4]!.before).toEqual([cur.masks[0]])
   })
+  it("a request filed against no published version adds everything; legacy_id alone is no change", () => {
+    const next = { document: { conditions: [{ name: "c", expr: {} }], policies: [{ name: "a", ops: ["read"] }] }, masks: [] }
+    expect(diffAccess(null, next).map((x) => x.kind)).toEqual(["added", "added"])
+    expect(diffAccess({ rules: { policies: [{ name: "a", ops: ["read"], legacy_id: "x" }] }, masks: [] }, { document: { policies: [{ name: "a", ops: ["read"] }] }, masks: [] })).toEqual([])
+  })
   it("removing one of two masks on a field is a change; the order of ids is not", () => {
     const m = (...g: string[]) => ({ field: "salary", read: { groups: g, users: [] }, write: { groups: [], users: [] } })
     expect(diffAccess({ rules: {}, masks: [m("a", "b"), m("a")] }, { document: {}, masks: [m("a")] })).toMatchObject([{ kind: "removed", of: "mask", name: "salary" }])
