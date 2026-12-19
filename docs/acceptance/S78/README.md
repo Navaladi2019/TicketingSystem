@@ -2,7 +2,7 @@
 
 Story TICK-1567 · task TICK-1581 (P19-08) · ADR-019 D10, D11.
 
-**Result:** pending the first run of the GitHub workflow `acceptance-s78`; its transcript is committed here as `fresh-stack-run.txt`.
+**Result: PASS**, twice in a row on one fresh stack, on 2026-12-19 in GitHub Actions ([run 50534853079](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50534853079), images `4d827e470009`). The transcript of both runs is `fresh-stack-run.txt`.
 
 ## What you can now do
 
