@@ -2,12 +2,16 @@ package workflowdefs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
@@ -92,34 +96,36 @@ func TestCheckPolicyEntitiesRefusesOtherEntityType(t *testing.T) {
 	}
 }
 
-// P19-01 (ADR-019 D14): date.due and when parse everywhere, but publish
-// refuses them with not_available, before any database access (a nil tx
-// would panic), and lists both when both are there.
-func TestPublishRefusesDateDueAndWhenAsNotAvailable(t *testing.T) {
-	const when = `{"field":{"path":"/status","op":"eq","value":"active"}}`
+// P19-07 (ADR-019 D10, D11): a malformed when or trigger is refused before any
+// database access (a nil tx would panic), as is include_already_due on a
+// trigger that is not date.due.
+func TestPublishRefusesBeforeTheDatabase(t *testing.T) {
 	body := func(trigger string) []byte {
 		return []byte(`{"format":"nava.workflow/v1","trigger":` + trigger + `,"start":"done","steps":[{"key":"done","type":"end"}]}`)
 	}
 	for _, tc := range []struct {
 		name, trigger string
+		include       bool
 		want          []FieldError
 	}{
-		{"date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"-P30D"}`,
-			[]FieldError{{"/trigger/on", RuleNotAvailable}}},
-		{"when on record.created", `{"on":"record.created","entity":"ticket","when":` + when + `}`,
-			[]FieldError{{"/trigger/when", RuleNotAvailable}}},
-		{"when on record.updated", `{"on":"record.updated","entity":"ticket","when":` + when + `}`,
-			[]FieldError{{"/trigger/when", RuleNotAvailable}}},
-		{"both", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":` + when + `}`,
-			[]FieldError{{"/trigger/on", RuleNotAvailable}, {"/trigger/when", RuleNotAvailable}}},
-		// A malformed when is invalid, not not_available.
-		{"malformed when", `{"on":"record.created","entity":"ticket","when":{"cmp":{}}}`,
+		{"malformed when", `{"on":"record.created","entity":"ticket","when":{"cmp":{}}}`, false,
 			[]FieldError{{"/trigger/when/cmp", RuleInvalid}}},
-		{"malformed when on date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":{}}`,
+		{"malformed when on date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":{}}`, false,
 			[]FieldError{{"/trigger/when", RuleInvalid}}},
+		{"bad offset", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P3651D"}`, false,
+			[]FieldError{{"/trigger/offset", RuleInvalid}}},
+		{"include with record.created", `{"on":"record.created","entity":"ticket"}`, true,
+			[]FieldError{{"/trigger/on", RuleInvalid}}},
+		{"include with record.updated and when", `{"on":"record.updated","entity":"ticket","when":{"field":{"path":"/a","op":"eq","value":1}}}`, true,
+			[]FieldError{{"/trigger/on", RuleInvalid}}},
+		// A misspelled on reports only /trigger/on (the schema's else branch
+		// no longer applies to it).
+		{"misspelled on", `{"on":"date.du","entity":"ticket","field":"end_date","offset":"P1D"}`, false,
+			[]FieldError{{"/trigger/on", RuleInvalid}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{Key: "renewal", PublishedBy: uuid.New(), Body: body(tc.trigger)})
+			_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{
+				Key: "renewal", PublishedBy: uuid.New(), Body: body(tc.trigger), IncludeAlreadyDue: tc.include})
 			inv, ok := errors.AsType[*InvalidError](err)
 			if !ok {
 				t.Fatalf("err = %v, want *InvalidError", err)
@@ -128,5 +134,112 @@ func TestPublishRefusesDateDueAndWhenAsNotAvailable(t *testing.T) {
 				t.Fatalf("Fields = %+v, want %+v", inv.Fields, tc.want)
 			}
 		})
+	}
+}
+
+func compiled(t *testing.T) *metadata.Compiled {
+	t.Helper()
+	schema := `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,
+"required":["title","state"],"properties":{"title":{"type":"string"},"state":{"type":"string","enum":["open","closed"]},
+"due":{"type":"string","format":"date","x-nava-filterable":true},
+"seen":{"type":"string","format":"date-time","x-nava-filterable":true},
+"plain":{"type":"string","format":"date"},"n":{"type":"integer"}}}`
+	c, err := metadata.CompileNew(metadata.Definition{Key: "ticket", Schema: json.RawMessage(schema), NumberPrefix: "TKT",
+		FixedColumns: map[string]string{"state": metadata.ColumnState},
+		States:       metadata.StateModel{Initial: "open", States: []string{"open", "closed"}, Transitions: []metadata.Transition{{From: "open", To: "closed"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestCheckTrigger(t *testing.T) {
+	c := compiled(t)
+	parse := func(trigger string) *def.Definition {
+		t.Helper()
+		d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":` + trigger + `,"start":"done","steps":[{"key":"done","type":"end"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, tc := range []struct {
+		name, trigger string
+		want          []FieldError
+	}{
+		{"known when", `{"on":"record.created","entity":"ticket","when":{"field":{"path":"/title","op":"eq","value":"x"}}}`, nil},
+		{"wrong type value is accepted", `{"on":"record.created","entity":"ticket","when":{"field":{"path":"/n","op":"eq","value":"not a number"}}}`, nil},
+		{"unknown leaf", `{"on":"record.updated","entity":"ticket","when":{"all":[{"field":{"path":"/title","op":"eq","value":"x"}},{"not":{"field":{"path":"/ghost/a","op":"ne","value":1}}}]}}`,
+			[]FieldError{{"/trigger/when/all/1/not/field/path", RuleUnknownField}}},
+		{"date field ok", `{"on":"date.due","entity":"ticket","field":"due","offset":"-P30D"}`, nil},
+		{"date-time is not a date", `{"on":"date.due","entity":"ticket","field":"seen","offset":"P0D"}`, []FieldError{{"/trigger/field", RuleDateFieldRequired}}},
+		{"not filterable", `{"on":"date.due","entity":"ticket","field":"plain","offset":"P0D"}`, []FieldError{{"/trigger/field", RuleDateFieldRequired}}},
+		{"not a date", `{"on":"date.due","entity":"ticket","field":"n","offset":"P0D"}`, []FieldError{{"/trigger/field", RuleDateFieldRequired}}},
+		{"missing field", `{"on":"date.due","entity":"ticket","field":"ghost","offset":"P0D"}`, []FieldError{{"/trigger/field", RuleDateFieldRequired}}},
+		{"both", `{"on":"date.due","entity":"ticket","field":"ghost","offset":"P0D","when":{"field":{"path":"/x","op":"eq","value":1}}}`,
+			[]FieldError{{"/trigger/when/field/path", RuleUnknownField}, {"/trigger/field", RuleDateFieldRequired}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := checkTrigger(parse(tc.trigger), c); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TICK-1574 review: one refused publish reports at most 100 problems, and the
+// same body gives the same list.
+func TestParseFieldsCapsTheList(t *testing.T) {
+	paths := make([]string, 0, 300)
+	for i := range 300 {
+		paths = append(paths, fmt.Sprintf("/trigger/when/all/%03d", i))
+	}
+	got := parseFields([]byte(`{}`), paths)
+	if len(got) != maxFieldErrors || got[0].Pointer != paths[0] || got[99].Pointer != paths[99] {
+		t.Fatalf("len = %d, first %q, last %q; want 100 starting at %q", len(got), got[0].Pointer, got[len(got)-1].Pointer, paths[0])
+	}
+	if again := parseFields([]byte(`{}`), paths); !slices.Equal(got, again) {
+		t.Fatal("a repeat gave another list")
+	}
+	if got := parseFields([]byte(`{}`), paths[:100]); len(got) != 100 {
+		t.Fatalf("exactly 100 must all be kept, got %d", len(got))
+	}
+}
+
+// A 240 KB when of empty nodes is refused with at most 100 errors, the same
+// every time (it returned 65,536).
+func TestHugeWhenGivesOneHundredErrors(t *testing.T) {
+	leaf := "{}"
+	for range 3 { // 16 x 16 x 16 empty nodes
+		leaf = `{"all":[` + strings.TrimSuffix(strings.Repeat(leaf+",", 16), ",") + `]}`
+	}
+	when := leaf
+	body := []byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket","when":` + when + `},"start":"done","steps":[{"key":"done","type":"end"}]}`)
+	var first []FieldError
+	for range 2 {
+		_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{Key: "renewal", PublishedBy: uuid.New(), Body: body})
+		inv, ok := errors.AsType[*InvalidError](err)
+		if !ok {
+			t.Fatalf("err = %v, want *InvalidError", err)
+		}
+		if len(inv.Fields) != maxFieldErrors {
+			t.Fatalf("%d errors, want %d", len(inv.Fields), maxFieldErrors)
+		}
+		if first == nil {
+			first = inv.Fields
+		} else if !slices.Equal(first, inv.Fields) {
+			t.Fatal("a repeat gave another list")
+		}
+	}
+}
+
+func TestWithIncludeOp(t *testing.T) {
+	got, err := withIncludeOp([]byte(`[{"op":"add","path":"/a","value":1}]`), true)
+	if err != nil || string(got) != `[{"op":"add","path":"/a","value":1},{"op":"add","path":"/include_already_due","value":true}]` {
+		t.Fatalf("got %s, %v", got, err)
+	}
+	got, err = withIncludeOp(nil, false)
+	if err != nil || string(got) != `[{"op":"add","path":"/include_already_due","value":false}]` {
+		t.Fatalf("empty diff: got %s, %v", got, err)
 	}
 }

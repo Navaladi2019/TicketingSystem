@@ -32,7 +32,9 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
@@ -61,9 +63,9 @@ const (
 	// RuleEntityTypeMismatch: a condition step's policy names an entity type
 	// other than the trigger entity (ADR-010 D9).
 	RuleEntityTypeMismatch = "entity_type_mismatch"
-	// RuleNotAvailable: the definition uses a trigger or condition every
-	// service can read but admins cannot publish yet (ADR-019 D14).
-	RuleNotAvailable = "not_available"
+	// RuleDateFieldRequired: a date.due trigger's field is not a filterable
+	// property of the trigger entity with format: date (ADR-019 D10).
+	RuleDateFieldRequired = "date_field_required"
 )
 
 // FieldError is one failing position. Pointer is an RFC 6901 pointer into the
@@ -87,8 +89,14 @@ func (e *InvalidError) Error() string {
 	return "workflowdefs: invalid definition at " + strings.Join(parts, ", ")
 }
 
-// Store reads and publishes workflow definitions. It holds no state.
-type Store struct{}
+// Store reads and publishes workflow definitions. It holds no state beyond
+// its one setting.
+type Store struct {
+	// CountLimit is the most already-due records a date trigger's count
+	// reports before it says capped; zero is datesweep.DefaultCountLimit.
+	// Tests lower it.
+	CountLimit int
+}
 
 // PublishInput is one publish.
 type PublishInput struct {
@@ -97,6 +105,25 @@ type PublishInput struct {
 	// Body is the request body: a workflow definition in format v1. It is
 	// stored as these exact bytes.
 	Body []byte
+	// DryRun runs every check and the count and writes nothing: the Version
+	// returned has only DateTrigger set (nil for another trigger).
+	DryRun bool
+	// IncludeAlreadyDue asks that the first sweep of a new or changed date
+	// trigger has no lower bound, so records already due start. It is refused
+	// for another trigger (/trigger/on, invalid) and has no effect on a
+	// republish of the same field and offset.
+	IncludeAlreadyDue bool
+}
+
+// DateTrigger is what a publish, or a trial run of it, says about a date.due
+// trigger (ADR-019 D11).
+type DateTrigger struct {
+	// AlreadyDue is the records whose due date is today or earlier and that
+	// have not fired for the definition, whether or not when holds, up to the
+	// limit. Nil while the field's index is not readable.
+	AlreadyDue *datesweep.DueCount
+	// Included is true only if this publish set the state to include them.
+	Included bool
 }
 
 // Version is one published version.
@@ -114,6 +141,9 @@ type Version struct {
 	BodySHA256  [sha256.Size]byte
 	StepIDs     map[string]uuid.UUID
 	PublishedAt time.Time
+	// DateTrigger is set by Publish for a date.due version, and is nil for
+	// every other trigger and for a Version that Get returns.
+	DateTrigger *DateTrigger
 }
 
 // SHA256Hex is BodySHA256 in lowercase hex.
@@ -167,7 +197,7 @@ func (Store) GetCurrent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key 
 // publishable; nothing is written then, and the caller's transaction is
 // unusable after any error. Steps and signals keep the id the previous
 // version gave their key and a new key draws a new one (def.AssignStepIDs).
-func (Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput) (*Version, error) {
+func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput) (*Version, error) {
 	if in.PublishedBy == uuid.Nil {
 		return nil, ErrNoPublisher
 	}
@@ -182,14 +212,18 @@ func (Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Publ
 		return nil, err
 	}
 
-	if bad := checkAvailable(d); len(bad) > 0 {
-		return nil, &InvalidError{Fields: bad}
-	}
 	if bad := checkPolicyEntities(d); len(bad) > 0 {
 		return nil, &InvalidError{Fields: bad}
 	}
+	isDate := d.Trigger.On == def.OnDateDue
+	if in.IncludeAlreadyDue && !isDate {
+		return nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/on", Rule: RuleInvalid}}}
+	}
 
-	entityID, err := entityID(ctx, tx, d.Trigger.Entity)
+	// A date.due trigger reads the entity type row FOR SHARE first: entity
+	// type publish locks it FOR UPDATE, so a publish of this trigger and an
+	// un-flag of its field cannot pass each other.
+	entityID, err := entityID(ctx, tx, tenantID, d.Trigger.Entity, isDate)
 	if err != nil {
 		return nil, err
 	}
@@ -200,8 +234,14 @@ func (Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Publ
 		}
 		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
 	}
-	if bad := checkSets(d, compiled.PropertyTypes()); len(bad) > 0 {
+	bad := checkSets(d, compiled.PropertyTypes())
+	bad = append(bad, checkTrigger(d, compiled)...)
+	if len(bad) > 0 {
 		return nil, &InvalidError{Fields: bad}
+	}
+
+	if in.DryRun {
+		return s.dryRun(ctx, tx, tenantID, in, d, entityID)
 	}
 
 	// Create the definition if it is new. A concurrent first publish of the
@@ -275,17 +315,136 @@ VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8, $9, $10)`,
 UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE id = $2`, number, defID); err != nil {
 		return nil, fmt.Errorf("workflowdefs: set current version: %w", err)
 	}
-	if err := auditVersion(ctx, tx, defID, number, prevRaw, sum, in.PublishedBy); err != nil {
+	var include *bool
+	if isDate {
+		include = &in.IncludeAlreadyDue
+	}
+	if err := auditVersion(ctx, tx, defID, number, prevRaw, sum, in.PublishedBy, include); err != nil {
 		return nil, err
 	}
-	return scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.tenant_id = $1 AND d.key = $2 AND v.version = $3`, tenantID, in.Key, number))
+	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prevRaw, in.IncludeAlreadyDue)
+	if err != nil {
+		return nil, err
+	}
+	out, err := scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.tenant_id = $1 AND d.key = $2 AND v.version = $3`, tenantID, in.Key, number))
+	if err != nil {
+		return nil, err
+	}
+	out.DateTrigger = dt
+	return out, nil
+}
+
+// dryRun answers a trial publish: the count a real one would report, and
+// nothing written. The definition is read, not created.
+func (s Store) dryRun(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput, d *def.Definition, entityID uuid.UUID) (*Version, error) {
+	defID := uuid.Nil
+	var defEntity uuid.UUID
+	switch err := tx.QueryRow(ctx, `
+SELECT id, entity_definition_id FROM workflow_definitions WHERE tenant_id = $1 AND key = $2`, tenantID, in.Key).Scan(&defID, &defEntity); {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, fmt.Errorf("workflowdefs: read definition: %w", err)
+	case defEntity != entityID:
+		return nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleEntityChange}}}
+	}
+	if d.Trigger.On != def.OnDateDue {
+		return &Version{}, nil
+	}
+	already, err := s.count(ctx, tx, tenantID, defID, entityID, d)
+	if err != nil {
+		return nil, err
+	}
+	return &Version{DateTrigger: &DateTrigger{AlreadyDue: already}}, nil
+}
+
+// count is the date trigger's already-due count: datesweep.CountDue, the
+// query the first sweep reads, for the tenant's today.
+func (s Store) count(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition) (*datesweep.DueCount, error) {
+	today, err := tenantToday(ctx, tx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return datesweep.CountDue(ctx, tx, tenantID, defID, entityID, d.Trigger.Field, d.Trigger.OffsetDays(), today, s.CountLimit)
+}
+
+// tenantToday is the tenant's current date as midnight UTC.
+func tenantToday(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) (time.Time, error) {
+	var zone string
+	if err := tx.QueryRow(ctx, `SELECT time_zone FROM tenants WHERE id = $1`, tenantID).Scan(&zone); err != nil {
+		return time.Time{}, fmt.Errorf("workflowdefs: read time zone: %w", err)
+	}
+	return datesweep.Today(time.Now(), zone)
+}
+
+// dateState keeps date_sweep_state in step with the version just written
+// (ADR-019 D11), in the publish's transaction. A new date trigger, or a
+// changed field or offset, resets the row: sweep_from and swept_through are
+// the tenant's today, both NULL with include, and last_completed_at is
+// now() either way, so a sweep running with the old state finds it changed
+// and does not finish over the reset (P19-04 NB-1). The same field and offset
+// leave the row alone. A version with no date trigger deletes it. It then
+// starts the tenant's chain for a date trigger. It returns nil for another
+// trigger.
+func (s Store) dateState(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition, prevBody []byte, include bool) (*DateTrigger, error) {
+	if d.Trigger.On != def.OnDateDue {
+		if _, err := tx.Exec(ctx, `DELETE FROM date_sweep_state WHERE tenant_id = $1 AND definition_id = $2`, tenantID, defID); err != nil {
+			return nil, fmt.Errorf("workflowdefs: delete date sweep state: %w", err)
+		}
+		return nil, nil
+	}
+	same := false
+	if prevBody != nil {
+		if p, err := def.Parse(prevBody); err == nil {
+			same = p.Trigger.On == def.OnDateDue && p.Trigger.Field == d.Trigger.Field && p.Trigger.OffsetDays() == d.Trigger.OffsetDays()
+		}
+	}
+	if same {
+		if err := tx.QueryRow(ctx, `SELECT true FROM date_sweep_state WHERE tenant_id = $1 AND definition_id = $2`, tenantID, defID).Scan(&same); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("workflowdefs: read date sweep state: %w", err)
+		} else if errors.Is(err, pgx.ErrNoRows) {
+			same = false
+		}
+	}
+	dt := &DateTrigger{}
+	if !same {
+		var from *time.Time
+		if !include {
+			today, err := tenantToday(ctx, tx, tenantID)
+			if err != nil {
+				return nil, err
+			}
+			from = &today
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO date_sweep_state (tenant_id, definition_id, sweep_from, swept_through, last_completed_at)
+VALUES ($1, $2, $3::date, $3::date, now())
+ON CONFLICT (tenant_id, definition_id) DO UPDATE
+SET sweep_from = EXCLUDED.sweep_from, swept_through = EXCLUDED.swept_through, last_completed_at = now()`,
+			tenantID, defID, from); err != nil {
+			return nil, fmt.Errorf("workflowdefs: reset date sweep state: %w", err)
+		}
+		dt.Included = include
+	}
+	if err := datesweep.EnsureChain(ctx, tx, tenantID); err != nil {
+		return nil, fmt.Errorf("workflowdefs: ensure date sweep chain: %w", err)
+	}
+	already, err := s.count(ctx, tx, tenantID, defID, entityID, d)
+	if err != nil {
+		return nil, err
+	}
+	dt.AlreadyDue = already
+	return dt, nil
 }
 
 // entityID is the id of the tenant's entity type key; an unknown key is a 422
 // at /trigger/entity.
-func entityID(ctx context.Context, tx pgx.Tx, key string) (uuid.UUID, error) {
+func entityID(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, share bool) (uuid.UUID, error) {
+	q := `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2`
+	if share {
+		q += ` FOR SHARE`
+	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM entity_definitions WHERE key = $1`, key).Scan(&id)
+	err := tx.QueryRow(ctx, q, tenantID, key).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleUnknownEntity}}}
 	}
@@ -318,6 +477,30 @@ func checkSets(d *def.Definition, props map[string]string) []FieldError {
 	return bad
 }
 
+// checkTrigger reports a when leaf that names a property the trigger entity
+// lacks (/trigger/when/..., unknown_field) and a date.due field that is not a
+// filterable property with format: date (/trigger/field, date_field_required).
+// A when value of the wrong type is not checked: it is never equal, as in a
+// condition step.
+func checkTrigger(d *def.Definition, compiled *metadata.Compiled) []FieldError {
+	var bad []FieldError
+	if d.Trigger.When != nil {
+		props := compiled.PropertyTypes()
+		for _, ref := range d.Trigger.When.Properties() {
+			if _, ok := props[ref.Property]; !ok {
+				bad = append(bad, FieldError{Pointer: "/trigger/when" + ref.Pointer, Rule: RuleUnknownField})
+			}
+		}
+	}
+	if d.Trigger.On == def.OnDateDue && !compiled.DateFilterable()[d.Trigger.Field] {
+		bad = append(bad, FieldError{Pointer: "/trigger/field", Rule: RuleDateFieldRequired})
+	}
+	return bad
+}
+
+// maxFieldErrors caps the problems one refused publish reports.
+const maxFieldErrors = 100
+
 // checkPolicyEntities refuses every condition step whose policy test names an
 // entity type other than the trigger entity. It does not look the policy up:
 // references resolve at run time (ADR-010 D9).
@@ -331,25 +514,12 @@ func checkPolicyEntities(d *def.Definition) []FieldError {
 	return bad
 }
 
-// checkAvailable refuses, with RuleNotAvailable, what this release reads and
-// runs but does not let an admin publish yet (ADR-019 D14, PLAN-019 P19-01): a
-// date.due trigger at /trigger/on and a trigger's when at /trigger/when. Only
-// Publish calls it, so reading or running a stored definition never refuses
-// one. P19-07 deletes it.
-func checkAvailable(d *def.Definition) []FieldError {
-	var bad []FieldError
-	if d.Trigger.On == def.OnDateDue {
-		bad = append(bad, FieldError{Pointer: "/trigger/on", Rule: RuleNotAvailable})
-	}
-	if d.Trigger.When != nil {
-		bad = append(bad, FieldError{Pointer: "/trigger/when", Rule: RuleNotAvailable})
-	}
-	return bad
-}
-
 // parseFields turns def.Parse's index pointers into FieldErrors, naming each
 // step by its key when the submitted step has a well-formed one.
 func parseFields(body []byte, paths []string) []FieldError {
+	// def.Parse sorts and de-duplicates, so the same body always keeps the
+	// same first maxFieldErrors.
+	paths = paths[:min(len(paths), maxFieldErrors)]
 	var doc struct {
 		Steps []struct {
 			Key any `json:"key"`
@@ -386,7 +556,7 @@ func escape(token string) string {
 // auditVersion writes the config-domain entry of the version just inserted in
 // tx: create for version 1, publish after. Its diff is built from the stored
 // jsonb forms, never from the request bytes.
-func auditVersion(ctx context.Context, tx pgx.Tx, defID uuid.UUID, version int, prev []byte, sum [sha256.Size]byte, by uuid.UUID) error {
+func auditVersion(ctx context.Context, tx pgx.Tx, defID uuid.UUID, version int, prev []byte, sum [sha256.Size]byte, by uuid.UUID, include *bool) error {
 	var after string
 	if err := tx.QueryRow(ctx, `
 SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id = $1 AND version = $2`,
@@ -396,6 +566,16 @@ SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id =
 	diff, err := jsondiff.Diff(prev, json.RawMessage(after))
 	if err != nil {
 		return fmt.Errorf("workflowdefs: diff body: %w", err)
+	}
+	if include != nil {
+		// The request's include_already_due is not in the body, so the diff
+		// carries it as one more operation, answering "why did old dates
+		// fire?". No body member can be named this: the body's top level
+		// is closed.
+		diff, err = withIncludeOp(diff, *include)
+		if err != nil {
+			return err
+		}
 	}
 	action := audit.ActionCreate
 	var vBefore *int64
@@ -424,4 +604,24 @@ SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id =
 		return fmt.Errorf("workflowdefs: audit: %w", err)
 	}
 	return nil
+}
+
+// withIncludeOp appends {"op":"add","path":"/include_already_due","value":b}
+// to an RFC 6902 patch.
+func withIncludeOp(diff []byte, b bool) ([]byte, error) {
+	var ops []json.RawMessage
+	if len(diff) > 0 {
+		if err := json.Unmarshal(diff, &ops); err != nil {
+			return nil, fmt.Errorf("workflowdefs: read diff: %w", err)
+		}
+	}
+	op, err := json.Marshal(map[string]any{"op": "add", "path": "/include_already_due", "value": b})
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: encode diff: %w", err)
+	}
+	out, err := json.Marshal(append(ops, op))
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: encode diff: %w", err)
+	}
+	return out, nil
 }
