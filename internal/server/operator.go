@@ -78,6 +78,9 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
+	// dateCountLimit is the most already-due records a workflow publish
+	// counts; 0 is datesweep.DefaultCountLimit.
+	dateCountLimit int
 	// changeRequestTTL is how long an access change request may wait; 0 is
 	// the default.
 	changeRequestTTL time.Duration
@@ -194,6 +197,11 @@ func WithCursors(k *cursor.Keyring) Option { return func(o *options) { o.cursors
 // policy's rules and masks (NAVA_ACL_MAX_DOCUMENT_BYTES). Without it the route
 // uses the 32 KiB default.
 func WithACLMaxDocumentBytes(n int) Option { return func(o *options) { o.aclMaxBytes = n } }
+
+// WithDateCountLimit sets the most already-due records the publish of a date
+// trigger counts before it answers capped (ADR-019 D11). Without it the limit
+// is 10,000.
+func WithDateCountLimit(n int) Option { return func(o *options) { o.dateCountLimit = n } }
 
 // WithChangeRequestTTL sets how long an access change request may wait for
 // its approval (NAVA_ACCESS_REQUEST_TTL). Without it the default is 7 days.

@@ -1068,6 +1068,21 @@ type DateSweepRestart struct {
 	SweepOutboxId openapi_types.UUID `json:"sweep_outbox_id"`
 }
 
+// DateTriggerOutcome What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
+type DateTriggerOutcome struct {
+	// AlreadyDue The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row.
+	AlreadyDue struct {
+		// Capped True when more than 10,000 are due.
+		Capped bool `json:"capped"`
+
+		// Count At most 10,000.
+		Count int `json:"count"`
+	} `json:"already_due"`
+
+	// Included True only if this publish set the sweep state to include the records already due.
+	Included bool `json:"included"`
+}
+
 // EmbeddingClient defines model for EmbeddingClient.
 type EmbeddingClient struct {
 	AllowedOrigins []string  `json:"allowed_origins"`
@@ -1455,6 +1470,27 @@ type PublishNumberFormatRequest = json.RawMessage
 // PublishWorkflowDefinitionRequest A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte.
 type PublishWorkflowDefinitionRequest = json.RawMessage
 
+// PublishedWorkflowDefinitionVersion A published version, with what the publish says about a date trigger.
+type PublishedWorkflowDefinitionVersion struct {
+	// Body The published definition, the stored bytes.
+	Body       map[string]interface{} `json:"body"`
+	BodySha256 string                 `json:"body_sha256"`
+	Current    bool                   `json:"current"`
+
+	// DateTrigger What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
+	DateTrigger DateTriggerOutcome `json:"date_trigger"`
+
+	// Entity The key of the trigger entity type.
+	Entity      string                        `json:"entity"`
+	Key         string                        `json:"key"`
+	PublishedAt time.Time                     `json:"published_at"`
+	StepIds     map[string]openapi_types.UUID `json:"step_ids"`
+	Version     int                           `json:"version"`
+
+	// VersionId The id a workflow is pinned to.
+	VersionId openapi_types.UUID `json:"version_id"`
+}
+
 // PutAccessPolicyRequest Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutAccessPolicyRequest = json.RawMessage
 
@@ -1707,6 +1743,12 @@ type TenantTimeZone struct {
 
 // TransitionRecordRequest Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`.
 type TransitionRecordRequest = json.RawMessage
+
+// WorkflowDefinitionTrial defines model for WorkflowDefinitionTrial.
+type WorkflowDefinitionTrial struct {
+	// DateTrigger What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
+	DateTrigger DateTriggerOutcome `json:"date_trigger"`
+}
 
 // WorkflowDefinitionVersion defines model for WorkflowDefinitionVersion.
 type WorkflowDefinitionVersion struct {
@@ -2060,7 +2102,12 @@ type PutTenantTimeZoneParams struct {
 
 // PublishWorkflowDefinitionVersionParams defines parameters for PublishWorkflowDefinitionVersion.
 type PublishWorkflowDefinitionVersionParams struct {
-	IdempotencyKey string `json:"Idempotency-Key"`
+	// DryRun `true` checks and counts, and writes nothing (200); default `false`.
+	DryRun *bool `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IncludeAlreadyDue `true`: the first sweep has no lower bound. Only with a `date.due` trigger; default `false`.
+	IncludeAlreadyDue *bool  `form:"include_already_due,omitempty" json:"include_already_due,omitempty"`
+	IdempotencyKey    string `json:"Idempotency-Key"`
 }
 
 // RestartDateSweepParams defines parameters for RestartDateSweep.
@@ -5394,6 +5441,32 @@ func (siw *ServerInterfaceWrapper) PublishWorkflowDefinitionVersion(w http.Respo
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params PublishWorkflowDefinitionVersionParams
+
+	// ------------- Optional query parameter "dry_run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dry_run", r.URL.Query(), &params.DryRun, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dry_run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dry_run", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_already_due" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_already_due", r.URL.Query(), &params.IncludeAlreadyDue, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_already_due"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_already_due", Err: err})
+		}
+		return
+	}
 
 	headers := r.Header
 
@@ -13972,7 +14045,21 @@ type PublishWorkflowDefinitionVersionResponseObject interface {
 	VisitPublishWorkflowDefinitionVersionResponse(w http.ResponseWriter) error
 }
 
-type PublishWorkflowDefinitionVersion201JSONResponse WorkflowDefinitionVersion
+type PublishWorkflowDefinitionVersion200JSONResponse WorkflowDefinitionTrial
+
+func (response PublishWorkflowDefinitionVersion200JSONResponse) VisitPublishWorkflowDefinitionVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionVersion201JSONResponse PublishedWorkflowDefinitionVersion
 
 func (response PublishWorkflowDefinitionVersion201JSONResponse) VisitPublishWorkflowDefinitionVersionResponse(w http.ResponseWriter) error {
 

@@ -10,12 +10,14 @@
 package entitytypes
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +59,27 @@ type BreakingError struct{ Paths []string }
 
 func (e *BreakingError) Error() string {
 	return "entitytypes: breaking change at " + strings.Join(e.Paths, ", ")
+}
+
+// TriggerRef is one field a current date.due workflow version uses, and the
+// key of that workflow.
+type TriggerRef struct {
+	Field    string
+	Workflow string
+}
+
+// TriggerReferenceError is returned by Publish when the new version removes,
+// stops flagging x-nava-filterable, or gives up format date for a field that
+// a current date.due version of a workflow of this entity type uses (ADR-019
+// D10). Refs is sorted by field, then workflow key.
+type TriggerReferenceError struct{ Refs []TriggerRef }
+
+func (e *TriggerReferenceError) Error() string {
+	parts := make([]string, len(e.Refs))
+	for i, r := range e.Refs {
+		parts[i] = strconv.Quote(r.Field) + " used by workflow " + strconv.Quote(r.Workflow)
+	}
+	return "entitytypes: date trigger reference: " + strings.Join(parts, ", ")
 }
 
 // Unique constraints of entity_definitions (db/migrations).
@@ -520,6 +543,13 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if err != nil {
 		return nil, err
 	}
+	// A date trigger's field comes before the Breaking check: the refusal
+	// names the workflow, which the Breaking one cannot. The definition row
+	// is locked FOR UPDATE above, and workflowdefs.Publish reads it FOR SHARE
+	// before it checks a date.due trigger, so the two cannot pass each other.
+	if err := checkTriggerReferences(ctx, tx, tenantID, defID, next); err != nil {
+		return nil, err
+	}
 	class, paths, err := metadata.Classify(prev, next)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: classify: %w", err)
@@ -922,4 +952,46 @@ func compileKey(v *Version) ([sha256.Size]byte, bool) {
 	var k [sha256.Size]byte
 	h.Sum(k[:0])
 	return k, true
+}
+
+// checkTriggerReferences refuses next when a field that a current date.due
+// version of a workflow on this entity type names is not a filterable
+// format: date property of it (*TriggerReferenceError).
+func checkTriggerReferences(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, next *metadata.Compiled) error {
+	rows, err := tx.Query(ctx, `
+SELECT d.key, v.body->'trigger'->>'field'
+FROM workflow_definitions d
+JOIN workflow_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
+WHERE d.tenant_id = $1 AND d.entity_definition_id = $2 AND v.trigger_on = 'date.due'`, tenantID, defID)
+	if err != nil {
+		return fmt.Errorf("entitytypes: read date triggers: %w", err)
+	}
+	refs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TriggerRef, error) {
+		var (
+			ref   TriggerRef
+			field *string
+		)
+		err := r.Scan(&ref.Workflow, &field)
+		if field != nil {
+			ref.Field = *field
+		}
+		return ref, err
+	})
+	if err != nil {
+		return fmt.Errorf("entitytypes: read date triggers: %w", err)
+	}
+	ok := next.DateFilterable()
+	var bad []TriggerRef
+	for _, r := range refs {
+		if r.Field != "" && !ok[r.Field] {
+			bad = append(bad, r)
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	slices.SortFunc(bad, func(a, b TriggerRef) int {
+		return cmp.Or(strings.Compare(a.Field, b.Field), strings.Compare(a.Workflow, b.Workflow))
+	})
+	return &TriggerReferenceError{Refs: bad}
 }

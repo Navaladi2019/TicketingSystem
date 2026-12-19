@@ -42,15 +42,27 @@ func (h *handlers) RestartDateSweep(ctx context.Context, _ api.RestartDateSweepR
 		resp = api.RestartDateSweep200JSONResponse{RestartId: res.RestartID, SweepOutboxId: res.OutboxID}
 		return idempotency.CompleteInTx(ctx, tx, resp.VisitRestartDateSweepResponse)
 	})
-	switch {
-	case errors.Is(err, authz.ErrForbidden):
-		return nil, &problemError{problem.Forbidden, nil, err}
-	case errors.Is(err, datesweep.ErrAlive):
-		return nil, &problemError{problem.DateSweepAlive, nil, err}
-	case errors.Is(err, datesweep.ErrNoChain):
-		return nil, &problemError{problem.DateSweepAbsent, nil, err}
-	case err != nil:
-		return nil, err
+	if err != nil {
+		return nil, h.restartError(ctx, err)
 	}
 	return resp, nil
+}
+
+// restartError maps the errors of the restart transaction to their problem.
+// ErrTenantMismatch cannot happen while the tenant comes from the token; if it
+// does it is an internal invariant breach: it is logged, and the answer is the
+// standard 500 with no tenant detail.
+func (h *handlers) restartError(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(err, authz.ErrForbidden):
+		return &problemError{problem.Forbidden, nil, err}
+	case errors.Is(err, datesweep.ErrAlive):
+		return &problemError{problem.DateSweepAlive, nil, err}
+	case errors.Is(err, datesweep.ErrNoChain):
+		return &problemError{problem.DateSweepAbsent, nil, err}
+	case errors.Is(err, datesweep.ErrTenantMismatch):
+		h.log.ErrorContext(ctx, "date sweep restart: tenant is not the transaction's, an internal invariant breach")
+		return &problemError{problem.InternalError, nil, errors.New("date sweep restart: internal invariant breach")}
+	}
+	return err
 }
