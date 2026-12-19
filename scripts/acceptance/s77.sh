@@ -8,7 +8,7 @@
 #      due the same day starts nothing
 #   4  the chain is stopped (its start row dead, next_at 11 minutes back): DateSweepChainDead fires within 2
 #      minutes; the admin's restart is 200 and the sweep runs again; a second restart is 409
-#   5  the S11b Bruno folder still passes (tools/api-test.sh S11b, run by hand: it needs the guide's tooling)
+#   5  the S11b kit still passes: docs/acceptance/S77/tools/run-kit.sh (make acceptance-s77) runs it after this script
 # Publishing a date workflow is refused until S78, so the kit loads the definition, its state, the head and the
 # first outbox row with SQL, as superuser. It runs the worker with NAVA_DATE_SWEEP_INTERVAL=1m.
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh):
@@ -83,6 +83,18 @@ curl -fsS -o "$tmp/body" -X PUT -H "Authorization: Bearer $ADMIN" -H "Content-Ty
 	--data "$ACL" "$CORE/api/v1/entity-types/s77_contract/access" || die "publish the type's access: $(cat "$tmp/body")"
 # The end_date index backfills in the background; wait until it is ready.
 wait_for 120 "SELECT state = 'ready' FROM record_index_fields WHERE tenant_id = '$A' AND field_key = 'end_date'" || die "the end_date index did not become ready"
+# Tenant B gets the same type key, so step 3 has a tenant B contract with the same entity key and end date as
+# tenant A's due one. Tenant B has no date workflow: any start or fired row for it is a cross-tenant leak of A's.
+ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+[ "$(call "$ADMIN_B" GET /api/v1/me)" = 200 ] || die "tenant B admin's me: $(cat "$tmp/body")"
+ADMIN_B_ID=$(json "$tmp/body" j.user_id)
+[ "$(json "$tmp/body" j.tenant_id)" = "$B" ] || die "admin@tenant-b.test is not in tenant $B: $(cat "$tmp/body")"
+make_type "$ADMIN_B"
+[ "$(call "$ADMIN_B" GET /api/v1/entity-types/s77_contract/access)" = 200 ] || die "tenant B type access: $(cat "$tmp/body")"
+VB=$(json "$tmp/body" j.version)
+ACL_B="{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"kit_admin_b\",\"ops\":[\"read\",\"write\",\"internal\"],\"when\":{\"member_of\":{\"users\":[\"$ADMIN_B_ID\"]}}}]},\"masks\":[]}"
+curl -fsS -o "$tmp/body" -X PUT -H "Authorization: Bearer $ADMIN_B" -H "Content-Type: application/json" -H "Idempotency-Key: s77-$RUN-acl-b" -H "If-Match: W/\"$VB\"" \
+	--data "$ACL_B" "$CORE/api/v1/entity-types/s77_contract/access" || die "publish tenant B's type access: $(cat "$tmp/body")"
 
 echo "== step 1: a date.due workflow and a when are refused"
 DATEWF='{"format":"nava.workflow/v1","trigger":{"on":"date.due","entity":"s77_contract","field":"end_date","offset":"-P30D"},"start":"done","steps":[{"key":"done","type":"end"}]}'
@@ -127,12 +139,15 @@ eq "step 2: the draft contract started nothing" "$(starts "$DRAFT")" 0
 
 echo "== step 3: an end date already due starts it once more, at once; tenant B starts nothing"
 TODAY=$(date -u +%F)
+BCON=$(mk "$ADMIN_B" /api/v1/records/s77_contract active "$TODAY")
+b_rows() { psql_su "SELECT (SELECT count(*) FROM outbox WHERE kind = 'nava.interpreter' AND payload->>'record_id' = '$BCON') || '|' || (SELECT count(*) FROM date_trigger_fired WHERE record_id = '$BCON') || '|' || (SELECT count(*) FROM outbox WHERE tenant_id = '$B' AND kind = 'nava.interpreter' AND payload->>'definition_version_id' = '$VER')"; }
 call "$ADMIN" GET "/api/v1/records/s77_contract/$ACTIVE" >/dev/null; VERSION=$(json "$tmp/body" j.version)
 curl -sS -o "$tmp/body" -X PATCH -H "Authorization: Bearer $ADMIN" -H "Content-Type: application/merge-patch+json" -H "Idempotency-Key: s77-$RUN-patch" -H "If-Match: W/\"$VERSION\"" \
 	--data "{\"data\":{\"end_date\":\"$TODAY\"}}" "$CORE/api/v1/records/s77_contract/$ACTIVE" >/dev/null
 sleep 5
 eq "step 3: the save started it once more" "$(starts "$ACTIVE")" 2
-eq "step 3: tenant B started nothing" "$(psql_su "SELECT count(*) FROM outbox WHERE tenant_id = '$B' AND kind = 'nava.interpreter' AND payload->>'definition_version_id' = '$VER'")" 0
+sleep 70 # at least one more tenant A sweep over the same entity key and due date
+eq "step 3: tenant B's due contract started nothing (start rows|fired rows|B rows on A's version)" "$(b_rows)" "0|0|0"
 
 echo "== step 4: the chain stops, the alert fires, the restart works once"
 HEAD=$(psql_su "SELECT next_outbox_id FROM date_sweep_head WHERE tenant_id = '$A'")
@@ -151,6 +166,7 @@ wait_for 180 "SELECT count(*) = 1 FROM date_trigger_fired WHERE tenant_id = '$A'
 eq "step 4: a second restart is refused" "$(call "$ADMIN" POST /api/v1/workflows/date-sweep:restart)" 409
 grep -q date_sweep_alive "$tmp/body" && pass "step 4: date_sweep_alive" || fail "step 4: the 409 is not date_sweep_alive: $(cat "$tmp/body")"
 eq "step 4: tenant B's user is not an admin and cannot restart" "$(call "$BOB" POST /api/v1/workflows/date-sweep:restart)" 403
+eq "step 3 (recheck after the restart's sweeps): tenant B's due contract still started nothing" "$(b_rows)" "0|0|0"
 
-echo "== step 5: run the S11b Bruno folder by hand: sh docs/acceptance/guide/tools/api-test.sh S11b"
+echo "== step 5: the S11b kit runs next in docs/acceptance/S77/tools/run-kit.sh (make acceptance-s77)"
 [ "$bad" = 0 ] && echo "s77: PASS" || { echo "s77: FAIL"; exit 1; }
