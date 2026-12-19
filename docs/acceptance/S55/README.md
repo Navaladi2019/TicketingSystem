@@ -60,7 +60,7 @@ npx playwright test --project s55-kit
 | Criterion (TICK-1429) | Where it is checked |
 |---|---|
 | 1. Journeys for steps 1, 2 and the setting as two admins, axe clean, keyboard reachable | `s55-kit.spec.ts`; the same flows with a fake API in `console/test/component/admin-approval.test.tsx` |
-| 2. The impact panel shows keys and counts only | The canary in `s55-kit.spec.ts`, checked in every response body and page text by the shared guard (`guard.forbidValue`), with a red-path check in `guards-body-canary.spec.ts`; `ImpactPanel.tsx` renders only keys and numbers |
+| 2. The impact panel shows keys and counts only | The canary in `s55-kit.spec.ts`, checked in every response body and page text by the shared guard (`guard.forbidValue`), with red-path checks in `guards-body-canary.spec.ts` and, for what the console sends, `guards-body-canary-sent.spec.ts`; `ImpactPanel.tsx` renders only keys and numbers |
 | 3. The kit runs on a fresh stack | Pending: arranged after review |
 
 The browser checks change tenant A's access, setting and layout: run them once per fresh stack.
