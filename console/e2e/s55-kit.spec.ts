@@ -25,6 +25,7 @@ const ADMIN_B = { username: "admin@tenant-b.test", password: "dev-only-admin-b" 
 const CANARY = "424242"
 const REQUESTS = "/api/v1/access-change-requests"
 const INCIDENT = "/api/v1/entity-types/incident"
+const TWO_PERSON = "/api/v1/tenant/settings/access-two-person"
 
 test.describe.configure({ mode: "serial" })
 
@@ -75,6 +76,14 @@ async function read<T>(bearer: string, path: string): Promise<T> {
   return r.body as T
 }
 
+/** Tenant B's own access rules and two-person setting, which no change of acme's may touch. */
+async function tenantBOwn(b: string) {
+  return { access: await read(b, `${INCIDENT}/access`), setting: await read<{ enabled: boolean }>(b, TWO_PERSON) }
+}
+
+/** The value shown beside a label of the request's details. */
+const beside = (page: Page, label: string) => page.getByText(label, { exact: true }).locator("xpath=following-sibling::dd[1]")
+
 /** The id of a ticket docs/acceptance/S55/tools/seed.mjs made, by its short description. */
 async function seededTicket(short: string): Promise<string> {
   const { items } = await read<{ items: { id: string; data: { short_description?: string } }[] }>(await token(ALICE), "/api/v1/records/incident?limit=100")
@@ -105,7 +114,9 @@ test("step 1: Alice edits Incident access so Contractors can read it; the impact
   const impact = page.getByTestId("impact")
   await expect(page.getByTestId("classification")).toContainText("Widening", { timeout: 15_000 })
   await expect(page.getByTestId("reasons")).toContainText("contractors_read")
-  await expect(impact.getByTestId("impact-read")).toContainText("Read")
+  // The gain: more people read every Incident after the change than before it. A count of zero is not written.
+  const all = async (cell: number) => Number(/(\d+) all/.exec(await impact.getByTestId("impact-read").getByRole("cell").nth(cell).innerText())?.[1] ?? 0)
+  await expect.poll(async () => (await all(1)) - (await all(0)), { message: "Read: the After count of 'all' minus the Before count" }).toBeGreaterThan(0)
   await expect(impact.getByTestId("impact-mask-salary")).toContainText("salary")
   await shot(page, "step1-impact-widening")
   await guard.a11y(page, "impact: widening")
@@ -179,9 +190,21 @@ test("step 2: Alice cannot approve her own request; Bob sees who asked and the i
   await expect(alice.getByRole("button", { name: "Reject" })).toHaveCount(0)
   await shot(alice, "step2-requester-view")
   await guard.a11y(alice, "detail as the requester")
+
+  // The API refuses her too, and the request still waits for Bob.
+  const bearer = await token(ALICE)
+  const request = `${REQUESTS}/${new URL(alice.url()).pathname.split("/").pop()}`
+  const before = await read<{ state: string }>(bearer, request)
+  expect(before.state).toBe("pending")
+  const refused = await call(bearer, "POST", `${request}:approve`)
+  expect(refused.status, "Alice approves her own request through the API").toBe(403)
+  expect((refused.body as { code?: string }).code).toBe("approver_is_requester")
+  expect(await read(bearer, request), "the request after the refusal").toEqual(before)
 })
 
 test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bob as publisher", async ({ guard }) => {
+  const b = await token(ADMIN_B)
+  const tenantB = await tenantBOwn(b)
   const page = await start(guard, BOB)
   await open(page, "/admin/access-change-requests")
   await expect(page.getByTestId("pending-count")).toBeVisible()
@@ -189,7 +212,7 @@ test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bo
   await shot(page, "step2-list-as-bob")
   await guard.a11y(page, "list as Bob")
   await page.getByRole("link", { name: /^Review: incident/ }).first().click()
-  await expect(page.getByText("Requested by", { exact: true })).toBeVisible()
+  await expect(beside(page, "Requested by")).toHaveText("Admin A")
   await expect(page.getByTestId("impact")).toBeVisible()
   await expect(page.getByTestId("classification")).toContainText("Widening", { timeout: 15_000 })
   // What Bob approves is shown in full: the new rule, with its operation and the group it lets in.
@@ -202,7 +225,9 @@ test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bo
   await approve.focus()
   await page.keyboard.press("Enter")
   await expect(page.getByTestId("approved-banner")).toContainText("Applied as access version")
-  await expect(page.getByText("Published by (approver)")).toBeVisible()
+  await expect(beside(page, "Requested by")).toHaveText("Admin A")
+  await expect(beside(page, "Published by (approver)")).toHaveText("Bob Acme")
+  expect(await tenantBOwn(b), "tenant B's own rules and setting after acme's access change").toEqual(tenantB)
   await shot(page, "step2-approved")
   await guard.a11y(page, "approved")
 })
@@ -224,6 +249,14 @@ test("setting: turning the two-person rule off files a request; it stays on unti
 })
 
 test("setting (Bob): approves the request; the rule is off", async ({ guard }) => {
+  // The seed leaves tenant B's rule off, which is also where acme's ends. Tenant B turns its own on (that needs no second
+  // admin), so a change of acme's that reached tenant B would show.
+  const b = await token(ADMIN_B)
+  const on = await call(b, "PUT", TWO_PERSON, { enabled: true }, { "if-match": (await call(b, "GET", TWO_PERSON)).etag ?? "" })
+  expect(on.status, `tenant B turns its own rule on: ${on.text.slice(0, 300)}`).toBe(200)
+  const tenantB = await tenantBOwn(b)
+  expect(tenantB.setting.enabled).toBe(true)
+
   const page = await start(guard, BOB)
   await open(page, "/admin/access-change-requests")
   await page.getByRole("link", { name: /^Review: Two-person approval/ }).first().click()
@@ -232,6 +265,7 @@ test("setting (Bob): approves the request; the rule is off", async ({ guard }) =
   await expect(page.getByTestId("approved-banner")).toBeVisible()
   await open(page, "/admin/settings/two-person")
   await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false")
+  expect(await tenantBOwn(b), "tenant B's own rules and setting after acme turned its rule off").toEqual(tenantB)
   await shot(page, "setting-off")
   await guard.a11y(page, "setting off")
 })
