@@ -70,8 +70,8 @@ ADMIN_ID=$(json "$tmp/body" j.user_id)
 B=$(psql_su "SELECT id FROM tenants WHERE id <> '$A' ORDER BY created_at LIMIT 1")
 [ -n "$B" ] || die "no second tenant"
 
-SCHEMA='{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"required":["title"],"properties":{"title":{"type":"string","minLength":1},"status":{"type":"string","enum":["active","draft"]},"end_date":{"type":"string","format":"date","x-nava-filterable":true}}}'
-TAIL='"fixed_columns":{},"states":{"initial":"open","states":["open","closed"],"transitions":[{"from":"open","to":"closed"}]}'
+SCHEMA='{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"required":["title"],"properties":{"title":{"type":"string","minLength":1},"state":{"type":"string","enum":["open","closed"]},"status":{"type":"string","enum":["active","draft"]},"end_date":{"type":"string","format":"date","x-nava-filterable":true}}}'
+TAIL='"fixed_columns":{"state":"state"},"states":{"initial":"open","states":["open","closed"],"transitions":[{"from":"open","to":"closed"}]}'
 ACL="{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"kit_admins\",\"ops\":[\"read\",\"write\",\"internal\"],\"when\":{\"member_of\":{\"groups\":[\"$ADMINS\"]}}}]},\"masks\":[]}"
 make_type() { # <token>
 	[ "$(call "$1" POST /api/v1/entity-types "{\"key\":\"s77_contract\",\"name\":\"S77 contract\",\"number_prefix\":\"SCON\",\"definition\":{\"schema\":$SCHEMA,$TAIL}}")" = 201 ] || die "create type: $(cat "$tmp/body")"
