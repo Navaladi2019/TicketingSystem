@@ -606,7 +606,10 @@ stories:
   - id: S77
     issue: TICK-1566
     title: "Workflows learn to start on a date (first release: built, not yet switched on)"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-19
+    verdict_comment: "TICK-1566 VERDICT: ACCEPTED; fresh-stack run 50460516033"
     bruno: S77
     evidence:
       - docs/acceptance/S77/README.md
