@@ -20,7 +20,8 @@ import (
 // D11, P19-05). One nava_app transaction: the tenant-admin check first, then
 // datesweep.RestartAudited under the head lock, and the idempotency key
 // completed in the same transaction. The tenant is the token's. A refused
-// call returns before the key completes, so the same key works later.
+// call returns before the key completes in its transaction; the middleware
+// stores its 409, as for chain:reseed.
 func (h *handlers) RestartDateSweep(ctx context.Context, _ api.RestartDateSweepRequestObject) (api.RestartDateSweepResponseObject, error) {
 	p, ok := identity.FromContext(ctx)
 	if !ok || p.PrincipalID == uuid.Nil {
