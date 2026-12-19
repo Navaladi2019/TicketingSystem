@@ -63,8 +63,9 @@ three tables for [the date sweep](../workflows/date-sweep.md). Design note:
 - **`date.due`.** `workflow_definition_versions_trigger_on_check` now also
   accepts `date.due` (it mirrors `def.Triggers()`). Added `NOT VALID`, then
   validated under `SHARE UPDATE EXCLUSIVE`, so publishes continue.
-- **RLS.** Enabled and forced on all three, one policy per command with the
-  tenant predicate. The one exception is `date_sweep_head_purge_select`:
+- **RLS.** Enabled and forced on all three, one policy per granted command with the
+  tenant predicate (`date_sweep_head` has no DELETE policy,
+  `date_trigger_fired` no UPDATE or DELETE policy). The one exception is `date_sweep_head_purge_select`:
   `nava_purge` may read `tenant_id` and `next_at` of **dead** heads of every
   tenant (`next_at < now() - interval '10 minutes'`, the text
   `datesweep.DeadPredicate`, shared with the restart route), for the

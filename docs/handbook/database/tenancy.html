@@ -128,7 +128,7 @@ transaction, or the commit fails.</li>
 that does not exist yet cannot be locked. The second gets <code>412</code>.</li>
 </ul>
 <h2 id="date-sweep-head-s77">Date sweep head (S77)</h2>
-<p>Each tenant with a date-trigger workflow has one row in
+<p>Each tenant that has ever had a date-trigger workflow has one row in
 <a href="../database/workflow-state.html#date-triggers-s77"><code>date_sweep_head</code></a> (ADR-019 D11), keyed on
 <code>tenant_id</code> alone, with a foreign key to <code>tenants</code>. It names the tenant's one
 live <code>date.sweep</code> run, so a tenant has at most one chain. The row is never

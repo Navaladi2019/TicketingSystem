@@ -91,8 +91,9 @@ no <code>ON DELETE</code> rule: whoever erases a record deletes its fired rows f
 <li><strong><code>date.due</code>.</strong> <code>workflow_definition_versions_trigger_on_check</code> now also
 accepts <code>date.due</code> (it mirrors <code>def.Triggers()</code>). Added <code>NOT VALID</code>, then
 validated under <code>SHARE UPDATE EXCLUSIVE</code>, so publishes continue.</li>
-<li><strong>RLS.</strong> Enabled and forced on all three, one policy per command with the
-tenant predicate. The one exception is <code>date_sweep_head_purge_select</code>:
+<li><strong>RLS.</strong> Enabled and forced on all three, one policy per granted command with the
+tenant predicate (<code>date_sweep_head</code> has no DELETE policy,
+<code>date_trigger_fired</code> no UPDATE or DELETE policy). The one exception is <code>date_sweep_head_purge_select</code>:
 <code>nava_purge</code> may read <code>tenant_id</code> and <code>next_at</code> of <strong>dead</strong> heads of every
 tenant (<code>next_at &lt; now() - interval &#x27;10 minutes&#x27;</code>, the text
 <code>datesweep.DeadPredicate</code>, shared with the restart route), for the

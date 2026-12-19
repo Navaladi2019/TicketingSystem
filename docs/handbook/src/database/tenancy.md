@@ -126,7 +126,7 @@ may read it, is on [The tenant theme](../system/tenant-theme.md).
 
 ## Date sweep head (S77)
 
-Each tenant with a date-trigger workflow has one row in
+Each tenant that has ever had a date-trigger workflow has one row in
 [`date_sweep_head`](workflow-state.md#date-triggers-s77) (ADR-019 D11), keyed on
 `tenant_id` alone, with a foreign key to `tenants`. It names the tenant's one
 live `date.sweep` run, so a tenant has at most one chain. The row is never

@@ -37,12 +37,13 @@ roles):
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. Today it has 14 policies; these are the
+  a fixed `FOR`, `TO` and predicate. Today it has 16 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
     (`dispatched_at IS NULL AND dead_at IS NULL`), `WITH CHECK (true)`.
-  - `binding_lookup`: `SELECT` by `nava_app` and `nava_groupsync`, `USING (true)`.
+  - `binding_lookup`: `SELECT` by `nava_app`, `nava_groupsync` and `nava_worker`
+    (`catalog.BindingLookupRoles`), `USING (true)`.
   - `binding_onboard`: `INSERT` by `nava_onboard`, `WITH CHECK` the tenant is
     `provisioning`.
   - `idempotency_purge` and `idempotency_purge_select`: `DELETE` and `SELECT`
@@ -63,6 +64,11 @@ roles):
   - `record_counters_purge` and `record_counters_purge_select`: `DELETE` and
     `SELECT` by `nava_purge`, `USING` a period counter more than 2 days past
     its `period_end` (ADR-005 §4.3; never an open, in-grace or NULL row).
+  - `platform_audit_log_onboard_select`: `SELECT` by `nava_onboard`,
+    `USING (true)`. The platform audit sink has no tenant column
+    (ADR-004-A3, TICK-1266), so there is no tenant to test.
+  - `platform_audit_log_onboard_insert`: `INSERT` by `nava_onboard`,
+    `WITH CHECK (true)`, on the same tenantless table.
 
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the

@@ -40,13 +40,14 @@ the others) own nothing, cannot run DDL, and none has <code>SUPERUSER</code> or
 grants; <code>migrate</code> grants exactly those and revokes anything else.</p></li>
 <li><p>A policy that does not test <code>app.tenant_id</code> must be on the ADR-001 Annex A.3
 allow-list (<code>catalog.AllowList()</code>, <code>internal/db/catalog/policy.go</code>), and has
-a fixed <code>FOR</code>, <code>TO</code> and predicate. Today it has 14 policies; these are the
+a fixed <code>FOR</code>, <code>TO</code> and predicate. Today it has 16 policies; these are the
 only places a role can reach rows across tenants:</p>
 <ul>
 <li><code>outbox_relay_select</code>: <code>SELECT</code> by <code>nava_relay</code>, <code>USING (true)</code>.</li>
 <li><code>outbox_relay_update</code>: <code>UPDATE</code> by <code>nava_relay</code>, <code>USING</code> pending rows
 (<code>dispatched_at IS NULL AND dead_at IS NULL</code>), <code>WITH CHECK (true)</code>.</li>
-<li><code>binding_lookup</code>: <code>SELECT</code> by <code>nava_app</code> and <code>nava_groupsync</code>, <code>USING (true)</code>.</li>
+<li><code>binding_lookup</code>: <code>SELECT</code> by <code>nava_app</code>, <code>nava_groupsync</code> and <code>nava_worker</code>
+(<code>catalog.BindingLookupRoles</code>), <code>USING (true)</code>.</li>
 <li><code>binding_onboard</code>: <code>INSERT</code> by <code>nava_onboard</code>, <code>WITH CHECK</code> the tenant is
 <code>provisioning</code>.</li>
 <li><code>idempotency_purge</code> and <code>idempotency_purge_select</code>: <code>DELETE</code> and <code>SELECT</code>
@@ -67,6 +68,11 @@ feeds the <code>DateSweepChainDead</code> alert. Proof:
 <li><code>record_counters_purge</code> and <code>record_counters_purge_select</code>: <code>DELETE</code> and
 <code>SELECT</code> by <code>nava_purge</code>, <code>USING</code> a period counter more than 2 days past
 its <code>period_end</code> (ADR-005 §4.3; never an open, in-grace or NULL row).</li>
+<li><code>platform_audit_log_onboard_select</code>: <code>SELECT</code> by <code>nava_onboard</code>,
+<code>USING (true)</code>. The platform audit sink has no tenant column
+(ADR-004-A3, TICK-1266), so there is no tenant to test.</li>
+<li><code>platform_audit_log_onboard_insert</code>: <code>INSERT</code> by <code>nava_onboard</code>,
+<code>WITH CHECK (true)</code>, on the same tenantless table.</li>
 </ul>
 <p>So <code>nava_purge</code> selects and deletes expired rows of every tenant.
 <code>PinnedTenantPolicies()</code> adds a state test to the tenant predicate for the
