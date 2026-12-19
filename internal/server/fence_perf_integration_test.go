@@ -56,15 +56,16 @@ import (
 // fenceSetupSQL is the fence as ADR-021 D7 / ADR-022 D2 pin it, plus the
 // arm-B wrapper. The state CHECK is widened to ADR-022's states so the
 // functional check can close a tenant.
-var fenceSetupSQL = []string{
-	`ALTER TABLE tenants DROP CONSTRAINT tenants_state_check`,
-	`ALTER TABLE tenants ADD CONSTRAINT tenants_state_check
+func fenceSetupSQL() []string {
+	return []string{
+		`ALTER TABLE tenants DROP CONSTRAINT tenants_state_check`,
+		`ALTER TABLE tenants ADD CONSTRAINT tenants_state_check
 	   CHECK (state IN ('provisioning', 'active', 'closing', 'deleting', 'deleted'))`,
-	// The owner reads tenants under FORCE RLS only through its own policy;
-	// no fenced role's read of tenants is widened.
-	`CREATE POLICY tenants_fence_owner ON tenants FOR SELECT TO nava_migrator USING (true)`,
-	`SET ROLE nava_migrator`,
-	`CREATE FUNCTION public.tenant_fence(tenant uuid) RETURNS void
+		// The owner reads tenants under FORCE RLS only through its own policy;
+		// no fenced role's read of tenants is widened.
+		`CREATE POLICY tenants_fence_owner ON tenants FOR SELECT TO nava_migrator USING (true)`,
+		`SET ROLE nava_migrator`,
+		`CREATE FUNCTION public.tenant_fence(tenant uuid) RETURNS void
 	   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 	 DECLARE s text;
 	 BEGIN
@@ -76,10 +77,10 @@ var fenceSetupSQL = []string{
 	     RAISE EXCEPTION 'tenant_fence: tenant is %', s USING ERRCODE = '42501';
 	   END IF;
 	 END $$`,
-	`GRANT EXECUTE ON FUNCTION public.tenant_fence(uuid) TO nava_app`,
-	`RESET ROLE`,
-	`CREATE SCHEMA fence`,
-	`CREATE FUNCTION fence.set_config(name text, value text, is_local boolean) RETURNS text
+		`GRANT EXECUTE ON FUNCTION public.tenant_fence(uuid) TO nava_app`,
+		`RESET ROLE`,
+		`CREATE SCHEMA fence`,
+		`CREATE FUNCTION fence.set_config(name text, value text, is_local boolean) RETURNS text
 	   LANGUAGE plpgsql AS $$
 	 DECLARE r text;
 	 BEGIN
@@ -89,8 +90,9 @@ var fenceSetupSQL = []string{
 	   END IF;
 	   RETURN r;
 	 END $$`,
-	`GRANT USAGE ON SCHEMA fence TO nava_app`,
-	`GRANT EXECUTE ON FUNCTION fence.set_config(text, text, boolean) TO nava_app`,
+		`GRANT USAGE ON SCHEMA fence TO nava_app`,
+		`GRANT EXECUTE ON FUNCTION fence.set_config(text, text, boolean) TO nava_app`,
+	}
 }
 
 const fenceSearchPath = "fence, pg_catalog, public"
@@ -142,7 +144,7 @@ func TestFenceOverheadCreate(t *testing.T) {
 	}()
 
 	super, base := etCluster(t)
-	for _, q := range fenceSetupSQL {
+	for _, q := range fenceSetupSQL() {
 		if _, err := super.Exec(ctx, q); err != nil {
 			t.Fatalf("fence setup %s: %v", firstLine(q), err)
 		}
