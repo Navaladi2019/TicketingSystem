@@ -105,6 +105,8 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     // Bodies the guard could not check. They only matter to a test that looks for a value, which is known at the end
     // (forbidValue may come after the first request), so they are kept apart from `problems` until then.
     const unchecked: string[] = []
+    // Every body read, judged at the end for the same reason: forbidValue may come after the body did.
+    const bodies: { where: string; text: string }[] = []
     const sentTexts: string[] = []
     // The /api/ writes whose body the network event does not give, by "METHOD url": each needs a report from its page.
     const needReport = new Map<string, number>()
@@ -143,9 +145,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       if (!path.startsWith("/api/")) return
       bodyReads.push(
         r.text().then(
-          (text) => {
-            for (const v of variants()) if (text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${r.request().method()} ${path}`)
-          },
+          (text) => void bodies.push({ where: `${r.request().method()} ${path}`, text }),
           () => {
             // Only a redirect has no body. Any other body the guard cannot read is one it did not check (as canary/harness.ts: unreadable).
             const status = r.status()
@@ -234,6 +234,10 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     if (open.size > 0) unchecked.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
+    await context.close() // writes the HAR
+    // Everything sent and received is judged after the close: a call the page made during the last check ends there.
+    await Promise.all(bodyReads) // closing ends every read that was still open, so each one is now a text or unchecked
+    for (const b of bodies) for (const v of variants()) if (b.text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${b.where}`)
     for (const [key, sent] of needReport) {
       const read = (reported.get(key) ?? []).filter((b) => b !== null).length
       const [method, url] = key.split(" ") as [string, string]
@@ -248,7 +252,6 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       if (sentTexts.some((u) => u.includes(v))) problems.push("CI-C1: a forbidden value is in a request URL or body")
       if (logs.some((l) => l.includes(v))) problems.push("CI-C1: a forbidden value is in a console line")
     }
-    await context.close() // writes the HAR
     // Assigned in a closure, so TypeScript cannot see it change.
     const checked = origins as { consoleOrigin: string; issuer: string } | null
     if (!checked) throw new Error("guard: the test never called setOrigins()")
