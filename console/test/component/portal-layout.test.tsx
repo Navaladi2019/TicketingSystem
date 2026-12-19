@@ -73,3 +73,41 @@ describe("portal raise form with a layout", () => {
     expect(calls.create[0]!.data).toEqual({ full_name: "Sam", dob: "1994-05-18", street: "1 High St" })
   })
 })
+
+describe("portal steps follow the category rules", () => {
+  const show = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } })
+  const sch = {
+    type: "object",
+    required: ["category"],
+    properties: {
+      category: { type: "string", title: "Category", enum: ["hardware", "software"] },
+      device_model: { type: "string", title: "Device model", ...show("hardware") },
+      street: { type: "string", title: "Street address" },
+    },
+  }
+  const lay = {
+    format: 1,
+    pinned: [],
+    sections: [
+      { key: "one", title: "First", fields: ["category"] },
+      { key: "two", title: "Second", fields: ["device_model"] },
+      { key: "three", title: "Third", fields: ["street"] },
+    ],
+    portal: { fields: ["category", "device_model", "street"], steps: ["one", "two", "three"] },
+  }
+  const ty: FakeType = { key: "passport", name: "Passport", ops: ["read", "create"], writable: ["category", "device_model", "street"], readable: ["category", "device_model", "street"], schema: sch, layout: lay }
+
+  it("a step whose fields are all hidden leaves the count; the last remaining step has Submit", async () => {
+    await renderApp(fakeApi({ me: { group_paths: [] }, types: [ty] }).api, "/portal/raise/passport")
+    await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 1 of 2")
+    await page.getByLabelText(/Category/).selectOptions("software")
+    await page.getByRole("button", { name: /Next/ }).click()
+    await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 2 of 2")
+    expect(document.body.textContent).toContain("Street address")
+    expect(document.body.textContent).not.toContain("Device model")
+    await expect.element(page.getByRole("button", { name: "Submit request" })).toBeVisible()
+    await page.getByRole("button", { name: "Back" }).click()
+    await page.getByLabelText(/Category/).selectOptions("hardware")
+    await expect.element(page.getByTestId("step-of")).toHaveTextContent("Step 1 of 3")
+  })
+})

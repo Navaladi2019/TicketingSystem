@@ -81,7 +81,7 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
           </Button>
         )}
         {!inPinned ? (
-          <select className={`${inputClass} h-8 w-auto text-xs`} aria-label={t("admin.layout.moveToLabel", { field: f.key })} value="" onChange={(e) => e.target.value && move(e.target.value)}>
+          <select className="h-8 w-auto max-w-full rounded-md border border-input bg-background px-2 text-xs" aria-label={t("admin.layout.moveToLabel", { field: f.key })} value="" onChange={(e) => e.target.value && move(e.target.value)}>
             <option value="">{t("admin.layout.moveTo")}</option>
             {sections.filter((s) => s.key !== where).map((s) => (
               <option key={s.key} value={s.key}>
@@ -119,17 +119,36 @@ function Preview({ t, lay, fields, schema, mode }: { t: Translate; lay: Lay; fie
   const byKey = new Map(fields.map((f) => [f.key, f]))
   // L4: a masked field is dropped from every rendering. The same forms-core functions as the portal and the ticket page.
   const visible = (k: string) => byKey.has(k) && !byKey.get(k)!.masked
+  // Empty, disabled controls of the portal's own kinds: no placeholder and no value (the preview never holds a record).
   const control = (k: string) => {
     const f = byKey.get(k)!
+    const id = `preview-control-${k}`
+    const common = { id, disabled: true, className: "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm" }
+    const input =
+      f.kind === "select" ? (
+        <select {...common} defaultValue="" aria-label={f.title}>
+          <option value="" />
+        </select>
+      ) : f.kind === "boolean" ? (
+        <input id={id} type="checkbox" disabled className="size-5" />
+      ) : f.kind === "date" ? (
+        <input {...common} type="date" />
+      ) : f.kind === "date-time" ? (
+        <input {...common} type="datetime-local" />
+      ) : f.kind === "number" || f.kind === "integer" ? (
+        <input {...common} type="number" />
+      ) : f.kind === "textarea" ? (
+        <textarea {...common} className="min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm" />
+      ) : (
+        <input {...common} type="text" />
+      )
     return (
-      <div key={k} className="flex flex-col gap-1 text-sm" data-testid={`preview-${k}`}>
-        <span className="font-medium">
+      <div key={k} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3 text-sm" : "flex flex-col gap-1 text-sm"} data-testid={`preview-${k}`}>
+        <label htmlFor={id} className="font-medium">
           {f.title}
           {f.required ? <span aria-hidden="true"> *</span> : null}
-        </span>
-        <div aria-hidden="true" className="flex h-9 items-center rounded-md border bg-card px-2 text-xs text-muted-foreground">
-          {kindLabel(t, f)}
-        </div>
+        </label>
+        {input}
       </div>
     )
   }
@@ -163,7 +182,7 @@ function Preview({ t, lay, fields, schema, mode }: { t: Translate; lay: Lay; fie
         <ol className="flex flex-wrap gap-3 text-sm" aria-label={t("admin.layout.previewSteps")}>
           {steps.map((s, i) => (
             <li key={s.key} {...(i === n ? { "aria-current": "step" as const } : {})} className={i === n ? "font-semibold" : "text-muted-foreground"}>
-              {i + 1}. {s.title}
+              {s.title}
             </li>
           ))}
         </ol>

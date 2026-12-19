@@ -67,4 +67,10 @@ describe("layout model", () => {
     expect(keyOfPointer("/definition/layout/portal/fields", "required:a", l)).toBe("a")
     expect(keyOfPointer("/definition/layout/sections/0/title", undefined, l)).toBeNull()
   })
+  it("reserves the section key other", () => {
+    const l = addSection(startLayout(fields), "Other")!
+    expect(l.sections.map((x) => x.key)).toEqual(["details", "other_2"])
+    const bad = { ...l, sections: [{ ...l.sections[0]!, key: "other" }] }
+    expect(validate(bad, fields).map((p) => p.message)).toContain('the section key "other" is reserved for the trailing Other section')
+  })
 })

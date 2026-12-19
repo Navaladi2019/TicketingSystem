@@ -1,7 +1,7 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
-import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, optionsOf, parseRule, portalView, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Layout, type Scalar } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, hiddenByRules, optionsOf, parseRule, portalView, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Layout, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
@@ -274,6 +274,7 @@ function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
 
 function Fields({ fields, siblings, values, errors, base, onChange, after }: { fields: Field[]; siblings?: Field[]; values: Values; errors: Record<string, string>; base: string; onChange: (key: string, v: unknown) => void; after?: { key: string; node: React.ReactNode } | undefined }) {
   const t = useT()
+  const { zone } = useDisplayTimeZone()
   const uid = React.useId()
   return (
     <>
@@ -292,12 +293,13 @@ function Fields({ fields, siblings, values, errors, base, onChange, after }: { f
           }
           const error = errors[pointer]
           const control = (
-            <div key={f.key} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3" : "flex flex-col gap-1.5"}>
+            <div key={f.key} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3 max-md:min-h-11" : "flex flex-col gap-1.5"}>
               <Label htmlFor={id}>
                 {f.label}
                 {f.required ? <span className="ml-1 text-muted-foreground">({t("form.requiredMark")})</span> : null}
               </Label>
               <FieldControl field={f} id={id} value={values[f.key]} error={error} onChange={(v) => onChange(f.key, v)} />
+              {f.kind === "date-time" ? <p className="text-sm text-muted-foreground">{t("time.zoneCaption", { zone })}</p> : null}
               {error ? (
                 <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
                   {error}
@@ -359,15 +361,15 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
   const [attempts, setAttempts] = React.useState(0)
   const summary = React.useRef<HTMLParagraphElement>(null)
   const [stepNo, setStepNo] = React.useState(0)
-  // ADR-014: the portal's fields and steps. Only fields the caller may write and read are named (L4), so a masked one is never a step field.
-  const steps = React.useMemo(() => {
-    const keys = new Set(fields.map((f) => f.key))
-    // L4: a field the caller may not read is never drawn, whatever the layout names.
-    return portalView(schema, layout, (k) => keys.has(k) && (readable === undefined || readable.includes(k)))
-  }, [schema, layout, fields, readable])
+  // ADR-014: the portal's fields and steps, worked out from the live values: a step whose fields are all hidden by a
+  // category rule (`x-nava-rule`) drops out of the count. Only fields the caller may write and read are named (L4).
+  const keys = new Set(fields.map((f) => f.key))
+  const hidden = hiddenByRules(schema, Object.fromEntries(fields.map((f) => [f.key, normalized(f, values[f.key])])))
+  const steps = portalView(schema, layout, (k) => keys.has(k) && !hidden.has(k) && (readable === undefined || readable.includes(k)))
   const byKey = new Map(fields.map((f) => [f.key, f]))
   const stepList = steps?.map((s) => ({ ...s, items: s.fields.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])) })) ?? null
   const last = stepList ? stepList.length - 1 : 0
+  // The step index is clamped when the count shrinks.
   const at = Math.min(stepNo, last)
   const drawn = stepList ? stepList.flatMap((s) => s.items) : fields
   const drawnKeys = new Set(drawn.map((f) => f.key))
@@ -518,21 +520,21 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
       </div>
       <div className="flex gap-3">
         {stepList && at > 0 ? (
-          <Button type="button" variant="outline" onClick={() => { setStepNo(at - 1); setClientErrors({}) }}>
+          <Button type="button" variant="outline" className="max-md:min-h-11" onClick={() => { setStepNo(at - 1); setClientErrors({}) }}>
             {t("portal.raise.back")}
           </Button>
         ) : null}
         {stepList && at < last ? (
-          <Button type="button" onClick={next}>
+          <Button key="next" type="button" className="max-md:min-h-11" onClick={next}>
             {t("portal.raise.next", { title: stepList[at + 1]!.title })}
           </Button>
         ) : (
-          <Button type="submit" disabled={submitting || blocked !== undefined} aria-disabled={submitting || blocked !== undefined} aria-describedby={blocked ? blockedId : undefined}>
+          <Button key="submit" type="submit" className="max-md:min-h-11" disabled={submitting || blocked !== undefined} aria-disabled={submitting || blocked !== undefined} aria-describedby={blocked ? blockedId : undefined}>
             {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}
           </Button>
         )}
         {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" className="max-md:min-h-11" onClick={onCancel}>
             {t("portal.raise.cancel")}
           </Button>
         ) : null}

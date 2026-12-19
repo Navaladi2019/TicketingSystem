@@ -37,3 +37,25 @@ describe("ticket page with a layout", () => {
     expect(await axeViolations()).toEqual([])
   })
 })
+
+describe("ticket page: a section whose fields the category hides", () => {
+  const show = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } })
+  const BASE = { ...INCIDENT_SCHEMA, required: ["short_description"], properties: { short_description: INCIDENT_SCHEMA.properties.short_description, category: { type: "string", title: "Category", enum: ["hardware", "software"] } } }
+  const FORM = { ...BASE, properties: { ...BASE.properties, device_model: { type: "string", title: "Device model", ...show("hardware") }, app_name: { type: "string", title: "App name", ...show("software") } } }
+  const CATEGORIES = { format: 1, field: "category", items: { hardware: { required: [] }, software: { required: [] } } }
+  const ALL = ["short_description", "category", "device_model", "app_name"]
+  const typed: FakeType = {
+    ...FULFILLER_TYPE, schema: BASE, form_schema: FORM, categories: CATEGORIES, readable: ALL, writable: ALL,
+    layout: { format: 1, pinned: [], sections: [{ key: "hw", title: "Hardware", fields: ["device_model"] }, { key: "sw", title: "Software", fields: ["app_name"] }] },
+  }
+
+  it("is not drawn, and comes back when the category changes", async () => {
+    const records = [{ ...rec(1, { short_description: "Laptop", category: "hardware", device_model: "X1", app_name: "Word" }), version: 1 }]
+    await renderApp(fakeApi({ types: [typed], records }).api, URL1)
+    await expect.poll(() => document.querySelector("[data-testid=section-hw]")?.textContent).toContain("Device model")
+    expect(document.querySelector("[data-testid=section-sw]")).toBeNull()
+    await page.getByLabelText("Category", { exact: true }).selectOptions("software")
+    await expect.poll(() => document.querySelector("[data-testid=section-sw]")?.textContent).toContain("App name")
+    expect(document.querySelector("[data-testid=section-hw]")).toBeNull()
+  })
+})

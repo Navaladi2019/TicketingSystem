@@ -7,6 +7,8 @@ import { properties, requiredOf, type Obj } from "./model"
 export const MAX_PINNED = 6
 export const MAX_SECTIONS = 50
 export const SECTION_KEY_RE = /^[a-z][a-z0-9_]{0,40}$/
+/** The trailing "Other" section's own key: a section of yours may not take it, or it would take the heading. */
+export const RESERVED_KEY = "other"
 
 export interface LField {
   key: string
@@ -139,7 +141,7 @@ export function moveSection(l: Lay, key: string, dir: -1 | 1): Lay | null {
 export const sectionKey = (title: string, taken: string[]) => {
   const base = title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^[^a-z]+/, "").slice(0, 36) || "section"
   let key = base
-  for (let n = 2; taken.includes(key); n++) key = `${base}_${n}`
+  for (let n = 2; taken.includes(key) || key === RESERVED_KEY; n++) key = `${base}_${n}`
   return key
 }
 
@@ -192,6 +194,7 @@ export function validate(l: Lay, fields: LField[]): Problem[] {
   const keys = new Set<string>()
   l.sections.forEach((s, i) => {
     if (!SECTION_KEY_RE.test(s.key)) out.push({ pointer: `/sections/${i}/key`, message: "invalid section key" })
+    if (s.key === RESERVED_KEY) out.push({ pointer: `/sections/${i}/key`, message: `the section key "${RESERVED_KEY}" is reserved for the trailing Other section` })
     if (keys.has(s.key)) out.push({ pointer: `/sections/${i}/key`, message: "duplicate section key" })
     keys.add(s.key)
     if (s.title.length < 1 || s.title.length > 80) out.push({ pointer: `/sections/${i}/title`, message: "title must be 1 to 80 characters" })

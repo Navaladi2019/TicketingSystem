@@ -84,8 +84,31 @@ it("a section title with markup is shown as text", async () => {
 })
 
 it("a masked field never appears in the preview, and an all-masked section disappears", async () => {
-  const s: AdminState = { ...state(), access: { version: 1, masks: [{ field: "notes", read: { groups: [], users: [] }, write: { groups: [], users: [] } }] } }
+  const s: AdminState = {
+    ...state({ layout: { format: 1, pinned: [], sections: [{ key: "main", title: "Main", fields: ["full_name", "dob", "city"] }, { key: "hush", title: "Hush heading", fields: ["notes"] }], portal: { fields: ["full_name", "dob"] } } as never }),
+    access: { version: 1, masks: [{ field: "notes", read: { groups: [], users: [] }, write: { groups: [], users: [] } }] },
+  }
   await open(s)
-  await expect.poll(() => document.querySelector('[data-testid="preview-notes"]')).toBeNull()
-  expect(document.querySelector('[data-testid="preview-full_name"]')).not.toBeNull()
+  await page.getByRole("button", { name: "Workspace" }).click()
+  await expect.element(page.getByTestId("preview-full_name")).toBeVisible()
+  expect(document.querySelector('[data-testid="preview-notes"]')).toBeNull()
+  expect(document.querySelector("[data-testid=preview-workspace]")?.textContent).not.toContain("Hush heading")
+})
+
+it("shows an error, not an unmasked preview, when the mask list cannot be loaded", async () => {
+  const made = adminApi(state())
+  const api = { ...made.api, access: { ...made.api.access, get: async () => { throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" }) } } } as typeof made.api
+  await renderApp(api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect.poll(() => document.querySelector("[data-testid=preview]")).toBeNull()
+  await expect.element(page.getByRole("alert")).toBeVisible()
+})
+
+it("the preview draws empty disabled controls of the portal's kinds and no step numbers", async () => {
+  await open(state())
+  const dob = document.querySelector("[data-testid=preview-dob] input") as HTMLInputElement
+  expect(dob.type).toBe("date")
+  expect(dob.disabled).toBe(true)
+  expect(dob.value).toBe("")
+  expect(dob.placeholder).toBe("")
 })

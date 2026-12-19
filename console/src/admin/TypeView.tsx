@@ -12,7 +12,7 @@ import { CategoriesTab } from "./CategoriesTab"
 import { LayoutTab } from "./LayoutTab"
 import { tagClass, useTenantId, useType } from "./common"
 import { kindOf, maskedFields, properties, requiredOf, TAGS, type Obj } from "./model"
-import type { BackfillStatus, EntityTypeVersion } from "@nava/sdk"
+import { NavaProblem, type BackfillStatus, type EntityTypeVersion } from "@nava/sdk"
 
 function Banner({ typeKey, status }: { typeKey: string; status: BackfillStatus | undefined }) {
   const t = useT()
@@ -157,8 +157,10 @@ export function TypeView({ typeKey }: { typeKey: string }) {
     queryFn: async () => {
       try {
         return (await api.access.get(typeKey)).masks
-      } catch {
-        return []
+      } catch (e) {
+        // Never published is no masks. Any other failure is an error: the Layout tab must not draw an unmasked preview.
+        if (e instanceof NavaProblem && e.status === 404) return []
+        throw e
       }
     },
   })
@@ -222,7 +224,13 @@ export function TypeView({ typeKey }: { typeKey: string }) {
       ) : null}
       {layoutOpened ? (
         <div role="tabpanel" id="panel-layout" aria-labelledby="tab-layout" hidden={tab !== "layout"}>
+          {access.isPending ? (
+            <Spinner />
+          ) : access.isError ? (
+            <ApiErrorState error={access.error} onRetry={() => void access.refetch()} onSignIn={() => void signIn("/admin")} />
+          ) : (
           <LayoutTab key={loads} typeKey={typeKey} version={v} masked={maskedFields(access.data)} onPublished={(saved) => { setLayoutDone(saved.version); void published(saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />
+          )}
         </div>
       ) : null}
       {tab !== "categories" && tab !== "layout" ? (
