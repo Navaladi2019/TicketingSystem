@@ -4,20 +4,14 @@
 # runs scripts/acceptance/s77.sh (steps 1 to 4, nava-worker with NAVA_DATE_SWEEP_INTERVAL=1m,
 # Prometheus from the operator profile), then the S11b case (step 5) on the same stack.
 #
-# Triggers: a pull request into the S77 story branch or into main that touches the date-trigger
-# kit or this file (the run is of the PR's merge result), and a manual run (workflow_dispatch,
-# once this file is on the default branch).
+# Trigger: a manual run only (workflow_dispatch), on a commit before S78. Step 1 expects publishing
+# a date trigger to be refused, and S78 (TICK-1567) allows it, so the kit fails from S78 on. Its
+# successor is acceptance-s78.
 #
 # The transcript (no tokens) is uploaded as artifact s77-acceptance-transcript.
 name: acceptance-s77
 
 on:
-  pull_request:
-    branches: ['TICK-1566/s77-date-triggers-engine', 'main']
-    paths:
-      - 'scripts/acceptance/s77.sh'
-      - 'docs/acceptance/S77/**'
-      - '.github/workflows/acceptance-s77.yml'
   workflow_dispatch:
 
 permissions:

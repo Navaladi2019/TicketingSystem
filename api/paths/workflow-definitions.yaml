@@ -66,7 +66,7 @@ paths:
         even the idempotency record: it answers 200 `{date_trigger}` and may
         be sent again with the same key. `include_already_due=true` makes the
         first sweep of a new or changed date trigger start the records that
-        are already due; without it only dates from today on start. It is part
+        are already due; without it only dates due after today start. It is part
         of the request fingerprint, so the same key with another value is
         409, and `include_already_due=false` and leaving the parameter out
         are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep

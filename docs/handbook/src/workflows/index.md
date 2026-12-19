@@ -13,7 +13,7 @@ Durable work runs on Temporal, and it is entered only through the transactional 
 | `nava.interpreter` | production (fakes in `interptest`) | yes, since S11b | [Workflow interpreter](nava-interpreter.md) |
 | `field_index.coordinator` (and its child runs) | production | yes, since S21 | [Field-index backfill and removal](field-index-backfill.md) |
 | `schema.backfill` | production | yes, since S29 | [Schema backfill](schema-backfill.md) |
-| `date.sweep` | production | yes, since S77, but idle until S78 lets an admin publish a date trigger | [Date sweep](date-sweep.md) |
+| `date.sweep` | production | yes, since S77; used once a tenant publishes a date trigger (S78) | [Date sweep](date-sweep.md) |
 
 Start with [the durable path](outbox-relay-worker.md): how a row becomes a workflow start or signal, the relay's outcomes, the idempotency keys and the `workerguard` interceptor every workflow runs behind.
 
