@@ -69,6 +69,9 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     const valuesForbidden: string[] = []
     const bodyReads: Promise<void>[] = []
     const variants = () => valuesForbidden.flatMap((v) => (/^\d{4,}$/.test(v) ? [v, Number(v).toLocaleString("en-US"), Number(v).toLocaleString("de-DE")] : [v]))
+    // Bodies the guard could not check. They only matter to a test that looks for a value, which is known at the end
+    // (forbidValue may come after the first request), so they are kept apart from `problems` until then.
+    const unchecked: string[] = []
     const sentUrls: string[] = []
     // The /api/ requests that have not finished: a response that comes after the last check is still read.
     const open = new Set<Request>()
@@ -88,7 +91,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       open.delete(r)
       // A call the page itself cancelled (a route change) has nothing to check; a connection cut or reset may have held the value, and as canary/harness.ts does (N4) it fails closed.
       const why = r.failure()?.errorText ?? ""
-      if (isApi(r) && !/ERR_ABORTED|aborted|cancel/i.test(why)) problems.push(`CI-C1: ${r.method()} ${new URL(r.url()).pathname} failed (${why}), so its body was not checked`)
+      if (isApi(r) && !/ERR_ABORTED|aborted|cancel/i.test(why)) unchecked.push(`CI-C1: ${r.method()} ${new URL(r.url()).pathname} failed (${why}), so its body was not checked`)
     })
     context.on("response", (r) => {
       let path = ""
@@ -106,7 +109,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
           () => {
             // Only a redirect has no body. Any other body the guard cannot read is one it did not check (as canary/harness.ts: unreadable).
             const status = r.status()
-            if (!(status >= 300 && status < 400)) problems.push(`CI-C1: the body of ${r.request().method()} ${path} (${status}) could not be read, so it was not checked`)
+            if (!(status >= 300 && status < 400)) unchecked.push(`CI-C1: the body of ${r.request().method()} ${path} (${status}) could not be read, so it was not checked`)
           },
         ),
       )
@@ -181,16 +184,18 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       watch: (p) => watchPage(p, problems, logs),
     })
     // A response that is still coming is waited for (bounded): its body is read and checked before the run is judged.
-    await new Promise((ok) => setTimeout(ok, 250)) // a request the page just made reaches the context's request event first
-    const deadline = Date.now() + 10_000
+    if (valuesForbidden.length > 0) await new Promise((ok) => setTimeout(ok, 250)) // a request the page just made reaches the context's request event first
+    const deadline = Date.now() + (valuesForbidden.length > 0 ? 10_000 : 0)
     for (let seen = -1; (open.size > 0 || seen !== bodyReads.length) && Date.now() < deadline; ) {
       seen = bodyReads.length
       await Promise.all(bodyReads)
       if (open.size > 0) await new Promise((ok) => setTimeout(ok, 50))
     }
-    if (open.size > 0) problems.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
+    if (open.size > 0) unchecked.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
+    // A test that looks for a value fails closed on a body it could not check; one that looks for none has nothing to miss.
+    if (valuesForbidden.length > 0) problems.push(...unchecked)
     // The value in a URL, a request body or a console line is a leak too.
     const encoded = (v: string) => [v, encodeURIComponent(v)]
     for (const v of variants().flatMap(encoded)) {
