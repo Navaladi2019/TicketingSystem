@@ -1,5 +1,5 @@
-// TICK-1429: guard.forbidValue also checks what the console sends. The SDK calls fetch() with a Request object, for which
-// Playwright's postData() is null, so the guard once looked at nothing here and said nothing.
+// TICK-1429: guard.forbidValue also checks what the console sends. In Chromium, Playwright's postData() is null for the
+// SDK's calls, so the guard once looked at nothing here and said nothing.
 import type { IncomingMessage } from "node:http"
 import { fileURLToPath } from "node:url"
 

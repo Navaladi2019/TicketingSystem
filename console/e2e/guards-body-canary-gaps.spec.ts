@@ -11,7 +11,7 @@ const CANARY = "424242"
 const notExpectedRed = () => void (test.info().expectedStatus = "passed")
 
 /** Opens a page on a real server whose /api/v1/groups is answered by `api` (a routed answer is never cut or late). */
-async function open(guard: Guard, api: (res: ServerResponse) => void, beforeClose?: () => Promise<void>) {
+async function open(guard: Guard, api: (res: ServerResponse) => void, { beforeClose, forbid = true }: { beforeClose?: () => Promise<void>; forbid?: boolean } = {}) {
   const server: Server = createServer((req, res) => {
     if (req.url?.startsWith("/api/")) return api(res)
     res.writeHead(200, { "content-type": "text/html" })
@@ -20,7 +20,7 @@ async function open(guard: Guard, api: (res: ServerResponse) => void, beforeClos
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok))
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   guard.setOrigins(origin, "http://issuer.test/realms/nava")
-  guard.forbidValue(CANARY)
+  if (forbid) guard.forbidValue(CANARY)
   // The server stops after the guard closed the context. An afterEach runs before that, and cuts the answers the guard still waits for.
   const close = guard.context.close.bind(guard.context)
   guard.context.close = async () => {
@@ -65,9 +65,11 @@ test("a body still open when the context closes turns the run red (the page has 
       res.writeHead(200, { "content-type": "application/json", "content-length": "100000" })
       res.write(`{"salary":${CANARY},`)
     },
-    async () => {
-      for (let i = 0; i < 100 && !got.includes(CANARY); i++) await new Promise((ok) => setTimeout(ok, 50))
-      if (!got.includes(CANARY)) notExpectedRed()
+    {
+      beforeClose: async () => {
+        for (let i = 0; i < 100 && !got.includes(CANARY); i++) await new Promise((ok) => setTimeout(ok, 50))
+        if (!got.includes(CANARY)) notExpectedRed()
+      },
     },
   )
   // The guard's last read of the page starts the call, so it comes after the wait for open calls.
@@ -80,6 +82,18 @@ test("a body still open when the context closes turns the run red (the page has 
     }
     Object.defineProperty(document.body, "innerText", { get: () => (setTimeout(() => void call().catch(() => {}), 15), text) })
   })
+})
+
+test("a body read before forbidValue was called turns the run red", async ({ guard }) => {
+  test.fail()
+  await open(guard, (res) => void res.writeHead(200, { "content-type": "application/json" }).end(`{"salary":${CANARY}}`), { forbid: false })
+  const got = await guard.page.evaluate(async () => (await window.fetch("/api/v1/groups")).text())
+  if (!got.includes(CANARY)) {
+    notExpectedRed()
+    throw new Error("setup: the page never saw the canary")
+  }
+  await guard.page.waitForTimeout(200)
+  guard.forbidValue(CANARY)
 })
 
 test("the value in a console log line turns the run red", async ({ guard }) => {

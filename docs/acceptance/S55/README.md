@@ -2,7 +2,7 @@
 
 Story TICK-1427 · tasks TICK-1429 (P13A1-11, the Access tab and this kit) and TICK-1428 (the Layout tab) · design [ADR-012-A1](../../adr/ADR-012-A1-ai-drafted-access-two-person.md) A1-7 to A1-9, A1-12, and [ADR-014](../../adr/ADR-014-entity-layout.md) L4, L6.
 
-**Result: not run yet.** The fresh-stack run is arranged after review (`story-acceptance`); this page gets its result and transcript then.
+**Result: passed, 11 of 11 browser checks, on 19 December 2026.** [Run 50539195112](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50539195112) of the `acceptance-s55` workflow, on a fresh stack with two tenants, at commit `1ebde3453`. Its `s55-acceptance` artifact holds the transcript (`s55-kit-run.txt`) and the screenshots.
 
 Tenant `acme` is tenant A of `docs/acceptance/guide/tools/seed.sh`.
 
@@ -60,7 +60,7 @@ npx playwright test --project s55-kit
 | Criterion (TICK-1429) | Where it is checked |
 |---|---|
 | 1. Journeys for steps 1, 2 and the setting as two admins, axe clean, keyboard reachable | `s55-kit.spec.ts`; the same flows with a fake API in `console/test/component/admin-approval.test.tsx` |
-| 2. The impact panel shows keys and counts only | The canary in `s55-kit.spec.ts`, checked in every response body and page text by the shared guard (`guard.forbidValue`), with red-path checks in `guards-body-canary.spec.ts` and, for what the console sends, `guards-body-canary-sent.spec.ts`; `ImpactPanel.tsx` renders only keys and numbers |
-| 3. The kit runs on a fresh stack | Pending: arranged after review |
+| 2. The impact panel shows keys and counts only | The canary in `s55-kit.spec.ts`, checked in every response body and page text by the shared guard (`guard.forbidValue`), with red-path checks in `guards-body-canary.spec.ts` and `guards-body-canary-gaps.spec.ts` and, for what the console sends, `guards-body-canary-sent.spec.ts`; `ImpactPanel.tsx` renders only keys and numbers |
+| 3. The kit runs on a fresh stack | [Run 50539195112](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50539195112): fresh stack, seed and all 11 checks green. The workflow runs again on every pull request into the story branch |
 
 The browser checks change tenant A's access, setting and layout: run them once per fresh stack.

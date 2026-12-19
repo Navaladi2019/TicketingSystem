@@ -54,8 +54,9 @@ async function watchPage(page: Page, problems: string[], logs: string[]) {
 }
 
 /**
- * Runs in every page before its own scripts: reports the body of each call made with fetch(). Playwright's postData() is
- * null when the page passes a Request object, as the SDK does, so the network events alone never show what the console sends.
+ * Runs in every page before its own scripts: reports the body of each call made with fetch(). In Chromium, Playwright's
+ * postData() is null for the SDK's calls unless the test routes them (canary/harness.ts does), so the network events alone
+ * do not show what the console sends.
  */
 function reportSentBodies() {
   const w = window as unknown as { __navaSent?: (method: string, url: string, body: string | null) => Promise<void> }
