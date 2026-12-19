@@ -2,9 +2,9 @@
 title: "8. Workflows"
 section: tour
 status: delivered
-sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go]
-adrs: [ADR-001, ADR-003, ADR-008, ADR-010]
-stories: [S11a, S11b, S27, S28, S31, S32]
+sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md]
+adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019]
+stories: [S11a, S11b, S27, S28, S31, S32, S77]
 tables: [outbox]
 packages: [internal/workflow/interp, cmd/nava-worker, internal/configsurface]
 ---
@@ -90,9 +90,29 @@ A `condition` step can test a field (`field`, `op` `eq`/`ne`/`in`, `value`) or, 
 - Only that one policy is asked, not the OR of every policy. The answer is "no" when the person column is empty, the person is not a live principal of the tenant, the policy is voided, or the policy does not grant `op`.
 - A name the entity type does not have (including a policy only another tenant has) is "no" as well, and is also logged, counted in `authz_policy_ref_missing_total` and audited as `policy_ref_refused`. See [S32](../stories/s32.md#finding-the-missing-policy-entry) for how an admin finds the entry.
 
+## Triggers: `when` and dates (S77)
+
+[S77](../stories/s77.md) (ADR-019 D10, D11) teaches the platform two new trigger features, but **you cannot publish them yet**. This release only reads them; S78 lets you publish them (ADR-019 D14: a new trigger ships over two releases, so undoing the second never breaks a stored workflow).
+
+```json
+"trigger": { "on": "date.due", "entity": "contract", "field": "end_date", "offset": "-P30D",
+             "when": { "field": { "path": "/status", "op": "eq", "value": "active" } } }
+```
+
+- **`on: date.due`** starts the workflow when a date property plus the offset is today or earlier in the tenant's time zone: here, 30 days before the contract ends. An hourly background check, [the date sweep](../workflows/date-sweep.md), finds such records; a record saved with a date that is already due starts at once.
+- **`when`** is an optional condition on any trigger (`all`, `any`, `not`, and field tests with `eq`, `ne`, `in`).
+- **Publishing either today** answers `422 workflow_definition_invalid` with rule `not_available` at `/trigger/on` or `/trigger/when`, and stores nothing. A malformed `when` is `invalid`, as before.
+
+Two things to expect once S78 switches it on:
+
+- A date value fires **once** per record. Changing the offset never makes it fire again for the same date; a new date (a renewed contract) does.
+- `when` on `record.created` or `record.updated` is checked after **every** write, so each edit that leaves it true starts the workflow again. It does not mean "only when it becomes true".
+
+If the hourly check stops for a tenant, operators get the alert `DateSweepChainDead`, and the tenant's admin restarts it with `POST /api/v1/workflows/date-sweep:restart`.
+
 ## Adding or removing a step type
 
-The step catalog today is `condition`, `branch`, `timer`, `wait_signal`, `update_record` and `end`, with condition operators `eq`, `ne`, `in`, the condition's named-policy test (`policy`, `who`, `op` `read`/`write`, S32) and triggers `record.created`, `record.updated`. A tenant's published definition keeps working after an upgrade within a major version: the catalog is additive-only (ADR-008 D12), and the upgrade-compatibility suite (M-X2, S27) checks that on every PR.
+The step catalog today is `condition`, `branch`, `timer`, `wait_signal`, `update_record` and `end`, with condition operators `eq`, `ne`, `in`, the condition's named-policy test (`policy`, `who`, `op` `read`/`write`, S32) and triggers `record.created`, `record.updated` and, read but not yet publishable (S77), `date.due` and `when`. A tenant's published definition keeps working after an upgrade within a major version: the catalog is additive-only (ADR-008 D12), and the upgrade-compatibility suite (M-X2, S27) checks that on every PR.
 
 - **Adding** a step type, step field, operator or trigger: change `internal/workflow/def` (its `schema.json` and `Parse`), then list the new item in `internal/configsurface/testdata/inventory.json` and add a fixture `internal/configsurface/testdata/fixtures/workflow/<name>.json` that uses it. Without them `task test` fails with `unlisted: …` or `no fixture: …`.
 - **Deprecating** one: keep it in the code and in the inventory, and add `{"item": "workflow.step_types/<name>", "since": "<version>"}` to the inventory's `deprecated` list. It must stay listed and its fixture must keep parsing until the next major.
