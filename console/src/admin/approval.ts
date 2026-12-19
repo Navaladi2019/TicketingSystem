@@ -117,38 +117,78 @@ export type Published = AccessPolicy | null
 
 export interface DiffLine {
   kind: "added" | "removed" | "changed"
-  /** `rule` or `mask`. */
-  of: "rule" | "mask"
+  of: "rule" | "condition" | "mask"
+  /** The rule or condition name, or the masked field's key. */
+  name: string
+  /** What the published version has (`undefined`: nothing). A rule or condition is one object; a mask entry is a list (a field may carry several masks). */
+  before?: unknown
+  /** What the request would publish. */
+  after?: unknown
+}
+
+interface Named {
   name: string
 }
 
-interface DocLike {
-  policies?: { name: string }[]
+/** JSON with sorted keys and sorted id lists inside `groups` and `users`, so equal rules compare equal. */
+export function canonical(v: unknown): string {
+  const walk = (x: unknown, key?: string): unknown => {
+    if (Array.isArray(x)) {
+      const a = x.map((y) => walk(y))
+      return key === "groups" || key === "users" ? [...a].sort() : a
+    }
+    if (x && typeof x === "object") return Object.fromEntries(Object.keys(x).sort().map((k) => [k, walk((x as Record<string, unknown>)[k], k)]))
+    return x
+  }
+  return JSON.stringify(walk(v))
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const byName = (list: unknown): Map<string, Named> => new Map(((Array.isArray(list) ? list : []) as Named[]).filter((x) => x && typeof x.name === "string").map((x) => [x.name, x]))
 
 /**
- * The difference between what is published and what a request would publish, by rule name and mask field.
- * Only names appear: what changed inside a rule is read from the rule's own sentence.
+ * The difference between what is published and what a request would publish: rules and named conditions by name, and
+ * masks by field as a multiset (a field may carry several masks; removing the stricter one is a change). The items carry
+ * the whole before and after, so the page can show who and what; this never reduces a change to a name.
  */
 export function diffAccess(current: { rules: unknown; masks: unknown } | null, next: { document: unknown; masks: unknown }): DiffLine[] {
   const out: DiffLine[] = []
-  const rulesOf = (d: unknown) => new Map(((d as DocLike | null)?.policies ?? []).map((p) => [p.name, p]))
-  const before = rulesOf(current?.rules)
-  const after = rulesOf(next.document)
-  for (const [name, p] of after) {
-    if (!before.has(name)) out.push({ kind: "added", of: "rule", name })
-    else if (!same(before.get(name), p)) out.push({ kind: "changed", of: "rule", name })
+  const rules = (d: unknown) => (d && typeof d === "object" ? (d as { policies?: unknown; conditions?: unknown }) : {})
+  const compare = (of: "rule" | "condition", a: Map<string, Named>, b: Map<string, Named>) => {
+    for (const [name, v] of b) {
+      if (!a.has(name)) out.push({ kind: "added", of, name, after: v })
+      else if (canonical(a.get(name)) !== canonical(v)) out.push({ kind: "changed", of, name, before: a.get(name), after: v })
+    }
+    for (const [name, v] of a) if (!b.has(name)) out.push({ kind: "removed", of, name, before: v })
   }
-  for (const name of before.keys()) if (!after.has(name)) out.push({ kind: "removed", of: "rule", name })
-  const masksOf = (m: unknown) => new Map(((m ?? []) as { field: string }[]).map((x) => [x.field, x]))
-  const mb = masksOf(current?.masks)
-  const ma = masksOf(next.masks)
-  for (const [name, m] of ma) {
-    if (!mb.has(name)) out.push({ kind: "added", of: "mask", name })
-    else if (!same(mb.get(name), m)) out.push({ kind: "changed", of: "mask", name })
+  compare("rule", byName(rules(current?.rules).policies), byName(rules(next.document).policies))
+  compare("condition", byName(rules(current?.rules).conditions), byName(rules(next.document).conditions))
+  const masksBy = (m: unknown) => {
+    const by = new Map<string, unknown[]>()
+    for (const x of (Array.isArray(m) ? m : []) as { field?: string }[]) {
+      const f = typeof x?.field === "string" ? x.field : ""
+      by.set(f, [...(by.get(f) ?? []), x])
+    }
+    return by
   }
-  for (const name of mb.keys()) if (!ma.has(name)) out.push({ kind: "removed", of: "mask", name })
+  const mb = masksBy(current?.masks)
+  const ma = masksBy(next.masks)
+  const minus = (a: unknown[], b: unknown[]) => {
+    const left = b.map(canonical)
+    return a.filter((x) => {
+      const k = canonical(x)
+      const at = left.indexOf(k)
+      if (at < 0) return true
+      left.splice(at, 1)
+      return false
+    })
+  }
+  for (const field of new Set([...mb.keys(), ...ma.keys()])) {
+    const was = mb.get(field) ?? []
+    const now = ma.get(field) ?? []
+    const gone = minus(was, now)
+    const added = minus(now, was)
+    if (gone.length === 0 && added.length === 0) continue
+    out.push({ kind: gone.length === 0 ? "added" : added.length === 0 ? "removed" : "changed", of: "mask", name: field, ...(gone.length ? { before: gone } : {}), ...(added.length ? { after: added } : {}) })
+  }
   return out
 }

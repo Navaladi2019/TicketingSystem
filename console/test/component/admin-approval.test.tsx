@@ -5,7 +5,7 @@ import { focusManager } from "@tanstack/react-query"
 import { NavaProblem } from "@nava/sdk"
 import type { AccessChangeRequest, AccessEvaluation } from "@nava/sdk"
 
-import { adminApi, EVAL_OK, INCIDENT_RULES, ME_ID, REQ, ZERO, type AdminState } from "./admin-fake"
+import { adminApi, EVAL_OK, INCIDENT_RULES, ME_ID, REQ, type AdminState } from "./admin-fake"
 import { axeViolations, renderApp } from "./harness"
 
 vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), signIn: vi.fn(), signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn() }))
@@ -45,7 +45,7 @@ it("the dry run asks after an edit with the published version, and shows the bad
   const read = page.getByTestId("impact-read")
   await hasText(read, "about 1,840 all")
   await hasText(read, "about 14 all, 1,826 none")
-  await hasText(page.getByTestId("impact-mask-salary"), "Read: 1,840 people -> 14")
+  await hasText(page.getByTestId("impact-mask-salary"), "Read: about 1,840 people can use it → about 14")
   expect(await axeViolations()).toEqual([])
 })
 
@@ -54,7 +54,7 @@ it("rule problems from the dry run show on their rule and stop Publish", async (
   const { api } = adminApi(state({ evaluate: () => bad }))
   await renderApp(api, ACCESS)
   await edit()
-  await expect.element(page.getByText("/policies/0/when: This rule never matches.")).toBeVisible()
+  await expect.element(page.getByText("This rule never matches.", { exact: true })).toBeVisible()
   await expect.element(page.getByText("Fix the rule problems first; the impact is shown when the draft is valid.")).toBeVisible()
   expect((page.getByRole("button", { name: "Publish access" }).element() as HTMLButtonElement).disabled).toBe(true)
 })
@@ -260,4 +260,68 @@ it("turning the setting on is a PUT with the ETag", async () => {
   expect(calls.filedSetting.length).toBe(0)
 })
 
-void ZERO
+
+it("Approve stays disabled until the diff and the impact have both loaded, and while either failed", async () => {
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((r) => (release = r))
+  const { api } = adminApi(state({ ...openReq("g1"), evaluate: async () => { await gate; return WIDENING } }))
+  await renderApp(api, "/admin/access-change-requests/g1")
+  await expect.element(page.getByTestId("approve-wait")).toBeVisible()
+  expect((page.getByRole("button", { name: "Approve" }).element() as HTMLButtonElement).disabled).toBe(true)
+  release!()
+  await expect.poll(() => (page.getByRole("button", { name: "Approve" }).element() as HTMLButtonElement).disabled).toBe(false)
+})
+
+it("a failed impact check keeps Approve disabled", async () => {
+  const { api } = adminApi(state({ ...openReq("g2"), evaluate: () => { throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" }) } }))
+  await renderApp(api, "/admin/access-change-requests/g2")
+  await expect.element(page.getByText(/could not be loaded/)).toBeVisible()
+  expect((page.getByRole("button", { name: "Approve" }).element() as HTMLButtonElement).disabled).toBe(true)
+})
+
+it("the buttons are in the header, above the dry-run impact", async () => {
+  const { api } = adminApi(state({ ...openReq("g3"), evaluate: () => WIDENING }))
+  await renderApp(api, "/admin/access-change-requests/g3")
+  await expect.element(page.getByTestId("impact")).toBeVisible()
+  const top = (el: Element) => el.getBoundingClientRect().top
+  expect(top(page.getByRole("button", { name: "Approve" }).element())).toBeLessThan(top(page.getByTestId("impact").element()))
+})
+
+it("a stale request shows its full stored rules, not a diff", async () => {
+  const { api } = adminApi(state(openReq("g4", { stale: true })))
+  await renderApp(api, "/admin/access-change-requests/g4")
+  await expect.element(page.getByTestId("snapshot")).toBeVisible()
+  await expect.element(page.getByTestId("view-rule-requester_read")).toBeVisible()
+  await expect.element(page.getByTestId("diff")).not.toBeInTheDocument()
+})
+
+it("an approved request shows the rules it published", async () => {
+  const { api } = adminApi(state({ requests: [req({ id: "g5", state: "approved", decided_by: ME_ID, applied_version: 5, requested_by: BOB })] }))
+  await renderApp(api, "/admin/access-change-requests/g5")
+  await expect.element(page.getByRole("heading", { name: "Published rules" })).toBeVisible()
+  await expect.element(page.getByTestId("view-rule-requester_read")).toBeVisible()
+})
+
+it("an expired request still shows the diff against the published rules, without Approve", async () => {
+  const doc = structuredClone(INCIDENT_RULES)
+  doc.policies.push({ name: "extra", ops: ["read"], when: { shared: true } })
+  const { api } = adminApi(state(openReq("g6", { expired: true, document: doc as never })))
+  await renderApp(api, "/admin/access-change-requests/g6")
+  await expect.element(page.getByTestId("diff-rule-extra")).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+})
+
+it("the requests link is in the sidebar with the pending count", async () => {
+  const { api } = adminApi(state({ requests: [req({ id: "n1" }), req({ id: "n2" })] }))
+  await renderApp(api, "/admin")
+  await expect.element(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: /Access change requests/ })).toBeVisible()
+  await hasText(page.getByTestId("pending-count"), "2 pending")
+  await expect.element(page.getByRole("link", { name: "Two-person approval" })).toBeVisible()
+})
+
+it("the group search has a visible label", async () => {
+  const { api } = adminApi(state())
+  await renderApp(api, ACCESS)
+  await page.getByRole("button", { name: "Edit rule requester_read" }).click()
+  await expect.element(page.getByText("Search groups", { exact: true }).first()).toBeVisible()
+})

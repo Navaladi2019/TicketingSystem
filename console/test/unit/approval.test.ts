@@ -34,15 +34,19 @@ describe("approval helpers", () => {
     const rows = maskRows({ approximate: false, principals_total: 1840, ops: {} as never, masks: [{ field: "salary", op: "read", before: { hidden_from: 0 }, after: { hidden_from: 1826 } }] })
     expect(rows).toEqual([{ field: "salary", lines: [{ op: "read", before: 1840, after: 14 }] }])
   })
-  it("the diff names rules and masks by key only", () => {
-    const cur = { rules: { policies: [{ name: "a", ops: ["read"] }, { name: "b", ops: ["read"] }] }, masks: [{ field: "salary", read: 1 }] }
-    const next = { document: { policies: [{ name: "a", ops: ["read", "write"] }, { name: "c", ops: ["read"] }] }, masks: [] }
-    expect(diffAccess(cur, next)).toEqual([
-      { kind: "changed", of: "rule", name: "a" },
-      { kind: "added", of: "rule", name: "c" },
-      { kind: "removed", of: "rule", name: "b" },
-      { kind: "removed", of: "mask", name: "salary" },
-    ])
-    expect(diffAccess(null, next).map((d) => d.kind)).toEqual(["added", "added"])
+  it("the diff carries the whole before and after of every rule, condition and mask", () => {
+    const g = (id: string) => ({ member_of: { groups: [id], users: [] } })
+    const cur = { rules: { conditions: [{ name: "staff", expr: g("hr") }], policies: [{ name: "a", ops: ["read"], when: g("hr") }, { name: "b", ops: ["read"] }] }, masks: [{ field: "salary", read: { groups: ["hr"], users: [] }, write: { groups: [], users: [] } }] }
+    const next = { document: { conditions: [{ name: "staff", expr: g("contractors") }], policies: [{ name: "a", ops: ["read", "write"], when: g("hr") }, { name: "c", ops: ["read"] }] }, masks: [] }
+    const d = diffAccess(cur, next)
+    expect(d.map((x) => `${x.kind}:${x.of}:${x.name}`)).toEqual(["changed:rule:a", "added:rule:c", "removed:rule:b", "changed:condition:staff", "removed:mask:salary"])
+    expect(d[0]).toMatchObject({ before: { ops: ["read"] }, after: { ops: ["read", "write"] } })
+    expect(d[3]).toMatchObject({ before: { expr: g("hr") }, after: { expr: g("contractors") } })
+    expect(d[4]!.before).toEqual([cur.masks[0]])
+  })
+  it("removing one of two masks on a field is a change; the order of ids is not", () => {
+    const m = (...g: string[]) => ({ field: "salary", read: { groups: g, users: [] }, write: { groups: [], users: [] } })
+    expect(diffAccess({ rules: {}, masks: [m("a", "b"), m("a")] }, { document: {}, masks: [m("a")] })).toMatchObject([{ kind: "removed", of: "mask", name: "salary" }])
+    expect(diffAccess({ rules: {}, masks: [m("a", "b")] }, { document: {}, masks: [m("b", "a")] })).toEqual([])
   })
 })

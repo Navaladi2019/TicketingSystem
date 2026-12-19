@@ -1,8 +1,8 @@
 // S55 acceptance kit, Access tab part (TICK-1429; docs/acceptance/S55/README.md): steps 1 and 2 and the two-person setting,
 // as two admins of acme, in the real console on a fresh seeded stack (sh docs/acceptance/S55/run-seed.sh).
 // Run: npx playwright test --project s55-kit. The tests run in order and share the one request Alice files.
-// Every test forbids the canary salary (seeded on a ticket, masked from everyone but HR) anywhere in the HAR and the logs,
-// and runs axe on each state. Screenshots go to S55_EVIDENCE (default docs/acceptance/S55/evidence).
+// Every test forbids the canary salary (seeded on a ticket, masked from everyone but HR) in any /api/ response body and in the
+// text of every page, as 424242 and 424,242 (guard.forbidValue; the guard reads the bodies itself, the HAR omits them), and runs axe on each state. Screenshots go to S55_EVIDENCE (default docs/acceptance/S55/evidence).
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -24,7 +24,7 @@ async function start(guard: Parameters<Parameters<typeof test>[2]>[0]["guard"], 
   const res = await guard.page.request.get("/console/config.json")
   const { issuer } = (await res.json()) as { issuer: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
-  guard.forbid(CANARY)
+  guard.forbidValue(CANARY)
   await signInRequester(guard.page, user)
   return guard.page
 }
@@ -92,9 +92,12 @@ test("step 2 (Bob): the impact is fresh, Approve publishes, the version shows Bo
   await shot(page, "step2-list-as-bob")
   await guard.a11y(page, "list as Bob")
   await page.getByRole("link", { name: /^Review: incident/ }).first().click()
-  await expect(page.getByText("Requested by")).toBeVisible()
+  await expect(page.getByText("Requested by", { exact: true })).toBeVisible()
   await expect(page.getByTestId("impact")).toBeVisible()
   await expect(page.getByTestId("classification")).toContainText("Widening", { timeout: 15_000 })
+  // What Bob approves is shown in full: the new rule, with its operation and the group it lets in.
+  await expect(page.getByTestId("diff-rule-contractors_read")).toContainText("/Contractors")
+  await expect(page.getByTestId("diff-rule-contractors_read")).toContainText("read")
   await shot(page, "step2-detail-as-bob")
   await guard.a11y(page, "detail as another admin")
   const approve = page.getByRole("button", { name: "Approve" })

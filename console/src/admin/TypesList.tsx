@@ -8,7 +8,6 @@ import { signIn } from "~/auth/session"
 import { useT } from "~/i18n/i18n"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
-import { AdminNav } from "./approvalUi"
 import { useTenantId } from "./common"
 
 export function TypesList() {
@@ -29,7 +28,6 @@ export function TypesList() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="flex flex-col gap-4">
-      <AdminNav current="types" />
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">{t("admin.types.title")}</h1>
         {newButton}

@@ -24,6 +24,12 @@ export interface Guard {
   setOrigins(consoleOrigin: string, issuer: string): void
   /** Texts that must never reach a URL or a console log line (the tenant display name, ADR-013-E1). */
   forbid(...texts: string[]): void
+  /**
+   * Values that must never reach a screen or an API response body (a masked field's value, TICK-1429 criterion 2).
+   * The HAR omits bodies, so the guard reads every `/api/` response and the text of every open page itself, at each
+   * a11y/storage state and when the test ends. A number is also looked for as `424,242` and `424.242`.
+   */
+  forbidValue(...values: string[]): void
   /** CI-C3 at this state; collects the breaches under `label`. */
   storage(page: Page, label: string): Promise<void>
   /** CI-C7 at this state; collects the serious and critical findings under `label`. */
@@ -60,6 +66,37 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     const problems: string[] = []
     const logs: string[] = []
     const forbidden: string[] = []
+    const valuesForbidden: string[] = []
+    const bodyReads: Promise<void>[] = []
+    const variants = () => valuesForbidden.flatMap((v) => (/^\d{4,}$/.test(v) ? [v, Number(v).toLocaleString("en-US"), Number(v).toLocaleString("de-DE")] : [v]))
+    context.on("response", (r) => {
+      let path = ""
+      try {
+        path = new URL(r.url()).pathname
+      } catch {
+        return
+      }
+      if (!path.startsWith("/api/")) return
+      bodyReads.push(
+        r.text().then(
+          (text) => {
+            for (const v of variants()) if (text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${r.request().method()} ${path}`)
+          },
+          () => undefined, // a redirect or an aborted request has no body
+        ),
+      )
+    })
+    const checkPages = async (label: string) => {
+      for (const p of context.pages()) {
+        let text = ""
+        try {
+          text = await p.evaluate(() => document.body?.innerText ?? "")
+        } catch {
+          continue // a page that is navigating or closed
+        }
+        for (const v of variants()) if (text.includes(v)) problems.push(`CI-C1: a forbidden value is on the page at "${label}"`)
+      }
+    }
     let origins: { consoleOrigin: string; issuer: string } | null = null
     const states = { a11y: [] as string[], storage: [] as string[] }
     const stalls: string[] = []
@@ -104,16 +141,21 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       stalls,
       setOrigins: (consoleOrigin, issuer) => void (origins = { consoleOrigin, issuer }),
       forbid: (...texts) => void forbidden.push(...texts),
+      forbidValue: (...values) => void valuesForbidden.push(...values),
       storage: async (p, label) => {
         states.storage.push(label)
+        await checkPages(label)
         for (const f of checkStorage(await dumpStorage(p))) problems.push(`CI-C3 at "${label}": ${f}`)
       },
       a11y: async (p, label) => {
         states.a11y.push(label)
+        await checkPages(label)
         for (const f of await axeProblems(p)) problems.push(`CI-C7 at "${label}": ${f}`)
       },
       watch: (p) => watchPage(p, problems, logs),
     })
+    await checkPages("the end of the test")
+    await Promise.all(bodyReads)
     await context.close() // writes the HAR
     // Assigned in a closure, so TypeScript cannot see it change.
     const checked = origins as { consoleOrigin: string; issuer: string } | null

@@ -12,6 +12,7 @@ import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { hasProblems, reasonText } from "./approval"
+import { tone, ZoneCaption } from "./approvalUi"
 import { ImpactPanel, type EvalStatus } from "./ImpactPanel"
 import { Explainer } from "./Explainer"
 import { ErrorList, errorLine, IdSetEditor, inputClass, problemOf, tagClass, useIdLabels, useIdempotencyKey, useTenantId, useType, useUnsavedWarning } from "./common"
@@ -248,7 +249,7 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: Mas
   const category = fields.find((f) => f.key === m.field && f.category)
   const outside = writeOutsideRead(m)
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3" data-testid={`mask-${m.field}`}>
+    <li className="flex flex-col gap-2 rounded-md border bg-card p-3" data-testid={`mask-${m.field}`}>
       <ErrorList lines={errors} />
       <div className="flex flex-wrap items-center gap-3">
         {m.orig !== null ? (
@@ -277,7 +278,7 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: Mas
   )
 }
 
-function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string; loaded: Loaded; onReload: () => void; filed: AccessChangeRequest | null; onFiled: (r: AccessChangeRequest) => void }) {
+function Editor({ typeKey, loaded, onReload, filed, onFiled, onEdit }: { typeKey: string; loaded: Loaded; onReload: () => void; filed: AccessChangeRequest | null; onFiled: (r: AccessChangeRequest) => void; onEdit: () => void }) {
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
@@ -312,6 +313,7 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
     idem.renew()
     filing.renew()
     setNeeded(null)
+    onEdit()
     setDirty(true)
     setSaved(false)
   }
@@ -366,8 +368,9 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
       alive = false
       clearTimeout(timer)
     }
-  }, [rules, masks, condText, version, skipEval])
-  const evalProblems = evaluation && evalStatus !== "pending" ? tag(evaluation.problems.map((p) => ({ pointer: p.pointer, message: p.message })), rules.map((r) => r.id), live.map((m) => m.id)) : []
+  }, [api, typeKey, base, rules, masks, condText, version, dirty, skipEval])
+  // The server's sentence is shown as it is, without its JSON pointer: the pointer only says which card to put it on.
+  const evalProblems = evaluation && evalStatus !== "pending" ? tag(evaluation.problems.map((p) => ({ pointer: p.pointer, message: p.message })), rules.map((r) => r.id), live.map((m) => m.id)).map((m) => ({ ...m, line: { message: m.line.message } })) : []
 
   // A message belongs to the rule or mask it was returned for, whatever its position is now. One whose
   // rule or mask is gone is dropped; one that names neither goes at the top.
@@ -435,16 +438,17 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
   return (
     <div className="flex flex-col gap-6">
       {filed ? (
-        <div role="status" data-testid="request-filed" className="flex flex-col gap-1 rounded-md border border-green-600 p-3">
+        <div role="status" data-testid="request-filed" className={`flex flex-col gap-1 rounded-md border p-3 ${tone("success")}`}>
           <strong>{t("approval.filed.title")}</strong>
           <p className="text-sm">{t("approval.filed.body")} <TenantDateTime value={filed.expires_at} /></p>
+          <ZoneCaption />
           <Link to="/admin/access-change-requests/$id" params={{ id: filed.id }} className="w-fit text-sm underline">
             {t("approval.filed.view")}
           </Link>
         </div>
       ) : null}
       {needed ? (
-        <div ref={neededRef} tabIndex={-1} role="alert" data-testid="needs-approval" className="flex flex-col gap-2 rounded-md border border-amber-600 p-3">
+        <div ref={neededRef} tabIndex={-1} role="alert" data-testid="needs-approval" className={`flex flex-col gap-2 rounded-md border p-3 ${tone("warning")}`}>
           <strong>{t("approval.needed.title")}</strong>
           <p className="text-sm">{t("approval.needed.body")}</p>
           <ul className="list-disc pl-5 text-sm">
@@ -464,7 +468,7 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
       ) : null}
       {loaded.version === 0 && version === 0 ? <p data-testid="no-policy" role="status">{t("admin.access.none")}</p> : null}
       {conflict ? (
-        <div role="alert" data-testid="conflict" className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
+        <div role="alert" data-testid="conflict" className={`flex flex-col gap-2 rounded-md border p-3 ${tone("danger")}`}>
           <p>{t("admin.conflict.body")}</p>
           <Button type="button" variant="outline" className="self-start" onClick={onReload}>
             {t("state.conflict.reload")}
@@ -474,11 +478,13 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
       <ErrorList testId="save-errors" lines={topLines} />
       {saved ? <p role="status">{t("admin.access.saved", { version })}</p> : null}
 
+      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
       <section aria-label={t("admin.access.rules")} className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("admin.access.rules")}</h2>
         <ul className="flex flex-col gap-2">
           {rules.map((r) => (
-            <li key={r.id} className="flex flex-col gap-2 rounded-md border p-3" data-testid={`rule-${r.name || "new"}`}>
+            <li key={r.id} className="flex flex-col gap-2 rounded-md border bg-card p-3" data-testid={`rule-${r.name || "new"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <strong>{r.name || t("admin.rule.unnamed")}</strong>
                 {r.ops.map((o) => (
@@ -541,9 +547,12 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string
         {invalid ? <span className="text-sm text-muted-foreground">{t("admin.access.fixFirst")}</span> : null}
       </div>
 
-      <ImpactPanel status={evalStatus} evaluation={evaluation} policyName={(n) => rules[n]?.name} titles={titles} />
-
       <Explainer typeKey={typeKey} unsaved={dirty} version={version} />
+      </div>
+      <div className="min-w-0 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
+        <ImpactPanel status={evalStatus} evaluation={evaluation} policyName={(n) => rules[n]?.name} titles={titles} />
+      </div>
+      </div>
     </div>
   )
 }
@@ -558,14 +567,14 @@ export function Access({ typeKey }: { typeKey: string }) {
   if (isBlocking(q.error, q.data !== undefined)) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (q.data === undefined) return <Spinner />
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
+    <div className="flex max-w-6xl flex-col gap-4">
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-semibold">{t("admin.access.title", { key: typeKey })}</h1>
         <Link to="/admin/types/$key" params={{ key: typeKey }} className="text-sm underline">
           {t("admin.access.back")}
         </Link>
       </div>
-      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} filed={filed} onFiled={(r) => { setFiled(r); setLoads((n) => n + 1) }} onReload={() => void q.refetch().then(() => { setFiled(null); setLoads((n) => n + 1) })} />
+      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} filed={filed} onFiled={(r) => { setFiled(r); setLoads((n) => n + 1) }} onEdit={() => setFiled(null)} onReload={() => void q.refetch().then(() => { setFiled(null); setLoads((n) => n + 1) })} />
     </div>
   )
 }

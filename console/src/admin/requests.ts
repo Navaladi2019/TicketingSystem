@@ -13,12 +13,12 @@ const MAX_PAGES = 20
  * Every pending request, all pages. The list has no `kind` filter and returns 50 a page, so a pending setting request
  * or a count read from the first page alone can be wrong: follow `next_cursor`. `more` is true when the cap was hit.
  */
-export function usePendingRequests() {
+export function usePendingRequests(enabled = true) {
   const api = useApi()
   const tenant = useTenantId()
   return useQuery({
     queryKey: ["admin", "access-requests", tenant, "pending-all"],
-    enabled: tenant !== "",
+    enabled: enabled && tenant !== "",
     staleTime: 15_000,
     queryFn: async () => {
       const items: AccessChangeRequest[] = []

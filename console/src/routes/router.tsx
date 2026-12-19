@@ -24,7 +24,8 @@ import { NewType } from "~/admin/NewType"
 import { TypesList } from "~/admin/TypesList"
 import { TypeView } from "~/admin/TypeView"
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
-import { PaletteIcon, ScrollTextIcon, ShapesIcon } from "lucide-react"
+import { GitPullRequestIcon, PaletteIcon, ScrollTextIcon, ShapesIcon, ToggleRightIcon } from "lucide-react"
+import { openCount, usePendingRequests } from "~/admin/requests"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
 function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
@@ -42,7 +43,11 @@ function AdminNav() {
   const t = useT()
   const me = useMe()
   const { areas } = useAreas(me.data)
-  if (!areas.includes("admin")) return null
+  const isAdmin = areas.includes("admin")
+  // The requests waiting for a second admin, across every page of the list (it holds 50 a page).
+  const pending = usePendingRequests(isAdmin)
+  const n = pending.data ? openCount(pending.data.items) : 0
+  if (!isAdmin) return null
   return (
     <>
     <SidebarGroup>
@@ -60,11 +65,29 @@ function AdminNav() {
             <span>{t("admin.nav.audit")}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/access-change-requests" />}>
+            <GitPullRequestIcon />
+            <span>{t("approval.nav.requests")}</span>
+            {n > 0 ? (
+              <span className="ml-auto rounded-full border px-2 text-xs group-data-[collapsible=icon]:hidden" data-testid="pending-count">
+                <span aria-hidden="true">{pending.data?.more ? `${n}+` : n}</span>
+                <span className="sr-only">{pending.data?.more ? t("approval.nav.pendingMore", { n }) : t("approval.nav.pending", { n })}</span>
+              </span>
+            ) : null}
+          </SidebarMenuButton>
+        </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>
     <SidebarGroup>
       <SidebarGroupLabel>{t("admin.nav.embedding")}</SidebarGroupLabel>
       <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/settings/two-person" />}>
+            <ToggleRightIcon />
+            <span>{t("approval.nav.setting")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton render={<Link to="/admin/theme" />}>
             <PaletteIcon />

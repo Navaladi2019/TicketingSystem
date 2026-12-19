@@ -10,7 +10,7 @@ test("a masked value in an API response turns the run red", async ({ guard }) =>
   test.fail() // The fixture must report the canary below; "expected to fail, but passed" means the guard is blind.
   const origin = "http://console.test"
   guard.setOrigins(origin, "http://issuer.test/realms/nava")
-  guard.forbid(CANARY)
+  guard.forbidValue(CANARY)
   await guard.context.route("**/*", (r) =>
     r.request().url().includes("/api/v1/") ? r.fulfill({ json: { impact: { leaked: Number(CANARY) } } }) : r.fulfill({ contentType: "text/html", body: "<!doctype html><title>x</title>" }),
   )
@@ -18,4 +18,14 @@ test("a masked value in an API response turns the run red", async ({ guard }) =>
   const got = (await res?.text()) ?? ""
   if (!got.includes(CANARY)) throw new Error("setup: the canary was not served")
   expect(got).toContain(CANARY)
+})
+
+test("a masked value on a screen turns the run red, also with a thousands separator", async ({ guard }) => {
+  test.fail()
+  const origin = "http://console.test"
+  guard.setOrigins(origin, "http://issuer.test/realms/nava")
+  guard.forbidValue(CANARY)
+  await guard.context.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>x</title><p>Salary: 424,242</p>" }))
+  await guard.page.goto(`${origin}/admin`)
+  await guard.a11y(guard.page, "the screen")
 })

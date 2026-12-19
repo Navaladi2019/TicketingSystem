@@ -2,15 +2,12 @@
 import type { AccessEvaluation } from "@nava/sdk"
 
 import { useT } from "~/i18n/i18n"
+import { tone } from "./approvalUi"
 import { maskRows, opRows, reasonText } from "./approval"
 
 export type EvalStatus = "idle" | "pending" | "ok" | "limited" | "failed"
 
-const BADGE = {
-  narrowing: "border-green-600 text-green-800",
-  widening: "border-amber-600 text-amber-900",
-  initial: "border-border text-foreground",
-} as const
+const BADGE = { narrowing: tone("success"), widening: tone("warning"), initial: tone("neutral") } as const
 
 export function ImpactPanel({ status, evaluation, policyName, titles }: { status: EvalStatus; evaluation: AccessEvaluation | null; policyName?: (i: number) => string | undefined; titles?: Record<string, string> }) {
   const t = useT()
@@ -18,7 +15,7 @@ export function ImpactPanel({ status, evaluation, policyName, titles }: { status
   const impact = evaluation?.impact ?? null
   const cls = evaluation?.classification ?? null
   return (
-    <section aria-label={t("approval.impact.title")} aria-busy={status === "pending"} data-testid="impact" className="flex flex-col gap-3 rounded-md border p-3">
+    <section aria-label={t("approval.impact.title")} aria-busy={status === "pending"} data-testid="impact" className="flex flex-col gap-3 rounded-md border bg-card p-3">
       <h2 className="text-lg font-semibold">{t("approval.impact.title")}</h2>
       <div role="status" className="text-sm text-muted-foreground">
         {status === "pending" ? t("approval.impact.checking") : null}
@@ -43,7 +40,7 @@ export function ImpactPanel({ status, evaluation, policyName, titles }: { status
       {impact ? (
         <>
           {impact.approximate ? (
-            <p className="rounded-md border p-2 text-sm" data-testid="approximate">
+            <p className={`rounded-md border p-2 text-sm ${tone("accent")}`} data-testid="approximate">
               {t("approval.impact.approximate")}
             </p>
           ) : null}
@@ -74,7 +71,7 @@ export function ImpactPanel({ status, evaluation, policyName, titles }: { status
                 <li key={m.field} data-testid={`impact-mask-${m.field}`}>
                   <strong>{titles?.[m.field] ?? m.field}</strong> <code>({m.field})</code>
                   {m.lines.map((l) => (
-                    <div key={l.op}>{t("approval.impact.maskLine", { op: t(`approval.impact.op.${l.op}`), before: l.before, after: l.after })}</div>
+                    <div key={l.op}>{t(impact.approximate ? "approval.impact.maskLineAbout" : "approval.impact.maskLine", { op: t(`approval.impact.op.${l.op}`), before: l.before, after: l.after })}</div>
                   ))}
                 </li>
               ))}

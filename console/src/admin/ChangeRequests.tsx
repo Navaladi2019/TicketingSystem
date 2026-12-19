@@ -11,8 +11,8 @@ import { useT } from "~/i18n/i18n"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
-import { statusOf } from "./approval"
-import { AdminNav, StatusPill, useAge, useRequesterName } from "./approvalUi"
+import { reasonText, statusOf } from "./approval"
+import { StatusPill, useAge, useRequesterName, ZoneCaption } from "./approvalUi"
 import { useTenantId } from "./common"
 
 const TABS = ["pending", "all", "approved", "rejected", "withdrawn"] as const
@@ -34,8 +34,8 @@ export function ChangeRequests() {
   const names = useRequesterName(items.map((r) => r.requested_by))
   return (
     <div className="flex max-w-5xl flex-col gap-4">
-      <AdminNav current="requests" />
       <h1 className="text-xl font-semibold">{t("approval.list.title")}</h1>
+      <ZoneCaption />
       <div role="tablist" aria-label={t("approval.list.filter")} className="flex flex-wrap gap-2">
         {TABS.map((x) => (
           <Button key={x} type="button" role="tab" id={`req-tab-${x}`} aria-selected={tab === x} aria-controls="req-panel" variant={tab === x ? "default" : "outline"} onClick={() => setTab(x)}>
@@ -50,9 +50,9 @@ export function ChangeRequests() {
           <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
         ) : items.length === 0 ? (
           <StatePanel testId="requests-empty" icon={<InboxIcon className="size-10" />} title={t("approval.list.empty.title")} body={t("approval.list.empty.body")}>
-            <Link to="/admin" className="underline">
+            <Button variant="outline" render={<Link to="/admin" />}>
               {t("approval.list.empty.link")}
-            </Link>
+            </Button>
           </StatePanel>
         ) : (
           <ul className="flex flex-col gap-2" data-testid="requests-list">
@@ -60,9 +60,10 @@ export function ChangeRequests() {
               const status = statusOf(r)
               const open = status === "pending"
               return (
-                <li key={r.id} data-testid={`request-${r.id}`} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+                <li key={r.id} data-testid={`request-${r.id}`} className="flex flex-wrap items-center gap-3 rounded-md border bg-card p-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <strong>{r.kind === "acl" ? t("approval.list.summary.acl", { type: r.entity_type ?? "", base: r.base_acl_version ?? 0 }) : t("approval.list.summary.setting")}</strong>
+                    {r.reasons[0] ? <span className="text-sm" data-testid={`reason-${r.id}`}>{reasonText(t, r.reasons[0], (n) => ((r.document as { policies?: { name: string }[] } | null)?.policies ?? [])[n]?.name)}</span> : null}
                     <span className="text-sm text-muted-foreground">
                       {t("approval.list.requestedBy", { name: names.nameOf(r.requested_by) })} · {t("approval.list.age", { age: age(r.created_at) })} · {t("approval.list.expires")} <TenantDateTime value={r.expires_at} />
                     </span>

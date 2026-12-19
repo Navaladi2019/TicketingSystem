@@ -67,6 +67,8 @@ export function useIdLabels(extraIds: readonly string[] = []) {
   return {
     groups: me.data?.group_paths ?? [],
     group: (id: string) => groups.get(id) ?? shortId(id),
+    /** A group by its path when it is one, else a person by name. For ids found inside a rule. */
+    name: (id: string) => (groups.has(id) ? groups.get(id)! : UUID_RE.test(id) ? names.nameOf(id) : shortId(id)),
     user: (id: string) => (UUID_RE.test(id) ? names.nameOf(id) : shortId(id)),
     t,
   }
@@ -100,7 +102,11 @@ function GroupPicker({ label, onPick }: { label: string; onPick: (id: string) =>
   const shown = open && q !== ""
   return (
     <div className="relative flex flex-col gap-1">
+      <label htmlFor={`${uid}-input`} className="text-sm">
+        {t("approval.groups.search")}
+      </label>
       <input
+        id={`${uid}-input`}
         role="combobox"
         aria-label={t("approval.groups.search") + ": " + label}
         aria-expanded={shown}
