@@ -7,10 +7,12 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -118,6 +120,14 @@ func TestRestartDateSweepDeadChainAndReplay(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(diff), &ops); err != nil || len(ops) != 2 {
 		t.Fatalf("diff %s: %v", diff, err)
+	}
+	oldAt, err := time.Parse("2006-01-02 15:04:05.999999-07", before.nextAt)
+	if err != nil {
+		t.Fatalf("parse the old next_at %q: %v", before.nextAt, err)
+	}
+	gotAt, err := time.Parse(time.RFC3339Nano, fmt.Sprint(ops[0].Value))
+	if err != nil || !gotAt.Equal(oldAt) {
+		t.Errorf("diff old next_at %v (%v), want %v", ops[0].Value, err, oldAt)
 	}
 	if subject != x.a.id || ops[0].Path != "/next_at" || ops[0].Value == nil || ops[1].Path != "/next_outbox_id" || ops[1].Value != out.SweepOutboxID.String() {
 		t.Errorf("entry subject %s, diff %s: want the tenant id, the old next_at and the new row", subject, diff)
@@ -233,17 +243,24 @@ func TestRestartDateSweepConcurrent(t *testing.T) {
 	x := newExportEnv(t)
 	x.sweepHead(t, x.a.id, "-20 minutes")
 	codes := make([]int, 2)
+	recs := make([]*httptest.ResponseRecorder, 2)
 	var wg sync.WaitGroup
 	for i := range codes {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = x.restartSweep(t, "admin-a", uuid.NewString()).Code
+			recs[i] = x.restartSweep(t, "admin-a", uuid.NewString())
+			codes[i] = recs[i].Code
 		}()
 	}
 	wg.Wait()
 	if (codes[0] != 200 || codes[1] != 409) && (codes[0] != 409 || codes[1] != 200) {
 		t.Fatalf("codes %v, want one 200 and one 409", codes)
+	}
+	for _, rec := range recs {
+		if rec.Code == http.StatusConflict && patchProblemCode(t, rec) != "date_sweep_alive" {
+			t.Errorf("the refused restart answered %s, want date_sweep_alive", rec.Body)
+		}
 	}
 	if n := x.pendingSweeps(t, x.a.id); n != 2 {
 		t.Errorf("%d pending rows, want the old one and one new", n)

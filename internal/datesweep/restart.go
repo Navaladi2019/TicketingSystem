@@ -60,6 +60,7 @@ func RestartAudited(ctx context.Context, tx pgx.Tx, tenant, principal uuid.UUID)
 	if err != nil {
 		return RestartResult{}, fmt.Errorf("datesweep: encode diff: %w", err)
 	}
+	// A restart has no config version, so the diff's hash stands in for ContentSHA256.
 	sum := sha256.Sum256(diff)
 	if _, err := audit.Append(ctx, tx, audit.Entry{
 		ID: res.RestartID, Domain: audit.DomainConfig, Action: audit.ActionRestart,
