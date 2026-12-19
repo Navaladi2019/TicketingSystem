@@ -1,14 +1,18 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { NavaProblem, type AccessPolicy } from "@nava/sdk"
+import { NavaProblem, type AccessChangeReason, type AccessChangeRequest, type AccessEvaluation, type AccessPolicy } from "@nava/sdk"
 import { Button } from "@nava/ui"
 import { formSchemaOf } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
 import { useT, type Translate } from "~/i18n/i18n"
+import { TenantDateTime } from "~/i18n/TenantDateTime"
+import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
+import { hasProblems, reasonText } from "./approval"
+import { ImpactPanel, type EvalStatus } from "./ImpactPanel"
 import { Explainer } from "./Explainer"
 import { ErrorList, errorLine, IdSetEditor, inputClass, problemOf, tagClass, useIdLabels, useIdempotencyKey, useTenantId, useType, useUnsavedWarning } from "./common"
 import {
@@ -273,7 +277,7 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: Mas
   )
 }
 
-function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded; onReload: () => void }) {
+function Editor({ typeKey, loaded, onReload, filed, onFiled }: { typeKey: string; loaded: Loaded; onReload: () => void; filed: AccessChangeRequest | null; onFiled: (r: AccessChangeRequest) => void }) {
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
@@ -293,10 +297,21 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   const [errors, setErrors] = React.useState<Tagged[]>([])
   const [warnings, setWarnings] = React.useState<Tagged[]>([])
   const [saved, setSaved] = React.useState(false)
+  // The second-approval refusal (409) of the last publish: why the change widens access.
+  const [needed, setNeeded] = React.useState<readonly AccessChangeReason[] | null>(null)
+  const [evaluation, setEvaluation] = React.useState<AccessEvaluation | null>(null)
+  const [evalStatus, setEvalStatus] = React.useState<EvalStatus>("idle")
+  const filing = useIdempotencyKey()
+  const neededRef = React.useRef<HTMLDivElement>(null)
   useUnsavedWarning(dirty)
+  React.useEffect(() => {
+    if (needed) neededRef.current?.focus()
+  }, [needed])
 
   const touch = () => {
     idem.renew()
+    filing.renew()
+    setNeeded(null)
     setDirty(true)
     setSaved(false)
   }
@@ -316,10 +331,48 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   })()
   const invalid = condBad || rules.some((r) => r.touched && ruleErrors(r, rules).length > 0) || live.some((m) => m.field === "" || writeOutsideRead(m))
 
+  // The live dry run (A1-9): while the draft is edited, 300 ms after the last change. A failed or rate-limited check never blocks editing.
+  const skipEval = !dirty || condBad || conflict || live.some((m) => m.field === "")
+  React.useEffect(() => {
+    if (skipEval) {
+      setEvalStatus("idle")
+      if (!dirty) setEvaluation(null)
+      return
+    }
+    let alive = true
+    const timer = setTimeout(() => {
+      setEvalStatus("pending")
+      let body: { document: unknown; masks: unknown }
+      try {
+        body = { document: docOf(base, rules, condText), masks: masksOf(masks) }
+      } catch {
+        setEvalStatus("idle")
+        return
+      }
+      api.access
+        .evaluate(typeKey, body, { version })
+        .then((out) => {
+          if (!alive) return
+          setEvaluation(out)
+          setEvalStatus("ok")
+        })
+        .catch((e: unknown) => {
+          if (!alive) return
+          if (e instanceof NavaProblem && e.status === 412) setConflict(true)
+          setEvalStatus(e instanceof NavaProblem && e.status === 429 ? "limited" : "failed")
+        })
+    }, 300)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [rules, masks, condText, version, skipEval])
+  const evalProblems = evaluation && evalStatus !== "pending" ? tag(evaluation.problems.map((p) => ({ pointer: p.pointer, message: p.message })), rules.map((r) => r.id), live.map((m) => m.id)) : []
+
   // A message belongs to the rule or mask it was returned for, whatever its position is now. One whose
   // rule or mask is gone is dropped; one that names neither goes at the top.
-  const on = (id: string) => [...errors, ...warnings].filter((m) => m.target === id).map((m) => errorLine(m.line))
-  const topLines = [...(top ? [top] : []), ...[...errors, ...warnings].filter((m) => m.target === null).map((m) => errorLine(m.line))]
+  const on = (id: string) => [...errors, ...warnings, ...evalProblems].filter((m) => m.target === id).map((m) => errorLine(m.line))
+  const topLines = [...(top ? [top] : []), ...[...errors, ...warnings, ...evalProblems].filter((m) => m.target === null).map((m) => errorLine(m.line))]
 
   async function save() {
     setBusy(true)
@@ -339,6 +392,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       setRules(nextRules)
       setMasks(nextMasks)
       setCondText(null)
+      setNeeded(null)
+      setEvaluation(null)
       setWarnings(tag(out.warnings ?? [], nextRules.map((r) => r.id), nextMasks.map((m) => m.id)))
       setDirty(false)
       setSaved(true)
@@ -349,6 +404,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       idem.refused(e)
       const p = problemOf(e)
       if (p.conflict) setConflict(true)
+      else if (e instanceof NavaProblem && e.status === 409 && e.code === "second_approval_required") setNeeded(e.reasons ?? [])
       else {
         setTop(p.detail)
         setErrors(tag(p.fields, sentRules, sentMasks))
@@ -358,8 +414,54 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
     }
   }
 
+  async function requestApproval() {
+    setBusy(true)
+    setTop(null)
+    try {
+      const req = await api.accessChangeRequests.fileAcl(typeKey, { document: docOf(base, rules, condText), masks: masksOf(masks), base_acl_version: version }, { idempotencyKey: filing.current() })
+      void qc.invalidateQueries({ queryKey: ["admin", "access-requests"] })
+      onFiled(req)
+    } catch (e) {
+      filing.refused(e)
+      const p = problemOf(e)
+      if (p.conflict) setConflict(true)
+      else setTop(p.detail)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const titles = Object.fromEntries(fields.map((f) => [f.key, f.title]))
+
   return (
     <div className="flex flex-col gap-6">
+      {filed ? (
+        <div role="status" data-testid="request-filed" className="flex flex-col gap-1 rounded-md border border-green-600 p-3">
+          <strong>{t("approval.filed.title")}</strong>
+          <p className="text-sm">{t("approval.filed.body")} <TenantDateTime value={filed.expires_at} /></p>
+          <Link to="/admin/access-change-requests/$id" params={{ id: filed.id }} className="w-fit text-sm underline">
+            {t("approval.filed.view")}
+          </Link>
+        </div>
+      ) : null}
+      {needed ? (
+        <div ref={neededRef} tabIndex={-1} role="alert" data-testid="needs-approval" className="flex flex-col gap-2 rounded-md border border-amber-600 p-3">
+          <strong>{t("approval.needed.title")}</strong>
+          <p className="text-sm">{t("approval.needed.body")}</p>
+          <ul className="list-disc pl-5 text-sm">
+            {needed.map((r, i) => (
+              <li key={i}>{reasonText(t, r, (n) => rules[n]?.name)}</li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <Button type="button" disabled={busy} onClick={() => void requestApproval()}>
+              {t("approval.needed.request")}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setNeeded(null)}>
+              {t("approval.needed.keep")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {loaded.version === 0 && version === 0 ? <p data-testid="no-policy" role="status">{t("admin.access.none")}</p> : null}
       {conflict ? (
         <div role="alert" data-testid="conflict" className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
@@ -433,11 +535,13 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       </section>
 
       <div className="flex items-center gap-3 border-t pt-3">
-        <Button type="button" disabled={busy || invalid} onClick={() => void save()}>
+        <Button type="button" disabled={busy || invalid || hasProblems(evaluation) && evalStatus !== "pending"} onClick={() => void save()}>
           {t("admin.access.save")}
         </Button>
         {invalid ? <span className="text-sm text-muted-foreground">{t("admin.access.fixFirst")}</span> : null}
       </div>
+
+      <ImpactPanel status={evalStatus} evaluation={evaluation} policyName={(n) => rules[n]?.name} titles={titles} />
 
       <Explainer typeKey={typeKey} unsaved={dirty} version={version} />
     </div>
@@ -448,8 +552,10 @@ export function Access({ typeKey }: { typeKey: string }) {
   const t = useT()
   const q = useAccess(typeKey)
   const [loads, setLoads] = React.useState(0)
+  const [filed, setFiled] = React.useState<AccessChangeRequest | null>(null)
   if (q.isPending) return <Spinner />
-  if (q.error && q.data === undefined) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
+  // A failed background refresh keeps the editor and its unsaved draft on screen (see isBlocking).
+  if (isBlocking(q.error, q.data !== undefined)) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (q.data === undefined) return <Spinner />
   return (
     <div className="flex max-w-4xl flex-col gap-4">
@@ -459,7 +565,7 @@ export function Access({ typeKey }: { typeKey: string }) {
           {t("admin.access.back")}
         </Link>
       </div>
-      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} onReload={() => void q.refetch().then(() => setLoads((n) => n + 1))} />
+      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} filed={filed} onFiled={(r) => { setFiled(r); setLoads((n) => n + 1) }} onReload={() => void q.refetch().then(() => { setFiled(null); setLoads((n) => n + 1) })} />
     </div>
   )
 }
