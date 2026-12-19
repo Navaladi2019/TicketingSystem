@@ -1704,6 +1704,31 @@ def s77():
     }
 
 
+# --------------------------------------------------------------------------- S78
+def s78():
+    pub = "{{core_url}}/api/v1/workflow-definitions/s78_trial/versions?dry_run=true"
+    body = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident",
+            "when": {"field": {"path": "/state", "op": "eq", "value": "new"}}},
+            "start": "done", "steps": [{"key": "done", "type": "end"}]}
+    return {
+        "dir": "S78", "name": "S78 publish trial run",
+        "desc": "Story S78, TICK-1567 (ADR-019 D10, D11), `POST /api/v1/workflow-definitions/{key}/versions?dry_run=true` (TICK-1580). Needs `tools/seed.sh`. A trial run checks the body and writes nothing, not even the idempotency record. The date trigger's count, the state rows and the entity type's `trigger_reference` refusal need a date property with a ready index and records: they are asserted in CI (`TestWorkflowPublishDateCount`, `TestWorkflowPublishDateState`, `TestEntityTypeProtectsTheDateTriggerField`).",
+        "items": [
+            token("S78.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token"),
+            token("S78.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            req("S78.3 publishWorkflowDefinitionVersion 200: a trial run of a trigger with a when", "POST", pub, auth="admin_a_token",
+                headers={"Idempotency-Key": "{{$guid}}"}, body=body,
+                desc="Every check runs and nothing is written: no definition, no version, no idempotency record. A record trigger answers `{\"date_trigger\": null}`.",
+                tests="""N.status(200);
+test('date_trigger is null for a record trigger', () => expect(N.json()).to.eql({ date_trigger: null }));"""),
+            problem_req("S78.4 publishWorkflowDefinitionVersion 403: not a tenant admin", "POST", pub, "forbidden", 403,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="alice_token", body=body, desc="Alice is an ordinary member; a trial run is an admin's too."),
+            problem_req("S78.5 publishWorkflowDefinitionVersion 400: a trial run needs an Idempotency-Key", "POST", pub, "validation_failed", 400,
+                        auth="admin_a_token", body=body, desc="The key is required with `dry_run` too, though none is stored."),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S59
 S59_DEF = LOAD_PRE + r"""
 // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
@@ -6899,7 +6924,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s77, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
