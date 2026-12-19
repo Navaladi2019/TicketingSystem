@@ -185,6 +185,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         return void json(res, 200, { ops: opts.ops ?? ["read", "create", "write", "internal"], readable: ["title"], writable: ["title"] })
       }
       if (u.pathname === "/api/v1/tenant/settings/time-zone") return void json(res, 200, { time_zone: "Europe/Berlin" })
+      if (u.pathname === "/api/v1/tenant/settings/theme") return void json(res, 200, { light: {} }, { etag: '"stub"' })
       return void json(res, 404, { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "", instance: "urn:x" })
     }
     const path = normalize(u.pathname)

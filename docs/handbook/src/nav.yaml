@@ -393,10 +393,15 @@
         label: "ADR-018 Operator: cancel a failed setup"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
+        children:
+          - page: adr/adr-019-e1.md
+            label: "E1: the date sweep's pageSQL is a named D7 reader"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
         label: "ADR-021 Customer pods, and moving a customer"
+      - page: adr/adr-022.md
+        label: "ADR-022 Removing a tenant and its data"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -488,6 +493,8 @@
             label: "Requester actions and brand theme"
           - page: stories/s51.md
             label: "Requester screens on your own site (in progress)"
+          - page: stories/s52.md
+            label: "Branded portal, reopen and cancel (in progress)"
           - page: stories/s53.md
             label: "Two-person approval of access changes"
           - page: stories/s54.md
