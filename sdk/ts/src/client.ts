@@ -58,6 +58,12 @@ export type BackfillFailureList = components["schemas"]["BackfillFailureList"];
 export type BackfillStatus = components["schemas"]["BackfillStatus"];
 export type AccessPolicy = components["schemas"]["AccessPolicy"];
 export type AccessExplanation = components["schemas"]["AccessExplanation"];
+export type AccessEvaluation = components["schemas"]["AccessEvaluation"];
+export type AccessImpact = components["schemas"]["AccessImpact"];
+export type AccessChangeRequest = components["schemas"]["AccessChangeRequest"];
+export type AccessChangeRequestList = components["schemas"]["AccessChangeRequestList"];
+export type AccessChangeReason = components["schemas"]["AccessChangeReason"];
+export type TenantAccessTwoPerson = components["schemas"]["TenantAccessTwoPerson"] & { etag: string };
 /** What a create sends (the generated request body; the server checks every member). */
 export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeRequest"];
 
@@ -95,6 +101,13 @@ export interface NavaClient {
     getTimeZone(): Promise<TenantTimeZone>;
     /** The tenant's theme with the `ETag` a change must send (any signed-in user; `{light: {}}` when unset). */
     getTheme(): Promise<TenantTheme & { etag: string }>;
+    /** Whether a widening access change needs a second admin, with the `ETag` a change must send (tenant admin). */
+    getAccessTwoPerson(): Promise<TenantAccessTwoPerson>;
+    /**
+     * Turns the two-person rule on (tenant admin). Turning it off is `accessChangeRequests.fileSetting`: a `false` here is
+     * a 409 `second_approval_required` and writes nothing. `etag` is from the last read.
+     */
+    setAccessTwoPerson(enabled: boolean, o: { etag: string; idempotencyKey?: string }): Promise<TenantAccessTwoPerson>;
     /**
      * Replaces the theme (tenant admin). `etag` is from `getTheme` or the last `setTheme`; a stale one is a
      * VersionConflict, a refused value or contrast pair a 422. One `Idempotency-Key` per submit.
@@ -103,7 +116,21 @@ export interface NavaClient {
   };
   groups: {
     /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
-    list(): Promise<GroupList>;
+    list(o?: { q?: string; cursor?: string }): Promise<GroupList>;
+  };
+  accessChangeRequests: {
+    /** One page (50, newest first). No `kind` filter: follow `next_cursor` to see them all. */
+    list(o?: { state?: "pending" | "approved" | "rejected" | "withdrawn"; entityType?: string; cursor?: string }): Promise<AccessChangeRequestList>;
+    get(id: string): Promise<AccessChangeRequest>;
+    /** Files a widening change of one entity type for approval (tenant admin). */
+    fileAcl(key: string, body: { document: unknown; masks: unknown; base_acl_version: number }, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** Files the request to turn the two-person rule off: `{kind: "setting", setting_value: false}`. */
+    fileSetting(o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** Another admin approves and applies it. Answers the published policy (`acl`) or `{enabled}` (`setting`). */
+    approve(id: string, o?: { idempotencyKey?: string }): Promise<Record<string, unknown>>;
+    reject(id: string, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** The requester takes it back. */
+    withdraw(id: string, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
   };
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
@@ -161,6 +188,11 @@ export interface NavaClient {
      * pass the full list. `version` is the one read (`0` when `get` was a 404) and goes in `If-Match`.
      */
     put(key: string, body: components["schemas"]["PutAccessPolicyRequest"], opts: { version: number; idempotencyKey?: string }): Promise<AccessPolicy>;
+    /**
+     * Dry run of a draft (tenant admin): its problems, or its classification and impact (counts and keys, never values).
+     * `version` is the one read (`0` when never published) and goes in `If-Match`.
+     */
+    evaluate(key: string, body: { document: unknown; masks?: unknown }, o: { version: number }): Promise<AccessEvaluation>;
     /** Why a user can or cannot read a record, by the published policy (tenant admin). */
     explain(q: { entity: string; record: string; user: string }): Promise<AccessExplanation>;
   };
@@ -254,6 +286,17 @@ export function createClient(opts: ClientOptions): NavaClient {
         const r = await api.GET("/api/v1/tenant/settings/theme");
         return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
       },
+      async getAccessTwoPerson() {
+        const r = await api.GET("/api/v1/tenant/settings/access-two-person");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async setAccessTwoPerson(enabled, o) {
+        const r = await api.PUT("/api/v1/tenant/settings/access-two-person", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: { enabled },
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
       async setTheme(theme, o) {
         const r = await api.PUT("/api/v1/tenant/settings/theme", {
           params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
@@ -263,8 +306,42 @@ export function createClient(opts: ClientOptions): NavaClient {
       },
     },
     groups: {
-      async list() {
-        return check(await api.GET("/api/v1/groups")).data;
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/groups", { params: { query: { q: o.q, cursor: o.cursor } } })).data;
+      },
+    },
+    accessChangeRequests: {
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/access-change-requests", { params: { query: { state: o.state, entity_type: o.entityType, cursor: o.cursor } } })).data;
+      },
+      async get(id) {
+        return check(await api.GET("/api/v1/access-change-requests/{id}", { params: { path: { id } } })).data;
+      },
+      async fileAcl(key, body, o = {}) {
+        const r = await api.POST("/api/v1/entity-types/{key}/access-change-requests", {
+          params: { path: { key }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async fileSetting(o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body: { kind: "setting", setting_value: false },
+        });
+        return check(r).data;
+      },
+      async approve(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:approve", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
+      },
+      async reject(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:reject", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
+      },
+      async withdraw(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:withdraw", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
       },
     },
     records: {
@@ -403,6 +480,13 @@ export function createClient(opts: ClientOptions): NavaClient {
       async put(key, body, o) {
         const r = await api.PUT("/api/v1/entity-types/{key}/access", {
           params: { path: { key }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async evaluate(key, body, o) {
+        const r = await api.POST("/api/v1/entity-types/{key}/access:evaluate", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"` } },
           body,
         });
         return check(r).data;

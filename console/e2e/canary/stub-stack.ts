@@ -117,6 +117,47 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     return { schema, form_schema, categories }
   }
 
+  // S55 (TICK-1429): the access change requests. They carry rules and counts about masked fields, never a record; a
+  // field is named by its key and its schema title (the canary's CANARY-V), and the requester by display name.
+  // "mask removed" adds a value to the bodies, as a server that forgot the mask would.
+  const REQUEST_ID = "0a000000-0000-4000-8000-0000000000a1"
+  const REQUESTER_ID = "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff"
+  const rules = () => ({ format: 2, conditions: [], policies: [{ name: "canary_staff", ops: ["read", "write"], when: { member_of: { users: [REQUESTER_ID] } } }] })
+  const changeRequest = () => ({
+    id: REQUEST_ID,
+    kind: "acl",
+    entity_type: c!.type,
+    base_acl_version: 3,
+    document: rules(),
+    masks: [],
+    setting_value: null,
+    reasons: [],
+    requested_by: REQUESTER_ID,
+    ai_run_id: null,
+    state: "pending",
+    created_at: at,
+    expires_at: "2099-12-01T10:00:00Z",
+    expired: false,
+    stale: false,
+    decided_by: null,
+    decided_at: null,
+    applied_version: null,
+    ...(forgotten ? { note: c!.masked } : {}),
+  })
+  const counts = (all: number, conditional: number, none: number) => ({ all, conditional, none })
+  const impact = () => ({
+    approximate: false,
+    principals_total: 12,
+    ops: {
+      read: { before: counts(4, 0, 8), after: counts(9, 0, 3) },
+      write: { before: counts(4, 0, 8), after: counts(4, 0, 8) },
+      internal: { before: counts(2, 0, 10), after: counts(2, 0, 10) },
+      transition: { before: counts(2, 0, 10), after: counts(2, 0, 10) },
+    },
+    masks: [{ field: c!.visibleKey, op: "read", before: { hidden_from: 3 }, after: { hidden_from: 5 } }],
+    ...(forgotten ? { note: c!.masked } : {}),
+  })
+
   return {
     async seed(canary) {
       c = canary
@@ -127,6 +168,12 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
+      if (path === "/api/v1/access-change-requests") return { status: 200, body: { items: [changeRequest()] } }
+      if (path === `/api/v1/access-change-requests/${REQUEST_ID}`) return { status: 200, body: changeRequest() }
+      if (path === `/api/v1/entity-types/${c.type}/access`) return { status: 200, body: { version: 3, rules: rules(), masks: [], published_at: at }, headers: { etag: 'W/"3"' } as Record<string, string> }
+      if (path === `/api/v1/entity-types/${c.type}/access:evaluate`) return { status: 200, body: { problems: [], classification: { kind: "widening", reasons: [] }, impact: impact() } }
+      if (path === "/api/v1/groups") return { status: 200, body: { items: [] } }
+      if (path === "/api/v1/principals") return { status: 200, body: { items: [{ id: REQUESTER_ID, kind: "user", display_name: c.visible }] } }
       if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title", "state", "assignment_group", "assignee", "requester", ...readableCategory()], writable: [c.visibleKey, "title", ...readableCategory()] } }
       if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, ...(mask ? withCategories() : { schema: typeSchema(), layout: layout() }) } }
       // A submitted request: the answer carries the masked field only when the mask is gone.

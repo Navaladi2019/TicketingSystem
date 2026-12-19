@@ -29,7 +29,7 @@ export default defineConfig({
     ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub|portal-stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
     // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
     { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
-    { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "negative", testMatch: /guards-(negative|body-canary|body-canary-gaps)\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the production build (dist) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: /canary\/(?!real-stack)[^/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // TICK-1470, TICK-1389: the same walk on the real stack, as the seeded requester and the masked admin, in each engine (each on its own canary type).
@@ -61,6 +61,8 @@ export default defineConfig({
     { name: "s52-kit", testMatch: "s52-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S55 acceptance kit (docs/acceptance/S55/README.md): the Access tab as two admins, after sh docs/acceptance/S55/run-seed.sh.
+    { name: "s55-kit", testMatch: "s55-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.
     { name: "s57-kit", testMatch: "s57-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],

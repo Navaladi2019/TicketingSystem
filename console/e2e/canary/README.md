@@ -161,3 +161,11 @@ cd console && npx playwright test --project canary   # canary only, after the bu
 ```
 
 CI runs it in the console job (`make console-e2e`), and the real-stack walk in the `console_e2e` stack case.
+
+## Access change requests (S55, TICK-1429)
+
+`approvals:` screens (the requests list and one request) hold rules and counts about masked fields. The stub serves one
+pending request, and the requester's display name carries CANARY-V. Under "mask removed" its bodies carry CANARY-M, so
+both screens turn red. They are stub only, like `categories:`: a request on the real stack needs a second admin's
+approval path the single seeded admin cannot file. `/admin/settings/two-person` shows one setting, no record, and is in
+`NO_RECORD_ROUTES`.

@@ -197,6 +197,27 @@ registerScreen(
   },
 )
 
+// S55 (TICK-1429): the access change requests. They hold rules and counts about masked fields, never a record. The
+// requester's display name carries CANARY-V; a body that carried CANARY-M turns them red.
+// Stub only ("approvals:" is left out of the real-stack walk, as "categories:" is): a request needs a widening change
+// and a second approver on a stack, which the canary's single admin cannot file. README.md says so.
+registerScreen(
+  "approvals: access change requests (S55)",
+  () => "/admin/access-change-requests",
+  async (page, c) => {
+    await expect(page.getByText(c.visible).first()).toBeVisible({ timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "approvals: access change request (S55)",
+  () => "/admin/access-change-requests/0a000000-0000-4000-8000-0000000000a1",
+  async (page, c) => {
+    await expect(page.getByTestId("impact")).toContainText("Masked fields", { timeout: 5_000 })
+    await expect(page.getByText(c.visible).first()).toBeVisible()
+  },
+)
+
 /** Opens the log's record entries one by one until one's diff shows CANARY-V (the canary's update). The real stack writes audit entries after the commit, so it reloads until one has landed. */
 async function openCanaryEntry(page: Page, c: Canary) {
   const deadline = Date.now() + 30_000

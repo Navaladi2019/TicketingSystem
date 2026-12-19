@@ -169,6 +169,17 @@ export function fakeApi(over: FakeOver = {}) {
       },
       getTheme: async () => ({ light: {}, etag: '"t0"' }),
       setTheme: async () => { throw new Error("not used") },
+      getAccessTwoPerson: async () => ({ enabled: true, etag: '"s1"' }),
+      setAccessTwoPerson: async (enabled) => ({ enabled, etag: '"s2"' }),
+    },
+    accessChangeRequests: {
+      list: async () => ({ items: [] }),
+      get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
+      fileAcl: async () => { throw new Error("not used") },
+      fileSetting: async () => { throw new Error("not used") },
+      approve: async () => { throw new Error("not used") },
+      reject: async () => { throw new Error("not used") },
+      withdraw: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},
@@ -264,6 +275,7 @@ export function fakeApi(over: FakeOver = {}) {
     access: {
       get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
       put: async () => { throw new Error("not used") },
+      evaluate: async () => { throw new Error("not used") },
       explain: async () => { throw new Error("not used") },
     },
   }
