@@ -170,7 +170,7 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
       }
       if (path === "/api/v1/access-change-requests") return { status: 200, body: { items: [changeRequest()] } }
       if (path === `/api/v1/access-change-requests/${REQUEST_ID}`) return { status: 200, body: changeRequest() }
-      if (path === `/api/v1/entity-types/${c.type}/access`) return { status: 200, body: { version: 3, rules: rules(), masks: [], published_at: at }, headers: { etag: 'W/"3"' } }
+      if (path === `/api/v1/entity-types/${c.type}/access`) return { status: 200, body: { version: 3, rules: rules(), masks: [], published_at: at }, headers: { etag: 'W/"3"' } as Record<string, string> }
       if (path === `/api/v1/entity-types/${c.type}/access:evaluate`) return { status: 200, body: { problems: [], classification: { kind: "widening", reasons: [] }, impact: impact() } }
       if (path === "/api/v1/groups") return { status: 200, body: { items: [] } }
       if (path === "/api/v1/principals") return { status: 200, body: { items: [{ id: REQUESTER_ID, kind: "user", display_name: c.visible }] } }
