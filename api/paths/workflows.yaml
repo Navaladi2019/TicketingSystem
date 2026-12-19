@@ -17,7 +17,8 @@ paths:
         while the chain was dead are fired by the new run. The tenant is the
         token's. There is no request body. `Idempotency-Key` is required: a
         retry with the same key returns the first answer and writes nothing
-        more. A refused call stores no completed key.
+        more. A refused call writes nothing, but its 409 is the key's stored answer,
+        as on `chain:reseed`: retry with a new key.
       parameters:
         - name: Idempotency-Key
           in: header

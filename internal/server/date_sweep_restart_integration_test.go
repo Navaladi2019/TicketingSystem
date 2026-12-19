@@ -135,8 +135,8 @@ func TestRestartDateSweepDeadChainAndReplay(t *testing.T) {
 	}
 }
 
-// A live chain is 409 date_sweep_alive and nothing is written; its key is not
-// consumed, so it works once the chain is dead.
+// A live chain is 409 date_sweep_alive and nothing is written; a new key
+// restarts it once the chain is dead.
 //
 // covers: restartDateSweep 409
 func TestRestartDateSweepAliveRefusedThenDead(t *testing.T) {
@@ -155,8 +155,16 @@ func TestRestartDateSweepAliveRefusedThenDead(t *testing.T) {
 	if _, err := x.super.Exec(t.Context(), `UPDATE date_sweep_head SET next_at = now() - interval '11 minutes' WHERE tenant_id = $1`, x.a.id); err != nil {
 		t.Fatal(err)
 	}
-	if rec := x.restartSweep(t, "admin-a", key); rec.Code != http.StatusOK {
-		t.Errorf("same key after the chain died = %d: %s", rec.Code, rec.Body)
+	// As on the reseed route, the 409 is the key's stored answer: the same
+	// key replays it, and a new key restarts the dead chain.
+	if rec := x.restartSweep(t, "admin-a", key); rec.Code != http.StatusConflict || patchProblemCode(t, rec) != "date_sweep_alive" {
+		t.Errorf("same key after a refusal = %d: %s, want the stored 409", rec.Code, rec.Body)
+	}
+	if x.restartEntries(t, x.a.id) != 0 {
+		t.Error("the replayed refusal wrote an entry")
+	}
+	if rec := x.restartSweep(t, "admin-a", uuid.NewString()); rec.Code != http.StatusOK {
+		t.Errorf("new key after the chain died = %d: %s", rec.Code, rec.Body)
 	}
 }
 
@@ -234,7 +242,7 @@ func TestRestartDateSweepConcurrent(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if !(codes[0] == 200 && codes[1] == 409) && !(codes[0] == 409 && codes[1] == 200) {
+	if (codes[0] != 200 || codes[1] != 409) && (codes[0] != 409 || codes[1] != 200) {
 		t.Fatalf("codes %v, want one 200 and one 409", codes)
 	}
 	if n := x.pendingSweeps(t, x.a.id); n != 2 {
