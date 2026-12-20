@@ -10,7 +10,7 @@ packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
 
-Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md). The [impact panel and approvals](#the-impact-of-a-change-s55) and the [Layout tab](#layout-s55) are [S55](../stories/s55.md), on its story branch. This page covers the admin screens; [The console](console.md) covers the app they run in.
+Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md). The [impact panel and approvals](#the-impact-of-a-change-s55) and the [Layout tab](#layout-s55) are [S55](../stories/s55.md). This page covers the admin screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 

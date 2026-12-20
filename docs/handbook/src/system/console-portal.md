@@ -94,7 +94,7 @@ Without a layout the form follows the schema's order. With one, it follows [the 
 
 ### A form with a layout (S55)
 
-Added in [S55](../stories/s55.md), on its story branch. An administrator arranges the form on the [Layout tab](console-admin.md#layout-s55). When the type's [layout](core-metadata.md#form-layout-s54) has a portal part, the form asks for those fields only.
+Added in [S55](../stories/s55.md). An administrator arranges the form on the [Layout tab](console-admin.md#layout-s55). When the type's [layout](core-metadata.md#form-layout-s54) has a portal part, the form asks for those fields only.
 
 | Case | What the form does |
 |---|---|

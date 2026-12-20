@@ -524,7 +524,10 @@ stories:
   - id: S55
     issue: TICK-1427
     title: "Approve access changes, see their impact, and arrange the form in the console"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1427 VERDICT: ACCEPTED; fresh-stack run 50584003041"
     evidence:
       - docs/acceptance/S55/README.md
   - id: S57

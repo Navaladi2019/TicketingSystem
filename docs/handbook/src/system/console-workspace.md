@@ -186,7 +186,7 @@ A `422` on a field that is not on the page shows the general message, without th
 
 ### A ticket with a layout (S55)
 
-Added in [S55](../stories/s55.md), on its story branch. When the type has a [layout](core-metadata.md#form-layout-s54), the ticket page follows it:
+Added in [S55](../stories/s55.md). When the type has a [layout](core-metadata.md#form-layout-s54), the ticket page follows it:
 
 - **Pinned** fields are in a bar above the conversation.
 - The fields at the side are grouped in the layout's **sections**, in its order. A field the layout doesn't place is under **Other**.
