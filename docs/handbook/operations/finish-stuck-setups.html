@@ -21,11 +21,12 @@
 <article>
 <h1 class="page-title">Upgrade: finish stuck setups</h1>
 <p>For an installation that already has tenants. Story branch <a href="../stories/s63.html">S63</a>. This is the first half of the upgrade to suspending tenants (<a href="../adr/adr-016.html">ADR-016</a>). The second half comes with S67 (TICK-1488), the next release.</p>
-<p><strong>Do all three steps before you deploy the next release.</strong></p>
+<p><strong>Do all four steps before you deploy the next release.</strong></p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart LR
     A[&quot;1. Deploy S63&lt;br/&gt;to every worker&quot;] --&gt; B[&quot;2. List unfinished setups&quot;]
     B --&gt; C[&quot;3. Finish each one&quot;]
-    C --&gt; D[&quot;Next release (S67)&quot;]
+    C --&gt; E[&quot;4. Start no new setup,&lt;br/&gt;list once more&quot;]
+    E --&gt; D[&quot;Next release (S67)&quot;]
 </pre></div></figure>
 <h2 id="steps">Steps</h2>
 <ol>
@@ -37,7 +38,9 @@
 <li><p><strong>Finish each one by repeating its original request</strong>: the same operator account, the same idempotency key and the same answers.</p>
 <pre><code class="language-sh">nava-operator tenant create --idempotency-key &lt;original key&gt; --file &lt;original request&gt;.json
 </code></pre>
+<p>The file can contain the customer's client secret. Take it from your secret store, and delete the copy afterwards.</p>
 <p>Run the list again. A finished tenant no longer shows up in it.</p></li>
+<li><p><strong>From step 2 until the next release is deployed, start no new onboarding.</strong> Just before you deploy it, list <code>provisioning</code> tenants again and finish any new one.</p></li>
 </ol>
 <h2 id="why-the-order-matters">Why the order matters</h2>
 <table>
@@ -50,11 +53,11 @@
 <tbody>
 <tr>
 <td>A worker still on older code</td>
-<td>It does not <a href="../workflows/nava-interpreter.html#a-suspended-tenants-run-is-held-s63">hold a suspended tenant's workflows</a>, and it cannot continue one that another worker held</td>
+<td>It does not <a href="../workflows/nava-interpreter.html#a-suspended-tenants-run-is-held-s63">hold a suspended tenant's workflows</a>, and it can make a workflow that another worker held <strong>fail for good</strong></td>
 </tr>
 <tr>
 <td>An unfinished setup</td>
-<td>Operators get new accounts in the next release. A tenant's id is derived from the operator's account, so repeating the request from a new account would start a second tenant instead of finishing the first</td>
+<td>Operators get new accounts in the next release. A tenant's id is derived from the operator's account, so the same request from a new account counts as a new tenant. It is refused with <code>409 domain_claimed</code>, because the unfinished setup still holds the email domains, and that setup can no longer be finished</td>
 </tr>
 </tbody>
 </table>

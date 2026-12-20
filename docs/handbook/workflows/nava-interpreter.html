@@ -237,7 +237,7 @@ yet**, so no run is held before S67 (TICK-1488).</p>
     W-&gt;&gt;S: step, input X
     S--&gt;&gt;W: tenant_suspended, nothing written
     W-&gt;&gt;T: wait
-    Note over T: checks after 1 s, 2 s, 4 s, then every 5 minutes
+    Note over T: checks at once, then after 1 s, 2 s, 4 s and so on, up to every 5 minutes
     T--&gt;&gt;W: tenant is active again
     W-&gt;&gt;S: the same step, input X
 </pre></div></figure>
@@ -256,13 +256,16 @@ again after a second one. Cancelling the workflow ends the wait.</li>
 exempt in <code>interp.ActivityHolds</code>; a missing one fails
 <code>TestEveryActivityIsHeldOrExempt</code>. Only the two step activities are held.
 Audit sealing, the date sweep, and the field-index and schema-backfill jobs
-go on.</li>
+go on. A run that reaches its end still closes its <code>workflow_ref</code>, and a run
+the date sweep starts is held at its first step.</li>
 <li><strong>In the metrics and logs.</strong> A hold is marked as expected ("benign" in
 Temporal's SDK), so it is not counted as a failed activity and is logged at
 debug level only.</li>
-<li><strong>Upgrade every worker before anyone can suspend.</strong> An older worker neither
-holds a run nor can replay one that was held. That is why the suspend route
-ships <a href="../operations/finish-stuck-setups.html">one release later</a>.</li>
+<li><strong>Upgrade every worker before anyone can suspend.</strong> An older worker runs a
+suspended tenant's steps. If it picks up a run whose step a new worker has
+just refused, it fails that run for good, and reactivating the tenant does not
+bring it back. It can't replay a run that is already waiting. That is why the
+suspend route ships <a href="../operations/finish-stuck-setups.html">one release later</a>.</li>
 </ul>
 <h2 id="tenant-scoping">Tenant scoping</h2>
 <p>The tenant is never in the input. Activities read it from the guard-verified header and load the version and record in that tenant's transaction, so another tenant's version or record is "not found". The history holds IDs only, never a definition or record value. Proof: <code>TestCrossTenantIsNotFound</code>, <code>TestHistoryHoldsNoDefinitionLiteral</code>, <code>TestSignalAbsentPassesGuard</code>.</p>

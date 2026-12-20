@@ -160,7 +160,7 @@ workflows</a>.</p>
 tenant id seen; <code>next_after</code> is absent on the last page. The order is
 creation date, then id, so tenants created at the same instant are neither
 skipped nor repeated.</li>
-<li><strong>Filters.</strong> <code>state</code>, and <code>domain</code> as an exact match. A domain nobody owns
+<li><strong>Filters.</strong> <code>state</code>, and <code>domain</code> as an exact match, ignoring case. A domain nobody owns
 gives an empty list.</li>
 <li><strong>Refusals.</strong> A bad <code>limit</code>, <code>state</code>, <code>domain</code> or id is <code>400 validation_failed</code>. An <code>after</code> that names no tenant is <code>400 invalid_cursor</code>.
 An unknown tenant is <code>404</code>. A tenant token is <code>403</code>. <code>nava-core</code> answers <code>501</code>.</li>

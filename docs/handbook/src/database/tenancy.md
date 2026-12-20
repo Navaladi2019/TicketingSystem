@@ -18,8 +18,8 @@ cannot point at another tenant's row.
 
 A tenant starts as `provisioning` and becomes `active`. Onboarding
 (`nava_onboard`) inserts the row and moves it to `active`. Its pinned policies
-(see [RLS](rls.md)) let it write only the tenant in `app.tenant_id`, and only
-for the changes listed below.
+(see [RLS](rls.md)) let it write only the tenant in `app.tenant_id`. Which
+change of state is legal is decided by a trigger, below.
 `onboarding_request_hash` makes a repeated onboarding request idempotent.
 
 ## States and suspension (S63)

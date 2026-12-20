@@ -328,11 +328,14 @@ erDiagram
   `nava_onboard` `DELETE`, the same guard on `USING`, also pinned, so a
   stuck provisioning tenant can free its domains (AR-036) and an active
   tenant's never move. `email_domain_onboard_select`: `nava_onboard`
-  `SELECT` on `tenant_id` alone, canonical tenant predicate. The release
+  `SELECT` on `tenant_id` and, since TICK-1489, `domain` (to check
+  `confirm_domain`, ADR-016 D8), canonical tenant predicate. The release
   (`DELETE ... WHERE tenant_id = $1`) reads `tenant_id`, and CI-2 needs the
   key readable to prove another tenant's rows are out of reach. A `DELETE`
-  that reads a column runs under both policies, so the guard holds. No
-  role has `UPDATE`.
+  that reads a column runs under both policies, so the guard holds.
+  `email_domain_list` (TICK-1489, ADR-016 D1): `nava_tenant_list` `SELECT` on
+  `tenant_id` and `domain`, `USING (true)`, every tenant, for the operator's
+  tenant list. No role has `UPDATE`.
 
 ### Release evidence (TICK-280)
 

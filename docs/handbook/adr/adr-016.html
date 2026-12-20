@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-016: operator tenant management</h1>
-<p>Status: <strong>ACCEPTED</strong>, 2026-12-10 (TICK-1479), from RFC-038. Partly built: see <a href="#what-is-built">below</a>. Normative text: <a href="../../../docs/adr/ADR-016-operator-tenant-management.md">the ADR-016 record</a>; explainer: <a href="../../../docs/adr/ADR-016-explained.html">ADR-016-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-10 (TICK-1479), from RFC-038. Partly built: see <a href="#what-is-built">below</a>. Amended by <a href="../adr/adr-018.html">ADR-018</a> (not built yet): an unfinished setup can also become <code>abandoned</code>. Normative text: <a href="../../../docs/adr/ADR-016-operator-tenant-management.md">the ADR-016 record</a>; explainer: <a href="../../../docs/adr/ADR-016-explained.html">ADR-016-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The platform's own team can onboard a tenant but cannot list tenants, or stop one.</p>
@@ -51,14 +51,14 @@
 <td>built, on the story branch; does nothing until a tenant can be suspended</td>
 </tr>
 <tr>
-<td>D4, D5, D7 to D10, D12 the suspend route, the 403, audit fields, the operators' own realm</td>
+<td>D4, D5, D7 to D10, D12 except its web client: the suspend route, the 403, audit fields, the operators' own realm</td>
 <td>S67 (TICK-1488)</td>
 <td>planned, one release after S63</td>
 </tr>
 <tr>
-<td>D11 the operators' web app</td>
+<td>D11, and D12's web client: the operators' web app</td>
 <td>S65 (TICK-1482)</td>
-<td>planned</td>
+<td>planned, after S67</td>
 </tr>
 </tbody>
 </table>

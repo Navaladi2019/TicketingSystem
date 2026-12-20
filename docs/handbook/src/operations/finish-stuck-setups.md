@@ -10,13 +10,14 @@ operations: [listTenants, onboardTenant]
 
 For an installation that already has tenants. Story branch [S63](../stories/s63.md). This is the first half of the upgrade to suspending tenants ([ADR-016](../adr/adr-016.md)). The second half comes with S67 (TICK-1488), the next release.
 
-**Do all three steps before you deploy the next release.**
+**Do all four steps before you deploy the next release.**
 
 ```mermaid
 flowchart LR
     A["1. Deploy S63<br/>to every worker"] --> B["2. List unfinished setups"]
     B --> C["3. Finish each one"]
-    C --> D["Next release (S67)"]
+    C --> E["4. Start no new setup,<br/>list once more"]
+    E --> D["Next release (S67)"]
 ```
 
 ## Steps
@@ -35,14 +36,17 @@ flowchart LR
    nava-operator tenant create --idempotency-key <original key> --file <original request>.json
    ```
 
+   The file can contain the customer's client secret. Take it from your secret store, and delete the copy afterwards.
+
    Run the list again. A finished tenant no longer shows up in it.
+4. **From step 2 until the next release is deployed, start no new onboarding.** Just before you deploy it, list `provisioning` tenants again and finish any new one.
 
 ## Why the order matters
 
 | Skip this | What goes wrong after the next release |
 |---|---|
-| A worker still on older code | It does not [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63), and it cannot continue one that another worker held |
-| An unfinished setup | Operators get new accounts in the next release. A tenant's id is derived from the operator's account, so repeating the request from a new account would start a second tenant instead of finishing the first |
+| A worker still on older code | It does not [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63), and it can make a workflow that another worker held **fail for good** |
+| An unfinished setup | Operators get new accounts in the next release. A tenant's id is derived from the operator's account, so the same request from a new account counts as a new tenant. It is refused with `409 domain_claimed`, because the unfinished setup still holds the email domains, and that setup can no longer be finished |
 
 ## If one can't be finished
 

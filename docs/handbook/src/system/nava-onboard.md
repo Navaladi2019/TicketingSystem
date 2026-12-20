@@ -68,7 +68,7 @@ workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-br
   tenant id seen; `next_after` is absent on the last page. The order is
   creation date, then id, so tenants created at the same instant are neither
   skipped nor repeated.
-- **Filters.** `state`, and `domain` as an exact match. A domain nobody owns
+- **Filters.** `state`, and `domain` as an exact match, ignoring case. A domain nobody owns
   gives an empty list.
 - **Refusals.** A bad `limit`, `state`, `domain` or id is `400
   validation_failed`. An `after` that names no tenant is `400 invalid_cursor`.

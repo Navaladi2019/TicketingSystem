@@ -229,7 +229,7 @@ sequenceDiagram
     W->>S: step, input X
     S-->>W: tenant_suspended, nothing written
     W->>T: wait
-    Note over T: checks after 1 s, 2 s, 4 s, then every 5 minutes
+    Note over T: checks at once, then after 1 s, 2 s, 4 s and so on, up to every 5 minutes
     T-->>W: tenant is active again
     W->>S: the same step, input X
 ```
@@ -249,13 +249,16 @@ In short: a held run pauses before its next step, and goes on at most about
   exempt in `interp.ActivityHolds`; a missing one fails
   `TestEveryActivityIsHeldOrExempt`. Only the two step activities are held.
   Audit sealing, the date sweep, and the field-index and schema-backfill jobs
-  go on.
+  go on. A run that reaches its end still closes its `workflow_ref`, and a run
+  the date sweep starts is held at its first step.
 - **In the metrics and logs.** A hold is marked as expected ("benign" in
   Temporal's SDK), so it is not counted as a failed activity and is logged at
   debug level only.
-- **Upgrade every worker before anyone can suspend.** An older worker neither
-  holds a run nor can replay one that was held. That is why the suspend route
-  ships [one release later](../operations/finish-stuck-setups.md).
+- **Upgrade every worker before anyone can suspend.** An older worker runs a
+  suspended tenant's steps. If it picks up a run whose step a new worker has
+  just refused, it fails that run for good, and reactivating the tenant does not
+  bring it back. It can't replay a run that is already waiting. That is why the
+  suspend route ships [one release later](../operations/finish-stuck-setups.md).
 
 ## Tenant scoping
 

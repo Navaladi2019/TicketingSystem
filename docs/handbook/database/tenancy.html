@@ -26,8 +26,8 @@ composite key. Every composite key starts with <code>tenant_id</code>, so a fore
 cannot point at another tenant's row.</p>
 <p>A tenant starts as <code>provisioning</code> and becomes <code>active</code>. Onboarding
 (<code>nava_onboard</code>) inserts the row and moves it to <code>active</code>. Its pinned policies
-(see <a href="../database/rls.html">RLS</a>) let it write only the tenant in <code>app.tenant_id</code>, and only
-for the changes listed below.
+(see <a href="../database/rls.html">RLS</a>) let it write only the tenant in <code>app.tenant_id</code>. Which
+change of state is legal is decided by a trigger, below.
 <code>onboarding_request_hash</code> makes a repeated onboarding request idempotent.</p>
 <h2 id="states-and-suspension-s63">States and suspension (S63)</h2>
 <p>Story branch <a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D1 and D3
