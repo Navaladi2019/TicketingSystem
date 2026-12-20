@@ -2,6 +2,12 @@ package platform
 
 import (
 	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +61,60 @@ func TestTenantDetailJSONCarriesReasonAndReference(t *testing.T) {
 	}
 	if string(b) != `{"state":"suspended","reason_code":"security","reference":"INC-1/a"}` {
 		t.Errorf("json = %s", b)
+	}
+}
+
+// The state before is derived, not stored (applyDetail), so it is right only
+// for the changes ADR-016 D3 allows. This reads the legal pairs from the
+// migration that defines tenants_state_transition and fails if D3 gains,
+// loses or changes one: the derivation must then be revisited.
+func TestBeforeStateCoversEveryLegalTransition(t *testing.T) {
+	files, err := filepath.Glob("../../../db/migrations/*.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("migrations: %v (%d files)", err, len(files))
+	}
+	sort.Strings(files)
+	var body string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := string(b); strings.Contains(s, "FUNCTION tenants_state_transition()") {
+			body = s // the last definition wins
+		}
+	}
+	if body == "" {
+		t.Fatal("no migration defines tenants_state_transition")
+	}
+	fn := body[strings.Index(body, "FUNCTION tenants_state_transition()"):]
+	fn = fn[:strings.Index(fn, "RAISE EXCEPTION")]
+	pairs := regexp.MustCompile(`OLD\.state = '(\w+)' AND NEW\.state = '(\w+)'`).FindAllStringSubmatch(fn, -1)
+	got := map[string]bool{}
+	for _, p := range pairs {
+		got[p[1]+">"+p[2]] = true
+	}
+	want := map[string]bool{"provisioning>active": true, "active>suspended": true, "suspended>active": true}
+	if !maps.Equal(got, want) {
+		t.Fatalf("D3's legal changes are %v, want %v: update applyDetail's derivation and this test together", got, want)
+	}
+
+	// Every legal pair, as the writers record it: an operator's change carries
+	// a reason, the onboarding activation does not.
+	for pair := range got {
+		from, to, _ := strings.Cut(pair, ">")
+		after := TenantDetail{State: to}
+		if from != "provisioning" {
+			after.ReasonCode = "other"
+		}
+		patch, err := Change{Before: TenantDetail{State: from}, After: after}.patch("tenant")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := TenantEntry{Action: ActionStateChange}
+		e.applyDetail(patch)
+		if e.BeforeState != from || e.AfterState != to {
+			t.Errorf("%s: view says %s > %s", pair, e.BeforeState, e.AfterState)
+		}
 	}
 }

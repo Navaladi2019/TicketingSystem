@@ -27,7 +27,17 @@ bad=0
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; bad=1; }
 die() { echo "s67: $*" >&2; exit 2; }
-cleanup() { sh docs/acceptance/guide/tools/tunnels.sh down >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+FORGE_USER_ID=; FORGE_CLIENT_ID=; FORGE_ROLE_MADE=0
+cleanup() { forge_cleanup; sh docs/acceptance/guide/tools/tunnels.sh down >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+# forge_cleanup removes what forge_token made in realm nava.
+forge_cleanup() {
+	[ -n "$FORGE_USER_ID$FORGE_CLIENT_ID" ] || [ "$FORGE_ROLE_MADE" = 1 ] || return 0
+	kcadmin || return 0
+	[ -z "$FORGE_USER_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/users/$FORGE_USER_ID" >/dev/null 2>&1 || true
+	[ -z "$FORGE_CLIENT_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/clients/$FORGE_CLIENT_ID" >/dev/null 2>&1 || true
+	[ "$FORGE_ROLE_MADE" = 0 ] || kc -X DELETE "$KCA/admin/realms/nava/roles/nava-operator" >/dev/null 2>&1 || true
+	FORGE_USER_ID=; FORGE_CLIENT_ID=; FORGE_ROLE_MADE=0
+}
 trap cleanup EXIT
 json() { node -e 'let v;try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));v=eval(process.argv[2])}catch{v="?"}process.stdout.write(typeof v==="string"?v:String(JSON.stringify(v)))' "$1" "$2"; }
 psql_su() { printf '%s\n' "$1" | MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec psql -q -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava'; }
@@ -48,6 +58,30 @@ token() { # <username> <password>: a tenant user's token
 }
 status() { # <token> <method> <path> [body]: prints the HTTP status; the body is left in $tmp/body
 	curl -sS -o "$tmp/body" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" -H "Content-Type: application/json" ${4:+--data "$4"} "$CORE$3"
+}
+KCA="http://127.0.0.1:${KEYCLOAK_PORT:-18081}"
+kcadmin() { curl -fsS -X POST "$KCA/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli --data-urlencode "username=${KEYCLOAK_ADMIN:-admin}" --data-urlencode "password=${KEYCLOAK_ADMIN_PASSWORD:-dev-only-admin}" -o "$tmp/kc.json" 2>/dev/null; }
+kc() { curl -fsS -H "Authorization: Bearer $(json "$tmp/kc.json" j.access_token)" "$@"; }
+kcjson() { kc -H "Content-Type: application/json" "$@"; }
+# forge_token: what a stolen nava-platform or nava-onboarding secret could do (AR-030, as the identitystack test
+# navaOperatorShapedToken): a role nava-operator, a client with the audience nava-operator-api and a user in realm
+# nava, then that user's token. It carries the operator audience and role and is signed by the wrong realm.
+forge_token() {
+	sfx=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+	fuser="s67-forge-$sfx@nava.test"; fclient="s67-forge-$sfx"; fpass="s67-forge-pass-$sfx"
+	kcadmin || return 1
+	if kcjson -X POST "$KCA/admin/realms/nava/roles" --data '{"name":"nava-operator"}' >/dev/null 2>&1; then FORGE_ROLE_MADE=1; fi
+	kcjson -X POST "$KCA/admin/realms/nava/clients" --data "{\"clientId\":\"$fclient\",\"publicClient\":true,\"standardFlowEnabled\":false,\"directAccessGrantsEnabled\":true,\"fullScopeAllowed\":true,\"protocolMappers\":[{\"name\":\"aud\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-audience-mapper\",\"config\":{\"included.custom.audience\":\"nava-operator-api\",\"access.token.claim\":\"true\"}},{\"name\":\"roles\",\"protocol\":\"openid-connect\",\"protocolMapper\":\"oidc-usermodel-realm-role-mapper\",\"config\":{\"claim.name\":\"realm_access.roles\",\"multivalued\":\"true\",\"jsonType.label\":\"String\",\"access.token.claim\":\"true\"}}]}" >/dev/null || return 1
+	kc "$KCA/admin/realms/nava/clients?clientId=$fclient" -o "$tmp/fc.json" || return 1
+	FORGE_CLIENT_ID=$(json "$tmp/fc.json" 'j[0].id')
+	kcjson -X POST "$KCA/admin/realms/nava/users" --data "{\"username\":\"$fuser\",\"email\":\"$fuser\",\"emailVerified\":true,\"enabled\":true,\"firstName\":\"S\",\"lastName\":\"67\",\"credentials\":[{\"type\":\"password\",\"value\":\"$fpass\",\"temporary\":false}]}" >/dev/null || return 1
+	kc "$KCA/admin/realms/nava/users?exact=true&username=$fuser" -o "$tmp/fu.json" || return 1
+	FORGE_USER_ID=$(json "$tmp/fu.json" 'j[0].id')
+	kc "$KCA/admin/realms/nava/roles/nava-operator" -o "$tmp/fr.json" || return 1
+	kcjson -X POST "$KCA/admin/realms/nava/users/$FORGE_USER_ID/role-mappings/realm" --data "[$(cat "$tmp/fr.json")]" >/dev/null || return 1
+	curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" -d grant_type=password -d "client_id=$fclient" -d scope=openid \
+		--data-urlencode "username=$fuser" --data-urlencode "password=$fpass" -o "$tmp/ft.json" || return 1
+	json "$tmp/ft.json" j.access_token
 }
 no_secret() { # <label>
 	if grep -q -e "$NAVA_OPERATOR_PASSWORD" -e "NavaDevOperatorTotp1" -e "$(node scripts/acceptance/operator-totp.mjs)" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, one-time code or token in stdout or stderr"; fi
@@ -162,6 +196,18 @@ code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Beare
 [ "$code" = 403 ] && pass "AC6 a tenant token cannot reactivate A: 403" || fail "AC6 tenant token PUT: $code $(cat "$tmp/body")"
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $BOB" "$ONBOARD/api/v1/operator/tenants/$A/audit")
 [ "$code" = 403 ] && pass "AC6 a tenant token cannot read A's history: 403" || fail "AC6 tenant token GET audit: $code $(cat "$tmp/body")"
+# A token from realm nava with the operator audience and role is refused by the issuer check (AR-030), on both routes.
+FORGED=$(forge_token) || die "could not mint a nava-realm token with the operator audience and role"
+[ -n "$FORGED" ] && [ "$FORGED" != "?" ] || die "no forged token"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Bearer $FORGED" -H "If-Match: \"$((VERSION_A + 1))\"" -H "Content-Type: application/json" \
+	--data '{"state":"active","reason_code":"other"}' "$ONBOARD/api/v1/operator/tenants/$A/state")
+{ [ "$code" = 401 ] || [ "$code" = 403 ]; } && pass "AC6 a nava-realm token with the operator audience and role cannot reactivate A: $code" || fail "AC6 forged token PUT: $code $(cat "$tmp/body")"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $FORGED" "$ONBOARD/api/v1/operator/tenants/$A/audit")
+{ [ "$code" = 401 ] || [ "$code" = 403 ]; } && pass "AC6 a nava-realm token with the operator audience and role cannot read A's history: $code" || fail "AC6 forged token GET audit: $code $(cat "$tmp/body")"
+rc=0; op tenant show "$A" --output json || rc=$?
+[ "$(json "$tmp/out" j.state)" = suspended ] && [ "$(json "$tmp/out" j.state_version)" = "$((VERSION_A + 1))" ] && pass "AC6 A is still suspended at the same version after the forged calls" || fail "AC6 A after the forged calls: $(cat "$tmp/out")"
+[ "$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%'")" = 1 ] && pass "AC6 the forged calls wrote no audit entry" || fail "AC6 audit entries after the forged calls"
+forge_cleanup
 rc=0; (NAVA_OPERATOR_USERNAME=admin@tenant-a.test; NAVA_OPERATOR_PASSWORD=dev-only-admin-a; export NAVA_OPERATOR_USERNAME NAVA_OPERATOR_PASSWORD; op tenant suspend "$B" --reason other --confirm-domain "$DOMAIN_B") || rc=$?
 [ "$rc" = 1 ] && grep -q "sign-in refused" "$tmp/err" && pass "AC6 a tenant admin's operator sign-in is refused" || fail "AC6 sign-in: exit $rc $(cat "$tmp/err")"
 rc=0; op tenant show "$B" --output json || rc=$?

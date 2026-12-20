@@ -256,6 +256,9 @@ paths:
         domains (compared in lower case), or the tenant's id when it has none;
         reactivate refuses it. A refused request writes nothing, the audit log
         included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`.
+        A body that is not strict JSON (a duplicate member name, invalid UTF-8)
+        is 422 `invalid_tenant_state_change` before any of these checks, an
+        unknown tenant or a missing `If-Match` included.
       parameters:
         - $ref: "#/components/parameters/OperatorTenant"
         - name: If-Match

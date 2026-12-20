@@ -681,3 +681,31 @@ func onlyTo(labels []*dto.LabelPair) bool {
 	}
 	return true
 }
+
+// A body that is not strict JSON (a duplicate member, invalid UTF-8) is 422
+// before the handler's order of checks runs (strictBodyRefusals, as for
+// .../limits): an unknown tenant or a missing If-Match does not change that.
+// This pins it so it stays deliberate; api/paths/operator.yaml says so.
+func TestSetTenantStateStrictBodyComesFirst(t *testing.T) {
+	v := newIDEnv(t, nil)
+	dup := `{"state":"active","reason_code":"other","reason_code":"other"}`
+	bad := "{\"state\":\"active\",\"reason_code\":\"other\",\"reference\":\"\xff\"}"
+	unknown := uuid.New()
+	for _, c := range []struct {
+		name    string
+		tenant  uuid.UUID
+		ifMatch string
+		body    string
+	}{
+		{"unknown tenant, duplicate member", unknown, `"1"`, dup},
+		{"no If-Match, duplicate member", v.e.a.id, "", dup},
+		{"unknown tenant, invalid UTF-8", unknown, `"1"`, bad},
+		{"no If-Match, invalid UTF-8", v.e.a.id, "", bad},
+	} {
+		wantStatus(t, v.put(t, c.tenant, c.ifMatch, c.body), http.StatusUnprocessableEntity, problem.InvalidTenantStateChange)
+	}
+	// The same checks with a valid body keep their order.
+	wantStatus(t, v.put(t, unknown, `"1"`, reactivateBody), http.StatusNotFound, problem.NotFound)
+	wantStatus(t, v.put(t, v.e.a.id, "", reactivateBody), http.StatusPreconditionRequired, problem.IfMatchRequired)
+	v.wantUntouched(t, v.e.a.id)
+}
