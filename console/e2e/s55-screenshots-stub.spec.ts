@@ -162,6 +162,9 @@ test("S55 category-field screenshots", async ({ guard }) => {
   await open()
   await expect(page.getByTestId("row-previous_passport_number")).toBeVisible()
   await shot("Admin / Entity type, Layout tab / Category fields")
+  // Preview Renewal: its category field is drawn.
+  await page.locator("#preview-control-application_type").selectOption("Renewal")
+  await expect(page.locator("#preview-control-previous_passport_number")).toBeVisible()
   await shot("Admin / Entity type, Layout tab / Live preview by category")
 
   const offPortal = LAYOUT.portal.fields.filter((k) => k !== "previous_passport_number")

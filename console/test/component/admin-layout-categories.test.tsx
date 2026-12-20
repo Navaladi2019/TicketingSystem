@@ -79,3 +79,94 @@ it("the preview follows its own category choice without changing the layout or t
   await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
   expect(calls.publish.length).toBe(0)
 })
+
+// ADR-014 L4: the masks of a type with categories, in both previews.
+const PLACED = {
+  format: 1,
+  pinned: [],
+  sections: [
+    { key: "main", title: "Main", fields: ["short_description", "category"] },
+    { key: "device", title: "Device heading", fields: ["device_model"] },
+  ],
+  portal: { fields: ["short_description", "category", "device_model"], steps: ["main", "device"] },
+}
+const openMasked = async (field: string | null, layout: unknown = PLACED) => {
+  const masks = field ? [{ field, read: { groups: [], users: [] }, write: { groups: [], users: [] } }] : []
+  const made = adminApi({ version: version(layout), access: { version: 1, masks } } as unknown as AdminState)
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect.element(page.getByTestId("preview-short_description")).toBeVisible()
+}
+const previewText = () => document.querySelector("[data-testid=preview]")!.textContent ?? ""
+const inPreview = (k: string) => document.querySelector(`[data-testid=preview-${k}]`) !== null
+const workspace = async () => {
+  await page.getByRole("button", { name: "Workspace" }).click()
+  await expect.element(page.getByTestId("preview-workspace")).toBeVisible()
+}
+
+it("with no mask, both previews draw the category field's section (control for the mask tests)", async () => {
+  await openMasked(null)
+  expect(previewText()).toContain("Device heading")
+  await workspace()
+  expect(inPreview("device_model")).toBe(true)
+  expect(previewText()).toContain("Device heading")
+})
+
+it("a masked category field and its section are in neither preview, whichever category is chosen", async () => {
+  await openMasked("device_model")
+  for (const mode of ["portal", "workspace"]) {
+    if (mode === "workspace") await workspace()
+    for (const c of ["software", "hardware"]) {
+      await page.elementLocator(document.querySelector("#preview-control-category")!).selectOptions(c)
+      await expect.poll(() => document.querySelector("[data-testid=preview-category-hint]")?.textContent, { message: mode }).toContain(c)
+      expect(inPreview("device_model"), `${mode} ${c}`).toBe(false)
+      expect(previewText(), `${mode} ${c}`).not.toContain("Device")
+    }
+  }
+})
+
+it("a masked category selector: neither preview draws it, its category's fields, or the hint that names a category", async () => {
+  await openMasked("category")
+  for (const mode of ["portal", "workspace"]) {
+    if (mode === "workspace") await workspace()
+    expect(inPreview("short_description"), mode).toBe(true)
+    expect(inPreview("category"), mode).toBe(false)
+    expect(inPreview("device_model"), mode).toBe(false)
+    expect(previewText(), mode).not.toMatch(/Device|hardware|software|Previewing category/)
+  }
+})
+
+it("a selector that is off the portal: the portal preview has no category field and no hint", async () => {
+  await openMasked(null, { ...PLACED, portal: { ...PLACED.portal, fields: ["short_description", "device_model"] } })
+  expect(inPreview("category")).toBe(false)
+  expect(previewText()).not.toMatch(/Device|Previewing category/)
+  await workspace()
+  expect(inPreview("device_model")).toBe(true)
+})
+
+const IMPACT = { impact: { type: "string", title: "Impact", enum: ["low", "high"] }, escalation: { type: "string", title: "Escalation note", "x-nava-rule": { effect: "SHOW", when: { field: "impact", enum: ["high"] } } } }
+
+it("a type without categories: a field with a show rule on another field is always drawn in the preview", async () => {
+  const schema = { type: "object", required: [], properties: { short_description: SHARED.short_description, ...IMPACT } }
+  const made = adminApi({ version: { version: 4, schema, form_schema: schema, layout: null }, access: null } as unknown as AdminState)
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeVisible()
+  expect(document.querySelector("#preview-control-escalation")).not.toBeNull()
+})
+
+it("a type with categories: only category-dependent fields follow the preview category; other rules never hide a field", async () => {
+  const props = { ...version(null).form_schema.properties, ...IMPACT }
+  await openType({ form_schema: { type: "object", required: ["short_description"], properties: props } })
+  expect(document.querySelector("#preview-control-escalation")).not.toBeNull()
+  expect(document.querySelector("#preview-control-device_model")).not.toBeNull()
+  await page.elementLocator(document.querySelector("#preview-control-category")!).selectOptions("software")
+  await expect.poll(() => document.querySelector("#preview-control-device_model")).toBeNull()
+  expect(document.querySelector("#preview-control-escalation")).not.toBeNull()
+})
+
+it("a field required by a retired category still has to be on the portal", async () => {
+  await openType({ categories: { format: 1, field: "category", items: { hardware: { required: [] }, software: { required: ["device_model"], retired: true } } } }, unplacedLayout)
+  await expect.poll(() => document.querySelector("[data-testid=row-error-device_model]")?.textContent).toContain("is required in software")
+  await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
+})

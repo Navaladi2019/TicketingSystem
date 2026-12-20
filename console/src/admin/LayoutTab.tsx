@@ -65,7 +65,7 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
         <code className="text-sm">{f.key}</code>
         <span className="text-xs text-muted-foreground">{kindLabel(t, f)}</span>
         {f.required ? <span className={tagClass}>{t("admin.layout.required")}</span> : null}
-        {f.category ? <span className={tagClass}>{t("admin.layout.categoryField")}</span> : null}
+        {f.category ? <span className="inline-flex items-center rounded-full bg-nava-accent-subtle px-2 py-0.5 text-xs font-semibold text-nava-accent-text">{t("admin.layout.categoryField")}</span> : null}
         {f.requiredIn.length > 0 ? <span className={tagClass}>{t("admin.layout.requiredIn", { names: f.requiredIn.join(", ") })}</span> : null}
         {f.masked ? <span className={tagClass}>{t("admin.layout.masked")}</span> : null}
       </div>
@@ -119,6 +119,7 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
 interface PreviewCategory {
   categories: Categories
   choices: Option[]
+  fieldKeys: ReadonlySet<string>
   selected: string
   onSelect: (v: string) => void
 }
@@ -133,7 +134,8 @@ function Preview({ t, lay, fields, schema, mode, cat }: { t: Translate; lay: Lay
   const sel = cat?.categories.field
   const drawn = mode === "workspace" ? layoutView(schema, layout, unmasked) : { pinned: [] as string[], sections: portalView(schema, layout, unmasked) ?? [] }
   const selectorShown = sel !== undefined && (drawn.pinned.includes(sel) || drawn.sections.some((x) => x.fields.includes(sel)))
-  const hidden = hiddenByRules(schema, selectorShown && sel ? { [sel]: cat!.selected } : {})
+  // Only the fields whose rule depends on the category field follow the preview's category; any other rule never hides a field here.
+  const hidden = new Set([...hiddenByRules(schema, selectorShown && sel ? { [sel]: cat!.selected } : {})].filter((k) => cat?.fieldKeys.has(k)))
   const visible = (k: string) => unmasked(k) && !hidden.has(k)
   const requiredNow = new Set(requiredNames(schema, cat?.categories, selectorShown ? cat!.selected : undefined))
   // Empty, disabled controls of the portal's own kinds: no placeholder and no value (the preview never holds a record).
@@ -253,7 +255,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   const fields = React.useMemo(() => fieldsOf(formSchema, (version.fixed_columns ?? {}) as Obj, masked, catNames), [formSchema, version.fixed_columns, masked, catNames])
   const choices = React.useMemo(() => (categories ? categoryChoices(optionsOf((properties(formSchema)[categories.field] ?? {}) as JsonSchema) ?? [], categories) : []), [categories, formSchema])
   const [previewCat, setPreviewCat] = React.useState<string | undefined>(undefined)
-  const previewCategory: PreviewCategory | undefined = categories && choices.length > 0 ? { categories, choices, selected: previewCat ?? String(choices[0]!.value), onSelect: setPreviewCat } : undefined
+  const previewCategory: PreviewCategory | undefined = categories && choices.length > 0 ? { categories, choices, fieldKeys: catNames?.fields ?? new Set<string>(), selected: previewCat ?? String(choices[0]!.value), onSelect: setPreviewCat } : undefined
   const initial = React.useMemo(() => {
     const parsed = parseLayout(version.layout)
     return parsed ? fromWire({ format: 1, ...parsed } as never, fields) : startLayout(fields)
