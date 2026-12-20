@@ -123,7 +123,7 @@ S36, in this order: run the migrations, stop **all** old workers, then start the
 | D5 | TICK-1590 |
 | D6 | TICK-1591; built in S34 and S35 |
 | R10 | TICK-1589 |
-| D1 to D3, D7, all other tests | Deferred |
+| D1 to D3, D7, all other tests | Deferred. D7 as amended by [ADR-022-A1](../adr/ADR-022-A1-fence-background-jobs-only.md) A1-5; P5's 5% speed gate is dropped (A1-6) |
 
 ## The cut
 
@@ -152,6 +152,17 @@ Moves have no issue yet. Whoever plans them takes these points from [ADR-011-A1]
 | Onboarding also reserves each label in the directory, and those rows are never deleted | A1-2 |
 
 TICK-38 (deleting a customer) must keep the `tenants` row, its label and its bindings once the customer has had an address, so nobody else can ever get that address.
+
+## What moves must cover for the fence
+
+[ADR-022-A1](../adr/ADR-022-A1-fence-background-jobs-only.md) (2026-12-20) changes how a move pauses a customer. S64 builds the fence for background jobs. Whoever plans moves takes these points:
+
+| Point | Source |
+|---|---|
+| **Settle first:** a frozen `nava-core` process could write to the old copy after the pause, and that write would be lost. The Solution Architect decides how to prevent it before any move task is written | A1-R4, AR-TICK-1617-02 |
+| The resolver also reads `move_phase`. Only the moving customer's requests take the fence; CI-A1-5 tests it on all four `nava-core` pools | A1-5 |
+| A move may pause a customer only 17 minutes after copying started, and after the older transactions have ended | A1-5, A1-R3 |
+| No speed test of the fence: P5's 5% gate is dropped | A1-6 |
 
 ## Size
 
