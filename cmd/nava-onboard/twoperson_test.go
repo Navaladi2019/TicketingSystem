@@ -61,17 +61,18 @@ func TestTwoPersonOffRefusesBadInput(t *testing.T) {
 // counting the admins. The override itself is tested in internal/server.
 func TestTwoPersonOffFailsWithoutADatabase(t *testing.T) {
 	env := map[string]string{
-		"NAVA_DATABASE_URL":            "postgres://nava_app:p@127.0.0.1:1/nava",
-		"NAVA_ONBOARD_DATABASE_URL":    "postgres://nava_onboard:p@127.0.0.1:1/nava",
-		"NAVA_OIDC_ISSUERS":            "http://kc/realms/nava",
-		"NAVA_ONBOARD_ISSUER":          "http://kc/realms/nava",
-		"NAVA_OPERATORS":               "http://kc/realms/nava|op-1",
-		"NAVA_KEYCLOAK_URL":            "http://kc",
-		"NAVA_DIRECTORY_CLIENT_ID":     "dir",
-		"NAVA_DIRECTORY_CLIENT_SECRET": "dir-secret",
-		"NAVA_ONBOARD_CLIENT_ID":       "onb",
-		"NAVA_ONBOARD_CLIENT_SECRET":   "onb-secret",
-		"NAVA_FIRST_PARTY_CLIENTS":     "nava-web",
+		"NAVA_DATABASE_URL":             "postgres://nava_app:p@127.0.0.1:1/nava",
+		"NAVA_ONBOARD_DATABASE_URL":     "postgres://nava_onboard:p@127.0.0.1:1/nava",
+		"NAVA_TENANT_LIST_DATABASE_URL": "postgres://nava_tenant_list:p@127.0.0.1:1/nava",
+		"NAVA_OIDC_ISSUERS":             "http://kc/realms/nava",
+		"NAVA_ONBOARD_ISSUER":           "http://kc/realms/nava",
+		"NAVA_OPERATORS":                "http://kc/realms/nava|op-1",
+		"NAVA_KEYCLOAK_URL":             "http://kc",
+		"NAVA_DIRECTORY_CLIENT_ID":      "dir",
+		"NAVA_DIRECTORY_CLIENT_SECRET":  "dir-secret",
+		"NAVA_ONBOARD_CLIENT_ID":        "onb",
+		"NAVA_ONBOARD_CLIENT_SECRET":    "onb-secret",
+		"NAVA_FIRST_PARTY_CLIENTS":      "nava-web",
 	}
 	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 	args := []string{"--tenant", "00000000-0000-4000-8000-0000000000a1", "--reason", "one admin"}

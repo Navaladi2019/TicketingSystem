@@ -95,13 +95,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List tenants (operator token only)
+         * @description Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+         */
+        get: operations["listTenants"];
         put?: never;
         /**
          * Onboard a tenant (operator token only)
          * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse.
          */
         post: operations["onboardTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one tenant (operator token only)
+         * @description Returns one tenant in the shape of a list entry (ADR-016 D2), with `ETag: "<state_version>"`. Requires an operator token; a tenant token is 403. An unknown tenant is 404. Reads only.
+         */
+        get: operations["getTenant"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1576,6 +1600,28 @@ export interface components {
             /** @description Present when more formats follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        TenantSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description The name the tenant's admin set, or null. */
+            display_name: string | null;
+            /** @enum {string} */
+            state: "provisioning" | "active" | "suspended";
+            /** Format: int64 */
+            state_version: number;
+            /** @description The tenant's email domains, sorted. */
+            domains: string[];
+            /** Format: date-time */
+            created_at: string;
+        };
+        TenantList: {
+            tenants: components["schemas"]["TenantSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page; absent on the last page.
+             */
+            next_after?: string;
+        };
         FieldIndexChangeRequest: {
             /** @description Why the field moves (for example, the slow-list measurement). Recorded in the audit entry. */
             reason: string;
@@ -2160,6 +2206,39 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    listTenants: {
+        parameters: {
+            query?: {
+                state?: "provisioning" | "active" | "suspended";
+                /** @description An email domain, matched exactly after lower-casing. */
+                domain?: string;
+                limit?: number;
+                /** @description The id of the last tenant of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tenants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     onboardTenant: {
         parameters: {
             query?: never;
@@ -2198,6 +2277,37 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant. */
+            200: {
+                headers: {
+                    /** @description The tenant's `state_version`, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
