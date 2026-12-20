@@ -151,6 +151,12 @@ WHERE d.tenant_id = $1 AND d.id = $2 AND v.trigger_on = '` + def.OnDateDue + `'`
 // equality with the column's date is a filter (timezone() is not
 // leakproof), and the bounds keep the probe an index range (P19-02 note).
 //
+// The OFFSET 0 in the NOT EXISTS keeps the probe a per-row SubPlan on
+// date_trigger_fired_pkey: without it the planner may turn the subquery into
+// an anti join and, for an unbounded window (lo -infinity, as the trial
+// run's count and an "include already due" first sweep have), read the whole
+// fired table with a sequential scan.
+//
 // $1 tenant, $2 field id or entity type, $3 and $4 the window (lo, hi],
 // $5 and $6 the last (date, record) read, $7 definition, $8 and $9 the
 // window as dates, $10 the page size.
@@ -166,10 +172,23 @@ WHERE ` + alias + `.tenant_id = $1 AND ` + key + ` = $2
   AND NOT EXISTS (SELECT 1 FROM date_trigger_fired f
       WHERE f.tenant_id = $1 AND f.record_id = ` + id + ` AND f.definition_id = $7
         AND f.due_value > $8::date AND f.due_value <= $9::date
-        AND f.due_value = (` + col + ` AT TIME ZONE 'UTC')::date)
+        AND f.due_value = (` + col + ` AT TIME ZONE 'UTC')::date
+      OFFSET 0)
 ORDER BY ` + col + `, ` + id + `
 LIMIT $10`
 }
+
+// pageOrderOnSQL and pageOrderOffSQL go round pageSQL and countSQL. With
+// enable_sort off the planner reads the window's index in date order and stops
+// at the LIMIT (an incremental sort within one date stays allowed). Without it,
+// on a records table that VACUUM has not caught up with, it may read and probe
+// every due record through a bitmap or sequential scan, then sort.
+// SET LOCAL ends with the transaction; CountDue, which runs inside a publish,
+// puts it back at once.
+const (
+	pageOrderOnSQL  = "SET LOCAL enable_sort = off"
+	pageOrderOffSQL = "SET LOCAL enable_sort = on"
+)
 
 // errVersionChanged stops a definition: its current version is not the one
 // the sweep started with.
@@ -373,52 +392,61 @@ func (s *Sweeper) page(ctx context.Context, tenant uuid.UUID, t *target, today t
 func (s *Sweeper) readPage(ctx context.Context, tenant uuid.UUID, t *target, n int) ([]row, error) {
 	var out []row
 	err := workerguard.InTenantTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		var (
-			key                       uuid.UUID
-			state, storage, valueType string
-		)
-		switch err := tx.QueryRow(ctx, registrySQL, tenant, t.entity, t.trigger.Field).Scan(&key, &state, &storage, &valueType); {
-		case errors.Is(err, pgx.ErrNoRows):
-			t.stopped = true
-			return nil
-		case err != nil:
-			return fmt.Errorf("datesweep: read field index: %w", err)
-		}
-		if valueType != "ts" || !readable(state) || (t.storage != "" && storage != t.storage) {
-			t.stopped = true
-			return nil
-		}
-		t.storage, t.key = storage, key
-		pageKey := key
-		if storage == "slot" {
-			pageKey = t.entity
-		}
-		lo, loDate := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
-			pgtype.Date{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
-		after := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
-		if t.lo != nil {
-			lo, loDate = pgtype.Timestamptz{Time: *t.lo, Valid: true}, pgtype.Date{Time: *t.lo, Valid: true}
-		}
-		if t.lo != nil || !t.after.IsZero() {
-			after = pgtype.Timestamptz{Time: t.after, Valid: true}
-		}
-		rows, err := tx.Query(ctx, pageSQL(storage), tenant, pageKey, lo, t.hi, after, t.afterID, t.definition,
-			loDate, pgtype.Date{Time: t.hi, Valid: true}, n)
-		if err != nil {
-			return fmt.Errorf("datesweep: read page: %w", err)
-		}
-		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
-			var x row
-			err := r.Scan(&x.date, &x.id)
-			x.date = x.date.UTC()
-			return x, err
-		})
-		if err != nil {
-			return fmt.Errorf("datesweep: read page: %w", err)
-		}
-		return nil
+		return readPageIn(ctx, tx, tenant, t, n, &out)
 	}, tenancy.ReadOnlySnapshot())
 	return out, err
+}
+
+// readPageIn is readPage's work inside the transaction.
+func readPageIn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t *target, n int, out *[]row) error {
+	var (
+		key                       uuid.UUID
+		state, storage, valueType string
+	)
+	switch err := tx.QueryRow(ctx, registrySQL, tenant, t.entity, t.trigger.Field).Scan(&key, &state, &storage, &valueType); {
+	case errors.Is(err, pgx.ErrNoRows):
+		t.stopped = true
+		return nil
+	case err != nil:
+		return fmt.Errorf("datesweep: read field index: %w", err)
+	}
+	if valueType != "ts" || !readable(state) || (t.storage != "" && storage != t.storage) {
+		t.stopped = true
+		return nil
+	}
+	t.storage, t.key = storage, key
+	pageKey := key
+	if storage == "slot" {
+		pageKey = t.entity
+	}
+	lo, loDate := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
+		pgtype.Date{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
+	after := pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}
+	if t.lo != nil {
+		lo, loDate = pgtype.Timestamptz{Time: *t.lo, Valid: true}, pgtype.Date{Time: *t.lo, Valid: true}
+	}
+	if t.lo != nil || !t.after.IsZero() {
+		after = pgtype.Timestamptz{Time: t.after, Valid: true}
+	}
+	if _, err := tx.Exec(ctx, pageOrderOnSQL); err != nil {
+		return fmt.Errorf("datesweep: set page order: %w", err)
+	}
+	rows, err := tx.Query(ctx, pageSQL(storage), tenant, pageKey, lo, t.hi, after, t.afterID, t.definition,
+		loDate, pgtype.Date{Time: t.hi, Valid: true}, n)
+	if err != nil {
+		return fmt.Errorf("datesweep: read page: %w", err)
+	}
+	page, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		err := r.Scan(&x.date, &x.id)
+		x.date = x.date.UTC()
+		return x, err
+	})
+	if err != nil {
+		return fmt.Errorf("datesweep: read page: %w", err)
+	}
+	*out = page
+	return nil
 }
 
 // recordError is a failed record's error and the step it failed at. Only

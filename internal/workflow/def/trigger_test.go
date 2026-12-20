@@ -45,6 +45,8 @@ func TestTriggerTable(t *testing.T) {
 		{"created with when", map[string]any{"on": "record.created", "entity": "ticket", "when": when(t)}, nil},
 		{"updated without when", map[string]any{"on": "record.updated", "entity": "ticket"}, nil},
 		{"updated with when", map[string]any{"on": "record.updated", "entity": "ticket", "when": when(t)}, nil},
+		{"misspelled on reports only on", map[string]any{"on": "date.du", "entity": "ticket", "field": "end_date", "offset": "P1D"}, []string{"/trigger/on"}},
+		{"unknown on without members", map[string]any{"on": "record.deleted", "entity": "ticket"}, []string{"/trigger/on"}},
 		{"created with field", map[string]any{"on": "record.created", "entity": "ticket", "field": "end_date"}, []string{"/trigger/field"}},
 		{"updated with offset", map[string]any{"on": "record.updated", "entity": "ticket", "offset": "P1D"}, []string{"/trigger/offset"}},
 		{"created with both", map[string]any{"on": "record.created", "entity": "ticket", "field": "end_date", "offset": "P1D"}, []string{"/trigger/field", "/trigger/offset"}},
