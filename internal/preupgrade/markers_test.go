@@ -1,10 +1,14 @@
 package preupgrade_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/preupgrade"
@@ -75,5 +79,61 @@ func TestClassifyReportsOnlyTheRefusedOnes(t *testing.T) {
 func TestClassifyEmpty(t *testing.T) {
 	if got := preupgrade.Classify(nil); len(got) != 0 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// fakeQ answers the probes with true and fails the call numbered failAt
+// (1 table probe, 2 SET row_security, 3 categories probe, 4 numbering_mode
+// probe, 5 the read).
+type fakeQ struct{ n, failAt int }
+
+var errFake = errors.New("fake failure")
+
+type fakeRow struct{ err error }
+
+func (r fakeRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	*(dest[0].(*bool)) = true
+	return nil
+}
+
+func (q *fakeQ) fail() error {
+	q.n++
+	if q.n == q.failAt {
+		return errFake
+	}
+	return nil
+}
+
+func (q *fakeQ) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, q.fail()
+}
+
+func (q *fakeQ) QueryRow(context.Context, string, ...any) pgx.Row { return fakeRow{q.fail()} }
+
+func (q *fakeQ) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, q.fail()
+}
+
+func TestStoredMarkersReturnsDatabaseErrors(t *testing.T) {
+	for failAt, name := range map[int]string{1: "table probe", 2: "SET row_security", 3: "categories probe", 4: "numbering_mode probe", 5: "read"} {
+		t.Run(name, func(t *testing.T) {
+			got, err := preupgrade.StoredMarkers(context.Background(), &fakeQ{failAt: failAt})
+			if !errors.Is(err, errFake) || len(got) != 0 {
+				t.Fatalf("got %v, %v; want the error and no findings", got, err)
+			}
+		})
+	}
+}
+
+func TestClassifyReportsFaultThatIsNotAMarker(t *testing.T) {
+	r := row(schemaWith(`"d":{"type":"string","format":"date","x-nava-filterable":true}`))
+	r.Definition.Key = "Bad Key"
+	got := preupgrade.Classify([]preupgrade.Row{r})
+	if len(got) != 1 || got[0].Code != "invalid_definition" || got[0].Err == "" ||
+		len(got[0].Paths) != 1 || got[0].Paths[0] != "/key" {
+		t.Fatalf("got %+v, want invalid_definition at /key", got)
 	}
 }
