@@ -1,0 +1,16 @@
+meta {
+  name: S67.25 listTenantAudit 401: no token
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/audit
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

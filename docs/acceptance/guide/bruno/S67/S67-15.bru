@@ -1,0 +1,20 @@
+meta {
+  name: S67.15 A's user is back on the same session
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

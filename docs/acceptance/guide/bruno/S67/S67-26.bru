@@ -1,0 +1,30 @@
+meta {
+  name: S67.26 setTenantState 501: the route on the tenant ingress (nava-core)
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{core_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: "1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_implemented', 501);
+}
+
+docs {
+  nava-core never serves the operator routes.
+}

@@ -1,0 +1,30 @@
+meta {
+  name: S67.14 setTenantState 200: reactivate A
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: {{s67_etag2}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"payment_received","reference":"S67/bruno-2"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('active again', () => {
+    expect(N.json().state).to.eql('active');
+    expect(N.json().state_version).to.eql(Number(bru.getVar('s67_version')) + 2);
+  });
+}

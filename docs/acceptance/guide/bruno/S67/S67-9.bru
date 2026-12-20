@@ -1,0 +1,38 @@
+meta {
+  name: S67.9 setTenantState 200: suspend A
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: {{s67_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"suspended","confirm_domain":"{{seed_domain_a}}","reason_code":"nonpayment","reference":"S67/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('suspended, one version up', () => {
+    expect(b.id).to.eql('00000000-0000-4000-8000-0000000000a1');
+    expect(b.state).to.eql('suspended');
+    expect(b.state_version).to.eql(Number(bru.getVar('s67_version')) + 1);
+    expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+  });
+  bru.setVar('s67_etag2', N.header('ETag'));
+}
+
+docs {
+  One audit entry, the version up by one, and the answer's ETag is the new version.
+}

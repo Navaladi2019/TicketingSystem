@@ -1,0 +1,157 @@
+#!/bin/sh
+# S67 acceptance kit (TICK-1488, TICK-1495): suspend and reactivate a tenant, and read its history, on a fresh stack
+# with tenants A and B. See docs/acceptance/S67/README.md. The story's steps:
+#   AC1  nava-operator signs in with the password alone, or a wrong code: refused; with the right code: accepted
+#   AC2  suspend A typing B's domain: refused, nothing changes; typing A's domain: suspended. A's open session is
+#        refused on its next request (403 tenant_suspended); B notices nothing
+#   AC3  (not scripted) a workflow of A whose timer runs out while A is suspended does nothing: see the README
+#   AC4  reactivate A: the same session works again, with no sign-in, and A's data is unchanged
+#   AC5  `tenant history A` shows who suspended and reactivated it, when and why; Prometheus showed the suspension
+#   AC6  a tenant's admin who tries any of this is refused
+#
+# Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh):
+#   sh scripts/acceptance/s67.sh | tee docs/acceptance/S67/fresh-stack-run.txt
+# Exit 0 only when every check passes; 2 when a setup step fails. It runs once per fresh stack.
+set -eu
+cd "$(dirname "$0")/../.."
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+CORE="http://localhost:${NAVA_CORE_PORT:-18080}"
+KC="${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}"
+ONBOARD="http://127.0.0.1:${ACCEPT_ONBOARD_PORT:-18082}"
+PROM="http://localhost:${PROMETHEUS_PORT:-9091}"
+A=00000000-0000-4000-8000-0000000000a1
+tmp=$(mktemp -d)
+bad=0
+pass() { echo "PASS $*"; }
+fail() { echo "FAIL $*"; bad=1; }
+die() { echo "s67: $*" >&2; exit 2; }
+cleanup() { sh docs/acceptance/guide/tools/tunnels.sh down >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+json() { node -e 'let v;try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));v=eval(process.argv[2])}catch{v="?"}process.stdout.write(typeof v==="string"?v:String(JSON.stringify(v)))' "$1" "$2"; }
+psql_su() { printf '%s\n' "$1" | MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec psql -q -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava'; }
+# otp_run: the one-time code is time-bound, so each command gets a fresh one (ADR-016 D12).
+otp_run() { NAVA_OPERATOR_TOTP="$(node scripts/acceptance/operator-totp.mjs)" "$@"; }
+# op <args>: runs nava-operator; stdout in $tmp/out, stderr in $tmp/err; returns its exit code.
+op() {
+	set +e
+	otp_run "$tmp/nava-operator" "$@" >"$tmp/out" 2>"$tmp/err"
+	rc=$?
+	set -e
+	return $rc
+}
+token() { # <username> <password>: a tenant user's token
+	curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" -d grant_type=password -d client_id=nava-test \
+		-d scope=openid --data-urlencode "username=$1" --data-urlencode "password=$2" -o "$tmp/tok.json" || die "no token for $1 from $KC"
+	json "$tmp/tok.json" j.access_token
+}
+status() { # <token> <method> <path> [body]: prints the HTTP status; the body is left in $tmp/body
+	curl -sS -o "$tmp/body" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" -H "Content-Type: application/json" ${4:+--data "$4"} "$CORE$3"
+}
+no_secret() { # <label>
+	if grep -q -e "$NAVA_OPERATOR_PASSWORD" -e "NavaDevOperatorTotp1" -e "$(node scripts/acceptance/operator-totp.mjs)" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, one-time code or token in stdout or stderr"; fi
+}
+alert_firing() { # <name>: is the alert firing in Prometheus?
+	curl -fsS "$PROM/api/v1/alerts" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.exit(JSON.parse(s).data.alerts.some(a=>a.labels.alertname===process.argv[1]&&a.state==="firing")?0:1)}catch{process.exit(1)}})' "$1"
+}
+# digest <tenant>: a fingerprint of the tenant's data, so "nothing lost" is a comparison.
+digest() { psql_su "SELECT md5(concat_ws('|',
+  (SELECT count(*) FROM entity_definitions WHERE tenant_id = '$1'),
+  (SELECT count(*) FROM records WHERE tenant_id = '$1'),
+  (SELECT count(*) FROM groups WHERE tenant_id = '$1'),
+  (SELECT count(*) FROM principals WHERE tenant_id = '$1'),
+  (SELECT count(*) FROM tenant_email_domain WHERE tenant_id = '$1')))"; }
+
+echo "== setup: tenants A and B"
+go build -o "$tmp/nava-operator" ./cmd/nava-operator || die "build failed"
+sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
+sh docs/acceptance/guide/tools/tunnels.sh up >/dev/null || die "tunnels.sh up failed"
+docker compose --profile operator up -d prometheus >/dev/null || die "could not start Prometheus"
+export NAVA_OPERATOR_API_URL="$ONBOARD" NAVA_OPERATOR_ISSUER_URL="$KC/realms/nava-operators"
+export NAVA_OPERATOR_USERNAME=operator@nava.test NAVA_OPERATOR_PASSWORD=dev-only-operator
+unset NAVA_OPERATOR_TOKEN
+B=$(psql_su "SELECT id FROM tenants WHERE id <> '$A' AND state = 'active' ORDER BY created_at LIMIT 1")
+[ -n "$B" ] || die "no second tenant"
+rc=0; op tenant show "$A" --output json || rc=$?
+[ "$rc" = 0 ] || die "tenant show A failed (exit $rc): $(cat "$tmp/err")"
+DOMAIN_A=$(json "$tmp/out" 'j.domains[0]'); VERSION_A=$(json "$tmp/out" j.state_version)
+rc=0; op tenant show "$B" --output json || rc=$?
+[ "$rc" = 0 ] || die "tenant show B failed (exit $rc): $(cat "$tmp/err")"
+DOMAIN_B=$(json "$tmp/out" 'j.domains[0]')
+[ -n "$DOMAIN_A" ] && [ "$DOMAIN_A" != "?" ] && [ -n "$DOMAIN_B" ] && [ "$DOMAIN_B" != "?" ] && [ "$DOMAIN_A" != "$DOMAIN_B" ] || die "tenants A and B need one domain each (A '$DOMAIN_A', B '$DOMAIN_B')"
+echo "s67: A $A ($DOMAIN_A), B $B ($DOMAIN_B)"
+ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a)
+BOB=$(token bob@tenant-b.test dev-only-bob)
+[ "$(status "$ADMIN_A" GET /api/v1/me)" = 200 ] || die "A's user cannot read /me before the suspension: $(cat "$tmp/body")"
+[ "$(status "$BOB" GET /api/v1/me)" = 200 ] || die "B's user cannot read /me before the suspension: $(cat "$tmp/body")"
+DIGEST_A=$(digest "$A"); DIGEST_B=$(digest "$B")
+
+echo "== AC1: sign-in with a one-time code"
+form="grant_type=password&client_id=nava-operator-cli&scope=openid&username=operator@nava.test&password=dev-only-operator"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST "$KC/realms/nava-operators/protocol/openid-connect/token" -d "$form")
+[ "$code" != 200 ] && ! grep -q access_token "$tmp/body" && pass "AC1 the password alone is refused (HTTP $code)" || fail "AC1 password alone: HTTP $code"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST "$KC/realms/nava-operators/protocol/openid-connect/token" -d "$form" -d totp=000000)
+[ "$code" != 200 ] && ! grep -q access_token "$tmp/body" && pass "AC1 a wrong code is refused (HTTP $code)" || fail "AC1 wrong code: HTTP $code"
+rc=0; (NAVA_OPERATOR_TOTP=000000; export NAVA_OPERATOR_TOTP; set +e; "$tmp/nava-operator" tenant show "$A" >"$tmp/out" 2>"$tmp/err"; exit $?) || rc=$?
+[ "$rc" = 1 ] && grep -q "sign-in refused" "$tmp/err" && pass "AC1 nava-operator with a wrong code: exit 1, sign-in refused" || fail "AC1 command with a wrong code: exit $rc $(cat "$tmp/err")"
+rc=0; op tenant show "$A" || rc=$?
+[ "$rc" = 0 ] && pass "AC1 nava-operator with the right code is accepted" || fail "AC1 right code: exit $rc $(cat "$tmp/err")"
+no_secret AC1
+
+echo "== AC2: suspend A"
+rc=0; op tenant suspend "$A" --reason nonpayment --reference "S67-1" --confirm-domain "$DOMAIN_B" || rc=$?
+[ "$rc" = 1 ] && grep -q "/confirm_domain" "$tmp/err" && pass "AC2 B's domain typed for A is refused (exit 1, /confirm_domain)" || fail "AC2 B's domain: exit $rc $(cat "$tmp/err")"
+rc=0; op tenant show "$A" --output json || rc=$?
+[ "$(json "$tmp/out" j.state)" = active ] && [ "$(json "$tmp/out" j.state_version)" = "$VERSION_A" ] && pass "AC2 nothing changed after the refusal (active, version $VERSION_A)" || fail "AC2 after the refusal: $(cat "$tmp/out")"
+[ "$(status "$ADMIN_A" GET /api/v1/me)" = 200 ] && pass "AC2 A's session still works after the refusal" || fail "AC2 A after the refusal: $(cat "$tmp/body")"
+rc=0; op tenant suspend "$A" --reason nonpayment --reference "S67-1" --confirm-domain "$DOMAIN_A" || rc=$?
+[ "$rc" = 0 ] && grep -q "suspended" "$tmp/out" && pass "AC2 A's own domain suspends it" || fail "AC2 suspend: exit $rc $(cat "$tmp/err")"
+no_secret AC2
+rc=0; op tenant show "$A" --output json || rc=$?
+[ "$(json "$tmp/out" j.state)" = suspended ] && pass "AC2 tenant show A: suspended" || fail "AC2 show: $(cat "$tmp/out")"
+code=$(status "$ADMIN_A" GET /api/v1/me)
+[ "$code" = 403 ] && grep -q tenant_suspended "$tmp/body" && grep -q "Your organization's access is suspended. Contact your administrator." "$tmp/body" && pass "AC2 A's open session is refused on its next request: 403 tenant_suspended" || fail "AC2 A's session: $code $(cat "$tmp/body")"
+code=$(status "$BOB" GET /api/v1/me)
+[ "$code" = 200 ] && pass "AC2 B notices nothing: 200" || fail "AC2 B: $code $(cat "$tmp/body")"
+[ "$(digest "$B")" = "$DIGEST_B" ] && pass "AC2 B's data is unchanged" || fail "AC2 B's data changed"
+
+echo "== AC3: workflows"
+echo "SKIP AC3 a held workflow is not scripted here: see docs/acceptance/S67/README.md (limits)"
+
+echo "== AC6: a tenant admin"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Bearer $BOB" -H 'If-Match: "3"' -H "Content-Type: application/json" \
+	--data '{"state":"active","reason_code":"other"}' "$ONBOARD/api/v1/operator/tenants/$A/state")
+[ "$code" = 403 ] && pass "AC6 a tenant token cannot reactivate A: 403" || fail "AC6 tenant token PUT: $code $(cat "$tmp/body")"
+code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $BOB" "$ONBOARD/api/v1/operator/tenants/$A/audit")
+[ "$code" = 403 ] && pass "AC6 a tenant token cannot read A's history: 403" || fail "AC6 tenant token GET audit: $code $(cat "$tmp/body")"
+rc=0; (NAVA_OPERATOR_USERNAME=admin@tenant-a.test; NAVA_OPERATOR_PASSWORD=dev-only-admin-a; export NAVA_OPERATOR_USERNAME NAVA_OPERATOR_PASSWORD; op tenant suspend "$B" --reason other --confirm-domain "$DOMAIN_B") || rc=$?
+[ "$rc" = 1 ] && grep -q "sign-in refused" "$tmp/err" && pass "AC6 a tenant admin's operator sign-in is refused" || fail "AC6 sign-in: exit $rc $(cat "$tmp/err")"
+rc=0; op tenant show "$B" --output json || rc=$?
+[ "$(json "$tmp/out" j.state)" = active ] && pass "AC6 B is still active" || fail "AC6 B: $(cat "$tmp/out")"
+code=$(status "$BOB" GET /api/v1/me)
+[ "$code" = 200 ] && pass "AC6 B's user still works" || fail "AC6 B user: $code"
+
+echo "== AC5: the alert"
+n=36
+while [ "$n" -gt 0 ] && ! alert_firing OperatorTenantSuspended; do sleep 5; n=$((n - 1)); done
+alert_firing OperatorTenantSuspended && pass "AC5 Prometheus shows OperatorTenantSuspended firing" || fail "AC5 OperatorTenantSuspended did not fire within 3 minutes"
+
+echo "== AC4: reactivate A"
+rc=0; op tenant reactivate "$A" --reason payment_received --reference "S67-2" --yes || rc=$?
+[ "$rc" = 0 ] && grep -q "Overdue steps will all fire now." "$tmp/out" && pass "AC4 reactivated, after the warning about timers" || fail "AC4 reactivate: exit $rc $(cat "$tmp/out") $(cat "$tmp/err")"
+no_secret AC4
+code=$(status "$ADMIN_A" GET /api/v1/me)
+[ "$code" = 200 ] && pass "AC4 A's user is back on the same session, with no new sign-in" || fail "AC4 A after reactivation: $code $(cat "$tmp/body")"
+[ "$(digest "$A")" = "$DIGEST_A" ] && pass "AC4 A's data is unchanged" || fail "AC4 A's data changed"
+rc=0; op tenant show "$A" --output json || rc=$?
+[ "$(json "$tmp/out" j.state)" = active ] && pass "AC4 tenant show A: active" || fail "AC4 show: $(cat "$tmp/out")"
+
+echo "== AC5: history"
+rc=0; op tenant history "$A" || rc=$?
+[ "$rc" = 0 ] && grep -q "active -> suspended" "$tmp/out" && grep -q "suspended -> active" "$tmp/out" && grep -q "nonpayment" "$tmp/out" && grep -q "payment_received" "$tmp/out" \
+	&& grep -q "S67-1" "$tmp/out" && grep -q "S67-2" "$tmp/out" && grep -q "operator:" "$tmp/out" && pass "AC5 history shows who, when and why, for the suspension and the reactivation" || fail "AC5 history: exit $rc $(cat "$tmp/out") $(cat "$tmp/err")"
+rc=0; op tenant history "$A" --output json || rc=$?
+[ "$rc" = 0 ] && [ "$(json "$tmp/out" 'j.entries.filter(e => e.action === "state_change" && e.actor.startsWith("operator:")).length >= 2')" = true ] && pass "AC5 --output json holds both operator entries" || fail "AC5 history json: $(head -c 400 "$tmp/out")"
+[ "$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%'")" = 2 ] && pass "AC5 exactly two operator entries in the audit log: the refusal wrote none" || fail "AC5 audit entries"
+no_secret AC5
+
+if [ "$bad" = 0 ]; then echo "s67: PASS"; else docker compose logs --no-color --tail 60 nava-onboard 2>&1 || true; echo "s67: FAIL"; exit 1; fi

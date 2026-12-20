@@ -1,0 +1,26 @@
+meta {
+  name: S67.20 setTenantState 404: an unknown tenant
+  type: http
+  seq: 20
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000ff/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: "1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

@@ -1,0 +1,25 @@
+meta {
+  name: S67.24 setTenantState 401: no token
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  If-Match: "1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

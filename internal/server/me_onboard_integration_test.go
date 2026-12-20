@@ -225,7 +225,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	hosts := newFakeHostAdmin()
 	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
-		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
+		server.WithOperatorLimits(onboardPool), server.WithOperatorTenantState(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
 		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)

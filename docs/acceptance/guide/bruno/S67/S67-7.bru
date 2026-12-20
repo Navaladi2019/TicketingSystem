@@ -1,0 +1,31 @@
+meta {
+  name: S67.7 setTenantState 422: B's domain typed for A
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: {{s67_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"suspended","confirm_domain":"tenant-b.test","reason_code":"nonpayment"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_tenant_state_change', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/confirm_domain'));
+}
+
+docs {
+  Nothing changes: A stays active.
+}

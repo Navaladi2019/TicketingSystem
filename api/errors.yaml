@@ -252,6 +252,14 @@ codes:
     status: 422
     title: Invalid tenant limits
     detail: The tenant limits request is not accepted. Nothing was changed. See errors for the field.
+  - code: invalid_tenant_state_change
+    status: 422
+    title: Invalid tenant state change
+    detail: The tenant state change is not accepted. Nothing was changed. See errors for the failing fields.
+  - code: tenant_provisioning
+    status: 409
+    title: Tenant still provisioning
+    detail: The tenant is still being onboarded, so its state cannot be changed. Nothing was changed.
   - code: invalid_field_index_change
     status: 422
     title: Invalid field index change

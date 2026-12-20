@@ -64,6 +64,9 @@ type options struct {
 	// tenantListPool is the nava_tenant_list pool of the operator's tenant
 	// list and lookup routes (WithOperatorTenantList).
 	tenantListPool *pgxpool.Pool
+	// stateChangePool is the nava_onboard pool of the operator's tenant state
+	// change and history routes (WithOperatorTenantState).
+	stateChangePool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
