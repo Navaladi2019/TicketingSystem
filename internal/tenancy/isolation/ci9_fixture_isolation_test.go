@@ -63,11 +63,11 @@ func TestCI9FixturesMakePathsFail(t *testing.T) {
 			undo:  "ALTER POLICY record_counters_purge_select ON record_counters USING (period_end < now() - interval '2 days')",
 		},
 		{
-			// TICK-1422: tenants_onboard_two_person admits active rows, so
-			// the state guard is what keeps them unwritable.
-			name: "the active tenant state guard is disabled", path: "nava_onboard cannot write to a non-provisioning tenant", table: "public.tenants",
-			apply: "ALTER TABLE tenants DISABLE TRIGGER tenants_onboard_state_guard",
-			undo:  "ALTER TABLE tenants ENABLE TRIGGER tenants_onboard_state_guard",
+			// TICK-1422, TICK-1489: tenants_onboard_two_person admits active
+			// rows, so the trigger is what refuses a same-state write.
+			name: "the tenant state trigger is disabled", path: "nava_onboard cannot write to a non-provisioning tenant", table: "public.tenants",
+			apply: "ALTER TABLE tenants DISABLE TRIGGER tenants_state_transition",
+			undo:  "ALTER TABLE tenants ENABLE TRIGGER tenants_state_transition",
 		},
 		{
 			name: "binding_onboard accepts any tenant", path: "nava_onboard cannot bind an active tenant", table: "public.tenant_identity_binding",
@@ -77,8 +77,8 @@ func TestCI9FixturesMakePathsFail(t *testing.T) {
 		{
 			name: "tenants_activate allows any state", path: "nava_onboard cannot move an active tenant back to provisioning", table: "public.tenants",
 			apply: "ALTER POLICY tenants_activate ON tenants USING (id = " + tenantSetting + ") WITH CHECK (id = " + tenantSetting + "); " +
-				"ALTER TABLE tenants DISABLE TRIGGER tenants_onboard_state_guard",
-			undo: activate + "; ALTER TABLE tenants ENABLE TRIGGER tenants_onboard_state_guard",
+				"ALTER TABLE tenants DISABLE TRIGGER tenants_state_transition",
+			undo: activate + "; ALTER TABLE tenants ENABLE TRIGGER tenants_state_transition",
 		},
 		{
 			// P3-06a (TICK-381): each seed table's guard on its own, since

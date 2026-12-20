@@ -302,16 +302,16 @@ func TestTick1420GuardDownAndUp(t *testing.T) {
 		return queryString(t, super, `SELECT
 			(SELECT count(*) FROM pg_trigger WHERE tgname IN ('tenants_access_two_person_guard',
 				'tenants_access_two_person_audit_commit_check', 'access_change_request_decide_once',
-				'tenants_access_two_person_operator_audit_check', 'tenants_onboard_state_guard'))::text || '/' ||
+				'tenants_access_two_person_operator_audit_check'))::text || '/' ||
 			(SELECT count(*) FROM pg_proc WHERE proname IN ('tenants_access_two_person_guard',
 				'tenants_setting_audit_commit_check', 'access_change_request_decide_once',
-				'tenants_access_two_person_operator_audit_check', 'tenants_onboard_state_guard'))::text || '/' ||
+				'tenants_access_two_person_operator_audit_check'))::text || '/' ||
 			(SELECT count(*) FROM pg_constraint WHERE convalidated AND conname IN ('access_change_request_approver_check',
 				'access_change_request_withdrawer_check'))::text || '/' ||
 			(SELECT count(*) FROM pg_policy WHERE polname = 'tenants_onboard_two_person')::text`)
 	}
-	if got := state(); got != "5/5/2/1" {
-		t.Fatalf("up: triggers/functions/checks/policies = %s, want 5/5/2/1", got)
+	if got := state(); got != "4/4/2/1" {
+		t.Fatalf("up: triggers/functions/checks/policies = %s, want 4/4/2/1", got)
 	}
 	if _, err := p.DownTo(t.Context(), beforeTwoPersonGuard); err != nil {
 		t.Fatalf("down: %v", err)
@@ -322,8 +322,8 @@ func TestTick1420GuardDownAndUp(t *testing.T) {
 	if _, err := p.Up(t.Context()); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := state(); got != "5/5/2/1" {
-		t.Errorf("up again: triggers/functions/checks/policies = %s, want 5/5/2/1", got)
+	if got := state(); got != "4/4/2/1" {
+		t.Errorf("up again: triggers/functions/checks/policies = %s, want 4/4/2/1", got)
 	}
 }
 

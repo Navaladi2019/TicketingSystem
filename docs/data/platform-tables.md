@@ -15,7 +15,8 @@ erDiagram
 
     tenants {
         uuid id PK
-        text state "provisioning | active"
+        text state "provisioning | active | suspended"
+        bigint state_version "TICK-1489, +1 per state change"
         bytea onboarding_request_hash "T21 idempotency"
         timestamptz created_at
     }
@@ -75,7 +76,7 @@ With no tenant set, or an empty one, they match no row.
 
 | Table | Tenant policies | Allow-listed (do not test `app.tenant_id`) |
 | --- | --- | --- |
-| `tenants` | `tenants_tenant` (SELECT, app), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant) (onboard) | none |
+| `tenants` | `tenants_tenant` (SELECT, app), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant), `tenants_suspend`, `tenants_reactivate` ([`tenant-states.md`](tenant-states.md)) (onboard) | `tenants_list` (SELECT TO nava_tenant_list, five columns) |
 | `tenant_identity_binding` | none | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
@@ -114,7 +115,8 @@ refused.
 Column grants narrow what the allow-list opens. `nava_relay` cannot read
 `dedupe_key`, `last_error`, `records` or `workflow_ref`, and writes only the
 dispatch columns. `nava_purge` reads only key and expiry columns. `nava_onboard`
-reads `id`, `state`, `onboarding_request_hash` and `created_at` of `tenants`
+reads `id`, `state`, `state_version`, `onboarding_request_hash`, `created_at` and
+`access_two_person` of `tenants`
 as a column list, so a column added later stays unreadable to it until
 granted (AR-029, TICK-180).
 

@@ -294,8 +294,9 @@ roles:
     tables:
       # TICK-868 (20261115100000_tenants_select_worker.sql): a create on a
       # dated number format reads its tenant's time_zone (ADR-005 §3.6, A7);
-      # tenants_tenant scopes the row. Never state or the onboarding columns.
-      tenants: { SELECT: [id, time_zone] }
+      # tenants_tenant scopes the row. Never the onboarding columns.
+      # TICK-1489 (ADR-016 D6): state, read before each workflow step.
+      tenants: { SELECT: [id, state, time_zone] }
       # TICK-947 (ADR-010 D7, SP-2): the worker resolves under for workflow
       # policy tests: the tree and its tombstones, and a principal's units.
       # Never keycloak_group_id or name.
@@ -475,11 +476,14 @@ roles:
       # and set by the operator override, `nava-onboard two-person-off`, on an
       # active tenant only (tenants_onboard_two_person), with its platform
       # audit entry enforced at COMMIT.
-      tenants: { SELECT: [id, state, onboarding_request_hash, created_at, access_two_person], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state, access_two_person] }
+      # TICK-1489 (ADR-016 D3): state_version is the ETag of a state change;
+      # tenants_state_transition sets it, so no role may UPDATE it.
+      tenants: { SELECT: [id, state, state_version, onboarding_request_hash, created_at, access_two_person], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state, access_two_person] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
       # provisioning tenant's (DELETE ... WHERE tenant_id = $1).
-      tenant_email_domain: { SELECT: [tenant_id], INSERT: [tenant_id, domain], DELETE: [] }
+      # TICK-1489 (ADR-016 D8): domain, to check confirm_domain; own tenant only.
+      tenant_email_domain: { SELECT: [tenant_id, domain], INSERT: [tenant_id, domain], DELETE: [] }
       # InviteUser's insert and re-invite upsert (T252a): SELECT for the
       # conflict target, the DO UPDATE WHERE and EXCLUDED.expires_at; UPDATE
       # only expires_at, so a consumed invite cannot be reopened.
@@ -503,6 +507,20 @@ roles:
       # also requires kind = 'audit.seal'. Columns equal outbox.insertSealSQL.
       audit_chain_head: { INSERT: [tenant_id, id, next_seal_outbox_id, next_seal_at] }
       outbox: { INSERT: [id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload, trace_context] }
+
+  # ADR-016 D1 (TICK-1489): the operator's tenant list, held only by
+  # nava-onboard, in read-only transactions. It sees every tenant, through the
+  # allow-listed tenants_list and email_domain_list (20261220020000), in these
+  # columns only. A member of nothing, writes nothing. Another column or table
+  # needs a new CTO sign-off. PgBouncer caps it at pool_size=2.
+  nava_tenant_list:
+    attributes: [LOGIN]
+    pgbouncer_login: true
+    database: [CONNECT]
+    schemas: { public: [USAGE] }
+    tables:
+      tenants: { SELECT: [id, state, state_version, display_name, created_at] }
+      tenant_email_domain: { SELECT: [tenant_id, domain] }
 
   # ADR-001-A6.1 (P5-10b): the one-shot erasure job (Epic 30), one run per
   # erasure request with app.tenant_id set, under canonical policies only.

@@ -143,7 +143,8 @@ func TestTick1489CI1ListRoleReadsItsColumnsOnly(t *testing.T) {
 		"tenant_email_domain": {"tenant_id", "domain"},
 	}
 	rows, err := super.Query(ctx, `SELECT c.relname::text, a.attname::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
-		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped`)
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped
+		ORDER BY a.attgenerated DESC, 1, 2`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,9 +261,9 @@ func TestTick1489CI3StatePairs(t *testing.T) {
 					} else {
 						n, err = onboardExecTenant(onboard, id, platformtest.StateChange, id, setState, id, to)
 					}
-					want := from + "/1/false"
+					want := from + "/1/true"
 					if slices.Contains(legal, from+">"+to) {
-						want = to + "/2/false"
+						want = to + "/2/true"
 						if err != nil || n != 1 {
 							t.Errorf("%d rows, %v; want 1, nil", n, err)
 						}
@@ -284,8 +285,8 @@ func TestTick1489CI3StatePairs(t *testing.T) {
 	}
 	_, err := execIn(onboard, tenantA, "UPDATE tenants SET state_version = 7 WHERE id = $1", tenantA)
 	wantSQLState(t, "nava_onboard SET state_version", err, "42501")
-	if got := tenantRow(t, super, tenantA); got != "active/1/false" {
-		t.Errorf("tenant A = %s, want active/1/false", got)
+	if got := tenantRow(t, super, tenantA); got != "active/1/true" {
+		t.Errorf("tenant A = %s, want active/1/true", got)
 	}
 	// The CHECK still bounds what an INSERT may write.
 	// platform-entry: refused (23514 tenants_state_check)
@@ -362,8 +363,8 @@ func TestTick1489StateChangeStaysInTenant(t *testing.T) {
 		if n, err := onboardExecTenant(onboard, a, platformtest.StateChange, a, "UPDATE tenants SET state = $1", c.to); err != nil || n != 1 {
 			t.Errorf("%s to %s with no WHERE: %d rows, %v; want A's 1, nil", c.from, c.to, n, err)
 		}
-		if got := tenantRow(t, super, b); got != c.from+"/1/false" {
-			t.Errorf("B = %s, want %s/1/false", got, c.from)
+		if got := tenantRow(t, super, b); got != c.from+"/1/true" {
+			t.Errorf("B = %s, want %s/1/true", got, c.from)
 		}
 	}
 }
@@ -386,7 +387,7 @@ func TestTick1489SuspendAndReactivate(t *testing.T) {
 		if n, err := onboardExecTenant(onboard, tenantA, platformtest.StateChange, tenantA, setState, tenantA, to); err != nil || n != 1 {
 			t.Errorf("to %s: %d rows, %v; want 1, nil", to, n, err)
 		}
-		if got, want := tenantRow(t, super, tenantA), fmt.Sprintf("%s/%d/false", to, i+2); got != want {
+		if got, want := tenantRow(t, super, tenantA), fmt.Sprintf("%s/%d/true", to, i+2); got != want {
 			t.Errorf("A = %s, want %s", got, want)
 		}
 	}
@@ -474,8 +475,8 @@ func TestTick1489Upgrade(t *testing.T) {
 	if err := s.Activate(t.Context(), stuck); err != nil {
 		t.Fatalf("Activate: %v", err)
 	}
-	if got := tenantRow(t, super, stuck.String()); got != "active/2/false" {
-		t.Errorf("onboarded tenant = %s, want active/2/false", got)
+	if got := tenantRow(t, super, stuck.String()); got != "active/2/true" {
+		t.Errorf("onboarded tenant = %s, want active/2/true", got)
 	}
 }
 

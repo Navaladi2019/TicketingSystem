@@ -259,9 +259,11 @@ Migration `20261217100000_access_two_person_operator.sql` lets
   is not a `platform_audit_commit_check` trigger, because that would mark the
   column as one only `nava_onboard` may write (A3-10 rule (i)).
 
-The trigger `tenants_onboard_state_guard` skips any write of an active
-tenant's `state` by `nava_onboard` (0 rows), which the new policy would
-otherwise let through.
+The trigger `tenants_state_transition` refuses (42501) any illegal write of a
+tenant's `state`, which the new policy would otherwise let through. It replaced
+`tenants_onboard_state_guard`, and
+`tenants_access_two_person_suspended_guard` keeps the override off a suspended
+tenant (TICK-1489, [`tenant-states.md`](tenant-states.md)).
 
 `nava_onboard` cannot read the admins, so the command counts them as
 `nava_app` first (AR-TICK-1422-01).

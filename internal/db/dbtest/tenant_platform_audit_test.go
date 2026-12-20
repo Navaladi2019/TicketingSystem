@@ -43,10 +43,11 @@ func TestTick1270PA4TenantCommitChecks(t *testing.T) {
 	wantTenantMissing(t, "tenants INSERT with no entry", err)
 	execTenant(t, super, platformtest.Create, id, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", id)
 
-	// A no-change UPDATE OF state fires nothing (WHEN OLD IS DISTINCT FROM NEW).
-	if _, err := execIn(super, "", "UPDATE tenants SET state = state WHERE id = $1", id); err != nil {
-		t.Errorf("SET state = state with no entry: %v", err)
-	}
+	// A same-state update is refused before any commit check (ADR-016 D3,
+	// which replaces PA-4 (B)'s "SET state = state with no entry commits").
+	// platform-entry: refused (42501)
+	_, err = execIn(super, "", "UPDATE tenants SET state = state WHERE id = $1", id)
+	wantSQLState(t, "SET state = state with no entry", err, "42501")
 	// platform-entry: refused (23514)
 	_, err = execIn(super, "", "UPDATE tenants SET state = 'active' WHERE id = $1", id)
 	wantTenantMissing(t, "a real state change with no entry", err)

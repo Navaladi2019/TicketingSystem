@@ -299,6 +299,10 @@ func Exemptions() []Exemption {
 		// TICK-1070 (D-11A2-2): the N-hat_e refresh job lists tenants; its
 		// grant is tenant_id only.
 		{"nava_worker", "public.tenant_identity_binding", "SELECT", "binding_lookup"},
+		// TICK-1489 (ADR-016 D1): the operator's tenant list; id, state,
+		// version, display name, creation time, and email domains only.
+		{"nava_tenant_list", "public.tenants", "SELECT", "tenants_list"},
+		{"nava_tenant_list", "public.tenant_email_domain", "SELECT", "email_domain_list"},
 	}
 }
 
@@ -557,6 +561,16 @@ func Paths() []Path {
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenants: onboarding changes tenant B's state", "nava_onboard", Denied,
 			"UPDATE tenants SET state = 'active' WHERE id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
+		sql("tenants: onboarding suspends tenant B", "nava_onboard", Denied,
+			"UPDATE tenants SET state = 'suspended' WHERE id = $1", TenantB),
+		// platform-entry: refused (42501; Denied probe, always rolled back)
+		sql("tenants: the list role suspends tenant B", "nava_tenant_list", Denied,
+			"UPDATE tenants SET state = 'suspended' WHERE id = $1", TenantB),
+		sql("tenants: the list role reads an ungranted column", "nava_tenant_list", Denied,
+			"SELECT onboarding_request_hash FROM tenants WHERE id = $1", TenantB),
+		sql("tenant_email_domain: onboarding reads tenant B's domains", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id, domain FROM tenant_email_domain WHERE tenant_id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_identity_binding: onboarding binds tenant B", "nava_onboard", Denied,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://idp.example/realms/iso', 'org-iso')", TenantB),
