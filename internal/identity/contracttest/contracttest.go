@@ -4,8 +4,9 @@
 // and calls Run.
 //
 // The suite checks invariants on every case, built-in or supplied:
-//   - an error wraps exactly one of identity.ErrInvalidToken and
-//     identity.ErrTenantUnresolved, so T20 can map it without matching text;
+//   - an error wraps exactly one of identity.ErrInvalidToken,
+//     identity.ErrTenantUnresolved and, from Resolve only,
+//     identity.ErrTenantSuspended, so T20 can map it without matching text;
 //   - a refused token yields a zero Principal or Operator;
 //   - an accepted Principal has a tenant and a principal id and no nil group;
 //   - the resolvers are safe for concurrent use (run under -race).
@@ -213,7 +214,7 @@ func checkResolve(t *testing.T, r identity.IdentityResolver, c ResolverCase) {
 	}
 	got, err := r.Resolve(context.Background(), c.Token)
 	if err != nil {
-		checkSentinel(t, err)
+		checkSentinel(t, err, identity.ErrInvalidToken, identity.ErrTenantUnresolved, identity.ErrTenantSuspended)
 		if !reflect.DeepEqual(got, identity.Principal{}) {
 			t.Errorf("refused token returned a principal: %+v", got)
 		}
@@ -247,7 +248,7 @@ func checkOperator(t *testing.T, r identity.OperatorResolver, c OperatorCase) {
 	}
 	got, err := r.ResolveOperator(context.Background(), c.Token)
 	if err != nil {
-		checkSentinel(t, err)
+		checkSentinel(t, err, identity.ErrInvalidToken, identity.ErrTenantUnresolved)
 		if got != (identity.Operator{}) {
 			t.Errorf("refused token returned an operator: %+v", got)
 		}
@@ -267,12 +268,17 @@ func checkOperator(t *testing.T, r identity.OperatorResolver, c OperatorCase) {
 	}
 }
 
-// checkSentinel fails unless err wraps exactly one sentinel.
-func checkSentinel(t *testing.T, err error) {
+// checkSentinel fails unless err wraps exactly one of the sentinels.
+func checkSentinel(t *testing.T, err error, sentinels ...error) {
 	t.Helper()
-	invalid, unresolved := errors.Is(err, identity.ErrInvalidToken), errors.Is(err, identity.ErrTenantUnresolved)
-	if invalid == unresolved {
-		t.Errorf("err %v must wrap exactly one of ErrInvalidToken and ErrTenantUnresolved", err)
+	n := 0
+	for _, s := range sentinels {
+		if errors.Is(err, s) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("err %v wraps %d of %v, want exactly one", err, n, sentinels)
 	}
 }
 

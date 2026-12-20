@@ -45,6 +45,9 @@ var (
 	// ErrConflict: the organization, IdP or binding exists and is not this
 	// tenant's.
 	ErrConflict = errors.New("onboard: conflict")
+	// ErrTenantSuspended: the request already onboarded its tenant, which is
+	// now suspended. A replay neither resumes nor reactivates it (ADR-016).
+	ErrTenantSuspended = errors.New("onboard: tenant suspended")
 	// ErrInvalid wraps a *FieldError.
 	ErrInvalid = errors.New("onboard: invalid request")
 )
@@ -74,7 +77,7 @@ type Result struct {
 }
 
 // State is what Begin found.
-type State struct{ Active bool }
+type State struct{ Active, Suspended bool }
 
 // Store is the tenant database as nava_onboard.
 type Store interface {

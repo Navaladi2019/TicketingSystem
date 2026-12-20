@@ -12,6 +12,10 @@ codes:
     status: 401
     title: Invalid token
     detail: The access token is missing, expired or invalid.
+  - code: tenant_suspended
+    status: 403
+    title: Organization suspended
+    detail: Your organization's access is suspended. Contact your administrator.
   - code: idempotency_key_reuse
     status: 409
     title: Idempotency key reused
@@ -40,6 +44,10 @@ codes:
     status: 409
     title: Onboarding conflict
     detail: The organization or identity provider for this tenant already exists and cannot be reused.
+  - code: onboarding_tenant_suspended
+    status: 409
+    title: Tenant suspended
+    detail: The tenant this request onboarded is suspended. Nothing was changed. Reactivate the tenant instead.
   - code: idempotency_in_flight
     status: 409
     title: Request in progress

@@ -328,6 +328,17 @@ test("authors: a failed GET /me or GET /principals still loads; every author rea
   assert.equal(part(el, "error-summary"), undefined);
   assert.ok(findAll(el.shadowRoot, (n) => n.getAttribute("part") === "entry-author").some((n) => n.textContent === "User"));
 });
+// ADR-016 D5: the tenant is suspended while the request is open, so the re-read after the refused comment is refused too.
+test("comment: 403 tenant_suspended shows the server's fixed text and keeps what the user typed", async () => {
+  const detail = "Your organization's access is suspended. Contact your administrator.";
+  let suspended = false;
+  api(() => (suspended ? json({ status: 403, code: "tenant_suspended", title: "Organization suspended", detail }, 403) : undefined));
+  const el = make(); el.connect(); await settle();
+  suspended = true;
+  textarea(el).value = "still broken"; composer(el).fire("submit"); await settle();
+  assert.equal(textarea(el).value, "still broken");
+  assert.ok(findAll(el.shadowRoot, (n) => n.getAttribute("role") === "status" && !n.hidden && n.textContent === detail).length === 1, allText(el.shadowRoot));
+});
 for (const status of [403, 412]) {
   test(`after a ${status} on an action the re-read buttons are enabled and focused`, async () => {
     api((c) => (c.method === "POST" ? problem(status, "no") : undefined));

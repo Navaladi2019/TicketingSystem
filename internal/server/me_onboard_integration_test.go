@@ -58,11 +58,38 @@ type fakeDir struct {
 	creates   int
 	invites   []string
 	createErr error
+	// After forbid every method counts its call and fails.
+	forbidden bool
+	calls     int
+}
+
+func (d *fakeDir) forbid() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.forbidden = true
+}
+
+func (d *fakeDir) forbiddenCalls() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls
+}
+
+// refused is the error of a call made after forbid; d.mu is held.
+func (d *fakeDir) refused() error {
+	if !d.forbidden {
+		return nil
+	}
+	d.calls++
+	return errors.New("fakeDir: called after forbid")
 }
 
 func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", err
+	}
 	if d.createErr != nil {
 		return "", d.createErr
 	}
@@ -77,21 +104,31 @@ func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ [
 func (d *fakeDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return err
+	}
 	d.invites = append(d.invites, email)
 	return nil
 }
 
 func (d *fakeDir) EnsureAdminGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-admins-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-admins-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) EnsureAuditorGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-auditors-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-auditors-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) FindTenantOrg(_ context.Context, id uuid.UUID, _ string) (string, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", false, err
+	}
 	o, ok := d.orgs[id]
 	return o, ok, nil
 }
