@@ -20,7 +20,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">Date sweep (date.sweep)</h1>
-<p>Status: <strong>built in <a href="../stories/s77.html">S77</a>; <a href="../stories/s78.html">S78</a> lets administrators use it</strong> (story branch, not yet accepted). A tenant administrator publishes a workflow with <code>on: date.due</code>, or with <code>when</code> on any trigger, through the API. There is no screen for it yet. S77 shipped the engine one release earlier and refused the publish, so that the release before S78 already understands every workflow stored since (<a href="../adr/adr-019.html">ADR-019</a> D14).</p>
+<p>Status: <strong>built in <a href="../stories/s77.html">S77</a>; <a href="../stories/s78.html">S78</a> lets administrators use it</strong>. A tenant administrator publishes a workflow with <code>on: date.due</code>, or with <code>when</code> on any trigger, through the API. There is no screen for it yet. S77 shipped the engine one release earlier and refused the publish, so that the release before S78 already understands every workflow stored since (<a href="../adr/adr-019.html">ADR-019</a> D14).</p>
 <h2 id="in-plain-words">In plain words</h2>
 <p>A workflow can start on a date: "30 days before the contract's end date". Once an hour, one background job per tenant looks for records whose date has come and starts the workflow for each of them, once. A record saved with a date that is already due does not wait for the hour: the save starts it at once.</p>
 <p>Two rules are easy to get wrong, so here they are plainly (PLAN-019 rulings C3 and C4):</p>

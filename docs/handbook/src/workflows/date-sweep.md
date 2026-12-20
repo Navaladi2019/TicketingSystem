@@ -81,7 +81,7 @@ tests:
   - TestSweepPagePlans
 ---
 
-Status: **built in [S77](../stories/s77.md); [S78](../stories/s78.md) lets administrators use it** (story branch, not yet accepted). A tenant administrator publishes a workflow with `on: date.due`, or with `when` on any trigger, through the API. There is no screen for it yet. S77 shipped the engine one release earlier and refused the publish, so that the release before S78 already understands every workflow stored since ([ADR-019](../adr/adr-019.md) D14).
+Status: **built in [S77](../stories/s77.md); [S78](../stories/s78.md) lets administrators use it**. A tenant administrator publishes a workflow with `on: date.due`, or with `when` on any trigger, through the API. There is no screen for it yet. S77 shipped the engine one release earlier and refused the publish, so that the release before S78 already understands every workflow stored since ([ADR-019](../adr/adr-019.md) D14).
 
 ## In plain words
 

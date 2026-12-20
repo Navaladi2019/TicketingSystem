@@ -616,7 +616,10 @@ stories:
   - id: S78
     issue: TICK-1567
     title: An administrator publishes a workflow that starts on a date, or only when a condition is true
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1567 VERDICT: ACCEPTED; fresh-stack run 50557365894"
     bruno: S78
     evidence:
       - docs/acceptance/S78/README.md

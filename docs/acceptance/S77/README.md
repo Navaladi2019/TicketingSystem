@@ -4,7 +4,7 @@ Story TICK-1566 · task TICK-1578 (P19-05) · ADR-019 D10, D11, D14.
 
 **Result: PASS** on a fresh stack, on 2026-12-19 in GitHub Actions ([run 50460516033](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50460516033)).
 
-> **This kit stops passing once S78 is merged.** Step 1 expects publishing a `date.due` or `when` workflow to be refused; from S78 on it is accepted, so `make acceptance-s77` fails. That is expected, not a regression. Use the [S78 kit](../S78/README.md) (`make acceptance-s78`) from then on. To repeat this kit, check out a commit before S78, such as `082fd2608`.
+> **This kit stops passing once S78 is merged.** Step 1 expects publishing a `date.due` or `when` workflow to be refused; from S78 on it is accepted, so `make acceptance-s77` fails. That is expected, not a regression. Use the [S78 kit](../S78/README.md) (`make acceptance-s78`) from then on. The S78 kit does not repeat step 4 (a stopped sweep, its alert and the restart). From S78 on, `TestRestartDateSweep*` and `deploy/compose/prometheus/tests/datesweep_test.yml` cover it. To repeat this kit, check out a commit before S78, such as `082fd2608`.
 
 ## What you can now do
 
@@ -12,7 +12,7 @@ The system starts a workflow on a date, such as 30 days before a contract ends, 
 
 ## Try it
 
-From the repository root, on the story branch:
+From the repository root, at a commit before S78, such as `082fd2608`:
 
 ```sh
 make dev-ca
