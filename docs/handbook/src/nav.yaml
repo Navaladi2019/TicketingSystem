@@ -499,6 +499,8 @@
             label: "Two-person approval of access changes"
           - page: stories/s54.md
             label: "Form layout of a record type"
+          - page: stories/s55.md
+            label: "Access approvals and form layout in the console"
           - page: stories/s57.md
             label: "Draft screens on mock data"
           - page: stories/s58.md

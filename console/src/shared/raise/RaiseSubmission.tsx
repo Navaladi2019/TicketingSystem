@@ -100,6 +100,8 @@ export function RaiseSubmission({ type, onCreated, onCancel, signInPath, header,
         // Missing capabilities draw no fields (fails closed): a masked field is never drawn by default.
         {...(form.data?.categories ? { categories: form.data.categories, readable: found.caps?.readable ?? [] } : {})}
         {...(groups ? { groups } : {})}
+        // The portal draws the layout's portal fields and steps; the workspace form is unchanged.
+        {...(!ownGroups && form.data?.layout ? { layout: form.data.layout, readable: found.caps?.readable ?? [] } : {})}
         submitting={create.isPending}
         serverErrors={serverErrors}
         {...(refusal ? { refusal } : {})}

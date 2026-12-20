@@ -2,9 +2,9 @@
 title: "The requester portal"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/portal/RequestActions.tsx, console/src/portal/PortalTheme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-007-A2, ADR-010-E5, ADR-015]
-stories: [S47, S46, S48, S58, S60, S61, S50, S52]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/portal/RequestActions.tsx, console/src/portal/PortalTheme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx, console/test/component/portal-layout.test.tsx, docs/acceptance/S55/README.md]
+adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-007-A2, ADR-010-E5, ADR-014, ADR-015]
+stories: [S47, S46, S48, S58, S60, S61, S50, S52, S55]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listRecordTransitions, transitionRecord, getTenantTheme]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -90,7 +90,26 @@ sequenceDiagram
 
 After every `422` the summary or the banner takes focus again, even when the errors are the same as before. The summary counts only the fields marked on the form.
 
-The form follows the schema's order. It does not read `definition.layout` ([S54](../stories/s54.md)) yet.
+Without a layout the form follows the schema's order. With one, it follows [the layout](#a-form-with-a-layout-s55).
+
+### A form with a layout (S55)
+
+Added in [S55](../stories/s55.md). An administrator arranges the form on the [Layout tab](console-admin.md#layout-s55). When the type's [layout](core-metadata.md#form-layout-s54) has a portal part, the form asks for those fields only.
+
+| Case | What the form does |
+|---|---|
+| The layout has more than one step | One step at a time, with the step titles, "Step 1 of 2", **Next: Device** and **Back**. **Submit request** is on the last step only. |
+| A pinned field that is on the portal | First in the first step |
+| **Next** | Checks this step's required fields and dates. It never submits. |
+| **Back** | Keeps what was typed |
+| A step whose fields the chosen category hides | Leaves the list and the count, and comes back with the category |
+| A field the person may not read or may not write | Not drawn, and not named |
+| A refused submit that names a field on an earlier step | Opens the first step with a refused field, marks it, and keeps what was typed |
+| A required Yes/No field | A checkbox. One nobody touched counts as "No", so it never blocks a step. |
+
+Fields left out of the portal part are not asked for, and are not sent: a Yes/No left off the portal is not sent as "No", and neither is a field masked from the requester. If no field is left to draw (all masked, or none on the portal), the page shows "This request type cannot be raised here" with no form and no **Submit request**; the workspace form says "This ticket type cannot be created here". The server refuses a layout that leaves out a required field with no default.
+
+The request page does not follow the layout: it lists its fields in schema order, without the masked ones.
 
 ### Types with categories (S60)
 
@@ -188,6 +207,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | Pick a type, the form | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=acf18f097b9e4cbfb91389bb6815645d) |
 | The form: a category picked (S60) | [Category picked, fields shown](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=950ec7e0f2194f50b80cb86cb07bb66a), [Required category field missing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a886bf341ba040a2ba5b25cf6c184326) |
 | The form: a category needs a field it can't show (S61) | [Category has a required field the form can't show](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f9995cc4a64c419cb494b3ff1b8957de) |
+| The form with a layout (S55) | [Step 1](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=db57338086e4481187482a706519064a), [Step 2](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=338d16a5e5564edc872198ef1e3c5973), [Step 3](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=af34feaf565846268270c38cd4f68e7e), [Missing required field](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c382c84522794875aeaa58a581cd2736), [Phone width](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6fcc068dc43341f4a7080cd131c30b87) |
 | The request | No owner-drawn screen. It follows `epic26-ux-spec.md`, attached on TICK-1367. |
 | The request: actions and states (S52) | [Actions available](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=22d9802d30db4c60a66d78856e569357), [Cancel confirmation](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=4ab6a946ab9c4d80b0e8fd4249a44943), [Reopen with optional comment](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=45088f5972f94978a2e1995a27c99932), [Action refused](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=7136584a5be4474fb0f0298c6ac45bd1), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=5000d6f57b8e471e9fc43c929f31e001), [Not found](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c5006796d0c149d1b37eda3a58f37926). They also draw the summary as title, a state pill, tabs and two columns, which are not built. |
 | The tenant's theme (S52) | [Branded light](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=93cdc93257214bb2923e83eec3dcbc62), [Branded dark](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=88dc1b1f196e44bba1b86fad896cab7e) |
@@ -206,6 +226,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 | Reopen and Cancel: what is listed and sent, every answer, labels as text (S52) | `console/test/component/portal-actions.test.tsx` |
 | Reopen, cancel, and tenant B's "not found", on the real stack in three browsers (S52) | `console/e2e/portal-stack.spec.ts` (CI-C8) |
 | The theme: applied per mode, bad values left out, removed on leaving, never on another tenant (S52) | `console/test/component/theme.test.tsx`, `theme-isolation.test.tsx`, `console/test/unit/theme.test.ts`; in three browsers on the stub, `console/e2e/theme-stub.spec.ts`; on the real stack in Chromium, `console/e2e/theme-stack.spec.ts` |
+| The layout: steps, Next and Back, a refusal on an earlier step, masked fields, category steps (S55) | `console/test/component/portal-layout.test.tsx`; on a real stack, step 4 of `console/e2e/s55-kit.spec.ts` |
 | No masked value on any portal screen | `console/e2e/canary/` (CI-C5) |
 
 **Known gap:** the accessibility scan skips the request screen in Firefox only, because Firefox crashes when the scan runs there. Chromium and WebKit scan it in full.
@@ -213,6 +234,6 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 ## Related
 
 - [The console](console.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
-- [S47](../stories/s47.md), [S52](../stories/s52.md), [S60](../stories/s60.md), [ADR-013](../adr/adr-013.md), [ADR-015](../adr/adr-015.md)
+- [S47](../stories/s47.md), [S52](../stories/s52.md), [S55](../stories/s55.md), [S60](../stories/s60.md), [ADR-013](../adr/adr-013.md), [ADR-015](../adr/adr-015.md)
 
 [Back to the system map](index.md)

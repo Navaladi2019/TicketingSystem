@@ -5,7 +5,7 @@
 import * as React from "react"
 import { Link, useBlocker } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { EDITABLE_KINDS, staffCanFill, categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, errorTarget, schemaPointer, type JsonSchema } from "@nava/forms-core"
+import { EDITABLE_KINDS, staffCanFill, categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, errorTarget, layoutView, schemaPointer, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
 import { ChevronRightIcon } from "lucide-react"
@@ -769,6 +769,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   // No layout: category fields come after the shared ones.
   const fieldKeys = [...shownKeys.filter((k) => !categoryKeys.has(k)), ...shownKeys.filter((k) => categoryKeys.has(k))]
   const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
+  // ADR-014: with a layout the details follow it (pinned bar, sections, Other); the keys are those the caller may read and the rules show (L4).
+  const layout = model.data?.layout ?? null
+  const view = layout ? layoutView(schema ?? {}, layout, (k) => fieldKeys.includes(k)) : null
 
   /** The category field's value: the one waiting for its fields, else the saved one. */
   const valueFor = (k: string) => {
@@ -777,6 +780,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     const kind = fieldKind((props[k] as JsonSchema) ?? {})
     return k in held.values && (kind === "select" || kind === "boolean") ? held.values[k] : r.data[k]
   }
+  const drawField = (k: string) => (
+    <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={valueFor(k)} required={required.has(k)} serverError={fieldErrors[k]} onClearError={clearFieldError} savedEpoch={savedEpoch} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} onRevert={revert} />
+  )
   /** Drops the whole waiting category change, with its errors and what was typed for its fields. */
   const dropHeld = () => {
     const waiting = heldNow.current
@@ -929,6 +935,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       <div role="status" aria-live="polite" className="sr-only" data-testid="category-live">
         {announce}
       </div>
+      {view && view.pinned.length > 0 ? (
+        <section aria-label={t("workspace.ticket.pinned")} data-testid="pinned-bar" className="flex flex-wrap gap-x-8 gap-y-1 rounded-xl border bg-card px-4 py-2">
+          {view.pinned.map(drawField)}
+        </section>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Tabs defaultValue="conversation" className="self-start rounded-xl border bg-card">
           <TabsList variant="line" className="w-full justify-start border-b px-3">
@@ -964,9 +975,18 @@ export function Ticket({ type, id }: { type: string; id: string }) {
               )}
             </div>
           ) : null}
-          {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={valueFor(k)} required={required.has(k)} serverError={fieldErrors[k]} onClearError={clearFieldError} savedEpoch={savedEpoch} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} onRevert={revert} />
-          ))}
+          {view ? (
+            view.sections.map((sec) => (
+              <section key={sec.key} aria-labelledby={`sec-${sec.key}`} data-testid={`section-${sec.key}`} className="flex flex-col py-2">
+                <h3 id={`sec-${sec.key}`} className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {sec.key === "other" ? t("workspace.ticket.section.other") : sec.title}
+                </h3>
+                {sec.fields.map(drawField)}
+              </section>
+            ))
+          ) : (
+            fieldKeys.map(drawField)
+          )}
           {extraKeys.map((k) => (
             <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
           ))}

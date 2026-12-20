@@ -13,7 +13,7 @@ const state = (over: Partial<AdminState> = {}): AdminState => ({
   access: { version: 3, rules: structuredClone(INCIDENT_RULES), masks: [structuredClone(GHOST_MASK), structuredClone(DESC_MASK)] },
   ...over,
 })
-const save = () => page.getByRole("button", { name: "Save access rules" })
+const save = () => page.getByRole("button", { name: "Publish access" })
 
 it("the default Incident rules open in the form, not as JSON", async () => {
   const { api } = adminApi(state())

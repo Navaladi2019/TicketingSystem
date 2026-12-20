@@ -521,6 +521,15 @@ stories:
     evidence:
       - docs/acceptance/S54/README.md
       - docs/acceptance/S54/fresh-stack-run.txt
+  - id: S55
+    issue: TICK-1427
+    title: "Approve access changes, see their impact, and arrange the form in the console"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1427 VERDICT: ACCEPTED; fresh-stack run 50584003041"
+    evidence:
+      - docs/acceptance/S55/README.md
   - id: S57
     issue: TICK-1443
     title: "Draft screens: five future console screens to try on mock data"

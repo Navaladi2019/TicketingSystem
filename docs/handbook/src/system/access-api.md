@@ -198,6 +198,7 @@ A1-12. Every route below is tenant-admin only (`RequireTenantAdminTx`, first,
 in the route's own transaction): anyone else gets `403 forbidden`, and an id
 or key of another tenant is the same `404` as an unknown one. What the server
 decides, and why, is on [Core: record ACL](core-acl.md#two-person-approval-s53).
+The screens are [S55](../stories/s55.md): [the admin console](console-admin.md#the-impact-of-a-change-s55).
 
 ### `PUT …/access` and a widening change
 

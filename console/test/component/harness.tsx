@@ -41,6 +41,8 @@ export interface FakeType {
   /** ADR-015: the form schema and categories the type publishes (absent on a type without categories). */
   form_schema?: Record<string, unknown>
   categories?: Record<string, unknown>
+  /** ADR-014: the form layout the type publishes (absent = null, the default rendering). */
+  layout?: Record<string, unknown>
   /** The published state model (EntityTypeVersion.states); default: the shipped incident one. */
   states?: Record<string, unknown>
 }
@@ -167,6 +169,17 @@ export function fakeApi(over: FakeOver = {}) {
       },
       getTheme: async () => ({ light: {}, etag: '"t0"' }),
       setTheme: async () => { throw new Error("not used") },
+      getAccessTwoPerson: async () => ({ enabled: true, etag: '"s1"' }),
+      setAccessTwoPerson: async (enabled) => ({ enabled, etag: '"s2"' }),
+    },
+    accessChangeRequests: {
+      list: async () => ({ items: [] }),
+      get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
+      fileAcl: async () => { throw new Error("not used") },
+      fileSetting: async () => { throw new Error("not used") },
+      approve: async () => { throw new Error("not used") },
+      reject: async () => { throw new Error("not used") },
+      withdraw: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},
@@ -244,7 +257,7 @@ export function fakeApi(over: FakeOver = {}) {
       get: async (key) => {
         const t = types.find((x) => x.key === key)
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
-        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES, ...(t.form_schema ? { form_schema: t.form_schema } : {}), ...(t.categories ? { categories: t.categories } : {}) } as never
+        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES, ...(t.form_schema ? { form_schema: t.form_schema } : {}), ...(t.categories ? { categories: t.categories } : {}), layout: t.layout ?? null } as never
       },
       list: async () => ({ items: types.map((t) => ({ key: t.key, name: t.name, number_prefix: "INC", numbering_mode: "gaps" as const, current_version: 1, updated_at: "2026-12-01T10:00:00Z" })) }),
       capabilities: async (key) => {
@@ -262,6 +275,7 @@ export function fakeApi(over: FakeOver = {}) {
     access: {
       get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
       put: async () => { throw new Error("not used") },
+      evaluate: async () => { throw new Error("not used") },
       explain: async () => { throw new Error("not used") },
     },
   }
@@ -296,6 +310,8 @@ export function renderState(api: NavaClient, ui: React.ReactNode) {
 
 /** Serious and critical axe violations in the document, as readable strings. */
 export async function axeViolations(root: Element = document.body): Promise<string[]> {
+  // A colour transition still running (a tab button that just lost its fill) gives axe a half-way colour: wait it out.
+  for (let i = 0; i < 50 && document.getAnimations().some((a) => a.playState === "running"); i++) await new Promise((r) => setTimeout(r, 20))
   const result = await axe.run(root, { resultTypes: ["violations"] })
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)
 }
