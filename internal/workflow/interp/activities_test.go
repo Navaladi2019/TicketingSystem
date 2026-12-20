@@ -175,7 +175,7 @@ func TestNextStepRefusals(t *testing.T) {
 			if tc.nilVer {
 				store.v = nil
 			}
-			a := &interp.Activities{Definitions: store, Records: high, Writer: noWrites{t}}
+			a := &interp.Activities{Tenants: activeTenants{}, Definitions: store, Records: high, Writer: noWrites{t}}
 			d, err := a.NextStep(tenantCtx(), ref)
 			wantRejected(t, err, tc.want)
 			if !reflect.DeepEqual(d, workerguard.Directive{}) {
@@ -185,14 +185,14 @@ func TestNextStepRefusals(t *testing.T) {
 	}
 
 	t.Run("version without a definition", func(t *testing.T) {
-		a := &interp.Activities{Definitions: versionStore{v: &interp.Version{}}, Records: high, Writer: noWrites{t}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: &interp.Version{}}, Records: high, Writer: noWrites{t}}
 		_, err := a.NextStep(tenantCtx(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New()})
 		wantRejected(t, err, workerguard.RejectNotFound)
 	})
 
 	t.Run("no verified tenant", func(t *testing.T) {
 		v, _ := fixtureVersion(t)
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: high, Writer: noWrites{t}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: high, Writer: noWrites{t}}
 		_, err := a.NextStep(context.Background(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New()})
 		wantNoTenant(t, err)
 	})
@@ -204,7 +204,7 @@ func TestNextStepRefusals(t *testing.T) {
 // workflow somewhere else.
 func TestNextStepIsDeterministic(t *testing.T) {
 	v, f := fixtureVersion(t)
-	a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}}
 	sig := f.id(t, def.SignalKey("approve"))
 	for name, ref := range map[string]interp.StepRef{
 		"start":        {DefinitionVersionID: uuid.New(), RecordID: uuid.New()},
@@ -256,7 +256,7 @@ func TestApplyStepRefusals(t *testing.T) {
 			if tc.mutate != nil {
 				tc.mutate(t, v)
 			}
-			a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
+			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
 			err := a.ApplyStep(tenantCtx(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: tc.step(t, f)})
 			wantRejected(t, err, tc.want)
 		})
@@ -264,7 +264,7 @@ func TestApplyStepRefusals(t *testing.T) {
 
 	t.Run("no verified tenant", func(t *testing.T) {
 		v, f := fixtureVersion(t)
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
 		err := a.ApplyStep(context.Background(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "mark_approved")})
 		wantNoTenant(t, err)
 	})
@@ -276,7 +276,7 @@ func TestApplyStepRefusals(t *testing.T) {
 func TestApplyStepDeliveredTwice(t *testing.T) {
 	v, f := fixtureVersion(t)
 	w := &interptest.FileWriter{Root: t.TempDir()}
-	a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: w}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: w}
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: tenantCtx()})

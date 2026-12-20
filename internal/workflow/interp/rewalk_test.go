@@ -67,7 +67,7 @@ func TestNextStepRewalksWhenTheRecordMoved(t *testing.T) {
 	for _, moves := range []int{0, 1, interp.MaxRecordMovedRewalks} {
 		recs := &movingRecords{}
 		w := &movedWaits{moves: moves}
-		a := &interp.Activities{Definitions: versionStore{rc}, Records: recs, Writer: noWrites{t}, Waits: w}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{rc}, Records: recs, Writer: noWrites{t}, Waits: w}
 		ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "await_approval"), Cause: uuid.New()}
 		if err := runActivity(t, a, interp.NextStepActivity, ref); err != nil {
 			t.Fatalf("%d moves: %v, want the attempt to succeed", moves, err)
@@ -81,7 +81,7 @@ func TestNextStepRewalksWhenTheRecordMoved(t *testing.T) {
 	}
 
 	w := &movedWaits{moves: interp.MaxRecordMovedRewalks + 1}
-	a := &interp.Activities{Definitions: versionStore{rc}, Records: &movingRecords{}, Writer: noWrites{t}, Waits: w}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{rc}, Records: &movingRecords{}, Writer: noWrites{t}, Waits: w}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "await_approval"), Cause: uuid.New()}
 	err := runActivity(t, a, interp.NextStepActivity, ref)
 	if err == nil {
@@ -100,7 +100,7 @@ func TestNextStepRewalksWhenTheRecordMoved(t *testing.T) {
 func TestNextStepDoesNotRewalkOtherWaitFailures(t *testing.T) {
 	rc, f, _ := recordChangedVersion(t)
 	w := &waits{err: errors.New("database down")}
-	a := &interp.Activities{Definitions: versionStore{rc}, Records: &movingRecords{}, Writer: noWrites{t}, Waits: w}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{rc}, Records: &movingRecords{}, Writer: noWrites{t}, Waits: w}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "await_approval")}
 	if err := runActivity(t, a, interp.NextStepActivity, ref); err == nil {
 		t.Fatal("NextStep succeeded")
@@ -158,7 +158,7 @@ func TestApplyStepRetriesAStaleCauseWithTheNewest(t *testing.T) {
 
 	t.Run("newest accepted", func(t *testing.T) {
 		w := &staleWriter{accept: newest}
-		a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{ids: []uuid.UUID{newest}}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{ids: []uuid.UUID{newest}}}
 		if err := runActivity(t, a, interp.ApplyStepActivity, ref); err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestApplyStepRetriesAStaleCauseWithTheNewest(t *testing.T) {
 	}
 	t.Run("no cause source", func(t *testing.T) {
 		w := &staleWriter{accept: newest}
-		a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w}
 		forbidden(t, runActivity(t, a, interp.ApplyStepActivity, ref))
 		if len(w.causes) != 1 {
 			t.Errorf("%d writes, want 1", len(w.causes))
@@ -184,19 +184,19 @@ func TestApplyStepRetriesAStaleCauseWithTheNewest(t *testing.T) {
 	})
 	t.Run("no newer cause", func(t *testing.T) {
 		w := &staleWriter{accept: newest}
-		a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{ids: []uuid.UUID{stale}}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{ids: []uuid.UUID{stale}}}
 		forbidden(t, runActivity(t, a, interp.ApplyStepActivity, ref))
 	})
 	for name, err := range map[string]error{"not this run's": workerguard.ErrForeignCause, "no row": workerguard.ErrCauseNotFound} {
 		t.Run(name, func(t *testing.T) {
 			w := &staleWriter{accept: newest}
-			a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{err: err}}
+			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{err: err}}
 			forbidden(t, runActivity(t, a, interp.ApplyStepActivity, ref))
 		})
 	}
 	t.Run("lookup fails", func(t *testing.T) {
 		w := &staleWriter{accept: newest}
-		a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{err: errors.New("database down")}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: &causes{err: errors.New("database down")}}
 		err := runActivity(t, a, interp.ApplyStepActivity, ref)
 		var app *temporal.ApplicationError
 		if err == nil || (errors.As(err, &app) && app.NonRetryable()) {
@@ -210,7 +210,7 @@ func TestApplyStepRetriesAStaleCauseWithTheNewest(t *testing.T) {
 		}
 		w := &staleWriter{accept: uuid.New()}
 		c := &causes{ids: ids}
-		a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: c}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{}, Writer: w, Causes: c}
 		err := runActivity(t, a, interp.ApplyStepActivity, ref)
 		var app *temporal.ApplicationError
 		if err == nil || (errors.As(err, &app) && app.NonRetryable()) {

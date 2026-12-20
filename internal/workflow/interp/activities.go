@@ -32,6 +32,9 @@ type Activities struct {
 	// entity type's current access version (ADR-010 D9, TICK-957). Nil makes
 	// every such test false.
 	Policies PolicyTester
+	// Tenants reads the tenant's state, which every step checks first
+	// (ADR-016 D6). Nil fails every step: it never runs unchecked.
+	Tenants TenantStates
 }
 
 // Re-walk bounds (TICK-784). Each is the number of extra tries inside one
@@ -50,6 +53,7 @@ const (
 func (a *Activities) Register(r worker.ActivityRegistry) {
 	r.RegisterActivityWithOptions(a.NextStep, activity.RegisterOptions{Name: NextStepActivity})
 	r.RegisterActivityWithOptions(a.ApplyStep, activity.RegisterOptions{Name: ApplyStepActivity})
+	r.RegisterActivityWithOptions(a.AwaitTenantActive, activity.RegisterOptions{Name: AwaitTenantActiveActivity})
 }
 
 // errNoTenant: the guard did not put a verified tenant on the context. It is

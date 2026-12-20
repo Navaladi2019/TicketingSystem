@@ -44,6 +44,13 @@ func recordPath(root string, tenant, record uuid.UUID) string {
 	return filepath.Join(root, tenant.String(), "records", record.String()+".json")
 }
 
+// ActiveTenants is an interp.TenantStates with every tenant active: the
+// fixtures have no tenants table to suspend one in.
+type ActiveTenants struct{}
+
+// State returns active.
+func (ActiveTenants) State(context.Context, uuid.UUID) (string, error) { return "active", nil }
+
 func write(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
