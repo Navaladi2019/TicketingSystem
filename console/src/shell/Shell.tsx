@@ -28,6 +28,7 @@ import { useT, type MessageId } from "~/i18n/i18n"
 import { PortalTheme } from "~/portal/PortalTheme"
 import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
 import { NavaProblem, type Me } from "@nava/sdk"
+import { isTenantSuspended } from "~/auth/suspension"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
 const AREAS: Record<Area, { to: "/portal" | "/workspace" | "/admin"; label: MessageId; icon: React.ReactNode }> = {
@@ -165,6 +166,8 @@ export function Shell({ navSections = {} }: { navSections?: NavSections }) {
     )
   }
   if (me.isError) {
+    // The suspended notice is shown by the app gate; draw nothing meanwhile, never "no access".
+    if (isTenantSuspended(me.error)) return null
     // 403 on /me: signed in, but no access here. It gets the sign-in card, not a dead-end panel.
     if (me.error instanceof NavaProblem && me.error.status === 403) return <NoAccessState onOtherAccount={() => void switchTenant()} />
     return (

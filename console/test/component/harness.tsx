@@ -282,8 +282,8 @@ export function fakeApi(over: FakeOver = {}) {
   return { api, calls }
 }
 
-export function Providers({ api, children }: { api: NavaClient; children: React.ReactNode }) {
-  const [client] = React.useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+export function Providers({ api, children, queryClient }: { api: NavaClient; children: React.ReactNode; queryClient?: QueryClient }) {
+  const [client] = React.useState(() => queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } }))
   return (
     <I18nProvider locale="en">
       <UiLabelsProvider labels={uiLabels(createTranslator("en"))}>

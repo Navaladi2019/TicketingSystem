@@ -5,11 +5,11 @@ import { UiLabelsProvider } from "@nava/ui"
 import type { NavaClient } from "@nava/sdk"
 
 import { ApiProvider } from "~/api/context"
-import { signIn, signOut, useSession, type Session } from "~/auth/session"
+import { signIn, signOut, switchTenant, useSession, type Session } from "~/auth/session"
 import { ME_KEY } from "~/hooks/useMe"
 import { I18nProvider, resolveLocale, uiLabels, useI18n } from "~/i18n/i18n"
 import { createAppRouter, type RouterExtras } from "~/routes/router"
-import { SignedOutState, SignInErrorState, Spinner, UpdateAvailableState } from "~/states/states"
+import { SignedOutState, SignInErrorState, Spinner, SuspensionGate, UpdateAvailableState } from "~/states/states"
 
 function Gate({ queryClient, updateAvailable, extras }: { queryClient: QueryClient; updateAvailable: boolean; extras?: RouterExtras }) {
   const session = useSession()
@@ -21,7 +21,12 @@ function Gate({ queryClient, updateAvailable, extras }: { queryClient: QueryClie
   if (updateAvailable) return <UpdateAvailableState onReload={() => window.location.reload()} />
   switch (session.phase) {
     case "authenticated":
-      return <RouterProvider router={router} />
+      // Suspended: the notice replaces the shell, so no screen is mounted and none can ask the API anything.
+      return (
+        <SuspensionGate onOtherAccount={() => void switchTenant()}>
+          <RouterProvider router={router} />
+        </SuspensionGate>
+      )
     case "signed-out":
       return <SignedOutState tenant={lastTenant.current} onSignIn={() => void signIn("/")} />
     case "error":
