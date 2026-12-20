@@ -1,0 +1,8 @@
+version: 16.10 (Debian 16.10-1.pgdg13+1)
+nava_offboard memberships: 0
+1. older transaction, nothing written yet:
+xid=none xact_start=hidden query=<insufficient privilege>
+   listed: 1
+2. open now, with the later one: 2
+3. wait over. older row committed and visible: 1
+   later transaction still open, not waited for: 1

@@ -1,11 +1,13 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
-import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
+import { FileQuestionIcon } from "lucide-react"
+import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, hiddenByRules, optionsOf, parseRule, portalView, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Layout, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
 import { useT } from "~/i18n/i18n"
+import { StatePanel } from "~/states/states"
 import { instantToZonedText, zonedTextToInstant } from "~/i18n/time"
 
 export type Values = Record<string, unknown>
@@ -272,13 +274,14 @@ function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
   }
 }
 
-function Fields({ fields, values, errors, base, onChange, after }: { fields: Field[]; values: Values; errors: Record<string, string>; base: string; onChange: (key: string, v: unknown) => void; after?: { key: string; node: React.ReactNode } | undefined }) {
+function Fields({ fields, siblings, values, errors, base, onChange, after }: { fields: Field[]; siblings?: Field[]; values: Values; errors: Record<string, string>; base: string; onChange: (key: string, v: unknown) => void; after?: { key: string; node: React.ReactNode } | undefined }) {
   const t = useT()
+  const { zone } = useDisplayTimeZone()
   const uid = React.useId()
   return (
     <>
       {fields
-        .filter((f) => visible(f, fields, values))
+        .filter((f) => visible(f, siblings ?? fields, values))
         .map((f) => {
           const pointer = `${base}/${f.key}`
           const id = `${uid}-${pointer.replace(/\//g, "-")}`
@@ -292,12 +295,13 @@ function Fields({ fields, values, errors, base, onChange, after }: { fields: Fie
           }
           const error = errors[pointer]
           const control = (
-            <div key={f.key} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3" : "flex flex-col gap-1.5"}>
+            <div key={f.key} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3 max-md:min-h-11" : "flex flex-col gap-1.5"}>
               <Label htmlFor={id}>
                 {f.label}
                 {f.required ? <span className="ml-1 text-muted-foreground">({t("form.requiredMark")})</span> : null}
               </Label>
               <FieldControl field={f} id={id} value={values[f.key]} error={error} onChange={(v) => onChange(f.key, v)} />
+              {f.kind === "date-time" ? <p className="text-sm text-muted-foreground">{t("time.zoneCaption", { zone })}</p> : null}
               {error ? (
                 <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
                   {error}
@@ -326,6 +330,8 @@ export interface SchemaFormProps {
   readable?: readonly string[]
   /** The caller's own groups: when given, a writable assignment group is a choice among them. */
   groups?: readonly GroupChoice[]
+  /** ADR-014 layout: with `portal` it draws the portal fields, in steps when it lists them. Null draws every field. */
+  layout?: Layout | null
   submitting: boolean
   /** Field errors from the server, by schema pointer (`/title`), already mapped with schemaPointer. */
   serverErrors?: Record<string, string>
@@ -339,7 +345,7 @@ export interface SchemaFormProps {
   onEdit?: () => void
 }
 
-export function SchemaForm({ schema, writable, categories, readable, groups, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, categories, readable, groups, layout = null, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit }: SchemaFormProps) {
   const t = useT()
   const { zone } = useDisplayTimeZone()
   const catMode = categories !== undefined && readable !== undefined
@@ -356,8 +362,22 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
   const [clientErrors, setClientErrors] = React.useState<Record<string, string>>({})
   const [attempts, setAttempts] = React.useState(0)
   const summary = React.useRef<HTMLParagraphElement>(null)
+  const [stepNo, setStepNo] = React.useState(0)
+  // ADR-014: the portal's fields and steps, worked out from the live values: a step whose fields are all hidden by a
+  // category rule (`x-nava-rule`) drops out of the count. Only fields the caller may write and read are named (L4).
+  const keys = new Set(fields.map((f) => f.key))
+  const hidden = hiddenByRules(schema, Object.fromEntries(fields.map((f) => [f.key, normalized(f, values[f.key])])))
+  const steps = portalView(schema, layout, (k) => keys.has(k) && !hidden.has(k) && (readable === undefined || readable.includes(k)))
+  const byKey = new Map(fields.map((f) => [f.key, f]))
+  const stepList = steps?.map((s) => ({ ...s, items: s.fields.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])) })) ?? null
+  const last = stepList ? stepList.length - 1 : 0
+  // The step index is clamped when the count shrinks.
+  const at = Math.min(stepNo, last)
+  const drawn = stepList ? stepList.flatMap((s) => s.items) : fields
+  const drawnKeys = new Set(drawn.map((f) => f.key))
   // E5-3b/c: a refused field is marked only when the server named it and it is shown; the rest is a form-level banner.
-  const shown = visibleByPointer(fields, values)
+  // With a layout only a drawn field is marked or sent: a field left off the portal is neither (a Yes/No would go as "No").
+  const shown = new Map([...visibleByPointer(fields, values)].filter(([p]) => drawnKeys.has(p.split("/")[1] ?? "")))
   const matched = (refusal ?? []).filter((p) => shown.has(p))
   const banner = refusal !== undefined && (refusal.length === 0 || matched.length < refusal.length)
   // E5-3e: only when the group control is drawn as a choice of the caller's own groups and is still empty.
@@ -382,6 +402,14 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
     if (count > 0 || banner || unplaced) summary.current?.focus()
   }, [attempts, rejections])
 
+  // A refusal on Submit that names a field on an earlier step opens the first step with a refused field (values stay).
+  React.useEffect(() => {
+    if (!stepList || rejections === 0) return
+    const refused = new Set([...Object.keys(serverErrors), ...(refusal ?? [])].map((p) => p.split("/")[1] ?? ""))
+    const first = stepList.findIndex((s) => s.items.some((f) => refused.has(f.key)))
+    if (first >= 0) setStepNo(first)
+  }, [rejections])
+
   // ADR-015: the chosen category may require a field this form can't fill in. Say so instead of sending.
   const blockedId = React.useId()
   const stuck = catMode ? categoryBlockers(schema, categories, selected, readable, writable) : []
@@ -400,16 +428,48 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
         }
       : undefined
 
+  /** Required fields with no value among `list`, and the date-times that are not dates. */
+  function problemsIn(list: Field[]) {
+    const keys = new Set(list.map((f) => f.key))
+    const inList = (p: string) => keys.has(p.split("/")[1] ?? "")
+    const missing = missingRequired(fields, values).filter(inList)
+    const invalid = invalidDates(fields, values, zone).filter((p) => inList(p) && !missing.includes(p))
+    return { missing, invalid }
+  }
+  function show({ missing, invalid }: { missing: string[]; invalid: string[] }) {
+    setAttempts((n) => n + 1)
+    setClientErrors({ ...Object.fromEntries(invalid.map((p) => [p, t("form.invalid")])), ...Object.fromEntries(missing.map((p) => [p, t("form.required")])) })
+    return missing.length === 0 && invalid.length === 0
+  }
+
+  function next() {
+    if (stepList && show(problemsIn(stepList[at]!.items))) {
+      setStepNo(at + 1)
+      setClientErrors({})
+    }
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting || blocked) return
-    setAttempts((n) => n + 1)
-    const missing = missingRequired(fields, values)
-    const invalid = invalidDates(fields, values, zone).filter((p) => !missing.includes(p))
-    setClientErrors({ ...Object.fromEntries(invalid.map((p) => [p, t("form.invalid")])), ...Object.fromEntries(missing.map((p) => [p, t("form.required")])) })
-    if (missing.length === 0 && invalid.length === 0) onSubmit(dataToSend(fields, values, seed, zone))
+    if (stepList && at < last) return next()
+    const p = problemsIn(drawn)
+    if (show(p)) {
+      // The body is built from every field (a rule may read a field that is not drawn), then the undrawn keys are dropped.
+      const body = dataToSend(fields, values, seed, zone)
+      return onSubmit(stepList ? Object.fromEntries(Object.entries(body).filter(([k]) => drawnKeys.has(k))) : body)
+    }
+    if (stepList) {
+      const bad = new Set([...p.missing, ...p.invalid].map((x) => x.split("/")[1] ?? ""))
+      const first = stepList.findIndex((s) => s.items.some((f) => bad.has(f.key)))
+      if (first >= 0) setStepNo(first)
+    }
   }
 
+  // Nothing left to ask for (every field masked, or none on the portal): no form and no Submit, and no field is named.
+  if (drawn.length === 0) {
+    return <StatePanel testId="raise-no-fields" icon={<FileQuestionIcon className="size-10" />} title={t(`${noun}.raise.noFields.title`)} body={t(`${noun}.raise.noFields.body`)} alert />
+  }
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
       {banner ? (
@@ -427,15 +487,34 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
           {t("portal.raise.errors", { count })}
         </p>
       ) : null}
+      {stepList ? (
+        <nav aria-label={t("portal.raise.steps")}>
+          <ol className="flex flex-wrap items-center gap-3">
+            {stepList.map((s, i) => (
+              <li key={s.key || i} {...(i === at ? { "aria-current": "step" as const } : {})} className={`flex items-center gap-2 ${i === at ? "font-semibold" : "text-muted-foreground"}`}>
+                <span aria-hidden="true" className={`inline-flex size-7 items-center justify-center rounded-full text-sm ${i === at ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                  {i + 1}
+                </span>
+                {s.title}
+              </li>
+            ))}
+          </ol>
+          <p data-testid="step-of" className="mt-1 text-sm text-muted-foreground">
+            {t("portal.raise.stepOf", { n: at + 1, total: stepList.length })}
+          </p>
+        </nav>
+      ) : null}
+      {stepList && stepList[at]!.title ? <h2 className="text-lg font-semibold">{stepList[at]!.title}</h2> : null}
       <Fields
-        fields={fields}
+        fields={stepList ? stepList[at]!.items : fields}
+        {...(stepList ? { siblings: fields } : {})}
         values={values}
         errors={errors}
         base=""
         after={blocked}
         onChange={(k, v) => {
           if (catMode && k === categories.field) {
-            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
+            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals) && (!layout?.portal || layout.portal.fields.includes(f.key))).map((f) => f.label)
             const before = names(values)
             const after = names({ ...values, [k]: v })
             const added = after.filter((n) => !before.includes(n))
@@ -451,11 +530,22 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
         {announce}
       </div>
       <div className="flex gap-3">
-        <Button type="submit" disabled={submitting || blocked !== undefined} aria-disabled={submitting || blocked !== undefined} aria-describedby={blocked ? blockedId : undefined}>
-          {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}
-        </Button>
+        {stepList && at > 0 ? (
+          <Button type="button" variant="outline" className="max-md:min-h-11" onClick={() => { setStepNo(at - 1); setClientErrors({}) }}>
+            {t("portal.raise.back")}
+          </Button>
+        ) : null}
+        {stepList && at < last ? (
+          <Button key="next" type="button" className="max-md:min-h-11" onClick={next}>
+            {t("portal.raise.next", { title: stepList[at + 1]!.title })}
+          </Button>
+        ) : (
+          <Button key="submit" type="submit" className="max-md:min-h-11" disabled={submitting || blocked !== undefined} aria-disabled={submitting || blocked !== undefined} aria-describedby={blocked ? blockedId : undefined}>
+            {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}
+          </Button>
+        )}
         {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" className="max-md:min-h-11" onClick={onCancel}>
             {t("portal.raise.cancel")}
           </Button>
         ) : null}

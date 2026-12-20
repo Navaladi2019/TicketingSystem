@@ -87,7 +87,7 @@ test("AC2: a rule saved after someone else saved first shows the conflict, not a
   })
   expect(put.status()).toBe(200)
   await page.getByRole("button", { name: /^Edit rule / }).first().click()
-  await page.getByRole("button", { name: "Save access rules" }).click()
+  await page.getByRole("button", { name: "Publish access" }).click()
   await expect(page.getByTestId("conflict")).toBeVisible()
   await shot(page, "ac2-conflict")
   await guard.a11y(page, "AC2 conflict")

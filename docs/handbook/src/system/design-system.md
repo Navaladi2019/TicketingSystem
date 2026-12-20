@@ -71,6 +71,24 @@ S47 moved this code out of the widget so that the widget and the console share i
 
 The workspace's [ticket page](console-workspace.md#changing-the-category-s60) uses all of them, and the [create form](console-portal.md#types-with-categories-s60) all but the last two. The widget applies only the show rules, through its own renderer. What each form sends is decided in that form, not here. Tests: `forms-core/test/model.test.ts`.
 
+### Form layout in `forms-core` (S55)
+
+[S55](../stories/s55.md) added the rules for drawing a type's [layout](core-metadata.md#form-layout-s54) ([ADR-014](../adr/adr-014.md) L4). They are pure functions. The caller passes `visible`, which says whether this person may see a field now. It combines the field masks with the category rules.
+
+| Function | Answers |
+|---|---|
+| `parseLayout` | The layout, or null when there is none or it can't be read. Members it doesn't know are ignored. |
+| `layoutView` | What the ticket page draws: the pinned fields, the sections in order, then "Other" with every field no list names |
+| `portalView` | What the portal asks for: one entry per step, or one page without steps. Pinned portal fields go first in the first step. Null when the layout has no `portal`. |
+| `hiddenByRules` | The fields the category rules hide for the values typed so far |
+
+- **A field that isn't visible is never in the result**, and neither is its name. It doesn't move to "Other".
+- **A section or step with no field left is dropped.** It comes back when a field in it shows again.
+- A name the schema doesn't have is ignored.
+- A section title is text an administrator typed. Draw it as text, never as HTML.
+
+The portal form, the ticket page and the Layout tab's preview call the same functions. Tests: `forms-core/test/layout.test.ts`.
+
 ## The components: `@nava/ui`
 
 `ui/src/index.ts` is the public surface (PLAN-014 contract C1): `Button`, `Input`, `InputGroup`, `Textarea`, `Label`, `Field`, `Select`, `Combobox`, `Checkbox`, `Calendar`, `DatePicker`, `Dialog`, `Drawer`, `Sheet`, `Popover`, `DropdownMenu`, `Tabs`, `Toast`, `Tooltip`, `Pagination`, `Timeline`, `Sidebar`, `Separator`, `Skeleton`, `Table`, and `DataTable` (the TanStack Table recipe with server cursor paging, `manualPagination` and `manualSorting`). `UiLabelsProvider` passes the console's translated labels in, so `ui/` holds no English strings.

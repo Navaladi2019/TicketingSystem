@@ -1,6 +1,6 @@
 import * as React from "react"
-import { useQuery } from "@tanstack/react-query"
-import { NavaProblem, VersionConflict, type EntityTypeVersion } from "@nava/sdk"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { NavaProblem, VersionConflict, type EntityTypeVersion, type GroupList } from "@nava/sdk"
 import { Button } from "@nava/ui"
 import { XIcon } from "lucide-react"
 
@@ -59,14 +59,81 @@ export function errorLine(f: ApiFieldError): string {
 export function useIdLabels(extraIds: readonly string[] = []) {
   const me = useMe()
   const t = useT()
-  const groups = new Map((me.data?.group_paths ?? []).map((g) => [g.id, g.path]))
+  const api = useApi()
+  // Every live group of the tenant (tenant admins), so a group the admin is not in still has its path.
+  const all = useQuery<GroupList>({ queryKey: ["admin", "groups", me.data?.tenant_id ?? ""], enabled: me.data !== undefined, staleTime: 60_000, retry: false, queryFn: () => api.groups.list() })
+  const groups = new Map([...(all.data?.items ?? []), ...(me.data?.group_paths ?? [])].map((g) => [g.id, g.path]))
   const names = usePrincipalNames(extraIds, me.data?.tenant_id ?? "")
   return {
     groups: me.data?.group_paths ?? [],
     group: (id: string) => groups.get(id) ?? shortId(id),
+    /** A group by its path when it is one, else a person by name. For ids found inside a rule. */
+    name: (id: string) => (groups.has(id) ? groups.get(id)! : UUID_RE.test(id) ? names.nameOf(id) : shortId(id)),
     user: (id: string) => (UUID_RE.test(id) ? names.nameOf(id) : shortId(id)),
     t,
   }
+}
+
+/** A search box over `GET /groups?q=`: type, ArrowDown to the results, Enter to add, Escape to close. */
+function GroupPicker({ label, onPick }: { label: string; onPick: (id: string) => void }) {
+  const t = useT()
+  const api = useApi()
+  const qc = useQueryClient()
+  const tenant = useTenantId()
+  const [text, setText] = React.useState("")
+  const [q, setQ] = React.useState("")
+  const [open, setOpen] = React.useState(false)
+  const [active, setActive] = React.useState(-1)
+  const uid = React.useId()
+  React.useEffect(() => {
+    const h = setTimeout(() => setQ(text.trim()), 250)
+    return () => clearTimeout(h)
+  }, [text])
+  const res = useQuery<GroupList>({ queryKey: ["admin", "group-search", tenant, q], enabled: open && q !== "", staleTime: 30_000, retry: false, queryFn: () => api.groups.list({ q }) })
+  const items = q === "" ? [] : (res.data?.items ?? [])
+  const pick = (g: { id: string; name: string; path: string }) => {
+    qc.setQueryData<GroupList>(["admin", "groups", tenant], (old) => ({ truncated: false, ...old, items: [...(old?.items ?? []).filter((x) => x.id !== g.id), g] }))
+    onPick(g.id)
+    setText("")
+    setQ("")
+    setOpen(false)
+    setActive(-1)
+  }
+  const shown = open && q !== ""
+  return (
+    <div className="relative flex flex-col gap-1">
+      <label htmlFor={`${uid}-input`} className="text-sm">
+        {t("approval.groups.search")}
+      </label>
+      <input
+        id={`${uid}-input`}
+        role="combobox"
+        aria-label={t("approval.groups.search") + ": " + label}
+        aria-expanded={shown}
+        aria-controls={`${uid}-list`}
+        aria-autocomplete="list"
+        aria-activedescendant={active >= 0 ? `${uid}-${active}` : undefined}
+        className={`${inputClass} max-w-xs`}
+        value={text}
+        onChange={(e) => { setText(e.target.value); setOpen(true); setActive(-1) }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && items.length > 0) { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, items.length - 1)) }
+          else if (e.key === "ArrowUp" && items.length > 0) { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
+          else if (e.key === "Enter" && active >= 0 && items[active]) { e.preventDefault(); pick(items[active]!) }
+          else if (e.key === "Escape" && shown) { e.preventDefault(); e.stopPropagation(); setOpen(false); setActive(-1) }
+        }}
+      />
+      <ul id={`${uid}-list`} role="listbox" aria-label={t("approval.groups.results")} hidden={!shown} className="max-h-48 max-w-xs overflow-auto rounded-md border bg-background text-sm">
+        {items.map((g, i) => (
+          <li key={g.id} id={`${uid}-${i}`} role="option" aria-selected={i === active} className={`cursor-pointer px-3 py-1 ${i === active ? "bg-accent" : ""}`} onMouseDown={(e) => { e.preventDefault(); pick(g) }}>
+            {g.path}
+          </li>
+        ))}
+        {shown && !res.isPending && items.length === 0 ? <li className="px-3 py-1 text-muted-foreground">{t("approval.groups.none")}</li> : null}
+        {res.data?.truncated ? <li className="px-3 py-1 text-muted-foreground">{t("approval.groups.more")}</li> : null}
+      </ul>
+    </div>
+  )
 }
 
 /** Groups and users of one list: chips with a remove button, a picker of the admin's own groups, and a paste box. */
@@ -103,6 +170,7 @@ export function IdSetEditor({ label, value, onChange }: { label: string; value: 
           </li>
         ))}
       </ul>
+      <GroupPicker label={label} onPick={(id) => add("groups", id)} />
       {own.length > 0 ? (
         <select aria-label={t("admin.ids.addOwn", { list: label })} className={inputClass} value="" onChange={(e) => add("groups", e.target.value)}>
           <option value="">{t("admin.ids.addOwnPlaceholder")}</option>
