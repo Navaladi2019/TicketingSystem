@@ -372,3 +372,91 @@ func TestAge(t *testing.T) {
 	}
 	_ = io.Discard
 }
+
+func TestTenantReadCommandEdgeCases(t *testing.T) {
+	f := newListFake(t, sampleTenants())
+	// --help prints the usage and succeeds, for both commands.
+	for _, args := range [][]string{{"tenant", "list", "--help"}, {"tenant", "show", "--help"}} {
+		var out, errb bytes.Buffer
+		e := Env{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb, Getenv: func(string) string { return "" }, Term: &fakeTerm{}, HTTP: testDoer(t)}
+		if code := Run(context.Background(), args, e); code != ExitOK || !strings.Contains(errb.String(), "tenant list") {
+			t.Errorf("%v: exit %d %q", args, code, errb.String())
+		}
+	}
+	// A missing --api-url, and a missing --issuer-url when there is no token.
+	var errb bytes.Buffer
+	e := Env{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &errb, Getenv: func(string) string { return "" }, Term: &fakeTerm{}, HTTP: testDoer(t)}
+	if code := Run(context.Background(), []string{"tenant", "list"}, e); code != ExitUsage || !strings.Contains(errb.String(), "--api-url is required") {
+		t.Errorf("no api url: %d %q", code, errb.String())
+	}
+	errb.Reset()
+	if code := Run(context.Background(), []string{"tenant", "show", tenantA, "--api-url", f.URL}, e); code != ExitUsage || !strings.Contains(errb.String(), "--issuer-url is required") {
+		t.Errorf("no issuer url: %d %q", code, errb.String())
+	}
+	// Two ids.
+	r := runList(t, f, tokenEnv1(), "tenant", "show", tenantA, tenantB)
+	if r.code != ExitUsage || !strings.Contains(r.stderr, "one tenant id") {
+		t.Errorf("two ids: %d %q", r.code, r.stderr)
+	}
+	// A bad flag.
+	r = runList(t, f, tokenEnv1(), "tenant", "show", "--nope")
+	if r.code != ExitUsage {
+		t.Errorf("bad flag: %d %q", r.code, r.stderr)
+	}
+}
+
+func TestTenantReadServerOddities(t *testing.T) {
+	serve := func(h http.HandlerFunc) *listFake {
+		s := httptest.NewServer(h)
+		t.Cleanup(s.Close)
+		return &listFake{Server: s}
+	}
+	// A redirect is refused, never followed.
+	f := serve(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:1/x", http.StatusFound)
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "list"); r.code != ExitRefused || !strings.Contains(r.stderr, "redirect") {
+		t.Errorf("redirect: %d %q", r.code, r.stderr)
+	}
+	// A 200 with an unreadable body.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "not json") })
+	if r := runList(t, f, tokenEnv1(), "tenant", "list"); r.code != ExitRetry || !strings.Contains(r.stderr, "unreadable") {
+		t.Errorf("unreadable: %d %q", r.code, r.stderr)
+	}
+	// A next_after that is not an id stops --all.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"tenants":[],"next_after":"zzz"}`)
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "list", "--all"); r.code != ExitRefused || !strings.Contains(r.stderr, "not an id") {
+		t.Errorf("bad marker: %d %q", r.code, r.stderr)
+	}
+	// A server that never ends its pages: stopped at the cap.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"tenants":[],"next_after":"`+tenantA+`"}`)
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "list", "--all"); r.code != ExitRefused || !strings.Contains(r.stderr, "stopped") {
+		t.Errorf("endless pages: %d %q", r.code, r.stderr)
+	}
+	// A 200 with an unreadable body on show; a non-JSON error body.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, "<html>")
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "show", tenantA); r.code != ExitRetry {
+		t.Errorf("502: %d %q", r.code, r.stderr)
+	}
+	// Dates that are not times are shown as sent, with no age.
+	ts := sampleTenants()
+	ts[0]["created_at"] = "yesterday"
+	lf := newListFake(t, ts)
+	if r := runList(t, lf, tokenEnv1(), "tenant", "list"); r.code != ExitOK || !strings.Contains(r.stdout, "yesterday") || strings.Contains(r.stdout, "provisioning (") {
+		t.Errorf("odd date: %d %q", r.code, r.stdout)
+	}
+	// An empty name and no domains show a dash.
+	ts = sampleTenants()
+	ts[1]["display_name"], ts[1]["domains"] = "", []string{}
+	lf = newListFake(t, ts)
+	if r := runList(t, lf, tokenEnv1(), "tenant", "show", tenantB); !strings.Contains(r.stdout, "name:") || strings.Count(r.stdout, "  -\n") != 2 {
+		t.Errorf("dash: %q", r.stdout)
+	}
+}
