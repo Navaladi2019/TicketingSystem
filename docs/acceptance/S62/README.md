@@ -23,7 +23,7 @@ By hand, after `sh docs/acceptance/guide/tools/seed.sh` and `sh docs/acceptance/
 
 ```sh
 go build -o bin/nava-operator ./cmd/nava-operator
-export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava
+export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava-operators
 bin/nava-operator tenant create          # asks for the user name (operator@nava.test) and the rest; the password and the one-time code are typed hidden (dev: dev-only-operator; the code from `node scripts/acceptance/operator-totp.mjs`)
 ```
 
