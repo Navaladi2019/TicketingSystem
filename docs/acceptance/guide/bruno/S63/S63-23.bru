@@ -1,0 +1,20 @@
+meta {
+  name: S63.23 getTenant 501: the lookup on the tenant ingress (nava-core)
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{core_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_implemented', 501);
+}

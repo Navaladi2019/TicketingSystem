@@ -516,6 +516,8 @@
             label: "Set up categories in the console"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
+          - page: stories/s63.md
+            label: "List all customers"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
           - page: stories/s76.md
@@ -552,6 +554,8 @@
       label: "Access document size limit"
     - page: operations/categories.md
       label: "Turn on categories"
+    - page: operations/finish-stuck-setups.md
+      label: "Upgrade: finish stuck setups"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

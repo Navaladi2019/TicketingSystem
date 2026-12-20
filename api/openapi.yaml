@@ -22,6 +22,8 @@ paths:
     $ref: "paths/groups.yaml#/paths/~1api~1v1~1groups"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
+  /api/v1/operator/tenants/{tenant}:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}"
   /api/v1/operator/embedding-clients:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1embedding-clients"
   /api/v1/operator/tenants/{tenant}/limits:

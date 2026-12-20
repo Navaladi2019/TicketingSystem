@@ -1,0 +1,21 @@
+meta {
+  name: S63.7 listTenants 200: a domain nobody owns
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?domain=nobody-owns-this.example
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('an empty list', () => expect(N.json().tenants).to.eql([]));
+}

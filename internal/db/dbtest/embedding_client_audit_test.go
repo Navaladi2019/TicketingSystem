@@ -39,7 +39,7 @@ func TestTick815ReadAction(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, nil)
 	ctx := context.Background()
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

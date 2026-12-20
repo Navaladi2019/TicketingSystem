@@ -592,6 +592,17 @@ stories:
     evidence:
       - docs/acceptance/S62/README.md
       - docs/acceptance/S62/fresh-stack-run.txt
+  - id: S63
+    issue: TICK-1480
+    title: List tenants
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1480 VERDICT: ACCEPTED; fresh-stack run 50624045819"
+    bruno: S63
+    evidence:
+      - docs/acceptance/S63/README.md
+      - docs/acceptance/S63/fresh-stack-run.txt
   - id: S68
     issue: TICK-1503
     title: Group sync ignores outside users

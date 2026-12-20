@@ -83,7 +83,7 @@ func TestLoadRealManifest(t *testing.T) {
 	if w := raw.Roles["nava_worker"].Tables[audited.LogTable]; len(m.Roles["nava_worker"].Tables[audited.LogTable]["SELECT"]) != len(w["SELECT"]) {
 		t.Errorf("nava_worker's sealer SELECT changed in the merge")
 	}
-	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader"} {
+	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader", "nava_tenant_list"} {
 		if !reflect.DeepEqual(m.Roles[r], raw.Roles[r]) {
 			t.Errorf("%s writes no audited table, but the merge changed its grants", r)
 		}

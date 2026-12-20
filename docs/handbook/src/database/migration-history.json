@@ -1942,10 +1942,30 @@
     },
     {
       "file": "20261218140000_date_sweep.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "082fd2608",
+      "date": "2026-12-19",
+      "pr": "1371",
+      "story": "",
+      "tickets": [
+        "TICK-1566",
+        "TICK-1575"
+      ]
     },
     {
       "file": "20261218140100_date_sweep_validate.sql",
+      "on_main": true,
+      "commit": "082fd2608",
+      "date": "2026-12-19",
+      "pr": "1371",
+      "story": "",
+      "tickets": [
+        "TICK-1566",
+        "TICK-1575"
+      ]
+    },
+    {
+      "file": "20261220020000_tenant_suspension.sql",
       "on_main": false
     }
   ]

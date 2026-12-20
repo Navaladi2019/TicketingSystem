@@ -69,6 +69,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S60: The ticket form changes with the category](s60.md)
 - [S61: Set up ticket categories in the admin console](s61.md)
 - [S62: Onboard a tenant with one command](s62.md)
+- [S63: List tenants](s63.md)
 - [S68: Group sync ignores outside users](s68.md)
 - [S76: See and hand out tickets that no team has](s76.md)
 - [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md)

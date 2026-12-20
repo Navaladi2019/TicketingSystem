@@ -1682,6 +1682,100 @@ test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
     }
 
 
+# --------------------------------------------------------------------------- S63
+def s63():
+    ops = "{{onboard_url}}/api/v1/operator/tenants"
+    return {
+        "dir": "S63", "name": "S63 list and look up tenants",
+        "desc": "Story S63, TICK-1480 (ADR-016 D1, D2; kit TICK-1491): an operator lists tenants and looks one up through `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}` on nava-onboard. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Tenant A is the seeded tenant (domain `tenant-a.test`). The half-set-up tenant of the story is made by `scripts/acceptance/s63.sh`; here the provisioning filter is checked on whatever the stack holds. Every call is a read: the folder can run again.",
+        "items": [
+            token("S63.1 Sign in as the operator", "operator_username", "operator_password", "operator_token",
+                  client="nava-operator-cli",
+                  extra="""test('aud nava-operator-api, realm role nava-operator', () => {
+  expect([].concat(c.aud)).to.include('nava-operator-api');
+  expect((c.realm_access || {}).roles || []).to.include('nava-operator');
+});"""),
+            token("S63.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
+            req("S63.3 listTenants 200: every tenant, newest first", "GET", ops, auth="operator_token",
+                desc="Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted) and `created_at`, and nothing else. Newest first.",
+                tests="""N.status(200);
+const b = N.json();
+test('tenants is an array that holds tenant A', () => {
+  expect(b.tenants).to.be.an('array');
+  expect(b.tenants.map(t => t.id)).to.include('%s');
+});
+test('only the listed fields', () => b.tenants.forEach(t =>
+  expect(Object.keys(t).sort()).to.eql(['created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
+test('newest first', () => {
+  for (let i = 1; i < b.tenants.length; i++) expect(b.tenants[i - 1].created_at >= b.tenants[i].created_at).to.eql(true);
+});
+test('a valid state and sorted domains', () => b.tenants.forEach(t => {
+  expect(['provisioning', 'active', 'suspended']).to.include(t.state);
+  expect(t.domains).to.eql([...t.domains].sort());
+}));
+bru.setVar('s63_count', String(b.tenants.length));""" % A),
+            req("S63.4 listTenants 200: --state active", "GET", ops + "?state=active", auth="operator_token",
+                tests="""N.status(200);
+test('only active tenants', () => N.json().tenants.forEach(t => expect(t.state).to.eql('active')));"""),
+            req("S63.5 listTenants 200: --state provisioning", "GET", ops + "?state=provisioning", auth="operator_token",
+                desc="A tenant whose setup is not finished is shown. The list may be empty on a stack with none.",
+                tests="""N.status(200);
+test('only provisioning tenants', () => N.json().tenants.forEach(t => expect(t.state).to.eql('provisioning')));"""),
+            req("S63.6 listTenants 200: --domain tenant-a.test", "GET", ops + "?domain={{seed_domain_a}}", auth="operator_token",
+                desc="Only the tenant that owns the domain. The domain is lower-cased first.",
+                tests="""N.status(200);
+const b = N.json();
+test('exactly tenant A', () => {
+  expect(b.tenants.length).to.eql(1);
+  expect(b.tenants[0].id).to.eql('%s');
+  expect(b.tenants[0].domains).to.include(bru.getVar('seed_domain_a'));
+});""" % A),
+            req("S63.7 listTenants 200: a domain nobody owns", "GET", ops + "?domain=nobody-owns-this.example", auth="operator_token",
+                tests="""N.status(200);
+test('an empty list', () => expect(N.json().tenants).to.eql([]));"""),
+            req("S63.8 listTenants 200: pages of one", "GET", ops + "?limit=1", auth="operator_token",
+                desc="`next_after` is the id of the page's last tenant; the next call passes it as `after`.",
+                tests="""N.status(200);
+const b = N.json();
+test('one tenant per page', () => expect(b.tenants.length).to.eql(1));
+if (Number(bru.getVar('s63_count')) > 1) test('next_after is the last id', () => expect(b.next_after).to.eql(b.tenants[0].id));
+bru.setVar('s63_first', b.tenants[0].id);
+bru.setVar('s63_next', b.next_after || b.tenants[0].id);"""),
+            req("S63.9 listTenants 200: the next page has no repeat", "GET", ops + "?limit=1&after={{s63_next}}", auth="operator_token",
+                tests="""N.status(200);
+test('not the first tenant again', () => N.json().tenants.forEach(t => expect(t.id).to.not.eql(bru.getVar('s63_first'))));"""),
+            req("S63.10 getTenant 200", "GET", ops + "/%s" % A, auth="operator_token",
+                desc="One tenant, as in the list, with `ETag` = its `state_version`.",
+                tests="""N.status(200);
+const b = N.json();
+test('tenant A with an ETag of its state_version', () => {
+  expect(b.id).to.eql('%s');
+  expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+});""" % A),
+            problem_req("S63.11 getTenant 404: an unknown tenant", "GET", ops + "/00000000-0000-4000-8000-0000000000ff",
+                        "not_found", 404, auth="operator_token", desc="An id nobody has."),
+            problem_req("S63.12 getTenant 400: not a UUID", "GET", ops + "/not-a-uuid", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.13 listTenants 400: limit 0", "GET", ops + "?limit=0", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.14 listTenants 400: limit 201", "GET", ops + "?limit=201", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.15 listTenants 400: a state that does not exist", "GET", ops + "?state=deleted", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.16 listTenants 400: after is not a UUID", "GET", ops + "?after=zzz", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.17 listTenants 400: after names no tenant", "GET", ops + "?after=00000000-0000-4000-8000-0000000000ff",
+                        "invalid_cursor", 400, auth="operator_token"),
+            problem_req("S63.18 listTenants 403: a tenant admin's token", "GET", ops, "forbidden", 403, auth="admin_a_token",
+                        desc="A tenant admin is refused and sees nothing.",
+                        extra="N.noLeak('%s', 'tenant-a');" % A),
+            problem_req("S63.19 getTenant 403: a tenant admin's token", "GET", ops + "/%s" % A, "forbidden", 403, auth="admin_a_token"),
+            problem_req("S63.20 listTenants 401: no token", "GET", ops, "invalid_token", 401),
+            problem_req("S63.21 getTenant 401: no token", "GET", ops + "/%s" % A, "invalid_token", 401),
+            problem_req("S63.22 listTenants 501: the route on the tenant ingress (nava-core)", "GET",
+                        "{{core_url}}/api/v1/operator/tenants", "not_implemented", 501, auth="operator_token",
+                        desc="nava-core never holds the list credentials: it answers the operator route 501."),
+            problem_req("S63.23 getTenant 501: the lookup on the tenant ingress (nava-core)", "GET",
+                        "{{core_url}}/api/v1/operator/tenants/%s" % A, "not_implemented", 501, auth="operator_token"),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S77
 def s77():
     restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
@@ -6924,7 +7018,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

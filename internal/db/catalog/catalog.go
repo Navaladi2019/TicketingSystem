@@ -16,6 +16,7 @@
 //     exactly for every role but the owner.
 //   - ADR-004-A3 A3-7 (C1-C3): the platform audit sink's two policies, no
 //     member of nava_onboard, and both append-only guard triggers enabled.
+//   - ADR-016 D3 (CI-D3): the two triggers that bound tenants.state changes.
 //
 // Out of scope, as no path to tenant rows: USAGE on a type granted to a
 // runtime role (CI-4's set has no has_type_privilege, and a type holds no
@@ -122,7 +123,7 @@ func Check(ctx context.Context, q Querier, m *grants.Manifest, g *GlobalTables) 
 		ci1Relations, ci1Policies, ci1SecurityDefiner,
 		ci3Memberships, ci3Owners, ci3Public,
 		ci4Privileges,
-		ciPlatformAudit,
+		ciPlatformAudit, ciTenantState,
 	} {
 		p, err := check(ctx, q, m, g)
 		if err != nil {

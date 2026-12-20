@@ -14,6 +14,8 @@ func forge(title string) []error {
 		newApplicationError(title, "nava."+"WorkflowRefNotFound"),       // want `failure type "nava.WorkflowRefNotFound" outside`
 		newApplicationError(title, workerguard.ErrTypeWorkflowRejected), // want `workerguard.ErrTypeWorkflowRejected used outside`
 		newApplicationError(title, "nava.WorkflowRejected"),             // want `failure type "nava.WorkflowRejected" outside`
+		newApplicationError(title, workerguard.ErrTypeTenantSuspended),  // want `workerguard.ErrTypeTenantSuspended used outside`
+		newApplicationError(title, "tenant_suspended"),                  // also the API's error code: the guard checks the message
 		newApplicationError(title, workerguard.ErrTypeOpaque),
 		newApplicationError(title, "billing.Declined"),
 		newApplicationError("the nava.TenantGuard type is the guard's", "x"), // prose is fine

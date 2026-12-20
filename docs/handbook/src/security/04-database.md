@@ -30,14 +30,14 @@ roles):
   policies apply to the table owner as well.
 - **Owner vs app.** `nava_migrator` owns the schema and is granted to no one;
   runtime roles (`nava_app`, `nava_worker`, `nava_relay`, `nava_purge`,
-  `nava_onboard`, `nava_groupsync`, `nava_erasure`, `nava_audit_reader` and
+  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_erasure`, `nava_audit_reader` and
   the others) own nothing, cannot run DDL, and none has `SUPERUSER` or
   `BYPASSRLS`.
 - **Per-service roles.** `db/grants.yaml` lists each role's table and column
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. Today it has 16 policies; these are the
+  a fixed `FOR`, `TO` and predicate. It has 18 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
@@ -69,6 +69,13 @@ roles):
     (ADR-004-A3, TICK-1266), so there is no tenant to test.
   - `platform_audit_log_onboard_insert`: `INSERT` by `nava_onboard`,
     `WITH CHECK (true)`, on the same tenantless table.
+  - `tenants_list` and `email_domain_list` ([S63](../stories/s63.md),
+    ADR-016 D1): `SELECT` by `nava_tenant_list`, `USING (true)`, for the
+    operator's list of tenants. Column grants limit the role to each tenant's
+    id, name, state, version, creation date and email domains. Only
+    `nava-onboard` holds its password, and it reads in read-only transactions
+    (AR-TICK-1479-01). Proof: `TestTick1489CI1ListRoleReadsItsColumnsOnly`,
+    `TestTenantListPoliciesAllowListed`.
 
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
@@ -151,7 +158,7 @@ RLS cannot stop it, and Temporal histories in the shared cluster are not
 encrypted. AR-S31-02 and AR-S31-03 are about the S31 upgrade
 ([Migration history](../database/migrations.md#upgrading-to-s31)).
 
-<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03 -->
+<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01 -->
 
 ## Related
 

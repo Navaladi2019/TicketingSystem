@@ -287,6 +287,16 @@ func TestWorkerPoolsFitPgBouncer(t *testing.T) {
 	}
 }
 
+// TestTenantListPoolSizing (TICK-1489, ADR-016 D1): nava_tenant_list is capped
+// at 2 on its own line, or it would get default_pool_size and break the budget
+// once nava-onboard opens its list pool (P16-03).
+func TestTenantListPoolSizing(t *testing.T) {
+	t.Parallel()
+	if got := parsePgBouncerINI(t, pgbouncerINI).UserPoolSize["nava_tenant_list"]; got != 2 {
+		t.Errorf("[users] nava_tenant_list pool_size = %d, want 2", got)
+	}
+}
+
 type budgetLine struct {
 	What string
 	N    int

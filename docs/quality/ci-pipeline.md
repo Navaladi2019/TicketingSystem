@@ -606,6 +606,8 @@ The histories cover every step type (timer, condition both ways, branch on
 both cases and the default, wait_signal, update_record, end), the signal path
 (with a foreign signal and a redelivery dropped), the timeout path and a
 continue-as-new chain that carries a pending signal into the next run.
+`held.json` is a run of a suspended tenant, held at `NextStep` and twice at
+`ApplyStep` (TICK-1490).
 
 **Recording.** `make workflow-record-histories` (`make/workflow.mk`) is a
 developer target, never a CI step. It starts a Temporal dev server

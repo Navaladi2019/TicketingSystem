@@ -446,7 +446,7 @@ func TestP1902UpDownUp(t *testing.T) {
 	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

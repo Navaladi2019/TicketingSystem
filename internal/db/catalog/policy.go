@@ -59,6 +59,10 @@ func AllowList() map[string]Policy {
 		// P6-10 (TICK-675, ADR-005 §4.3): period counters past the 2-day grace.
 		"public.record_counters.record_counters_purge":        {"DELETE", "nava_purge", periodExpired, ""},
 		"public.record_counters.record_counters_purge_select": {"SELECT", "nava_purge", periodExpired, ""},
+		// TICK-1489 (ADR-016 D1): the operator's tenant list. Only
+		// nava_tenant_list, in the columns db/grants.yaml lists.
+		"public.tenants.tenants_list":                  {"SELECT", "nava_tenant_list", "true", ""},
+		"public.tenant_email_domain.email_domain_list": {"SELECT", "nava_tenant_list", "true", ""},
 		// TICK-1266 (ADR-004-A3 A3-6, A3-7 C1): the platform audit sink has no
 		// tenant; only nava_onboard reads and appends (PlatformAuditPolicies).
 		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
@@ -70,6 +74,9 @@ func AllowList() map[string]Policy {
 // test to the tenant predicate (the onboarding path), keyed as AllowList.
 // tenants_onboard_two_person (TICK-1422) lets the operator override set
 // access_two_person on its own active tenant, and keep it active.
+// tenants_suspend and tenants_reactivate (TICK-1489, ADR-016 D3) let the
+// operator suspend and reactivate it; ciTenantState pins the triggers that
+// bound what these update policies add up to.
 // email_domain_onboard (T18a) lets nava_onboard claim email domains only for
 // its own tenant while it is provisioning, as binding_onboard binds one;
 // email_domain_release (TICK-280) frees them under the same guard.
@@ -107,7 +114,7 @@ func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
 
-// pinnedRequires names, for a pinned policy that a later table's migration
+// pinnedRequires names, for a listed policy that a later table's migration
 // creates on an older table, that later table: the policy is due once the
 // later table has policies, so a run that stops before that migration does
 // not report it missing.
@@ -124,7 +131,12 @@ var pinnedRequires = map[string]string{
 //
 //nolint:gochecknoglobals // read-only, set once
 var pinnedRequiresFunction = map[string]string{
-	"public.tenants.tenants_onboard_two_person": "public.tenants_onboard_state_guard()",
+	"public.tenants.tenants_onboard_two_person": "public.tenants_access_two_person_operator_audit_check()",
+	// TICK-1489. A run that lost the function too fails ciTenantState.
+	"public.tenants.tenants_suspend":               "public.tenants_state_transition()",
+	"public.tenants.tenants_reactivate":            "public.tenants_state_transition()",
+	"public.tenants.tenants_list":                  "public.tenants_state_transition()",
+	"public.tenant_email_domain.email_domain_list": "public.tenants_state_transition()",
 }
 
 // functionExists reports whether the function with signature fn exists. No
@@ -176,6 +188,8 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.tenants.tenants_onboard_insert":                                {"INSERT", "nava_onboard", "", and("provisioning")},
 		"public.tenants.tenants_activate":                                      {"UPDATE", "nava_onboard", and("provisioning"), and("active")},
 		"public.tenants.tenants_onboard_two_person":                            {"UPDATE", "nava_onboard", and("active"), and("active")},
+		"public.tenants.tenants_suspend":                                       {"UPDATE", "nava_onboard", and("active"), and("suspended")},
+		"public.tenants.tenants_reactivate":                                    {"UPDATE", "nava_onboard", and("suspended"), and("active")},
 		"public.tenant_email_domain.email_domain_onboard":                      {"INSERT", "nava_onboard", "", ownProvisioning},
 		"public.tenant_email_domain.email_domain_release":                      {"DELETE", "nava_onboard", ownProvisioning, ""},
 		"public.pending_invite.pending_invite_insert":                          {"INSERT", "nava_onboard", "", ownProvisioning},
