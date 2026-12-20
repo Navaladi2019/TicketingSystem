@@ -114,7 +114,18 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     const schema = { ...base, properties: { ...base.properties, [c!.maskedKey]: undefined, [CATEGORY]: { type: "string", title: CATEGORY, enum: ["hardware", "software"] } } }
     const form_schema = { ...schema, properties: { ...schema.properties, [c!.maskedKey]: shown(c!.maskedKey, "hardware"), canary_serial: shown("canary_serial", "hardware"), canary_app: shown("canary_app", "software") } }
     const categories = { format: 1, field: CATEGORY, items: { hardware: { properties: { [c!.maskedKey]: {}, canary_serial: {} }, required: [] }, software: { properties: { canary_app: {} }, required: [] } } }
-    return { schema, form_schema, categories }
+    // ADR-014 L4 with S60: the layout places the selector, the masked field (alone in a section) and the other category fields.
+    const layout = {
+      format: 1,
+      pinned: [CATEGORY],
+      sections: [
+        { key: "main", title: "Main", fields: ["title", c!.visibleKey] },
+        { key: "only_masked", title: "Only masked", fields: [c!.maskedKey] },
+        { key: "rest", title: "Rest", fields: [...CATEGORY_FIELDS.filter((k) => k !== CATEGORY)] },
+      ],
+      portal: { fields: ["title", c!.visibleKey, CATEGORY, c!.maskedKey, ...CATEGORY_FIELDS.filter((k) => k !== CATEGORY)] },
+    }
+    return { schema, form_schema, categories, layout }
   }
 
   // S55 (TICK-1429): the access change requests. They carry rules and counts about masked fields, never a record; a

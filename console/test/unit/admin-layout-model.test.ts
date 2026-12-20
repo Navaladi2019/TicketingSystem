@@ -35,7 +35,7 @@ describe("layout model", () => {
   it("a required field placed for the first time reaches the portal; leaving it off is a problem", () => {
     let l = removeSection(startLayout(fields), "details")
     expect(l.portal.fields).toEqual([])
-    expect(validate(l, fields).map((p) => p.message)).toEqual(["a is required, so it must be on the portal", "b is required, so it must be on the portal"])
+    expect(validate(l, fields).map((p) => p.message)).toEqual(["a is required (no default), so it must be on the portal. Pin it or move it to a section.", "b is required (no default), so it must be on the portal. Pin it or move it to a section."])
     l = addSection(l, "S")!
     l = moveField(l, "a", { to: "section", key: "s" }, fields)!
     expect(l.portal.fields).toEqual(["a"])
@@ -72,5 +72,25 @@ describe("layout model", () => {
     expect(l.sections.map((x) => x.key)).toEqual(["details", "other_2"])
     const bad = { ...l, sections: [{ ...l.sections[0]!, key: "other" }] }
     expect(validate(bad, fields).map((p) => p.message)).toContain('the section key "other" is reserved for the trailing Other section')
+  })
+
+  it("only fields mapped to state and requester_id are exempt from the portal check, as the server does", () => {
+    const sch = { required: ["title", "who", "st"], properties: { title: { type: "string" }, who: { type: "string" }, st: { type: "string" } } }
+    const f = fieldsOf(sch, { title: "title", who: "requester_id", st: "state" }, new Set())
+    const l = removeSection(startLayout(f), "details")
+    expect(validate(l, f).map((p) => p.key)).toEqual(["title"])
+    expect(startLayout(f).portal.fields).toContain("title")
+    expect(moveField(addSection(l, "S")!, "title", { to: "section", key: "s" }, f)!.portal.fields).toEqual(["title"])
+  })
+  it("a field a category requires, even a retired one, must be on the portal unless it has a default", () => {
+    const sch = { properties: { k: { type: "string" }, x: { type: "string" }, y: { type: "string", default: "d" }, z: { type: "string" } } }
+    const f = fieldsOf(sch, {}, new Set(), { required: { one: ["x", "y"], gone: ["z"] }, labels: { one: "One", gone: "Gone" }, fields: new Set(["x", "y", "z"]) })
+    expect(f.find((x) => x.key === "x")).toMatchObject({ category: true, requiredIn: ["One"] })
+    expect(f.find((x) => x.key === "z")!.requiredIn).toEqual(["Gone"])
+    const l = removeSection(startLayout(f), "details")
+    const probs = validate(l, f)
+    expect(probs.map((p) => p.key)).toEqual(["x", "z"])
+    expect(probs.every((p) => p.category)).toBe(true)
+    expect(startLayout(f).portal.fields).toEqual(["k", "x", "y", "z"])
   })
 })

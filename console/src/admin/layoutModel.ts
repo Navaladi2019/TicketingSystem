@@ -15,10 +15,16 @@ export interface LField {
   title: string
   kind: Kind
   required: boolean
+  /** Names of the categories that require this field (retired ones too: the server checks every category). */
+  requiredIn: string[]
+  /** A field a category defines (the "Category field" tag). */
+  category: boolean
   /** The property has a default, so L2 does not force it into the portal. */
   hasDefault: boolean
-  /** Mapped to a fixed column (state, requester, ...): exempt from "required fields are on the portal" (L2). */
+  /** Mapped to a fixed column (state, requester, ...). */
   fixed: boolean
+  /** Mapped to `state` or `requester_id`: the only fields the server exempts from "required fields are on the portal" (L2, `checkPortal`). */
+  exempt: boolean
   /** A field mask hides it from this admin: it keeps its key in the list and is never drawn in a preview (L4). */
   masked: boolean
 }
@@ -32,16 +38,39 @@ export interface Lay {
 export interface Problem {
   pointer: string
   message: string
+  /** The field the problem is about, so its row can show it. */
+  key?: string
+  /** A field a category requires: counted in the banner. */
+  category?: boolean
+}
+
+export const EXEMPT_COLUMNS = ["state", "requester_id"]
+
+/** The server's rule (`checkPortal`): required by the schema or by any category, no default, not the state or requester column. */
+export const mustBeOnPortal = (f: LField) => !f.exempt && !f.hasDefault && (f.required || f.requiredIn.length > 0)
+
+/** What the tab needs to know about the type's categories (ADR-015). */
+export interface CategoryNames {
+  /** Required property names per category value. */
+  required: Record<string, string[]>
+  /** The option label per category value (plain text). */
+  labels: Record<string, string>
+  /** Properties a category defines. */
+  fields: ReadonlySet<string>
 }
 
 export const titleOfField = (key: string, p: Obj): string => (typeof p.title === "string" && p.title.trim() ? p.title : key)
 
 /** The type's top-level properties as the tab lists them, in schema order. */
-export function fieldsOf(schema: Obj, fixedColumns: Obj, masked: ReadonlySet<string>): LField[] {
+export function fieldsOf(schema: Obj, fixedColumns: Obj, masked: ReadonlySet<string>, cats?: CategoryNames): LField[] {
   const req = requiredOf(schema)
   return Object.entries(properties(schema)).map(([key, raw]) => {
     const p = isRecord(raw) ? (raw as Obj) : {}
-    return { key, title: titleOfField(key, p), kind: fieldKind(p as JsonSchema), required: req.includes(key), hasDefault: p.default !== undefined, fixed: Object.hasOwn(fixedColumns, key), masked: masked.has(key) }
+    const requiredIn = cats ? Object.entries(cats.required).filter(([, ks]) => ks.includes(key)).map(([c]) => cats.labels[c] ?? c) : []
+    return {
+      key, title: titleOfField(key, p), kind: fieldKind(p as JsonSchema), required: req.includes(key), requiredIn, category: cats?.fields.has(key) === true,
+      hasDefault: p.default !== undefined, fixed: Object.hasOwn(fixedColumns, key), exempt: EXEMPT_COLUMNS.includes(String(fixedColumns[key])), masked: masked.has(key),
+    }
   })
 }
 
@@ -59,9 +88,10 @@ export function normalise(l: Lay): Lay {
 
 /** `layout: null`: every field in one section in schema order, every field the form can draw on the portal (all switches start on). */
 export function startLayout(fields: LField[]): Lay {
-  const place = fields.filter((f) => !f.fixed)
-  const drawable = place.filter((f) => !["unsupported", "object"].includes(f.kind) || f.kind === "object")
-  return normalise({ pinned: [], sections: [{ key: "details", title: "Details", fields: place.map((f) => f.key) }], portal: { fields: drawable.filter((f) => f.kind !== "unsupported").map((f) => f.key), steps: [] } })
+  // A field in a fixed column (assignee, ...) stays out unless the server would require it on the portal.
+  const place = fields.filter((f) => !f.fixed || mustBeOnPortal(f))
+  const drawable = place.filter((f) => f.kind !== "unsupported" || mustBeOnPortal(f))
+  return normalise({ pinned: [], sections: [{ key: "details", title: "Details", fields: place.map((f) => f.key) }], portal: { fields: drawable.map((f) => f.key), steps: [] } })
 }
 
 /** Reads a published layout. Names the schema does not hold are dropped (forward compatibility). */
@@ -97,7 +127,7 @@ export function moveField(l: Lay, key: string, target: Target, fields: LField[],
   if (target.to === "pinned") next = { ...next, pinned: [...next.pinned, key] }
   else if (target.to === "section") next = { ...next, sections: next.sections.map((s) => (s.key === target.key ? { ...s, fields: insert(s.fields, key, index) } : s)) }
   // A field placed for the first time reaches the portal when it must (required, no default, not a fixed column).
-  const must = !was && def.required && !def.fixed && !def.hasDefault && target.to !== "other"
+  const must = !was && mustBeOnPortal(def) && target.to !== "other"
   const portal = must && !next.portal.fields.includes(key) ? [...next.portal.fields, key] : next.portal.fields
   return normalise({ ...next, portal: { ...next.portal, fields: portal } })
 }
@@ -201,7 +231,14 @@ export function validate(l: Lay, fields: LField[]): Problem[] {
     s.fields.forEach((k, j) => place(k, `/sections/${i}/fields/${j}`))
   })
   const portal = new Set(l.portal.fields)
-  for (const f of fields) if (f.required && !f.fixed && !f.hasDefault && !portal.has(f.key)) out.push({ pointer: "/portal/fields", message: `${f.key} is required, so it must be on the portal` })
+  const placed = placedOf(l)
+  for (const f of fields) {
+    if (!mustBeOnPortal(f) || portal.has(f.key)) continue
+    const why = f.required ? "is required" : `is required in ${f.requiredIn.join(", ")}`
+    // An unplaced field cannot be on the portal until it is placed: say how.
+    const how = placed.has(f.key) ? "" : " Pin it or move it to a section."
+    out.push({ pointer: "/portal/fields", key: f.key, category: !f.required, message: `${f.key} ${why}${f.hasDefault ? "" : " (no default)"}, so it must be on the portal.${how}` })
+  }
   return out
 }
 
