@@ -88,13 +88,14 @@ const (
 	columnSQL      = `SELECT EXISTS (SELECT 1 FROM information_schema.columns
  WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`
 
-	// The text filter only narrows the read to versions that name a marker;
-	// Compile decides which of them are refused.
+	// The text filter only narrows the read to versions that name a marker or
+	// contain a \u escape (which can spell one: "x\u002dnava-searchable" is the
+	// same key to Compile); Compile decides which of them are refused.
 	selectSQL = `SELECT v.tenant_id, v.definition_id, v.version, d.key, d.number_prefix, %s,
        v.schema::text, v.fixed_columns, v.states, %s
   FROM entity_definition_versions v
   JOIN entity_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
- WHERE (v.schema::text LIKE '%%x-nava-filterable%%' OR v.schema::text LIKE '%%x-nava-searchable%%'%s)
+ WHERE (v.schema::text LIKE '%%x-nava-filterable%%' OR v.schema::text LIKE '%%x-nava-searchable%%' OR v.schema::text LIKE '%%\\u%%'%s)
  ORDER BY v.tenant_id, v.definition_id, v.version`
 )
 
@@ -138,7 +139,7 @@ func StoredMarkers(ctx context.Context, q Querier) ([]Finding, error) {
 	catCol, catWhere := "NULL::text", ""
 	if cats {
 		catCol = "v.categories::text"
-		catWhere = ` OR v.categories::text LIKE '%x-nava-filterable%' OR v.categories::text LIKE '%x-nava-searchable%'`
+		catWhere = ` OR v.categories::text LIKE '%x-nava-filterable%' OR v.categories::text LIKE '%x-nava-searchable%' OR v.categories::text LIKE '%\\u%'`
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(selectSQL, modeCol, catCol, catWhere))
 	if err != nil {

@@ -22,6 +22,8 @@ const (
 	schemaOK     = markerHead + `"d":{"type":"string","format":"date","x-nava-filterable":true}}}`
 	schemaSearch = markerHead + `"s":{"type":"string","x-nava-searchable":true}}}`
 	schemaNested = markerHead + `"o":{"type":"object","properties":{"a":{"type":"string","x-nava-filterable":true}}}}}`
+	// The searchable key with its hyphen written as a JSON escape: the same key to Compile.
+	schemaEscaped = markerHead + `"s":{"type":"string","x-nava\u002dsearchable":true}}}`
 )
 
 // seedMarkerVersion writes a tenant with one type whose only version has the
@@ -29,6 +31,7 @@ const (
 // of a migrated schema does not ask for config entries a fixture has no use for.
 func seedMarkerVersion(t *testing.T, super *pgx.Conn, tenant, schema string) {
 	t.Helper()
+	// platform-entry: none (replica role: commit checks do not fire)
 	execReplica(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	execReplica(t, super, insertTypeRaw, tenant, "ticket", "TCK")
 	execReplica(t, super, `INSERT INTO entity_definition_versions
@@ -48,19 +51,21 @@ func TestPreupgradeStoredMarkers(t *testing.T) {
 	seedMarkerVersion(t, super, tenantA, schemaSearch)
 	seedMarkerVersion(t, super, tenantB, schemaNested)
 	seedMarkerVersion(t, super, tenantC, schemaOK)
+	const tenantEsc = "0190a000-0000-7000-8000-0000000000e1"
+	seedMarkerVersion(t, super, tenantEsc, schemaEscaped)
 
 	got, err := findMarkers(t, super)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("findings = %v, want the two refused versions", got)
+	if len(got) != 3 {
+		t.Fatalf("findings = %v, want the three refused versions (one with an escaped key)", got)
 	}
 	seen := map[string]string{}
 	for _, f := range got {
 		seen[f.TenantID.String()] = f.Code
 	}
-	if seen[tenantA] != "searchable_not_available" || seen[tenantB] != "filterable_field_not_top_level" || len(seen) != 2 {
+	if seen[tenantA] != "searchable_not_available" || seen[tenantB] != "filterable_field_not_top_level" || seen[tenantEsc] != "searchable_not_available" || len(seen) != 3 {
 		t.Errorf("codes by tenant = %v", seen)
 	}
 }

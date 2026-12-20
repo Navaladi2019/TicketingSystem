@@ -124,7 +124,7 @@ func precheck(ctx context.Context, cfg *pgx.ConnConfig, log *slog.Logger) error 
 			slog.Any("paths", f.Paths))
 	}
 	if len(found) > 0 {
-		return fmt.Errorf("precheck: %d stored version(s) are refused by metadata.Compile (a misplaced marker, or another fault in a version that uses one); review each before upgrading", len(found))
+		return fmt.Errorf("precheck: %d stored version(s) are refused by metadata.Compile (a misplaced marker, or another fault in a version that uses a marker or a \\u escape); review each before upgrading", len(found))
 	}
 	log.InfoContext(ctx, "precheck ok: no stored version is refused")
 	return nil
