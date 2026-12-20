@@ -60,7 +60,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td>Who refuses people until the planned API gateway (one shared entry point for all requests) exists?</td><td>Our API does it already: it lets in only users of customers marked active, and it asks on every request. The gateway can be added later, but <strong>must not replace</strong> this check.</td></tr>
-<tr><td>What about requests already running?</td><td>They get a time limit, which they don't have today. Someone whose request hits it is asked to try again, and trying again never creates a duplicate. The removal command then lists the older ones that are still open and waits for each.</td></tr>
+<tr><td>What about requests already running?</td><td>They get a time limit, which they don't have today. Someone whose request hits it is asked to try again. The removal command then lists the older ones that are still open and waits for each.</td></tr>
 <tr><td>What about moving a customer to another copy of the platform?</td><td>Only the customer being moved goes through the check, and only during its move. The move waits 17 minutes before its pause, so that no unchecked request is left. Data is being copied in that time anyway.</td></tr>
 <tr><td>Which services keep the check?</td><td>All background jobs, incoming webhooks and mail, and our staff commands that change a customer's setup for searching or access. Exempt: the staff commands that close, export and delete the customer itself, because they must work on a closed one; the API people use, audit pages, and the future page for customers' own customers.</td></tr>
 </table>

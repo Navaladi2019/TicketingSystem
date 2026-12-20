@@ -52,9 +52,9 @@ The fixed values are constants in one Go package. A test there fails unless 16 m
 | `offboard.min_suspended` | Default 1 hour, at least 17 minutes | `nava-onboard`, which serves the closing, refuses to start below 17 minutes. Only with `NAVA_ENV=dev`, the existing switch where any other value means production, may it go down to 2 minutes |
 | Wait before a move's pause | 17 minutes, fixed | The move job |
 
-**A request that reaches its deadline** gets the existing `503 retry_later`. Its write may still have been saved just before. A retry with the same `Idempotency-Key` is safe: it returns the stored answer, or runs the request if nothing was saved.
+**A request that reaches its deadline** gets the existing `503 retry_later`. Its write may still have been saved just before. A retry with the same `Idempotency-Key` gets the stored answer if the handler saved it in the same transaction as the write (`CompleteInTx`), and runs again if nothing was saved. While the first attempt's claim is open, it gets the existing 409 `idempotency_in_flight`.
 
-**If detached work is refused,** nothing is lost: the audit export's lock and an idempotency key's claim both expire by themselves, as they do today after a crash.
+**If detached work is refused,** the effect is the same as after a crash today. The audit export's lock and an idempotency key's claim expire by themselves. A handler that doesn't use `CompleteInTx` may then run twice on a retry, the gap `idempotency.go` already documents in `complete`.
 
 ### Every role (A1-1)
 
