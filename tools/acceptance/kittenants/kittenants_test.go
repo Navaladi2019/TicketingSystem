@@ -10,8 +10,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
-// operatorSub is operator@nava.test's fixed id in realm-nava.json.
-const operatorSub = "00000000-0000-4000-8000-00000000f001"
+// operatorSub is operator@nava.test's fixed id in realm-nava-operators.json.
+const operatorSub = "00000000-0000-4000-8000-00000000f101"
 
 // The pair is the D1-A1.3 derivation of the onboarded tenant id: t-<uuid>
 // and idp-<uuid>, the names onboarding gives the org and the IdP.

@@ -16,7 +16,8 @@
 // Ports come from the same variables as the compose file and api-test.sh.
 // Only the dev-only operator of docs/acceptance/guide/bruno/environments/local.bru.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join } from 'node:path';import { operatorForm, OPERATOR_REALM } from '../../../../scripts/acceptance/operator-totp.mjs';
+
 
 const [mode, arg] = process.argv.slice(2);
 const KC = `http://127.0.0.1:${process.env.KEYCLOAK_PORT || 18081}`;
@@ -52,13 +53,10 @@ function env(file) {
 }
 
 async function register(dir) {
-  const t = await fetch(`${KC}/realms/nava/protocol/openid-connect/token`, {
+  const t = await fetch(`${KC}/realms/${OPERATOR_REALM}/protocol/openid-connect/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'password', client_id: 'nava-operator-cli', scope: 'openid',
-      username: 'operator@nava.test', password: 'dev-only-operator',
-    }),
+    body: new URLSearchParams(operatorForm()),
   });
   if (t.status !== 200) throw new Error(`operator sign-in: HTTP ${t.status}`);
   const tok = (await t.json()).access_token;

@@ -25,8 +25,11 @@ package kittenants
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec // RFC 6238 TOTP uses HMAC-SHA1
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -241,14 +244,27 @@ func (f *fixture) masterToken() string {
 	})
 }
 
-// operatorToken is fetched as the pinned issuer, the one nava-onboard accepts.
+// operatorCode is the development operator's one-time code (RFC 6238, SHA-1,
+// 30 s; the secret is the dev-only one in realm-nava-operators.json).
+func operatorCode(at time.Time) string {
+	var msg [8]byte
+	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30))  //nolint:gosec // time is positive
+	mac := hmac.New(sha1.New, []byte("NavaDevOperatorTotp1")) //nolint:gosec // RFC 6238 uses SHA-1
+	mac.Write(msg[:])
+	sum := mac.Sum(nil)
+	off := sum[len(sum)-1] & 0x0f
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[off:off+4])&0x7fffffff)%1_000_000)
+}
+
+// operatorToken is fetched as the pinned issuer of the operators' realm, the
+// one nava-onboard accepts for operators.
 func (f *fixture) operatorToken() string {
-	tok := f.token(f.client(), f.pinned, "nava", url.Values{
+	tok := f.token(f.client(), f.pinned, "nava-operators", url.Values{
 		"grant_type": {"password"}, "client_id": {"nava-operator-cli"},
-		"username": {operatorUser}, "password": {operatorPass}, "scope": {"openid"},
+		"username": {operatorUser}, "password": {operatorPass}, "totp": {operatorCode(time.Now())}, "scope": {"openid"},
 	})
-	if iss, _ := claims(f.t, tok)["iss"].(string); iss != f.pinned+"/realms/nava" {
-		f.t.Fatalf("operator token iss = %q, want %s/realms/nava", iss, f.pinned)
+	if iss, _ := claims(f.t, tok)["iss"].(string); iss != f.pinned+"/realms/nava-operators" {
+		f.t.Fatalf("operator token iss = %q, want %s/realms/nava-operators", iss, f.pinned)
 	}
 	return tok
 }

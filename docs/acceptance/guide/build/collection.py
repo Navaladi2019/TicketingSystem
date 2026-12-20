@@ -137,14 +137,29 @@ module.exports = ({ test, expect, res, bru } = {}) => {
       if (g.status !== 200 || !et) throw new Error('GET ' + path + ': HTTP ' + g.status + ', no ETag');
       req.setHeader('If-Match', et);
     },
+    // The 6-digit one-time code (RFC 6238, SHA-1, 30 s) for a secret used as its
+    // raw bytes, as Keycloak stores it.
+    totp(secret, at = Date.now()) {
+      const c = require('crypto');
+      const msg = Buffer.alloc(8);
+      msg.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+      const h = c.createHmac('sha1', Buffer.from(secret, 'utf8')).update(msg).digest();
+      const o = h[h.length - 1] & 0x0f;
+      const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+      return String(n % 1000000).padStart(6, '0');
+    },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
-    async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
+    // The operator client signs in at the operators' realm (ADR-016 D12) with
+    // a one-time code made from operator_totp_secret.
+    async token(user, password, { client = 'nava-test', scope = 'openid', realm = client === 'nava-operator-cli' ? N.v('operator_realm') : N.v('realm'), timeout } = {}) {
+      const form = { grant_type: 'password', client_id: client, scope, username: user, password };
+      if (client === 'nava-operator-cli') form.totp = N.totp(N.v('operator_totp_secret'));
       return N.send({
         url: N.url(`{{keycloak_url}}/realms/${realm}/protocol/openid-connect/token`),
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        data: N.form({ grant_type: 'password', client_id: client, scope, username: user, password }),
+        data: N.form(form),
         ...(timeout ? { timeout } : {}),
       });
     },
@@ -304,12 +319,18 @@ def req(name, method, url, *, desc="", headers=None, body=None, form=None, tests
 
 
 def token(name, user, pwd, store, *, client="nava-test", scope="openid", desc="", extra=""):
-    """A Keycloak password-grant token request that keeps the access token."""
+    """A Keycloak password-grant token request that keeps the access token.
+    The operator client signs in at the operators' realm and sends a one-time
+    code (ADR-016 D12)."""
+    op = client == "nava-operator-cli"
+    rv = "operator_realm" if op else "realm"
+    realm = "{{%s}}" % rv
     return req(
-        name, "POST", "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
+        name, "POST", "{{keycloak_url}}/realms/" + realm + "/protocol/openid-connect/token",
+        pre=(LOAD_PRE + "\nbru.setVar('operator_totp', N.totp(N.v('operator_totp_secret')));") if op else "",
         desc=desc or f"Signs in as `{{{{{user}}}}}` through Keycloak (client `{client}`, password grant) and keeps the access token in the runtime variable `{store}`.",
         form=[("grant_type", "password"), ("client_id", client), ("scope", scope),
-              ("username", "{{%s}}" % user), ("password", "{{%s}}" % pwd)],
+              ("username", "{{%s}}" % user), ("password", "{{%s}}" % pwd)] + ([("totp", "{{operator_totp}}")] if op else []),
         tests=f"""
 test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
 const tok = N.json();
@@ -318,7 +339,7 @@ bru.setVar('{store}', tok.access_token);
 if (tok.id_token) bru.setVar('{store}_id', tok.id_token);
 const c = N.jwt(tok.access_token);
 bru.setVar('{store}_exp', String(c.exp));
-test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{{{keycloak_issuer_url}}}}/realms/{{{{realm}}}}')));
+test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{{{keycloak_issuer_url}}}}/realms/{{{{{rv}}}}}')));
 {extra}
 """)
 
@@ -7048,6 +7069,9 @@ ENV = [
     ("admin_b_password", "dev-only-admin-b"),
     ("operator_username", "operator@nava.test"),
     ("operator_password", "dev-only-operator"),
+    # ADR-016 D12: operators sign in at their own realm with a one-time code.
+    ("operator_realm", "nava-operators"),
+    ("operator_totp_secret", "NavaDevOperatorTotp1"),
     ("dave_username", "dave@no-org.test"),
     ("dave_password", "dev-only-dave"),
     ("carol_username", "carol@two-orgs.test"),

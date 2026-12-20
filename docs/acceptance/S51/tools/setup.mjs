@@ -17,7 +17,8 @@
 // The API sign-ins use the dev-only nava-test client (password grant), as the S47 and S50 kits do; the browser signs in
 // through s51-host. Ports come from the compose variables. Dev-stack values only.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
+
 import { join } from "node:path";
 
 const KC_PUBLIC = process.env.KEYCLOAK_PUBLIC_URL || `http://localhost:${process.env.KEYCLOAK_PORT || 18081}`;
@@ -40,9 +41,10 @@ const log = [];
 
 async function token(who) {
   const [client, username, password] = USERS[who];
-  const r = await fetch(`${KC}/realms/nava/protocol/openid-connect/token`, {
+  const op = client === "nava-operator-cli"; // ADR-016 D12: its own realm, and a one-time code
+  const r = await fetch(`${KC}/realms/${op ? OPERATOR_REALM : "nava"}/protocol/openid-connect/token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "password", client_id: client, scope: "openid", username, password }),
+    body: new URLSearchParams(op ? operatorForm(username, password) : { grant_type: "password", client_id: client, scope: "openid", username, password }),
   });
   if (r.status !== 200) throw new Error(`sign-in ${username}: Keycloak answered HTTP ${r.status}`);
   return (await r.json()).access_token;

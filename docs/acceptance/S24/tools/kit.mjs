@@ -22,7 +22,8 @@
 // Ports come from the same variables as the compose file and api-test.sh.
 // Only dev-only credentials of docs/acceptance/guide/bruno/environments/local.bru.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';import { operatorForm, OPERATOR_REALM } from '../../../../scripts/acceptance/operator-totp.mjs';
+
 
 const [mode, ...args] = process.argv.slice(2);
 const KC = `http://127.0.0.1:${process.env.KEYCLOAK_PORT || 18081}`;
@@ -83,10 +84,7 @@ async function group(tenant) {
 }
 
 async function register(dir, tenant, secretFile) {
-  const tok = await token('nava', {
-    grant_type: 'password', client_id: 'nava-operator-cli', scope: 'openid',
-    username: 'operator@nava.test', password: 'dev-only-operator',
-  });
+  const tok = await token(OPERATOR_REALM, operatorForm());
   const body = registration(tenant);
   const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': 's24-kit-backend' };
   const r = await fetch(`${ONBOARD}/api/v1/operator/embedding-clients`, {

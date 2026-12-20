@@ -18,11 +18,11 @@ The route takes an operator token only (realm role `nava-operator`, audience
 
 ```sh
 export NAVA_OPERATOR_API_URL=https://onboard.example.internal     # the nava-onboard address
-export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava
+export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava-operators
 nava-operator tenant create
 ```
 
-- **Sign-in.** Keycloak client `nava-operator-cli` (password grant; it refuses anyone without the `nava-operator` role). It asks for the user name and the password (typed with no echo), or reads `NAVA_OPERATOR_USERNAME` and `NAVA_OPERATOR_PASSWORD`. `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
+- **Sign-in.** Keycloak client `nava-operator-cli` in the realm `nava-operators` (password grant; it needs the password, the `nava-operator` role and a one-time code). It asks for the user name, the password and the code (typed with no echo), or reads `NAVA_OPERATOR_USERNAME`, `NAVA_OPERATOR_PASSWORD` and `NAVA_OPERATOR_TOTP`. A wrong code or a locked account is "sign-in refused", exit 1. Moving to this realm: [operators-realm.md](operators-realm.md). `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
 - **Input.** Flags `--admin-email`, `--domain` (repeatable), `--display-name`, `--provider oidc|saml`, `--setting KEY=VALUE` (provider settings such as `clientId`, `tokenUrl`), or `--file request.json` (`-` is standard input): the file is exactly the request body below, never a password or token, and cannot be combined with the detail flags (usage error). Anything required and missing is asked for on a terminal; with no terminal it is a usage error (exit 2).
 - **Secrets are never flags.** The identity provider's `clientSecret` is typed with no echo, or read from `NAVA_IDP_CLIENT_SECRET` or the `--file` body. A secret passed as `--setting` is refused. Nothing secret is printed or logged, not even with `--verbose`.
 - **Idempotency.** `--idempotency-key`; without one the command generates a key and prints it **before** the call. If the run fails, run it again with the same key and the same input to resume. `201` prints `created`; `200` prints `already done, nothing new created`.
