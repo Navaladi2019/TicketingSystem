@@ -547,7 +547,7 @@ func TestTokenExchangeStaysDisabled(t *testing.T) {
 // role mappings are unchanged, an operator-client login gives them no
 // nava-operator role, and the operator resolver refuses that token.
 func TestUserCannotSelfAssignOperatorRole(t *testing.T) {
-	code, rb := adminRealm(t, "nava", http.MethodGet, "/roles/nava-operator", nil)
+	code, rb := adminRealm(t, operatorRealm, http.MethodGet, "/roles/nava-operator", nil)
 	if code != http.StatusOK {
 		t.Fatalf("read nava-operator: %d %s", code, rb)
 	}

@@ -10,12 +10,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -159,21 +159,19 @@ func TestBrokerForeignDomainEmailStaysInIdPTenant(t *testing.T) {
 // OperatorResolver is specified on that audience, so minting it for every
 // realm user turns a role check that someone forgets into an operator login.
 func TestOperatorAudienceOnlyForOperators(t *testing.T) {
+	// CI-12: a tenant user, with the right password and any code, gets nothing
+	// from either realm through nava-operator-cli.
 	for _, u := range []struct{ user, pass string }{
 		{"alice@tenant-a.test", "dev-only-alice"},
 		{"admin@tenant-a.test", "dev-only-admin-a"},
 		{"bob@tenant-b.test", "dev-only-bob"},
 	} {
-		code, out := tokenForm(t, "nava", url.Values{
-			"grant_type": {"password"}, "client_id": {"nava-operator-cli"},
-			"username": {u.user}, "password": {u.pass}, "scope": {"openid"},
-		})
-		if code != http.StatusOK {
-			continue // refused: the wanted outcome
-		}
-		c := claims(t, out["access_token"].(string))
-		if strings.Contains(fmt.Sprint(c["aud"]), "nava-operator-api") {
-			t.Errorf("%s got aud=%v (realm_access=%v) from nava-operator-cli; only nava-operator holders may", u.user, c["aud"], c["realm_access"])
+		for _, realm := range []string{"nava", operatorRealm} {
+			code, out := tokenForm(t, realm, operatorForm(u.user, u.pass, totpNow(operatorTOTPSecret, time.Now())))
+			if code == http.StatusOK {
+				c := claims(t, out["access_token"].(string))
+				t.Errorf("%s got a token (aud=%v) from nava-operator-cli in realm %s", u.user, c["aud"], realm)
+			}
 		}
 	}
 	// A tenant client cannot ask for the operator audience scope either.
@@ -208,16 +206,22 @@ func TestOrganizationScopeCannotNameAnotherTenant(t *testing.T) {
 // default role, not mapped to a group, no IdP mapper that grants roles, no
 // fine-grained admin permissions, and only the seeded operator holds it.
 func TestNoIndirectPathToOperatorRole(t *testing.T) {
-	_, b := adminRealm(t, "nava", http.MethodGet, "", nil)
-	var realm struct {
-		AdminPermissionsEnabled bool `json:"adminPermissionsEnabled"`
+	for _, rn := range []string{"nava", operatorRealm} {
+		_, b := adminRealm(t, rn, http.MethodGet, "", nil)
+		var realm struct {
+			AdminPermissionsEnabled bool `json:"adminPermissionsEnabled"`
+		}
+		_ = json.Unmarshal(b, &realm)
+		if realm.AdminPermissionsEnabled {
+			t.Errorf("realm %s: adminPermissionsEnabled = true: fine-grained admin permissions open a delegated path to role mapping", rn)
+		}
 	}
-	_ = json.Unmarshal(b, &realm)
-	if realm.AdminPermissionsEnabled {
-		t.Error("adminPermissionsEnabled = true: fine-grained admin permissions open a delegated path to role mapping")
+	// The customers' realm no longer has the role at all.
+	if code, _ := adminRealm(t, "nava", http.MethodGet, "/roles/nava-operator", nil); code != http.StatusNotFound {
+		t.Errorf("realm nava still has the role nava-operator: %d", code)
 	}
 
-	_, b = adminRealm(t, "nava", http.MethodGet, "/roles?briefRepresentation=false", nil)
+	_, b := adminRealm(t, operatorRealm, http.MethodGet, "/roles?briefRepresentation=false", nil)
 	var roles []struct {
 		Name      string
 		Composite bool
@@ -227,18 +231,18 @@ func TestNoIndirectPathToOperatorRole(t *testing.T) {
 		if !r.Composite || r.Name == "nava-operator" {
 			continue
 		}
-		_, cb := adminRealm(t, "nava", http.MethodGet, "/roles/"+url.PathEscape(r.Name)+"/composites", nil)
+		_, cb := adminRealm(t, operatorRealm, http.MethodGet, "/roles/"+url.PathEscape(r.Name)+"/composites", nil)
 		if strings.Contains(string(cb), `"name":"nava-operator"`) {
 			t.Errorf("realm role %s is a composite containing nava-operator", r.Name)
 		}
 	}
 
-	_, b = adminRealm(t, "nava", http.MethodGet, "/roles/nava-operator/groups", nil)
+	_, b = adminRealm(t, operatorRealm, http.MethodGet, "/roles/nava-operator/groups", nil)
 	if strings.TrimSpace(string(b)) != "[]" {
 		t.Errorf("nava-operator is mapped to groups: %s", b)
 	}
 
-	_, b = adminRealm(t, "nava", http.MethodGet, "/roles/nava-operator/users", nil)
+	_, b = adminRealm(t, operatorRealm, http.MethodGet, "/roles/nava-operator/users", nil)
 	var holders []struct{ Username string }
 	_ = json.Unmarshal(b, &holders)
 	if len(holders) != 1 || holders[0].Username != "operator@nava.test" {

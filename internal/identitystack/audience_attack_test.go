@@ -133,7 +133,7 @@ func TestBearerOnlyAudienceClientsIssueNothing(t *testing.T) {
 // and not nava-api, compared by element (the PR #89 check compared substrings
 // and could not fail when both were present).
 func TestOperatorTokenAudienceExact(t *testing.T) {
-	a := auds(t, passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator"))
+	a := auds(t, operatorRealmToken(t))
 	if !slices.Contains(a, "nava-operator-api") || slices.Contains(a, "nava-api") {
 		t.Errorf("operator aud = %v, want nava-operator-api and not nava-api", a)
 	}
@@ -177,7 +177,7 @@ func TestAudienceClientsHoldNoGrantSurface(t *testing.T) {
 		}
 		return cs[0]
 	}
-	for _, id := range []string{"nava-api", "nava-operator-api"} {
+	for _, id := range []string{"nava-api"} {
 		c := get(id)
 		if !c.BearerOnly || c.PublicClient || c.ServiceAccountsEnabled || c.FullScopeAllowed {
 			t.Errorf("%s: bearerOnly=%v public=%v serviceAccounts=%v fullScope=%v", id, c.BearerOnly, c.PublicClient, c.ServiceAccountsEnabled, c.FullScopeAllowed)
@@ -190,7 +190,7 @@ func TestAudienceClientsHoldNoGrantSurface(t *testing.T) {
 			t.Errorf("%s defines client roles %s: a scope mapping to one would add its aud via audience-resolve", id, rb)
 		}
 	}
-	for _, id := range []string{"nava-web", "nava-api", "nava-operator-api", "nava-operator-cli"} {
+	for _, id := range []string{"nava-web", "nava-api"} {
 		c := get(id)
 		if c.Attributes["standard.token.exchange.enabled"] == "true" {
 			t.Errorf("%s has standard token exchange enabled", id)

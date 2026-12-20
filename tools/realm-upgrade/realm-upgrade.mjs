@@ -57,11 +57,14 @@ function canon(v) {
 // removeOperators deletes what ADR-016 D12 moved out of the customers' realm.
 // Each piece is looked up first, so a second run finds nothing and changes
 // nothing. It refuses before any change unless the operators' realm exists.
-async function removeOperators(kc, KC, H, opsRealm) {
+async function requireOperatorsRealm(KC, H, opsRealm) {
   const probe = await fetch(`${KC}/admin/realms/${encodeURIComponent(opsRealm)}`, { headers: H });
   if (probe.status !== 200) {
     throw new Error(`--remove-operators refused: realm ${opsRealm} does not exist (HTTP ${probe.status}); import it first, nothing was changed`);
   }
+}
+
+async function removeOperators(kc) {
   let n = 0;
   const gone = (what) => { n++; console.log(`realm-upgrade: removed ${what}`); };
   for (const u of await kc('GET', '/users?exact=true&username=' + encodeURIComponent('operator@nava.test'))) {
@@ -117,6 +120,8 @@ async function main() {
     return text ? JSON.parse(text) : null;
   }
   let changes = 0;
+  // Step 6 refuses before anything else runs, so a refused run changes nothing.
+  if (process.argv.includes('--remove-operators')) await requireOperatorsRealm(KC, H, env.OPERATORS_REALM || 'nava-operators');
 
   // 1. The onboarding service account's realm-management roles.
   const sa = realm.users.find((u) => u.username === SA);
@@ -176,7 +181,7 @@ async function main() {
     if (page.length < 100) break;
   }
   // 6. Remove the operator pieces from this realm.
-  if (process.argv.includes('--remove-operators')) changes += await removeOperators(kc, KC, H, env.OPERATORS_REALM || 'nava-operators');
+  if (process.argv.includes('--remove-operators')) changes += await removeOperators(kc);
   if (!changes) console.log('realm-upgrade: no changes');
 }
 

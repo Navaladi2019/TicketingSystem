@@ -708,6 +708,33 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 	if named, byValue := holdsOnboarding(env(core)); len(named) != 0 || len(byValue) != 0 {
 		t.Errorf("nava-core's environment holds onboarding variables %v or the onboarding secret values %v", named, byValue)
 	}
+	// TICK-1480: nava_tenant_list's password is held by nava-onboard and by
+	// db-roles, which sets it, and by no other service, not only nava-core.
+	svcOut, err := dockerOut(t, "", "compose", "config", "--services")
+	if err != nil {
+		t.Fatalf("compose services: %v %s", err, svcOut)
+	}
+	scanned := 0
+	for _, svc := range strings.Fields(svcOut) {
+		if svc == "nava-onboard" || svc == "db-roles" {
+			continue
+		}
+		idOut, err := dockerOut(t, "", "compose", "ps", "-a", "-q", svc)
+		if err != nil {
+			t.Fatalf("compose ps %s: %v", svc, err)
+		}
+		for _, id := range strings.Fields(idOut) {
+			scanned++
+			for _, v := range env(id) {
+				if name, val, _ := strings.Cut(v, "="); strings.Contains(val, listPass) || strings.HasPrefix(name, "NAVA_TENANT_LIST_") {
+					t.Errorf("service %s holds the nava_tenant_list password or a NAVA_TENANT_LIST_ variable (%s)", svc, name)
+				}
+			}
+		}
+	}
+	if scanned < 2 {
+		t.Errorf("the scan looked at %d containers besides nava-onboard and db-roles: it proves nothing", scanned)
+	}
 	// The check's control: the same scan finds both values in nava-onboard.
 	if _, byValue := holdsOnboarding(onbEnv); !slices.Contains(byValue, "NAVA_ONBOARD_CLIENT_SECRET") || !slices.Contains(byValue, "NAVA_ONBOARD_DATABASE_URL") || !slices.Contains(byValue, "NAVA_TENANT_LIST_DATABASE_URL") {
 		t.Errorf("the scan does not find the onboarding secret values in nava-onboard (%v): it proves nothing about nava-core", byValue)
