@@ -1070,7 +1070,7 @@ type DateSweepRestart struct {
 
 // DateTriggerOutcome What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
 type DateTriggerOutcome struct {
-	// AlreadyDue The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row.
+	// AlreadyDue The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row, and when the field is masked from the caller (the count would reveal its dates; the publish still succeeds).
 	AlreadyDue struct {
 		// Capped True when more than 10,000 are due.
 		Capped bool `json:"capped"`

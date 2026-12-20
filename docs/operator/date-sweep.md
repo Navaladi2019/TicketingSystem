@@ -38,3 +38,16 @@ A restart does not help: the chain is alive. A record fails every sweep, and the
 ## Settings
 
 `NAVA_DATE_SWEEP_INTERVAL` (worker): time between two runs, `1m` to `1h`, default `1h`. A value outside the range stops the worker at start.
+
+## Rollout order
+
+S78 (publish a workflow that starts on a date) adds no migration, no Temporal server change and no change to the stored definition format, so S77 can read what S78 stores (ADR-019 D14). The order depends on what is installed:
+
+| Case | Rule |
+|---|---|
+| New, empty installation | May start directly on S78 or later. Running S77 first adds nothing. |
+| Installation older than S77 | Deploy S77 (`082fd2608`) to every service first, then S78. |
+| Both | The Temporal server image from `8aebd3b9a` or later goes first; an older one refuses `date.sweep`. |
+| Rollback once a date trigger or `when` is published | Never below S77. On S77 the sweep keeps running, but these workflows cannot be republished, and a record type can again drop a date field that a workflow uses. |
+
+This also covers S81 to S82, and ends when the first installation exists; from then on D-19-1 applies as written.

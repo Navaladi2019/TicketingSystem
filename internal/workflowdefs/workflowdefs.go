@@ -113,6 +113,9 @@ type PublishInput struct {
 	// for another trigger (/trigger/on, invalid) and has no effect on a
 	// republish of the same field and offset.
 	IncludeAlreadyDue bool
+	// FieldMasked, when set, is asked before the count; a masked trigger
+	// field is not counted (already_due is nil).
+	FieldMasked FieldMasked
 }
 
 // DateTrigger is what a publish, or a trial run of it, says about a date.due
@@ -322,7 +325,7 @@ UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE i
 	if err := auditVersion(ctx, tx, defID, number, prevRaw, sum, in.PublishedBy, include); err != nil {
 		return nil, err
 	}
-	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prevRaw, in.IncludeAlreadyDue)
+	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prevRaw, in.IncludeAlreadyDue, in.FieldMasked)
 	if err != nil {
 		return nil, err
 	}
@@ -350,16 +353,31 @@ SELECT id, entity_definition_id FROM workflow_definitions WHERE tenant_id = $1 A
 	if d.Trigger.On != def.OnDateDue {
 		return &Version{}, nil
 	}
-	already, err := s.count(ctx, tx, tenantID, defID, entityID, d)
+	already, err := s.count(ctx, tx, tenantID, defID, entityID, d, in.FieldMasked)
 	if err != nil {
 		return nil, err
 	}
 	return &Version{DateTrigger: &DateTrigger{AlreadyDue: already}}, nil
 }
 
+// FieldMasked reports whether the caller may not read a field of an entity
+// type; the already-due count is a count on that field (P3-34).
+type FieldMasked func(ctx context.Context, tx pgx.Tx, entity, field string) (bool, error)
+
 // count is the date trigger's already-due count: datesweep.CountDue, the
-// query the first sweep reads, for the tenant's today.
-func (s Store) count(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition) (*datesweep.DueCount, error) {
+// query the first sweep reads, for the tenant's today. A field masked from
+// the caller is not counted: nil, as for an index that is not ready, so the
+// count cannot be used to read the date by moving the offset.
+func (s Store) count(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition, masked FieldMasked) (*datesweep.DueCount, error) {
+	if masked != nil {
+		hidden, err := masked(ctx, tx, d.Trigger.Entity, d.Trigger.Field)
+		if err != nil {
+			return nil, err
+		}
+		if hidden {
+			return nil, nil
+		}
+	}
 	today, err := tenantToday(ctx, tx, tenantID)
 	if err != nil {
 		return nil, err
@@ -385,7 +403,7 @@ func tenantToday(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) (time.Time,
 // leave the row alone. A version with no date trigger deletes it. It then
 // starts the tenant's chain for a date trigger. It returns nil for another
 // trigger.
-func (s Store) dateState(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition, prevBody []byte, include bool) (*DateTrigger, error) {
+func (s Store) dateState(ctx context.Context, tx pgx.Tx, tenantID, defID, entityID uuid.UUID, d *def.Definition, prevBody []byte, include bool, masked FieldMasked) (*DateTrigger, error) {
 	if d.Trigger.On != def.OnDateDue {
 		if _, err := tx.Exec(ctx, `DELETE FROM date_sweep_state WHERE tenant_id = $1 AND definition_id = $2`, tenantID, defID); err != nil {
 			return nil, fmt.Errorf("workflowdefs: delete date sweep state: %w", err)
@@ -428,7 +446,7 @@ SET sweep_from = EXCLUDED.sweep_from, swept_through = EXCLUDED.swept_through, la
 	if err := datesweep.EnsureChain(ctx, tx, tenantID); err != nil {
 		return nil, fmt.Errorf("workflowdefs: ensure date sweep chain: %w", err)
 	}
-	already, err := s.count(ctx, tx, tenantID, defID, entityID, d)
+	already, err := s.count(ctx, tx, tenantID, defID, entityID, d, masked)
 	if err != nil {
 		return nil, err
 	}

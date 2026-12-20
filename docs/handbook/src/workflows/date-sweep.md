@@ -131,7 +131,8 @@ The `skipped` row in `date_trigger_fired` is permanent; no API removes it. The r
 ```
 
 - `count` is the records whose due day is today or earlier and that have not fired for this workflow, **whether or not `when` holds**. It is therefore the most that can start, not a forecast. It stops at 10,000 with `capped: true`.
-- `already_due` is `null` while the date field's index is still being built or removed. Ask again when it is ready.
+- `already_due` is `null` for one of two reasons. The date field's index is still being built or removed: ask again when it is ready. Or the field is **masked from you**: a count on it would let you find its dates by moving the offset, so it is not given. The publish still succeeds, and the answer does not say which reason it is.
+- A save that is still open when the publish commits does not see the new trigger, and the count may not see its record. If its date is already due, the default (`include_already_due` off) leaves it alone, so nothing starts for it and the count may be low by one.
 - A trial run stores no idempotency key. Send it as often as you like, then use the same key for the real publish (`TestWorkflowPublishDryRun`).
 
 **2. Choose what happens to records already due, and publish.** The answer is **201**: the new version plus the same `date_trigger`.

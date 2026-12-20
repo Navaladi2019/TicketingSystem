@@ -76,7 +76,8 @@
 </code></pre>
 <ul>
 <li><code>count</code> is the records whose due day is today or earlier and that have not fired for this workflow, <strong>whether or not <code>when</code> holds</strong>. It is therefore the most that can start, not a forecast. It stops at 10,000 with <code>capped: true</code>.</li>
-<li><code>already_due</code> is <code>null</code> while the date field's index is still being built or removed. Ask again when it is ready.</li>
+<li><code>already_due</code> is <code>null</code> for one of two reasons. The date field's index is still being built or removed: ask again when it is ready. Or the field is <strong>masked from you</strong>: a count on it would let you find its dates by moving the offset, so it is not given. The publish still succeeds, and the answer does not say which reason it is.</li>
+<li>A save that is still open when the publish commits does not see the new trigger, and the count may not see its record. If its date is already due, the default (<code>include_already_due</code> off) leaves it alone, so nothing starts for it and the count may be low by one.</li>
 <li>A trial run stores no idempotency key. Send it as often as you like, then use the same key for the real publish (<code>TestWorkflowPublishDryRun</code>).</li>
 </ul>
 <p><strong>2. Choose what happens to records already due, and publish.</strong> The answer is <strong>201</strong>: the new version plus the same <code>date_trigger</code>.</p>
