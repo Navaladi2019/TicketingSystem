@@ -65,6 +65,10 @@ func importRealmAs(t *testing.T, name, file string) {
 	t.Cleanup(func() { adminRealm(t, name, http.MethodDelete, "", nil) })
 }
 
+// nodeURL is baseURL with localhost spelled 127.0.0.1: Node resolves localhost
+// to ::1 first on some hosts, where Keycloak's published port does not listen.
+func nodeURL() string { return strings.Replace(baseURL(), "//localhost", "//127.0.0.1", 1) }
+
 func jsonBody(v any) *bytes.Reader {
 	b, _ := json.Marshal(v)
 	return bytes.NewReader(b)
@@ -93,7 +97,7 @@ func runUpgradeWith(t *testing.T, realm string, args []string, extraEnv ...strin
 	if pass == "" {
 		pass = "dev-only-admin"
 	}
-	cmd.Env = append(os.Environ(), "KEYCLOAK_URL="+baseURL(), "KEYCLOAK_ADMIN_PASSWORD="+pass,
+	cmd.Env = append(os.Environ(), "KEYCLOAK_URL="+nodeURL(), "KEYCLOAK_ADMIN_PASSWORD="+pass,
 		"REALM_FILE="+shippedRealm, "REALM="+realm)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	out, err := cmd.CombinedOutput()
@@ -277,9 +281,37 @@ func TestRealmUpgradeRemovesOperators(t *testing.T) {
 		t.Error("the refused run still removed the operator role")
 	}
 
+	// A real installation has operators besides the development user: only
+	// that one is deleted, so the others must be named in the output.
+	const leftover = "real.operator@corp.test"
+	if code, b := adminRealm(t, realm, http.MethodPost, "/users", map[string]any{
+		"username": leftover, "email": leftover, "firstName": "Real", "lastName": "Operator", "enabled": true,
+	}); code != http.StatusCreated {
+		t.Fatalf("create %s: %d %s", leftover, code, b)
+	}
+	_, ub := adminRealm(t, realm, http.MethodGet, "/users?exact=true&username="+leftover, nil)
+	var us []struct{ ID string }
+	if json.Unmarshal(ub, &us) != nil || len(us) != 1 {
+		t.Fatalf("find %s: %s", leftover, ub)
+	}
+	_, rb := adminRealm(t, realm, http.MethodGet, "/roles/nava-operator", nil)
+	var role map[string]any
+	if json.Unmarshal(rb, &role) != nil {
+		t.Fatalf("role: %s", rb)
+	}
+	if code, b := adminRealm(t, realm, http.MethodPost, "/users/"+us[0].ID+"/role-mappings/realm", []map[string]any{role}); code != http.StatusNoContent {
+		t.Fatalf("map the role to %s: %d %s", leftover, code, b)
+	}
+
 	out, err = runUpgradeWith(t, realm, []string{"--remove-operators"})
 	if err != nil {
 		t.Fatalf("remove: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "still hold nava-operator") || !strings.Contains(out, leftover) {
+		t.Errorf("the output does not name the account that still held the role (%s):\n%s", leftover, out)
+	}
+	if strings.Contains(out, "operator@nava.test,") || strings.Contains(out, ": operator@nava.test") {
+		t.Errorf("the output lists the development operator, which was deleted first:\n%s", out)
 	}
 	if has("/roles/nava-operator") {
 		t.Error("the operator role is still there")

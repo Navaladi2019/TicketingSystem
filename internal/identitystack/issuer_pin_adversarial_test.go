@@ -230,7 +230,9 @@ func TestForgedIssuerTokenRejectedByAPI(t *testing.T) {
 // it must be neither 401 nor 403; that control proves the 401s below come from
 // the issuer and not from the operator checks.
 func TestForgedIssuerTokenRejectedByOnboard(t *testing.T) {
-	pinned := pinnedIssuer(t)
+	// Operators sign in at the operators' realm (ADR-016 D12), so the pinned
+	// issuer of an operator token is that realm's.
+	pinned := operatorIssuerURL(t)
 	pinnedHost := strings.TrimPrefix(strings.TrimPrefix(pinned, "http://"), "https://")
 	pinnedHost, _, _ = strings.Cut(pinnedHost, "/")
 

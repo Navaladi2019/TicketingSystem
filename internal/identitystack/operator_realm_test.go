@@ -149,11 +149,9 @@ func TestEachRealmsTokenIsRefusedAtTheOtherService(t *testing.T) {
 	if code, b := do(t, newClient(t), req); code != http.StatusUnauthorized && code != http.StatusForbidden {
 		t.Errorf("nava-core accepted an operator-realm token: %d %s", code, b)
 	}
-	tenant := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
-	key, _, domain, email := newOnboarding(t)
-	if code, b := onboardPost(t, tenant, key, onboardBody(email, domain)); code != http.StatusForbidden {
-		t.Errorf("nava-onboard answered a tenant token with %d %s, want 403", code, b)
-	}
+	// The tenant-token half (403 at nava-onboard) is in
+	// TestOnboardedAdminSignsInAndMeShowsTenant: nava-onboard answers 403 only
+	// for a token whose tenant it can find, which needs a linked tenant.
 }
 
 // Neither shipped realm has an identity provider that could federate an

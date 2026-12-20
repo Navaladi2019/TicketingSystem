@@ -18,14 +18,14 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
    - `NAVA_OPERATORS` = `<operators issuer>|<user id>`, one entry per operator from step 2. An entry naming the customers' issuer stops `nava-onboard` from starting.
    - `nava-core` and every other service keep trusting the `nava` issuer only.
 5. **Check.** Sign in: `NAVA_OPERATOR_ISSUER_URL=<keycloak>/realms/nava-operators nava-operator tenant list`. It asks for the one-time code with no echo, or reads `NAVA_OPERATOR_TOTP`. A wrong code or a locked account prints "sign-in refused" and exits 1.
-6. **Set brute-force lock and a password policy on the live `nava` realm.** Importing never changes a realm that exists, so a running `nava` does not get what the shipped production file now sets (TICK-1477). In the admin console (Realm settings > Security defenses > Brute force detection, and Authentication > Policies > Password policy) set what `deploy/keycloak/realm-nava.production.json` holds: `bruteForceProtected`, `failureFactor`, `maxFailureWaitSeconds`, `waitIncrementSeconds`, `maxDeltaTimeSeconds`, and `passwordPolicy`.
+6. **Set brute-force lock and a password policy on the live `nava` realm.** Importing never changes a realm that exists, so a running `nava` does not get what the shipped production file now sets (TICK-1477). In the admin console (Realm settings > Security defenses > Brute force detection, and Authentication > Policies > Password policy) set what `deploy/keycloak/realm-nava.production.json` holds: `bruteForceProtected`, `failureFactor`, `maxFailureWaitSeconds`, `waitIncrementSeconds`, `maxDeltaTimeSeconds`, and `passwordPolicy`. A new password policy is not checked against existing passwords: weak ones stay until their owners change them.
 7. **Remove the old operators from `nava`:**
    ```sh
    read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD   # never inline: it would land in shell history
    KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs --remove-operators
    ```
    Use `https://` for any remote `KEYCLOAK_URL`. It removes the operator role, user, clients, audience scope and sign-in flow from `nava`. It refuses, changing nothing, unless the realm `nava-operators` exists (`OPERATORS_REALM` names another). A second run prints `no changes`.
-   **It deletes only the development user `operator@nava.test`.** The real operators' accounts in `nava` stay enabled, without the role. Before it deletes the role it prints every account that still holds it. Delete each of those accounts in the admin console (Users), and check that no `nava` user is left that was an operator.
+   **It deletes only the development user `operator@nava.test`.** The real operators' accounts in `nava` stay enabled, without the role. Before it deletes the role it prints every account that still holds it. **Save that list first**: it is printed once, because the role is deleted straight after. The old `NAVA_OPERATORS` value also holds the operators' ids. Then delete each of those accounts in the admin console (Users), and check that no `nava` user is left that was an operator.
 
 ## Adding an operator later
 

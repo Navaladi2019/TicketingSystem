@@ -598,6 +598,16 @@ func TestOnboardedAdminSignsInAndMeShowsTenant(t *testing.T) {
 		t.Errorf("/me = %s, want tenant %s via %s", raw, tenant, idpAlias)
 	}
 
+	// A token of a linked tenant is refused at nava-onboard with 403, not 401:
+	// the token is valid (nava is still trusted for this), only not an
+	// operator's. A 401 would also appear if nava-onboard stopped trusting nava.
+	{
+		k2, _, d2, e2 := newOnboarding(t)
+		if code, b := onboardPost(t, tok, k2, onboardBody(e2, d2)); code != http.StatusForbidden {
+			t.Errorf("nava-onboard answered a linked tenant's token with %d %s, want 403", code, b)
+		}
+	}
+
 	// P3-04: onboarding recorded the admins group it created, and /me shows it.
 	// Bounded poll on group sync, never a sleep: each round runs one cycle.
 	kcAdmins := kcGroupID(t, "/t/"+tenant.String()+"/admins")
