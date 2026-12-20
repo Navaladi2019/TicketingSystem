@@ -168,6 +168,10 @@ codes:
     status: 409
     title: No date sweep to restart
     detail: The tenant has no date sweep chain, either because it never had a date trigger or because its chain ended. Publishing a workflow with a date trigger starts one. Nothing was written.
+  - code: trigger_reference
+    status: 422
+    title: A date trigger uses this field
+    detail: The new version of the entity type removes, no longer flags x-nava-filterable, or no longer gives format date to a field that the current version of a workflow with a date.due trigger uses. Nothing was written. See errors for the field and the workflow's key; publish the workflow's new version first.
   - code: filterable_field_not_top_level
     status: 422
     title: Filterable field not top-level

@@ -1,6 +1,7 @@
 package metadata_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -302,5 +303,24 @@ func TestClassifyFilterable(t *testing.T) {
 				t.Fatalf("paths = %q, want %q", paths, tt.paths)
 			}
 		})
+	}
+}
+
+func TestDateFilterable(t *testing.T) {
+	schema := `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"required":["state"],"properties":{"state":{"type":"string","enum":["open","closed"]},
+"d":{"type":"string","format":"date","x-nava-filterable":true},
+"dt":{"type":"string","format":"date-time","x-nava-filterable":true},
+"unflagged":{"type":"string","format":"date"},
+"many":{"type":"array","items":{"type":"string","format":"date"},"x-nava-filterable":true},
+"n":{"type":"integer","x-nava-filterable":true}}}`
+	c, err := metadata.CompileNew(metadata.Definition{Key: "ticket", Schema: json.RawMessage(schema), NumberPrefix: "TKT",
+		FixedColumns: map[string]string{"state": metadata.ColumnState},
+		States:       metadata.StateModel{Initial: "open", States: []string{"open", "closed"}, Transitions: []metadata.Transition{{From: "open", To: "closed"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.DateFilterable()
+	if len(got) != 1 || !got["d"] {
+		t.Fatalf("DateFilterable = %v, want only d", got)
 	}
 }

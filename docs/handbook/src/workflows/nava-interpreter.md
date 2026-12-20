@@ -7,7 +7,7 @@ workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2, ADR-019]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S77]
+stories: [S11b, S77, S78]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, acl_versions, audit_log]
 packages: [internal/workflow/interp, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
@@ -105,13 +105,13 @@ A tenant admin publishes a definition with `publishWorkflowDefinitionVersion`. A
 
 ## Trigger
 
-A start row of kind `nava.interpreter` (`internal/outbox/outbox.go:105`), written only by `outbox.EnqueueStart` under a claimed `cascade.Claim` (ADR-001 A5-6). In production the one producer is the records pipeline's `EventSink`. It enqueues a start on a write whose entity type and operation match the trigger (`record.created` or `record.updated`) of a published definition's current version. The claim is a `cascade_start` row keyed on the record, the definition and the causation origin, so a cascade cycle starts nothing (I9). The relay starts it as `t:<tenant>:nava.interpreter:<outbox id>`.
+A start row of kind `nava.interpreter` (`internal/outbox/outbox.go:105`), written only by `outbox.EnqueueStart` under a claimed `cascade.Claim` (ADR-001 A5-6). In production there are two producers: the records pipeline's `EventSink` and, for dates that come due, the [date sweep](date-sweep.md). The sink enqueues a start on a write whose entity type and operation match the trigger (`record.created` or `record.updated`) of a published definition's current version. The claim is a `cascade_start` row keyed on the record, the definition and the causation origin, so a cascade cycle starts nothing (I9). The relay starts it as `t:<tenant>:nava.interpreter:<outbox id>`.
 
-**Since [S77](../stories/s77.md) (ADR-019 D10, D11), built but not yet publishable.** Two more things decide whether a start is queued; the start row itself is unchanged:
+**Since [S77](../stories/s77.md) (ADR-019 D10, D11); publishable since [S78](../stories/s78.md).** Two more things decide whether a start is queued; the start row itself is unchanged:
 
 - **`when`.** A `record.created` or `record.updated` trigger may carry a condition. The sink tests it on the record's values **after** the write (defaults applied, not masked). False starts nothing and audits nothing. It is not edge-triggered: every write that leaves it true starts one more run (ruling C4, `TestP1903_WhenOnRecordTriggers`).
 - **`date.due`.** A save that creates the record, or changes the trigger's date, starts the run at once when date + offset is already today or earlier in the tenant's zone. It goes through `datesweep.Fire`, which writes one `date_trigger_fired` row per (record, definition, date) and then claims with `cascade.ClaimStart`, so the start keeps the write's cause (`TestP1903_SaveStartKeepsTheWritersCause`). A date that already fired never fires again, even after the offset changes (ruling C3). Dates that come due later are started by the hourly [date sweep](date-sweep.md), with `cascade.ClaimRootStart` (a new origin).
-- Publishing either is refused (`422`, rule `not_available`) until S78. A stored trigger the code can't read, or an unknown tenant time zone, rolls the write back (`TestP1903_UnreadableStoredTriggerFailsTheWrite`).
+- On `date.due`, a false `when` is final for that date ([example](date-sweep.md#a-false-condition-is-final-for-that-date)). How to publish, the trial run and the refusals: [Date sweep](date-sweep.md#publish-one). A stored trigger the code can't read, or an unknown tenant time zone, rolls the write back (`TestP1903_UnreadableStoredTriggerFailsTheWrite`).
 
 The input is `workerguard.RunInput`: the relay's `outbox.Delivery` with payload `{definition_version_id, record_id}` and nothing else (`workflow.go:52-55`). The definition version is pinned at start; the workflow never reads "latest". Any other payload is a non-retryable `RejectInput` (`TestStartInputRefused`).
 

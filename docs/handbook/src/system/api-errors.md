@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems]
@@ -152,6 +152,19 @@ from `putTenantTheme` only, and nothing is written.
 
 The rules are on [The tenant theme](tenant-theme.md). `transitionRecord` adds no
 code; its answers are on [the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).
+
+## Date trigger codes (S78)
+
+Built by [S78](../stories/s78.md) ([ADR-019](../adr/adr-019.md) D10, D11). One new code, and new rules under an existing one. Nothing is written.
+
+| Code | Status | When | `errors[].rule` |
+|---|---|---|---|
+| `trigger_reference` | 422 | `publishEntityTypeVersion`, or a coupled `putEntityTypeAccess`, removes a field a current date trigger uses, or drops its filterable flag or `format: date`. Pointer `/definition/schema/properties/<field>`; `detail` names the workflow | `trigger_reference` |
+| `workflow_definition_invalid` | 422 | `publishWorkflowDefinitionVersion`: the date trigger's field is not a filterable `format: date` property (`/trigger/field`) | `date_field_required` |
+| `workflow_definition_invalid` | 422 | A `when` names a property the record type lacks (inside `/trigger/when`) | `unknown_field` |
+| `workflow_definition_invalid` | 422 | `include_already_due=true` without a date trigger (`/trigger/on`) | `invalid` |
+
+The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
 
 ## Category codes (S59)
 

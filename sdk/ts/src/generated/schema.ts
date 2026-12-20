@@ -733,6 +733,10 @@ export interface paths {
         /**
          * Publish the next version of a workflow definition (tenant admin)
          * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. `Idempotency-Key` is required.
+         *
+         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+         *
+         *     `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
          */
         post: operations["publishWorkflowDefinitionVersion"];
         delete?: never;
@@ -1883,6 +1887,43 @@ export interface components {
         };
         /** @description A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte. */
         PublishWorkflowDefinitionRequest: Record<string, never>;
+        /** @description What a publish, or a trial run, says about a `date.due` trigger; null for another trigger. */
+        DateTriggerOutcome: {
+            /** @description The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row, and when the field is masked from the caller (the count would reveal its dates; the publish still succeeds). */
+            already_due: {
+                /** @description At most 10,000. */
+                count: number;
+                /** @description True when more than 10,000 are due. */
+                capped: boolean;
+            } | null;
+            /** @description True only if this publish set the sweep state to include the records already due. */
+            included: boolean;
+        } | null;
+        WorkflowDefinitionTrial: {
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+        };
+        /** @description A published version, with what the publish says about a date trigger. The members of WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read. */
+        PublishedWorkflowDefinitionVersion: {
+            key: string;
+            /** @description The key of the trigger entity type. */
+            entity: string;
+            version: number;
+            current: boolean;
+            /**
+             * Format: uuid
+             * @description The id a workflow is pinned to.
+             */
+            version_id: string;
+            /** @description The published definition, the stored bytes. */
+            body: Record<string, never>;
+            body_sha256: string;
+            step_ids: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            published_at: string;
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+        };
         WorkflowDefinitionVersion: {
             key: string;
             /** @description The key of the trigger entity type. */
@@ -3573,7 +3614,12 @@ export interface operations {
     };
     publishWorkflowDefinitionVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` checks and counts, and writes nothing (200); default `false`. */
+                dry_run?: boolean;
+                /** @description `true`: the first sweep has no lower bound. Only with a `date.due` trigger; default `false`. */
+                include_already_due?: boolean;
+            };
             header: {
                 "Idempotency-Key": string;
             };
@@ -3589,13 +3635,22 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A trial run (`dry_run=true`): every check passed and nothing was written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionTrial"];
+                };
+            };
             /** @description The new version, now current. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionVersion"];
+                    "application/json": components["schemas"]["PublishedWorkflowDefinitionVersion"];
                 };
             };
             400: components["responses"]["Problem"];

@@ -1,0 +1,51 @@
+meta {
+  name: S78.3 publishWorkflowDefinitionVersion 200: a trial run of a trigger with a when
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s78_trial/versions?dry_run=true
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "incident",
+      "when": {
+        "field": {
+          "path": "/state",
+          "op": "eq",
+          "value": "new"
+        }
+      }
+    },
+    "start": "done",
+    "steps": [
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('date_trigger is null for a record trigger', () => expect(N.json()).to.eql({ date_trigger: null }));
+}
+
+docs {
+  Every check runs and nothing is written: no definition, no version, no idempotency record. A record trigger answers `{"date_trigger": null}`.
+}

@@ -70,7 +70,8 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S62: Onboard a tenant with one command](s62.md)
 - [S68: Group sync ignores outside users](s68.md)
 - [S76: See and hand out tickets that no team has](s76.md)
-- [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md) (in progress, story branch)
+- [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md)
+- [S78: An administrator publishes a workflow that starts on a date, or only when a condition is true](s78.md)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)

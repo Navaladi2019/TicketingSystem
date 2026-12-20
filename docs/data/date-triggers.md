@@ -122,6 +122,10 @@ date that is changed away and back fire twice.
 
 ## Query plans (`TestP1902SweepPlans`)
 
+These plans are from P19-02. Since S78 the sweep's query ends its `NOT EXISTS`
+in `OFFSET 0` and runs with `enable_sort = off`, so the check is a per-row
+SubPlan. `TestSweepPagePlans` holds the current shape.
+
 PostgreSQL 16.10 (`postgres:16.10`, the `docs/pins.md` pin) in Docker
 (16 vCPUs, 24 GiB) on a Windows 11 laptop with an Intel Core i7-1260P and
 40 GB RAM, with fsync off as in the integration suite. These are buffer counts

@@ -2,15 +2,17 @@
 
 Story TICK-1566 · task TICK-1578 (P19-05) · ADR-019 D10, D11, D14.
 
-**Result:** not yet run on a fresh stack. The Technical Lead runs the kit and saves the output as `fresh-stack-run.txt` here.
+**Result: PASS** on a fresh stack, on 2026-12-19 in GitHub Actions ([run 50460516033](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50460516033)).
+
+> **This kit stops passing once S78 is merged.** Step 1 expects publishing a `date.due` or `when` workflow to be refused; from S78 on it is accepted, so `make acceptance-s77` fails. That is expected, not a regression. Use the [S78 kit](../S78/README.md) (`make acceptance-s78`) from then on. The S78 kit does not repeat step 4 (a stopped sweep, its alert and the restart). From S78 on, `TestRestartDateSweep*` and `deploy/compose/prometheus/tests/datesweep_test.yml` cover it. To repeat this kit, check out a commit before S78, such as `082fd2608`.
 
 ## What you can now do
 
-The system starts a workflow on a date, such as 30 days before a contract ends, and only when a condition is true. Publishing such a workflow is still refused until S78, so this kit loads one by hand. If the hourly check stops for a tenant, operators get the alert `DateSweepChainDead`, and that tenant's admin restarts it with `POST /api/v1/workflows/date-sweep:restart`. `docs/operator/date-sweep.md` explains each alert.
+The system starts a workflow on a date, such as 30 days before a contract ends, and only when a condition is true. In this release publishing such a workflow is still refused (S78 allows it), so this kit loads one by hand. If the hourly check stops for a tenant, operators get the alert `DateSweepChainDead`, and that tenant's admin restarts it with `POST /api/v1/workflows/date-sweep:restart`. `docs/operator/date-sweep.md` explains each alert.
 
 ## Try it
 
-From the repository root, on the story branch:
+From the repository root, at a commit before S78, such as `082fd2608`:
 
 ```sh
 make dev-ca
@@ -18,7 +20,7 @@ export NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)
 make acceptance-s77
 ```
 
-`make acceptance-s77` (`docs/acceptance/S77/tools/run-kit.sh`) brings up a fresh stack, runs `scripts/acceptance/s77.sh` (steps 1 to 4) and then the S11b case (step 5), and writes the transcript to `docs/acceptance/S77/fresh-stack-run.txt`. You should see `PASS` on every line and a closing `s77-kit: PASS (steps 1-5)`. `s77.sh` restarts `nava-worker` with `NAVA_DATE_SWEEP_INTERVAL=1m` and starts Prometheus (the `operator` profile). About 20 minutes with the image build. The GitHub workflow `acceptance-s77` runs the same target and uploads the transcript as the artifact `s77-acceptance-transcript`.
+`make acceptance-s77` (`docs/acceptance/S77/tools/run-kit.sh`) brings up a fresh stack, runs `scripts/acceptance/s77.sh` (steps 1 to 4) and then the S11b case (step 5), and writes the transcript to `docs/acceptance/S77/fresh-stack-run.txt`. You should see `PASS` on every line and a closing `s77-kit: PASS (steps 1-5)`. `s77.sh` restarts `nava-worker` with `NAVA_DATE_SWEEP_INTERVAL=1m` and starts Prometheus (the `operator` profile). About 20 minutes with the image build. The GitHub workflow `acceptance-s77` (manual runs only) runs the same target and uploads the transcript as the artifact `s77-acceptance-transcript`.
 
 ## The checks
 
