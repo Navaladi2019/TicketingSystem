@@ -9,7 +9,7 @@ package identitystack
 
 import (
 	"crypto/hmac"
-	"crypto/sha1" //nolint:gosec // RFC 6238 TOTP with HMAC-SHA1 is what Keycloak's default policy uses
+	"crypto/sha1"
 	"encoding/binary"
 	"fmt"
 	"net/http"
@@ -30,7 +30,7 @@ const (
 // The secret is used as its raw bytes, as Keycloak stores it.
 func totpNow(secret string, at time.Time) string {
 	var msg [8]byte
-	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30)) //nolint:gosec // time is positive
+	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30))
 	mac := hmac.New(sha1.New, []byte(secret))
 	mac.Write(msg[:])
 	sum := mac.Sum(nil)

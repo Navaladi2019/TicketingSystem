@@ -103,7 +103,8 @@ func TestComposeKeycloakIssuerPinned(t *testing.T) {
 	// fetches keys from the back channel, and writes that issuer to the
 	// tenant binding (TICK-278).
 	ob := composeEnv(t, "../../compose.yaml", "nava-onboard")
-	if got, want := ob["NAVA_OIDC_ISSUERS"], host+"/realms/nava"; got != want {
+	// ADR-016 D12: nava-onboard alone also trusts the operators' realm.
+	if got, want := ob["NAVA_OIDC_ISSUERS"], host+"/realms/nava,"+host+"/realms/nava-operators"; got != want {
 		t.Errorf("nava-onboard NAVA_OIDC_ISSUERS = %q, want exactly %q", got, want)
 	}
 	if got := ob["NAVA_OIDC_FETCH_BASE_URL"]; got != core["NAVA_OIDC_FETCH_BASE_URL"] {
@@ -112,8 +113,8 @@ func TestComposeKeycloakIssuerPinned(t *testing.T) {
 	if got, want := ob["NAVA_ONBOARD_ISSUER"], host+"/realms/nava"; got != want {
 		t.Errorf("NAVA_ONBOARD_ISSUER = %q, want the pinned issuer %q", got, want)
 	}
-	if iss, _, _ := strings.Cut(ob["NAVA_OPERATORS"], "|"); iss != host+"/realms/nava" {
-		t.Errorf("NAVA_OPERATORS issuer = %q, want the pinned issuer %q", iss, host+"/realms/nava")
+	if iss, _, _ := strings.Cut(ob["NAVA_OPERATORS"], "|"); iss != host+"/realms/nava-operators" {
+		t.Errorf("NAVA_OPERATORS issuer = %q, want the operators' realm %q", iss, host+"/realms/nava-operators")
 	}
 }
 

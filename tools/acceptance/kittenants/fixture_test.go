@@ -26,7 +26,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
-	"crypto/sha1" //nolint:gosec // RFC 6238 TOTP uses HMAC-SHA1
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
@@ -248,8 +248,8 @@ func (f *fixture) masterToken() string {
 // 30 s; the secret is the dev-only one in realm-nava-operators.json).
 func operatorCode(at time.Time) string {
 	var msg [8]byte
-	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30))  //nolint:gosec // time is positive
-	mac := hmac.New(sha1.New, []byte("NavaDevOperatorTotp1")) //nolint:gosec // RFC 6238 uses SHA-1
+	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30))
+	mac := hmac.New(sha1.New, []byte("NavaDevOperatorTotp1"))
 	mac.Write(msg[:])
 	sum := mac.Sum(nil)
 	off := sum[len(sum)-1] & 0x0f
