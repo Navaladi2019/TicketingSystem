@@ -350,8 +350,8 @@ interface Props {
   version: EntityTypeVersion
   /** "Load the latest version": discards the draft once the newest version has been read. */
   onReload: () => void
-  /** Discards the draft and starts again from the version the publish returned. */
   onDirty: (dirty: boolean) => void
+  /** Discards the draft and starts again from the version the publish returned. */
   onPublished: (version: EntityTypeVersion) => void
 }
 

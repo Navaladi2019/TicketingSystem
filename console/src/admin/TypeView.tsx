@@ -221,7 +221,9 @@ export function TypeView({ typeKey }: { typeKey: string }) {
     await q.refetch()
   }
   const catV = base.categories ?? v
-  const layV = base.layout ?? v
+  // The Layout tab is never drawn from a publish answer. It waits for a full read (a spinner, or the error with its retry),
+  // unless it holds edits: that draft stays, on the version it opened with.
+  const layoutWaits = !base.layout || (!dirty.layout && (isAnswer || waiting.layout))
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -256,8 +258,15 @@ export function TypeView({ typeKey }: { typeKey: string }) {
             <Spinner />
           ) : isBlocking(access.error, access.data !== undefined) ? (
             <ApiErrorState error={access.error} onRetry={() => void access.refetch()} onSignIn={() => void signIn("/admin")} />
+          ) : layoutWaits ? (
+            <>
+              <div role="status" aria-live="polite" data-testid="layout-status" className={layoutDone !== null ? "rounded-md border bg-card p-3 text-sm" : "sr-only"}>
+                {layoutDone !== null ? t("admin.layout.published", { n: layoutDone }) : ""}
+              </div>
+              {q.isError ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} /> : <Spinner />}
+            </>
           ) : (
-          <LayoutTab key={gens.layout} typeKey={typeKey} version={layV} masked={maskedFields(access.data)} locked={waiting.layout} onReload={() => reload("layout")} onDirty={mark("layout")} onPublished={(saved) => { setLayoutDone(saved.version); void published("layout", saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />
+          <LayoutTab key={gens.layout} typeKey={typeKey} version={base.layout!} masked={maskedFields(access.data)} onDirty={mark("layout")} onPublished={(saved) => { setLayoutDone(saved.version); void published("layout", saved) }} notice={layoutDone} onEdit={() => setLayoutDone(null)} />
           )}
         </div>
       ) : null}

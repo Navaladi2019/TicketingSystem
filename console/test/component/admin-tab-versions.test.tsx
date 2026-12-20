@@ -53,3 +53,70 @@ it("a Layout tab with edits keeps its draft and its version, and the publish is 
   expect(calls.publish[0]!.version).toBe(4)
   await expect.element(page.getByRole("button", { name: "Unpin short_description" })).toBeVisible()
 })
+
+// Bug 3: the Layout tab is never drawn from a publish answer (it has no `form_schema`).
+const SH = { short_description: { type: "string", title: "Short description" }, category: { type: "string", title: "Category", enum: ["Hardware", "Software", "Network"] } }
+const full = () => ({
+  version: 4,
+  schema: { type: "object", required: [], properties: SH },
+  form_schema: { type: "object", required: [], properties: { ...SH, device_model: { type: "string", title: "Device model", "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: ["Hardware"] } } } } },
+  categories: { format: 1, field: "category", items: { Hardware: { properties: {} }, Software: { properties: {} } } },
+  layout: null,
+})
+const afterCategoriesPublish = async (read: "slow" | "fails") => {
+  const state = { version: full(), access: null } as unknown as AdminState
+  const made = adminApi(state)
+  const get = made.api.entityTypes.get
+  let gate = false
+  made.api.entityTypes.get = async (...a: Parameters<typeof get>) => {
+    if (gate) {
+      await new Promise((r) => setTimeout(r, 2500))
+      if (read === "fails") throw new TypeError("network")
+    }
+    return get(...a)
+  }
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Categories" }).click()
+  await page.getByRole("button", { name: "Retire Hardware" }).click()
+  gate = true
+  await page.getByRole("button", { name: "Publish new version" }).click()
+  await expect.poll(() => made.calls.publish.length).toBe(1)
+  await page.getByRole("tab", { name: "Layout" }).click()
+  return made
+}
+
+it("Layout opened while the read after a Categories publish is slow: no tab until the full read, then it holds the category field", async () => {
+  await afterCategoriesPublish("slow")
+  expect(document.querySelector("[data-testid=layout-tab]")).toBeNull()
+  expect(document.querySelector("#panel-layout [role=status]")).not.toBeNull()
+  await expect.poll(() => document.querySelector("[data-testid=row-device_model]"), { timeout: 10_000 }).not.toBeNull()
+})
+
+it("Layout opened after a Categories publish whose read fails: no tab and no Publish, an error with a retry", async () => {
+  await afterCategoriesPublish("fails")
+  await new Promise((r) => setTimeout(r, 3500))
+  expect(document.querySelector("[data-testid=layout-tab]")).toBeNull()
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible()
+  expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Publish layout")).toBe(false)
+})
+
+it("after a Layout publish whose read fails, the published message stays and the tab is replaced by the error", async () => {
+  const state = { version: full(), access: null } as unknown as AdminState
+  const made = adminApi(state)
+  const get = made.api.entityTypes.get
+  let fail = false
+  made.api.entityTypes.get = async (...a: Parameters<typeof get>) => {
+    if (fail) throw new TypeError("network")
+    return get(...a)
+  }
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await page.getByRole("button", { name: "Pin short_description" }).click()
+  fail = true
+  await page.getByRole("button", { name: "Publish layout" }).click()
+  await expect.poll(() => document.querySelector("[data-testid=layout-status]")?.textContent).toContain("Layout published as version 5")
+  await new Promise((r) => setTimeout(r, 800))
+  expect(document.querySelector("[data-testid=layout-tab]")).toBeNull()
+  expect(document.querySelector("[data-testid=layout-status]")?.textContent).toContain("Layout published as version 5")
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible()
+})

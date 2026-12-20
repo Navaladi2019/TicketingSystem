@@ -781,7 +781,6 @@
   "approval.detail.expires": "Expires",
   "approval.detail.reasons": "Why it needs approval",
   "approval.detail.diff": "What changes",
-  "approval.detail.diff.none": "No rule or mask differs from what is published.",
   "approval.detail.diff.added.rule": "Rule {name} is added.",
   "approval.detail.diff.removed.rule": "Rule {name} is removed.",
   "approval.detail.diff.changed.rule": "Rule {name} changes.",
