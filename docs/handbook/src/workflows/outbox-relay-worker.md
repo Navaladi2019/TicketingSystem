@@ -44,7 +44,7 @@ sources:
   - internal/relay/dispatch.go:338-350
   - internal/relay/dispatch.go:356-372
   - cmd/nava-relay/main.go:51
-  - cmd/nava-worker/main.go:45,233-236
+  - cmd/nava-worker/main.go:56,338-345
   - internal/workerguard/tenant.go:29,34
   - internal/workerguard/guard.go:154-180,191-198,352-366,604
   - internal/workerguard/dedupe.go:13,31
@@ -159,7 +159,7 @@ sequenceDiagram
 - **Workflow ID** `t:<tenant_id>:<target_key>`, where a start row's `target_key` is `<kind>:<its own outbox id>` (`dispatch.go:338-350`). The relay accepts only a `target_key` of `<kind>:<canonical uuid>` with a kind matching `^[a-z][a-z0-9._-]{0,99}$`, so the ID carries no free text and no PII. Proof: `TestWorkflowID`, `TestInvalidTargetKeyIsDead`.
 - **Start options** (`dispatch.go:321-329`): `WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE` and `WorkflowExecutionErrorWhenAlreadyStarted: true`, task queue `relay.TaskQueue`. Proof: `TestStartRequest`.
 - **Search attribute** `NavaTenantId` is set from the outbox row's tenant, never from the payload. It is for visibility queries only. The tenant is bound by the workflow ID and the `nava-tenant` header, which the client propagator sets from `workerguard.ContextWithTenant` (`dispatch.go:241`).
-- **One queue, `nava-tq`.** `relay.TaskQueue = "nava-tq"` (`internal/relay/dispatch.go:29`) and the worker polls the same queue (`cmd/nava-worker/main.go:45`). It is the only queue on the Temporal Authorizer's allow-list.
+- **One queue, `nava-tq`.** `relay.TaskQueue = "nava-tq"` (`internal/relay/dispatch.go:29`) and the worker polls the same queue (`cmd/nava-worker/main.go:56`). It is the only queue on the Temporal Authorizer's allow-list.
 
 ## Outcomes (`classify`, `dispatch.go:356-372`)
 

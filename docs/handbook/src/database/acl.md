@@ -199,9 +199,10 @@ The operator override (`nava-onboard two-person-off`, see
 [nava-onboard](../system/nava-onboard.md#turning-the-two-person-rule-off-for-a-one-admin-tenant-s53))
 runs as `nava_onboard`. It has SELECT and UPDATE on the one column, and the
 policy `tenants_onboard_two_person` lets it update its own tenant only while
-it is `active`. The trigger `tenants_onboard_state_guard` skips (0 rows) any
-write of an active tenant's `state` by `nava_onboard`, which the new policy
-would otherwise let through.
+it is `active`. Since [S63](tenancy.md#states-and-suspension-s63) two triggers
+back that up: `tenants_access_two_person_suspended_guard` refuses the override
+on a suspended tenant, and `tenants_state_transition` refuses any illegal
+change of `state`. Both raise 42501.
 
 The guard does not check who approved. That the approver is a tenant admin, a
 person, and separate from the requester is checked in Go

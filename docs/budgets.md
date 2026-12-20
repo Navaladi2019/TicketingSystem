@@ -72,7 +72,7 @@ With R nava-core replicas behind one PgBouncer:
   (main 20 + allocator 4 + count 8) × R  nava/nava_app (default_pool_size) + nava_alloc/nava_app (ADR-005 A5) + nava_count/nava_app (TICK-1099)
 + 5                                      nava/nava_audit_reader, per PgBouncer instance (ADR-004-A1 A1-8)
 + 48                                     workers: nava_worker 15, nava_relay 20, nava_onboard 8, nava_purge 3, nava_groupsync 2
-+ 2                                      nava_tenant_list, the operator's tenant list (ADR-016 D1; nava-onboard opens it in P16-03)
++ 2                                      nava_tenant_list, the operator's tenant list (ADR-016 D1), opened by nava-onboard
 + 3                                      pgbouncer_auth, the auth_query lookup, 1 per database entry (nava, nava_alloc, nava_count)
 + 8                                      nava_slots, the schema backfill's job slots (session mode, max_db_connections, auth_query included; TICK-1208)
 + 20                                     Keycloak (KC_DB_POOL_MAX_SIZE)
@@ -81,7 +81,7 @@ With R nava-core replicas behind one PgBouncer:
 ≤ max_connections 250 − superuser_reserved_connections 3 = 247
 ```
 
-At R = 1 (compose) the total is **240**, 7 under the limit. Until P16-03 gives nava-onboard its list pool, `TestConnectionBudgetFits` counts 238: it counts only roles a service logs in with. `TestTenantListPoolSizing` pins the 2. Each further replica adds 32, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 240 + 32 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R`, `nava_alloc`'s `pool_size` to `4 × R` and `nava_count`'s to `8 × R` with it.
+At R = 1 (compose) the total is **240**, 7 under the limit. `TestConnectionBudgetFits` counts it, and `TestTenantListPoolSizing` pins the 2 of `nava_tenant_list`. Each further replica adds 32, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 240 + 32 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R`, `nava_alloc`'s `pool_size` to `4 × R` and `nava_count`'s to `8 × R` with it.
 
 - The main pool's server side is shared: today one PgBouncer gives `nava_app` 20 server connections for every nava-core replica and nava-onboard's `nava_app` pools together.
 - The allocator has its own entry, `nava_alloc`, so open creates holding every `nava` server connection cannot starve it (TICK-657).
