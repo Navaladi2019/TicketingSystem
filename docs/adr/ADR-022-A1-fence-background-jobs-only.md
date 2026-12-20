@@ -2,19 +2,19 @@
 type: adr-amendment
 id: ADR-022-A1
 title: "Amendment A1 to ADR-022: the fence covers background jobs only; user requests are refused by the resolver and drained by a time limit"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-20
 issue: TICK-1617
 rfc: "none (owner's decision on TICK-1604, 2026-12-20)"
 supersedes: none
 amends: "[[ADR-022-tenant-offboarding]] D2, Consequences (build order), CI-3 and CI-9; [[ADR-021-customer-pods]] D7, Consequences and P5; [[ADR-016-operator-tenant-management]] D5 (three more states)"
 evidence: "docs/adr/ADR-022/A1/spikes/: older-transactions.sh and its output (PostgreSQL 16.10); deadline-critique.md, the Technical Architect's spike S1 to S5 (PgBouncer 1.24.1, pgx 5.11.0)"
-deciders: "vknavaladi (the fence covers background jobs only); Solution Architect (author of the rest); Security & Multi-Tenancy Reviewer (APPROVE with three fixes, included); Technical Architect (CHANGES, included; confirmation pending)"
+deciders: "vknavaladi (the fence covers background jobs only); Solution Architect (author of the rest); Security & Multi-Tenancy Reviewer (APPROVE with three fixes, included); Technical Architect (CHANGES, then APPROVE on revision 1)"
 ---
 
 # ADR-022 amendment A1: the fence covers background jobs only
 
-**Status: PROPOSED, revision 1, 2026-12-20.** The owner decided A1-1; the other points follow from it. Security approved with three fixes and the Technical Architect asked for three. All six are included ("Review", below).
+**Status: ACCEPTED, 2026-12-20**, by the Solution Architect, after the comprehension check. The owner decided A1-1; the other points follow from it. Security approved with three fixes. The Technical Architect asked for three changes and approved revision 1. Everything is included ("Review", below).
 
 **What changes:** when a customer's account is being closed, a database check asks "is this customer closed?" and stops our background jobs (work our servers do on their own) from touching it. People using the product will not go through that check, as first planned. They are refused earlier, when we check who they are.
 **Why:** the check would have run on every click of every customer, although only a few customers ever leave.
@@ -49,10 +49,10 @@ The fixed values are constants in one Go package. A test there fails unless 16 m
 | A request's deadline, `NAVA_HTTP_REQUEST_MAX` | Default 25 s | `nava-core` refuses to start if it is above 60 s, or not below `NAVA_HTTP_WRITE_TIMEOUT`, after which no answer can be sent. That is 30 s today, so going above it means raising both |
 | The audit export's deadline | 16 minutes, fixed, around its existing 15-minute cap | Constant |
 | Request end | The deadline plus 10 s, fixed | `internal/tenancy` |
-| `offboard.min_suspended` | Default 1 hour, at least 17 minutes | `nava-onboard`, which serves the closing, refuses to start below 17 minutes. Only with `NAVA_ENV=dev`, the existing switch where any other value means production, may it go down to 2 minutes |
+| `offboard.min_suspended` | Default 1 hour, at least 17 minutes | `nava-onboard`, which serves the closing, refuses to start below 17 minutes. Only with `NAVA_ENV=dev`, the existing switch where any other value means production, may it go down to 2 minutes. Only `nava-core` reads `NAVA_ENV` today, so P22-03 adds it to `nava-onboard` |
 | Wait before a move's pause | 17 minutes, fixed | The move job |
 
-**A request that reaches its deadline** gets the existing `503 retry_later`. Its write may still have been saved just before. A retry with the same `Idempotency-Key` gets the stored answer if the handler saved it in the same transaction as the write (`CompleteInTx`), and runs again if nothing was saved. While the first attempt's claim is open, it gets the existing 409 `idempotency_in_flight`.
+**A request that reaches its deadline** gets a new error code, **`503 request_timeout`**: "The request could not finish in time. Retry with the same Idempotency-Key." It doesn't use `retry_later`, whose text in `api/errors.yaml` promises that nothing was changed. Here, the write may still have been saved just before. A retry with the same `Idempotency-Key` gets the stored answer if the handler saved it in the same transaction as the write (`CompleteInTx`), and runs again if nothing was saved. While the first attempt's claim is open, it gets the existing 409 `idempotency_in_flight`.
 
 **If detached work is refused,** the effect is the same as after a crash today. The audit export's lock and an idempotency key's claim expire by themselves. A handler that doesn't use `CompleteInTx` may then run twice on a retry, the gap `idempotency.go` already documents in `complete`.
 
@@ -105,13 +105,13 @@ sequenceDiagram
 | **CI-3, changed** | In each closed state, every fenced pool gets `42501 tenant_closed` and writes nothing, `nava-onboard`'s `nava_app` pool included. Creating a ticket, reading a list and opening an audit page send no `tenant_fence` call | P22-01 |
 | **CI-A1-1** | A pool that declares nothing is fenced. On a declared pool, a context without a request end is fenced, for each way a transaction starts: `InTenantTx`, `BeginInFirstBatch`, the read-only snapshot and `AllocTx`. A declaration outside the allowed commands fails lint | P22-01 |
 | **CI-A1-2** | One member's token: 200 when active; `403 tenant_closed` in `closing`, and in `deleting` before any row is deleted; nothing written. A non-member and a disabled user get 401 in every closed state. Tenant B unaffected. **After a real delete** (P22-04): 401 | P22-01, P22-04 |
-| **CI-A1-3** | A handler held past its deadline can't open or commit a transaction, and the caller gets `503 retry_later`. A handler that returns more than 10 s after its deadline can't open a detached one. An audit export longer than `NAVA_HTTP_REQUEST_MAX` still completes; one whose client stops reading ends at its deadline | P22-01 |
+| **CI-A1-3** | A handler held past its deadline can't open or commit a transaction, and the caller gets `503 request_timeout`. A handler that returns more than 10 s after its deadline can't open a detached one. An audit export longer than `NAVA_HTTP_REQUEST_MAX` still completes; one whose client stops reading ends at its deadline | P22-01 |
 | **CI-A1-4** | A `nava_app` transaction opened before `closing`, with nothing written yet, delays the export until it ends, and its row is in the export. A later transaction of B doesn't extend the wait | P22-04 |
 | **CI-9, changed** | A write to A by any **fenced** role during the export is refused. A user's write gets 403 | P22-04 |
 | **CI-A1-5** | A request that began before `copying` can't write after the pause. Tenants that aren't moving send no fence call. Without the "not moving" mark, each of the four `nava-core` pools is fenced | Moves |
 | **CI-A1-6** | `nava-core` refuses to start with a request limit of 61 s, or one not below the write timeout. `nava-onboard` refuses to start with `min_suspended` at 16 minutes, and accepts 2 minutes only with `NAVA_ENV=dev` | P22-01; `min_suspended`: P22-03 |
 
-**API scenarios.** No operation is added. Every tenant route gains `403 tenant_closed` (CI-A1-2) and `503 retry_later` (CI-A1-3). On staff routes, a closed tenant's user gets 401 `invalid_token`, not the 403 `forbidden` an active tenant's user gets, because `nava-onboard` can't resolve the token.
+**API scenarios.** No operation is added. Every tenant route gains `403 tenant_closed` (CI-A1-2) and `503 request_timeout` (CI-A1-3). On staff routes, a closed tenant's user gets 401 `invalid_token`, not the 403 `forbidden` an active tenant's user gets, because `nava-onboard` can't resolve the token.
 
 ## Risks and residuals
 
@@ -136,8 +136,8 @@ sequenceDiagram
 
 ## Consequences
 
-- **P22-01** (TICK-1605) loses its dependency on the spike and gains A1-2, A1-3, A1-4 (a) and the limits. **P22-03** gains the `min_suspended` minimum. **P22-04** (TICK-1608) gains the second list in A1-4 (c). The Technical Lead updates all three, PLAN-022, and PLAN-021 where it names P5.
-- **The acceptance stack** may keep `offboard.min_suspended` at 2 minutes, with `NAVA_ENV=dev` on `nava-onboard`: that is longer than 60 s plus 10 s. Its script must not start an audit export before the closing; nothing else enforces that.
+- **P22-01** (TICK-1605) loses its dependency on the spike and gains A1-2, A1-3, A1-4 (a) and the limits. **P22-03** gains the `min_suspended` minimum, and `NAVA_ENV` in `nava-onboard`'s configuration and the acceptance stack. **P22-04** (TICK-1608) gains the second list in A1-4 (c). The Technical Lead updates all three, PLAN-022, and PLAN-021 where it names P5.
+- **The acceptance stack** may keep `offboard.min_suspended` at 2 minutes, with `NAVA_ENV=dev` on `nava-onboard`, which no compose file sets today (P22-03): that is longer than 60 s plus 10 s. Its script must not start an audit export before the closing; nothing else enforces that.
 - **Accepted risk AR-TICK-1479-02** (work running at suspension has no limit) gets one for API requests once P22-01 is built; its row changes then. Workflow steps are unchanged.
 - **Handbook:** this PR adds a page for the amendment and corrects `adr/adr-021.md` and `adr/adr-022.md`. P22-01 updates `system/core-tenancy.md` when the code exists.
 
@@ -149,6 +149,7 @@ sequenceDiagram
 | Technical Architect B2, Security 2: nothing enforces the limits | Accepted: the Limits table and CI-A1-6. Security asked that closing be refused below 17 minutes; the service refusing to start is stricter |
 | Technical Architect B3, Security 1: 403 can't be sent once the rows are gone | Accepted: A1-3, CI-A1-2 |
 | Technical Architect N1 to N5 | Accepted: A1-R4, A1-5, the Limits table |
+| Technical Architect, on revision 1: `retry_later` promises too much; `nava-onboard` doesn't read `NAVA_ENV` | Accepted: `503 request_timeout`; P22-03 |
 | Security, smaller points: staff routes, `nava_portal`, every pool in a move, the wording of A1-R1 | Accepted: API scenarios, A1-2, A1-5, A1-R1 |
 
 ## Competitive Gate (ADR-008)

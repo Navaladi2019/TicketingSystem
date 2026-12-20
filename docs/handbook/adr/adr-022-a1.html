@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-022-A1: the fence covers background jobs only</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-20 (TICK-1617). Nothing is built yet; story S64 (TICK-1481) builds it. Amends <a href="../adr/adr-022.html">ADR-022</a> D2 and <a href="../adr/adr-021.html">ADR-021</a> D7. Normative text: <a href="../../../docs/adr/ADR-022-A1-fence-background-jobs-only.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-022-A1-explained.html">ADR-022-A1-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-20 (TICK-1617). Nothing is built yet; story S64 (TICK-1481) builds it. Amends <a href="../adr/adr-022.html">ADR-022</a> D2 and <a href="../adr/adr-021.html">ADR-021</a> D7. Normative text: <a href="../../../docs/adr/ADR-022-A1-fence-background-jobs-only.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-022-A1-explained.html">ADR-022-A1-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The fence is a database check that stops work for a tenant being removed. ADR-022 put it in front of every request of every tenant, although few tenants are ever removed. The owner decided that only background jobs pay for it.</p>

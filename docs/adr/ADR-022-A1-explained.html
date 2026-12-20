@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
-.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
 .src{color:var(--muted);font-size:13px}
 table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
 th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
@@ -22,7 +22,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · revision 1 · 2026-12-20</span> <span class="src">ADR-022-A1 · issue TICK-1617 · changes ADR-022 (removing a customer) and ADR-021 (moving a customer)</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-20</span> <span class="src">ADR-022-A1 · issue TICK-1617 · changes ADR-022 (removing a customer) and ADR-021 (moving a customer)</span>
 <h1>People's requests skip the removal check</h1>
 <blockquote><strong>The decision.</strong> The database check that freezes a customer being removed will run for our background jobs only. People are refused earlier, when we check who they are. Before anything is copied or deleted, the removal command waits for every request that was already running.</blockquote>
 
