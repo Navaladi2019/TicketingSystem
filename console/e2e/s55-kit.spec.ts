@@ -1,4 +1,4 @@
-// S55 acceptance kit (TICK-1429; docs/acceptance/S55/README.md): the story's five steps and the two-person setting, as two
+// S55 acceptance kit (TICK-1429; docs/acceptance/S55/README.md): the story's five steps, a category field and the two-person setting, as two
 // admins and a requester of acme, and what the admin of tenant B can reach, in the real console on a fresh seeded stack
 // (sh docs/acceptance/S55/run-seed.sh).
 // Run: npx playwright test --project s55-kit. The tests run in order and share the one request Alice files.
@@ -25,6 +25,8 @@ const ADMIN_B = { username: "admin@tenant-b.test", password: "dev-only-admin-b" 
 const CANARY = "424242"
 const REQUESTS = "/api/v1/access-change-requests"
 const INCIDENT = "/api/v1/entity-types/incident"
+/** The type with categories (ADR-015) docs/acceptance/S55/tools/seed.mjs makes: Device model is Hardware's, App name Software's. */
+const EQUIPMENT = "/api/v1/entity-types/equipment_request"
 const TWO_PERSON = "/api/v1/tenant/settings/access-two-person"
 
 test.describe.configure({ mode: "serial" })
@@ -432,4 +434,98 @@ test("tenant B: its Incident still has no layout on the Layout tab", async ({ gu
   await expect(page.getByTestId("layout-tab")).not.toContainText(/device_name|device_type|salary/)
   await shot(page, "tenant-b-layout")
   await guard.a11y(page, "tenant B: layout tab")
+})
+
+test("category field: Alice places Hardware's Device model in a section of its own and publishes", async ({ guard }) => {
+  type Version = { version: number; layout: unknown; schema: unknown; categories: unknown }
+  const alice = await token(ALICE)
+  const before = await read<Version>(alice, EQUIPMENT)
+  expect(before.layout, "the equipment type has no layout to begin with").toBeNull()
+
+  const page = await start(guard, ALICE)
+  await open(page, "/admin/types/equipment_request")
+  await page.getByRole("tab", { name: "Layout" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("No layout yet (default order)")).toBeVisible()
+  await expect(page.getByTestId("row-device_model")).toContainText("Category field")
+  await page.getByRole("button", { name: "Add section", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("textbox", { name: "Section title" })).toBeFocused()
+  await page.keyboard.type("Device")
+  await page.keyboard.press("Enter")
+  await page.getByRole("combobox", { name: "Move device_model to section", exact: true }).focus()
+  await page.keyboard.press("D")
+  await expect(page.getByTestId("section-device").getByTestId("row-device_model")).toBeVisible()
+
+  // The preview follows its own category choice: the Device step is Hardware's alone.
+  const portal = page.getByTestId("preview-portal")
+  const choice = portal.getByTestId("preview-category").locator("select")
+  await expect(choice).toHaveValue("hardware")
+  await expect(portal.getByRole("listitem")).toHaveText(["Details", "Device"])
+  await expect(portal.getByTestId("preview-app_name")).toHaveCount(0)
+  await shot(page, "category-layout-preview-hardware")
+  await choice.selectOption("software")
+  await expect(portal.getByTestId("preview-app_name")).toBeVisible()
+  await expect(portal.getByRole("listitem")).toHaveCount(0)
+  await expect(portal.getByTestId("preview-device_model")).toHaveCount(0)
+  await noDrafting(page)
+  await guard.a11y(page, "layout tab, category fields")
+
+  await page.getByRole("button", { name: "Publish layout" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("layout-status")).toContainText(/Layout published as version \d+/)
+  await shot(page, "category-layout-published")
+  await guard.a11y(page, "layout tab, category fields published")
+
+  const saved = await read<Version>(alice, EQUIPMENT)
+  expect(saved.version).toBe(before.version + 1)
+  expect(saved.layout).toMatchObject({
+    sections: [
+      { key: "details", fields: ["short_description", "category", "app_name"] },
+      { key: "device", title: "Device", fields: ["device_model"] },
+    ],
+    portal: { steps: ["details", "device"] },
+  })
+  expect({ schema: saved.schema, categories: saved.categories }, "publishing a layout changes neither the schema nor the categories").toEqual({ schema: before.schema, categories: before.categories })
+  expect((await call(await token(ADMIN_B), "GET", EQUIPMENT)).status, "tenant B has no such type").toBe(404)
+})
+
+test("category field (Rita): the portal asks for Device model with Hardware, and not with Software", async ({ guard }) => {
+  const page = await start(guard, RITA)
+  await open(page, "/portal/raise/equipment_request")
+  const form = page.getByTestId("raise-form")
+  const category = form.getByLabel(/^Category/)
+  const model = form.getByLabel(/^Device model/)
+  const app = form.getByLabel(/^App name/)
+  const toDevice = form.getByRole("button", { name: "Next: Device" })
+  await form.getByLabel(/^Short description/).fill("S55 Rita's new laptop")
+
+  // Another category first: its own field is asked for, and neither the Device step nor its field exists.
+  await category.selectOption("software")
+  await expect(app).toBeVisible()
+  await expect(page.getByTestId("step-of")).toContainText("Step 1 of 1")
+  await expect(toDevice).toHaveCount(0)
+  await expect(model).toHaveCount(0)
+  await expect(form).not.toContainText("Device")
+  await shot(page, "category-portal-software")
+  await guard.a11y(page, "portal, category Software")
+
+  await category.selectOption("hardware")
+  await expect(app).toHaveCount(0)
+  await expect(page.getByTestId("step-of")).toContainText("Step 1 of 2")
+  await toDevice.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("step-of")).toContainText("Step 2 of 2")
+  await expect(model).toBeVisible()
+  await model.fill("X1-0417")
+  await shot(page, "category-portal-hardware")
+  await guard.a11y(page, "portal, category Hardware")
+
+  await form.getByRole("button", { name: "Submit request" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("request-view")).toContainText("X1-0417")
+  const raised = await read<{ data: Record<string, unknown> }>(await token(ALICE), `/api/v1/records/equipment_request/${new URL(page.url()).pathname.split("/").pop()}`)
+  expect(raised.data, "the stored ticket").toMatchObject({ category: "hardware", device_model: "X1-0417" })
+  expect(raised.data, "Software's field is not stored").not.toHaveProperty("app_name")
+  await shot(page, "category-request-raised")
 })
