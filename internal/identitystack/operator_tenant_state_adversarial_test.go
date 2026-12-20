@@ -29,7 +29,7 @@ func onboardCallNC(t *testing.T, token, method, path, ifMatch, body string) (int
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "docker", "compose", "exec", "-T", "-e", "NAVA_OPERATOR_TOKEN", "nava-onboard", "sh", "-c",
 		`{ printf '%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer %s\r\nIf-Match: %s\r\n`+
-			`Content-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$1" "$2" "$NAVA_OPERATOR_TOKEN" "$3" "${#4}" "$4"; sleep 15; } | nc -w 20 127.0.0.1 8081`,
+			`Content-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$1" "$2" "$NAVA_OPERATOR_TOKEN" "$3" "${#4}" "$4"; sleep 3; } | nc -w 10 127.0.0.1 8081`,
 		"sh", method, path, ifMatch, body)
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "NAVA_OPERATOR_TOKEN="+token)

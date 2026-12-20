@@ -32,10 +32,11 @@ cleanup() { forge_cleanup; sh docs/acceptance/guide/tools/tunnels.sh down >/dev/
 # forge_cleanup removes what forge_token made in realm nava.
 forge_cleanup() {
 	[ -n "$FORGE_USER_ID$FORGE_CLIENT_ID" ] || [ "$FORGE_ROLE_MADE" = 1 ] || return 0
-	kcadmin || return 0
-	[ -z "$FORGE_USER_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/users/$FORGE_USER_ID" >/dev/null 2>&1 || true
-	[ -z "$FORGE_CLIENT_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/clients/$FORGE_CLIENT_ID" >/dev/null 2>&1 || true
-	[ "$FORGE_ROLE_MADE" = 0 ] || kc -X DELETE "$KCA/admin/realms/nava/roles/nava-operator" >/dev/null 2>&1 || true
+	kcadmin || { fail "AC6 cleanup: no Keycloak admin token, so the forged identity may still be in realm nava"; return 0; }
+	# A leaked operator-shaped identity in realm nava must never pass unnoticed: a failed DELETE fails the kit.
+	[ -z "$FORGE_USER_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/users/$FORGE_USER_ID" >/dev/null 2>&1 || fail "AC6 cleanup: could not delete the forged user $FORGE_USER_ID"
+	[ -z "$FORGE_CLIENT_ID" ] || kc -X DELETE "$KCA/admin/realms/nava/clients/$FORGE_CLIENT_ID" >/dev/null 2>&1 || fail "AC6 cleanup: could not delete the forged client $FORGE_CLIENT_ID"
+	[ "$FORGE_ROLE_MADE" = 0 ] || kc -X DELETE "$KCA/admin/realms/nava/roles/nava-operator" >/dev/null 2>&1 || fail "AC6 cleanup: could not delete the nava-operator role"
 	FORGE_USER_ID=; FORGE_CLIENT_ID=; FORGE_ROLE_MADE=0
 }
 trap cleanup EXIT
@@ -164,6 +165,7 @@ rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(status "$ADMIN_A" GET /api/v1/me)" = 200 ] && pass "AC2 A's session still works after the refusal" || fail "AC2 A after the refusal: $(cat "$tmp/body")"
 rc=0; op tenant suspend "$A" --reason nonpayment --reference "S67-1" --confirm-domain "$DOMAIN_A" || rc=$?
 [ "$rc" = 0 ] && grep -q "suspended" "$tmp/out" && pass "AC2 A's own domain suspends it" || fail "AC2 suspend: exit $rc $(cat "$tmp/err")"
+SUSPENDED_AT=$(date +%s)
 no_secret AC2
 rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(json "$tmp/out" j.state)" = suspended ] && pass "AC2 tenant show A: suspended" || fail "AC2 show: $(cat "$tmp/out")"
@@ -185,6 +187,9 @@ wait_for_stage() { # <tenant> <record> <seconds>: waits for the workflow's write
 	return 1
 }
 wait_for_stage "$B" "$B_INC" 180 && pass "AC3 B's workflow, started while A is suspended, ran to its write" || fail "AC3 B's workflow did not run: '$(stage "$B" "$B_INC")'"
+# AC3 means something only if A was suspended before its timer ran out (one minute after HELD_AT): a slow setup
+# is a setup failure, not a hold failure.
+[ "$SUSPENDED_AT" -le $((HELD_AT + 60)) ] || die "setup slower than the timer: A was suspended $((SUSPENDED_AT - HELD_AT)) s after its workflow started, the timer is 60 s; run again"
 # A's timer ran out one minute after its start. Give the held step a further 30 seconds to (wrongly) write.
 left=$((HELD_AT + 90 - $(date +%s)))
 [ "$left" -le 0 ] || sleep "$left"
@@ -233,7 +238,10 @@ code=$(status "$ADMIN_A" GET /api/v1/me)
 if [ "$code" = 401 ]; then ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a); code=$(status "$ADMIN_A" GET /api/v1/me); echo "s67: the token had expired; signed in again"; fi
 [ "$code" = 200 ] && pass "AC4 A's user works again: 200, not 403 tenant_suspended" || fail "AC4 A after reactivation: $code $(cat "$tmp/body")"
 wait_for_stage "$A" "$HELD" 330 && pass "AC4 A's held workflow went on within 5 minutes of the reactivation and wrote" || fail "AC4 A's held workflow did not go on: '$(stage "$A" "$HELD")'"
-[ "$(psql_su "SELECT count(*) FROM records WHERE tenant_id = '$A' AND id = '$HELD' AND state = 'in_progress'")" = 1 ] && pass "AC4 the workflow wrote once" || fail "AC4 the workflow's write"
+sleep 10 # a second, wrong write would land by now
+# Once: the record is at version 2 (the create, then the workflow's write) and has exactly one workflow entry in the audit log.
+[ "$(psql_su "SELECT (SELECT version FROM records WHERE tenant_id = '$A' AND id = '$HELD') || '|' || (SELECT count(*) FROM audit_log WHERE tenant_id = '$A' AND subject_type = 'record' AND subject_id = '$HELD' AND source = 'workflow')")" = "2|1" ] \
+	&& pass "AC4 the workflow wrote once: record version 2, one workflow audit entry" || fail "AC4 the workflow's write: version|workflow entries = $(psql_su "SELECT (SELECT version FROM records WHERE tenant_id = '$A' AND id = '$HELD') || '|' || (SELECT count(*) FROM audit_log WHERE tenant_id = '$A' AND subject_type = 'record' AND subject_id = '$HELD' AND source = 'workflow')")"
 [ "$(digest "$A")" = "$DIGEST_A" ] && pass "AC4 A's data is unchanged" || fail "AC4 A's data changed"
 rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(json "$tmp/out" j.state)" = active ] && pass "AC4 tenant show A: active" || fail "AC4 show: $(cat "$tmp/out")"
