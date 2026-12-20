@@ -197,7 +197,10 @@ code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Beare
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -H "Authorization: Bearer $BOB" "$ONBOARD/api/v1/operator/tenants/$A/audit")
 [ "$code" = 403 ] && pass "AC6 a tenant token cannot read A's history: 403" || fail "AC6 tenant token GET audit: $code $(cat "$tmp/body")"
 # A token from realm nava with the operator audience and role is refused by the issuer check (AR-030), on both routes.
-FORGED=$(forge_token) || die "could not mint a nava-realm token with the operator audience and role"
+# Not FORGED=$(forge_token): a command substitution is a subshell, so the ids forge_cleanup needs would be lost and
+# the role, client and user would stay in realm nava. A function call with a redirection runs in this shell.
+forge_token >"$tmp/forged" || die "could not mint a nava-realm token with the operator audience and role"
+FORGED=$(cat "$tmp/forged")
 [ -n "$FORGED" ] && [ "$FORGED" != "?" ] || die "no forged token"
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Bearer $FORGED" -H "If-Match: \"$((VERSION_A + 1))\"" -H "Content-Type: application/json" \
 	--data '{"state":"active","reason_code":"other"}' "$ONBOARD/api/v1/operator/tenants/$A/state")
@@ -208,6 +211,7 @@ rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(json "$tmp/out" j.state)" = suspended ] && [ "$(json "$tmp/out" j.state_version)" = "$((VERSION_A + 1))" ] && pass "AC6 A is still suspended at the same version after the forged calls" || fail "AC6 A after the forged calls: $(cat "$tmp/out")"
 [ "$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%'")" = 1 ] && pass "AC6 the forged calls wrote no audit entry" || fail "AC6 audit entries after the forged calls"
 forge_cleanup
+if kcadmin && ! kc "$KCA/admin/realms/nava/roles/nava-operator" >/dev/null 2>&1 && [ "$(kc "$KCA/admin/realms/nava/clients?clientId=$fclient" | tr -d " \n")" = "[]" ]; then pass "AC6 the forged role and client are gone from realm nava"; else fail "AC6 realm nava still holds the forged nava-operator role or client"; fi
 rc=0; (NAVA_OPERATOR_USERNAME=admin@tenant-a.test; NAVA_OPERATOR_PASSWORD=dev-only-admin-a; export NAVA_OPERATOR_USERNAME NAVA_OPERATOR_PASSWORD; op tenant suspend "$B" --reason other --confirm-domain "$DOMAIN_B") || rc=$?
 [ "$rc" = 1 ] && grep -q "sign-in refused" "$tmp/err" && pass "AC6 a tenant admin's operator sign-in is refused" || fail "AC6 sign-in: exit $rc $(cat "$tmp/err")"
 rc=0; op tenant show "$B" --output json || rc=$?
