@@ -170,3 +170,14 @@ it("a field required by a retired category still has to be on the portal", async
   await expect.poll(() => document.querySelector("[data-testid=row-error-device_model]")?.textContent).toContain("is required in software")
   await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
 })
+
+it.each([false, true])("every category retired: the Portal preview draws no category field (selector masked: %s)", async (masked) => {
+  const retired = { format: 1, field: "category", items: { hardware: { required: [], retired: true }, software: { required: [], retired: true } } }
+  const masks = masked ? [{ field: "category", read: { groups: [], users: [] }, write: { groups: [], users: [] } }] : []
+  const made = adminApi({ version: { ...version(PLACED), categories: retired }, access: { version: 1, masks } } as unknown as AdminState)
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect.element(page.getByTestId("preview-short_description")).toBeVisible()
+  expect(inPreview("device_model")).toBe(false)
+  expect(previewText()).not.toContain("Device")
+})

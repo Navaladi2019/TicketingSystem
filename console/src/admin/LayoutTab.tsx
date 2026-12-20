@@ -119,7 +119,6 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
 interface PreviewCategory {
   categories: Categories
   choices: Option[]
-  fieldKeys: ReadonlySet<string>
   selected: string
   onSelect: (v: string) => void
 }
@@ -135,7 +134,7 @@ function Preview({ t, lay, fields, schema, mode, cat }: { t: Translate; lay: Lay
   const drawn = mode === "workspace" ? layoutView(schema, layout, unmasked) : { pinned: [] as string[], sections: portalView(schema, layout, unmasked) ?? [] }
   const selectorShown = sel !== undefined && (drawn.pinned.includes(sel) || drawn.sections.some((x) => x.fields.includes(sel)))
   // Only the fields whose rule depends on the category field follow the preview's category; any other rule never hides a field here.
-  const hidden = new Set([...hiddenByRules(schema, selectorShown && sel ? { [sel]: cat!.selected } : {})].filter((k) => cat?.fieldKeys.has(k)))
+  const hidden = new Set([...hiddenByRules(schema, selectorShown && sel ? { [sel]: cat!.selected } : {})].filter((k) => byKey.get(k)?.category))
   const visible = (k: string) => unmasked(k) && !hidden.has(k)
   const requiredNow = new Set(requiredNames(schema, cat?.categories, selectorShown ? cat!.selected : undefined))
   // Empty, disabled controls of the portal's own kinds: no placeholder and no value (the preview never holds a record).
@@ -255,7 +254,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   const fields = React.useMemo(() => fieldsOf(formSchema, (version.fixed_columns ?? {}) as Obj, masked, catNames), [formSchema, version.fixed_columns, masked, catNames])
   const choices = React.useMemo(() => (categories ? categoryChoices(optionsOf((properties(formSchema)[categories.field] ?? {}) as JsonSchema) ?? [], categories) : []), [categories, formSchema])
   const [previewCat, setPreviewCat] = React.useState<string | undefined>(undefined)
-  const previewCategory: PreviewCategory | undefined = categories && choices.length > 0 ? { categories, choices, fieldKeys: catNames?.fields ?? new Set<string>(), selected: previewCat ?? String(choices[0]!.value), onSelect: setPreviewCat } : undefined
+  const previewCategory: PreviewCategory | undefined = categories && choices.length > 0 ? { categories, choices, selected: previewCat ?? String(choices[0]!.value), onSelect: setPreviewCat } : undefined
   const initial = React.useMemo(() => {
     const parsed = parseLayout(version.layout)
     return parsed ? fromWire({ format: 1, ...parsed } as never, fields) : startLayout(fields)
