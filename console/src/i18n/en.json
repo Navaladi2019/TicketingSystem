@@ -1,4 +1,8 @@
 {
+  "admin.layout.categoryField": "Category field",
+  "admin.layout.requiredIn": "Required in {names}",
+  "admin.layout.previewingCategory": "Previewing category: {category}. Change {field} to preview another category.",
+  "admin.layout.catBlocked": "Can't publish yet: {n, plural, one {# field required by a category isn't} other {# fields required by a category aren't}} on the portal. Pin it or move it to a section if it is under Other; otherwise turn \"On portal\" on for the marked field.",
   "admin.tab.layout": "Layout",
   "admin.layout.title": "Layout",
   "admin.layout.noneYet": "No layout yet (default order)",

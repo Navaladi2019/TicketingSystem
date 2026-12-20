@@ -39,3 +39,43 @@ it("an unrelated edit keeps a category field that the published layout places", 
   expect(layout.sections[0].fields).toContain("device_model")
   expect(layout.portal.fields).toContain("device_model")
 })
+
+const openType = async (extra: Record<string, unknown>, layout: unknown = null) => {
+  const v = { ...version(layout), ...extra }
+  const made = adminApi({ version: v, access: null } as unknown as AdminState)
+  await renderApp(made.api, "/admin/types/incident")
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeVisible()
+  return made
+}
+const unplacedLayout = { format: 1, pinned: [], sections: [{ key: "details", title: "Details", fields: ["short_description", "category"] }], portal: { fields: ["short_description", "category"], steps: ["details"] } }
+
+it("tags category rows and says where a field is required", async () => {
+  await open(null)
+  const row = document.querySelector("[data-testid=row-device_model]")!
+  expect(row.textContent).toContain("Category field")
+  expect(row.textContent).toContain("Required in hardware")
+})
+
+it("a required category field under Other is flagged before publish, and its On portal switch is disabled", async () => {
+  await open(unplacedLayout)
+  await expect.poll(() => document.querySelector("[data-testid=category-blocked]")?.textContent).toContain("1 field required by a category")
+  const row = document.querySelector("[data-testid=row-device_model]") as HTMLElement
+  expect(row.className).toContain("border-destructive")
+  expect(document.querySelector("[data-testid=row-error-device_model]")?.textContent).toContain("Pin it or move it to a section")
+  expect((row.querySelector("[role=switch]") as HTMLButtonElement).disabled).toBe(true)
+  expect((document.querySelector("[data-testid=row-short_description] [role=switch]") as HTMLButtonElement).disabled).toBe(false)
+  await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
+})
+
+it("the preview follows its own category choice without changing the layout or the publish", async () => {
+  const { calls } = await open(null)
+  const hint = () => document.querySelector("[data-testid=preview-category-hint]")?.textContent ?? ""
+  await expect.poll(hint).toContain("hardware")
+  expect(document.querySelector("#preview-control-device_model")).not.toBeNull()
+  await page.elementLocator(document.querySelector("#preview-control-category")!).selectOptions("software")
+  await expect.poll(hint).toContain("software")
+  expect(document.querySelector("#preview-control-device_model")).toBeNull()
+  await expect.element(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
+  expect(calls.publish.length).toBe(0)
+})

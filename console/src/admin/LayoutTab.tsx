@@ -2,7 +2,7 @@
 // asks for and in which steps, preview it with the same forms-core renderer the portal and ticket page use, and publish
 // it as a new version. Every move has a button (WCAG 2.5.7); there is no AI drafting control (S56).
 import * as React from "react"
-import { layoutView, parseLayout, portalView } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, formSchemaOf, hiddenByRules, layoutView, optionsOf, parseCategories, parseLayout, portalView, requiredNames, type Categories, type JsonSchema, type Option } from "@nava/forms-core"
 import type { EntityTypeVersion } from "@nava/sdk"
 import { Button } from "@nava/ui"
 import { ArrowDownIcon, ArrowUpIcon, PinIcon, PlusIcon } from "lucide-react"
@@ -12,9 +12,9 @@ import { useT, type Translate } from "~/i18n/i18n"
 import { ErrorList, errorLine, inputClass, problemOf, tagClass, useIdempotencyKey, useUnsavedWarning } from "./common"
 import {
   MAX_PINNED, MAX_SECTIONS, addSection, fieldsOf, fromWire, isPlaced, keyOfPointer, moveField, moveSection, normalise, nudgeField, pin, removeSection, renameSection,
-  sameLayout, setPortal, setStep, startLayout, toWire, unpin, unplaced, validate, type Lay, type LField, type Target,
+  sameLayout, setPortal, setStep, startLayout, toWire, unpin, unplaced, validate, type CategoryNames, type Lay, type LField, type Target,
 } from "./layoutModel"
-import { definitionOf, type Obj } from "./model"
+import { definitionOf, properties, type Obj } from "./model"
 
 const btn = "h-8 px-2 text-xs"
 
@@ -22,14 +22,15 @@ function kindLabel(t: Translate, f: LField) {
   return t(`admin.layout.kind.${f.kind}`)
 }
 
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
+function Switch({ on, label, disabled = false, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
-      className={`flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${on ? "justify-end bg-primary" : "justify-start bg-muted"}`}
+      disabled={disabled}
+      className={`flex disabled:opacity-50 h-6 w-11 shrink-0 items-center rounded-full border p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${on ? "justify-end bg-primary" : "justify-start bg-muted"}`}
       onClick={() => onChange(!on)}
     >
       <span aria-hidden="true" className="size-4 rounded-full bg-background shadow" />
@@ -59,16 +60,18 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
     apply(moveField(lay, f.key, target, fields))
   }
   return (
-    <li data-testid={`row-${f.key}`} className={`flex flex-col gap-1 border-t px-3 py-2 ${error ? "bg-destructive/5" : ""}`}>
+    <li data-testid={`row-${f.key}`} className={`flex flex-col gap-1 px-3 py-2 ${error ? "rounded-md border border-destructive bg-destructive/5" : "border-t"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <code className="text-sm">{f.key}</code>
         <span className="text-xs text-muted-foreground">{kindLabel(t, f)}</span>
         {f.required ? <span className={tagClass}>{t("admin.layout.required")}</span> : null}
+        {f.category ? <span className={tagClass}>{t("admin.layout.categoryField")}</span> : null}
+        {f.requiredIn.length > 0 ? <span className={tagClass}>{t("admin.layout.requiredIn", { names: f.requiredIn.join(", ") })}</span> : null}
         {f.masked ? <span className={tagClass}>{t("admin.layout.masked")}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-2 text-sm">
-          <Switch on={lay.portal.fields.includes(f.key)} label={t("admin.layout.onPortalLabel", { field: f.key })} onChange={(v) => apply(setPortal(lay, f.key, v))} />
+          <Switch on={lay.portal.fields.includes(f.key)} disabled={!placed} label={t("admin.layout.onPortalLabel", { field: f.key })} onChange={(v) => apply(setPortal(lay, f.key, v))} />
           <span aria-hidden="true">{t("admin.layout.onPortal")}</span>
         </span>
         {inPinned ? (
@@ -113,19 +116,42 @@ function FieldRow({ t, f, lay, list, sections, error, apply, fields, inPinned }:
   )
 }
 
-function Preview({ t, lay, fields, schema, mode }: { t: Translate; lay: Lay; fields: LField[]; schema: Obj; mode: "portal" | "workspace" }) {
+interface PreviewCategory {
+  categories: Categories
+  choices: Option[]
+  selected: string
+  onSelect: (v: string) => void
+}
+
+function Preview({ t, lay, fields, schema, mode, cat }: { t: Translate; lay: Lay; fields: LField[]; schema: Obj; mode: "portal" | "workspace"; cat: PreviewCategory | undefined }) {
   const [step, setStep] = React.useState(0)
   const layout = parseLayout(toWire(lay))
   const byKey = new Map(fields.map((f) => [f.key, f]))
   // L4: a masked field is dropped from every rendering. The same forms-core functions as the portal and the ticket page.
-  const visible = (k: string) => byKey.has(k) && !byKey.get(k)!.masked
+  const unmasked = (k: string) => byKey.has(k) && !byKey.get(k)!.masked
+  // The preview's own category choice (never part of the layout): category fields follow it when the selector is drawn.
+  const sel = cat?.categories.field
+  const drawn = mode === "workspace" ? layoutView(schema, layout, unmasked) : { pinned: [] as string[], sections: portalView(schema, layout, unmasked) ?? [] }
+  const selectorShown = sel !== undefined && (drawn.pinned.includes(sel) || drawn.sections.some((x) => x.fields.includes(sel)))
+  const hidden = hiddenByRules(schema, selectorShown && sel ? { [sel]: cat!.selected } : {})
+  const visible = (k: string) => unmasked(k) && !hidden.has(k)
+  const requiredNow = new Set(requiredNames(schema, cat?.categories, selectorShown ? cat!.selected : undefined))
   // Empty, disabled controls of the portal's own kinds: no placeholder and no value (the preview never holds a record).
   const control = (k: string) => {
     const f = byKey.get(k)!
     const id = `preview-control-${k}`
-    const common = { id, disabled: true, className: "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm" }
+    const isSelector = cat !== undefined && k === sel
+    const common = { id, disabled: !isSelector, className: "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm" }
     const input =
-      f.kind === "select" ? (
+      isSelector ? (
+        <select {...common} value={cat!.selected} aria-label={f.title} onChange={(e) => cat!.onSelect(e.target.value)}>
+          {cat!.choices.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : f.kind === "select" ? (
         <select {...common} defaultValue="" aria-label={f.title}>
           <option value="" />
         </select>
@@ -146,22 +172,26 @@ function Preview({ t, lay, fields, schema, mode }: { t: Translate; lay: Lay; fie
       <div key={k} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3 text-sm" : "flex flex-col gap-1 text-sm"} data-testid={`preview-${k}`}>
         <label htmlFor={id} className="font-medium">
           {f.title}
-          {f.required ? <span aria-hidden="true"> *</span> : null}
+          {requiredNow.has(k) ? <span aria-hidden="true"> *</span> : null}
         </label>
         {input}
       </div>
     )
   }
+  const hint = selectorShown && cat ? (
+    <p role="note" data-testid="preview-category-hint" className="rounded-md border bg-muted p-2 text-sm text-muted-foreground">
+      {t("admin.layout.previewingCategory", { category: cat.choices.find((o) => String(o.value) === cat.selected)?.label ?? cat.selected, field: byKey.get(sel!)!.title })}
+    </p>
+  ) : null
   if (mode === "workspace") {
     const v = layoutView(schema, layout, visible)
     return (
       <div className="flex flex-col gap-3 p-4" data-testid="preview-workspace">
+        {hint}
         {v.pinned.length > 0 ? (
           <p className="flex flex-wrap gap-2 rounded-md bg-muted p-2 text-sm">
             <span className="font-medium">{t("admin.layout.pinnedPreview")}</span>
-            {v.pinned.map((k) => (
-              <span key={k}>{byKey.get(k)!.title}</span>
-            ))}
+            {v.pinned.map((k) => (k === sel && cat ? control(k) : <span key={k}>{byKey.get(k)!.title}</span>))}
           </p>
         ) : null}
         {v.sections.map((s) => (
@@ -178,6 +208,7 @@ function Preview({ t, lay, fields, schema, mode }: { t: Translate; lay: Lay; fie
   const current = steps[n]
   return (
     <div className="flex flex-col gap-3 p-4" data-testid="preview-portal">
+      {hint}
       {steps.length > 1 ? (
         <ol className="flex flex-wrap gap-3 text-sm" aria-label={t("admin.layout.previewSteps")}>
           {steps.map((s, i) => (
@@ -210,7 +241,19 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   const t = useT()
   const api = useApi()
   const key = useIdempotencyKey()
-  const fields = React.useMemo(() => fieldsOf(version.schema as Obj, (version.fixed_columns ?? {}) as Obj, masked), [version.schema, version.fixed_columns, masked])
+  // The tab reads `form_schema` (shared and category fields); the publish still sends `schema`, unchanged.
+  const formSchema = React.useMemo(() => formSchemaOf(version as { form_schema?: unknown; schema?: unknown }) as Obj, [version])
+  const categories = React.useMemo(() => parseCategories(version.categories), [version.categories])
+  const catNames = React.useMemo((): CategoryNames | undefined => {
+    if (!categories) return undefined
+    const labels: Record<string, string> = {}
+    for (const o of optionsOf((properties(formSchema)[categories.field] ?? {}) as JsonSchema) ?? []) labels[String(o.value)] = o.label
+    return { required: Object.fromEntries(Object.entries(categories.items).map(([k, i]) => [k, i.required])), labels, fields: categoryFieldKeys(formSchema as JsonSchema, categories) }
+  }, [categories, formSchema])
+  const fields = React.useMemo(() => fieldsOf(formSchema, (version.fixed_columns ?? {}) as Obj, masked, catNames), [formSchema, version.fixed_columns, masked, catNames])
+  const choices = React.useMemo(() => (categories ? categoryChoices(optionsOf((properties(formSchema)[categories.field] ?? {}) as JsonSchema) ?? [], categories) : []), [categories, formSchema])
+  const [previewCat, setPreviewCat] = React.useState<string | undefined>(undefined)
+  const previewCategory: PreviewCategory | undefined = categories && choices.length > 0 ? { categories, choices, selected: previewCat ?? String(choices[0]!.value), onSelect: setPreviewCat } : undefined
   const initial = React.useMemo(() => {
     const parsed = parseLayout(version.layout)
     return parsed ? fromWire({ format: 1, ...parsed } as never, fields) : startLayout(fields)
@@ -273,7 +316,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   }
 
   const rows = (keys: string[], list: string[] | null, inPinned: boolean) =>
-    keys.map((k) => <FieldRow key={k} t={t} f={byKey.get(k)!} lay={lay} list={list} sections={lay.sections} error={refused?.byKey[k]} apply={apply} fields={fields} inPinned={inPinned} />)
+    keys.map((k) => <FieldRow key={k} t={t} f={byKey.get(k)!} lay={lay} list={list} sections={lay.sections} error={refused?.byKey[k] ?? problems.find((p) => p.key === k)?.message} apply={apply} fields={fields} inPinned={inPinned} />)
 
   return (
     <div className="flex flex-col gap-4" data-testid="layout-tab">
@@ -285,7 +328,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
           <Button type="button" variant="outline" disabled={!dirty || publishing} onClick={reset}>
             {t("admin.layout.reset")}
           </Button>
-          <Button type="button" disabled={!dirty || problems.length > 0 || publishing} aria-describedby={problems.length > 0 ? "layout-problems" : undefined} onClick={() => void publish()}>
+          <Button type="button" disabled={!dirty || problems.length > 0 || publishing} aria-describedby={problems.some((p) => !p.category) ? "layout-problems" : problems.length > 0 ? "category-blocked" : undefined} onClick={() => void publish()}>
             {t("admin.layout.publish")}
           </Button>
         </div>
@@ -294,9 +337,14 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
         {notice !== null ? t("admin.layout.published", { n: notice }) : ""}
       </div>
       {refused ? <ErrorList testId="layout-refused" lines={refused.top.length > 0 ? refused.top : [t("admin.layout.refused")]} /> : null}
-      {problems.length > 0 ? (
+      {problems.some((p) => p.category) ? (
+        <p role="alert" data-testid="category-blocked" className="rounded-md border border-destructive bg-destructive/5 p-3 text-sm text-destructive">
+          {t("admin.layout.catBlocked", { n: problems.filter((p) => p.category).length })}
+        </p>
+      ) : null}
+      {problems.some((p) => !p.category) ? (
         <ul id="layout-problems" data-testid="layout-problems" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
-          {problems.map((p) => (
+          {problems.filter((p) => !p.category).map((p) => (
             <li key={p.pointer + p.message}>{p.message}</li>
           ))}
         </ul>
@@ -427,7 +475,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
               ))}
             </div>
           </div>
-          <Preview key={mode + lay.portal.steps.join(",")} t={t} lay={lay} fields={fields} schema={version.schema as Obj} mode={mode} />
+          <Preview key={mode + lay.portal.steps.join(",")} t={t} lay={lay} fields={fields} schema={formSchema} mode={mode} cat={previewCategory} />
         </section>
       </div>
     </div>

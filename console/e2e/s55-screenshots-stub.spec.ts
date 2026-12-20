@@ -49,9 +49,13 @@ const LAYOUT = {
 }
 const DATA = { full_name: "Sam Kerr", application_type: "Renewal", date_of_birth: "1994-05-18", nationality: "United Kingdom", booklet_pages: "32 pages", previous_passport_held: true, expedited_service: false, preferred_appointment: "2026-12-22T10:30:00Z", street_address: "42 Kingfisher Road", city: "London", postal_code: "SW1A 1AA", years_at_address: 4, verification_notes: "Pending automated identity check" }
 
+const renewalOnly = { "x-nava-rule": { effect: "SHOW", when: { field: "application_type", enum: ["Renewal"] } } }
+const CAT_FORM = { ...schema, properties: { ...schema.properties, previous_passport_number: prop("Previous passport number", renewalOnly), lost_report_number: prop("Police report number", { "x-nava-rule": { effect: "SHOW", when: { field: "application_type", enum: ["Replacement"] } } }) } }
+const CATEGORIES = { format: 1, field: "application_type", items: { New: { required: [] }, Renewal: { required: ["previous_passport_number"] }, Replacement: { required: ["lost_report_number"] } } }
+
 function api() {
-  const ctl = { layout: null as unknown, version: 4, failNext: false, writable: true }
-  const type = () => ({ key: "passport", name: "Passport application", number_prefix: "PSP", numbering_mode: "gaps", version: ctl.version, current: true, schema, schema_sha256: "x", fixed_columns: {}, states: { initial: "new", states: ["new", "in_progress"], transitions: [{ from: "new", to: "in_progress" }] }, compat: "compatible", layout: ctl.layout, published_at: at })
+  const ctl = { cat: false, layout: null as unknown, version: 4, failNext: false, writable: true }
+  const type = () => ({ key: "passport", name: "Passport application", number_prefix: "PSP", numbering_mode: "gaps", version: ctl.version, current: true, schema, schema_sha256: "x", fixed_columns: {}, states: { initial: "new", states: ["new", "in_progress"], transitions: [{ from: "new", to: "in_progress" }] }, compat: "compatible", ...(ctl.cat ? { form_schema: CAT_FORM, categories: CATEGORIES } : {}), layout: ctl.layout, published_at: at })
   const record = { id: RID, number: "PSP-0104", version: 5, schema_version: 5, state: "new", data: DATA, created_at: at, updated_at: at }
   const handler: NonNullable<Parameters<typeof startStub>[0]["api"]> = (path, _q, req) => {
     const ok = (body: unknown, headers?: Record<string, string>) => ({ status: 200, body, ...(headers ? { headers } : {}) })
@@ -138,4 +142,38 @@ test("S55 design-check screenshots", async ({ guard }) => {
   await page.goto(`${stub.url}/workspace/tickets/passport/${RID}`)
   await expect(page.getByTestId("pinned-bar")).toBeVisible({ timeout: 15_000 })
   await shot("Workspace / Ticket, Passport application / Pinned sections and Other")
+})
+
+test("S55 category-field screenshots", async ({ guard }) => {
+  test.setTimeout(120_000)
+  const s = api()
+  s.ctl.cat = true
+  stub = await startStub({ dist, api: s.handler, me: { groups: [GROUP], group_paths: [{ id: GROUP, path: "service-desk" }, { id: ADMINS, path: "admins" }] } })
+  guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
+  guard.forbid(TENANTS.acme.tenant_display_name)
+  const { page } = guard
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  const shot = (name: string) => page.screenshot({ path: join(out!, `${name.replace(/ \/ /g, " - ").replace(/[^A-Za-z0-9 ,-]/g, "")}.png`), fullPage: true })
+  const open = async () => {
+    await page.goto(`${stub!.url}/admin/types/passport`)
+    await page.getByRole("tab", { name: "Layout" }).click()
+    await expect(page.getByTestId("layout-tab")).toBeVisible({ timeout: 15_000 })
+  }
+  await open()
+  await expect(page.getByTestId("row-previous_passport_number")).toBeVisible()
+  await shot("Admin / Entity type, Layout tab / Category fields")
+  await shot("Admin / Entity type, Layout tab / Live preview by category")
+
+  const offPortal = LAYOUT.portal.fields.filter((k) => k !== "previous_passport_number")
+  // In a section but off the portal: the switch is enabled and the fix is to turn it on.
+  s.ctl.layout = { ...LAYOUT, sections: LAYOUT.sections.map((x, i) => (i === 0 ? { ...x, fields: [...x.fields, "previous_passport_number"] } : x)), portal: { ...LAYOUT.portal, fields: offPortal } }
+  await open()
+  await expect(page.getByTestId("category-blocked")).toBeVisible()
+  await shot("Admin / Entity type, Layout tab / Required category field not on portal")
+
+  // Left out of every section ("Other"): the switch is disabled and the fix is to pin it or move it.
+  s.ctl.layout = { ...LAYOUT, portal: { ...LAYOUT.portal, fields: offPortal } }
+  await open()
+  await expect(page.getByTestId("category-blocked")).toBeVisible()
+  await shot("Admin / Entity type, Layout tab / Required category field under Other")
 })
