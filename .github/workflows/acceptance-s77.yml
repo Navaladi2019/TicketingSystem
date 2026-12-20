@@ -4,9 +4,9 @@
 # runs scripts/acceptance/s77.sh (steps 1 to 4, nava-worker with NAVA_DATE_SWEEP_INTERVAL=1m,
 # Prometheus from the operator profile), then the S11b case (step 5) on the same stack.
 #
-# Trigger: a manual run only (workflow_dispatch), on a commit before S78. Step 1 expects publishing
-# a date trigger to be refused, and S78 (TICK-1567) allows it, so the kit fails from S78 on. Its
-# successor is acceptance-s78.
+# Trigger: a manual run only (workflow_dispatch), from a branch or tag that points to a commit
+# before S78. Step 1 expects publishing a date trigger to be refused, and S78 (TICK-1567) allows
+# it, so the kit fails from S78 on. Its successor is acceptance-s78.
 #
 # The transcript (no tokens) is uploaded as artifact s77-acceptance-transcript.
 name: acceptance-s77
