@@ -1,0 +1,13 @@
+## 2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted
+- **Decided by:** the Technical Lead, with the UX Design Lead and the Security & Multi-Tenancy Reviewer, on TICK-1428 and TICK-1429.
+- **Yes/No on the portal stays a checkbox.** An untouched one counts as "No" and never blocks a step. A control that forces an answer is out of scope.
+- **The layout applies to the portal raise form and the workspace ticket page only.**
+  - **Workspace "New ticket"** does not use it.
+  - **The requester's own request page** does not either. It lists its fields in schema order and leaves out masked ones. Trigger: the owner or a tenant asks for the same order there. It needs a Stitch design first.
+- **Access rules stays a button to its own page, not a tab.** Accepted by the UX Design Lead.
+- **A layout section can repeat a built-in heading.** With the kit's layout, the ticket page's side panel shows "Details" twice: the built-in heading and the section. Trigger: the next change to that panel, or a tenant reports it. It needs a Stitch design first.
+- **Deferred, for an ADR-014 erratum (Solution Architect):** on a type without categories and with no portal layout, the portal still draws fields the caller can write but not read. The inputs are empty, so no value is shown. Trigger: such a field on a real tenant's portal type.
+- **Accepted, Low (security):** AR-S55-01 (an admin who loses the role keeps seeing the definition already on screen), AR-S55-02 (the `approvals:` canary screens run against the stub only; after S55 merges the S55 kit runs only by hand, so run it when those screens or `:evaluate` change) and AR-S55-03 (a display name can imitate the group label on a request) in the [register](../../security/accepted-risks.md).
+- **Fixed inside S55, not deferred:** the Layout tab left out the fields of a type's categories, and a publish from it dropped those already placed (TICK-1428, PR #1383).
+- **Before S55 is accepted:** the S55 kit gets a step for a category field, on a real stack: place it, publish the layout, see it on the portal form. Until then only component and stub tests cover it. Owner: the Quality, Testing & CI Advisor, in the acceptance check.
+- **Dissent:** none.

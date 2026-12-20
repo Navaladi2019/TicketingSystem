@@ -2,15 +2,15 @@
 title: "The admin console"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts]
-adrs: [ADR-013, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-015]
-stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52]
-operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, docs/acceptance/S55/README.md, docs/acceptance/S55/tools/seed.mjs, console/src/admin/LayoutTab.tsx, console/src/admin/layoutModel.ts, console/src/admin/ImpactPanel.tsx, console/src/admin/approval.ts, console/src/admin/ChangeRequests.tsx, console/src/admin/ChangeRequestDetail.tsx, console/src/admin/AccessView.tsx, console/src/admin/TwoPerson.tsx, console/e2e/s55-kit.spec.ts]
+adrs: [ADR-013, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-012-A1, ADR-014, ADR-015]
+stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52, S53, S54, S55]
+operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme, listGroups, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson]
 packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
 
-Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md), on its story branch. This page covers the admin screens; [The console](console.md) covers the app they run in.
+Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md). The [impact panel and approvals](#the-impact-of-a-change-s55) and the [Layout tab](#layout-s55) are [S55](../stories/s55.md), on its story branch. This page covers the admin screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 
@@ -30,9 +30,12 @@ The audit API also accepts members of the tenant's auditors group. The console d
 |---|---|---|
 | Entity types | `/admin` | Every type: name, key, number prefix, version. 50 at a time, with **Load more**. |
 | New entity type | `/admin/types/new` | Name, key and number prefix, then the field editor on a starting definition. All three stay editable after **Continue to fields**. The key `new` is refused, because `/admin/types/new` is this page. A refused create shows the server's message above the form (with its `Reference`) and marks the key or prefix that is already in use; everything typed and every field added is kept. |
-| One entity type | `/admin/types/<key>` | Tabs **Fields**, **Categories** (S61), **States** and **Versions**, and the backfill banner. |
+| One entity type | `/admin/types/<key>` | Tabs **Fields**, **Categories** (S61), **Layout** (S55), **States** and **Versions**, and the backfill banner. |
 | Edit fields | `/admin/types/<key>/edit` | The field editor. |
-| Access rules | `/admin/types/<key>/access` | The rules, the masks, and **Explain access**. |
+| Access rules | `/admin/types/<key>/access` | The rules, the masks, the impact of the change (S55), and **Explain access**. It opens from a button on the type's page; it is not one of the tabs. |
+| Access change requests (S55) | `/admin/access-change-requests` | Changes waiting for a second administrator, and the decided ones. The side menu shows how many can be approved now. |
+| One request (S55) | `/admin/access-change-requests/<id>` | What would change, the impact, and the buttons this person may use. |
+| Two-person approval (S55) | `/admin/settings/two-person` | The switch for the rule. In the side menu under **Embedding & settings**. |
 | Audit log | `/admin/audit` | The timeline, one entry's details, and **Export**. |
 | Portal theme (S52) | `/admin/theme` | The portal's colours, corner sizes and font, with a preview and a contrast check. In the side menu under **Embedding & settings**. |
 
@@ -44,13 +47,16 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 |---|---|
 | Entity types | `listEntityTypes` |
 | New entity type | `createEntityType` |
-| One entity type | `getEntityType`; `getEntityTypeAccess` for the **Masked** tags; `getEntityTypeVersion` for each version you open; `listEntityTypeBackfillFailures`; `publishEntityTypeVersion` with `If-Match` from the Categories tab |
+| One entity type | `getEntityType`; `getEntityTypeAccess` for the **Masked** tags; `getEntityTypeVersion` for each version you open; `listEntityTypeBackfillFailures`; `publishEntityTypeVersion` with `If-Match` from the Categories and Layout tabs |
 | Edit fields | `getEntityType`, `publishEntityTypeVersion` with `If-Match` |
-| Access rules | `getEntityType` for the fields and states, `getEntityTypeAccess`, `putEntityTypeAccess` with `If-Match`, `explainAccess`, `listPrincipals` for the names in rules and masks |
+| Access rules | `getEntityType` for the fields and states, `getEntityTypeAccess`, `putEntityTypeAccess` with `If-Match`, `explainAccess`, `listPrincipals` and `listGroups` for the names in rules and masks; `evaluateEntityTypeAccess` while you edit, `createAccessChangeRequest` (S55) |
+| Access change requests | `listAccessChangeRequests`, 50 a page; `listPrincipals` |
+| One request | `getAccessChangeRequest`, `getEntityTypeAccess`, `getEntityType`, `evaluateEntityTypeAccess`, then `approveAccessChangeRequest`, `rejectAccessChangeRequest` or `withdrawAccessChangeRequest` |
+| Two-person approval | `getTenantAccessTwoPerson`, `putTenantAccessTwoPerson` to turn it on, `createAccessSettingChangeRequest` to turn it off |
 | Audit log | `listAuditEntries`, `exportAuditEntries`, `listPrincipals` for names |
 | Portal theme | `getTenantTheme`, `putTenantTheme` with `If-Match` |
 
-<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals,getTenantTheme,putTenantTheme -->
+<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals,getTenantTheme,putTenantTheme,listGroups,evaluateEntityTypeAccess,createAccessChangeRequest,createAccessSettingChangeRequest,listAccessChangeRequests,getAccessChangeRequest,approveAccessChangeRequest,rejectAccessChangeRequest,withdrawAccessChangeRequest,getTenantAccessTwoPerson,putTenantAccessTwoPerson -->
 
 ## Entity types
 
@@ -96,12 +102,48 @@ Added by [S61](../stories/s61.md). The **Categories** tab gives each category of
 | `412`: someone else published | Says so, keeps what was typed, and offers **Load the latest version**, which discards it |
 | `categories_not_enabled` | "Categories are not turned on for this installation" ([Turn on categories](../operations/categories.md)) |
 | `category_field_conflict` | On the field: the name is a shared field's, or another category defines it differently |
-| `invalid_layout` for a required category field | Three steps: publish it as optional, place it on the portal form, then require it. Until S55 adds the Layout tab, the second step needs the API |
+| `invalid_layout` for a required category field | Three steps: publish it as optional, place it on the portal form, then require it. The second step is on the [Layout tab](#category-fields-on-the-layout-tab) (S55) |
 | `index_quota_exceeded` | Too many filterable fields; turn one off |
 | `schema_breaking_change` | The change would break existing tickets |
 | Anything else | The server's text, on the field it names or at the top |
 
 A refusal saves nothing. The draft survives a switch to another tab, and leaving the page by an in-app link asks first.
+
+## Layout (S55)
+
+Added by [S55](../stories/s55.md). The **Layout** tab arranges a ticket type's form ([ADR-014](../adr/adr-014.md)). The [portal form](console-portal.md#a-form-with-a-layout-s55) and the [ticket page](console-workspace.md#a-ticket-with-a-layout-s55) follow it. Every control edits a draft; nothing changes until **Publish layout**. Every move has a button, so nothing needs a mouse or dragging.
+
+| You can | How it works |
+|---|---|
+| **Pin** a field | At most 6. They show at the top of the ticket, and first on the portal if they are on it. **Unpin** puts the field first in the first section. |
+| **Add section**, **Rename**, **Remove** | At most 50, with a title of 1 to 80 characters. Removing one moves its fields to **Other (unplaced)** and off the portal. |
+| **Move to section**, **Move up**, **Move down** | For fields. Sections have Move up and Move down too. |
+| **On portal** | Whether the portal asks for the field. Only a pinned field or one in a section can be on it; for a field under **Other** the switch is off and can't be used. |
+| **Include as portal step** | Puts all of the section's fields on the portal, or takes them all off. A section with at least one portal field is a step; steps follow the order of the sections. |
+
+- **No layout yet:** the tab starts with the fields in one section, "Details", and on the portal. Fields that fill fixed columns, such as the state, start under **Other (unplaced)**, unless the portal must ask for them.
+- **Live preview** shows the **Portal** or the **Workspace**. It uses the same rules as the real pages, with empty controls and no ticket data.
+- **Checks while you edit:** a required field without a default must be on the portal, except the state and the requester, as on the server. Until it is, **Publish layout** is off and the field's row says why.
+- **Masked fields** are tagged "Masked for you" and left out of the preview. The tab does this for every field that has a mask, even one you may read. If the masks can't be loaded, the tab shows an error, not an unmasked preview.
+
+**Publishing** makes a new version of the type, with the opened version in `If-Match`. It changes no ticket. A refusal (`422 invalid_layout`) is shown on the field it names, or at the top. If someone else published first, the page says the type has a newer version. The draft stays in both cases.
+
+### Category fields on the Layout tab
+
+On a type with [categories](#categories-s61) the tab lists the shared fields and every category's fields. A category's field has the tag **Category field** and is placed like any other.
+
+- **Required in a category:** the field is tagged "Required in Hardware". Without a default it must be on the portal, even when that category is retired. Until it is, **Publish layout** is off, a message at the top counts such fields, and each one's row says what to do.
+- **The preview has its own category.** Change the category field in the preview to see each category's form. This choice is never saved or published. Retired categories are not offered.
+- **When the preview shows no category fields:** in both previews when the category field is masked or every category is retired, and in the **Portal** preview also when the category field is not on the portal.
+- **Other show and hide rules** don't hide a field in the preview. They do on the real form and ticket.
+
+### Before you put a field on the portal
+
+A requester is only asked for fields they may write. The default access rule lets them write **Short description** and **Description**, so any other field stays off their form even when it is **On portal**. The tab does not warn about this. First:
+
+1. Add the field to the `fields` list of the rule that lets requesters write (`default_requester_new` in the default rules). The access page doesn't show that list, so this step needs the API ([Access API](access-api.md), [ADR-010-A7](../adr/adr-010-a7.md)).
+2. This gives people more access. While the two-person rule is on, file it as a change request and have a second administrator approve it.
+3. Then put the field on the portal here and publish.
 
 ## Access rules
 
@@ -121,7 +163,7 @@ A rule of any other shape is edited as JSON, and so are the named conditions. Ba
 
 When a rule lists several "member of" entries in one "any", the page shows them as one list (all groups and all users, each once) and saves them as one entry once you edit the rule. A rule you don't edit goes back as it was read. The values of a condition can be typed with commas: `new, closed` is two values.
 
-Groups are shown by path when you are in them, and people by name, in the rule's sentence as well as in its editor. Anything else is a short id, with the full id on hover. To name someone else, paste their id; the server refuses an id from outside the tenant.
+Groups are shown by path, and people by name, in the rule's sentence as well as in its editor. Anything else is a short id, with the full id on hover. **Search groups** finds any group of the tenant by part of its path (S55). To name a person, paste their id; the server refuses an id from outside the tenant.
 
 ### Masks
 
@@ -132,6 +174,62 @@ A mask hides a field from everyone its **Can read** list doesn't name. **Can cha
 - Every save sends the full `masks` list, even when only a rule changed.
 - A mask on a field the schema doesn't have is shown as **Unknown field** and goes back unchanged. Only **Remove mask** takes it out. Since S61 the picker also lists the fields of every category, in a group of their own and tagged **Category field**, so a mask on one is no longer unknown.
 - A mask that is already published can't be moved to another field. Remove it and add a new one.
+
+### The impact of a change (S55)
+
+While you edit, the **Dry-run impact** panel asks the server what the draft would do (`access:evaluate`, 300 ms after the last change). Nothing is written and no ticket is read.
+
+| The panel shows | Meaning |
+|---|---|
+| **Narrowing** | Only takes access away. Publishes at once. |
+| **Widening** | Gives someone more access, or can't be shown not to. Needs a second administrator while the two-person rule is on. The reasons are listed in words. |
+| **First version** | The type had no rules. Publishes at once. |
+| A row per operation | People before and after: "all" tickets, "some" (depends on the ticket) or "none" |
+| A line per masked field | How many people can use it before and after, such as "Read: 1,840 people can use it → 14". Counts only, never a value. |
+| "About" | Above 256 group combinations the counts are approximate |
+
+A rule the server would refuse shows its message on the rule or mask, and **Publish access** is off until it is fixed. If the check fails or too many run at once, the panel says so; you can keep editing and publish.
+
+### A change that needs a second approval (S55)
+
+While the [two-person rule](core-acl.md#two-person-approval-s53) is on, **Publish access** on a widening change publishes nothing. The page says why and offers:
+
+- **Request approval:** files the change. The page shows **Request filed**, when it expires (7 days) and a link, and goes back to the published rules.
+- **Keep editing.**
+
+```mermaid
+flowchart TD
+    A[Publish access] --> Q{Does it give<br/>anyone more access?}
+    Q -- no --> P[Published at once]
+    Q -- "yes, rule on" --> N[Nothing published:<br/>the reasons, and Request approval]
+    N --> R[Pending, for 7 days]
+    R -- "another admin approves" --> V[New access version,<br/>published by the approver]
+    R -- "another admin rejects" --> X[Closed]
+    R -- "the requester withdraws" --> X
+    R -- "7 days pass" --> E[Expired: file a new one]
+    R -- "other rules are published first" --> S[Stale: file a new one]
+```
+
+### Access change requests (S55)
+
+The list has the tabs **Pending**, **All**, **Approved**, **Rejected** and **Withdrawn**. Each row shows what it changes, the first reason, who asked, how old it is and when it expires. "Pending · Stale" and "Pending · Expired" can't be approved.
+
+One request shows **What changes**: the whole before and after of every rule, condition and mask that differs. Groups and people are labelled apart, because a person could name themselves like a group. The impact is worked out again when the page opens, not read from the request.
+
+| Who | Buttons |
+|---|---|
+| The person who asked | **Withdraw request** only |
+| Another administrator, while it can be approved | **Approve** and **Reject** |
+| Another administrator, stale or expired | **Reject** only |
+
+- **Approve stays off until both the comparison and the impact have loaded.** If either can't be loaded, the page says the request can't be approved from here.
+- A stale or decided request shows the rules it holds, without a comparison.
+- The server decides who may approve, and checks again on the click. The page puts its refusals in words: it is your own request; you became an administrator after it was filed, or share an email address or sign-in identity with the person who asked; it expired; it is stale; it was already decided.
+- After an approval the page shows "Applied as access version N" and "Published by (approver)".
+
+### The two-person rule (S55)
+
+**Two-person approval** has one switch. Turning it on takes effect at once. Turning it off files a request: the switch stays **On** and can't be used, and the page links to the request until another administrator decides. A tenant with one administrator asks the operator ([nava-onboard](nava-onboard.md#turning-the-two-person-rule-off-for-a-one-admin-tenant-s53)).
 
 ### When someone else saved first
 
@@ -241,7 +339,7 @@ The message sits under the colour to change. For button text that is the backgro
 
 ## Hidden fields on these screens
 
-The [browser canary](../security/09-acl-masks-read.md#the-browser-canary-ci-c5) opens the Fields page, the audit log and both export formats as an admin the mask hides the field from: on the stub in Chromium, and on the real stack in Chromium, Firefox and WebKit. The other admin screens load no ticket data; `console/e2e/canary/routes.ts` lists each with its reason.
+The [browser canary](../security/09-acl-masks-read.md#the-browser-canary-ci-c5) opens the Fields page, the audit log and both export formats as an admin the mask hides the field from: on the stub in Chromium, and on the real stack in Chromium, Firefox and WebKit. The Access change requests screens are walked too, [on the stub only](../security/09-acl-masks-read.md#access-change-requests-s55). The other admin screens load no ticket data; `console/e2e/canary/routes.ts` lists each with its reason.
 
 ## The Stitch screens
 
@@ -256,6 +354,10 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | One entity type: Categories (S61) | [No usable selector](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ba28753287c046e8b7fd42d04ec8b64b), [First setup](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a51b86926ca04ece8814f7e38cae9c8b), [Published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=be53b36e89884a848c4c03269cde8d47), [Retired category](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2c1e5095339b4e45827dab1096bb008d), [Category locked](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f7c4cb3148824413b7126c3f96c26e28), [Field used in two categories](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3a5e8b7372124895be5239b7ea099a75), [Refusal on a field](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6a40784ed51d404683e8f1b188e83a60), [Refusal at the top](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2126b7e57e6a489b9ee600ec9398caa3), [Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e21ae1fa1d6b4c1cbf536102e176ce3e), [Categories not enabled](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=7a460bd7643e4324be8901e4eae68bfe), [Required not available](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=93b03899c79a4a0c8e0d61144fbd768c) |
 | Access rules: the mask picker (S61) | [Category field listed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=feaa0114b71b4bf18f742d4c92a9502c) |
 | Access rules and Explain access | [Explain allowed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=de3844cc662e4b31a46a3b69c56bfb5d), [Explain denied](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d479e919161c44efb606a020fdd8f79c), [Access Explain](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=4cbd981f98874101892b980630d753c9) |
+| One entity type: Layout (S55) | [No layout yet](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f24322cf22d840ea9a25f18a2cd5996d), [Arranged](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dcd156b957aa4c1c8669d4da331f674b), [Invalid layout](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c3039e79ea084305b775acf8cfc3affe), [Published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c9e4f0dde20d44898333413d9899ba50), [Category fields](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6d1cf3264dcf49a381c99379aa27a91b), [Preview by category](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ad9479e5f7f34e5d81856051351dc82d), [Required category field not on the portal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b2691d18791048ad87d93823de5442ba) |
+| Access rules: impact and approval (S55) | [Editing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=481dad0881be46a58a6d36bb064f9d25), [Narrowing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bb950d189e4d45458dac004185cbbcb2), [Rule problem](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6fbe4fa814ce4b3a98ecbea93688e53d), [Needs second approval](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee109e955ff54af6a7398b2af627c115), [Request filed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=241fc6cb05244bb6b46a83cd270f08e1) |
+| Access change requests (S55) | [List](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9efa0e2cbc0a4dc7b50ff78351f7bcd9), [Empty](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f53f19322eca419a8d95adf23a041d26), [One request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=989e0da0920345d5ba89f4db1edff886), [As the requester](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54091ac12fb84cffa0d6647f0a776cfa), [Stale or expired](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=544ccbec3b28492499e1c0563f7737ad), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2ee824871e104966902e5f048b96f908), [Approved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a1dcb25687c6426db990fd3010378ce0) |
+| Two-person approval (S55) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6923f5edb9824691aafea48c55b1b9b5), [Pending](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9ea87460fb0a4084bd280718dee275fd) |
 | Audit log | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11e102a6f27148718514adbddafd35c7), [Audit Log & Verifiable Export](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2eaa120faead493d957abc742443c263) |
 | Export | [Export dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1b47d593b9234cf6ab4001b516e98e32) |
 | Portal theme (S52) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=56003028db944e1b892b9b6da9b5b8de), [Contrast failure](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=034a3e9372c54084acf22043ec5cc568), [Server refusal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee92c71aef38481e9eced96dea2d0986), [Changed elsewhere](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a3369648753948eba06f9e19d713c2fd), [Saved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b4b845db597c420e96bb182b1a009921), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0a501ba7f8764dc1b8a319dcf87ebe73), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c8a68d627aed46a9b135fa6ceb5d0bdf) |
@@ -273,7 +375,8 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 - **The Fields tab shows shared fields only.** A category's fields are on the Categories tab.
 - States and transitions are read-only.
 - A type with the key `new`, created through the API, can't be opened in the console: `/admin/types/new` is the create page. The console refuses the key; the API does not.
-- There is no dry run of a rules change: **Explain access** answers for one person and one ticket, from the published rules.
+- **Explain access** answers for one person and one ticket, from the published rules only, never from the draft.
+- An administrator who loses the role keeps seeing the type's definition already on screen until they reload (`AR-S55-01`). The server checks their rights on every read of the masks and every publish.
 
 ## Proving tests
 
@@ -283,6 +386,9 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 | Rules, masks, the unknown-field mask in every kind of save, the `412`, the explainer | `console/test/component/admin-access.test.tsx` |
 | The Categories tab: setup, retire, lock, limits, every refusal, what is sent (S61) | `console/test/component/admin-categories.test.tsx`, `console/test/unit/admin-categories.test.ts` |
 | The Categories journey by keyboard, on the real stack in three browsers (S61) | `console/e2e/category-admin-stack.spec.ts`. The switched-off and tenant B checks run only in the S61 kit |
+| Impact panel, second approval, the requests list and one request, the setting (S55) | `console/test/component/admin-approval.test.tsx`, `admin-approval-adversarial.test.tsx`, `admin-approval-adversarial2.test.tsx`, `admin-approval-adversarial3.test.tsx`, `console/test/unit/approval.test.ts` |
+| The Layout tab: moves, limits, refusals, a failed refresh, masked fields (S55) | `console/test/component/admin-layout.test.tsx`, `admin-layout-categories.test.tsx` (category fields), `console/test/unit/admin-layout-model.test.ts` |
+| Both journeys on a real stack, as two administrators, a requester and tenant B (S55) | `console/e2e/s55-kit.spec.ts`, run by the `acceptance-s55` workflow |
 | The log, the diff, filters, every export state, the 31-day cap | `console/test/component/admin-audit.test.tsx` |
 | Portal theme: preview, every check and refusal, the `412`, keyboard (S52) | `console/test/component/theme.test.tsx`, `console/test/unit/theme.test.ts` |
 | Portal theme saved, then seen in the portal and not by tenant B (S52) | `console/e2e/theme-stub.spec.ts` in three browsers; on the real stack in Chromium, `console/e2e/theme-stack.spec.ts` |
@@ -296,6 +402,6 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 ## Related
 
 - [The console](console.md), [Access API](access-api.md), [Record access rules](core-acl.md), [Field masks](core-masks.md), [The metadata engine](core-metadata.md), [Audit](../database/audit.md), [The tenant theme](tenant-theme.md)
-- [S49](../stories/s49.md), [S52](../stories/s52.md), [S61](../stories/s61.md), [ADR-015](../adr/adr-015.md), [ADR-013](../adr/adr-013.md)
+- [S49](../stories/s49.md), [S52](../stories/s52.md), [S55](../stories/s55.md), [S61](../stories/s61.md), [ADR-012-A1](../adr/adr-012-a1.md), [ADR-014](../adr/adr-014.md), [ADR-015](../adr/adr-015.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)

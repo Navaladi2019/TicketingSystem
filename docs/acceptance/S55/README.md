@@ -63,4 +63,4 @@ npx playwright test --project s55-kit
 | 2. The impact panel shows keys and counts only | The canary in `s55-kit.spec.ts`, checked in every response body and page text by the shared guard (`guard.forbidValue`), with red-path checks in `guards-body-canary.spec.ts` and `guards-body-canary-gaps.spec.ts` and, for what the console sends, `guards-body-canary-sent.spec.ts`; `ImpactPanel.tsx` renders only keys and numbers |
 | 3. The kit runs on a fresh stack | [Run 50539195112](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50539195112): fresh stack, seed and all 11 checks green. The workflow runs again on every pull request into the story branch |
 
-The browser checks change tenant A's access, setting and layout: run them once per fresh stack.
+The browser checks change tenant A's access, setting and layout, and leave tenant B's two-person rule on: run them once per fresh stack.

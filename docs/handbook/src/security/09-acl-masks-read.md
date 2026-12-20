@@ -6,7 +6,7 @@ sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, conso
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7, ADR-012-A1]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding, access_change_request]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead, TestAccessVersionsAreInsertedBehindTheGate, TestClassifyIsSound, TestApproveChangeRequestRefusals, TestSharedEmail, TestSharedLink, TestMissingEmailIsNotSeparate, TestIntegrationRequesterIsNotASecondPerson, TestStoredRequestOfAnIntegrationIsNotApproved, TestApproveAndWithdrawRace, TestEvaluateAccessReadsNoRecordAndWritesNothing, TestImpactCountsOnlyTheTransactionsTenant, TestReadsMaskedFieldCoversTheTrace]
@@ -280,6 +280,14 @@ The type's own definition (`getEntityType`) is exempt: it is configuration and n
 
 These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category or category field; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
 
+### Access change requests (S55)
+
+Added in [S55](../stories/s55.md). The list of access change requests and the page of one request are walked as `approvals: …`. They hold rules, field names and counts, never a record. The stub's requester has `CANARY-V` in their name, so a page that never loaded fails. With the mask removed the answers carry `CANARY-M`, and both screens must fail.
+
+They run against the stub only: on a real stack a request needs a second admin, and the canary has one. The security review accepted that (`AR-S55-02`). The [S55 kit](../../../acceptance/S55/README.md) is the real-stack check of these screens. It masks a salary of 424242 from everyone but HR, and fails if that number is in the page text or an API answer of anyone else it signs in. Hanna, in HR, must see it, which proves the mask is what hides it. The kit runs on every pull request into the S55 story branch, and after that only by hand. So run it by hand when a change touches these screens or the `:evaluate` route.
+
+**What the page sends** is checked too (TICK-1429). A write whose body the browser does not give to the test is a failure, because it was not checked. A Blob or beacon body in WebKit is the known exception.
+
 ### Adding a console route
 
 **A new route turns the `console` job red until it is covered.**
@@ -291,8 +299,8 @@ change:
    loads ticket data. It opens each tab and panel, starts each download, and
    checks `CANARY-V` in each part.
 2. A one-line reason in `NO_RECORD_ROUTES` (`routes.ts`), when it loads none.
-   Today: `/`, the type picker, the types list, new type, edit type and the
-   access rules page.
+   Today: `/`, the type picker, the types list, new type, edit type, the
+   access rules page, the portal theme and the two-person setting.
 
 A reason for a route that is gone, or that has a screen, is red too. A
 download in a format the walk cannot read fails as well. The steps are in the
