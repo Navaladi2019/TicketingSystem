@@ -22,7 +22,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-20</span> <span class="src">ADR-022-A1 · issue TICK-1617 · changes ADR-022 (removing a customer) and ADR-021 (moving a customer)</span>
+<span class="pill" id="status">PROPOSED · revision 1 · 2026-12-20</span> <span class="src">ADR-022-A1 · issue TICK-1617 · changes ADR-022 (removing a customer) and ADR-021 (moving a customer)</span>
 <h1>People's requests skip the removal check</h1>
 <blockquote><strong>The decision.</strong> The database check that freezes a customer being removed will run for our background jobs only. People are refused earlier, when we check who they are. Before anything is copied or deleted, the removal command waits for every request that was already running.</blockquote>
 
@@ -31,9 +31,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Remove a departing customer safely, without slowing down everyone else's daily work.</td></tr>
 <tr><td><strong>Today</strong></td><td>Removing a customer is designed but not built. The design put a small database check in front of every piece of work for every customer, each click included. Nobody has measured what that costs.</td></tr>
-<tr><td><strong>What's new</strong></td><td>Only background jobs (work our servers do on their own, such as running workflows) go through the database check. A person's request is refused when we look up who they are, because that step already reads whether the customer is switched on. Each request also gets a time limit, so old requests can't linger, and the removal command waits for the last of them to end.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>All customers:</strong> no added cost when they use the product. <strong>Users of a customer being closed:</strong> refused on their next click, as planned before. <strong>Our staff:</strong> no change in the steps they follow. <strong>Engineers:</strong> a slightly larger first task, and no speed test.</td></tr>
-<tr><td><strong>Risks</strong></td><td>For people's requests, the database is no longer the last line of defence. One rare case remains: a server that freezes for more than an hour in the middle of a request, then wakes up and writes. Two recounts of the data would catch it, unless it wakes after the last one.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Only background jobs (work our servers do on their own, such as moving a ticket to its next step) go through the database check. A person's request is refused when we look up who they are, because that step already reads whether the customer is switched on. Each request also gets a time limit, so old requests can't linger, and the removal command waits for the last of them to end.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>All customers:</strong> no added cost when they use the product. <strong>Users of a customer being closed:</strong> refused from the moment the customer is switched off, at least an hour before closing, as planned before. While the account is closing they are told so; once their user records are deleted, they get the ordinary "not signed in" answer. <strong>Our staff:</strong> no change in the steps they follow. <strong>Engineers:</strong> a slightly larger first task, and no speed test.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If the API let a person's request through by mistake, the database would no longer stop it. One rare case remains: a server that freezes for more than an hour in the middle of a request, then wakes up and writes. We count the customer's records again after the copy and before the end, and stop if a number is off. That would catch it, unless it wakes after the last one.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, a test shows that creating a ticket never calls the check and that every background job does. At the end, a test keeps an old request open while a customer is being closed. The final copy must wait for it, and must contain what it wrote.</td></tr>
 </table>
 
@@ -54,15 +54,15 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </g></svg>
 <figcaption>Copying starts only when all three kinds of work have stopped.</figcaption>
 </figure>
-<p>A customer must also be switched off for at least an hour before closing can start. The longest request we allow is 16 minutes (a large audit download). Most are limited to 60 seconds. So a request from before the switch-off is long gone when closing begins.</p>
+<p>A customer must also be switched off for at least an hour before closing can start. The longest request we allow is 16 minutes (a large audit download). All others are limited to 25 seconds, and no setting can raise that above 60. Small clean-up work that a request leaves behind must start within 10 seconds of that limit, or the database code refuses it. So a request from before the switch-off is long gone when closing begins, except in the rare case in section 6. The services refuse to start with settings that would break this.</p>
 
 <h2>3. The four open points</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td>Who refuses people until the planned API gateway (one shared entry point for all requests) exists?</td><td>Our API does it already: it lets in only users of customers marked active, and it asks on every request. The gateway can be added later, but <strong>must not replace</strong> this check.</td></tr>
-<tr><td>What about requests already running?</td><td>They get a time limit, which they don't have today. The removal command then lists the older ones that are still open and waits for each.</td></tr>
+<tr><td>What about requests already running?</td><td>They get a time limit, which they don't have today. Someone whose request hits it is asked to try again, and trying again never creates a duplicate. The removal command then lists the older ones that are still open and waits for each.</td></tr>
 <tr><td>What about moving a customer to another copy of the platform?</td><td>Only the customer being moved goes through the check, and only during its move. The move waits 17 minutes before its pause, so that no unchecked request is left. Data is being copied in that time anyway.</td></tr>
-<tr><td>Which services keep the check?</td><td>All background jobs, incoming webhooks and mail, and our own staff commands. Exempt: the API people use, audit pages, and the future page for customers' own customers.</td></tr>
+<tr><td>Which services keep the check?</td><td>All background jobs, incoming webhooks and mail, and our staff commands that change a customer's setup for searching or access. Exempt: the staff commands that close, export and delete the customer itself, because they must work on a closed one; the API people use, audit pages, and the future page for customers' own customers.</td></tr>
 </table>
 
 <h2>4. Options considered</h2>
@@ -73,16 +73,17 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>No check, only the future gateway</td><td><span class="bad">Rejected.</span> Background jobs never pass through a gateway, so they could write while data is being copied or deleted.</td></tr>
 <tr><td>Trust the one-hour switch-off alone</td><td><span class="bad">Rejected.</span> Requests have no time limit today, so an hour by itself proves nothing.</td></tr>
 </table>
-<p>One safety choice: every service is checked <em>unless</em> it is named as exempt. If someone adds a service and forgets this rule, it is checked.</p>
+<p>One safety choice: every service is checked <em>unless</em> it is named as exempt. If someone adds a service and forgets this rule, it is checked. The same goes for work inside the API that belongs to no person's request.</p>
 
 <h2>5. How it ships</h2>
-<p>Nothing needs to be migrated, because removal isn't built. The change goes into the first and fourth tasks of the removal story (S64). The speed test that had to run first is cancelled; it was never run, so we have no figure for what the check costs.</p>
+<p>Nothing needs to be migrated, because removal isn't built. The change goes into the first, third and fourth tasks of the removal story (S64). The speed test that had to run first is cancelled; it was never run, so we have no figure for what the check costs.</p>
 
 <h2>6. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
-<tr><td>A server frozen for over an hour mid-request could write late</td><td>It needs a rare fault at an exact moment, and the data is counted again after the copy and before the customer is marked deleted</td><td>We see a frozen server in production</td></tr>
+<tr><td>A server frozen for over an hour mid-request could write late</td><td>It needs a rare fault at an exact moment, and the data is counted again after the copy and before the customer is marked deleted. If the server wakes after the last count, nobody notices: one stray record stays and the deletion report is wrong. It can never reach another customer</td><td>We see a frozen server in production</td></tr>
 <tr><td>The API's own check is now essential for this</td><td>It exists, and it runs on every request</td><td>Someone proposes that the gateway should replace it</td></tr>
+<tr><td><strong>Not accepted yet:</strong> during a move, a server frozen for over 17 minutes could lose a user's change</td><td>Moves aren't built. This must be solved before they are</td><td>Planning of moves starts</td></tr>
 <tr><td>A move takes at least 17 minutes before its pause</td><td>The customer keeps working during that time</td><td>A move must be faster</td></tr>
 </table>
 
@@ -91,7 +92,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
 <tr><td>The API lets in only active customers' users, on every request</td><td>Read in the code</td><td><span class="good">Yes</span></td></tr>
 <tr><td>The removal command can see and wait for older requests without extra rights</td><td>Test on PostgreSQL 16.10, our database version</td><td><span class="good">Yes</span>, even for one that hasn't written anything yet; newer requests don't make it wait longer</td></tr>
-<tr><td>The time limit really stops a request from writing</td><td>Not yet tested</td><td><span class="warn">To be proved</span> by a test in the first task</td></tr>
+<tr><td>The time limit stops a request from writing</td><td>The reviewer's test of our database code, also through the connection pooler we use</td><td><span class="good">Yes</span>, nothing was written late. The limit itself isn't built; a test in the first task must prove it</td></tr>
+<tr><td>Clean-up work after a request also stops in time</td><td>The same test, on the first version of this decision</td><td><span class="bad">No.</span> It could start late, so this version adds the 10-second rule. A test in the first task must prove it</td></tr>
 <tr><td>What the check would have cost per request</td><td>Not measured</td><td><span class="warn">Unknown</span></td></tr>
 </table>
 <p class="src">Normative text: <code>docs/adr/ADR-022-A1-fence-background-jobs-only.md</code>. Test: <code>docs/adr/ADR-022/A1/spikes/</code>.</p>
