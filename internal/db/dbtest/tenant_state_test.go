@@ -78,6 +78,8 @@ ALTER TABLE tenants DROP CONSTRAINT tenants_state_check,
 CREATE FUNCTION tenants_onboard_state_guard() RETURNS trigger
     LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 BEGIN
+    -- NULL skips the row: the statement changes nothing and reports 0 rows, as
+    -- it did when no policy showed an active tenant to this UPDATE.
     RETURN NULL;
 END
 $$;
@@ -104,6 +106,65 @@ func rollbackMigrations(t *testing.T) fs.FS {
 	}
 	out[tenantStateMigration] = &fstest.MapFile{Data: []byte(up + "-- +goose Down\n" + tenantStateUndo)}
 	return out
+}
+
+// publicSchema lists every relation, column, constraint, index, trigger, policy and
+// function of the public schema, with its definition and privileges, one a line.
+func publicSchema(t *testing.T, super *pgx.Conn) []string {
+	t.Helper()
+	return strings.Split(queryString(t, super, `SELECT string_agg(o, E'\x01' ORDER BY o COLLATE "C") FROM (
+		SELECT concat_ws(' ', 'relation', c.oid::regclass, c.relkind, c.relrowsecurity, c.relforcerowsecurity, c.relacl) AS o
+		FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+		UNION ALL SELECT concat_ws(' ', 'column', c.oid::regclass, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(d.adbin, d.adrelid), a.attacl)
+		FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+		WHERE c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+		UNION ALL SELECT concat_ws(' ', 'constraint', conrelid::regclass, conname, convalidated, pg_get_constraintdef(oid))
+		FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+		UNION ALL SELECT concat_ws(' ', 'index', pg_get_indexdef(i.indexrelid), i.indisvalid)
+		FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE c.relnamespace = 'public'::regnamespace
+		UNION ALL SELECT concat_ws(' ', 'trigger', g.tgenabled, pg_get_triggerdef(g.oid))
+		FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE c.relnamespace = 'public'::regnamespace AND NOT g.tgisinternal
+		UNION ALL SELECT concat_ws(' ', 'policy', tablename, policyname, permissive, roles, cmd, 'USING', qual, 'CHECK', with_check)
+		FROM pg_policies WHERE schemaname = 'public'
+		UNION ALL SELECT concat_ws(' ', 'function', p.proowner::regrole, p.proacl, pg_get_functiondef(p.oid))
+		FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
+		    AND NOT EXISTS (SELECT FROM pg_depend e WHERE e.objid = p.oid AND e.classid = 'pg_proc'::regclass AND e.deptype = 'e')) x`), "\x01")
+}
+
+// tenantStateUndo leaves the schema as it was before the migration, so the
+// older Down tests that step over it see the schema they were written for.
+func TestTick1489UndoRestoresTheSchema(t *testing.T) {
+	m := freshCluster(t)
+	if _, err := migrateFS(t, m, migrationsBefore(t, tenantStateMigration)); err != nil {
+		t.Fatalf("migrate to the previous version: %v", err)
+	}
+	super := superNava(t)
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
+		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := publicSchema(t, super)
+	if _, err := p.ApplyVersion(t.Context(), tenantStateVersion, true); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if slices.Equal(publicSchema(t, super), before) {
+		t.Fatal("control: the migration changed nothing that publicSchema reads")
+	}
+	if _, err := p.ApplyVersion(t.Context(), tenantStateVersion, false); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	after := publicSchema(t, super)
+	for _, o := range before {
+		if !slices.Contains(after, o) {
+			t.Errorf("the undo lost or changed: %s", o)
+		}
+	}
+	for _, o := range after {
+		if !slices.Contains(before, o) {
+			t.Errorf("the undo left or changed: %s", o)
+		}
+	}
 }
 
 func tenantRow(t *testing.T, super *pgx.Conn, id string) string {
