@@ -80,6 +80,23 @@ it("C: a draft made on v4 is not sent as If-Match v5 after a background refetch"
 const P = (over: Partial<FakeType>): FakeType => ({ key: "passport", name: "Passport", ops: ["read", "create"], writable: ["a", "flag", "notes"], readable: ["a", "flag", "notes"],
   schema: { type: "object", required: [], properties: { a: { type: "string", title: "Alpha" }, flag: { type: "boolean", title: "Flag" }, notes: { type: "string", title: "Notes" } } },
   layout: { format: 1, pinned: [], sections: [{ key: "s", title: "S", fields: ["a"] }], portal: { fields: ["a"], steps: ["s"] } }, ...over }) as FakeType
+const noFields = async () => {
+  await expect.poll(() => document.querySelector("[data-testid=raise-no-fields]")?.textContent).toContain("This request type cannot be raised here")
+  expect(document.querySelector("[data-testid=raise-no-fields]")!.textContent).toContain("Ask a tenant admin to make it available for you.")
+  expect(document.querySelector("form")).toBeNull()
+  expect(document.body.textContent).not.toContain("Submit request")
+  expect(document.body.textContent).not.toContain("Alpha")
+}
+it("D: every portal field masked shows the no-fields panel, no form and no Submit", async () => {
+  const made = fakeApi({ me: { group_paths: [] }, types: [P({ readable: ["notes"] })] })
+  await renderApp(made.api, "/portal/raise/passport")
+  await noFields()
+})
+it("D2: a layout with no portal field shows the no-fields panel", async () => {
+  const made = fakeApi({ me: { group_paths: [] }, types: [P({ layout: { format: 1, pinned: [], sections: [{ key: "s", title: "S", fields: ["a"] }], portal: { fields: [] } } })] })
+  await renderApp(made.api, "/portal/raise/passport")
+  await noFields()
+})
 it("E: a Yes/No field that is not on the portal is not sent", async () => {
   const made = fakeApi({ me: { group_paths: [] }, types: [P({})] })
   await renderApp(made.api, "/portal/raise/passport")

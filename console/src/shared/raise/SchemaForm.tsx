@@ -1,11 +1,13 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
+import { FileQuestionIcon } from "lucide-react"
 import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, hiddenByRules, optionsOf, parseRule, portalView, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Layout, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
 import { useT } from "~/i18n/i18n"
+import { StatePanel } from "~/states/states"
 import { instantToZonedText, zonedTextToInstant } from "~/i18n/time"
 
 export type Values = Record<string, unknown>
@@ -460,6 +462,10 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
     }
   }
 
+  // Nothing left to ask for (every field masked, or none on the portal): no form and no Submit, and no field is named.
+  if (drawn.length === 0) {
+    return <StatePanel testId="raise-no-fields" icon={<FileQuestionIcon className="size-10" />} title={t("form.noFields.title")} body={t("form.noFields.body")} alert />
+  }
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
       {banner ? (

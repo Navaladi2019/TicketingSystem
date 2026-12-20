@@ -1,4 +1,6 @@
 {
+  "form.noFields.title": "This request type cannot be raised here",
+  "form.noFields.body": "Ask a tenant admin to make it available for you.",
   "admin.layout.categoryField": "Category field",
   "admin.layout.requiredIn": "Required in {names}",
   "admin.layout.previewingCategory": "Previewing category: {category}. Change {field} to preview another category.",
