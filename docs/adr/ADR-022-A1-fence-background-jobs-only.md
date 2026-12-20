@@ -8,7 +8,7 @@ issue: TICK-1617
 rfc: "none (owner's decision on TICK-1604, 2026-12-20)"
 supersedes: none
 amends: "[[ADR-022-tenant-offboarding]] D2, Consequences (build order), CI-3 and CI-9; [[ADR-021-customer-pods]] D7, Consequences and P5; [[ADR-016-operator-tenant-management]] D5 (three more states)"
-evidence: "docs/adr/ADR-022/A1/spikes/older-transactions.sh and .out (PostgreSQL 16.10)"
+evidence: "docs/adr/ADR-022/A1/spikes/older-transactions.sh and older-transactions-output.txt (PostgreSQL 16.10)"
 deciders: "vknavaladi (the fence covers background jobs only); Solution Architect (author of the rest); Technical Architect and Security & Multi-Tenancy Reviewer (critique pending)"
 ---
 
