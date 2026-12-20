@@ -248,7 +248,8 @@ func routeAuth(reg *problem.Registry, operatorOnly bool, tenant, operator func(h
 	}
 }
 
-// operatorAuth authenticates an operator token. A valid tenant token is 403, a
+// operatorAuth authenticates an operator token. A valid tenant token, a
+// suspended tenant's included (ADR-016 D5), is 403 forbidden, a
 // missing or invalid token is 401, and an operator route with no operator
 // resolver configured is 501. It also reads the body, fingerprints the request
 // with idempotency.RequestHash (the path without its query, so a stray query
@@ -271,7 +272,7 @@ func operatorAuth(reg *problem.Registry, log *slog.Logger, ops identity.Operator
 			op, err := ops.ResolveOperator(ctx, raw)
 			switch {
 			case errors.Is(err, identity.ErrInvalidToken), errors.Is(err, identity.ErrTenantUnresolved):
-				if _, terr := tenants.Resolve(ctx, raw); terr == nil {
+				if _, terr := tenants.Resolve(ctx, raw); terr == nil || errors.Is(terr, identity.ErrTenantSuspended) {
 					log.InfoContext(ctx, "operator route refused a tenant token")
 					reg.Write(w, r, problem.Forbidden)
 					return
@@ -369,6 +370,8 @@ func onboardError(err error) error {
 		return &problemError{problem.DomainClaimed, nil, err}
 	case errors.Is(err, onboard.ErrConflict):
 		return &problemError{problem.OnboardingConflict, nil, err}
+	case errors.Is(err, onboard.ErrTenantSuspended):
+		return &problemError{problem.OnboardingTenantSuspended, nil, err}
 	}
 	return err
 }

@@ -7,7 +7,7 @@ API or reads Keycloak-specific claims.
 
 | Piece | Where | Who fills it |
 | --- | --- | --- |
-| `IdentityResolver`, `OperatorResolver`, `DirectoryAdmin`, `ErrInvalidToken`, `ErrTenantUnresolved` | `internal/identity` | T15 |
+| `IdentityResolver`, `OperatorResolver`, `DirectoryAdmin`, `ErrInvalidToken`, `ErrTenantUnresolved`, `ErrTenantSuspended` | `internal/identity` | T15 |
 | Access-token validation (A.1 step 1), `ResolveOperator` | `internal/identity/keycloak` | T15 |
 | Tenant resolution (A.1 steps 2–4) | `keycloak.Adapter.Resolve`, reading `identity.Store` (`internal/identity/pgstore`) | T17, see [tenant-resolution.md](tenant-resolution.md) |
 | `DirectoryAdmin` adapter | `internal/identity/keycloak` | T18 |
@@ -31,7 +31,7 @@ flowchart TD
   V -- no --> X
   V -- yes, tenant resolver --> O{exactly one organization?}
   O -- no --> U[ErrTenantUnresolved]
-  O -- yes --> T17[T17: binding, idp claim,<br/>federated links]
+  O -- yes --> T17[T17: binding, idp claim,<br/>federated links,<br/>then tenant state]
   V -- yes, operator resolver --> Role{realm role<br/>nava-operator?}
   Role -- no --> X
   Role -- yes --> AL{iss, sub on<br/>Config.Operators?}
@@ -66,8 +66,10 @@ flowchart TD
   secret, never makes anyone an operator. On the stack the list is the pinned
   id of `operator@nava.test`, and `TestOperatorRoleMembersAllowListed` fails if
   `nava-operator` has any other member, directly or through a group.
-- **Errors** wrap one of the two sentinels with a fixed reason (`expired`,
-  `issuer`, `kid`, …). Library error text, which can quote token values, never
+- **Errors** wrap exactly one sentinel with a fixed reason (`expired`,
+  `issuer`, `kid`, …). `ErrTenantSuspended` comes from `Resolve` only, for a
+  token that passed every other check (ADR-016 D5); the contract suite holds
+  every adapter to both. Library error text, which can quote token values, never
   leaves the adapter.
 
 ## Outbound calls

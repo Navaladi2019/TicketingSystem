@@ -106,6 +106,22 @@ test("raise: after a failed submit, editing the same form gets a new Idempotency
   assert.ok(first!.key && second!.key);
   assert.notEqual(first!.key, second!.key, "edited data must not reuse the old key");
 });
+// ADR-016 D5: the tenant is suspended while the form is open.
+test("raise: 403 tenant_suspended shows the server's fixed text and keeps what the user typed", async () => {
+  const detail = "Your organization's access is suspended. Contact your administrator.";
+  api((c) => (c.method === "GET" ? json(TYPE) : json({ code: "tenant_suspended", title: "Organization suspended", detail, status: 403 }, 403)));
+  const el = make(NavaRaise, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
+  const errs = events(el, "nava-error");
+  el.connect();
+  await settle();
+  inputs(el)[0]!.value = "my printer is on fire";
+  form(el).fire("submit");
+  await settle();
+  const shown = findAll(el.shadowRoot, (n) => n.getAttribute("part") === "error-summary" && !n.hidden).map((n) => n.textContent);
+  assert.deepEqual(shown, [detail]);
+  assert.equal(inputs(el)[0]!.value, "my printer is on fire");
+  assert.equal(errs[0]!.detail.code, "tenant_suspended");
+});
 test("raise: a double submit while the request is in flight sends one POST", async () => {
   const g = gate();
   api(async (c) => { if (c.url.pathname.startsWith("/api/v1/entity-types/")) return json(TYPE); await g.p; return json(rec("new"), 201); });

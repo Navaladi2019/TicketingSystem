@@ -96,7 +96,9 @@ paths:
         The tenant id is derived on the server from the operator and the
         Idempotency-Key; any tenant id in the body, query or a header is
         ignored. A retry with the same key and body resumes; the same key with
-        a different body is 409 idempotency_key_reuse.
+        a different body is 409 idempotency_key_reuse. If the tenant it
+        onboarded is now suspended, the retry is 409
+        onboarding_tenant_suspended and nothing changes.
       parameters:
         - name: Idempotency-Key
           in: header
