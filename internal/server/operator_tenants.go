@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -59,9 +60,6 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 	if !ok || call.operator.PrincipalID == "" {
 		return nil, errNoPrincipal
 	}
-	if h.tenantListPool == nil {
-		return nil, notImplemented()
-	}
 	limit := defaultTenantListLimit
 	if req.Params.Limit != nil {
 		limit = *req.Params.Limit
@@ -80,6 +78,9 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 	}
 	var domain *string
 	if req.Params.Domain != nil {
+		if !utf8.ValidString(*req.Params.Domain) || strings.IndexByte(*req.Params.Domain, 0) >= 0 {
+			return nil, listInvalid("/query/domain", "value")
+		}
 		d := strings.ToLower(*req.Params.Domain)
 		domain = &d
 	}
@@ -89,6 +90,9 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 		after = &a
 	}
 
+	if h.tenantListPool == nil {
+		return nil, notImplemented()
+	}
 	var out api.TenantList
 	err := h.tenantListRead(ctx, func(tx pgx.Tx) error {
 		var afterAt *time.Time
@@ -119,14 +123,14 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 		}
 		return rows.Err()
 	})
-	h.logTenantRead(ctx, "operator listed tenants", call.operator.PrincipalID, len(out.Tenants), err)
-	if err != nil {
-		return nil, err
-	}
-	if len(out.Tenants) > limit {
+	if err == nil && len(out.Tenants) > limit {
 		out.Tenants = out.Tenants[:limit]
 		next := out.Tenants[limit-1].Id
 		out.NextAfter = &next
+	}
+	h.logTenantRead(ctx, "operator listed tenants", call.operator.PrincipalID, len(out.Tenants), err)
+	if err != nil {
+		return nil, err
 	}
 	return api.ListTenants200JSONResponse(out), nil
 }
@@ -157,7 +161,7 @@ func (h *handlers) GetTenant(ctx context.Context, req api.GetTenantRequestObject
 		t, err = scanTenantSummary(rows)
 		return err
 	})
-	h.logTenantRead(ctx, "operator read a tenant", call.operator.PrincipalID, 0, err)
+	h.logTenantRead(ctx, "operator read a tenant", call.operator.PrincipalID, 0, err, slog.String("tenant_id", req.Tenant.String()))
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +202,7 @@ func scanTenantSummary(rows pgx.Rows) (api.TenantSummary, error) {
 // logTenantRead writes the one log line of a list or lookup call, whether or
 // not it succeeded: the operator's subject and the outcome, never a tenant's
 // name or domain.
-func (h *handlers) logTenantRead(ctx context.Context, msg, operator string, count int, err error) {
+func (h *handlers) logTenantRead(ctx context.Context, msg, operator string, count int, err error, extra ...any) {
 	outcome := "ok"
 	var pe *problemError
 	switch {
@@ -207,5 +211,6 @@ func (h *handlers) logTenantRead(ctx context.Context, msg, operator string, coun
 	case err != nil:
 		outcome = "error"
 	}
-	h.log.InfoContext(ctx, msg, slog.String("operator", operator), slog.String("outcome", outcome), slog.Int("count", count))
+	args := append([]any{slog.String("operator", operator), slog.String("outcome", outcome), slog.Int("count", count)}, extra...)
+	h.log.InfoContext(ctx, msg, args...)
 }

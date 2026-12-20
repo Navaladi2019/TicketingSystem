@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
@@ -205,6 +207,8 @@ func TestListTenantsRefusesBadInput(t *testing.T) {
 		{"limit=-1", problem.ValidationFailed},
 		{"limit=many", problem.ValidationFailed},
 		{"state=deleted", problem.ValidationFailed},
+		{"domain=a%00b", problem.ValidationFailed},
+		{"domain=%ff", problem.ValidationFailed},
 		{"after=not-a-uuid", problem.ValidationFailed},
 		{"after=" + uuid.NewString(), problem.InvalidCursor},
 	} {
@@ -282,7 +286,10 @@ func TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing(t *testing.T) {
 	v := newIDEnv(t, nil)
 	v.seedListTenants(t)
 	before := v.footprint(t)
-	auditBefore := v.count(t, "SELECT count(*) FROM platform_audit_log")
+	auditBefore, err := platformtest.Count(t.Context(), v.e.super)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rec := v.call(t, http.MethodGet, tenantsListPath, v.operatorToken(t), "", "")
 	if rec.Code != http.StatusOK {
 		t.Fatal(rec.Body)
@@ -306,8 +313,8 @@ func TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing(t *testing.T) {
 	}
 	v.getOne(t)
 	sameFootprint(t, before, v.footprint(t))
-	if n := v.count(t, "SELECT count(*) FROM platform_audit_log"); n != auditBefore {
-		t.Errorf("platform_audit_log %d -> %d: a read wrote an entry", auditBefore, n)
+	if n, err := platformtest.Count(t.Context(), v.e.super); err != nil || n != auditBefore {
+		t.Errorf("platform audit entries %d -> %d (%v): a read wrote an entry", auditBefore, n, err)
 	}
 	// nava_onboard, as before, sees only the tenant of its transaction.
 	pool := roleLoginPool(t, "nava_onboard", 1)
@@ -363,14 +370,21 @@ func TestTenantListLogsTheOperatorNotTheTenant(t *testing.T) {
 		{tenantsListPath + "/" + v.e.a.id.String(), http.StatusOK},
 		{tenantsListPath + "/" + uuid.NewString(), http.StatusNotFound},
 		{tenantsListPath + "?after=" + uuid.NewString(), http.StatusBadRequest},
+		{tenantsListPath + "?limit=2", http.StatusOK},
 	} {
 		if rec := serveGet(t, h, op, c.path); rec.Code != c.status {
 			t.Fatalf("%s = %d %s, want %d", c.path, rec.Code, rec.Body, c.status)
 		}
 	}
 	logs := buf.String()
-	if n := strings.Count(logs, "operator="+operatorSub); n != 4 {
-		t.Fatalf("%d log lines name the operator, want one per call (4): %s", n, logs)
+	if n := strings.Count(logs, "operator="+operatorSub); n != 5 {
+		t.Fatalf("%d log lines name the operator, want one per call (5): %s", n, logs)
+	}
+	if !strings.Contains(logs, "count=2") || strings.Contains(logs, "count=3") {
+		t.Errorf("a page of 2 must log count=2: %s", logs)
+	}
+	if !strings.Contains(logs, "tenant_id="+v.e.a.id.String()) {
+		t.Errorf("the lookup line does not name the tenant read: %s", logs)
 	}
 	for _, want := range []string{"outcome=ok", "outcome=not_found", "outcome=invalid_cursor"} {
 		if !strings.Contains(logs, want) {
@@ -419,7 +433,12 @@ func TestTenantListNotConfiguredIs501(t *testing.T) {
 func TestTenantListPoolIsReadOnly(t *testing.T) {
 	pool := roleLoginPool(t, "nava_tenant_list", 1)
 	_, err := pool.Exec(t.Context(), fmt.Sprintf("UPDATE tenants SET display_name = 'x' WHERE id = '%s'", uuid.Nil))
-	if err == nil {
-		t.Fatal("the list role wrote to tenants")
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != "42501" {
+		t.Fatalf("the list role's write = %v, want SQLSTATE 42501", err)
+	}
+	// The handler's own transactions are read-only whatever the role may do.
+	if got, err := server.TenantListTransactionReadOnly(t.Context(), pool); err != nil || got != "on" {
+		t.Errorf("transaction_read_only = %q (%v), want on", got, err)
 	}
 }
