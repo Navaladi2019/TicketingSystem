@@ -75,10 +75,21 @@ def http(method, url, headers=None, body=None, form=None):
         return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read().decode()
 
 
+def totp(secret="NavaDevOperatorTotp1", at=None):
+    """The development operator's one-time code (RFC 6238, SHA-1, 30 s)."""
+    import hashlib, hmac, struct, time
+    h = hmac.new(secret.encode(), struct.pack(">Q", int((at or time.time()) // 30)), hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return "%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
 def token(user, password, client="nava-test"):
-    st, _, b = http("POST", "%s/realms/nava/protocol/openid-connect/token" % KC,
-                    form={"grant_type": "password", "client_id": client, "username": user,
-                          "password": password, "scope": "openid"})
+    form = {"grant_type": "password", "client_id": client, "username": user,
+            "password": password, "scope": "openid"}
+    realm = "nava"
+    if client == "nava-operator-cli":  # ADR-016 D12: the operators' own realm, with a one-time code
+        realm, form["totp"] = "nava-operators", totp()
+    st, _, b = http("POST", "%s/realms/%s/protocol/openid-connect/token" % (KC, realm), form=form)
     if st != 200:
         raise SystemExit("token for %s: %d %s" % (user, st, b))
     return json.loads(b)["access_token"]

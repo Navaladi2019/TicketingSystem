@@ -31,7 +31,7 @@ You need Docker and Go 1.26. Start from a clean checkout of `TICK-46/operator-on
    NAVA_S4_EVIDENCE=$PWD/s4-evidence.md \
      go test -tags 'identitystack acceptance' -count=1 -v -run '^TestS4Acceptance$' ./internal/identitystack
    ```
-   It signs in as the seeded operator `operator@nava.test`. It onboards tenants A, B and C, each with its own domain `onb-<8 hex>.test` and its own IdP realm. It signs both admins in through their tenant's IdP and calls `GET /api/v1/me` with each admin's token.
+   It signs in as the seeded operator `operator@nava.test` (realm `nava-operators`, password and one-time code). It onboards tenants A, B and C, each with its own domain `onb-<8 hex>.test` and its own IdP realm. It signs both admins in through their tenant's IdP and calls `GET /api/v1/me` with each admin's token.
 3. Open `s4-evidence.md`. Every request and response is there, under one heading per criterion, with tokens left out and the IdP client secret redacted. Every line reads **PASS**.
 4. To call onboarding by hand, use the operator command in `docs/operator/onboarding.md` ("Configuration (nava-onboard)"). It passes the token through the environment, never on the command line.
 5. Clean up with `docker compose down -v`.

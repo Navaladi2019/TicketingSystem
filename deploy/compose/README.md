@@ -150,8 +150,11 @@ Realm decisions to know when you build on it:
   their group tree, `00000000-0000-4000-8000-0000000000a1` and `...b1`; the import
   honours the `id` (checked on 26.8.1). T15 seeds can use that id for
   `tenant_identity_binding(issuer, org_id)` without a lookup.
-- **Operator audience.** `nava-operator-cli` uses the direct-grant flow
-  `nava-operator-direct-grant`, which denies users without the `nava-operator` role.
+- **Operator audience.** `nava-operator-cli` lives in the realm `nava-operators`
+  (ADR-016 D12), not in `nava`, and uses the direct-grant flow
+  `nava-operator-direct-grant`: password, the `nava-operator` role, then a
+  one-time code. Development allows a code to be reused, production does not.
+  See `docs/operator/operators-realm.md`.
   The audience mapper alone adds `nava-operator-api` to any token, so the operator
   resolver (T15) must also require the realm role, not only the audience.
 - **Platform service account** holds `manage-realm`, so its secret is the key to

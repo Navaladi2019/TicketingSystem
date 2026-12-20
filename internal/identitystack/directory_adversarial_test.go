@@ -65,11 +65,6 @@ func TestInviteCannotEnrolAnotherTenantsUser(t *testing.T) {
 	enrolAttack(t, "bob@tenant-b.test")
 }
 
-// The platform operator has no tenant at all.
-func TestInviteCannotEnrolPlatformOperator(t *testing.T) {
-	enrolAttack(t, "operator@nava.test")
-}
-
 // Tenant A invites an address in tenant B's domain before tenant B's user has
 // ever logged in. nava-first-broker-login never links by email, so the user
 // tenant A created blocks tenant B's user at first brokered login.

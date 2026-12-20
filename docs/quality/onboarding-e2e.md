@@ -22,7 +22,7 @@ Tests: `internal/identitystack/onboard_e2e_test.go` (build tag `identitystack`).
 
 ## Fixtures
 
-- `operator@nava.test` (realm export, fixed id `...f001`, on `NAVA_OPERATORS` in `compose.yaml`).
+- `operator@nava.test` (realm `nava-operators` export, fixed id `...f101`, on `NAVA_OPERATORS` in `compose.yaml`; it signs in with a one-time code).
 - Per run: a fresh `Idempotency-Key`, so a fresh tenant id; domain `onb-<8 hex>.test`;
   an IdP realm `onb-<8 hex>` with client `nava-broker` and the admin user. Removed after
   the test, with the tenant's organization, IdP and `nava` user. Tenant rows stay

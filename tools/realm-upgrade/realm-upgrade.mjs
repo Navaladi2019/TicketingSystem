@@ -19,10 +19,18 @@
 //      nava.registered) requires PKCE S256. nava-core cannot do this: its
 //      onboarding account may create clients, never edit them.
 //
+// and what ADR-016 D12 (S67) changed, only when run with --remove-operators:
+//
+//   6. removes the operator role, user, clients, audience scope and sign-in
+//      flow from the customers' realm. Operators sign in at the realm
+//      nava-operators now. It refuses, and changes nothing, unless that realm
+//      exists. Run it after the new realm is imported and the operators are
+//      moved (docs/operator/operators-realm.md).
+//
 // It does not create the dev-only nava-test client (recreate a dev stack's
 // volumes for it) and does not write redirect URIs.
 //
-// It only adds and aligns; it removes nothing. Idempotent: a second run, or a
+// It only adds and aligns; it removes nothing, except step 6 when asked. Idempotent: a second run, or a
 // run on a fresh realm, prints "no changes" and writes nothing.
 //
 // Run it once after upgrading to S23, before operators register host apps:
@@ -30,7 +38,7 @@
 // Environment: KEYCLOAK_URL (default http://127.0.0.1:18081, or
 // KEYCLOAK_PORT), KEYCLOAK_ADMIN (default admin), KEYCLOAK_ADMIN_PASSWORD
 // (required), REALM_FILE (default deploy/compose/keycloak/import/realm-nava.json),
-// REALM (default: the file's realm). Exit 0 on success, 1 on any failure.
+// REALM (default: the file's realm), OPERATORS_REALM (default nava-operators). Exit 0 on success, 1 on any failure.
 import { readFileSync } from 'node:fs';
 
 const POLICY = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
@@ -44,6 +52,58 @@ function canon(v) {
     return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
   }
   return JSON.stringify(v);
+}
+
+// removeOperators deletes what ADR-016 D12 moved out of the customers' realm.
+// Each piece is looked up first, so a second run finds nothing and changes
+// nothing. It refuses before any change unless the operators' realm exists.
+async function requireOperatorsRealm(KC, H, opsRealm) {
+  const probe = await fetch(`${KC}/admin/realms/${encodeURIComponent(opsRealm)}`, { headers: H });
+  if (probe.status !== 200) {
+    throw new Error(`--remove-operators refused: realm ${opsRealm} does not exist (HTTP ${probe.status}); import it first, nothing was changed`);
+  }
+}
+
+async function removeOperators(kc) {
+  let n = 0;
+  const gone = (what) => { n++; console.log(`realm-upgrade: removed ${what}`); };
+  for (const u of await kc('GET', '/users?exact=true&username=' + encodeURIComponent('operator@nava.test'))) {
+    await kc('DELETE', `/users/${u.id}`);
+    gone('user operator@nava.test');
+  }
+  for (const id of ['nava-operator-cli', 'nava-operator-api']) {
+    for (const c of await kc('GET', '/clients?clientId=' + encodeURIComponent(id))) {
+      await kc('DELETE', `/clients/${c.id}`);
+      gone(`client ${id}`);
+    }
+  }
+  for (const sc of (await kc('GET', '/client-scopes')).filter((x) => x.name === 'nava-operator-audience')) {
+    await kc('DELETE', `/client-scopes/${sc.id}`);
+    gone('client scope nava-operator-audience');
+  }
+  // The sign-in flow and its role check (a sub-flow goes with its parent, so
+  // list again after each delete).
+  for (const alias of ['nava-operator-direct-grant', 'nava-operator-direct-grant-role-check']) {
+    for (const f of (await kc('GET', '/authentication/flows')).filter((x) => x.alias === alias)) {
+      await kc('DELETE', `/authentication/flows/${f.id}`);
+      gone(`flow ${alias}`);
+    }
+  }
+  try {
+    const role = await kc('GET', '/roles/nava-operator');
+    // Only the development operator is deleted above. In a real installation
+    // the old operators' accounts stay enabled in this realm; deleting the role
+    // takes the role from them, not the account. List them so they are removed.
+    const left = await kc('GET', '/roles/nava-operator/users?max=1000');
+    if (left.length) {
+      console.log(`realm-upgrade: ${left.length} account(s) still hold nava-operator and stay enabled in this realm; remove them (docs/operator/operators-realm.md, step 7): ${left.map((u) => u.username).join(', ')}`);
+    }
+    await kc('DELETE', `/roles-by-id/${role.id}`);
+    gone('realm role nava-operator');
+  } catch (e) {
+    if (!String(e.message).includes('HTTP 404')) throw e;
+  }
+  return n;
 }
 
 async function main() {
@@ -67,6 +127,8 @@ async function main() {
     return text ? JSON.parse(text) : null;
   }
   let changes = 0;
+  // Step 6 refuses before anything else runs, so a refused run changes nothing.
+  if (process.argv.includes('--remove-operators')) await requireOperatorsRealm(KC, H, env.OPERATORS_REALM || 'nava-operators');
 
   // 1. The onboarding service account's realm-management roles.
   const sa = realm.users.find((u) => u.username === SA);
@@ -125,6 +187,8 @@ async function main() {
     }
     if (page.length < 100) break;
   }
+  // 6. Remove the operator pieces from this realm.
+  if (process.argv.includes('--remove-operators')) changes += await removeOperators(kc);
   if (!changes) console.log('realm-upgrade: no changes');
 }
 

@@ -87,12 +87,19 @@ func TestTenantCannotRequestOperatorAudience(t *testing.T) {
 // at the very least, not yield the operator audience.
 func TestTenantCannotExchangeForOperatorAudience(t *testing.T) {
 	subject := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
-	for _, client := range []string{"nava-web", "nava-test", "nava-operator-cli"} {
+	// nava-operator-cli lives in the operators' realm, so it is asked there,
+	// with an operator's own token as the subject.
+	for _, c := range []struct{ realm, client, subject string }{
+		{"nava", "nava-web", subject},
+		{"nava", "nava-test", subject},
+		{operatorRealm, "nava-operator-cli", operatorRealmToken(t)},
+	} {
+		client := c.client
 		t.Run(client, func(t *testing.T) {
-			code, out := tokenForm(t, "nava", url.Values{
+			code, out := tokenForm(t, c.realm, url.Values{
 				"grant_type":           {"urn:ietf:params:oauth:grant-type:token-exchange"},
 				"client_id":            {client},
-				"subject_token":        {subject},
+				"subject_token":        {c.subject},
 				"subject_token_type":   {"urn:ietf:params:oauth:token-type:access_token"},
 				"requested_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
 				"audience":             {"nava-operator-api"},
@@ -105,22 +112,29 @@ func TestTenantCannotExchangeForOperatorAudience(t *testing.T) {
 	}
 }
 
+func withClient(f url.Values, client string) url.Values {
+	f.Set("client_id", client)
+	return f
+}
+
 // TestBearerOnlyAudienceClientsIssueNothing: nava-api and nava-operator-api
 // are audiences, not clients anyone signs in with. No grant may issue a token
 // for them, with or without a guessed secret.
 func TestBearerOnlyAudienceClientsIssueNothing(t *testing.T) {
-	for _, client := range []string{"nava-api", "nava-operator-api"} {
+	for _, c := range []struct{ realm, client string }{{"nava", "nava-api"}, {operatorRealm, "nava-operator-api"}} {
+		client := c.client
 		for name, form := range map[string]url.Values{
 			"password": {"grant_type": {"password"}, "client_id": {client},
 				"username": {"alice@tenant-a.test"}, "password": {"dev-only-alice"}, "scope": {"openid"}},
-			"password-operator": {"grant_type": {"password"}, "client_id": {client},
-				"username": {"operator@nava.test"}, "password": {"dev-only-operator"}, "scope": {"openid"}},
+			// the development operator with the right password, role and
+			// one-time code, aimed at the audience client
+			"password-operator":  withClient(devOperatorForm(), client),
 			"client-credentials": {"grant_type": {"client_credentials"}, "client_id": {client}},
 			"client-credentials-guess": {"grant_type": {"client_credentials"}, "client_id": {client},
 				"client_secret": {"secret"}},
 		} {
 			t.Run(client+"/"+name, func(t *testing.T) {
-				code, out := tokenForm(t, "nava", form)
+				code, out := tokenForm(t, c.realm, form)
 				if code == http.StatusOK || out["access_token"] != nil {
 					t.Errorf("%s issued a token via %s: %d", client, name, code)
 				}
@@ -133,7 +147,7 @@ func TestBearerOnlyAudienceClientsIssueNothing(t *testing.T) {
 // and not nava-api, compared by element (the PR #89 check compared substrings
 // and could not fail when both were present).
 func TestOperatorTokenAudienceExact(t *testing.T) {
-	a := auds(t, passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator"))
+	a := auds(t, operatorRealmToken(t))
 	if !slices.Contains(a, "nava-operator-api") || slices.Contains(a, "nava-api") {
 		t.Errorf("operator aud = %v, want nava-operator-api and not nava-api", a)
 	}
@@ -165,9 +179,9 @@ func TestAudienceClientsHoldNoGrantSurface(t *testing.T) {
 		FullScopeAllowed       bool              `json:"fullScopeAllowed"`
 		Attributes             map[string]string `json:"attributes"`
 	}
-	get := func(clientID string) client {
+	get := func(realm, clientID string) client {
 		t.Helper()
-		code, b := adminRealm(t, "nava", http.MethodGet, "/clients?clientId="+url.QueryEscape(clientID), nil)
+		code, b := adminRealm(t, realm, http.MethodGet, "/clients?clientId="+url.QueryEscape(clientID), nil)
 		if code != http.StatusOK {
 			t.Fatalf("client %s: admin API %d %s", clientID, code, b)
 		}
@@ -177,12 +191,13 @@ func TestAudienceClientsHoldNoGrantSurface(t *testing.T) {
 		}
 		return cs[0]
 	}
-	for _, id := range []string{"nava-api", "nava-operator-api"} {
-		c := get(id)
+	for _, rc := range []struct{ realm, id string }{{"nava", "nava-api"}, {operatorRealm, "nava-operator-api"}} {
+		id := rc.id
+		c := get(rc.realm, id)
 		if !c.BearerOnly || c.PublicClient || c.ServiceAccountsEnabled || c.FullScopeAllowed {
 			t.Errorf("%s: bearerOnly=%v public=%v serviceAccounts=%v fullScope=%v", id, c.BearerOnly, c.PublicClient, c.ServiceAccountsEnabled, c.FullScopeAllowed)
 		}
-		code, rb := adminRealm(t, "nava", http.MethodGet, "/clients/"+c.ID+"/roles", nil)
+		code, rb := adminRealm(t, rc.realm, http.MethodGet, "/clients/"+c.ID+"/roles", nil)
 		if code != http.StatusOK {
 			t.Fatalf("%s client roles: admin API %d %s", id, code, rb)
 		}
@@ -190,13 +205,14 @@ func TestAudienceClientsHoldNoGrantSurface(t *testing.T) {
 			t.Errorf("%s defines client roles %s: a scope mapping to one would add its aud via audience-resolve", id, rb)
 		}
 	}
-	for _, id := range []string{"nava-web", "nava-api", "nava-operator-api", "nava-operator-cli"} {
-		c := get(id)
+	for _, rc := range []struct{ realm, id string }{{"nava", "nava-web"}, {"nava", "nava-api"}, {operatorRealm, "nava-operator-api"}, {operatorRealm, "nava-operator-cli"}} {
+		id := rc.id
+		c := get(rc.realm, id)
 		if c.Attributes["standard.token.exchange.enabled"] == "true" {
 			t.Errorf("%s has standard token exchange enabled", id)
 		}
 	}
-	web := get("nava-web")
+	web := get("nava", "nava-web")
 	if web.FullScopeAllowed {
 		t.Error("nava-web fullScopeAllowed = true: every role of the user, and its client's aud, would enter the token")
 	}

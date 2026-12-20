@@ -48,6 +48,7 @@ const (
 	maxResponseBytes = 1 << 20
 	tokenEnv         = "NAVA_OPERATOR_TOKEN"
 	passwordEnv      = "NAVA_OPERATOR_PASSWORD"
+	totpEnv          = "NAVA_OPERATOR_TOTP"
 	userEnv          = "NAVA_OPERATOR_USERNAME"
 	apiURLEnv        = "NAVA_OPERATOR_API_URL"
 	issuerURLEnv     = "NAVA_OPERATOR_ISSUER_URL"
@@ -122,7 +123,8 @@ Flags:
   --verbose              print method, URL and status to standard error (never secrets)
 
 Secrets are never accepted as flags. The operator password is read with no echo
-or from NAVA_OPERATOR_PASSWORD; NAVA_OPERATOR_TOKEN skips sign-in; the identity
+or from NAVA_OPERATOR_PASSWORD, and the one-time code the same way or from
+NAVA_OPERATOR_TOTP; NAVA_OPERATOR_TOKEN skips sign-in; the identity
 provider's clientSecret is read with no echo, or from NAVA_IDP_CLIENT_SECRET, or
 from the --file body. Anything required and missing is asked for on a terminal;
 with no terminal it is a usage error.
@@ -241,7 +243,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 		return c.fail(err)
 	}
 	token := c.env.Getenv(tokenEnv)
-	c.secrets = append(c.secrets, token, c.env.Getenv(passwordEnv), c.env.Getenv(idpSecretEnv))
+	c.secrets = append(c.secrets, token, c.env.Getenv(passwordEnv), c.env.Getenv(totpEnv), c.env.Getenv(idpSecretEnv))
 	var issuer string
 	if token == "" {
 		if issuer, err = c.baseURL("--issuer-url", *issuerURL, issuerURLEnv); err != nil {
@@ -544,11 +546,29 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 		password = p
 		c.secrets = append(c.secrets, p)
 	}
+	totp := strings.TrimSpace(c.env.Getenv(totpEnv))
+	if totp == "" {
+		if !interactive {
+			return 0, "", usagef("the one-time code is required: set %s, or run in a terminal", totpEnv)
+		}
+		fmt.Fprint(c.env.Stderr, "One-time code (hidden): ")
+		p, err := c.env.Term.ReadSecret(ctx)
+		fmt.Fprintln(c.env.Stderr)
+		if err != nil || strings.TrimSpace(p) == "" {
+			return 0, "", usagef("no one-time code")
+		}
+		totp = strings.TrimSpace(p)
+		c.secrets = append(c.secrets, totp)
+	}
+	// However it was supplied, the code is never printed (tenant list and show
+	// reach this path without create's secrets list).
+	c.secrets = append(c.secrets, password, totp)
 	form := url.Values{
 		"grant_type": {"password"},
 		"client_id":  {operatorClientID},
 		"username":   {username},
 		"password":   {password},
+		"totp":       {totp},
 	}
 	endpoint := issuer + "/protocol/openid-connect/token"
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
@@ -588,7 +608,7 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(body, &e)
-	fmt.Fprintf(c.env.Stderr, "nava-operator: sign-in refused (HTTP %d%s). Check the user name and password, and that the account holds the nava-operator role.\n", status, errSuffix(e.Error))
+	fmt.Fprintf(c.env.Stderr, "nava-operator: sign-in refused (HTTP %d%s). Check the user name, the password and the one-time code (repeated wrong codes lock the account), and that the account holds the nava-operator role.\n", status, errSuffix(e.Error))
 	return ExitRefused, "", nil
 }
 

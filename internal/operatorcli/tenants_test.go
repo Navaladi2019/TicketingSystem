@@ -460,3 +460,28 @@ func TestTenantReadServerOddities(t *testing.T) {
 		t.Errorf("dash: %q", r.stdout)
 	}
 }
+
+// The one-time code and the password are hidden in every command's output,
+// including list and show, which sign in without create's secrets list.
+func TestListAndShowNeverPrintTheCode(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/realms/nava/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"access_token":"`+testToken+`"}`)
+	})
+	echo := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"type":"urn:nava:problem:bad_request","title":"echo `+testTOTP+` and `+testPassword+`","status":400,"code":"bad_request","detail":"echo `+testTOTP+` and `+testPassword+`","instance":"urn:nava:request:r"}`)
+	}
+	mux.HandleFunc("GET /api/v1/operator/tenants", echo)
+	mux.HandleFunc("GET /api/v1/operator/tenants/{id}", echo)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	for _, args := range [][]string{{"tenant", "list"}, {"tenant", "show", tenantA}} {
+		r := run(t, baseEnv(), nil, "", append(args, "--api-url", srv.URL, "--issuer-url", srv.URL+"/realms/nava", "--username", "o")...)
+		if r.code == ExitOK {
+			t.Fatalf("%v: expected the echoing server to fail", args)
+		}
+		noSecrets(t, r)
+	}
+}

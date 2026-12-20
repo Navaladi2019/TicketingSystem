@@ -113,6 +113,13 @@ func TestProductionRealmTemplateFollowsTheDevRealm(t *testing.T) {
 	// Production refuses plain HTTP from every address; dev serves it.
 	delete(dev.Raw, "sslRequired")
 	delete(prod.Raw, "sslRequired")
+	// Production locks brute force and sets a password policy (TICK-1477); the
+	// dev realm leaves both off so tests may sign in as often as they like.
+	// deploy/compose's test pins both on in the production files.
+	for _, k := range []string{"bruteForceProtected", "permanentLockout", "failureFactor", "maxFailureWaitSeconds", "waitIncrementSeconds", "maxDeltaTimeSeconds", "passwordPolicy"} {
+		delete(dev.Raw, k)
+		delete(prod.Raw, k)
+	}
 	// Seed data and what carries the clients is compared above or left out.
 	for _, k := range []string{"clients", "users", "groups", "organizations", "identityProviders", "identityProviderMappers"} {
 		delete(dev.Raw, k)
@@ -120,5 +127,25 @@ func TestProductionRealmTemplateFollowsTheDevRealm(t *testing.T) {
 	}
 	if !reflect.DeepEqual(dev.Raw, prod.Raw) {
 		t.Error("realm settings, roles, scopes, flows or components differ between the dev realm and the production template")
+	}
+}
+
+// The operators' realm files differ only where they must (ADR-016 D12): the
+// development one holds the operator user, plain-HTTP access, a reusable code
+// and a short password rule; the production one holds none of them.
+func TestProductionOperatorsRealmFollowsTheDevRealm(t *testing.T) {
+	dev, prod := readRealm(t, "../../../deploy/compose/keycloak/import/realm-nava-operators.json"), readRealm(t, "../../../deploy/keycloak/realm-nava-operators.production.json")
+	for _, c := range dev.Clients {
+		c["name"] = strings.Replace(c["name"].(string), " (dev and tests)", "", 1)
+	}
+	if !reflect.DeepEqual(dev.Clients, prod.Clients) {
+		t.Errorf("clients differ:\ndev  %v\nprod %v", dev.Clients, prod.Clients)
+	}
+	for _, k := range []string{"clients", "users", "sslRequired", "passwordPolicy", "otpPolicyCodeReusable"} {
+		delete(dev.Raw, k)
+		delete(prod.Raw, k)
+	}
+	if !reflect.DeepEqual(dev.Raw, prod.Raw) {
+		t.Error("the operators' realm settings, roles, scopes or flows differ between the dev file and the production template")
 	}
 }

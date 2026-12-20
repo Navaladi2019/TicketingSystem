@@ -39,7 +39,7 @@ The seeded `tenant-a` and `tenant-b` are not used. The operator route finds a te
 
 | Story user | Kit user | What they do here |
 |---|---|---|
-| operator | `operator@nava.test` (client `nava-operator-cli`) | registers `kit-backend` |
+| operator | `operator@nava.test` (client `nava-operator-cli` in realm `nava-operators`, password and one-time code) | registers `kit-backend` |
 | tenant A admin | `admin@kit-a.test` (brokered by `kit-idp-a`, PKCE through `nava-web`) | enables and disables `kit-backend`; publishes its access policy and mask; creates the AC3 records; reads the audit log |
 | host backend | `kit-backend`, `client_credentials` | everything AC1–AC5 ask of it, with no user present |
 | tenant B admin | `admin@kit-b.test` | creates a Kit B record; tries to see `kit-backend` and its record |

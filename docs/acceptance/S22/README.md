@@ -37,7 +37,7 @@ You should see `s22: PASS`. The folder runs once per prepared stack: it creates 
 |---|---|---|
 | `admin@tenant-a` | `admin@tenant-a.test` | publishes the flags, creates and edits records |
 | `agent@tenant-a` | `alice@tenant-a.test` | filters the seeded incident type (AC3) |
-| `operator` | `operator@nava.test` (client `nava-operator-cli`) | raises tenant A's per-type limit |
+| `operator` | `operator@nava.test` (client `nava-operator-cli` in realm `nava-operators`, password and one-time code) | raises tenant A's per-type limit |
 
 Passwords: dev-only seed users, `docs/acceptance/guide/bruno/environments/local.bru`.
 

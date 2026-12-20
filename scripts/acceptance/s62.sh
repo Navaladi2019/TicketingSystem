@@ -26,13 +26,16 @@ trap cleanup EXIT
 rand() { od -An -N6 -tx1 /dev/urandom | tr -d ' \n'; }
 json() { node -e 'let v;try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));v=eval(process.argv[2])}catch{v="?"}process.stdout.write(typeof v==="string"?v:String(JSON.stringify(v)))' "$1" "$2"; }
 
+# otp_run: the one-time code is time-bound, so each command gets a fresh one (ADR-016 D12).
+otp_run() { NAVA_OPERATOR_TOTP="$(node scripts/acceptance/operator-totp.mjs)" "$@"; }
+
 echo "== setup"
 go build -o "$tmp/nava-operator" ./cmd/nava-operator || die "build failed"
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 sh docs/acceptance/guide/tools/tunnels.sh up >/dev/null || die "tunnels.sh up failed"
 
 # Secrets come from the environment, never from a flag.
-export NAVA_OPERATOR_API_URL="$ONBOARD" NAVA_OPERATOR_ISSUER_URL="$KC/realms/nava"
+export NAVA_OPERATOR_API_URL="$ONBOARD" NAVA_OPERATOR_ISSUER_URL="$KC/realms/nava-operators"
 export NAVA_OPERATOR_USERNAME=operator@nava.test NAVA_OPERATOR_PASSWORD=dev-only-operator
 export NAVA_IDP_CLIENT_SECRET="s62-idp-secret-$(rand)"
 unset NAVA_OPERATOR_TOKEN
@@ -45,7 +48,7 @@ KEY="s62-$SUFFIX"
 create() {
 	k=$1 d=$2 a=$3; shift 3
 	set +e
-	"$tmp/nava-operator" tenant create --idempotency-key "$k" --output json \
+	otp_run "$tmp/nava-operator" tenant create --idempotency-key "$k" --output json \
 		--admin-email "$a" --domain "$d" --provider oidc --display-name "S62 $SUFFIX" \
 		--setting clientId=s62 --setting authorizationUrl=https://93.184.216.34/auth \
 		--setting tokenUrl=https://93.184.216.34/token --setting jwksUrl=https://93.184.216.34/jwks \
@@ -55,7 +58,7 @@ create() {
 	return $rc
 }
 no_secret() { # <label>
-	if grep -q -e "$NAVA_IDP_CLIENT_SECRET" -e "$NAVA_OPERATOR_PASSWORD" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, token or client secret in stdout or stderr"; fi
+	if grep -q -e "$NAVA_IDP_CLIENT_SECRET" -e "$NAVA_OPERATOR_PASSWORD" -e "NavaDevOperatorTotp1" -e "$(node scripts/acceptance/operator-totp.mjs)" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, one-time code, token or client secret in stdout or stderr"; fi
 }
 
 echo "== AC1: create"
@@ -81,7 +84,7 @@ rc=0; create "$KEY" "$DOMAIN" "$ADMIN" || rc=$?
 [ "$(json "$tmp/out" j.result)" = already_done ] && pass "AC3 already done, nothing new created" || fail "AC3 result: $(cat "$tmp/out")"
 [ "$(json "$tmp/out" j.tenant_id)" = "$TENANT" ] && pass "AC3 same tenant id" || fail "AC3 tenant id: $(cat "$tmp/out")"
 # The text form says it in words.
-set +e; "$tmp/nava-operator" tenant create --idempotency-key "$KEY" --admin-email "$ADMIN" --domain "$DOMAIN" --provider oidc --display-name "S62 $SUFFIX" \
+set +e; otp_run "$tmp/nava-operator" tenant create --idempotency-key "$KEY" --admin-email "$ADMIN" --domain "$DOMAIN" --provider oidc --display-name "S62 $SUFFIX" \
 	--setting clientId=s62 --setting authorizationUrl=https://93.184.216.34/auth --setting tokenUrl=https://93.184.216.34/token --setting jwksUrl=https://93.184.216.34/jwks >"$tmp/out" 2>"$tmp/err"; set -e
 grep -q "already done, nothing new created" "$tmp/out" && pass "AC3 text output" || fail "AC3 text output: $(cat "$tmp/out")"
 no_secret AC3

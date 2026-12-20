@@ -27,13 +27,16 @@ rand() { od -An -N6 -tx1 /dev/urandom | tr -d ' \n'; }
 json() { node -e 'let v;try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));v=eval(process.argv[2])}catch{v="?"}process.stdout.write(typeof v==="string"?v:String(JSON.stringify(v)))' "$1" "$2"; }
 psql_su() { printf '%s\n' "$1" | MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec psql -q -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava'; }
 
+# otp_run: the one-time code is time-bound, so each command gets a fresh one (ADR-016 D12).
+otp_run() { NAVA_OPERATOR_TOTP="$(node scripts/acceptance/operator-totp.mjs)" "$@"; }
+
 echo "== setup"
 go build -o "$tmp/nava-operator" ./cmd/nava-operator || die "build failed"
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 sh docs/acceptance/guide/tools/tunnels.sh up >/dev/null || die "tunnels.sh up failed"
 
 # Secrets come from the environment, never from a flag.
-export NAVA_OPERATOR_API_URL="$ONBOARD" NAVA_OPERATOR_ISSUER_URL="$KC/realms/nava"
+export NAVA_OPERATOR_API_URL="$ONBOARD" NAVA_OPERATOR_ISSUER_URL="$KC/realms/nava-operators"
 export NAVA_OPERATOR_USERNAME=operator@nava.test NAVA_OPERATOR_PASSWORD=dev-only-operator
 export NAVA_IDP_CLIENT_SECRET="s63-idp-secret-$(rand)"
 unset NAVA_OPERATOR_TOKEN
@@ -42,7 +45,7 @@ SUFFIX=$(rand)
 # create <name> <domain>: onboards a tenant with the command; its id is left in $TENANT.
 create() {
 	set +e
-	"$tmp/nava-operator" tenant create --idempotency-key "s63-$SUFFIX-$1" --output json \
+	otp_run "$tmp/nava-operator" tenant create --idempotency-key "s63-$SUFFIX-$1" --output json \
 		--admin-email "admin@$2" --domain "$2" --provider oidc --display-name "S63 $1 $SUFFIX" \
 		--setting clientId=s63 --setting authorizationUrl=https://93.184.216.34/auth \
 		--setting tokenUrl=https://93.184.216.34/token --setting jwksUrl=https://93.184.216.34/jwks \
@@ -55,13 +58,13 @@ create() {
 # list <args>: leaves stdout in $tmp/out and stderr in $tmp/err; returns the exit code.
 op() {
 	set +e
-	"$tmp/nava-operator" "$@" >"$tmp/out" 2>"$tmp/err"
+	otp_run "$tmp/nava-operator" "$@" >"$tmp/out" 2>"$tmp/err"
 	rc=$?
 	set -e
 	return $rc
 }
 no_secret() { # <label>
-	if grep -q -e "$NAVA_IDP_CLIENT_SECRET" -e "$NAVA_OPERATOR_PASSWORD" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, token or client secret in stdout or stderr"; fi
+	if grep -q -e "$NAVA_IDP_CLIENT_SECRET" -e "$NAVA_OPERATOR_PASSWORD" -e "NavaDevOperatorTotp1" -e "$(node scripts/acceptance/operator-totp.mjs)" -e "access_token" "$tmp/out" "$tmp/err"; then fail "$1: a secret is in the output"; else pass "$1: no password, one-time code, token or client secret in stdout or stderr"; fi
 }
 
 D1="s63-one-$SUFFIX.test"; D2="s63-two-$SUFFIX.test"; DH="s63-half-$SUFFIX.test"
