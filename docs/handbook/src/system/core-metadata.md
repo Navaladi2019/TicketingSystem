@@ -197,7 +197,8 @@ marked properties, sorted.
 ## Form layout (S54)
 
 A definition can carry a `layout`: how the type's form is arranged
-([ADR-014](../adr/adr-014.md)). Nothing renders it yet (S55). It is sent as
+([ADR-014](../adr/adr-014.md)). The console's Layout tab edits
+it, and the portal form and the ticket page follow it ([S55](../stories/s55.md)). It is sent as
 `definition.layout`:
 
 ```json
