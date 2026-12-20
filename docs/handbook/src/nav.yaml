@@ -402,6 +402,9 @@
         label: "ADR-021 Customer pods, and moving a customer"
       - page: adr/adr-022.md
         label: "ADR-022 Removing a tenant and its data"
+        children:
+          - page: adr/adr-022-a1.md
+            label: "A1: the fence covers background jobs only"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -499,6 +502,8 @@
             label: "Two-person approval of access changes"
           - page: stories/s54.md
             label: "Form layout of a record type"
+          - page: stories/s55.md
+            label: "Access approvals and form layout in the console"
           - page: stories/s57.md
             label: "Draft screens on mock data"
           - page: stories/s58.md
@@ -511,6 +516,8 @@
             label: "Set up categories in the console"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
+          - page: stories/s63.md
+            label: "List all customers"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
           - page: stories/s76.md
@@ -547,6 +554,8 @@
       label: "Access document size limit"
     - page: operations/categories.md
       label: "Turn on categories"
+    - page: operations/finish-stuck-setups.md
+      label: "Upgrade: finish stuck setups"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

@@ -4,10 +4,10 @@ section: workflows
 status: delivered
 build: production
 workflows: [nava.interpreter]
-activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2, ADR-019]
+activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
+adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2, ADR-016, ADR-019]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S77, S78]
+stories: [S11b, S63, S77, S78]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, acl_versions, audit_log]
 packages: [internal/workflow/interp, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
@@ -22,9 +22,11 @@ sources:
   - internal/workflow/interp/workflow.go:27-42
   - internal/workflow/interp/workflow.go:45-47
   - internal/workflow/interp/workflow.go:52-55
-  - internal/workflow/interp/workflow.go:105-170
-  - internal/workflow/interp/workflow.go:194-243
-  - internal/workflow/interp/workflow.go:255-276
+  - internal/workflow/interp/workflow.go:108-173
+  - internal/workflow/interp/workflow.go:197-245
+  - internal/workflow/interp/workflow.go:258-280
+  - internal/workflow/interp/hold.go
+  - internal/workerguard/tenantstate.go
   - internal/workerguard/directive.go:41,49,76-77
   - internal/workerguard/dedupe.go:13,31
   - internal/workerguard/workflowref.go:105-110
@@ -32,7 +34,7 @@ sources:
   - cmd/nava-worker/interp.go:14-20
   - cmd/nava-worker/interp_default.go:19-24
   - cmd/nava-worker/interp_ports.go:29-41
-  - cmd/nava-worker/main.go:236
+  - cmd/nava-worker/main.go:338-345
   - scripts/ci/workflowcheck.sh:13
   - internal/workflow/interp/activities.go
   - internal/workflow/recordports/policytest.go
@@ -90,6 +92,16 @@ tests:
   - TestPolicyTest_NarrowedPolicyAppliesAtTheNextTest
   - TestPolicyTest_NullPrincipalIsFalse
   - TestPolicyTest_ForeignRecordAndTenantAreRefused
+  - TestHoldCompletesOnceAfterReactivation
+  - TestHoldActsOnceOnWhatArrivedDuringAWait
+  - TestHoldAtApplyStepAndTwice
+  - TestAwaitTenantActiveOptions
+  - TestCancelEndsTheHold
+  - TestFailedStateReadIsRetried
+  - TestHeldActivitiesCheckFirst
+  - TestEveryActivityIsHeldOrExempt
+  - TestTenantStatesStayInTheTenant
+  - TestSuspendedTenantsWorkflowIsHeldAndCompletesOnce
 ---
 
 Registered in the production build and running in the stack since S11b. `interpreterActivities` (`cmd/nava-worker/interp_default.go:19-24`) returns `productionActivities` (`cmd/nava-worker/interp_ports.go:29-41`):
@@ -156,6 +168,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | `NextStep` | `nava.interpreter.NextStep` | 10 s | `ActivityRetryPolicy()`: initial 1 s, coefficient 2, max interval 1 min, 10 attempts | `workflow.go:20`, `workflow.go:27-42` |
 | `ApplyStep` | `nava.interpreter.ApplyStep` | 10 s | same | same |
+| `AwaitTenantActive` | `await_tenant_active` | 10 s | initial 1 s, coefficient 2, max interval 5 min, 2^30 attempts: no practical end | `hold.go` |
 | `CloseWorkflowRef` | `nava.workflow_ref.Close` | 30 s | SDK default | `internal/workerguard/workflowref.go:105-110` |
 
 - The 10 s cap is the P3-24 contract: an attempt on a dead worker is retried only when it expires, so it sets how fast a crash recovers. Proof: `TestApplyStepStartToCloseWithinContract`.
@@ -185,7 +198,7 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 ## Signals and idempotency
 
 - **Start**: the workflow ID with `REJECT_DUPLICATE`; the start row's ID is the claim's outbox ID, so one claim is one start.
-- **Signals**: one signal name, `nava.interpreter.signal` (`interp.go:51`). Its argument is the relay's `Delivery`, payload `{"signal": <signal id>}`. A delivery is applied only if it is the signal the current step awaits and its **outbox ID** is new (`AppliedSignals.TryApply`, `workflow.go:203,237`, I7); others are dropped. The applied set covers 48 h, longer than the relay's 24 h redelivery age. Proof: `TestSignalAppliedOnce`, `TestSignalWithoutSignalIDDropped`, `TestSignalAppliedOnceAcrossContinueAsNew`.
+- **Signals**: one signal name, `nava.interpreter.signal` (`interp.go:51`). Its argument is the relay's `Delivery`, payload `{"signal": <signal id>}`. A delivery is applied only if it is the signal the current step awaits and its **outbox ID** is new (`AppliedSignals.TryApply`, `workflow.go:206,240`, I7); others are dropped. The applied set covers 48 h, longer than the relay's 24 h redelivery age. Proof: `TestSignalAppliedOnce`, `TestSignalWithoutSignalIDDropped`, `TestSignalAppliedOnceAcrossContinueAsNew`.
 - **`ApplyStep`**: delivered twice, it writes once. Proof: `TestApplyStepDeliveredTwice`.
 - **`workflow_ref` close**: keeps the first `closed_at`, so a retry is a no-op. Proof: `TestCompletedWorkflowClosesItsWorkflowRef`.
 
@@ -196,9 +209,56 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 | Start input or carried refs malformed | non-retryable `RejectInput`, run fails | `TestStartInputRefused`, `TestRunRefsRefused` |
 | Business rejection (validation, illegal transition, forbidden) or missing version, record or step | non-retryable `workerguard.Rejected` with fixed text, run fails | `TestBusinessRejectionFailsTheRun` |
 | A `set` of an assignment group that was removed, or that belongs to another tenant (`pipeline.ErrAssignmentGroupRemoved`) | a validation rejection (`recordports.mapError`, ADR-013-A2 A2-5, S76): one attempt, run fails, record unchanged. Before S76 it was retried for about four minutes | `TestMapError`, `TestWorkflowWriter_RemovedOrForeignGroupIsValidation` |
+| The tenant is suspended (S63 story branch) | not a failure: the run is [held](#a-suspended-tenants-run-is-held-s63) | `TestHoldCompletesOnceAfterReactivation` |
+| The tenant's state can't be read | retried like any other error; the step never runs unchecked | `TestFailedStateReadIsRetried` |
 | Directive of an unknown kind or with a missing edge | non-retryable `RejectDirective`, never a panic (AR-042) | `TestKindDefaultFailsWithoutPanic` |
 | Any other activity error | retried by the policy above; the guard withholds its text as `nava.Opaque` | `TestNextStepFailureWithheld` |
 | Cancelled during a wait | the wait ends with the cancellation | `TestCancelDuringWait` |
+
+## A suspended tenant's run is held (S63)
+
+Story branch [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D6
+(TICK-1490, `internal/workflow/interp/hold.go`). **Nothing can suspend a tenant
+yet**, so no run is held before S67 (TICK-1488).
+
+```mermaid
+sequenceDiagram
+    participant W as nava.interpreter
+    participant S as NextStep or ApplyStep
+    participant T as await_tenant_active
+    W->>S: step, input X
+    S-->>W: tenant_suspended, nothing written
+    W->>T: wait
+    Note over T: checks at once, then after 1 s, 2 s, 4 s and so on, up to every 5 minutes
+    T-->>W: tenant is active again
+    W->>S: the same step, input X
+```
+
+In short: a held run pauses before its next step, and goes on at most about
+5 minutes after the tenant is active again.
+
+- **The check comes first.** `NextStep` and `ApplyStep` read their own tenant's
+  state before anything else. A step that had already passed the check finishes.
+- **Each step still writes once.** A refused step wrote nothing, and the same
+  step is run again with the same input.
+- **Timers keep running.** A signal that arrives during the hold is acted on
+  once, afterwards. A wait whose time ran out meanwhile counts as timed out.
+- **No limit.** A run can be held for as long as the suspension lasts, and
+  again after a second one. Cancelling the workflow ends the wait.
+- **What else runs.** Every activity the worker registers is declared held or
+  exempt in `interp.ActivityHolds`; a missing one fails
+  `TestEveryActivityIsHeldOrExempt`. Only the two step activities are held.
+  Audit sealing, the date sweep, and the field-index and schema-backfill jobs
+  go on. A run that reaches its end still closes its `workflow_ref`, and a run
+  the date sweep starts is held at its first step.
+- **In the metrics and logs.** A hold is marked as expected ("benign" in
+  Temporal's SDK), so it is not counted as a failed activity and is logged at
+  debug level only.
+- **Upgrade every worker before anyone can suspend.** An older worker runs a
+  suspended tenant's steps. If it picks up a run whose step a new worker has
+  just refused, it fails that run for good, and reactivating the tenant does not
+  bring it back. It can't replay a run that is already waiting. That is why the
+  suspend route ships [one release later](../operations/finish-stuck-setups.md).
 
 ## Tenant scoping
 
@@ -206,8 +266,9 @@ The tenant is never in the input. Activities read it from the guard-verified hea
 
 ## Determinism, continue-as-new and versioning
 
-- **Continue-as-new**: when `GetContinueAsNewSuggested()` is true, only between steps, after `NextStep` returns and before the wait starts (`workflow.go:138`). The new run carries the step, its cause, the applied-signal set and every delivery not yet acted on (`workflow.go:255-276`); the guard checks that input twice (see [the durable path](outbox-relay-worker.md#the-workerguard-interceptor)). Proof: `TestContinueAsNewResumesAtSameStep`, `TestContinueAsNewWaitsForTheWaitToEnd`, `TestPinnedAcrossContinueAsNew`.
+- **Continue-as-new**: when `GetContinueAsNewSuggested()` is true, only between steps, after `NextStep` returns and before the wait starts (`workflow.go:141`). The new run carries the step, its cause, the applied-signal set and every delivery not yet acted on (`workflow.go:258-280`); the guard checks that input twice (see [the durable path](outbox-relay-worker.md#the-workerguard-interceptor)). Proof: `TestContinueAsNewResumesAtSameStep`, `TestContinueAsNewWaitsForTheWaitToEnd`, `TestPinnedAcrossContinueAsNew`.
 - **Version pinning**: a run keeps the definition version it started with, across continue-as-new. Proof: `TestInFlightRunKeepsItsVersion`.
-- **Replay**: `TestReplayRecordedHistories` replays every committed history in `internal/workflow/testdata/histories/` (`continue-as-new.run1.json` to `run5.json`, `else-default.json`, `signal.json`, `timeout.json`). `TestHistorySetRequired` requires the set, `TestHistoriesAppendOnly` forbids editing or deleting one on `main`, `TestHistoriesHoldReferencesOnly` checks they carry no record data, and `TestReplayCatchesNonDeterminism` proves the gate fails on a changed command sequence. `NextStep` itself is deterministic for the same input (`TestNextStepIsDeterministic`).
+- **Replay**: `TestReplayRecordedHistories` replays every committed history in `internal/workflow/testdata/histories/` (`continue-as-new.run1.json` to `run5.json`, `else-default.json`, `held.json`, `signal.json`, `timeout.json`). `TestHistorySetRequired` requires the set, `TestHistoriesAppendOnly` forbids editing or deleting one on `main`, `TestHistoriesHoldReferencesOnly` checks they carry no record data, and `TestReplayCatchesNonDeterminism` proves the gate fails on a changed command sequence. `NextStep` itself is deterministic for the same input (`TestNextStepIsDeterministic`).
 - **`workflowcheck`** runs on `./internal/workflow/...` (`scripts/ci/workflowcheck.sh:13`).
+- **The hold needs no `GetVersion`.** No history recorded before it can contain the `tenant_suspended` failure that leads to the new branch, so older runs replay unchanged.
 - **No `GetVersion` today.** No non-test file calls `workflow.GetVersion`, and the retired-histories manifest is empty (`internal/workflow/testdata/retired-histories.json`). Start rows carry `kind_version` 1 in the `Delivery`, and the workflow does not branch on it. When a code change needs `GetVersion`, ADR-003 governs it: an old arm is retired only by raising `minSupported`, and the call is never deleted. The tooling is ready: `TestScanGetVersionCalls`, `TestRetiredHistoriesManifest`, `TestReplayGetVersionKeepsHistoriesGreen`.

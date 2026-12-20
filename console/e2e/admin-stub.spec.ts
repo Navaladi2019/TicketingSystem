@@ -56,7 +56,7 @@ test("S49 admin (stub): list, Incident, add a field, publish, backfill banner, c
   await values.focus()
   await page.keyboard.type("new, closed")
   await expect(values).toHaveValue("new, closed")
-  await page.getByRole("button", { name: "Save access rules" }).focus()
+  await page.getByRole("button", { name: "Publish access" }).focus()
   await page.keyboard.press("Enter")
   await expect(page.getByText("Saved as access version 2.")).toBeVisible()
   expect(api.ctl.puts).toHaveLength(1)

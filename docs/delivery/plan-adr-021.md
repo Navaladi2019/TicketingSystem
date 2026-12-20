@@ -81,7 +81,7 @@ gantt
 | **D-21-1** | **S36 is released when a first customer or pilot has a date,** for S36 alone; the rest of PLAN-013 stays on hold (D-13-14). If the AI steps are released first, TICK-1345 starts then; TICK-1589 keeps its own trigger and leaves S36 if that hasn't fired. Replaces "on vknavaladi's go-ahead" (decision of 2026-12-17). |
 | **D-21-2** | **Positions join S36 instead of getting their own story.** They need TICK-1345, change the same tables, and share its kit and handbook task. That adds one task instead of three. PLAN-013 D-13-3 still holds: S36 ships before any AI story. |
 | **D-21-3** | **S36 may run beside S53: an exception to "no two open stories change the same file", agreed by the CTO on TICK-1588.** S53 changes nothing in the outbox, the workflows or purge. **It covers four files only:** `db/grants.yaml`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` and `docs/handbook/src/database/migration-history.json` (regenerated, never merged by hand). Any other shared file needs a new decision. **Conditions:** (1) S36 changes only the `outbox` and `workflow_ref` entries and adds its own tests and seed rows; new database tests go in new files. (2) The second story to reach `main` merges `main` first, gives its unmerged migrations new timestamps if they sort before `main`'s newest, and reruns full CI, isolation suite included, before its verdict. |
-| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first and S36 follows, before S63. If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority. **If a customer date makes this order too slow, the Technical Lead asks the CTO.** |
+| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first. **Corrected 2026-12-20:** this said S36 follows before S63. S36 is parked, so S63 goes first, and S36 follows when its trigger fires (D-21-1). If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority. **If a customer date makes this order too slow, the Technical Lead asks the CTO.** |
 | **D-21-5** | **The fix for R10 is in TICK-1589.** A failing workflow closes its own row before it ends. It is the same code and the same replay test. |
 | **D-21-6** | **`signal_taken_seq` survives a continue-as-new in the row, not in the workflow's input.** RFC-044 says the run carries it. A run continues only right after `NextStep` has saved the number, and the update never lowers it, so the result is the same. It also avoids a field that an older worker would refuse. |
 | **D-21-7** | **The list of tenant tables waits for TICK-38.** It is optional in ADR-021, and its categories depend on how TICK-38 exports and deletes. Writing it now would probably mean writing it twice. Waiting costs the same work for a few more tables. |
@@ -106,7 +106,7 @@ gantt
 | TICK-1590 | `bench/pod-capacity/`, `docs/adr/ADR-021/spikes/`, `docs/budgets.md`, handbook benchmark page |
 | TICK-1591 | `docs/adr/ADR-011-A1*`, its handbook page |
 
-TICK-1490 (holding a suspended tenant's workflows, S63) changes the same interpreter loop and comes later. It starts from S36's code.
+TICK-1490 (holding a suspended tenant's workflows, S63) changed the same interpreter loop first, because S36 is parked. **S36 starts from TICK-1490's code** (corrected 2026-12-20; this said the reverse).
 
 ## Upgrade
 
@@ -123,7 +123,7 @@ S36, in this order: run the migrations, stop **all** old workers, then start the
 | D5 | TICK-1590 |
 | D6 | TICK-1591; built in S34 and S35 |
 | R10 | TICK-1589 |
-| D1 to D3, D7, all other tests | Deferred |
+| D1 to D3, D7, all other tests | Deferred. D7 as amended by [ADR-022-A1](../adr/ADR-022-A1-fence-background-jobs-only.md) A1-5; P5's 5% speed gate is dropped (A1-6) |
 
 ## The cut
 
@@ -152,6 +152,17 @@ Moves have no issue yet. Whoever plans them takes these points from [ADR-011-A1]
 | Onboarding also reserves each label in the directory, and those rows are never deleted | A1-2 |
 
 TICK-38 (deleting a customer) must keep the `tenants` row, its label and its bindings once the customer has had an address, so nobody else can ever get that address.
+
+## What moves must cover for the fence
+
+[ADR-022-A1](../adr/ADR-022-A1-fence-background-jobs-only.md) (2026-12-20) changes how a move pauses a customer. S64 builds the fence for background jobs. Whoever plans moves takes these points:
+
+| Point | Source |
+|---|---|
+| **Settle first:** a frozen `nava-core` process could write to the old copy after the pause, and that write would be lost. The Solution Architect decides how to prevent it before any move task is written | A1-R4, AR-TICK-1617-02 |
+| The resolver also reads `move_phase`. Only the moving customer's requests take the fence; CI-A1-5 tests it on all four `nava-core` pools | A1-5 |
+| A move may pause a customer only 17 minutes after copying started, and after the older transactions have ended | A1-5, A1-R3 |
+| No speed test of the fence: P5's 5% gate is dropped | A1-6 |
 
 ## Size
 

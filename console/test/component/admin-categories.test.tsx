@@ -257,7 +257,7 @@ it("the mask picker offers category fields, and masks on a category and an unkno
   expect(options).toContain("Device model (device_model) — Category field")
   expect(options).toContain("Category (category)")
   await page.getByRole("button", { name: "Remove mask on ?" }).click()
-  await page.getByRole("button", { name: "Save access rules" }).click()
+  await page.getByRole("button", { name: "Publish access" }).click()
   await expect.poll(() => made.calls.put.length).toBe(1)
   expect(made.calls.put[0]!.body.masks).toEqual([mask, GHOST_MASK])
   await expect.poll(() => axeViolations()).toEqual([])
@@ -308,13 +308,13 @@ it("leaving with unpublished edits asks first: stay keeps them, leave discards t
   await expect.element(page.getByText(/Hardware is retired/)).toBeVisible()
   await accessLink().click()
   await page.getByRole("button", { name: "Leave and discard" }).click()
-  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Publish access" })).toBeVisible()
 })
 
 it("leaving without edits, or after a publish, asks nothing", async () => {
   const { calls } = await open(state())
   await accessLink().click()
-  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Publish access" })).toBeVisible()
   await page.getByRole("link", { name: "Back to the entity type" }).click()
   await page.getByRole("tab", { name: "Categories" }).click()
   await page.getByRole("button", { name: "Retire Hardware" }).click()
@@ -322,7 +322,7 @@ it("leaving without edits, or after a publish, asks nothing", async () => {
   await expect.poll(() => calls.publish.length).toBe(1)
   await expect.element(page.getByText("Version 9")).toBeVisible()
   await accessLink().click()
-  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Publish access" })).toBeVisible()
   expect(leaveTitle().elements()).toHaveLength(0)
 })
 

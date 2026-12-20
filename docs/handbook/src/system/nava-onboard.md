@@ -2,22 +2,23 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1]
-stories: [S62, S53]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-016]
+stories: [S62, S63, S53]
+operations: [listTenants, getTenant]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames]
 ---
 
-The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It is the only process that holds the onboarding service account's secret and the `nava_onboard` database URL.
+The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists tenants. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
 
 | | |
 |---|---|
 | Network | `internal` |
 | Listeners | `:8081` operator API (`NAVA_ONBOARD_ADDR`), `:9090` admin |
 | Host port | none: `docker compose exec`, or tunnel 18082 (API) and 19091 (admin) |
-| DB roles | `nava_app` (token checks, registry reads) and `nava_onboard` (onboarding writes), both through PgBouncer |
+| DB roles | `nava_app` (token checks, registry reads), `nava_onboard` (onboarding writes) and `nava_tenant_list` (the tenant list, 2 connections, S63 story branch), all through PgBouncer |
 | Talks to | keycloak (organisation and admin group, Admin API); pgbouncer; otel-collector |
 | Introduced by | PLAN-001 T21b (TICK-234) |
 
@@ -32,6 +33,8 @@ the body's.
 | Operation | Route | What it does | Since |
 |---|---|---|---|
 | `onboardTenant` | `POST /api/v1/operator/tenants` | creates a tenant, its organisation and admin group | S4 |
+| `listTenants` | `GET /api/v1/operator/tenants` | lists every tenant, newest first | S63 (story branch) |
+| `getTenant` | `GET /api/v1/operator/tenants/{tenant}` | one tenant, with its version as `ETag` | S63 (story branch) |
 | `setTenantLimits` | `PUT /api/v1/operator/tenants/{tenant}/limits` | raises the per-type limit of flagged fields, 5 to 10, with a reason; one audited `tenant_limits` row | S22 |
 | `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d |
 | `demoteField` | `POST .../fields/{field}/demote` | moves a promoted field back to its side table; `202 demoting` | S21d |
@@ -53,6 +56,29 @@ member or invalid UTF-8 `422 invalid_field_index_change`. The same key and
 body replays the stored `202`; the same key with another body is `409
 idempotency_key_reuse`. The workflow side is [Field-index
 workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-branch).
+
+## List and look up tenants (S63 story branch)
+
+[S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D1 and D2 (TICK-1491,
+`internal/server/operator_tenants.go`).
+
+<!-- gen:operations ids=listTenants,getTenant -->
+
+- **Paging.** `limit` is 50 by default and at most 200. `after` is the last
+  tenant id seen; `next_after` is absent on the last page. The order is
+  creation date, then id, so tenants created at the same instant are neither
+  skipped nor repeated.
+- **Filters.** `state`, and `domain` as an exact match, ignoring case. A domain nobody owns
+  gives an empty list.
+- **Refusals.** A bad `limit`, `state`, `domain` or id is `400
+  validation_failed`. An `after` that names no tenant is `400 invalid_cursor`.
+  An unknown tenant is `404`. A tenant token is `403`. `nava-core` answers `501`.
+- **Own pool.** Only these two routes use `NAVA_TENANT_LIST_DATABASE_URL`, and
+  each read is a read-only transaction. The setting is **required**:
+  `nava-onboard` refuses to start without it, and its one-off commands
+  (`reconcile-*`, `two-person-off`) need it too. `nava-core` never gets it.
+- **Log.** Each read logs one line with the operator and the outcome, plus the
+  tenant id on a lookup; never a tenant's name or domain.
 
 ## Sign-in settings it requires
 
@@ -79,8 +105,9 @@ saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
 `nava-operator tenant create` ([S62](../stories/s62.md)) is the main way to call
 `onboardTenant`. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client `nava-operator-cli`)
-and `POST /api/v1/operator/tenants`. It opens no database and no Keycloak admin
-API, and no other operator route has a command yet. It is not part of `nava`,
+and the operator API. `tenant list` and `tenant show` (S63 story branch) call
+the two routes above. It opens no database and no Keycloak admin API, and no
+other operator route has a command yet. It is not part of `nava`,
 which is offline by contract.
 
 - **Reaching this process:** it publishes no port, so the operator opens the
@@ -91,6 +118,8 @@ which is offline by contract.
 - **Secrets:** passwords, tokens and the customer's `clientSecret` are never
   flags, never written to disk and never printed, including when a server
   echoes one back.
+- **Names are untrusted:** a tenant's admin sets its name, so the table strips
+  control characters from it. `--output json` prints it as sent.
 - **Retries:** the `Idempotency-Key` is printed before the call, and the command
   never retries by itself. The operator reruns it with that key.
 
@@ -200,8 +229,10 @@ nava-onboard two-person-off --tenant <tenant uuid> --reason "<one line>" [--oper
   `nava_onboard` (`NAVA_ONBOARD_DATABASE_URL`), which, for this command,
   updates only `tenants.access_two_person` of an `active` tenant (policy
   `tenants_onboard_two_person`). The role also holds `UPDATE (state)` on
-  `tenants` for onboarding; `tenants_onboard_state_guard` stops it from
-  touching an active tenant's state. An admin added
+  `tenants` for onboarding; the trigger `tenants_state_transition` refuses any
+  illegal change of state, and `tenants_access_two_person_suspended_guard`
+  refuses the override on a suspended tenant
+  ([Tenancy](../database/tenancy.md#states-and-suspension-s63)). An admin added
   between the two is missed: accepted risk `AR-TICK-1422-01`.
 - There is no API route for it. Turning the rule back **on** is the tenant
   admin's own `PUT /api/v1/tenant/settings/access-two-person`.

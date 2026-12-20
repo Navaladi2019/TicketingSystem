@@ -295,7 +295,7 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
 | `Bind` | `tenant_identity_binding` INSERT | `update` | issuer, org id, IdP aliases |
 | `recordGroup` admins, auditors; the P5-23 auditor reconcile | pointer INSERT | `update` | `admin_group_id` or `auditor_group_id` |
 | `Activate` | `tenants.state` `provisioning` -> `active` | `state_change` | state before and after |
-| `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: `nava_onboard` cannot read the deleted domains; the `create` entry holds them |
+| `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: the `create` entry already holds the domains |
 
 - **Rows-changed rule (A3-14).** A step writes its entry only when its
   guarded statement changed a row: the pointer insert reads

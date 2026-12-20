@@ -3,9 +3,9 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3]
-stories: [S23, S33]
-tests: [TestTick1270PA9WritePrivilegeRules]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016]
+stories: [S23, S33, S63]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -58,6 +58,14 @@ recomputes every slot from `data` on each write. On `record_index_fields`,
 limited by the `record_index_fields_slot_guard` trigger; `nava_worker` gains
 `UPDATE (storage, slot)` (TICK-1217). `TestTICK1216PxGrants` and the S21 D14
 attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-branch).
+
+**Tenant list and suspension (S63 story branch, TICK-1489, ADR-016).**
+
+| Role | What it gained |
+|---|---|
+| `nava_tenant_list` (new) | Reads five columns of `tenants` and two of `tenant_email_domain`, for every tenant. No write, no other table, member of no role. Used only by [`nava-onboard`](../system/nava-onboard.md)'s two list routes |
+| `nava_onboard` | `SELECT` on `tenants.state_version` and `tenant_email_domain.domain`, its transaction's tenant only |
+| `nava_worker` | `SELECT` on `tenants.state`, its own tenant only, to [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63) |
 
 ## Roles
 

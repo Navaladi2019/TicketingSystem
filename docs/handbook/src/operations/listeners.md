@@ -13,7 +13,7 @@ Only `nava-core` (`127.0.0.1:18080`), Keycloak (`127.0.0.1:18081`), OpenObserve 
 | Listener | Serves | Why it stays off the host |
 |---|---|---|
 | Admin `:9090` on `nava-core`, `nava-worker`, `nava-relay`, `nava-purge`, `nava-onboard`, `nava-groupsync` (`NAVA_ADMIN_ADDR`) | `/metrics`, `/healthz`, `/readyz` | `/metrics` has no authentication of its own. Anything that reaches `:9090` can read it. `:8080/metrics` on nava-core answers 404 |
-| `nava-onboard:8081` | The operator onboarding API | The only holder of the onboarding secret and the `nava_onboard` database URL |
+| `nava-onboard:8081` | The operator API: onboarding, the tenant list | The only holder of the onboarding secret and of the `nava_onboard` and `nava_tenant_list` database URLs |
 | `temporal-ui:8080` | The Temporal web UI, as `nava-operator` | It acts with the operator's certificate |
 | `postgres:5432`, `pgbouncer:5432`, `temporal:7233` | Database, pooler, Temporal gateway | Platform traffic only |
 
