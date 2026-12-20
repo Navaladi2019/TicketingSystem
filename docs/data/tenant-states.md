@@ -2,7 +2,9 @@
 
 Scope: ADR-016 D1 and D3. Migration `20261220020000_tenant_suspension.sql`,
 grants in `db/grants.yaml`, gate in `internal/db/catalog/tenantstate.go`.
-PostgreSQL 16.10. This page covers the database only: nothing calls it yet.
+PostgreSQL 16.10. This page covers the database only. Nothing changes
+a state to `suspended` yet; `nava-worker` already reads it before each workflow
+step (`docs/architecture/workflow-interpreter.md`, "Suspended tenants").
 
 ```mermaid
 erDiagram

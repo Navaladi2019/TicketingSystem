@@ -186,7 +186,7 @@ flowchart TD
   S -- yes --> P[recorded unchanged]
   S -- no --> C{cancel or timeout error?}
   C -- yes --> K[type kept; cause checked the same way;<br/>details argOK rejects dropped]
-  C -- no --> A{ApplicationError of an allowed type<br/>nava.TenantGuard, nava.WorkflowRefNotFound,<br/>nava.WorkflowRejected with a Rejected text,<br/>nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound,<br/>no cause?}
+  C -- no --> A{ApplicationError of an allowed type<br/>nava.TenantGuard, nava.WorkflowRefNotFound,<br/>nava.WorkflowRejected with a Rejected text,<br/>nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound,<br/>tenant_suspended with its fixed text,<br/>no cause?}
   A -- yes --> D[message and type kept;<br/>details argOK rejects dropped]
   A -- no --> O[nava.Opaque, fixed text,<br/>same non-retryable flag]
   O --> L[deny alert + withheld line<br/>with the error's shape, never its text]
@@ -196,7 +196,13 @@ Add a type to the allowed list only after a review that its messages are
 constants or ids. `nava.WorkflowRejected` (P3-22a) is the interpreter's: only
 `workerguard.Rejected(r)` builds it, from the closed `Rejection` constants,
 and the guard keeps its message only when it is one of their texts. AR-044's
-`guarderrtype` reports the type outside `internal/workerguard`. The two
+`guarderrtype` reports the type outside `internal/workerguard`.
+`tenant_suspended` (TICK-1490) tells the interpreter to hold the run
+(`workflow-interpreter.md`, "Suspended tenants"): only
+`workerguard.TenantSuspended` and `TenantStillSuspended` build it, and the
+guard keeps no other message under that type. `guarderrtype` reports the
+constant `ErrTypeTenantSuspended` elsewhere, not the string, which is also the
+API's error code. The two
 `nava.audit.seal` types (TICK-585) may also be built in `internal/audit/seal`,
 and there `guarderrtype` reports any call that builds one with a message that
 is not a constant (TICK-594). An activity panic is recovered in the guard and withheld,

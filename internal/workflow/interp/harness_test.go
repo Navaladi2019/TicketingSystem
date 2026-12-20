@@ -236,6 +236,7 @@ type harnessConfig struct {
 	root       string
 	workflowID string
 	records    func(root string) interp.RecordReader
+	tenants    interp.TenantStates
 	noGuard    bool
 }
 
@@ -256,7 +257,7 @@ func withoutGuard() harnessOption { return func(c *harnessConfig) { c.noGuard = 
 
 func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness {
 	t.Helper()
-	cfg := harnessConfig{root: t.TempDir(), workflowID: "t:" + tenant.String() + ":interp:" + uuid.NewString()}
+	cfg := harnessConfig{tenants: activeTenants{}, root: t.TempDir(), workflowID: "t:" + tenant.String() + ":interp:" + uuid.NewString()}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -293,6 +294,7 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 		Definitions: interptest.FixtureStore{Root: cfg.root},
 		Records:     interptest.FileRecords{Root: cfg.root},
 		Writer:      h.writer,
+		Tenants:     cfg.tenants,
 	}
 	if cfg.records != nil {
 		acts.Records = cfg.records(cfg.root)

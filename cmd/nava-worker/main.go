@@ -45,6 +45,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/temporaltls"
 	"github.com/Navaladi2019/TicketingSystem/internal/schemabackfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
 
@@ -303,15 +304,42 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	}
 
 	w := worker.New(c, taskQueue, workerOptions(g, workflows, fatal))
-	(&workerguard.Activities{Pool: pool}).Register(w)
-	registerSealer(w, &seal.Activities{Pool: pool, Metrics: sm, Log: log}, workflows)
-	registerDateSweep(w, &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log}, workflows)
-	registerFieldIndex(w, &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log}, workflows)
-	registerInterpreter(w, acts)
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
-	registerSchemaBackfill(bw, &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
-		Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn}, &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart}, workflows)
+	registerAll(w, bw, registrations{
+		refs:      &workerguard.Activities{Pool: pool},
+		seal:      &seal.Activities{Pool: pool, Metrics: sm, Log: log},
+		dateSweep: &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log},
+		fields:    &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log},
+		interp:    acts,
+		schema: &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
+			Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn},
+		schemaWorkflow: &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart},
+	}, workflows)
 	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
+}
+
+// registrations is everything the process registers on its workers.
+type registrations struct {
+	refs           *workerguard.Activities
+	seal           *seal.Activities
+	dateSweep      *datesweep.Activities
+	fields         *backfill.Activities
+	interp         *interp.Activities // nil registers no interpreter
+	schema         *schemabackfill.Activities
+	schemaWorkflow *schemabackfill.Workflow
+}
+
+// registerAll is the one place the process registers workflows and
+// activities: w polls nava-tq, bw schema-backfill. Every activity it
+// registers is declared held or exempt for a suspended tenant in
+// interp.ActivityHolds (ADR-016 D6; TestEveryActivityIsHeldOrExempt).
+func registerAll(w, bw worker.Registry, r registrations, workflows bool) {
+	registerWorkflowRef(w, r.refs)
+	registerSealer(w, r.seal, workflows)
+	registerDateSweep(w, r.dateSweep, workflows)
+	registerFieldIndex(w, r.fields, workflows)
+	registerInterpreter(w, r.interp)
+	registerSchemaBackfill(bw, r.schema, r.schemaWorkflow, workflows)
 }
 
 // workerGroup is the worker on nava-tq plus the others the process runs (the
@@ -517,6 +545,12 @@ func recovered(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+// registerWorkflowRef registers the activity that closes a run's
+// workflow_ref, on every worker of nava-tq.
+func registerWorkflowRef(w worker.Registry, acts *workerguard.Activities) {
+	acts.Register(w)
 }
 
 // registerSealer registers the A1 and A2 activities on w, which polls nava-tq
