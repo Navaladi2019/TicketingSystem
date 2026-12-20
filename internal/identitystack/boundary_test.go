@@ -16,7 +16,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -24,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -583,21 +583,10 @@ func TestUserCannotSelfAssignOperatorRole(t *testing.T) {
 			if after := stateOf(t, id); after != before {
 				t.Errorf("role or group state changed:\nbefore %+v\nafter  %+v", before, after)
 			}
-			// An operator-client login is where the role would show.
-			code, out := tokenForm(t, "nava", url.Values{
-				"grant_type": {"password"}, "client_id": {"nava-operator-cli"}, "username": {u.user}, "password": {u.pass},
-			})
-			if code != http.StatusOK {
-				// Only the role-mapping and group state above ran.
-				t.Logf("nava-operator-cli password grant for %s: %d %v; claim and ResolveOperator checks not run", u.user, code, out)
-			} else {
-				tok, _ := out["access_token"].(string)
-				if strings.Contains(fmt.Sprint(claims(t, tok)["realm_access"]), "nava-operator") {
-					t.Errorf("%s holds nava-operator after the attempts", u.user)
-				}
-				if _, err := stackAdapter(t, tok).ResolveOperator(t.Context(), tok); !errors.Is(err, identity.ErrInvalidToken) {
-					t.Errorf("ResolveOperator(%s) = %v, want ErrInvalidToken", u.user, err)
-				}
+			// A tenant user has no account in the operators' realm: even with the
+			// right password for nava and a valid code, no operator token is issued.
+			if code, _ := tokenForm(t, operatorRealm, operatorForm(u.user, u.pass, totpNow(operatorTOTPSecret, time.Now()))); code == http.StatusOK {
+				t.Errorf("%s got an operator token", u.user)
 			}
 		})
 	}

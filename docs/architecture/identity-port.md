@@ -64,7 +64,7 @@ flowchart TD
   platform config, never from a request. An empty list refuses every operator
   token. So a role mapping alone, such as one made with a stolen runtime-account
   secret, never makes anyone an operator. On the stack the list is the pinned
-  id of `operator@nava.test`, and `TestOperatorRoleMembersAllowListed` fails if
+  id of `operator@nava.test` in realm `nava-operators` (ADR-016 D12), and `TestOperatorRoleMembersAllowListed` fails if
   `nava-operator` has any other member, directly or through a group.
 - **Errors** wrap one of the two sentinels with a fixed reason (`expired`,
   `issuer`, `kid`, …). Library error text, which can quote token values, never

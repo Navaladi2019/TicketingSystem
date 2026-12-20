@@ -7,7 +7,7 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
 ## Steps, in this order
 
 1. **Import the realm.** Import `deploy/keycloak/realm-nava-operators.production.json` (production; it holds no user and no credential) into the same Keycloak. The development stack imports `deploy/compose/keycloak/import/realm-nava-operators.json` by itself. Check in the admin console: no identity providers, no organizations, brute-force lock on, one-time codes **not** reusable.
-2. **Create each operator.** In `nava-operators`: create the user, give them the realm role `nava-operator`, set a password, and have them register their one-time code (authenticator app). **Set the code up before the operator's id goes into `NAVA_OPERATORS` (step 4).** Note each user's Keycloak id.
+2. **Create each operator.** In `nava-operators`: create the user with a **first and last name** (without them sign-in is refused with "Account is not fully set up"), give them the realm role `nava-operator`, set a password, and have them register their one-time code (authenticator app). **Set the code up before the operator's id goes into `NAVA_OPERATORS` (step 4).** Note each user's Keycloak id.
 3. **Finish stuck setups, on the previous release.**
    - Start no new onboarding from here until this release is deployed.
    - List the tenants in `provisioning` (`nava-operator tenant list --state provisioning`). For each, replay `POST /api/v1/operator/tenants` with its original key and body until it is `active`. One that cannot finish stays stuck and its domains stay claimed (AR-036).
@@ -18,15 +18,18 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
    - `NAVA_OPERATORS` = `<operators issuer>|<user id>`, one entry per operator from step 2. An entry naming the customers' issuer stops `nava-onboard` from starting.
    - `nava-core` and every other service keep trusting the `nava` issuer only.
 5. **Check.** Sign in: `NAVA_OPERATOR_ISSUER_URL=<keycloak>/realms/nava-operators nava-operator tenant list`. It asks for the one-time code with no echo, or reads `NAVA_OPERATOR_TOTP`. A wrong code or a locked account prints "sign-in refused" and exits 1.
-6. **Remove the old operators from `nava`:**
+6. **Set brute-force lock and a password policy on the live `nava` realm.** Importing never changes a realm that exists, so a running `nava` does not get what the shipped production file now sets (TICK-1477). In the admin console (Realm settings > Security defenses > Brute force detection, and Authentication > Policies > Password policy) set what `deploy/keycloak/realm-nava.production.json` holds: `bruteForceProtected`, `failureFactor`, `maxFailureWaitSeconds`, `waitIncrementSeconds`, `maxDeltaTimeSeconds`, and `passwordPolicy`.
+7. **Remove the old operators from `nava`:**
    ```sh
-   KEYCLOAK_ADMIN_PASSWORD=... node tools/realm-upgrade/realm-upgrade.mjs --remove-operators
+   read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD   # never inline: it would land in shell history
+   KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs --remove-operators
    ```
-   It removes the operator role, user, clients, audience scope and sign-in flow from `nava`. It refuses, changing nothing, unless the realm `nava-operators` exists (`OPERATORS_REALM` names another). A second run prints `no changes`.
+   Use `https://` for any remote `KEYCLOAK_URL`. It removes the operator role, user, clients, audience scope and sign-in flow from `nava`. It refuses, changing nothing, unless the realm `nava-operators` exists (`OPERATORS_REALM` names another). A second run prints `no changes`.
+   **It deletes only the development user `operator@nava.test`.** The real operators' accounts in `nava` stay enabled, without the role. Before it deletes the role it prints every account that still holds it. Delete each of those accounts in the admin console (Users), and check that no `nava` user is left that was an operator.
 
 ## Adding an operator later
 
-Create the user in `nava-operators`, give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round.
+Create the user in `nava-operators` (with a first and last name), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code.
 
 ## Development
 
@@ -34,4 +37,4 @@ Create the user in `nava-operators`, give the role, set the password, register t
 
 ## Upgraded development stacks
 
-Keycloak imports a realm only when it does not exist. An older development stack keeps its old `nava` realm; import `realm-nava-operators.json` by hand (or recreate the volumes) and run step 6.
+Keycloak imports a realm only when it does not exist. An older development stack keeps its old `nava` realm; import `realm-nava-operators.json` by hand (or recreate the volumes) and run step 7. The development `nava` realm sets neither brute-force lock nor a password policy, so step 6 is for production only.

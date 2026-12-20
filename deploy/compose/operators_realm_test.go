@@ -120,8 +120,8 @@ func TestOperatorsRealmFiles(t *testing.T) {
 }
 
 // assertOperatorFlow: password, the operator role, then the code (field totp),
-// in that order, each REQUIRED. The role check keeps today's shape: a sub-flow
-// that denies a user without nava-operator.
+// in that order. Password and code are REQUIRED; the role check keeps today's
+// shape, a CONDITIONAL sub-flow that denies a user without nava-operator.
 func assertOperatorFlow(t *testing.T, r, cli map[string]any) {
 	t.Helper()
 	var top map[string]any
@@ -154,8 +154,14 @@ func assertOperatorFlow(t *testing.T, r, cli map[string]any) {
 		if name != want[i] {
 			t.Errorf("step %d = %q, want %q", i, name, want[i])
 		}
-		if s["requirement"] != "REQUIRED" {
-			t.Errorf("step %q requirement = %v, want REQUIRED", name, s["requirement"])
+		// Keycloak evaluates a role condition only inside a CONDITIONAL
+		// sub-flow; in a REQUIRED one it skips the condition and always denies.
+		wantReq := "REQUIRED"
+		if name == "role-check" {
+			wantReq = "CONDITIONAL"
+		}
+		if s["requirement"] != wantReq {
+			t.Errorf("step %q requirement = %v, want %s", name, s["requirement"], wantReq)
 		}
 		if p, _ := s["priority"].(float64); p <= last {
 			t.Errorf("step %q is not ordered after the one before it", name)
@@ -165,7 +171,18 @@ func assertOperatorFlow(t *testing.T, r, cli map[string]any) {
 	}
 	re := list(role, "authenticationExecutions")
 	if len(re) != 2 || re[0]["authenticator"] != "conditional-user-role" || re[1]["authenticator"] != "deny-access-authenticator" {
-		t.Errorf("role check = %v, want conditional-user-role then deny-access-authenticator", re)
+		t.Fatalf("role check = %v, want conditional-user-role then deny-access-authenticator", re)
+	}
+	for i, e := range re {
+		if e["requirement"] != "REQUIRED" {
+			t.Errorf("role check step %d requirement = %v, want REQUIRED", i, e["requirement"])
+		}
+	}
+	if re[0]["authenticatorConfig"] != "nava-deny-non-operator" {
+		t.Errorf("conditional-user-role config = %v, want nava-deny-non-operator", re[0]["authenticatorConfig"])
+	}
+	if p0, _ := re[0]["priority"].(float64); p0 >= re[1]["priority"].(float64) {
+		t.Error("the role condition is not ordered before the deny step")
 	}
 	found := false
 	for _, c := range list(r, "authenticatorConfig") {

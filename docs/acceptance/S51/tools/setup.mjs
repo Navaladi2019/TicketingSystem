@@ -17,7 +17,8 @@
 // The API sign-ins use the dev-only nava-test client (password grant), as the S47 and S50 kits do; the browser signs in
 // through s51-host. Ports come from the compose variables. Dev-stack values only.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
 
 import { join } from "node:path";
 

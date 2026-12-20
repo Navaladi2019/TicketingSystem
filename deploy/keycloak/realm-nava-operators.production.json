@@ -171,7 +171,7 @@
       "directAccessGrantsEnabled": true,
       "fullScopeAllowed": false,
       "authenticationFlowBindingOverrides": {
-        "direct_grant": "00000000-0000-4000-8000-0000000000f1"
+        "direct_grant": "00000000-0000-4000-8000-0000000000f2"
       },
       "defaultClientScopes": [
         "basic",
@@ -201,9 +201,9 @@
   ],
   "authenticationFlows": [
     {
-      "id": "00000000-0000-4000-8000-0000000000f1",
+      "id": "00000000-0000-4000-8000-0000000000f2",
       "alias": "nava-operator-direct-grant",
-      "description": "Direct grant for nava-operator-cli: password, the nava-operator role, then a one-time code (form field totp). Every step is required.",
+      "description": "Direct grant for nava-operator-cli: password, the nava-operator role, then a one-time code (form field totp). Password and code are required; the role check is a conditional sub-flow, the only shape Keycloak evaluates for a role condition.",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -225,7 +225,7 @@
         {
           "flowAlias": "nava-operator-direct-grant-role-check",
           "authenticatorFlow": true,
-          "requirement": "REQUIRED",
+          "requirement": "CONDITIONAL",
           "priority": 30,
           "userSetupAllowed": false
         },

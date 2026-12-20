@@ -23,7 +23,7 @@ sh scripts/acceptance/embedding-tenants.sh --check > kit-tenants.jsonl   # also 
 
 Run it in the shell that started the stack, so `COMPOSE_PROJECT_NAME` and the ports are the same. It needs Docker and Go. For each of "Kit A" and "Kit B" it:
 
-1. Onboards the tenant as `operator@nava.test` through `nava-onboard`, with a fixed idempotency key. The domain is `kit-a.test` or `kit-b.test`.
+1. Onboards the tenant as `operator@nava.test` (realm `nava-operators`, one-time code from `scripts/acceptance/operator-totp.mjs`) through `nava-onboard`, with a fixed idempotency key. The domain is `kit-a.test` or `kit-b.test`.
 2. Creates the upstream IdP realm `kit-idp-a` or `kit-idp-b`, with an admin and an agent user, and points the tenant's `idp-<uuid>` at that realm.
 3. Creates both users in the `nava` realm as users of that IdP: a federated link, membership of the organization, and no local password. The admin goes in `/t/<id>` and `/t/<id>/admins`, the agent in `/t/<id>`. Then it runs `nava-groupsync --once` until both users are principals of the tenant.
 

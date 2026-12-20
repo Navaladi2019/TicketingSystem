@@ -91,6 +91,13 @@ async function removeOperators(kc) {
   }
   try {
     const role = await kc('GET', '/roles/nava-operator');
+    // Only the development operator is deleted above. In a real installation
+    // the old operators' accounts stay enabled in this realm; deleting the role
+    // takes the role from them, not the account. List them so they are removed.
+    const left = await kc('GET', '/roles/nava-operator/users?max=1000');
+    if (left.length) {
+      console.log(`realm-upgrade: ${left.length} account(s) still hold nava-operator and stay enabled in this realm; remove them (docs/operator/operators-realm.md, step 7): ${left.map((u) => u.username).join(', ')}`);
+    }
     await kc('DELETE', `/roles-by-id/${role.id}`);
     gone('realm role nava-operator');
   } catch (e) {

@@ -87,7 +87,7 @@ You should see `s21d: PASS ... run validity VALID`. The folder runs once per pre
 
 | Story user | Seeded user | What they do here |
 |---|---|---|
-| `operator@nava.local` | `operator@nava.test` (client `nava-operator-cli`) | promotes and demotes fields (tenants A and B) |
+| `operator@nava.local` | `operator@nava.test` (client `nava-operator-cli` in realm `nava-operators`, password and one-time code) | promotes and demotes fields (tenants A and B) |
 | `admin@tenant-a` | `admin@tenant-a.test` | publishes versions, writes records, lists |
 | `agent@tenant-a` | `alice@tenant-a.test` (service-desk) | the narrow-ACL agent: about 6% of the incidents visible |
 | `admin@tenant-b` | `admin@tenant-b.test` | lists tenant B, whose slot 1 holds a different field |

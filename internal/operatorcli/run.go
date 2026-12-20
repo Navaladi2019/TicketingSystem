@@ -560,6 +560,9 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 		totp = strings.TrimSpace(p)
 		c.secrets = append(c.secrets, totp)
 	}
+	// However it was supplied, the code is never printed (tenant list and show
+	// reach this path without create's secrets list).
+	c.secrets = append(c.secrets, password, totp)
 	form := url.Values{
 		"grant_type": {"password"},
 		"client_id":  {operatorClientID},

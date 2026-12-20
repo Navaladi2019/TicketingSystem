@@ -16,7 +16,8 @@
 // Ports come from the same variables as the compose file and api-test.sh.
 // Only the dev-only operator of docs/acceptance/guide/bruno/environments/local.bru.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';import { operatorForm, OPERATOR_REALM } from '../../../../scripts/acceptance/operator-totp.mjs';
+import { join } from 'node:path';
+import { operatorForm, OPERATOR_REALM } from '../../../../scripts/acceptance/operator-totp.mjs';
 
 
 const [mode, arg] = process.argv.slice(2);

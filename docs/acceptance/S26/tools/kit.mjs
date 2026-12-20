@@ -22,7 +22,8 @@
 import { request as httpRequest } from "node:http";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
+import { join } from "node:path";
+import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
 
 
 const KC = process.env.KEYCLOAK_PUBLIC_URL || `http://localhost:${process.env.KEYCLOAK_PORT || 18081}`;

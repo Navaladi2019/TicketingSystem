@@ -33,7 +33,7 @@ Tenants A and B in the seed have to get their chain head the way an existing ten
 
    | Story user | Seeded user |
    |---|---|
-   | operator (onboards the new tenant) | `operator@nava.test` |
+   | operator (onboards the new tenant) | `operator@nava.test` (realm `nava-operators`, with a one-time code) |
    | auditor | `auditor@tenant-a.test` |
    | agent, tenant A | `alice@tenant-a.test` |
    | agent, tenant B | `bob@tenant-b.test` |

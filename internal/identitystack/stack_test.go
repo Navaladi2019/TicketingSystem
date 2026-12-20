@@ -838,9 +838,13 @@ func TestAdapterAcceptsTenantToken(t *testing.T) {
 	if _, err := a.ResolveOperator(t.Context(), tok); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Errorf("ResolveOperator(tenant token) = %v, want ErrInvalidToken", err)
 	}
-	// The operator token still resolves as an operator.
+	// The operator token comes from another realm: an adapter that trusts only
+	// nava refuses it, and one that trusts its issuer resolves it.
 	op := operatorRealmToken(t)
-	if _, err := a.ResolveOperator(t.Context(), op); err != nil {
+	if _, err := a.ResolveOperator(t.Context(), op); !errors.Is(err, identity.ErrInvalidToken) {
+		t.Errorf("ResolveOperator(operator token) through a nava-only adapter = %v, want ErrInvalidToken", err)
+	}
+	if _, err := stackAdapter(t, op).ResolveOperator(t.Context(), op); err != nil {
 		t.Errorf("ResolveOperator(operator token) = %v", err)
 	}
 }
