@@ -334,7 +334,7 @@ type registrations struct {
 // registers is declared held or exempt for a suspended tenant in
 // interp.ActivityHolds (ADR-016 D6; TestEveryActivityIsHeldOrExempt).
 func registerAll(w, bw worker.Registry, r registrations, workflows bool) {
-	r.refs.Register(w)
+	registerWorkflowRef(w, r.refs)
 	registerSealer(w, r.seal, workflows)
 	registerDateSweep(w, r.dateSweep, workflows)
 	registerFieldIndex(w, r.fields, workflows)
@@ -545,6 +545,12 @@ func recovered(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+// registerWorkflowRef registers the activity that closes a run's
+// workflow_ref, on every worker of nava-tq.
+func registerWorkflowRef(w worker.Registry, acts *workerguard.Activities) {
+	acts.Register(w)
 }
 
 // registerSealer registers the A1 and A2 activities on w, which polls nava-tq

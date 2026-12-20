@@ -268,10 +268,14 @@ func Count(ctx context.Context, q Querier) (int, error) {
 
 // SetTenantState moves tenant to state as the operator's route does (ADR-016
 // D3): one UPDATE in a tenant transaction of onboard, a nava_onboard pool,
-// with the state_change entry the commit check requires. It fails unless
-// exactly tenant's row changed.
+// with the state_change entry the commit check requires. Unless exactly
+// tenant's row changed it fails, and the entry is rolled back with it.
 func SetTenantState(ctx context.Context, onboard *pgxpool.Pool, tenant uuid.UUID, state string) error {
 	return tenancy.InTenantTx(ctx, onboard, tenant, func(tx pgx.Tx) error {
+		if err := Tenant(ctx, tx, StateChange, tenant); err != nil {
+			return err
+		}
+		// platform-entry: entry above (Tenant, the first statement of this tx)
 		tag, err := tx.Exec(ctx, "UPDATE tenants SET state = $2 WHERE id = $1", tenant, state)
 		if err != nil {
 			return err
@@ -279,6 +283,6 @@ func SetTenantState(ctx context.Context, onboard *pgxpool.Pool, tenant uuid.UUID
 		if n := tag.RowsAffected(); n != 1 {
 			return fmt.Errorf("platformtest: tenant %s to %s changed %d rows, want 1", tenant, state, n)
 		}
-		return Tenant(ctx, tx, StateChange, tenant)
+		return nil
 	})
 }
