@@ -68,7 +68,7 @@ func TestTick1550ACLPolicyFieldsDownAndUp(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedACL(t, super, tenantA)
-	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)
