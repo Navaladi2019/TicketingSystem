@@ -102,7 +102,7 @@ Added by [S61](../stories/s61.md). The **Categories** tab gives each category of
 | `412`: someone else published | Says so, keeps what was typed, and offers **Load the latest version**, which discards it |
 | `categories_not_enabled` | "Categories are not turned on for this installation" ([Turn on categories](../operations/categories.md)) |
 | `category_field_conflict` | On the field: the name is a shared field's, or another category defines it differently |
-| `invalid_layout` for a required category field | Three steps: publish it as optional, place it on the portal form, then require it. The [Layout tab](#layout-s55) doesn't list category fields yet (fix in TICK-1428), so the second step needs the API |
+| `invalid_layout` for a required category field | Three steps: publish it as optional, place it on the portal form, then require it. The second step is on the [Layout tab](#category-fields-on-the-layout-tab) (S55) |
 | `index_quota_exceeded` | Too many filterable fields; turn one off |
 | `schema_breaking_change` | The change would break existing tickets |
 | Anything else | The server's text, on the field it names or at the top |
@@ -118,16 +118,24 @@ Added by [S55](../stories/s55.md). The **Layout** tab arranges a ticket type's f
 | **Pin** a field | At most 6. They show at the top of the ticket, and first on the portal if they are on it. **Unpin** puts the field first in the first section. |
 | **Add section**, **Rename**, **Remove** | At most 50, with a title of 1 to 80 characters. Removing one moves its fields to **Other (unplaced)** and off the portal. |
 | **Move to section**, **Move up**, **Move down** | For fields. Sections have Move up and Move down too. |
-| **On portal** | Whether the portal asks for the field. Only a pinned field or one in a section can be on it. |
+| **On portal** | Whether the portal asks for the field. Only a pinned field or one in a section can be on it; for a field under **Other** the switch is off and can't be used. |
 | **Include as portal step** | Puts all of the section's fields on the portal, or takes them all off. A section with at least one portal field is a step; steps follow the order of the sections. |
 
-- **No layout yet:** the tab starts with the fields in one section, "Details", and on the portal. Fields that fill fixed columns, such as the state, start under **Other (unplaced)**.
+- **No layout yet:** the tab starts with the fields in one section, "Details", and on the portal. Fields that fill fixed columns, such as the state, start under **Other (unplaced)**, unless the portal must ask for them.
 - **Live preview** shows the **Portal** or the **Workspace**. It uses the same rules as the real pages, with empty controls and no ticket data.
-- **Checks while you edit:** a required field without a default must be on the portal. Until it is, **Publish layout** is off and the page says why.
+- **Checks while you edit:** a required field without a default must be on the portal, except the state and the requester, as on the server. Until it is, **Publish layout** is off and the field's row says why.
 - **Masked fields** are tagged "Masked for you" and left out of the preview. The tab does this for every field that has a mask, even one you may read. If the masks can't be loaded, the tab shows an error, not an unmasked preview.
-- **A category's fields are not listed yet.** See [Known limits](#known-limits).
 
 **Publishing** makes a new version of the type, with the opened version in `If-Match`. It changes no ticket. A refusal (`422 invalid_layout`) is shown on the field it names, or at the top. If someone else published first, the page says the type has a newer version. The draft stays in both cases.
+
+### Category fields on the Layout tab
+
+On a type with [categories](#categories-s61) the tab lists the shared fields and every category's fields. A category's field has the tag **Category field** and is placed like any other.
+
+- **Required in a category:** the field is tagged "Required in Hardware". Without a default it must be on the portal, even when that category is retired. Until it is, **Publish layout** is off, a message at the top counts such fields, and each one's row says what to do.
+- **The preview has its own category.** Change the category field in the preview to see each category's form. This choice is never saved or published. Retired categories are not offered.
+- **When the preview shows no category fields:** in both previews when the category field is masked or every category is retired, and in the **Portal** preview also when the category field is not on the portal.
+- **Other show and hide rules** don't hide a field in the preview. They do on the real form and ticket.
 
 ### Before you put a field on the portal
 
@@ -346,7 +354,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | One entity type: Categories (S61) | [No usable selector](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ba28753287c046e8b7fd42d04ec8b64b), [First setup](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a51b86926ca04ece8814f7e38cae9c8b), [Published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=be53b36e89884a848c4c03269cde8d47), [Retired category](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2c1e5095339b4e45827dab1096bb008d), [Category locked](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f7c4cb3148824413b7126c3f96c26e28), [Field used in two categories](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3a5e8b7372124895be5239b7ea099a75), [Refusal on a field](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6a40784ed51d404683e8f1b188e83a60), [Refusal at the top](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2126b7e57e6a489b9ee600ec9398caa3), [Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e21ae1fa1d6b4c1cbf536102e176ce3e), [Categories not enabled](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=7a460bd7643e4324be8901e4eae68bfe), [Required not available](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=93b03899c79a4a0c8e0d61144fbd768c) |
 | Access rules: the mask picker (S61) | [Category field listed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=feaa0114b71b4bf18f742d4c92a9502c) |
 | Access rules and Explain access | [Explain allowed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=de3844cc662e4b31a46a3b69c56bfb5d), [Explain denied](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d479e919161c44efb606a020fdd8f79c), [Access Explain](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=4cbd981f98874101892b980630d753c9) |
-| One entity type: Layout (S55) | [No layout yet](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f24322cf22d840ea9a25f18a2cd5996d), [Arranged](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dcd156b957aa4c1c8669d4da331f674b), [Invalid layout](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c3039e79ea084305b775acf8cfc3affe), [Published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c9e4f0dde20d44898333413d9899ba50) |
+| One entity type: Layout (S55) | [No layout yet](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f24322cf22d840ea9a25f18a2cd5996d), [Arranged](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dcd156b957aa4c1c8669d4da331f674b), [Invalid layout](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c3039e79ea084305b775acf8cfc3affe), [Published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c9e4f0dde20d44898333413d9899ba50), [Category fields](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6d1cf3264dcf49a381c99379aa27a91b), [Preview by category](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ad9479e5f7f34e5d81856051351dc82d), [Required category field not on the portal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b2691d18791048ad87d93823de5442ba) |
 | Access rules: impact and approval (S55) | [Editing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=481dad0881be46a58a6d36bb064f9d25), [Narrowing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bb950d189e4d45458dac004185cbbcb2), [Rule problem](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6fbe4fa814ce4b3a98ecbea93688e53d), [Needs second approval](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee109e955ff54af6a7398b2af627c115), [Request filed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=241fc6cb05244bb6b46a83cd270f08e1) |
 | Access change requests (S55) | [List](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9efa0e2cbc0a4dc7b50ff78351f7bcd9), [Empty](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f53f19322eca419a8d95adf23a041d26), [One request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=989e0da0920345d5ba89f4db1edff886), [As the requester](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54091ac12fb84cffa0d6647f0a776cfa), [Stale or expired](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=544ccbec3b28492499e1c0563f7737ad), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2ee824871e104966902e5f048b96f908), [Approved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a1dcb25687c6426db990fd3010378ce0) |
 | Two-person approval (S55) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6923f5edb9824691aafea48c55b1b9b5), [Pending](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9ea87460fb0a4084bd280718dee275fd) |
@@ -367,7 +375,6 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 - **The Fields tab shows shared fields only.** A category's fields are on the Categories tab.
 - States and transitions are read-only.
 - A type with the key `new`, created through the API, can't be opened in the console: `/admin/types/new` is the create page. The console refuses the key; the API does not.
-- **The Layout tab doesn't list a category's fields** (S55). Publishing from it also drops any category field the current layout places, so the portal stops asking for it. The server refuses that when the category requires the field. Until the fix (TICK-1428), arrange a type with categories through the API.
 - **Explain access** answers for one person and one ticket, from the published rules only, never from the draft.
 - An administrator who loses the role keeps seeing the type's definition already on screen until they reload (`AR-S55-01`). The server checks their rights on every read of the masks and every publish.
 
@@ -380,7 +387,7 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 | The Categories tab: setup, retire, lock, limits, every refusal, what is sent (S61) | `console/test/component/admin-categories.test.tsx`, `console/test/unit/admin-categories.test.ts` |
 | The Categories journey by keyboard, on the real stack in three browsers (S61) | `console/e2e/category-admin-stack.spec.ts`. The switched-off and tenant B checks run only in the S61 kit |
 | Impact panel, second approval, the requests list and one request, the setting (S55) | `console/test/component/admin-approval.test.tsx`, `admin-approval-adversarial.test.tsx`, `admin-approval-adversarial2.test.tsx`, `admin-approval-adversarial3.test.tsx`, `console/test/unit/approval.test.ts` |
-| The Layout tab: moves, limits, refusals, a failed refresh, masked fields (S55) | `console/test/component/admin-layout.test.tsx`, `console/test/unit/admin-layout-model.test.ts` |
+| The Layout tab: moves, limits, refusals, a failed refresh, masked fields (S55) | `console/test/component/admin-layout.test.tsx`, `admin-layout-categories.test.tsx` (category fields), `console/test/unit/admin-layout-model.test.ts` |
 | Both journeys on a real stack, as two administrators, a requester and tenant B (S55) | `console/e2e/s55-kit.spec.ts`, run by the `acceptance-s55` workflow |
 | The log, the diff, filters, every export state, the 31-day cap | `console/test/component/admin-audit.test.tsx` |
 | Portal theme: preview, every check and refusal, the `412`, keyboard (S52) | `console/test/component/theme.test.tsx`, `console/test/unit/theme.test.ts` |

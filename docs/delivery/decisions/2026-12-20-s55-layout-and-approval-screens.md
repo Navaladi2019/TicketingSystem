@@ -8,5 +8,6 @@
 - **A layout section can repeat a built-in heading.** With the kit's layout, the ticket page's side panel shows "Details" twice: the built-in heading and the section. Trigger: the next change to that panel, or a tenant reports it. It needs a Stitch design first.
 - **Deferred, for an ADR-014 erratum (Solution Architect):** with no portal layout, the portal still draws fields the caller can write but not read. The inputs are empty, so no value is shown. Trigger: such a field on a real tenant's portal type.
 - **Accepted, Low (security):** AR-S55-01 (an admin who loses the role keeps seeing the definition already on screen) and AR-S55-02 (the `approvals:` canary screens run against the stub only, so `s55-kit` has to stay green) in the [register](../../security/accepted-risks.md).
-- **Not accepted:** the Layout tab leaves out the fields of a type's categories, and a publish from it drops those already placed. TICK-1428 fixes it before S55 is accepted.
+- **Fixed inside S55, not deferred:** the Layout tab left out the fields of a type's categories, and a publish from it dropped those already placed (TICK-1428, PR #1383).
+- **Before S55 is accepted:** the S55 kit gets a step for a category field, on a real stack: place it, publish the layout, see it on the portal form. Until then only component and stub tests cover it. Owner: the Quality, Testing & CI Advisor, in the acceptance check.
 - **Dissent:** none.
