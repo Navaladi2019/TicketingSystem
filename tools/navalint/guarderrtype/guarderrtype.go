@@ -9,6 +9,11 @@
 //     ("nava.WorkflowRefNotFound") and ErrTypeWorkflowRejected
 //     ("nava.WorkflowRejected", built only by workerguard.Rejected, P3-22a),
 //     which only internal/workerguard may use;
+//   - ErrTypeTenantSuspended ("tenant_suspended", built only by
+//     workerguard.TenantSuspended and TenantStillSuspended, TICK-1490), which
+//     only internal/workerguard may use. Its value is also the API's error
+//     code, so only the constant is reported, not the string; the guard
+//     keeps no message of this type but the fixed one;
 //   - ErrTypeAuditSealUnsealable ("nava.audit.seal.Unsealable") and
 //     ErrTypeAuditSealHeadNotFound ("nava.audit.seal.HeadNotFound"), which
 //     internal/workerguard and internal/audit/seal may use (TICK-585).
@@ -50,7 +55,7 @@ const SealPkg = "github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 // that may build them.
 var Analyzer = &analysis.Analyzer{
 	Name: "guarderrtype",
-	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
+	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, ErrTypeTenantSuspended, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
 	Run:  run,
 }
 
@@ -62,7 +67,7 @@ const (
 
 func isGuardName(name string) bool {
 	return name == "ErrTypeTenantGuard" || name == "ErrTypeWorkflowRef" || name == "ErrTypeWorkflowRejected" ||
-		isSealName(name)
+		name == "ErrTypeTenantSuspended" || isSealName(name)
 }
 
 func isGuardValue(s string) bool {
