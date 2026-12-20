@@ -62,6 +62,7 @@
 </tbody>
 </table>
 <p><code>db-roles</code> converges every role in <code>db/grants.yaml</code> (no <code>SUPERUSER</code>, <code>CREATEDB</code>, <code>CREATEROLE</code> or <code>BYPASSRLS</code>, no memberships), the databases and their owners, and PgBouncer's lookup function. <code>migrate</code> applies the migrations under goose's session lock, then the generated audit-log policies and grants (<code>db/audited-tables.yaml</code>), then the grant manifest, then the catalogue gate.</p>
+<p><code>nava-db precheck</code> is a third, read-only command an operator runs by hand before an upgrade, as the bootstrap superuser (row-level security hides other tenants from every other role). It lists each stored entity-type version that uses <code>x-nava-filterable</code> or <code>x-nava-searchable</code> where <code>metadata.Compile</code> now refuses it, and exits 1 if there is any (TICK-893). It is not part of <code>migrate</code>.</p>
 <p>Introduced by PLAN-001 T03.</p>
 <h2 id="boundary-it-enforces">Boundary it enforces</h2>
 <p><strong>I3, least-privilege roles, from one manifest.</strong> Every grant comes from <code>db/grants.yaml</code>. <code>TestD28NoSuperuserOrBypassRLS</code> and <code>TestDBRolesRolesHaveNoDangerousAttributes</code> prove no runtime role gains a dangerous attribute; <code>TestMigratorOwnsDatabaseAndIsGrantedToNoOne</code> proves the owner role is never shared.</p>
