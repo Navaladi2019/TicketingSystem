@@ -184,7 +184,7 @@ cd console &amp;&amp; npm ci &amp;&amp; npx playwright install chromium
 npx playwright test --project s55-kit
 </code></pre>
 <p>Run the checks once per fresh stack: they change the access, setting and layout of tenant A, and leave tenant B's two-person rule on. The README also lists every step to try by hand, as Alice, Bob, Rita and the administrator of tenant B.</p>
-<p>The <code>acceptance-s55</code> workflow runs the same kit on a fresh stack for every pull request into the story branch.</p>
+<p>The <code>acceptance-s55</code> workflow runs the same kit on a fresh stack for every pull request into the story branch. After the story merges to <code>main</code> it runs only by hand.</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>A requester can only be asked for fields they may write.</strong> The default access rule lets them write Short description and Description. Add a field to that rule first, then to the portal form (<a href="../system/console-admin.html#before-you-put-a-field-on-the-portal">how</a>).</li>
@@ -192,7 +192,7 @@ npx playwright test --project s55-kit
 <li><strong>New ticket in the workspace doesn't follow the layout.</strong> It offers every field the person may write.</li>
 <li><strong>A Yes/No field is a checkbox.</strong> One that nobody touched counts as "No" and never blocks a step.</li>
 <li><strong>A section can repeat a built-in heading.</strong> A section called "Details" shows under the ticket page's own "Details" heading.</li>
-<li><strong>Without a portal layout, the portal still draws a field the person may write but not read.</strong> The input is empty, so no value is shown. With a layout the field is left out.</li>
+<li><strong>Without categories and a portal layout, the portal still draws a field the person may write but not read.</strong> The input is empty, so no value is shown. With a layout the field is left out.</li>
 <li><strong>No AI drafting.</strong> It is S56 (TICK-1431).</li>
 </ul>
 </article>

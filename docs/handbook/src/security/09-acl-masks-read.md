@@ -284,7 +284,7 @@ These walks run against the stub only, because the real-stack canary type has no
 
 Added in [S55](../stories/s55.md). The list of access change requests and the page of one request are walked as `approvals: …`. They hold rules, field names and counts, never a record. The stub's requester has `CANARY-V` in their name, so a page that never loaded fails. With the mask removed the answers carry `CANARY-M`, and both screens must fail.
 
-They run against the stub only: on a real stack a request needs a second admin, and the canary has one. The security review accepted that (`AR-S55-02`). The [S55 kit](../../../acceptance/S55/README.md) is the real-stack check of these screens: it masks a salary of 424242 and fails if that number is in any page's text or any API answer. So the kit has to stay green.
+They run against the stub only: on a real stack a request needs a second admin, and the canary has one. The security review accepted that (`AR-S55-02`). The [S55 kit](../../../acceptance/S55/README.md) is the real-stack check of these screens. It masks a salary of 424242 from everyone but HR, and fails if that number is in the page text or an API answer of anyone else it signs in. Hanna, in HR, must see it, which proves the mask is what hides it. The kit runs on every pull request into the S55 story branch, and after that only by hand. So run it by hand when a change touches these screens or the `:evaluate` route.
 
 **What the page sends** is checked too (TICK-1429). A write whose body the browser does not give to the test is a failure, because it was not checked. A Blob or beacon body in WebKit is the known exception.
 

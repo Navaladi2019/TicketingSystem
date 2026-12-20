@@ -2206,11 +2206,20 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-S55-02 (the browser canary walks the access change requests against the stub only)</td>
 <td>🟡 Low</td>
-<td>A request on a real stack needs a widening change and a second admin, and the canary has one admin. The S55 kit runs these screens on a real stack with two admins and its own canary value.</td>
+<td>A request on a real stack needs a widening change and a second admin, and the canary has one admin. The S55 kit runs these screens on a real stack with two admins and its own canary value. After S55 merges to <code>main</code>, the kit runs only by hand. The stub walk and <code>TestEvaluateAccessReadsNoRecordAndWritesNothing</code> still run in CI.</td>
 <td>Accepted (TICK-1429, Security &amp; Multi-Tenancy Reviewer, 2026-12-19)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>The <code>acceptance-s55</code> workflow is removed or stops passing, or the real-stack canary gains a second admin → add the <code>approvals:</code> screens to the real-stack walk</td>
+<td>The request screens or the <code>:evaluate</code> route change (run the S55 kit by hand), the kit fails or is removed, or the real-stack canary gains a second admin → add the <code>approvals:</code> screens to the real-stack walk</td>
 <td><a href="../../../console/e2e/canary/README.md">Canary README</a></td>
+</tr>
+<tr>
+<td>AR-S55-03 (a display name can imitate the group label on an access change request)</td>
+<td>🟡 Low</td>
+<td>The request page lists groups and people in one line, marked "(group)" and "(person)". A person named <code>/HR (group), Hanna</code> would read like the group <code>/HR</code> plus Hanna to the approver. Our Keycloak realms refuse <code>/</code> and <code>(</code> in names a user sets. Names from a tenant's own identity provider were not checked.</td>
+<td>Accepted (TICK-1429, Security &amp; Multi-Tenancy Reviewer, 2026-12-20)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>The next change to <code>WhoText</code>, or a tenant's identity provider supplies display names → list groups and people on separate lines</td>
+<td><a href="../../../docs/delivery/decisions/2026-12-20-s55-layout-and-approval-screens.md">S55 decisions</a></td>
 </tr>
 </tbody>
 </table>
