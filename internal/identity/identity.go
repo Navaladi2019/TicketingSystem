@@ -14,15 +14,21 @@ import (
 	"github.com/google/uuid"
 )
 
-// The two errors a resolver returns for a request it refuses. An adapter wraps
-// them with a bounded reason; callers match with errors.Is, never on the text
-// (T20 maps them to 401 problem responses).
+// The errors a resolver returns for a request it refuses. An adapter wraps
+// exactly one of them with a bounded reason; callers match with errors.Is,
+// never on the text (T20 maps the first two to 401 problem responses, the
+// last to 403).
 var (
 	// ErrTenantUnresolved: the token is valid but resolves to no tenant, or to
 	// more than one, or the brokering IdP is in doubt (401 tenant_unresolved).
 	ErrTenantUnresolved = errors.New("tenant_unresolved")
 	// ErrInvalidToken: the token failed validation (401 invalid_token).
 	ErrInvalidToken = errors.New("invalid_token")
+	// ErrTenantSuspended: the token passed every check of the two errors
+	// above, but its tenant is suspended (403 tenant_suspended, ADR-016 D5).
+	// A token that fails any other check gets that check's error instead, so
+	// only a real member learns of the suspension.
+	ErrTenantSuspended = errors.New("tenant_suspended")
 )
 
 // Principal is who a tenant request runs as. TenantID comes only from
@@ -54,9 +60,9 @@ const (
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
 //
-// It returns an error wrapping ErrInvalidToken or ErrTenantUnresolved for a
-// token it refuses, and a zero Principal with any error. An error wrapping
-// neither means it could not decide (its Store failed); the middleware answers
+// It returns an error wrapping ErrInvalidToken, ErrTenantUnresolved or
+// ErrTenantSuspended for a token it refuses, and a zero Principal with any
+// error. An error wrapping none of them means it could not decide (its Store failed); the middleware answers
 // that with 500, never with a 401 that would make a client drop a good token.
 type IdentityResolver interface { //nolint:revive // name fixed by PLAN-001's interface contract
 	Resolve(ctx context.Context, rawAccessToken string) (Principal, error)
@@ -209,13 +215,18 @@ type Binding struct {
 	TenantID   uuid.UUID
 	IdPAliases []string
 	// TenantState is the bound tenant's tenants.state. A resolver refuses
-	// every state but TenantStateActive, the zero value included (T17a).
+	// every state but TenantStateActive, the zero value included (T17a), and
+	// only after every other check, so a refused token never learns it.
 	TenantState string
 }
 
 // TenantStateActive is the only tenants.state a resolver accepts. Onboarding
 // moves a tenant from provisioning to active as its last step (T21).
 const TenantStateActive = "active"
+
+// TenantStateSuspended is the tenants.state an operator sets (ADR-016 D3); a
+// resolver answers it with ErrTenantSuspended.
+const TenantStateSuspended = "suspended"
 
 // PrincipalRecord is a principals row as group sync recorded it, with the
 // principal's group ids.

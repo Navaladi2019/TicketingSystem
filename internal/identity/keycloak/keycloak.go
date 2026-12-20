@@ -182,16 +182,18 @@ func (a *Adapter) Close(ctx context.Context) error { return a.keys.close(ctx) }
 // steps 1-4). Every check fails closed:
 //   - exactly one organization (step 2);
 //   - the binding of (iss, organization id) gives the tenant (step 4), never
-//     a claim value (I2), and that tenant must be active: one still
-//     provisioning is refused (T17a);
+//     a claim value (I2);
 //   - an idp claim, if present, must be one of the tenant's bound aliases
 //     (step 3);
 //   - independently of the claim, the principal synced for sub must exist,
 //     its federated links must be known (not NULL) and each one a bound
-//     alias, and it must be enabled (step 3, TICK-69 review).
+//     alias, and it must be enabled (step 3, TICK-69 review);
+//   - last, the tenant must be active: one still provisioning is unresolved
+//     (T17a), and a suspended one is ErrTenantSuspended (ADR-016 D5).
 //
-// A refusal wraps ErrTenantUnresolved or ErrInvalidToken with a fixed reason
-// that never quotes a claim. A store failure wraps neither, for a 500.
+// A refusal wraps ErrTenantUnresolved, ErrInvalidToken or ErrTenantSuspended
+// with a fixed reason that never quotes a claim. A store failure wraps none of
+// them, for a 500.
 func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, error) {
 	tok, err := a.verify(ctx, raw, a.audience)
 	if err != nil {
@@ -221,9 +223,6 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	case err != nil:
 		return identity.Principal{}, fmt.Errorf("keycloak: resolve: %w", err)
 	}
-	if b.TenantState != identity.TenantStateActive {
-		return identity.Principal{}, unresolved("tenant not active")
-	}
 	if idp != "" && !slices.Contains(b.IdPAliases, idp) {
 		return identity.Principal{}, unresolved("idp not bound")
 	}
@@ -245,6 +244,15 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	}
 	if !p.Enabled {
 		return identity.Principal{}, unresolved("principal disabled")
+	}
+	// Last, so only a token that passes every other check learns that its
+	// tenant is suspended (ADR-016 D5).
+	switch b.TenantState {
+	case identity.TenantStateActive:
+	case identity.TenantStateSuspended:
+		return identity.Principal{}, fmt.Errorf("%w: tenant suspended", identity.ErrTenantSuspended)
+	default:
+		return identity.Principal{}, unresolved("tenant not active")
 	}
 	groups := p.Groups
 	if groups == nil {

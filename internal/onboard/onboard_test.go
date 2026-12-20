@@ -23,6 +23,7 @@ type fakeStore struct {
 	mu        sync.Mutex
 	rows      map[uuid.UUID][]byte
 	active    map[uuid.UUID]bool
+	suspended map[uuid.UUID]bool
 	bindings  map[uuid.UUID]string
 	completes int
 	binds     int
@@ -51,7 +52,7 @@ type fakeStore struct {
 }
 
 func newStore() *fakeStore {
-	return &fakeStore{rows: map[uuid.UUID][]byte{}, active: map[uuid.UUID]bool{}, bindings: map[uuid.UUID]string{}, lockHeld: map[uuid.UUID]*sync.Mutex{}, domains: map[string]uuid.UUID{}, adminGroups: map[uuid.UUID]string{}, auditorGroups: map[uuid.UUID]string{}, chains: map[uuid.UUID]bool{}}
+	return &fakeStore{rows: map[uuid.UUID][]byte{}, active: map[uuid.UUID]bool{}, suspended: map[uuid.UUID]bool{}, bindings: map[uuid.UUID]string{}, lockHeld: map[uuid.UUID]*sync.Mutex{}, domains: map[string]uuid.UUID{}, adminGroups: map[uuid.UUID]string{}, auditorGroups: map[uuid.UUID]string{}, chains: map[uuid.UUID]bool{}}
 }
 
 func (s *fakeStore) Lock(_ context.Context, id uuid.UUID) (func(), error) {
@@ -76,7 +77,7 @@ func (s *fakeStore) Begin(_ context.Context, id uuid.UUID, hash []byte, domains 
 		if string(h) != string(hash) {
 			return State{}, ErrKeyReuse
 		}
-		return State{Active: s.active[id]}, nil
+		return State{Active: s.active[id] && !s.suspended[id], Suspended: s.suspended[id]}, nil
 	}
 	for _, d := range domains {
 		if owner, taken := s.domains[d]; taken && owner != id {
@@ -290,6 +291,33 @@ func TestOnboardReplayOfActiveTenantChangesNothing(t *testing.T) {
 	res, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq())
 	if err != nil || !res.Replayed || dir.creates != 1 || len(dir.invites) != 1 {
 		t.Fatalf("replay: %+v, %v, creates=%d invites=%d", res, err, dir.creates, len(dir.invites))
+	}
+}
+
+// CI-9 (ADR-016): a replay for a suspended tenant is refused right after
+// Begin: no Keycloak call, no write, not activated again. A different body is
+// still key reuse.
+func TestOnboardReplayOfSuspendedTenantIsRefused(t *testing.T) {
+	svc, st, dir := newSvc(t)
+	res, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.suspended[res.TenantID] = true
+	type counts struct{ creates, invites, groups, auditors, binds, completes, chains, seeds int }
+	now := func() counts {
+		return counts{dir.creates, len(dir.invites), dir.groupEnsures, dir.auditEnsures, st.binds, st.completes, st.chainCalls, st.seedCall}
+	}
+	before := now()
+	got, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq())
+	if !errors.Is(err, ErrTenantSuspended) || got != (Result{}) {
+		t.Fatalf("replay = %+v, %v; want ErrTenantSuspended", got, err)
+	}
+	if after := now(); after != before {
+		t.Errorf("the refused replay did work: %+v, want %+v", after, before)
+	}
+	if _, err := svc.Onboard(t.Context(), op1, "k", []byte("other"), validReq()); !errors.Is(err, ErrKeyReuse) {
+		t.Errorf("another body = %v, want ErrKeyReuse", err)
 	}
 }
 

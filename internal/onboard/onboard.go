@@ -45,6 +45,9 @@ var (
 	// ErrConflict: the organization, IdP or binding exists and is not this
 	// tenant's.
 	ErrConflict = errors.New("onboard: conflict")
+	// ErrTenantSuspended: the request already onboarded its tenant, which is
+	// now suspended. A replay neither resumes nor reactivates it (ADR-016).
+	ErrTenantSuspended = errors.New("onboard: tenant suspended")
 	// ErrInvalid wraps a *FieldError.
 	ErrInvalid = errors.New("onboard: invalid request")
 )
@@ -73,8 +76,8 @@ type Result struct {
 	Replayed bool
 }
 
-// State is what Begin found.
-type State struct{ Active bool }
+// State is what Begin found; the zero value is a provisioning tenant.
+type State struct{ Active, Suspended bool }
 
 // Store is the tenant database as nava_onboard.
 type Store interface {
@@ -225,6 +228,9 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains, displayName)
 	if err != nil {
 		return Result{}, err
+	}
+	if st.Suspended {
+		return Result{}, ErrTenantSuspended
 	}
 	if st.Active {
 		// Activation is the last step: an active tenant was bound and its

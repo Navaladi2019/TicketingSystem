@@ -68,6 +68,9 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 - `409 domain_claimed`: another tenant owns one of the email domains.
 - `409 onboarding_conflict`: the organization or IdP for this tenant, or the
   organization's binding, exists and is not this tenant's.
+- `409 onboarding_tenant_suspended`: this request already onboarded its tenant,
+  which is now suspended (ADR-016). Keycloak is not called and nothing changes.
+  Reactivate the tenant instead; onboarding never does.
 - `422 invalid_idp_config`: the IdP settings are not accepted (see below).
 
 ## Validation

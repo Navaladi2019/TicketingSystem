@@ -33,7 +33,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
 
-// Results recorded on nava.auth.requests, beside the two 401 codes. Never a
+// Results recorded on nava.auth.requests, beside the refusal codes. Never a
 // tenant or principal: those are unbounded and are log fields only.
 const (
 	resultOK    = "ok"
@@ -65,8 +65,9 @@ func New(resolver identity.IdentityResolver, reg *problem.Registry, log *slog.Lo
 
 // Middleware authenticates every request it wraps. A missing or malformed
 // Authorization header and a token the resolver refuses get 401 problem+json
-// (invalid_token or tenant_unresolved) with WWW-Authenticate: Bearer; a
-// resolver that cannot decide gets 500.
+// (invalid_token or tenant_unresolved) with WWW-Authenticate: Bearer; a member
+// of a suspended tenant gets 403 tenant_suspended (ADR-016 D5); a resolver
+// that cannot decide gets 500.
 func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -86,6 +87,11 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			a.refuse(ctx, w, problem.TenantUnresolved, err.Error())
 			a.reg.Write(w, r, problem.TenantUnresolved)
 			return
+		case errors.Is(err, identity.ErrTenantSuspended):
+			// No challenge: signing in again would not help.
+			a.record(ctx, problem.TenantSuspended, err.Error())
+			a.reg.Write(w, r, problem.TenantSuspended)
+			return
 		case err != nil:
 			a.requests.Add(ctx, 1, metric.WithAttributes(attribute.String("result", resultError)))
 			a.reg.WriteError(w, r, a.log, problem.InternalError, err, slog.String("route", r.Pattern))
@@ -97,13 +103,17 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// refuse counts and logs a 401 and sets its challenge; the caller writes the
-// problem. reason is the resolver's fixed text (the sentinel and a bounded
-// reason), never token or claim content.
+// refuse records a 401 and sets its challenge; the caller writes the problem.
 func (a *Authenticator) refuse(ctx context.Context, w http.ResponseWriter, code problem.Code, reason string) {
+	a.record(ctx, code, reason)
+	w.Header().Set("WWW-Authenticate", "Bearer")
+}
+
+// record counts and logs a refusal. reason is the resolver's fixed text (the
+// sentinel and a bounded reason), never token or claim content.
+func (a *Authenticator) record(ctx context.Context, code problem.Code, reason string) {
 	a.requests.Add(ctx, 1, metric.WithAttributes(attribute.String("result", string(code))))
 	a.log.InfoContext(ctx, "authentication refused", slog.String("code", string(code)), slog.String("reason", reason))
-	w.Header().Set("WWW-Authenticate", "Bearer")
 }
 
 // bearer returns the token of the one Authorization header, scheme Bearer

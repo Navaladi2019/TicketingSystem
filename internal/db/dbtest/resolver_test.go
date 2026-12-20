@@ -193,8 +193,9 @@ func TestT17StoreReadsOneTenant(t *testing.T) {
 
 // T17a (TICK-189): the resolver refuses a binding to a tenant that is not
 // active, reading the state as nava_app. It starts from a provisioning tenant,
-// since no active one goes back (ADR-016 D3). Suspended is refused the same
-// way; any other state is refused by the database.
+// since no active one goes back (ADR-016 D3). A suspended tenant's member gets
+// ErrTenantSuspended and its disabled user still ErrTenantUnresolved (D5); any
+// other state is refused by the database.
 func TestT17aRefusesNonActiveTenant(t *testing.T) {
 	realm, r := newT17Resolver(t)
 	super := superNava(t)
@@ -222,7 +223,13 @@ func TestT17aRefusesNonActiveTenant(t *testing.T) {
 
 	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'suspended' WHERE id = $1", tenantA)
 	got, err = resolve()
-	refused("suspended", got, err)
+	if !errors.Is(err, identity.ErrTenantSuspended) || errors.Is(err, identity.ErrTenantUnresolved) || !reflect.DeepEqual(got, identity.Principal{}) {
+		t.Fatalf("suspended tenant: %+v, %v; want only ErrTenantSuspended", got, err)
+	}
+	got, err = r.Resolve(t.Context(), realm.Mint(t, keycloaktest.Token{Subject: "kc-disabled", Orgs: orgA}))
+	if !errors.Is(err, identity.ErrTenantUnresolved) || errors.Is(err, identity.ErrTenantSuspended) || !reflect.DeepEqual(got, identity.Principal{}) {
+		t.Fatalf("suspended tenant's disabled user: %+v, %v; want only ErrTenantUnresolved", got, err)
+	}
 	// Tenant B, still active, is unaffected: the state read is per tenant.
 	got, err = r.Resolve(t.Context(), realm.Mint(t, keycloaktest.Token{Subject: "kc-shared", Orgs: map[string]string{"tenant-b": "org-b"}}))
 	if err != nil || got.TenantID != uuid.MustParse(tenantB) {

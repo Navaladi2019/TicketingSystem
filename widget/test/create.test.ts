@@ -172,6 +172,22 @@ test("create: 403 client_not_enabled shows a page-level error and loses no form 
   assert.equal(events[0]![1].code, "client_not_enabled");
 });
 
+// ADR-016 D5: the tenant is suspended while the form is open. The text is api/errors.yaml's.
+test("create: 403 tenant_suspended shows the server's fixed text and keeps what the user typed", async () => {
+  const detail = "Your organization's access is suspended. Contact your administrator.";
+  assert.ok(readFileSync(new URL("../../api/errors.yaml", import.meta.url), "utf8").includes(`detail: ${detail}`));
+  const { el, events } = mount(() => json(403, { status: 403, code: "tenant_suspended", title: "Organization suspended", detail }));
+  await settle();
+  control(el, "Applicant").value = "Ada";
+  submit(el);
+  await settle();
+  const alert = parts(el.shadowRoot, "error")[0]!;
+  assert.equal(alert.textContent, detail);
+  assert.ok(!alert.hidden);
+  assert.equal(control(el, "Applicant").value, "Ada");
+  assert.equal(events[0]![1].code, "tenant_suspended");
+});
+
 test("create: a network failure shows the error, keeps the data and the key on retry", async () => {
   const { el, posts } = mount((_r, n) => { if (n === 1) throw new TypeError("network down"); return json(201, created); });
   await settle();
