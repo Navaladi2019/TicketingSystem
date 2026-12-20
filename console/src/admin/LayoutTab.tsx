@@ -238,7 +238,9 @@ function Preview({ t, lay, fields, schema, mode, cat }: { t: Translate; lay: Lay
   )
 }
 
-export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdit }: { typeKey: string; version: EntityTypeVersion; masked: ReadonlySet<string>; onPublished: (saved: EntityTypeVersion) => void; notice: number | null; onEdit: () => void }) {
+export function LayoutTab({ typeKey, version: opened, masked, locked, onReload, onDirty, onPublished, notice, onEdit }: { typeKey: string; version: EntityTypeVersion; masked: ReadonlySet<string>; locked: boolean; onReload: () => void; onDirty: (dirty: boolean) => void; onPublished: (saved: EntityTypeVersion) => void; notice: number | null; onEdit: () => void }) {
+  // The whole version the tab opened with: the draft, the checks and the publish's If-Match all stay on it (the parent restarts the tab to move it).
+  const [version] = React.useState(opened)
   const t = useT()
   const api = useApi()
   const key = useIdempotencyKey()
@@ -271,6 +273,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   }, [adding === null])
   const dirty = !sameLayout(lay, initial)
   useUnsavedWarning(dirty)
+  React.useEffect(() => onDirty(dirty), [dirty])
   const problems = validate(lay, fields)
   const loose = unplaced(lay, fields)
   const hasLayout = version.layout !== null && version.layout !== undefined
@@ -329,7 +332,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
           <Button type="button" variant="outline" disabled={!dirty || publishing} onClick={reset}>
             {t("admin.layout.reset")}
           </Button>
-          <Button type="button" disabled={!dirty || problems.length > 0 || publishing} aria-describedby={problems.some((p) => !p.category) ? "layout-problems" : problems.length > 0 ? "category-blocked" : undefined} onClick={() => void publish()}>
+          <Button type="button" disabled={!dirty || problems.length > 0 || publishing || locked} aria-describedby={problems.some((p) => !p.category) ? "layout-problems" : problems.length > 0 ? "category-blocked" : undefined} onClick={() => void publish()}>
             {t("admin.layout.publish")}
           </Button>
         </div>
@@ -337,6 +340,13 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
       <div role="status" aria-live="polite" data-testid="layout-status" className={notice !== null ? "rounded-md border bg-card p-3 text-sm" : "sr-only"}>
         {notice !== null ? t("admin.layout.published", { n: notice }) : ""}
       </div>
+      {locked ? (
+        <div role="status" data-testid="layout-locked" className="flex items-center gap-2 text-sm">
+          <Button type="button" variant="outline" onClick={onReload}>
+            {t("state.conflict.reload")}
+          </Button>
+        </div>
+      ) : null}
       {refused ? <ErrorList testId="layout-refused" lines={refused.top.length > 0 ? refused.top : [t("admin.layout.refused")]} /> : null}
       {problems.some((p) => p.category) ? (
         <p role="alert" data-testid="category-blocked" className="rounded-md border border-destructive bg-destructive/5 p-3 text-sm text-destructive">

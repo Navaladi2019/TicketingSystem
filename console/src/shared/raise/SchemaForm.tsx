@@ -374,7 +374,8 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
   const drawn = stepList ? stepList.flatMap((s) => s.items) : fields
   const drawnKeys = new Set(drawn.map((f) => f.key))
   // E5-3b/c: a refused field is marked only when the server named it and it is shown; the rest is a form-level banner.
-  const shown = visibleByPointer(fields, values)
+  // With a layout only a drawn field is marked or sent: a field left off the portal is neither (a Yes/No would go as "No").
+  const shown = new Map([...visibleByPointer(fields, values)].filter(([p]) => drawnKeys.has(p.split("/")[1] ?? "")))
   const matched = (refusal ?? []).filter((p) => shown.has(p))
   const banner = refusal !== undefined && (refusal.length === 0 || matched.length < refusal.length)
   // E5-3e: only when the group control is drawn as a choice of the caller's own groups and is still empty.
@@ -451,7 +452,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
     if (submitting || blocked) return
     if (stepList && at < last) return next()
     const p = problemsIn(drawn)
-    if (show(p)) return onSubmit(dataToSend(fields, values, seed, zone))
+    if (show(p)) return onSubmit(dataToSend(stepList ? fields.filter((f) => drawnKeys.has(f.key)) : fields, values, seed, zone))
     if (stepList) {
       const bad = new Set([...p.missing, ...p.invalid].map((x) => x.split("/")[1] ?? ""))
       const first = stepList.findIndex((s) => s.items.some((f) => bad.has(f.key)))

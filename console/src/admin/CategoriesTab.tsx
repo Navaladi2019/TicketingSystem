@@ -351,10 +351,11 @@ interface Props {
   /** "Load the latest version": discards the draft once the newest version has been read. */
   onReload: () => void
   /** Discards the draft and starts again from the version the publish returned. */
+  onDirty: (dirty: boolean) => void
   onPublished: (version: EntityTypeVersion) => void
 }
 
-export function CategoriesTab({ typeKey, version, onReload, onPublished }: Props) {
+export function CategoriesTab({ typeKey, version, onReload, onDirty, onPublished }: Props) {
   const t = useT()
   const api = useApi()
   const [v] = React.useState(version)
@@ -367,6 +368,7 @@ export function CategoriesTab({ typeKey, version, onReload, onPublished }: Props
   const key = useIdempotencyKey()
   const dirty = JSON.stringify(draft) !== JSON.stringify(base)
   useUnsavedWarning(dirty)
+  React.useEffect(() => onDirty(dirty), [dirty])
   // In-app links would drop the draft without a word. Read at the moment of leaving: a publish clears it first.
   const unsent = React.useRef(dirty)
   const published = React.useRef(false)
