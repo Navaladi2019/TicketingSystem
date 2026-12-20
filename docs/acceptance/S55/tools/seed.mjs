@@ -4,7 +4,8 @@
 //
 //   node seed.mjs layout   (before setup.mjs data, which turns the two-person rule on)
 //     Alice adds device_name and device_type to the incident type and lets a requester fill them in on a new
-//     ticket, for steps 3 and 4. Idempotent.
+//     ticket, for steps 3 and 4. She also creates the type "Equipment request" (key equipment_request), whose Device
+//     model belongs to the category Hardware and App name to Software, for the category step. Idempotent.
 //
 //   node seed.mjs canary   (after setup.mjs data, which adds `salary`)
 //     Alice files three tickets whose salary is the canary number (her own, one for Rita and one for Hanna), then
@@ -67,6 +68,44 @@ async function layout() {
     must(await call('PUT', '/api/v1/entity-types/incident/access', { rules: access.rules, masks: access.masks }, { 'If-Match': `W/"${access.version}"` }), [200], 'let a requester fill in the device fields');
   }
   console.log('s55: incident has device_name and device_type, and a requester may fill them in');
+  await categoryType();
+}
+
+// A type with categories (ADR-015) and no layout, apart from Incident so that steps 1 to 4 keep their two steps of two fields.
+const EQUIPMENT = {
+  schema: {
+    $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false, required: ['short_description', 'state'],
+    properties: {
+      short_description: { type: 'string', title: 'Short description', minLength: 1, maxLength: 160 },
+      state: { type: 'string', title: 'State', enum: ['new', 'closed'], default: 'new' },
+      requester: { type: 'string', format: 'uuid', title: 'Requester' },
+      category: { type: 'string', title: 'Category', enum: ['hardware', 'software'] },
+    },
+  },
+  fixed_columns: { state: 'state', requester: 'requester_id' },
+  states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] },
+  categories: {
+    format: 1, field: 'category',
+    items: {
+      hardware: { properties: { device_model: { type: 'string', title: 'Device model' } }, required: ['device_model'] },
+      software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+    },
+  },
+};
+async function categoryType() {
+  const path = '/api/v1/entity-types/equipment_request';
+  if (must(await call('GET', path), [200, 404], 'the equipment type')?.key !== 'equipment_request')
+    must(await call('POST', '/api/v1/entity-types', { key: 'equipment_request', name: 'Equipment request', number_prefix: 'EQR', definition: EQUIPMENT }), [201], 'create the equipment type');
+  const cur = await call('GET', `${path}/access`);
+  must(cur, [200, 404], 'read the equipment access policy');
+  if (!JSON.stringify(cur.body).includes('s55_requester')) {
+    const policies = [
+      { name: 's55_admin', ops: ['read', 'write', 'internal'], when: { member_of: { users: [await me('admin@tenant-a.test', 'dev-only-admin-a')] } } },
+      { name: 's55_requester', ops: ['read', 'write'], when: { cmp: { column: 'requester_id', op: 'eq', caller: 'self' } } },
+    ];
+    must(await call('PUT', `${path}/access`, { rules: { format: 2, conditions: [], policies }, masks: [] }, { 'If-Match': `W/"${cur.status === 200 ? cur.body.version : 0}"` }), [200], 'let a requester file equipment requests');
+  }
+  console.log('s55: equipment_request has the categories hardware and software, and no layout');
 }
 
 async function canary() {
