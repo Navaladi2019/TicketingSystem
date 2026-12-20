@@ -283,7 +283,14 @@ func TestOnboardReplayOfASuspendedTenantIsRefused(t *testing.T) {
 		return s
 	}
 	row, rows, all := tenantRow(), v.tenantRows(t, id), v.footprint(t)
-	entries := v.count(t, "SELECT count(*) FROM platform_audit_log")
+	auditEntries := func() int {
+		n, err := platformtest.Count(t.Context(), v.e.super)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	entries := auditEntries()
 	// Any Keycloak call from here on fails the request with a 500.
 	v.dir.forbid()
 	for range 2 {
@@ -299,7 +306,7 @@ func TestOnboardReplayOfASuspendedTenantIsRefused(t *testing.T) {
 		t.Errorf("rows = %v, want %v", v.tenantRows(t, id), rows)
 	}
 	sameFootprint(t, all, v.footprint(t))
-	if n := v.count(t, "SELECT count(*) FROM platform_audit_log"); n != entries {
+	if n := auditEntries(); n != entries {
 		t.Errorf("the refused replay wrote %d platform audit entries", n-entries)
 	}
 
