@@ -198,7 +198,7 @@ test("S55 whole-story screenshots", async ({ guard }) => {
   await shot("Portal / Raise / No fields to show")
   s.ctl.writable = false // the workspace form follows what the caller may write, not the portal layout
   await page.goto(`${stub.url}/workspace/new?create=passport`)
-  await expect(page.getByTestId("raise-no-fields")).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId("raise-no-fields")).toContainText("This ticket type cannot be created here", { timeout: 15_000 })
   await shot("Workspace / New ticket / No fields to show")
 
   s.ctl.hideAll = false

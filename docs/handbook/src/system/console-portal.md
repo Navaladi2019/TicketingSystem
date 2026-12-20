@@ -107,7 +107,7 @@ Added in [S55](../stories/s55.md), on its story branch. An administrator arrange
 | A refused submit that names a field on an earlier step | Opens the first step with a refused field, marks it, and keeps what was typed |
 | A required Yes/No field | A checkbox. One nobody touched counts as "No", so it never blocks a step. |
 
-Fields left out of the portal part are not asked for. The server refuses a layout that leaves out a required field with no default.
+Fields left out of the portal part are not asked for, and are not sent: a Yes/No left off the portal is not sent as "No", and neither is a field masked from the requester. If no field is left to draw (all masked, or none on the portal), the page shows "This request type cannot be raised here" with no form and no **Submit request**; the workspace form says "This ticket type cannot be created here". The server refuses a layout that leaves out a required field with no default.
 
 The request page does not follow the layout: it lists its fields in schema order, without the masked ones.
 

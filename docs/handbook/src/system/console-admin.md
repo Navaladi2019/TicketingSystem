@@ -107,7 +107,7 @@ Added by [S61](../stories/s61.md). The **Categories** tab gives each category of
 | `schema_breaking_change` | The change would break existing tickets |
 | Anything else | The server's text, on the field it names or at the top |
 
-A refusal saves nothing. The draft survives a switch to another tab, and leaving the page by an in-app link asks first.
+A refusal saves nothing. The draft survives a switch to another tab and a publish on the Layout tab, and leaving the page by an in-app link asks first.
 
 ## Layout (S55)
 
@@ -126,7 +126,7 @@ Added by [S55](../stories/s55.md). The **Layout** tab arranges a ticket type's f
 - **Checks while you edit:** a required field without a default must be on the portal, except the state and the requester, as on the server. Until it is, **Publish layout** is off and the field's row says why.
 - **Masked fields** are tagged "Masked for you" and left out of the preview. The tab does this for every field that has a mask, even one you may read. If the masks can't be loaded, the tab shows an error, not an unmasked preview.
 
-**Publishing** makes a new version of the type, with the opened version in `If-Match`. It changes no ticket. A refusal (`422 invalid_layout`) is shown on the field it names, or at the top. If someone else published first, the page says the type has a newer version. The draft stays in both cases.
+**Publishing** makes a new version of the type, with the opened version in `If-Match`. It changes no ticket. A refusal (`422 invalid_layout`) is shown on the field it names, or at the top. If someone else published first, the page says the type has a newer version. The draft stays in both cases. The tab keeps the whole version it opened with while it holds edits, so a background refresh never moves the `If-Match` version under your draft. A tab with no edits moves to the newest version by itself. Categories and Layout each keep their own draft: publishing on one does not discard edits on the other. After a Layout publish the tab shows a spinner until the full type has been read again, or the error panel with **Try again** if that read fails (the publish answer has no category fields, so the tab is never drawn from it); "Layout published as version N" stays visible meanwhile.
 
 ### Category fields on the Layout tab
 

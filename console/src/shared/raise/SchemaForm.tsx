@@ -454,7 +454,11 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
     if (submitting || blocked) return
     if (stepList && at < last) return next()
     const p = problemsIn(drawn)
-    if (show(p)) return onSubmit(dataToSend(stepList ? fields.filter((f) => drawnKeys.has(f.key)) : fields, values, seed, zone))
+    if (show(p)) {
+      // The body is built from every field (a rule may read a field that is not drawn), then the undrawn keys are dropped.
+      const body = dataToSend(fields, values, seed, zone)
+      return onSubmit(stepList ? Object.fromEntries(Object.entries(body).filter(([k]) => drawnKeys.has(k))) : body)
+    }
     if (stepList) {
       const bad = new Set([...p.missing, ...p.invalid].map((x) => x.split("/")[1] ?? ""))
       const first = stepList.findIndex((s) => s.items.some((f) => bad.has(f.key)))
@@ -464,7 +468,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
 
   // Nothing left to ask for (every field masked, or none on the portal): no form and no Submit, and no field is named.
   if (drawn.length === 0) {
-    return <StatePanel testId="raise-no-fields" icon={<FileQuestionIcon className="size-10" />} title={t("form.noFields.title")} body={t("form.noFields.body")} alert />
+    return <StatePanel testId="raise-no-fields" icon={<FileQuestionIcon className="size-10" />} title={t(`${noun}.raise.noFields.title`)} body={t(`${noun}.raise.noFields.body`)} alert />
   }
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
@@ -510,7 +514,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
         after={blocked}
         onChange={(k, v) => {
           if (catMode && k === categories.field) {
-            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
+            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals) && (!layout?.portal || layout.portal.fields.includes(f.key))).map((f) => f.label)
             const before = names(values)
             const after = names({ ...values, [k]: v })
             const added = after.filter((n) => !before.includes(n))
