@@ -265,6 +265,13 @@ func TestGetTenant(t *testing.T) {
 		!slices.Equal(got.Domains, []string{"half.test"}) || got.StateVersion != 1 {
 		t.Errorf("tenant = %v %+v", err, got)
 	}
+	// The ETag follows state_version: provisioning to active makes it 2.
+	execTenant(t, v.e.super, platformtest.StateChange, prov, "UPDATE tenants SET state = 'active' WHERE id = $1", prov)
+	rec = v.call(t, http.MethodGet, tenantsListPath+"/"+prov.String(), op, "", "")
+	got = listedTenant{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Header().Get("ETag") != `"2"` || got.StateVersion != 2 || got.State != "active" {
+		t.Errorf("after activation = %v etag %q %+v", err, rec.Header().Get("ETag"), got)
+	}
 	wantStatus(t, v.call(t, http.MethodGet, tenantsListPath+"/not-a-uuid", op, "", ""), http.StatusBadRequest, problem.ValidationFailed)
 	wantStatus(t, v.call(t, http.MethodGet, tenantsListPath+"/"+uuid.NewString(), op, "", ""), http.StatusNotFound, problem.NotFound)
 }
@@ -348,14 +355,27 @@ func TestTenantListLogsTheOperatorNotTheTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	op := v.operatorToken(t)
-	for _, path := range []string{tenantsListPath + "?domain=alpha.same.test", tenantsListPath + "/" + v.e.a.id.String()} {
-		if rec := serveGet(t, h, op, path); rec.Code != http.StatusOK {
-			t.Fatalf("%s = %d %s", path, rec.Code, rec.Body)
+	for _, c := range []struct {
+		path   string
+		status int
+	}{
+		{tenantsListPath + "?domain=alpha.same.test", http.StatusOK},
+		{tenantsListPath + "/" + v.e.a.id.String(), http.StatusOK},
+		{tenantsListPath + "/" + uuid.NewString(), http.StatusNotFound},
+		{tenantsListPath + "?after=" + uuid.NewString(), http.StatusBadRequest},
+	} {
+		if rec := serveGet(t, h, op, c.path); rec.Code != c.status {
+			t.Fatalf("%s = %d %s, want %d", c.path, rec.Code, rec.Body, c.status)
 		}
 	}
 	logs := buf.String()
-	if !strings.Contains(logs, "operator listed tenants") || !strings.Contains(logs, "operator read a tenant") || strings.Count(logs, operatorSub) < 2 {
-		t.Fatalf("no log line names the operator: %s", logs)
+	if n := strings.Count(logs, "operator="+operatorSub); n != 4 {
+		t.Fatalf("%d log lines name the operator, want one per call (4): %s", n, logs)
+	}
+	for _, want := range []string{"outcome=ok", "outcome=not_found", "outcome=invalid_cursor"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("no log line has %s: %s", want, logs)
+		}
 	}
 	for _, secret := range []string{"Same One", "alpha.same.test", "zeta.same.test", "half.test"} {
 		if strings.Contains(logs, secret) {

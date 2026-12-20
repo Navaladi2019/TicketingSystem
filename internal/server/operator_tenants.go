@@ -119,6 +119,7 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 		}
 		return rows.Err()
 	})
+	h.logTenantRead(ctx, "operator listed tenants", call.operator.PrincipalID, len(out.Tenants), err)
 	if err != nil {
 		return nil, err
 	}
@@ -127,8 +128,6 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 		next := out.Tenants[limit-1].Id
 		out.NextAfter = &next
 	}
-	h.log.InfoContext(ctx, "operator listed tenants", slog.String("operator", call.operator.PrincipalID),
-		slog.Int("count", len(out.Tenants)))
 	return api.ListTenants200JSONResponse(out), nil
 }
 
@@ -158,10 +157,10 @@ func (h *handlers) GetTenant(ctx context.Context, req api.GetTenantRequestObject
 		t, err = scanTenantSummary(rows)
 		return err
 	})
+	h.logTenantRead(ctx, "operator read a tenant", call.operator.PrincipalID, 0, err)
 	if err != nil {
 		return nil, err
 	}
-	h.log.InfoContext(ctx, "operator read a tenant", slog.String("operator", call.operator.PrincipalID))
 	etag := `"` + strconv.FormatInt(t.StateVersion, 10) + `"`
 	return api.GetTenant200JSONResponse{Body: t, Headers: api.GetTenant200ResponseHeaders{ETag: &etag}}, nil
 }
@@ -194,4 +193,19 @@ func scanTenantSummary(rows pgx.Rows) (api.TenantSummary, error) {
 		t.Domains = []string{}
 	}
 	return t, nil
+}
+
+// logTenantRead writes the one log line of a list or lookup call, whether or
+// not it succeeded: the operator's subject and the outcome, never a tenant's
+// name or domain.
+func (h *handlers) logTenantRead(ctx context.Context, msg, operator string, count int, err error) {
+	outcome := "ok"
+	var pe *problemError
+	switch {
+	case errors.As(err, &pe):
+		outcome = string(pe.code)
+	case err != nil:
+		outcome = "error"
+	}
+	h.log.InfoContext(ctx, msg, slog.String("operator", operator), slog.String("outcome", outcome), slog.Int("count", count))
 }
