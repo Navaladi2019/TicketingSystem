@@ -16,6 +16,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 **Status: ACCEPTED, 2026-12-18**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-047 rev 1 with no tenant-isolation gap. The CTO's rulings are folded in below; no contested item was left. Three points rest on human answers that are still pending, each marked **[A1]**, **[A2]** or **[A3]**.
 
+> **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md).** D2: the fence covers background jobs only. User requests are refused by the sign-in check, and `nava-offboard` also waits for their older transactions. The fence-overhead spike in "Build order" is dropped.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 
 **What changes:** our staff can close a customer's account for good. The customer gets one last copy of all its data, then everything is deleted from the live system, and the customer gets a report of what was deleted and when the last backup copies expire.

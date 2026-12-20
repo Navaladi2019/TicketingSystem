@@ -26,6 +26,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h1>Removing a customer and its data for good</h1>
 <blockquote><strong>The decision.</strong> When a customer leaves, our team closes its account in three guarded steps: close, hand back a final copy, then delete everything. Each step that exposes or destroys data needs a second staff member. A deletion report proves what was removed. A few small "tombstone" records stay forever, so that nobody else can take over the departed customer's mail or web addresses.</blockquote>
 
+<blockquote><strong>Changed later by ADR-022-A1.</strong> The database check that freezes a closing customer now covers our background jobs only. People are refused when we check who they are, and the final copy waits for their running requests. The speed measurement in section 5 is dropped. See <a href="ADR-022-A1-explained.html">the explainer for A1</a>.</blockquote>
+
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
