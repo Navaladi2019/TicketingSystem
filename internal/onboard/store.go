@@ -123,7 +123,7 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 		if !bytes.Equal(stored, hash) {
 			return ErrKeyReuse
 		}
-		st.Active = state == "active"
+		st.Active, st.Suspended = state == identity.TenantStateActive, state == identity.TenantStateSuspended
 		return nil
 	})
 	if err != nil {

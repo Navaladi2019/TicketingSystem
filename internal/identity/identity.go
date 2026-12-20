@@ -215,13 +215,18 @@ type Binding struct {
 	TenantID   uuid.UUID
 	IdPAliases []string
 	// TenantState is the bound tenant's tenants.state. A resolver refuses
-	// every state but TenantStateActive, the zero value included (T17a).
+	// every state but TenantStateActive, the zero value included (T17a), and
+	// only after every other check, so a refused token never learns it.
 	TenantState string
 }
 
 // TenantStateActive is the only tenants.state a resolver accepts. Onboarding
 // moves a tenant from provisioning to active as its last step (T21).
 const TenantStateActive = "active"
+
+// TenantStateSuspended is the tenants.state an operator sets (ADR-016 D3); a
+// resolver answers it with ErrTenantSuspended.
+const TenantStateSuspended = "suspended"
 
 // PrincipalRecord is a principals row as group sync recorded it, with the
 // principal's group ids.

@@ -9,6 +9,11 @@ info:
     Every error response is application/problem+json (RFC 9457) with a `code`
     registered in api/errors.yaml.
 
+    Every tenant route answers 403 `tenant_suspended` while the caller's
+    organization is suspended. Only a token that passes every other check gets
+    it; signing in again does not help. An operator route answers a tenant
+    token, a suspended tenant's included, with 403 `forbidden`.
+
     This is the root of the source tree: each path is a $ref to its group file
     in api/paths/. `go generate ./api` bundles the tree into
     openapi.bundled.yaml, which the server embeds and oapi-codegen reads.
@@ -272,7 +277,7 @@ paths:
       operationId: onboardTenant
       summary: Onboard a tenant (operator token only)
       description: >
-        Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse.
+        Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse. If the tenant it onboarded is now suspended, the retry is 409 onboarding_tenant_suspended and nothing changes.
 
       parameters:
         - name: Idempotency-Key

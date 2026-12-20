@@ -76,7 +76,7 @@ type Result struct {
 	Replayed bool
 }
 
-// State is what Begin found.
+// State is what Begin found; the zero value is a provisioning tenant.
 type State struct{ Active, Suspended bool }
 
 // Store is the tenant database as nava_onboard.
@@ -228,6 +228,9 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains, displayName)
 	if err != nil {
 		return Result{}, err
+	}
+	if st.Suspended {
+		return Result{}, ErrTenantSuspended
 	}
 	if st.Active {
 		// Activation is the last step: an active tenant was bound and its
