@@ -2,9 +2,11 @@
 // "Update available", offline / 5xx, field_not_ready. Plain text from the catalog, one layout.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@nava/ui"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import {
+  BanIcon,
   CloudOffIcon,
   FileSearchIcon,
   GitCompareIcon,
@@ -15,6 +17,9 @@ import {
   ShieldAlertIcon,
 } from "lucide-react"
 
+import { useApi } from "~/api/context"
+import { clearSuspended, isTenantSuspended, markSuspended, useSuspension } from "~/auth/suspension"
+import { ME_KEY } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { AuthCard } from "./AuthCard"
 
@@ -192,4 +197,79 @@ export function ApiErrorState({ error, onRetry, onSignIn }: { error: unknown; on
   // fetch() rejects with a TypeError when the network is unreachable.
   if (error instanceof TypeError) return <OfflineState {...(onRetry ? { onRetry } : {})} />
   return <ServerErrorState {...(onRetry ? { onRetry } : {})} />
+}
+
+/**
+ * The organization is suspended (403 `tenant_suspended`): one full-screen notice in place of the shell. `detail`
+ * is the server's own text, shown as it is; there is no reason. Retry asks /me again: 200 returns to the app,
+ * `tenant_suspended` again stays here, any other failure shows its usual state.
+ */
+export function SuspendedState({ detail, onOtherAccount }: { detail: string; onOtherAccount: () => void }) {
+  const t = useT()
+  const api = useApi()
+  const queryClient = useQueryClient()
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  const [running, setRunning] = React.useState(false)
+  const [other, setOther] = React.useState<unknown>(null)
+  React.useEffect(() => heading.current?.focus(), [])
+  const retry = async () => {
+    if (running) return
+    setRunning(true)
+    try {
+      const me = await api.me.get()
+      queryClient.setQueryData(ME_KEY, me)
+      clearSuspended()
+    } catch (e) {
+      if (isTenantSuspended(e)) markSuspended(e.detail)
+      else setOther(e)
+    } finally {
+      setRunning(false)
+    }
+  }
+  if (other) {
+    const forbidden = other instanceof NavaProblem && other.status === 403
+    return (
+      <div className="grid min-h-svh place-items-center">
+        {forbidden ? <NoAccessState onOtherAccount={onOtherAccount} /> : <ApiErrorState error={other} onRetry={() => setOther(null)} onSignIn={onOtherAccount} />}
+      </div>
+    )
+  }
+  return (
+    <main className="grid min-h-svh place-items-center p-4">
+      <div className="flex w-full max-w-[440px] flex-col items-center gap-4">
+        <section data-testid="state-suspended" className="flex w-full flex-col gap-4 rounded-xl border bg-card p-8 shadow-sm">
+          <span aria-hidden="true" className="grid size-10 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground">
+            {t("header.mark")}
+          </span>
+          <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-semibold outline-none">
+            {t("suspended.title")}
+          </h1>
+          <p role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive">
+            <BanIcon aria-hidden="true" className="size-5 shrink-0" />
+            <span>{detail}</span>
+          </p>
+          <Button className="h-11 w-full" disabled={running} aria-busy={running} onClick={() => void retry()}>
+            {running ? (
+              <>
+                <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                {t("suspended.checking")}
+              </>
+            ) : (
+              t("suspended.retry")
+            )}
+          </Button>
+          <Button variant="outline" className="h-11 w-full" onClick={onOtherAccount}>
+            {t("auth.otherAccount")}
+          </Button>
+        </section>
+        <p className="text-[0.8125rem] text-muted-foreground">{t("suspended.footer")}</p>
+      </div>
+    </main>
+  )
+}
+
+/** Shows the suspended notice in place of `children` (the router) while the organization is suspended. */
+export function SuspensionGate({ children, onOtherAccount }: { children: React.ReactNode; onOtherAccount: () => void }) {
+  const suspension = useSuspension()
+  return suspension ? <SuspendedState detail={suspension.detail} onOtherAccount={onOtherAccount} /> : children
 }
