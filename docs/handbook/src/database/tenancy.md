@@ -24,7 +24,7 @@ change of state is legal is decided by a trigger, below.
 
 ## States and suspension (S63)
 
-Story branch [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D1 and D3
+[S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D1 and D3
 (TICK-1489, migration `20261220020000`). **Nothing suspends a tenant yet**: the
 operator's route comes in S67 (TICK-1488).
 

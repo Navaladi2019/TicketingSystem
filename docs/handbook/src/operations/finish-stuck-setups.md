@@ -8,7 +8,7 @@ stories: [S63, S62]
 operations: [listTenants, onboardTenant]
 ---
 
-For an installation that already has tenants. Story branch [S63](../stories/s63.md). This is the first half of the upgrade to suspending tenants ([ADR-016](../adr/adr-016.md)). The second half comes with S67 (TICK-1488), the next release.
+For an installation that already has tenants. It starts with the [S63](../stories/s63.md) release. This is the first half of the upgrade to suspending tenants ([ADR-016](../adr/adr-016.md)). The second half comes with S67 (TICK-1488), the next release.
 
 **Do all four steps before you deploy the next release.**
 

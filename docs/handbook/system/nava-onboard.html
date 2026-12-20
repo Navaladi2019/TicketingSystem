@@ -42,7 +42,7 @@
 </tr>
 <tr>
 <td>DB roles</td>
-<td><code>nava_app</code> (token checks, registry reads), <code>nava_onboard</code> (onboarding writes) and <code>nava_tenant_list</code> (the tenant list, 2 connections, S63 story branch), all through PgBouncer</td>
+<td><code>nava_app</code> (token checks, registry reads), <code>nava_onboard</code> (onboarding writes) and <code>nava_tenant_list</code> (the tenant list, 2 connections, S63), all through PgBouncer</td>
 </tr>
 <tr>
 <td>Talks to</td>
@@ -79,13 +79,13 @@ the body's.</p>
 <td><code>listTenants</code></td>
 <td><code>GET /api/v1/operator/tenants</code></td>
 <td>lists every tenant, newest first</td>
-<td>S63 (story branch)</td>
+<td>S63</td>
 </tr>
 <tr>
 <td><code>getTenant</code></td>
 <td><code>GET /api/v1/operator/tenants/{tenant}</code></td>
 <td>one tenant, with its version as <code>ETag</code></td>
-<td>S63 (story branch)</td>
+<td>S63</td>
 </tr>
 <tr>
 <td><code>setTenantLimits</code></td>
@@ -128,7 +128,7 @@ the type's value type, <code>422 index_quota_exceeded</code>; a body with a dupl
 member or invalid UTF-8 <code>422 invalid_field_index_change</code>. The same key and
 body replays the stored <code>202</code>; the same key with another body is <code>409 idempotency_key_reuse</code>. The workflow side is <a href="../workflows/field-index-backfill.html#promote-and-demote-s21d-story-branch">Field-index
 workflows</a>.</p>
-<h2 id="list-and-look-up-tenants-s63-story-branch">List and look up tenants (S63 story branch)</h2>
+<h2 id="list-and-look-up-tenants-s63">List and look up tenants (S63)</h2>
 <p><a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D1 and D2 (TICK-1491,
 <code>internal/server/operator_tenants.go</code>).</p>
 <table>
@@ -203,7 +203,7 @@ saved. A corrected request then gets <code>409 idempotency_key_reuse</code> (sam
 <p><code>nava-operator tenant create</code> (<a href="../stories/s62.html">S62</a>) is the main way to call
 <code>onboardTenant</code>. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client <code>nava-operator-cli</code>)
-and the operator API. <code>tenant list</code> and <code>tenant show</code> (S63 story branch) call
+and the operator API. <code>tenant list</code> and <code>tenant show</code> (S63) call
 the two routes above. It opens no database and no Keycloak admin API, and no
 other operator route has a command yet. It is not part of <code>nava</code>,
 which is offline by contract.</p>

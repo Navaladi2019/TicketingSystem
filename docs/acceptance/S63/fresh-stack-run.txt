@@ -1,10 +1,10 @@
 == setup
-s63: tenants b831d3aa-d480-5cbe-a885-39f3ff4759b7 (one), 8a64a772-fd77-5597-9bca-b7e785dd7717 (two), 427b9044-1fd5-441e-8e33-8cd709338cef (half set up)
+s63: tenants fedd9872-5912-5092-a538-7a87d66f1631 (one), 0e4ca213-888e-56db-939c-ec609501d9d5 (two), 483f1065-2ccd-43ca-9556-8b8842ca8fe9 (half set up)
 == AC1: list
 PASS AC1 exit 0
-PASS AC1 lists b831d3aa-d480-5cbe-a885-39f3ff4759b7
-PASS AC1 lists 8a64a772-fd77-5597-9bca-b7e785dd7717
-PASS AC1 lists 427b9044-1fd5-441e-8e33-8cd709338cef
+PASS AC1 lists fedd9872-5912-5092-a538-7a87d66f1631
+PASS AC1 lists 0e4ca213-888e-56db-939c-ec609501d9d5
+PASS AC1 lists 483f1065-2ccd-43ca-9556-8b8842ca8fe9
 PASS AC1 columns: id, name, state, domains, creation date
 PASS AC1 a row shows name, state and domain
 PASS AC1 the half set-up tenant says provisioning and its age

@@ -25,7 +25,7 @@ Three of the pinned policies are on `principals`: they add
 an outside user
 ([why](identity.md#outside-users-and-group-sync-s68), S68).
 
-On `tenants`, S63 (story branch) adds two pinned policies,
+On `tenants`, S63 adds two pinned policies,
 `tenants_suspend` and `tenants_reactivate`, and two that cross tenants,
 `tenants_list` and `email_domain_list`, for `nava_tenant_list` only. Which
 change of state is legal is decided by a

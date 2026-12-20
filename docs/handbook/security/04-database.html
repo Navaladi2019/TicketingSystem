@@ -73,8 +73,8 @@ its <code>period_end</code> (ADR-005 §4.3; never an open, in-grace or NULL row)
 (ADR-004-A3, TICK-1266), so there is no tenant to test.</li>
 <li><code>platform_audit_log_onboard_insert</code>: <code>INSERT</code> by <code>nava_onboard</code>,
 <code>WITH CHECK (true)</code>, on the same tenantless table.</li>
-<li><code>tenants_list</code> and <code>email_domain_list</code> (<a href="../stories/s63.html">S63</a> story
-branch, ADR-016 D1): <code>SELECT</code> by <code>nava_tenant_list</code>, <code>USING (true)</code>, for the
+<li><code>tenants_list</code> and <code>email_domain_list</code> (<a href="../stories/s63.html">S63</a>,
+ADR-016 D1): <code>SELECT</code> by <code>nava_tenant_list</code>, <code>USING (true)</code>, for the
 operator's list of tenants. Column grants limit the role to each tenant's
 id, name, state, version, creation date and email domains. Only
 <code>nava-onboard</code> holds its password, and it reads in read-only transactions

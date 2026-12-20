@@ -30,7 +30,7 @@ cannot point at another tenant's row.</p>
 change of state is legal is decided by a trigger, below.
 <code>onboarding_request_hash</code> makes a repeated onboarding request idempotent.</p>
 <h2 id="states-and-suspension-s63">States and suspension (S63)</h2>
-<p>Story branch <a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D1 and D3
+<p><a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D1 and D3
 (TICK-1489, migration <code>20261220020000</code>). <strong>Nothing suspends a tenant yet</strong>: the
 operator's route comes in S67 (TICK-1488).</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">stateDiagram-v2

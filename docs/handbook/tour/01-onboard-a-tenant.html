@@ -130,7 +130,7 @@ admins group    1 pointer row
 <p>The tenant stays <code>provisioning</code> until the last step, so a failure halfway is finished by repeating the call with the same key. The exception is when Keycloak itself refuses the settings (also <code>422 invalid_idp_config</code>): the email domain stays reserved, and a corrected request is refused until someone releases it by hand (AR-036). The first administrator has no local account and no password: they sign in through the tenant's company login, and the next group sync (step 4) places them in the tenant and uses up the invite. No email is sent. Details: <a href="../system/nava-onboard.html"><code>nava-onboard</code></a>, <a href="../database/tenancy.html">tenants</a>, and the operator reference <code>docs/operator/onboarding.md</code>.</p>
 <h2 id="not-built-yet">Not built yet</h2>
 <ul>
-<li><code>nava-operator tenant list --state provisioning</code> shows which setups are unfinished (<a href="../stories/s63.html">S63</a>, story branch), but no operation abandons a half-onboarded tenant (AR-036).</li>
+<li><code>nava-operator tenant list --state provisioning</code> shows which setups are unfinished (<a href="../stories/s63.html">S63</a>), but no operation abandons a half-onboarded tenant (AR-036).</li>
 <li>A refused invite is answered like a sent one, so an operator is not told when the admin cannot sign in.</li>
 <li>There is no operator screen: onboarding is the command or the API.</li>
 </ul>

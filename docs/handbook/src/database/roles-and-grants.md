@@ -59,7 +59,7 @@ limited by the `record_index_fields_slot_guard` trigger; `nava_worker` gains
 `UPDATE (storage, slot)` (TICK-1217). `TestTICK1216PxGrants` and the S21 D14
 attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-branch).
 
-**Tenant list and suspension (S63 story branch, TICK-1489, ADR-016).**
+**Tenant list and suspension (S63, TICK-1489, ADR-016).**
 
 | Role | What it gained |
 |---|---|

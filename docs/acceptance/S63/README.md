@@ -2,7 +2,7 @@
 
 Story TICK-1480 · task TICK-1491 · design [ADR-016](../../adr/ADR-016-operator-tenant-management.md) D1 and D2. Builds on S62 (the command and its sign-in, `docs/acceptance/S62/`). Operator reference: [`docs/operator/onboarding.md`](../../operator/onboarding.md).
 
-**Result: PASS** on a fresh stack in GitHub Actions ([run 50604580360](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50604580360), workflow `acceptance-s63`, PR #1390 at `68dce80dd`): all four steps, transcript ending in `s63: PASS`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Later review fixes are covered by unit and integration tests; the kit runs again on the final story branch before acceptance.
+**Result: PASS** on a fresh stack in GitHub Actions on the final story branch ([run 50624045819](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50624045819), workflow `acceptance-s63`, PR #1394 at `4fe21bb23`): all four steps, 19 checks, transcript ending in `s63: PASS`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt).
 
 ## What you can now do
 

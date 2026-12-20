@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S63: List tenants</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S63: List tenants</h1>
-<p>Story TICK-1480 (PLAN-016, <a href="../adr/adr-016.html">ADR-016</a> D1, D2, D3 and D6). Status: <strong>in progress</strong>, on the story branch <code>TICK-1480/s63-list-tenants</code>. Tasks: TICK-1489 the database (#1387), TICK-1490 the workflow hold (#1392), TICK-1491 the list and the kit (#1390), and this page TICK-1492.</p>
+<p>Story TICK-1480 (PLAN-016, <a href="../adr/adr-016.html">ADR-016</a> D1, D2, D3 and D6). Status: <strong>delivered</strong>, accepted 2026-12-20 (story PR #1394). Tasks: TICK-1489 the database (#1387), TICK-1490 the workflow hold (#1392), TICK-1491 the list and the kit (#1390), and this page TICK-1492.</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>The user here is our own <strong>operator</strong>, who runs the platform. Before, nobody could see which customers (tenants) exist, or which ones are only half set up.</p>
 <ul>
@@ -84,7 +83,7 @@
 <tbody>
 <tr>
 <td>The two routes, paging, refusals and the new setting</td>
-<td><a href="../system/nava-onboard.html#list-and-look-up-tenants-s63-story-branch">nava-onboard</a></td>
+<td><a href="../system/nava-onboard.html#list-and-look-up-tenants-s63">nava-onboard</a></td>
 </tr>
 <tr>
 <td>The states, the trigger and the list role</td>
@@ -120,7 +119,7 @@ bin/nava-operator tenant show &lt;tenant-id&gt;
 <p>Sign in as <code>operator@nava.test</code>, password <code>dev-only-operator</code> (local stack only). The Bruno folder <code>S63</code> calls the two routes directly, with every refusal.</p>
 <p>The kit is <a href="../../../docs/acceptance/S63/README.md"><code>docs/acceptance/S63/README.md</code></a>; <code>scripts/acceptance/s63.sh</code> runs all four story steps on a fresh stack.</p>
 <h2 id="verdict-and-evidence">Verdict and evidence</h2>
-<p>No verdict yet. The kit passed all four steps on a fresh stack in GitHub Actions on the task branch (<a href="../../../docs/acceptance/S63/fresh-stack-run.txt">transcript</a>). It runs again on the final story branch before acceptance.</p>
+<p><code>VERDICT: ACCEPTED</code>, 2026-12-20, by the Technical Lead on TICK-1480. The kit passed all four steps, 19 checks, on a fresh stack in GitHub Actions on the final story branch at <code>4fe21bb23</code> (<a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/50624045819">run 50624045819</a>, <a href="../../../docs/acceptance/S63/fresh-stack-run.txt">transcript</a>). Full CI passed on the same commit (<a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/50624045582">run 50624045582</a>).</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>No screen.</strong> The operators' web app is S65 (TICK-1482).</li>

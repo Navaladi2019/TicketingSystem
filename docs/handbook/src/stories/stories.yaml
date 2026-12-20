@@ -595,7 +595,10 @@ stories:
   - id: S63
     issue: TICK-1480
     title: List tenants
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1480 VERDICT: ACCEPTED; fresh-stack run 50624045819"
     bruno: S63
     evidence:
       - docs/acceptance/S63/README.md

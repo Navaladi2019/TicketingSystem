@@ -200,7 +200,7 @@
 <td><code>TestMapError</code>, <code>TestWorkflowWriter_RemovedOrForeignGroupIsValidation</code></td>
 </tr>
 <tr>
-<td>The tenant is suspended (S63 story branch)</td>
+<td>The tenant is suspended (S63)</td>
 <td>not a failure: the run is <a href="#a-suspended-tenants-run-is-held-s63">held</a></td>
 <td><code>TestHoldCompletesOnceAfterReactivation</code></td>
 </tr>
@@ -227,7 +227,7 @@
 </tbody>
 </table>
 <h2 id="a-suspended-tenants-run-is-held-s63">A suspended tenant's run is held (S63)</h2>
-<p>Story branch <a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D6
+<p><a href="../stories/s63.html">S63</a>, <a href="../adr/adr-016.html">ADR-016</a> D6
 (TICK-1490, <code>internal/workflow/interp/hold.go</code>). **Nothing can suspend a tenant
 yet**, so no run is held before S67 (TICK-1488).</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">sequenceDiagram

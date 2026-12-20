@@ -69,8 +69,8 @@ roles):
     (ADR-004-A3, TICK-1266), so there is no tenant to test.
   - `platform_audit_log_onboard_insert`: `INSERT` by `nava_onboard`,
     `WITH CHECK (true)`, on the same tenantless table.
-  - `tenants_list` and `email_domain_list` ([S63](../stories/s63.md) story
-    branch, ADR-016 D1): `SELECT` by `nava_tenant_list`, `USING (true)`, for the
+  - `tenants_list` and `email_domain_list` ([S63](../stories/s63.md),
+    ADR-016 D1): `SELECT` by `nava_tenant_list`, `USING (true)`, for the
     operator's list of tenants. Column grants limit the role to each tenant's
     id, name, state, version, creation date and email domains. Only
     `nava-onboard` holds its password, and it reads in read-only transactions

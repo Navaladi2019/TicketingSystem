@@ -18,7 +18,7 @@ The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process
 | Network | `internal` |
 | Listeners | `:8081` operator API (`NAVA_ONBOARD_ADDR`), `:9090` admin |
 | Host port | none: `docker compose exec`, or tunnel 18082 (API) and 19091 (admin) |
-| DB roles | `nava_app` (token checks, registry reads), `nava_onboard` (onboarding writes) and `nava_tenant_list` (the tenant list, 2 connections, S63 story branch), all through PgBouncer |
+| DB roles | `nava_app` (token checks, registry reads), `nava_onboard` (onboarding writes) and `nava_tenant_list` (the tenant list, 2 connections, S63), all through PgBouncer |
 | Talks to | keycloak (organisation and admin group, Admin API); pgbouncer; otel-collector |
 | Introduced by | PLAN-001 T21b (TICK-234) |
 
@@ -33,8 +33,8 @@ the body's.
 | Operation | Route | What it does | Since |
 |---|---|---|---|
 | `onboardTenant` | `POST /api/v1/operator/tenants` | creates a tenant, its organisation and admin group | S4 |
-| `listTenants` | `GET /api/v1/operator/tenants` | lists every tenant, newest first | S63 (story branch) |
-| `getTenant` | `GET /api/v1/operator/tenants/{tenant}` | one tenant, with its version as `ETag` | S63 (story branch) |
+| `listTenants` | `GET /api/v1/operator/tenants` | lists every tenant, newest first | S63 |
+| `getTenant` | `GET /api/v1/operator/tenants/{tenant}` | one tenant, with its version as `ETag` | S63 |
 | `setTenantLimits` | `PUT /api/v1/operator/tenants/{tenant}/limits` | raises the per-type limit of flagged fields, 5 to 10, with a reason; one audited `tenant_limits` row | S22 |
 | `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d |
 | `demoteField` | `POST .../fields/{field}/demote` | moves a promoted field back to its side table; `202 demoting` | S21d |
@@ -57,7 +57,7 @@ body replays the stored `202`; the same key with another body is `409
 idempotency_key_reuse`. The workflow side is [Field-index
 workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-branch).
 
-## List and look up tenants (S63 story branch)
+## List and look up tenants (S63)
 
 [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D1 and D2 (TICK-1491,
 `internal/server/operator_tenants.go`).
@@ -105,7 +105,7 @@ saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
 `nava-operator tenant create` ([S62](../stories/s62.md)) is the main way to call
 `onboardTenant`. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client `nava-operator-cli`)
-and the operator API. `tenant list` and `tenant show` (S63 story branch) call
+and the operator API. `tenant list` and `tenant show` (S63) call
 the two routes above. It opens no database and no Keycloak admin API, and no
 other operator route has a command yet. It is not part of `nava`,
 which is offline by contract.

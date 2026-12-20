@@ -209,7 +209,7 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 | Start input or carried refs malformed | non-retryable `RejectInput`, run fails | `TestStartInputRefused`, `TestRunRefsRefused` |
 | Business rejection (validation, illegal transition, forbidden) or missing version, record or step | non-retryable `workerguard.Rejected` with fixed text, run fails | `TestBusinessRejectionFailsTheRun` |
 | A `set` of an assignment group that was removed, or that belongs to another tenant (`pipeline.ErrAssignmentGroupRemoved`) | a validation rejection (`recordports.mapError`, ADR-013-A2 A2-5, S76): one attempt, run fails, record unchanged. Before S76 it was retried for about four minutes | `TestMapError`, `TestWorkflowWriter_RemovedOrForeignGroupIsValidation` |
-| The tenant is suspended (S63 story branch) | not a failure: the run is [held](#a-suspended-tenants-run-is-held-s63) | `TestHoldCompletesOnceAfterReactivation` |
+| The tenant is suspended (S63) | not a failure: the run is [held](#a-suspended-tenants-run-is-held-s63) | `TestHoldCompletesOnceAfterReactivation` |
 | The tenant's state can't be read | retried like any other error; the step never runs unchecked | `TestFailedStateReadIsRetried` |
 | Directive of an unknown kind or with a missing edge | non-retryable `RejectDirective`, never a panic (AR-042) | `TestKindDefaultFailsWithoutPanic` |
 | Any other activity error | retried by the policy above; the guard withholds its text as `nava.Opaque` | `TestNextStepFailureWithheld` |
@@ -217,7 +217,7 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 
 ## A suspended tenant's run is held (S63)
 
-Story branch [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D6
+[S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D6
 (TICK-1490, `internal/workflow/interp/hold.go`). **Nothing can suspend a tenant
 yet**, so no run is held before S67 (TICK-1488).
 
