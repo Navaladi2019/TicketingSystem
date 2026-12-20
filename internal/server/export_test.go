@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
@@ -111,3 +112,14 @@ func CallerTimeZoneErr(ctx context.Context, pool *pgxpool.Pool, p identity.Princ
 // NoStoreAPI exposes the Cache-Control wrapper so a test can drive statuses
 // the real routes reach only with a database (TICK-1527).
 func NoStoreAPI(h http.Handler) http.Handler { return noStoreAPI(h) }
+
+// TenantListTransactionReadOnly runs SHOW transaction_read_only through the
+// handler's own list transaction (tenantListRead) and returns the answer.
+func TenantListTransactionReadOnly(ctx context.Context, p *pgxpool.Pool) (string, error) {
+	h := &handlers{tenantListPool: p}
+	var got string
+	err := h.tenantListRead(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SHOW transaction_read_only").Scan(&got)
+	})
+	return got, err
+}

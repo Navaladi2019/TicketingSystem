@@ -67,8 +67,9 @@ type Env struct {
 	Stderr io.Writer
 	Getenv func(string) string
 	Term   Terminal
-	HTTP   Doer      // the outbound client; it follows no redirect
-	Rand   io.Reader // nil: crypto/rand
+	HTTP   Doer             // the outbound client; it follows no redirect
+	Rand   io.Reader        // nil: crypto/rand
+	Now    func() time.Time // nil: time.Now; the age of a provisioning tenant
 }
 
 // Doer sends one HTTP request. telemetry.OutboundClient is the production one.
@@ -96,6 +97,8 @@ const usageText = `nava-operator: operator tools for the Nava platform.
 
 Usage:
   nava-operator tenant create [flags]
+  nava-operator tenant list [--state S] [--domain D] [--limit N] [--all] [flags]
+  nava-operator tenant show <tenant-id> [flags]
 
 Flags:
   --api-url URL          onboarding API base URL (env NAVA_OPERATOR_API_URL)
@@ -112,6 +115,10 @@ Flags:
   --file PATH            read the request body as JSON from PATH ("-" is standard input)
   --idempotency-key K    reuse a key to resume a failed run; generated and printed if absent
   --output text|json     json prints one object on standard output
+  --state S              (tenant list) provisioning, active or suspended
+  --domain D             (tenant list) the tenant that owns this email domain
+  --limit N              (tenant list) page size, 1 to 200 (default 50)
+  --all                  (tenant list) follow every page
   --verbose              print method, URL and status to standard error (never secrets)
 
 Secrets are never accepted as flags. The operator password is read with no echo
@@ -139,12 +146,19 @@ func Run(ctx context.Context, args []string, env Env) int {
 		}
 		return ExitOK
 	}
-	if len(args) < 2 || args[0] != "tenant" || args[1] != "create" {
-		fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create)\n\n%s", usageText)
-		return ExitUsage
-	}
 	c := &cmd{env: env}
-	return c.tenantCreate(ctx, args[2:])
+	if len(args) >= 2 && args[0] == "tenant" {
+		switch args[1] {
+		case "create":
+			return c.tenantCreate(ctx, args[2:])
+		case "list":
+			return c.tenantList(ctx, args[2:])
+		case "show":
+			return c.tenantShow(ctx, args[2:])
+		}
+	}
+	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show)\n\n%s", usageText)
+	return ExitUsage
 }
 
 type cmd struct {

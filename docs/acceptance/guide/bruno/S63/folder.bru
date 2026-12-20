@@ -1,0 +1,8 @@
+meta {
+  name: S63 list and look up tenants
+  seq: 44
+}
+
+docs {
+  Story S63, TICK-1480 (ADR-016 D1, D2; kit TICK-1491): an operator lists tenants and looks one up through `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}` on nava-onboard. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Tenant A is the seeded tenant (domain `tenant-a.test`). The half-set-up tenant of the story is made by `scripts/acceptance/s63.sh`; here the provisioning filter is checked on whatever the stack holds. Every call is a read: the folder can run again.
+}

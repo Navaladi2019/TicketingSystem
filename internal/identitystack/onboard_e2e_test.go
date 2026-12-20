@@ -673,6 +673,15 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 		t.Fatalf("nava-onboard's NAVA_ONBOARD_DATABASE_URL: %v", err)
 	}
 	dbPass, _ := dbURL.User.Password()
+	// nava_tenant_list's password (ADR-016 D1) is nava-onboard's alone too.
+	listURL, err := url.Parse(lookup(onbEnv, "NAVA_TENANT_LIST_DATABASE_URL"))
+	if err != nil {
+		t.Fatalf("nava-onboard's NAVA_TENANT_LIST_DATABASE_URL: %v", err)
+	}
+	listPass, _ := listURL.User.Password()
+	if listPass == "" || listURL.User.Username() != "nava_tenant_list" {
+		t.Fatalf("nava-onboard holds no nava_tenant_list password (user %q)", listURL.User.Username())
+	}
 	if secret == "" || dbPass == "" || dbURL.User.Username() != "nava_onboard" {
 		t.Fatalf("nava-onboard holds no onboarding client secret or nava_onboard password (secret set %t, password set %t, user %q)",
 			secret != "", dbPass != "", dbURL.User.Username())
@@ -683,10 +692,10 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 	holdsOnboarding := func(vs []string) (named, byValue []string) {
 		for _, v := range vs {
 			name, val, _ := strings.Cut(v, "=")
-			if strings.HasPrefix(name, "NAVA_ONBOARD_") || strings.Contains(val, onboardDBUser) {
+			if strings.HasPrefix(name, "NAVA_ONBOARD_") || strings.Contains(val, onboardDBUser) || strings.Contains(val, "nava_tenant_list") || strings.HasPrefix(name, "NAVA_TENANT_LIST_") {
 				named = append(named, name)
 			}
-			if strings.Contains(val, secret) || strings.Contains(val, dbPass) {
+			if strings.Contains(val, secret) || strings.Contains(val, dbPass) || strings.Contains(val, listPass) {
 				byValue = append(byValue, name)
 			}
 		}
@@ -696,7 +705,7 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 		t.Errorf("nava-core's environment holds onboarding variables %v or the onboarding secret values %v", named, byValue)
 	}
 	// The check's control: the same scan finds both values in nava-onboard.
-	if _, byValue := holdsOnboarding(onbEnv); !slices.Contains(byValue, "NAVA_ONBOARD_CLIENT_SECRET") || !slices.Contains(byValue, "NAVA_ONBOARD_DATABASE_URL") {
+	if _, byValue := holdsOnboarding(onbEnv); !slices.Contains(byValue, "NAVA_ONBOARD_CLIENT_SECRET") || !slices.Contains(byValue, "NAVA_ONBOARD_DATABASE_URL") || !slices.Contains(byValue, "NAVA_TENANT_LIST_DATABASE_URL") {
 		t.Errorf("the scan does not find the onboarding secret values in nava-onboard (%v): it proves nothing about nava-core", byValue)
 	}
 

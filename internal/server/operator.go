@@ -61,6 +61,9 @@ type options struct {
 	// fieldIndexPool is the nava_app pool of the operator's promote and
 	// demote routes (WithOperatorFieldIndex).
 	fieldIndexPool *pgxpool.Pool
+	// tenantListPool is the nava_tenant_list pool of the operator's tenant
+	// list and lookup routes (WithOperatorTenantList).
+	tenantListPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool

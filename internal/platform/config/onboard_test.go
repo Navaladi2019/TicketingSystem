@@ -10,17 +10,18 @@ import (
 
 func onboardEnv() map[string]string {
 	return map[string]string{
-		"NAVA_DATABASE_URL":            "postgres://nava_app:p@db/nava",
-		"NAVA_ONBOARD_DATABASE_URL":    "postgres://nava_onboard:onboard-pw@db/nava",
-		"NAVA_OIDC_ISSUERS":            "http://kc/realms/nava",
-		"NAVA_ONBOARD_ISSUER":          "http://kc/realms/nava",
-		"NAVA_OPERATORS":               "http://kc/realms/nava|op-1",
-		"NAVA_KEYCLOAK_URL":            "http://kc",
-		"NAVA_DIRECTORY_CLIENT_ID":     "dir",
-		"NAVA_DIRECTORY_CLIENT_SECRET": "dir-secret",
-		"NAVA_ONBOARD_CLIENT_ID":       "onb",
-		"NAVA_ONBOARD_CLIENT_SECRET":   "onboard-secret-value",
-		"NAVA_FIRST_PARTY_CLIENTS":     "nava-web,nava-api",
+		"NAVA_DATABASE_URL":             "postgres://nava_app:p@db/nava",
+		"NAVA_ONBOARD_DATABASE_URL":     "postgres://nava_onboard:onboard-pw@db/nava",
+		"NAVA_TENANT_LIST_DATABASE_URL": "postgres://nava_tenant_list:list-pw@db/nava",
+		"NAVA_OIDC_ISSUERS":             "http://kc/realms/nava",
+		"NAVA_ONBOARD_ISSUER":           "http://kc/realms/nava",
+		"NAVA_OPERATORS":                "http://kc/realms/nava|op-1",
+		"NAVA_KEYCLOAK_URL":             "http://kc",
+		"NAVA_DIRECTORY_CLIENT_ID":      "dir",
+		"NAVA_DIRECTORY_CLIENT_SECRET":  "dir-secret",
+		"NAVA_ONBOARD_CLIENT_ID":        "onb",
+		"NAVA_ONBOARD_CLIENT_SECRET":    "onboard-secret-value",
+		"NAVA_FIRST_PARTY_CLIENTS":      "nava-web,nava-api",
 	}
 }
 
@@ -74,7 +75,7 @@ func TestLoadIgnoresOnboardingSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	dump := fmt.Sprintf("%+v", cfg)
-	for _, secret := range []string{"onboard-secret-value", "onboard-pw", "dir-secret"} {
+	for _, secret := range []string{"onboard-secret-value", "onboard-pw", "list-pw", "dir-secret"} {
 		if strings.Contains(dump, secret) {
 			t.Errorf("Config carries %q", secret)
 		}
@@ -83,6 +84,10 @@ func TestLoadIgnoresOnboardingSecrets(t *testing.T) {
 	env["NAVA_ONBOARD_DATABASE_URL"] = "not a url"
 	if _, err := config.Load(lookup(env)); err != nil {
 		t.Errorf("Load read NAVA_ONBOARD_DATABASE_URL: %v", err)
+	}
+	env["NAVA_TENANT_LIST_DATABASE_URL"] = "not a url"
+	if _, err := config.Load(lookup(env)); err != nil {
+		t.Errorf("Load read NAVA_TENANT_LIST_DATABASE_URL: %v", err)
 	}
 }
 

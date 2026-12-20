@@ -137,12 +137,15 @@ type backends struct {
 	// onboardPool (nava_onboard) also serves the operator's tenant limits
 	// route, tenant_limits' only writer (AR-TICK-916-01).
 	onboardPool *pgxpool.Pool
-	store       *onboard.PGStore
-	dir         *keycloak.Directory
-	adapter     *keycloak.Adapter
-	reg         *onboard.Registry
-	specs       *onboard.Specs
-	close       func()
+	// tenantListPool (nava_tenant_list, 2 connections) serves only the
+	// operator's tenant list and lookup (ADR-016 D1), read-only.
+	tenantListPool *pgxpool.Pool
+	store          *onboard.PGStore
+	dir            *keycloak.Directory
+	adapter        *keycloak.Adapter
+	reg            *onboard.Registry
+	specs          *onboard.Specs
+	close          func()
 }
 
 // newBackends opens a nava_app pool (tenant-token refusal, the invite's
@@ -157,11 +160,18 @@ func newBackends(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry
 		appPool.Close()
 		return nil, err
 	}
-	b := &backends{appPool: appPool, onboardPool: onboardPool}
+	tenantListPool, err := newPool(ctx, tel, cfg.TenantListDatabaseURL, "NAVA_TENANT_LIST_DATABASE_URL", 2)
+	if err != nil {
+		onboardPool.Close()
+		appPool.Close()
+		return nil, err
+	}
+	b := &backends{appPool: appPool, onboardPool: onboardPool, tenantListPool: tenantListPool}
 	b.close = func() {
 		if b.adapter != nil {
 			_ = b.adapter.Close(context.Background())
 		}
+		tenantListPool.Close()
 		onboardPool.Close()
 		appPool.Close()
 	}
@@ -226,7 +236,7 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		b.close()
 		return nil, nil, nil, err
 	}
-	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.WithOperatorEmbeddingClients(b.onboardPool, b.dir), server.WithOperatorFieldIndex(b.appPool), server.WithFirstPartyClients(cfg.FirstPartyClients), server.OperatorOnly())
+	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.WithOperatorEmbeddingClients(b.onboardPool, b.dir), server.WithOperatorFieldIndex(b.appPool), server.WithOperatorTenantList(b.tenantListPool), server.WithFirstPartyClients(cfg.FirstPartyClients), server.OperatorOnly())
 	if err != nil {
 		b.close()
 		return nil, nil, nil, err
