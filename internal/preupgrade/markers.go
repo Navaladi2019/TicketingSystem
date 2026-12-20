@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
@@ -77,18 +78,19 @@ func Classify(rows []Row) []Finding {
 
 // Querier is the part of pgx.Conn the check uses.
 type Querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 const (
 	tableExistsSQL = `SELECT to_regclass('public.entity_definition_versions') IS NOT NULL`
-	categoriesSQL  = `SELECT EXISTS (SELECT 1 FROM information_schema.columns
- WHERE table_schema = 'public' AND table_name = 'entity_definition_versions' AND column_name = 'categories')`
+	columnSQL      = `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`
 
 	// The text filter only narrows the read to versions that name a marker;
 	// Compile decides which of them are refused.
-	selectSQL = `SELECT v.tenant_id, v.definition_id, v.version, d.key, d.number_prefix, d.numbering_mode,
+	selectSQL = `SELECT v.tenant_id, v.definition_id, v.version, d.key, d.number_prefix, %s,
        v.schema::text, v.fixed_columns, v.states, %s
   FROM entity_definition_versions v
   JOIN entity_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
@@ -109,16 +111,36 @@ func StoredMarkers(ctx context.Context, q Querier) ([]Finding, error) {
 	if !exists {
 		return nil, nil
 	}
-	var cats bool
-	if err := q.QueryRow(ctx, categoriesSQL).Scan(&cats); err != nil {
-		return nil, fmt.Errorf("preupgrade: look for categories column: %w", err)
+	// Fail, rather than read nothing, when row-level security would filter the
+	// read (every tenant table is FORCE RLS, so a non-superuser such as
+	// nava_migrator sees no rows): "off" makes PostgreSQL raise an error.
+	if _, err := q.Exec(ctx, "SET row_security = off"); err != nil {
+		return nil, fmt.Errorf("preupgrade: SET row_security: %w", err)
+	}
+	has := func(table, col string) (bool, error) {
+		var ok bool
+		err := q.QueryRow(ctx, columnSQL, table, col).Scan(&ok)
+		if err != nil {
+			return false, fmt.Errorf("preupgrade: look for %s.%s: %w", table, col, err)
+		}
+		return ok, nil
+	}
+	cats, err := has("entity_definition_versions", "categories")
+	if err != nil {
+		return nil, err
+	}
+	modeCol := "'gaps'::text"
+	if ok, err := has("entity_definitions", "numbering_mode"); err != nil {
+		return nil, err
+	} else if ok {
+		modeCol = "d.numbering_mode"
 	}
 	catCol, catWhere := "NULL::text", ""
 	if cats {
 		catCol = "v.categories::text"
 		catWhere = ` OR v.categories::text LIKE '%x-nava-filterable%' OR v.categories::text LIKE '%x-nava-searchable%'`
 	}
-	rows, err := q.Query(ctx, fmt.Sprintf(selectSQL, catCol, catWhere))
+	rows, err := q.Query(ctx, fmt.Sprintf(selectSQL, modeCol, catCol, catWhere))
 	if err != nil {
 		return nil, fmt.Errorf("preupgrade: read stored versions: %w", err)
 	}

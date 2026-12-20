@@ -120,11 +120,11 @@ func precheck(ctx context.Context, cfg *pgx.ConnConfig, log *slog.Logger) error 
 	for _, f := range found {
 		log.ErrorContext(ctx, "stored version is refused by Compile",
 			slog.String("tenant_id", f.TenantID.String()), slog.String("definition_id", f.DefinitionID.String()),
-			slog.String("key", f.Key), slog.Int("version", f.Version), slog.String("code", f.Code),
+			slog.String("key", f.Key), slog.Int("version", f.Version), slog.String("code", f.Code), slog.String("error", f.Err),
 			slog.Any("paths", f.Paths))
 	}
 	if len(found) > 0 {
-		return fmt.Errorf("precheck: %d stored version(s) use x-nava-filterable or x-nava-searchable where Compile now refuses it; review each before upgrading", len(found))
+		return fmt.Errorf("precheck: %d stored version(s) are refused by metadata.Compile (a misplaced marker, or another fault in a version that uses one); review each before upgrading", len(found))
 	}
 	log.InfoContext(ctx, "precheck ok: no stored version is refused")
 	return nil
