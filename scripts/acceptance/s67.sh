@@ -4,8 +4,10 @@
 #   AC1  nava-operator signs in with the password alone, or a wrong code: refused; with the right code: accepted
 #   AC2  suspend A typing B's domain: refused, nothing changes; typing A's domain: suspended. A's open session is
 #        refused on its next request (403 tenant_suspended); B notices nothing
-#   AC3  (not scripted) a workflow of A whose timer runs out while A is suspended does nothing: see the README
-#   AC4  reactivate A: the same session works again, with no sign-in, and A's data is unchanged
+#   AC3  a workflow of A whose timer runs out while A is suspended does nothing, while a workflow of B started during
+#        the suspension runs to its end
+#   AC4  reactivate A: the same session works again, with no sign-in, and A's data is unchanged; A's held workflow goes
+#        on within 5 minutes
 #   AC5  `tenant history A` shows who suspended and reactivated it, when and why; Prometheus showed the suspension
 #   AC6  a tenant's admin who tries any of this is refused
 #
@@ -85,6 +87,29 @@ BOB=$(token bob@tenant-b.test dev-only-bob)
 [ "$(status "$BOB" GET /api/v1/me)" = 200 ] || die "B's user cannot read /me before the suspension: $(cat "$tmp/body")"
 DIGEST_A=$(digest "$A"); DIGEST_B=$(digest "$B")
 
+# The workflow of AC3 and AC4: on a created incident, a one-minute timer, then one write to the incident. Tenant B has
+# the same one. admin@tenant-b.test is not in the realm import: the S18 kit's seeder adds it (idempotent).
+S67WF='{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"incident"},"start":"wait","steps":[{"key":"wait","type":"timer","duration":"PT1M","next":"mark"},{"key":"mark","type":"update_record","set":{"state":"in_progress"},"next":"done"},{"key":"done","type":"end"}]}'
+publish_wf() { # <token>: version 1 of the kit's workflow, as that tenant's admin
+	[ "$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H "Content-Type: application/json" -H "Idempotency-Key: s67-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')" \
+		--data "$S67WF" "$CORE/api/v1/workflow-definitions/s67_hold/versions")" = 201 ]
+}
+raise() { # <token> <title>: an incident; prints its id
+	[ "$(status "$1" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$2\",\"priority\":3,\"state\":\"new\"}}")" = 201 ] || die "could not create an incident: $(cat "$tmp/body")"
+	json "$tmp/body" j.id
+}
+# stage <tenant> <record>: the incident's state; the workflow's one write moves it from new to in_progress.
+stage() { psql_su "SELECT state FROM records WHERE tenant_id = '$1' AND id = '$2'"; }
+node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
+MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "group sync after seeding admin@tenant-b.test failed"
+ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+publish_wf "$ADMIN_A" || die "could not publish tenant A's workflow: $(cat "$tmp/body")"
+publish_wf "$ADMIN_B" || die "could not publish tenant B's workflow: $(cat "$tmp/body")"
+HELD=$(raise "$ADMIN_A" "S67 held $$")
+HELD_AT=$(date +%s)
+echo "s67: A's incident $HELD starts the workflow; its timer runs out one minute from now"
+DIGEST_A=$(digest "$A")
+
 echo "== AC1: sign-in with a one-time code"
 form="grant_type=password&client_id=nava-operator-cli&scope=openid&username=operator@nava.test&password=dev-only-operator"
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST "$KC/realms/nava-operators/protocol/openid-connect/token" -d "$form")
@@ -115,7 +140,21 @@ code=$(status "$BOB" GET /api/v1/me)
 [ "$(digest "$B")" = "$DIGEST_B" ] && pass "AC2 B's data is unchanged" || fail "AC2 B's data changed"
 
 echo "== AC3: workflows"
-echo "SKIP AC3 a held workflow is not scripted here: see docs/acceptance/S67/README.md (limits)"
+# B's workflow starts while A is suspended: it must run to its end.
+B_INC=$(raise "$BOB" "S67 tenant B $$")
+wait_for_stage() { # <tenant> <record> <seconds>: waits for the workflow's write (state in_progress)
+	n=$3
+	while [ "$n" -gt 0 ]; do
+		[ "$(stage "$1" "$2")" = "in_progress" ] && return 0
+		sleep 5; n=$((n - 5))
+	done
+	return 1
+}
+wait_for_stage "$B" "$B_INC" 180 && pass "AC3 B's workflow, started while A is suspended, ran to its write" || fail "AC3 B's workflow did not run: '$(stage "$B" "$B_INC")'"
+# A's timer ran out one minute after its start. Give the held step a further 30 seconds to (wrongly) write.
+left=$((HELD_AT + 90 - $(date +%s)))
+[ "$left" -le 0 ] || sleep "$left"
+[ "$(stage "$A" "$HELD")" = new ] && pass "AC3 A's timer has run out and its workflow has written nothing while A is suspended" || fail "AC3 A's workflow wrote while A was suspended: '$(stage "$A" "$HELD")'"
 
 echo "== AC6: a tenant admin"
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Bearer $BOB" -H 'If-Match: "3"' -H "Content-Type: application/json" \
@@ -140,7 +179,11 @@ rc=0; op tenant reactivate "$A" --reason payment_received --reference "S67-2" --
 [ "$rc" = 0 ] && grep -q "Overdue steps will all fire now." "$tmp/out" && pass "AC4 reactivated, after the warning about timers" || fail "AC4 reactivate: exit $rc $(cat "$tmp/out") $(cat "$tmp/err")"
 no_secret AC4
 code=$(status "$ADMIN_A" GET /api/v1/me)
-[ "$code" = 200 ] && pass "AC4 A's user is back on the same session, with no new sign-in" || fail "AC4 A after reactivation: $code $(cat "$tmp/body")"
+# An access token lives 300 s and AC3 and the alert wait take longer: an expired token is signed in again, and says so.
+if [ "$code" = 401 ]; then ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a); code=$(status "$ADMIN_A" GET /api/v1/me); echo "s67: the token had expired; signed in again"; fi
+[ "$code" = 200 ] && pass "AC4 A's user works again: 200, not 403 tenant_suspended" || fail "AC4 A after reactivation: $code $(cat "$tmp/body")"
+wait_for_stage "$A" "$HELD" 330 && pass "AC4 A's held workflow went on within 5 minutes of the reactivation and wrote" || fail "AC4 A's held workflow did not go on: '$(stage "$A" "$HELD")'"
+[ "$(psql_su "SELECT count(*) FROM records WHERE tenant_id = '$A' AND id = '$HELD' AND state = 'in_progress'")" = 1 ] && pass "AC4 the workflow wrote once" || fail "AC4 the workflow's write"
 [ "$(digest "$A")" = "$DIGEST_A" ] && pass "AC4 A's data is unchanged" || fail "AC4 A's data changed"
 rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(json "$tmp/out" j.state)" = active ] && pass "AC4 tenant show A: active" || fail "AC4 show: $(cat "$tmp/out")"

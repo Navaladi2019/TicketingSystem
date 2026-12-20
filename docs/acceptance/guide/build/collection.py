@@ -1824,6 +1824,21 @@ test('A is active with an ETag of its state_version', () => {
 });
 bru.setVar('s67_etag', N.header('ETag'));
 bru.setVar('s67_version', String(b.state_version));"""),
+            req("S67.4a A's admin publishes a workflow: a minute's timer, then the incident's state", "POST",
+                "{{core_url}}/api/v1/workflow-definitions/s67_hold/versions", auth="admin_a_token",
+                headers={"Idempotency-Key": "s67-bruno-hold-v1"},
+                body={"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"}, "start": "wait",
+                      "steps": [{"key": "wait", "type": "timer", "duration": "PT1M", "next": "mark"},
+                                {"key": "mark", "type": "update_record", "set": {"state": "in_progress"}, "next": "done"},
+                                {"key": "done", "type": "end"}]},
+                desc="The workflow whose hold S67.15a checks. A second pass on the same stack publishes nothing new: the idempotency key replays version 1.",
+                tests="N.status(201);"),
+            req("S67.4b A's admin creates the incident that starts it", "POST", "{{core_url}}/api/v1/records/incident", auth="admin_a_token",
+                headers={"Idempotency-Key": "s67-bruno-hold-incident"},
+                body={"data": {"short_description": "S67 held workflow", "priority": 3, "state": "new"}},
+                desc="Its timer runs out a minute from now. The suspension below is within that minute only when the folder runs without pauses; either way the workflow cannot write while A is suspended, and S67.15a waits for it after the reactivation.",
+                tests="""N.status(201);
+bru.setVar('s67_held', N.json().id);"""),
             problem_req("S67.5 setTenantState 428: no If-Match", "PUT", state, "if_match_required", 428, auth="operator_token", body=suspend),
             problem_req("S67.6 setTenantState 412: a stale If-Match", "PUT", state, "version_conflict", 412, auth="operator_token",
                         headers={"If-Match": '"0"'}, body=suspend,
@@ -1882,6 +1897,27 @@ test('active again', () => {
   expect(N.json().state_version).to.eql(Number(bru.getVar('s67_version')) + 2);
 });"""),
             req("S67.15 A's user is back on the same session", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token", tests="N.status(200);"),
+            req("S67.15a A's held workflow goes on within 5 minutes of the reactivation", "GET", "{{core_url}}/api/v1/records/incident/{{s67_held}}",
+                auth="admin_a_token",
+                pre=LOAD_PRE + """
+// An access token lives 300 s: sign in again, then poll once a second for up to 330 s.
+const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'));
+bru.setVar('admin_a_token', t.data.access_token);
+const t0 = Date.now();
+for (;;) {
+  const r = await N.send({
+    url: N.url('{{core_url}}/api/v1/records/incident/{{s67_held}}'),
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') },
+  });
+  if ((r.status === 200 && r.data.state === 'in_progress') || Date.now() - t0 > 330 * 1000) break;
+  await bru.sleep(1000);
+}
+bru.setVar('s67_held_after_s', String(Math.round((Date.now() - t0) / 1000)));""",
+                desc="Polls for up to 330 s until the workflow's write has moved the incident to `in_progress`. The hold itself (no write while A is suspended) is checked by `scripts/acceptance/s67.sh`, which can read the database.",
+                tests="""N.status(200);
+test('the workflow went on after the reactivation: in_progress', () => expect(N.json().state).to.eql('in_progress'));
+test('within 5 minutes of the reactivation', () => expect(Number(bru.getVar('s67_held_after_s'))).to.be.at.most(330));"""),
             req("S67.16 listTenantAudit 200: pages of one", "GET", ops + "/%s/audit?limit=1" % A, auth="operator_token",
                 tests="""N.status(200);
 const b = N.json();
