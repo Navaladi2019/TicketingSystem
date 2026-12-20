@@ -19,10 +19,6 @@
   "roles": {
     "realm": [
       {
-        "name": "nava-operator",
-        "description": "Platform operator (D-P12). Assignable only by the platform service account."
-      },
-      {
         "name": "tenant-admin",
         "description": "Administrator of the user's own tenant. Holds no realm-management role."
       }
@@ -294,29 +290,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "nava-operator-audience",
-      "description": "Audience nava-operator-api for operator tokens (D-P12).",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "false",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "nava-operator-api-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "nava-operator-api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
     }
   ],
   "clients": [
@@ -354,34 +327,6 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "fullScopeAllowed": false
-    },
-    {
-      "clientId": "nava-operator-api",
-      "name": "Operator API audience (bearer only)",
-      "enabled": true,
-      "bearerOnly": true,
-      "publicClient": false,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "fullScopeAllowed": false
-    },
-    {
-      "clientId": "nava-operator-cli",
-      "name": "Operator sign-in",
-      "enabled": true,
-      "publicClient": true,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": true,
-      "fullScopeAllowed": false,
-      "authenticationFlowBindingOverrides": {
-        "direct_grant": "00000000-0000-4000-8000-0000000000f1"
-      },
-      "defaultClientScopes": [
-        "basic",
-        "roles",
-        "nava-operator-audience"
-      ],
-      "optionalClientScopes": []
     },
     {
       "clientId": "nava-platform",
@@ -438,12 +383,6 @@
       "roles": [
         "tenant-admin"
       ]
-    },
-    {
-      "client": "nava-operator-cli",
-      "roles": [
-        "nava-operator"
-      ]
     }
   ],
   "users": [
@@ -494,71 +433,8 @@
       "name": "t"
     }
   ],
-  "authenticatorConfig": [
-    {
-      "alias": "nava-deny-non-operator",
-      "config": {
-        "condUserRole": "nava-operator",
-        "negate": "true"
-      }
-    }
-  ],
+  "authenticatorConfig": [],
   "authenticationFlows": [
-    {
-      "id": "00000000-0000-4000-8000-0000000000f1",
-      "alias": "nava-operator-direct-grant",
-      "description": "Direct grant for nava-operator-cli: only holders of nava-operator get a token (the audience mapper alone does not check the role).",
-      "providerId": "basic-flow",
-      "topLevel": true,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "direct-grant-validate-username",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false
-        },
-        {
-          "authenticator": "direct-grant-validate-password",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 20,
-          "userSetupAllowed": false
-        },
-        {
-          "flowAlias": "nava-operator-direct-grant-role-check",
-          "authenticatorFlow": true,
-          "requirement": "CONDITIONAL",
-          "priority": 30,
-          "userSetupAllowed": false
-        }
-      ]
-    },
-    {
-      "alias": "nava-operator-direct-grant-role-check",
-      "description": "Deny unless the user holds nava-operator.",
-      "providerId": "basic-flow",
-      "topLevel": false,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "conditional-user-role",
-          "authenticatorConfig": "nava-deny-non-operator",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false
-        },
-        {
-          "authenticator": "deny-access-authenticator",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 20,
-          "userSetupAllowed": false
-        }
-      ]
-    },
     {
       "alias": "nava-first-broker-login",
       "description": "ADR-001 A.1: create if unique, then add to the organization. No link, no confirm, no email verification.",
@@ -698,5 +574,12 @@
         }
       }
     ]
-  }
+  },
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "waitIncrementSeconds": 60,
+  "maxDeltaTimeSeconds": 43200,
+  "passwordPolicy": "length(14) and notUsername and notEmail and passwordHistory(3)"
 }

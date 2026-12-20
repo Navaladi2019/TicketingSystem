@@ -13,9 +13,9 @@ func onboardEnv() map[string]string {
 		"NAVA_DATABASE_URL":             "postgres://nava_app:p@db/nava",
 		"NAVA_ONBOARD_DATABASE_URL":     "postgres://nava_onboard:onboard-pw@db/nava",
 		"NAVA_TENANT_LIST_DATABASE_URL": "postgres://nava_tenant_list:list-pw@db/nava",
-		"NAVA_OIDC_ISSUERS":             "http://kc/realms/nava",
+		"NAVA_OIDC_ISSUERS":             "http://kc/realms/nava,http://kc/realms/nava-operators",
 		"NAVA_ONBOARD_ISSUER":           "http://kc/realms/nava",
-		"NAVA_OPERATORS":                "http://kc/realms/nava|op-1",
+		"NAVA_OPERATORS":                "http://kc/realms/nava-operators|op-1",
 		"NAVA_KEYCLOAK_URL":             "http://kc",
 		"NAVA_DIRECTORY_CLIENT_ID":      "dir",
 		"NAVA_DIRECTORY_CLIENT_SECRET":  "dir-secret",
@@ -145,5 +145,23 @@ func TestLoadOnboardDevIdPHosts(t *testing.T) {
 		if _, err := config.LoadOnboard(lookup(env)); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// ADR-016 D12: an operator entry in the customers' issuer is refused at start.
+func TestLoadOnboardRefusesOperatorInCustomersIssuer(t *testing.T) {
+	env := onboardEnv()
+	env["NAVA_OIDC_ISSUERS"] = "http://kc/realms/nava,http://kc/realms/nava-operators"
+	env["NAVA_OPERATORS"] = "http://kc/realms/nava-operators|op-1"
+	if _, err := config.LoadOnboard(lookup(env)); err != nil {
+		t.Fatalf("operators realm entry refused: %v", err)
+	}
+	env["NAVA_OPERATORS"] = "http://kc/realms/nava-operators|op-1,http://kc/realms/nava|op-2"
+	_, err := config.LoadOnboard(lookup(env))
+	if err == nil || !strings.Contains(err.Error(), "NAVA_OPERATORS") {
+		t.Fatalf("err = %v, want a NAVA_OPERATORS refusal", err)
+	}
+	if strings.Contains(err.Error(), "op-2") {
+		t.Errorf("error echoes the subject: %v", err)
 	}
 }

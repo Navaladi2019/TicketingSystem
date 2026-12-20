@@ -144,6 +144,12 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 	if cfg.Issuer != "" && !slices.Contains(cfg.OIDCIssuers, cfg.Issuer) {
 		r.errs = append(r.errs, errors.New("NAVA_ONBOARD_ISSUER: must be one of NAVA_OIDC_ISSUERS"))
 	}
+	for _, o := range cfg.Operators {
+		if o.Issuer == cfg.Issuer {
+			r.errs = append(r.errs, errors.New("NAVA_OPERATORS: an entry names NAVA_ONBOARD_ISSUER, the customers' issuer; operators sign in at their own realm"))
+			break
+		}
+	}
 	if cfg.InviteTTL <= 0 || cfg.InviteTTL > MaxInviteTTL {
 		r.errs = append(r.errs, fmt.Errorf("NAVA_INVITE_TTL: must be positive and at most %s", MaxInviteTTL))
 	}

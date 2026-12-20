@@ -83,7 +83,7 @@ func TestFileFromDisk(t *testing.T) {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", createArgs(f, "--username", "o", "--file", path)...)
+	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, "", createArgs(f, "--username", "o", "--file", path)...)
 	if r.code != ExitOK || got["admin_email"] != "a@acme.example" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
 	}
@@ -103,7 +103,7 @@ func TestBadFile(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
-			r := run(t, map[string]string{passwordEnv: testPassword}, nil, c.body, createArgs(f, "--username", "o", "--file", "-")...)
+			r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, c.body, createArgs(f, "--username", "o", "--file", "-")...)
 			if r.code != ExitUsage || !strings.Contains(r.stderr, c.want) {
 				t.Errorf("exit %d, want 2 and %q: %s", r.code, c.want, r.stderr)
 			}
@@ -127,7 +127,7 @@ func TestSAMLPromptsForItsSettings(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
-	term := &fakeTerm{interactive: true, secrets: []string{testPassword}}
+	term := &fakeTerm{interactive: true, secrets: []string{testPassword, testTOTP}}
 	stdin := "a@acme.example\nacme.example\nsaml\nurn:acme\nhttps://idp.acme.example/sso\nMIIB\noperator@nava.test\n"
 	r := run(t, nil, term, stdin, createArgs(f, "--idp-name", "Acme SSO")...)
 	idp, _ := got["identity_provider"].(map[string]any)
@@ -162,7 +162,7 @@ func TestInputEndsAtAPrompt(t *testing.T) {
 // A hidden prompt that cannot be read ends the run before any call.
 func TestHiddenPromptFails(t *testing.T) {
 	f := newFake(t)
-	env := map[string]string{passwordEnv: testPassword}
+	env := map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}
 	if r := run(t, env, &fakeTerm{interactive: true}, "", baseArgs(f)...); r.code != ExitUsage || !strings.Contains(r.stderr, "cannot read the client secret") {
 		t.Errorf("client secret: exit %d: %s", r.code, r.stderr)
 	}

@@ -329,7 +329,7 @@ func TestBrokeredTokenCarriesOrganizationAndIdp(t *testing.T) {
 func TestAccessTokenLifespanAtMostFiveMinutes(t *testing.T) {
 	for name, tok := range map[string]string{
 		"alice":    passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"),
-		"operator": passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator"),
+		"operator": operatorRealmToken(t),
 		"platform": serviceToken(t),
 	} {
 		c := claims(t, tok)
@@ -341,7 +341,7 @@ func TestAccessTokenLifespanAtMostFiveMinutes(t *testing.T) {
 }
 
 func TestOperatorToken(t *testing.T) {
-	tok := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
+	tok := operatorRealmToken(t)
 	c := claims(t, tok)
 	if !audHas(t, tok, "nava-operator-api") || audHas(t, tok, "nava-api") {
 		t.Errorf("aud = %v, want nava-operator-api and not nava-api", c["aud"])
@@ -439,7 +439,7 @@ func TestPlatformServiceAccountCanAssignOperator(t *testing.T) {
 	if _, err := a.ResolveOperator(t.Context(), tok); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Errorf("ResolveOperator(role-mapped, not allow-listed) = %v, want ErrInvalidToken", err)
 	}
-	op := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
+	op := operatorRealmToken(t)
 	if _, err := a.ResolveOperator(t.Context(), op); err != nil {
 		t.Errorf("ResolveOperator(allow-listed operator) = %v", err)
 	}
@@ -448,7 +448,7 @@ func TestPlatformServiceAccountCanAssignOperator(t *testing.T) {
 // stackOperatorID is the Keycloak id of operator@nava.test, pinned in the
 // realm export so the stack's operator allow-list is platform config, not a
 // lookup in the IdP it guards (AR-030).
-const stackOperatorID = "00000000-0000-4000-8000-00000000f001"
+const stackOperatorID = "00000000-0000-4000-8000-00000000f101"
 
 // TestOperatorRoleMembersAllowListed is AR-030's live check: every user who
 // holds the realm role nava-operator, directly or through a group, is on the
@@ -870,7 +870,7 @@ func TestAdapterAcceptsTenantToken(t *testing.T) {
 		t.Errorf("ResolveOperator(tenant token) = %v, want ErrInvalidToken", err)
 	}
 	// The operator token still resolves as an operator.
-	op := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
+	op := operatorRealmToken(t)
 	if _, err := a.ResolveOperator(t.Context(), op); err != nil {
 		t.Errorf("ResolveOperator(operator token) = %v", err)
 	}

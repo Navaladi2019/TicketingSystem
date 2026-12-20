@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -45,8 +46,9 @@ func TestS62Acceptance(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), bin, "tenant", "create", "--file", "-", "--idempotency-key", f.key, "--output", "json")
 	cmd.Stdin = bytes.NewReader(f.body)
 	cmd.Env = append(os.Environ(),
-		"NAVA_OPERATOR_API_URL="+api, "NAVA_OPERATOR_ISSUER_URL="+pinnedIssuer(t),
-		"NAVA_OPERATOR_USERNAME=operator@nava.test", "NAVA_OPERATOR_PASSWORD="+operatorPass)
+		"NAVA_OPERATOR_API_URL="+api, "NAVA_OPERATOR_ISSUER_URL="+operatorIssuerURL(t),
+		"NAVA_OPERATOR_USERNAME=operator@nava.test", "NAVA_OPERATOR_PASSWORD="+operatorPass,
+		"NAVA_OPERATOR_TOTP="+totpNow(operatorTOTPSecret, time.Now()))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

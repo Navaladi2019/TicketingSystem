@@ -53,7 +53,7 @@ import (
 const (
 	// operatorSub is operator@nava.test's fixed id in the realm export, the
 	// subject on NAVA_OPERATORS in compose.yaml.
-	operatorSub  = "00000000-0000-4000-8000-00000000f001"
+	operatorSub  = "00000000-0000-4000-8000-00000000f101"
 	operatorPass = "dev-only-operator"
 	// The nava_onboard database URL's user: it may not appear in nava-core's
 	// environment. The secret values are read from nava-onboard at run time.
@@ -165,8 +165,12 @@ func newInNetClient(t *testing.T) *http.Client {
 
 func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 	t.Helper()
+	wantIss := pinnedIssuer(t)
+	if form.Get("client_id") == "nava-operator-cli" {
+		wantIss = operatorIssuerURL(t)
+	}
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		pinnedIssuer(t)+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+		wantIss+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	code, body := do(t, c, req)
 	var out struct {
@@ -175,8 +179,8 @@ func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 	if code != http.StatusOK || json.Unmarshal(body, &out) != nil || out.AccessToken == "" {
 		t.Fatalf("token as %s: %d %.300s", pinnedHost(t), code, body)
 	}
-	if iss, _ := claims(t, out.AccessToken)["iss"].(string); iss != pinnedIssuer(t) {
-		t.Fatalf("token iss = %q, want %q", iss, pinnedIssuer(t))
+	if iss, _ := claims(t, out.AccessToken)["iss"].(string); iss != wantIss {
+		t.Fatalf("token iss = %q, want %q", iss, wantIss)
 	}
 	return out.AccessToken
 }
@@ -184,7 +188,7 @@ func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 func operatorToken(t *testing.T) string {
 	return inNetToken(t, newInNetClient(t), url.Values{
 		"grant_type": {"password"}, "client_id": {"nava-operator-cli"},
-		"username": {"operator@nava.test"}, "password": {operatorPass}, "scope": {"openid"},
+		"username": {"operator@nava.test"}, "password": {operatorPass}, "totp": {totpNow(operatorTOTPSecret, time.Now())}, "scope": {"openid"},
 	})
 }
 

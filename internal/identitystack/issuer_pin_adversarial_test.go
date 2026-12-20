@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -124,14 +125,23 @@ func forgedOperatorToken(t *testing.T, host string, header http.Header) string {
 	t.Helper()
 	return forgedTokenFor(t, host, header, url.Values{
 		"grant_type": {"password"}, "client_id": {"nava-operator-cli"},
-		"username": {"operator@nava.test"}, "password": {operatorPass}, "scope": {"openid"},
+		"username": {"operator@nava.test"}, "password": {operatorPass}, "totp": {totpNow(operatorTOTPSecret, time.Now())}, "scope": {"openid"},
 	})
+}
+
+// realmForClient is the realm a client signs in at: the operator client is in
+// the operators' realm, every other one in the customers'.
+func realmForClient(client string) string {
+	if client == "nava-operator-cli" {
+		return operatorRealm
+	}
+	return "nava"
 }
 
 func forgedTokenFor(t *testing.T, host string, header http.Header, form url.Values) string {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost,
-		baseURL()+"/realms/nava/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+		baseURL()+"/realms/"+realmForClient(form.Get("client_id"))+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	code, body := forgedRequest(t, req, host, header)
 	if code >= 400 && code < 500 {
