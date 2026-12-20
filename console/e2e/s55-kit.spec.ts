@@ -474,6 +474,11 @@ test("category field: Alice places Hardware's Device model in a section of its o
   await page.getByRole("button", { name: "Publish layout" }).focus()
   await page.keyboard.press("Enter")
   await expect(page.getByTestId("layout-status")).toContainText(/Layout published as version \d+/)
+  // The tab starts over on what was saved: each category field is still in its section, and nothing is left to publish.
+  await expect(page.getByTestId("section-device").getByTestId("row-device_model")).toBeVisible()
+  await expect(page.getByTestId("section-details").getByTestId("row-app_name")).toBeVisible()
+  await expect(page.getByTestId("category-blocked")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Publish layout" })).toBeDisabled()
   await shot(page, "category-layout-published")
   await guard.a11y(page, "layout tab, category fields published")
 

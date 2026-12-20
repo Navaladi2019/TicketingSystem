@@ -238,7 +238,9 @@ function Preview({ t, lay, fields, schema, mode, cat }: { t: Translate; lay: Lay
   )
 }
 
-export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdit }: { typeKey: string; version: EntityTypeVersion; masked: ReadonlySet<string>; onPublished: (saved: EntityTypeVersion) => void; notice: number | null; onEdit: () => void }) {
+export function LayoutTab({ typeKey, version: opened, masked, onDirty, onPublished, notice, onEdit }: { typeKey: string; version: EntityTypeVersion; masked: ReadonlySet<string>; onDirty: (dirty: boolean) => void; onPublished: (saved: EntityTypeVersion) => void; notice: number | null; onEdit: () => void }) {
+  // The whole version the tab opened with: the draft, the checks and the publish's If-Match all stay on it (the parent restarts the tab to move it).
+  const [version] = React.useState(opened)
   const t = useT()
   const api = useApi()
   const key = useIdempotencyKey()
@@ -271,6 +273,7 @@ export function LayoutTab({ typeKey, version, masked, onPublished, notice, onEdi
   }, [adding === null])
   const dirty = !sameLayout(lay, initial)
   useUnsavedWarning(dirty)
+  React.useEffect(() => onDirty(dirty), [dirty])
   const problems = validate(lay, fields)
   const loose = unplaced(lay, fields)
   const hasLayout = version.layout !== null && version.layout !== undefined

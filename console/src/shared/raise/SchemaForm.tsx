@@ -1,11 +1,13 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
+import { FileQuestionIcon } from "lucide-react"
 import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, hiddenByRules, optionsOf, parseRule, portalView, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Layout, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
 import { useT } from "~/i18n/i18n"
+import { StatePanel } from "~/states/states"
 import { instantToZonedText, zonedTextToInstant } from "~/i18n/time"
 
 export type Values = Record<string, unknown>
@@ -374,7 +376,8 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
   const drawn = stepList ? stepList.flatMap((s) => s.items) : fields
   const drawnKeys = new Set(drawn.map((f) => f.key))
   // E5-3b/c: a refused field is marked only when the server named it and it is shown; the rest is a form-level banner.
-  const shown = visibleByPointer(fields, values)
+  // With a layout only a drawn field is marked or sent: a field left off the portal is neither (a Yes/No would go as "No").
+  const shown = new Map([...visibleByPointer(fields, values)].filter(([p]) => drawnKeys.has(p.split("/")[1] ?? "")))
   const matched = (refusal ?? []).filter((p) => shown.has(p))
   const banner = refusal !== undefined && (refusal.length === 0 || matched.length < refusal.length)
   // E5-3e: only when the group control is drawn as a choice of the caller's own groups and is still empty.
@@ -451,7 +454,11 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
     if (submitting || blocked) return
     if (stepList && at < last) return next()
     const p = problemsIn(drawn)
-    if (show(p)) return onSubmit(dataToSend(fields, values, seed, zone))
+    if (show(p)) {
+      // The body is built from every field (a rule may read a field that is not drawn), then the undrawn keys are dropped.
+      const body = dataToSend(fields, values, seed, zone)
+      return onSubmit(stepList ? Object.fromEntries(Object.entries(body).filter(([k]) => drawnKeys.has(k))) : body)
+    }
     if (stepList) {
       const bad = new Set([...p.missing, ...p.invalid].map((x) => x.split("/")[1] ?? ""))
       const first = stepList.findIndex((s) => s.items.some((f) => bad.has(f.key)))
@@ -459,6 +466,10 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
     }
   }
 
+  // Nothing left to ask for (every field masked, or none on the portal): no form and no Submit, and no field is named.
+  if (drawn.length === 0) {
+    return <StatePanel testId="raise-no-fields" icon={<FileQuestionIcon className="size-10" />} title={t(`${noun}.raise.noFields.title`)} body={t(`${noun}.raise.noFields.body`)} alert />
+  }
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
       {banner ? (
@@ -503,7 +514,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
         after={blocked}
         onChange={(k, v) => {
           if (catMode && k === categories.field) {
-            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
+            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals) && (!layout?.portal || layout.portal.fields.includes(f.key))).map((f) => f.label)
             const before = names(values)
             const after = names({ ...values, [k]: v })
             const added = after.filter((n) => !before.includes(n))

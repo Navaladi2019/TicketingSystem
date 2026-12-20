@@ -143,7 +143,9 @@ export function adminApi(state: AdminState, types: FakeType[] = [{ key: "inciden
         calls.publish.push({ key, body, version: o.version, idem: o.idempotencyKey })
         if (state.publishError) throw state.publishError
         state.version = { ...state.version, version: state.version.version + 1 }
-        return full()
+        // Like the server: the publish answer has no `form_schema`.
+        const { form_schema: _formSchema, ...answer } = full() as EntityTypeVersion & { form_schema?: unknown }
+        return answer as EntityTypeVersion
       },
     },
     access: {

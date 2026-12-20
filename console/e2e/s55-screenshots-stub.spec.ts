@@ -54,14 +54,14 @@ const CAT_FORM = { ...schema, properties: { ...schema.properties, previous_passp
 const CATEGORIES = { format: 1, field: "application_type", items: { New: { required: [] }, Renewal: { required: ["previous_passport_number"] }, Replacement: { required: ["lost_report_number"] } } }
 
 function api() {
-  const ctl = { cat: false, layout: null as unknown, version: 4, failNext: false, writable: true }
+  const ctl = { hideAll: false, failGet: false, cat: false, layout: null as unknown, version: 4, failNext: false, writable: true }
   const type = () => ({ key: "passport", name: "Passport application", number_prefix: "PSP", numbering_mode: "gaps", version: ctl.version, current: true, schema, schema_sha256: "x", fixed_columns: {}, states: { initial: "new", states: ["new", "in_progress"], transitions: [{ from: "new", to: "in_progress" }] }, compat: "compatible", ...(ctl.cat ? { form_schema: CAT_FORM, categories: CATEGORIES } : {}), layout: ctl.layout, published_at: at })
   const record = { id: RID, number: "PSP-0104", version: 5, schema_version: 5, state: "new", data: DATA, created_at: at, updated_at: at }
   const handler: NonNullable<Parameters<typeof startStub>[0]["api"]> = (path, _q, req) => {
     const ok = (body: unknown, headers?: Record<string, string>) => ({ status: 200, body, ...(headers ? { headers } : {}) })
     if (path === "/api/v1/entity-types") return ok({ items: [{ key: "passport", name: "Passport application", number_prefix: "PSP", numbering_mode: "gaps", current_version: ctl.version, updated_at: at }] })
-    if (path === "/api/v1/entity-types/passport" && req.method === "GET") return ok(type())
-    if (path === "/api/v1/entity-types/passport/capabilities") return ok({ ops: ["read", "create", "write", "internal"], readable: KEYS, writable: ctl.writable ? KEYS : [] })
+    if (path === "/api/v1/entity-types/passport" && req.method === "GET") return ctl.failGet ? { status: 500, body: { type: "urn:nava:problem:internal", title: "Internal error", status: 500, code: "internal", detail: "", instance: "urn:x" } } : ok(type())
+    if (path === "/api/v1/entity-types/passport/capabilities") return ok({ ops: ["read", "create", "write", "internal"], readable: ctl.hideAll ? [] : KEYS, writable: ctl.writable ? KEYS : [] })
     if (path === "/api/v1/entity-types/passport/access") return { status: 404, body: { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "", instance: "urn:x" } }
     if (path === "/api/v1/entity-types/passport/versions" && req.method === "POST") {
       if (ctl.failNext) return { status: 422, body: { type: "urn:nava:problem:invalid_layout", title: "invalid layout", status: 422, code: "invalid_layout", detail: "The layout is not valid.", instance: "urn:x", errors: [{ pointer: "/definition/layout/sections/0/fields/0", rule: "date_of_birth is on the portal but in no portal step" }] } }
@@ -179,4 +179,38 @@ test("S55 category-field screenshots", async ({ guard }) => {
   await open()
   await expect(page.getByTestId("category-blocked")).toBeVisible()
   await shot("Admin / Entity type, Layout tab / Required category field under Other")
+})
+
+test("S55 whole-story screenshots", async ({ guard }) => {
+  test.setTimeout(120_000)
+  const s = api()
+  s.ctl.layout = LAYOUT
+  stub = await startStub({ dist, api: s.handler, me: { groups: [GROUP], group_paths: [{ id: GROUP, path: "service-desk" }, { id: ADMINS, path: "admins" }] } })
+  guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
+  guard.forbid(TENANTS.acme.tenant_display_name)
+  const { page } = guard
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const shot = (name: string) => page.screenshot({ path: join(out!, `${name.replace(/ \/ /g, " - ").replace(/[^A-Za-z0-9 ,-]/g, "")}.png`), fullPage: true })
+
+  s.ctl.hideAll = true
+  await page.goto(`${stub.url}/portal/raise/passport`)
+  await expect(page.getByTestId("raise-no-fields")).toBeVisible({ timeout: 15_000 })
+  await shot("Portal / Raise / No fields to show")
+  s.ctl.writable = false // the workspace form follows what the caller may write, not the portal layout
+  await page.goto(`${stub.url}/workspace/new?create=passport`)
+  await expect(page.getByTestId("raise-no-fields")).toContainText("This ticket type cannot be created here", { timeout: 15_000 })
+  await shot("Workspace / New ticket / No fields to show")
+
+  s.ctl.hideAll = false
+  s.ctl.writable = true
+  await page.goto(`${stub.url}/admin/types/passport`)
+  await page.getByRole("tab", { name: "Layout" }).click()
+  await expect(page.getByTestId("layout-tab")).toBeVisible({ timeout: 15_000 })
+  await page.getByRole("button", { name: "Move down: date_of_birth" }).click()
+  s.ctl.failGet = true
+  await page.getByRole("button", { name: "Publish layout" }).click()
+  await expect(page.getByTestId("layout-status")).toContainText("Layout published as version", { timeout: 15_000 })
+  await expect(page.getByTestId("layout-tab")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 30_000 })
+  await shot("Admin / Entity type, Layout tab / Published, read failed")
 })
