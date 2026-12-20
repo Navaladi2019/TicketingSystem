@@ -58,7 +58,8 @@ token() { # <username> <password>: a tenant user's token
 	json "$tmp/tok.json" j.access_token
 }
 status() { # <token> <method> <path> [body]: prints the HTTP status; the body is left in $tmp/body
-	curl -sS -o "$tmp/body" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" -H "Content-Type: application/json" ${4:+--data "$4"} "$CORE$3"
+	idem=; [ "$2" = GET ] || idem="s67-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+	curl -sS -o "$tmp/body" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" -H "Content-Type: application/json" ${idem:+-H "Idempotency-Key: $idem"} ${4:+--data "$4"} "$CORE$3"
 }
 KCA="http://127.0.0.1:${KEYCLOAK_PORT:-18081}"
 kcadmin() { curl -fsS -X POST "$KCA/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli --data-urlencode "username=${KEYCLOAK_ADMIN:-admin}" --data-urlencode "password=${KEYCLOAK_ADMIN_PASSWORD:-dev-only-admin}" -o "$tmp/kc.json" 2>/dev/null; }

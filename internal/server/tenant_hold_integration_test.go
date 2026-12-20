@@ -17,11 +17,13 @@ import (
 	"github.com/google/uuid"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	sdkworker "go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
@@ -65,6 +67,8 @@ func TestHeldWorkflowResumesAfterReactivationThroughTheRoute(t *testing.T) {
 		env.SetWorkerOptions(workerguard.WorkerOptions(sdkworker.Options{DeadlockDetectionTimeout: 10 * time.Second}, g))
 		env.SetContextPropagators([]workflow.ContextPropagator{workerguard.Propagator{}})
 		env.SetDataConverter(workerguard.DataConverter())
+		// The guard takes the tenant from the workflow id, as the relay names it.
+		env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: "t:" + tenant.String() + ":" + outbox.InterpreterKind + ":" + uuid.NewString()})
 		env.SetWorkflowRunTimeout(90 * 24 * time.Hour)
 		env.SetTestTimeout(2 * time.Minute)
 		p, err := converter.GetDefaultDataConverter().ToPayload(tenant.String())

@@ -154,7 +154,7 @@ func TestSetTenantStateSuspendAndReactivate(t *testing.T) {
 	}
 
 	hist := v.history(t, a, "")
-	if len(hist.Entries) != 3 { // the seeded create, then the two changes
+	if len(hist.Entries) < 3 { // the two changes, then the fixture's own entries (a create and updates)
 		t.Fatalf("history = %+v", hist.Entries)
 	}
 	re, su := hist.Entries[0], hist.Entries[1]
@@ -464,6 +464,8 @@ func TestListTenantAudit(t *testing.T) {
 	a, b := v.e.a.id, v.e.b.id
 	v.addDomain(t, a, "a.test")
 	v.addDomain(t, b, "b.test")
+	// The fixture's own entries (the create, the setup's updates) come with the tenant.
+	seeded := len(v.history(t, a, "limit=200").Entries)
 	for _, step := range []struct {
 		tenant        uuid.UUID
 		ifMatch, body string
@@ -477,16 +479,17 @@ func TestListTenantAudit(t *testing.T) {
 	}
 	before := v.footprint(t)
 	all := v.history(t, a, "")
-	if len(all.Entries) != 4 || all.NextAfter != "" { // create + three changes
-		t.Fatalf("A's history = %+v", all)
+	n := seeded + 3
+	if len(all.Entries) != n || all.NextAfter != "" { // the fixture's entries + three changes
+		t.Fatalf("A's history = %+v, want %d entries", all, n)
 	}
-	wantAfter := []string{"suspended", "active", "suspended", "provisioning"}
+	wantAfter := []string{"suspended", "active", "suspended"}
 	for i, e := range all.Entries {
 		if i < 3 && (e.Action != "state_change" || e.AfterState != wantAfter[i]) {
 			t.Errorf("entry %d = %+v", i, e)
 		}
 	}
-	if last := all.Entries[3]; last.Action != "create" || last.BeforeState != "" || last.ReasonCode != "" {
+	if last := all.Entries[n-1]; last.Action != "create" || last.BeforeState != "" || last.ReasonCode != "" {
 		t.Errorf("the create entry = %+v", last)
 	}
 	for i := 1; i < len(all.Entries); i++ {
@@ -501,8 +504,8 @@ func TestListTenantAudit(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, has := raw.Entries[3]["reason_code"]; has {
-		t.Errorf("an absent member is present: %v", raw.Entries[3])
+	if _, has := raw.Entries[n-1]["reason_code"]; has {
+		t.Errorf("an absent member is present: %v", raw.Entries[n-1])
 	}
 	if strings.Contains(rec.Body.String(), b.String()) {
 		t.Errorf("A's history names B: %s", rec.Body)
@@ -510,7 +513,7 @@ func TestListTenantAudit(t *testing.T) {
 
 	var seen []string
 	after := ""
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 50; i++ {
 		q := "limit=1"
 		if after != "" {
 			q += "&after=" + after
@@ -524,8 +527,8 @@ func TestListTenantAudit(t *testing.T) {
 		}
 		after = page.NextAfter
 	}
-	if len(seen) != 4 {
-		t.Fatalf("pages saw %d entries, want 4: %v", len(seen), seen)
+	if len(seen) != n {
+		t.Fatalf("pages saw %d entries, want %d: %v", len(seen), n, seen)
 	}
 	for i, e := range all.Entries {
 		if seen[i] != e.ID {
