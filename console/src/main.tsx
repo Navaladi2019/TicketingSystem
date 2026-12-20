@@ -47,7 +47,10 @@ function Boot() {
         if (!live) return
         buildId = config.build_id
         const queryClient = createQueryClient()
-        setCacheCleaner(() => queryClient.clear())
+        setCacheCleaner(() => {
+          void queryClient.cancelQueries()
+          queryClient.clear()
+        })
         setReady({ api: createApi(), session, queryClient, ...(extras ? { extras } : {}) })
       },
       () => live && setFailed(true),

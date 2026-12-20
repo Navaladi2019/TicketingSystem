@@ -46,13 +46,25 @@ export function useSuspension(): Suspension | null {
 }
 
 /**
- * Call from the query and mutation caches' onError. On `tenant_suspended` it shows the notice and drops every
- * cached answer (after the current notification, so the cache is not cleared from inside its own callback).
- * Returns true when it handled the error.
+ * The one place the code is detected: wrap the `fetch` the SDK sends every request through (createApi), so
+ * a query, a mutation and a direct call (a ticket save, an access check) all show the notice. Reads a clone,
+ * so the SDK still reads the problem body. On `tenant_suspended` it shows the notice and calls `drop` (the
+ * query cache's clear) after the current task.
  */
-export function handleSuspension(error: unknown, drop: () => void): boolean {
-  if (!isTenantSuspended(error)) return false
-  markSuspended(error.detail)
-  queueMicrotask(drop)
-  return true
+export function suspensionAware(inner: typeof globalThis.fetch, drop: () => void): typeof globalThis.fetch {
+  return async (input, init) => {
+    const res = await inner(input, init)
+    if (res.status === 403) {
+      try {
+        const problem = (await res.clone().json()) as { code?: unknown; detail?: unknown }
+        if (problem.code === TENANT_SUSPENDED_CODE) {
+          markSuspended(typeof problem.detail === "string" ? problem.detail : "")
+          queueMicrotask(drop)
+        }
+      } catch {
+        // not a problem body: an ordinary 403
+      }
+    }
+    return res
+  }
 }

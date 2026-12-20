@@ -21,14 +21,15 @@ for (const path of ["/portal", "/workspace", "/admin"]) {
     await page.goto(stub.url + path)
     await expect(page.getByTestId("account-menu")).toBeVisible()
     await page.waitForLoadState("networkidle") // the screen has loaded: the next requests are the new area's
-    suspended = true
-    // Open another area: its first requests answer 403 tenant_suspended.
+    // Open another area: its first requests answer 403 tenant_suspended. Suspend only once the menu is open.
     await page.getByTestId("account-menu").click()
+    suspended = true
     await page.getByRole("menuitem", { name: path === "/portal" ? "Admin" : "Portal" }).click()
     await expect(page.getByRole("heading", { name: "Organization suspended" })).toBeVisible()
     await expect(page.getByRole("alert")).toHaveText(DETAIL)
     await expect(page.getByRole("heading", { name: "Organization suspended" })).toBeFocused()
     await expect(page.getByTestId("tenant-name")).toHaveCount(0)
+    for (const name of ["Retry", "Sign in with another account"]) expect((await page.getByRole("button", { name }).boundingBox())!.height).toBe(44)
     await guard.a11y(page, "organization suspended")
     const calls = stub.stats.calls.length
     await page.getByRole("button", { name: "Retry" }).click()

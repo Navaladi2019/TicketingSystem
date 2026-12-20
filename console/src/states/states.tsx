@@ -2,7 +2,7 @@
 // "Update available", offline / 5xx, field_not_ready. Plain text from the catalog, one layout.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { useQueryClient } from "@tanstack/react-query"
+import { CancelledError, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@nava/ui"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import {
@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 
 import { useApi } from "~/api/context"
+import { SessionEndedError } from "~/auth/session"
 import { clearSuspended, isTenantSuspended, markSuspended, useSuspension } from "~/auth/suspension"
 import { ME_KEY } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
@@ -211,17 +212,25 @@ export function SuspendedState({ detail, onOtherAccount }: { detail: string; onO
   const heading = React.useRef<HTMLHeadingElement>(null)
   const [running, setRunning] = React.useState(false)
   const [other, setOther] = React.useState<unknown>(null)
-  React.useEffect(() => heading.current?.focus(), [])
+  // Focus the heading when the notice appears or comes back from another page; a "still suspended" answer
+  // changes neither, so focus stays on Retry.
+  React.useEffect(() => {
+    if (!other) heading.current?.focus()
+  }, [other])
   const retry = async () => {
     if (running) return
     setRunning(true)
     try {
-      const me = await api.me.get()
+      // Through the query client, so a 401 ends the session as it does anywhere else (the cache's onError).
+      const me = await queryClient.fetchQuery({ queryKey: ME_KEY, queryFn: () => api.me.get(), retry: false, staleTime: 0 })
+      // A save that was still running when the notice appeared may have written into the emptied cache.
+      queryClient.clear()
       queryClient.setQueryData(ME_KEY, me)
       clearSuspended()
     } catch (e) {
       if (isTenantSuspended(e)) markSuspended(e.detail)
-      else setOther(e)
+      // A 401 ends the session (the cache's onError); a cancelled fetch is the "still suspended" answer dropping the cache.
+      else if (!(e instanceof NavaProblem && e.status === 401) && !(e instanceof SessionEndedError) && !(e instanceof CancelledError)) setOther(e)
     } finally {
       setRunning(false)
     }
@@ -230,14 +239,26 @@ export function SuspendedState({ detail, onOtherAccount }: { detail: string; onO
     const forbidden = other instanceof NavaProblem && other.status === 403
     return (
       <div className="grid min-h-svh place-items-center">
-        {forbidden ? <NoAccessState onOtherAccount={onOtherAccount} /> : <ApiErrorState error={other} onRetry={() => setOther(null)} onSignIn={onOtherAccount} />}
+        {forbidden ? (
+          <NoAccessState onOtherAccount={onOtherAccount} />
+        ) : (
+          <ApiErrorState
+            error={other}
+            // One press: back to the notice and ask /me again.
+            onRetry={() => {
+              setOther(null)
+              void retry()
+            }}
+            onSignIn={onOtherAccount}
+          />
+        )}
       </div>
     )
   }
   return (
     <main className="grid min-h-svh place-items-center p-4">
       <div className="flex w-full max-w-[440px] flex-col items-center gap-4">
-        <section data-testid="state-suspended" className="flex w-full flex-col gap-4 rounded-xl border bg-card p-8 shadow-sm">
+        <section data-testid="state-suspended" className="flex w-full flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm sm:p-8">
           <span aria-hidden="true" className="grid size-10 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground">
             {t("header.mark")}
           </span>
@@ -248,7 +269,8 @@ export function SuspendedState({ detail, onOtherAccount }: { detail: string; onO
             <BanIcon aria-hidden="true" className="size-5 shrink-0" />
             <span>{detail}</span>
           </p>
-          <Button className="h-11 w-full" disabled={running} aria-busy={running} onClick={() => void retry()}>
+          {/* aria-disabled, not disabled: keyboard focus stays on the button while it runs. */}
+          <Button className="h-[44px] w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-75" aria-disabled={running} aria-busy={running} onClick={() => void retry()}>
             {running ? (
               <>
                 <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
@@ -258,7 +280,7 @@ export function SuspendedState({ detail, onOtherAccount }: { detail: string; onO
               t("suspended.retry")
             )}
           </Button>
-          <Button variant="outline" className="h-11 w-full" onClick={onOtherAccount}>
+          <Button variant="outline" className="h-[44px] w-full" onClick={onOtherAccount}>
             {t("auth.otherAccount")}
           </Button>
         </section>

@@ -334,6 +334,11 @@ export function setCacheCleaner(fn: () => void): void {
   cacheCleaner = fn
 }
 
+/** Drops every cached answer (the suspended notice calls it). */
+export function clearQueryCache(): void {
+  cacheCleaner()
+}
+
 /** Builds the browser session from /console/config.json. Called once, by main.tsx. */
 export async function initSession(config?: ConsoleConfig): Promise<{ session: Session; config: ConsoleConfig }> {
   const cfg = config ?? (await loadConfig())
