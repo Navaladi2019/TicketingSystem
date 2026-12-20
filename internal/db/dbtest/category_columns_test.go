@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/store"
@@ -138,7 +137,7 @@ func TestTICK1461MigrationUpDownUp(t *testing.T) {
 	exec(t, super, withRecordEntry(`UPDATE records SET dormant_data = '{"hardware":{"device_model":"X1"}}' WHERE tenant_id = $1`), tenantA)
 	const cats = `{"format":1}`
 	exec(t, super, insertCategories, tenantA, 2, cats, schemaSum(cats))
-	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

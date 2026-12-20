@@ -124,18 +124,15 @@ func TestTick1422OnboardRoleOnTenants(t *testing.T) {
 		t.Error("tenant B's row changed")
 	}
 
-	// An active tenant cannot be moved back: the state guard skips the row.
+	// An active tenant cannot be moved back: tenants_state_transition refuses it.
 	err = inA(func(ctx context.Context, tx pgx.Tx) error {
 		if err := platformtest.Tenant(ctx, tx, "update", e.a.id); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", e.a.id)
-		if err == nil && tag.RowsAffected() != 0 {
-			t.Errorf("active to provisioning: %d rows, want 0", tag.RowsAffected())
-		}
+		_, err := tx.Exec(ctx, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", e.a.id)
 		return err
 	})
-	if err != nil || e.count(t, "SELECT count(*) FROM tenants WHERE id = $1 AND state = 'active'", e.a.id) != 1 {
-		t.Errorf("active to provisioning: %v, want no error and the tenant still active", err)
+	if code(err) != "42501" || e.count(t, "SELECT count(*) FROM tenants WHERE id = $1 AND state = 'active'", e.a.id) != 1 {
+		t.Errorf("active to provisioning: %v, want 42501 and the tenant still active", err)
 	}
 }

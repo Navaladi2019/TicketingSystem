@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 )
@@ -268,7 +267,7 @@ func TestTICK1216MigrationDownUp(t *testing.T) {
 	migrateAll(t, m)
 	super := superNava(t)
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

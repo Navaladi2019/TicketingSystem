@@ -83,6 +83,8 @@ services:
       # ADR-004-A1 A1-11: the masking reader's login. db-roles fails closed for
       # every role when a LOGIN role has no password, so it ships with the role.
       DBROLES_PASSWORD_NAVA_AUDIT_READER: ${NAVA_AUDIT_READER_DB_PASSWORD:-dev-only-audit-reader}
+      # ADR-016 D1 (TICK-1489): the operator's tenant list, read by nava-onboard.
+      DBROLES_PASSWORD_NAVA_TENANT_LIST: ${NAVA_TENANT_LIST_DB_PASSWORD:-dev-only-tenant-list}
       # ADR-001-A6.1: throwaway test credential for the erasure role (P5-10b).
       # No service runs as nava_erasure in the stack; tests connect directly.
       DBROLES_PASSWORD_NAVA_ERASURE: ${NAVA_ERASURE_DB_PASSWORD:-dev-only-erasure}
