@@ -61,6 +61,8 @@ export default defineConfig({
     { name: "s52-kit", testMatch: "s52-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S67 acceptance kit (scripts/acceptance/s67.sh): the suspended notice against the real API. Up to 45 s of it waits for a list refresh.
+    { name: "s67-kit", testMatch: "s67-kit.spec.ts", timeout: 180_000, use: { ...devices["Desktop Chrome"] } },
     // The S55 acceptance kit (docs/acceptance/S55/README.md): the Access tab as two admins, after sh docs/acceptance/S55/run-seed.sh.
     { name: "s55-kit", testMatch: "s55-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.

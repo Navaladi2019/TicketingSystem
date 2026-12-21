@@ -10,6 +10,8 @@
 #        on within 5 minutes
 #   AC5  `tenant history A` shows who suspended and reactivated it, when and why; Prometheus showed the suspension
 #   AC6  a tenant's admin who tries any of this is refused
+#   AC2, AC4 (browser)  console/e2e/s67-kit.spec.ts in Chromium, last, with a suspension and a reactivation of its own:
+#        the console's full-screen notice and Retry; screenshots in docs/acceptance/S67/evidence
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh):
 #   sh scripts/acceptance/s67.sh | tee docs/acceptance/S67/fresh-stack-run.txt
@@ -133,8 +135,8 @@ publish_wf() { # <token>: version 1 of the kit's workflow, as that tenant's admi
 	[ "$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H "Content-Type: application/json" -H "Idempotency-Key: s67-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')" \
 		--data "$S67WF" "$CORE/api/v1/workflow-definitions/s67_hold/versions")" = 201 ]
 }
-raise() { # <token> <title>: an incident; prints its id
-	[ "$(status "$1" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$2\",\"priority\":3,\"state\":\"new\"}}")" = 201 ] || die "could not create an incident: $(cat "$tmp/body")"
+raise() { # <token> <title>: an incident as the portal raises it (alice may not write priority); prints its id
+	[ "$(status "$1" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$2\"}}")" = 201 ] || die "could not create an incident: $(cat "$tmp/body")"
 	json "$tmp/body" j.id
 }
 # stage <tenant> <record>: the incident's state; the workflow's one write moves it from new to in_progress.
@@ -279,5 +281,23 @@ rc=0; op tenant history "$A" --output json || rc=$?
 [ "$rc" = 0 ] && [ "$(json "$tmp/out" 'j.entries.filter(e => e.action === "state_change" && e.actor.startsWith("operator:")).length >= 2')" = true ] && pass "AC5 --output json holds both operator entries" || fail "AC5 history json: $(head -c 400 "$tmp/out")"
 [ "$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%'")" = 2 ] && pass "AC5 exactly two operator entries in the audit log: the refusal wrote none" || fail "AC5 audit entries"
 no_secret AC5
+
+echo "== AC2, AC4 (browser): console/e2e/s67-kit.spec.ts"
+# After AC3 to AC5: it suspends and reactivates A once more, which would disturb A's held workflow and the count above.
+make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null || die "could not install Chromium"
+ALICE_TITLE="S67 alice $$"; BOB_TITLE="S67 bob $$"
+ALICE_INC=$(raise "$(token alice@tenant-a.test dev-only-alice)" "$ALICE_TITLE")
+BOB_INC=$(raise "$(token bob@tenant-b.test dev-only-bob)" "$BOB_TITLE")
+# The kit's workflow moves these two as well, a minute after they are raised: let it, so nothing changes under the browser.
+wait_for_stage "$A" "$ALICE_INC" 180 && wait_for_stage "$B" "$BOB_INC" 180 || die "the kit's workflow did not finish with the browser part's incidents"
+if (cd console && CONSOLE_URL="$CORE" S67_OPERATOR="$tmp/nava-operator" S67_TENANT_A="$A" S67_DOMAIN_A="$DOMAIN_A" S67_ALICE_TITLE="$ALICE_TITLE" S67_BOB_TITLE="$BOB_TITLE" \
+	npx playwright test --project s67-kit --reporter=list); then
+	pass "AC2, AC4 browser: the notice, Retry while suspended, Retry after reactivation; screenshots in docs/acceptance/S67/evidence"
+else
+	fail "AC2, AC4 browser: see the Playwright output above"
+fi
+rc=0; op tenant history "$A" --output json || rc=$?
+[ "$rc" = 0 ] && [ "$(json "$tmp/out" '["S67-UI-1","S67-UI-2"].map(r => j.entries.filter(e => e.action === "state_change" && e.reference === r).length).join("|")')" = "1|1" ] \
+	&& pass "AC5 the browser part's suspension and reactivation are one entry each in the history" || fail "AC5 the browser part's entries: exit $rc $(head -c 600 "$tmp/out")"
 
 if [ "$bad" = 0 ]; then echo "s67: PASS"; else docker compose logs --no-color --tail 60 nava-onboard 2>&1 || true; echo "s67: FAIL"; exit 1; fi
