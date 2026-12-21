@@ -1,5 +1,5 @@
 -- SP-2 (TICK-1583): ADR-019 annex section 1 tables, plus the round-robin
--- cursor, date_trigger_fired and the action_run audit vocabulary, on top of
+-- cursor and the action_run audit vocabulary, on top of
 -- the repo's own migrations. Spike only: NOT a migration, never copied into
 -- db/migrations as is. Run as nava_migrator (the owner of every table), in
 -- one transaction: the annex's migration step 1. The five indexes are step 2
@@ -96,54 +96,17 @@ CREATE POLICY assignment_cursor_update ON assignment_cursor FOR UPDATE TO nava_a
 GRANT SELECT, INSERT, UPDATE ON assignment_cursor TO nava_app;
 GRANT SELECT, UPDATE (next_position) ON assignment_cursor TO nava_worker;
 
--- Annex 2: the sweep's fired rows and per-definition state.
-CREATE TABLE date_trigger_fired (
-    tenant_id     uuid        NOT NULL,
-    record_id     uuid        NOT NULL,
-    definition_id uuid        NOT NULL,
-    due_value     date        NOT NULL,
-    outcome       text        NOT NULL CHECK (outcome IN ('started', 'skipped', 'refused')),
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT date_trigger_fired_pkey PRIMARY KEY (tenant_id, record_id, definition_id, due_value),
-    CONSTRAINT date_trigger_fired_record_fkey FOREIGN KEY (tenant_id, record_id) REFERENCES records (tenant_id, id),
-    CONSTRAINT date_trigger_fired_definition_fkey FOREIGN KEY (tenant_id, definition_id) REFERENCES workflow_definitions (tenant_id, id)
-);
-CREATE TABLE date_sweep_state (
-    tenant_id         uuid NOT NULL,
-    definition_id     uuid NOT NULL,
-    sweep_from        date,
-    swept_through     date,
-    last_completed_at timestamptz,
-    CONSTRAINT date_sweep_state_pkey PRIMARY KEY (tenant_id, definition_id),
-    CONSTRAINT date_sweep_state_definition_fkey FOREIGN KEY (tenant_id, definition_id) REFERENCES workflow_definitions (tenant_id, id)
-);
-DO $$
-DECLARE t text;
-BEGIN
-    FOREACH t IN ARRAY ARRAY['date_trigger_fired', 'date_sweep_state'] LOOP
-        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
-        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-        EXECUTE format($p$CREATE POLICY %1$s_select ON %1$I FOR SELECT TO nava_app, nava_worker
-            USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)$p$, t);
-        EXECUTE format($p$CREATE POLICY %1$s_insert ON %1$I FOR INSERT TO nava_app, nava_worker
-            WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)$p$, t);
-    END LOOP;
-END $$;
-CREATE POLICY date_sweep_state_update ON date_sweep_state FOR UPDATE TO nava_app, nava_worker
-    USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
-GRANT SELECT, INSERT ON date_trigger_fired TO nava_app, nava_worker;
-GRANT SELECT, INSERT, UPDATE, DELETE ON date_sweep_state TO nava_app;
-GRANT SELECT, UPDATE ON date_sweep_state TO nava_worker;
+-- Annex 2 (date_trigger_fired, date_sweep_state) comes from the repo's own
+-- migration 20261218140000 since P19-02.
 
 -- Annex 3: audit_log gains subject type action_run and action run.
 ALTER TABLE audit_log DROP CONSTRAINT audit_log_subject_type_check,
     ADD CONSTRAINT audit_log_subject_type_check CHECK (subject_type = ANY (ARRAY['record', 'cascade_key',
         'entity_definition', 'acl_policy', 'workflow_definition', 'number_format', 'tenant_setting',
         'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export', 'audit_chain',
-        'erasure_request', 'action_run']));
+        'erasure_request', 'access_change_request', 'date_sweep', 'action_run']));
 ALTER TABLE audit_log DROP CONSTRAINT audit_log_action_check,
     ADD CONSTRAINT audit_log_action_check CHECK (action = ANY (ARRAY['create', 'update', 'publish', 'enable',
         'disable', 'delete', 'promote', 'rollback', 'state_change', 'export', 'erase', 'reseed', 'cascade_cycle',
-        'cascade_too_deep', 'number_space_exhausted', 'policy_ref_refused', 'read', 'run']));
+        'cascade_too_deep', 'number_space_exhausted', 'policy_ref_refused', 'read', 'restart', 'run']));
 COMMIT;

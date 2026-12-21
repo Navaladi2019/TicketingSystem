@@ -22,6 +22,10 @@
 #            for hubs (countcap, walkcap) (CPU slot only)
 #   fixes    candidates for round_robin and least_open (CPU slot only)
 #   sweep    a sweep day of due records, side table and promoted slot
+#   sweepcells  the shipped sweep SQL (internal/datesweep, build tag perf) in a
+#            container of its own: many records due on one day, and reads past
+#            records that have already fired. Counts only, at 20,000 records;
+#            SP2_CELLS_TIMED=1 also times them (CPU slot only)
 #   publish  link type cardinality change and removal, rolled back
 #   a1*      the second run, ADR-019-A1: see a1.sh
 # Without a CPU slot run only: SP2_N=20000 sh bench/adr019-sp2/run.sh
@@ -48,7 +52,7 @@ export MSYS_NO_PATHCONV
 
 cleanup() {
     if [ "${BENCH_KEEP:-0}" = 1 ]; then echo "kept: $pg"; return; fi
-    docker rm -fv "$pg" >/dev/null 2>&1 || true
+    docker rm -fv "$pg" "$pg-cells" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 # shellcheck source=bench/adr019-sp2/a1.sh
@@ -74,11 +78,11 @@ setup() {
     go build -o bin/nava-db ./cmd/nava-db
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags perf -o bin/sp2-sweep ./bench/adr019-sp2/sweep
     for r in NAVA_MIGRATOR NAVA_APP NAVA_WORKER NAVA_RELAY NAVA_PURGE NAVA_ONBOARD NAVA_GROUPSYNC \
-        NAVA_AUDIT_READER NAVA_ERASURE NAVA_BACKUP KEYCLOAK TEMPORAL PGBOUNCER_AUTH; do
+        NAVA_AUDIT_READER NAVA_TENANT_LIST NAVA_ERASURE NAVA_BACKUP KEYCLOAK TEMPORAL PGBOUNCER_AUTH; do
         export "DBROLES_PASSWORD_$r=bench"
     done
-    PGHOST=127.0.0.1 PGPORT=$port PGUSER=pgadmin PGPASSWORD=bench PGDATABASE=postgres ./bin/nava-db roles >/dev/null
-    PGHOST=127.0.0.1 PGPORT=$port PGUSER=nava_migrator PGPASSWORD=bench ./bin/nava-db migrate >/dev/null
+    PGHOST=127.0.0.1 PGPORT=$port PGUSER=pgadmin PGPASSWORD=bench PGDATABASE=postgres ./bin/nava-db roles >bin/sp2-nava-db.log || { tail -n 1 bin/sp2-nava-db.log; exit 1; }
+    PGHOST=127.0.0.1 PGPORT=$port PGUSER=nava_migrator PGPASSWORD=bench ./bin/nava-db migrate >bin/sp2-nava-db.log || { tail -n 1 bin/sp2-nava-db.log; exit 1; }
     docker cp "$dir/." "$pg:/bench"
     docker cp bin/sp2-sweep "$pg:/bench/sp2-sweep"
     echo "### migrations: $(val 'SELECT count(*) FROM goose_db_version WHERE version_id > 0')"
@@ -318,6 +322,20 @@ sweep() {
     docker exec "$pg" /bench/sp2-sweep -k 1 -storage side -from 2029-06-14 -to 2029-06-15
 }
 
+sweepcells() {
+    # The package's test harness makes the roles and migrates, so this step
+    # needs an empty cluster. Counting runs without full page images and
+    # autovacuum, so checkpoints and background work don't change the counts.
+    fpw=off; [ "${SP2_CELLS_TIMED:-0}" = 1 ] && fpw=on
+    docker run -d --name "$pg-cells" --shm-size=1g -p 127.0.0.1::5432 \
+        -e POSTGRES_USER=pgadmin -e POSTGRES_PASSWORD=bench "postgres:$pgtag" \
+        -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB -c jit=off -c full_page_writes=$fpw -c autovacuum=$fpw >/dev/null
+    until docker exec "$pg-cells" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/null 2>&1; do sleep 1; done
+    NAVA_TEST_PG_URL="postgres://pgadmin:bench@127.0.0.1:$(docker port "$pg-cells" 5432/tcp | head -n 1 | sed 's/.*://')/postgres" \
+        go test -tags "integration perf" -count=1 -timeout 60m -v -run '^TestSP2' ./internal/datesweep
+    docker rm -fv "$pg-cells" >/dev/null
+}
+
 publish() {
     echo "### publish: cardinality change and removal of link types A and D, rolled back"
     sql pgadmin -f /bench/publish.sql
@@ -327,6 +345,7 @@ publish() {
 if docker exec "$pg" pgrep pgbench >/dev/null 2>&1; then echo "pgbench already runs in $pg" >&2; exit 1; fi
 [ $# -eq 0 ] && set -- setup seed check explain publish
 mkdir -p bin "$(dirname "$out")"
+rm -f "$out.ok" # the pipe below hides a failed step's exit code
 {
     echo "### $(date -u +%Y-%m-%dT%H:%M:%SZ) steps: $*; n=$n; $clients clients, ${warm}s warm-up, ${secs}s a cell, $repeats repeats"
     echo "### host: $(uname -s); docker $(docker version --format '{{.Server.Version}}')"
@@ -337,5 +356,8 @@ mkdir -p bin "$(dirname "$out")"
         [ "$s" = setup ] && docker exec "$pg" psql -X -U pgadmin -d nava -c "SELECT version();" \
             -c "SELECT name, setting, unit FROM pg_settings WHERE name IN ('shared_buffers','effective_cache_size','work_mem','random_page_cost','max_parallel_workers_per_gather','jit','max_connections','fsync','synchronous_commit') ORDER BY name;"
     done
+    : > "$out.ok"
 } 2>&1 | tee -a "$out"
+[ -f "$out.ok" ] || { echo "a step failed: see $out" >&2; exit 1; }
+rm -f "$out.ok"
 echo "wrote $out"
