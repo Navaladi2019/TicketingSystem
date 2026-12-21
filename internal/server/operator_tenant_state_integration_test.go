@@ -540,7 +540,7 @@ func TestListTenantAudit(t *testing.T) {
 
 // covers: listTenantAudit 400
 // A bad limit is 400 validation_failed; an `after` that is another tenant's
-// entry, or no entry, is 400 invalid_cursor.
+// entry, or no entry (the all-zero id included), is 400 invalid_cursor.
 func TestListTenantAuditBadInput(t *testing.T) {
 	v := newIDEnv(t, nil)
 	a, b := v.e.a.id, v.e.b.id
@@ -551,7 +551,7 @@ func TestListTenantAuditBadInput(t *testing.T) {
 	for _, q := range []string{"limit=0", "limit=201", "limit=x", "after=not-a-uuid"} {
 		wantStatus(t, v.call(t, http.MethodGet, auditPath(a)+"?"+q, v.operatorToken(t), "", ""), http.StatusBadRequest, problem.ValidationFailed)
 	}
-	for _, q := range []string{"after=" + bEntries.Entries[0].ID, "after=" + uuid.NewString()} {
+	for _, q := range []string{"after=" + bEntries.Entries[0].ID, "after=" + uuid.NewString(), "after=" + uuid.Nil.String()} {
 		wantStatus(t, v.call(t, http.MethodGet, auditPath(a)+"?"+q, v.operatorToken(t), "", ""), http.StatusBadRequest, problem.InvalidCursor)
 	}
 }
