@@ -35,7 +35,7 @@ Open the [tunnel](listeners.md#tunnels) and sign in as an operator, with your on
 | `suspend` | `nonpayment`, `security`, `customer_request`, `other` |
 | `reactivate` | `payment_received`, `incident_resolved`, `customer_request`, `other` |
 
-`--reference` is an optional ticket id. In a script, `suspend` needs `--confirm-domain` and `reactivate` needs `--yes`.
+`--reference` is an optional ticket id. In a script, `suspend` needs `--confirm-domain` and `reactivate` needs `--yes`. Both also need `NAVA_OPERATOR_USERNAME`, `NAVA_OPERATOR_PASSWORD` and `NAVA_OPERATOR_TOTP`.
 
 ## What stops, and what does not
 
@@ -45,26 +45,31 @@ Open the [tunnel](listeners.md#tunnels) and sign in as an operator, with your on
 | The console | One full-screen notice | **Retry** brings the user back, if their session still lives |
 | Workflows | Held at their next step, not cancelled | Go on within 5 minutes |
 | A request or workflow step already running | **May finish; no guaranteed limit.** An audit export stops at 15 minutes | |
-| Timers and deadlines | **Keep running** | **Every overdue step fires at once** |
+| Timers and deadlines | **Timers already running keep running.** Dates that come due still start workflows, which are held at their first step | **Every overdue step runs within about 5 minutes,** not spread out over the missed time |
 | Signing in to Keycloak | Still works, but the token opens nothing | |
 | Group sync, audit sealing, clean-up jobs | Keep running, so people removed meanwhile are still removed | |
 | Other tenants | Not affected | |
 
-**If the reason is a break-in,** remember that running work may finish (AR-TICK-1479-02).
+**If the reason is a break-in:**
+
+- Work already running may finish (AR-TICK-1479-02).
+- Suspending signs nobody out. Before you reactivate, end the affected users' Keycloak sessions and reset their credentials. If they sign in through the customer's own login system, the customer must do the reset there.
 
 ## If the command refuses
 
 | It says | Do this |
 |---|---|
 | "Someone else changed this tenant" | Read `tenant history`, then run it again if it is still needed |
-| Already suspended, or already active | Nothing: no request was sent |
+| Already suspended, or already active | Nothing: no change request was sent |
 | The tenant is `provisioning` | It can't be suspended until its setup is finished |
 | Exit `3`: network or server error | The change may have been made. Read `tenant history` before repeating it |
 
 ## Who gets told
 
-Each suspension raises the Prometheus alert `OperatorTenantSuspended` ([where to look](observability.md#metrics-and-alerts)) and writes one entry to the platform audit log. The tenant can't read that log.
+Each suspension writes one entry to the platform audit log, in the same transaction. The tenant can't read that log. **This entry is the only record that is always there.**
 
-**The alert can miss a suspension** made in the first seconds after `nava-onboard` starts. The audit entry and the log line are always there.
+A suspension also writes a warning log line and raises the Prometheus alert `OperatorTenantSuspended` ([where to look](observability.md#metrics-and-alerts)). Suspensions less than about 15 minutes apart show as one alert, so check the log lines for others.
+
+**The alert can miss a suspension** made just before `nava-onboard` stops or just after it starts, because Prometheus reads the counter only every 15 seconds. If the command ended with exit `3`, the log line can be missing too. Read `tenant history`.
 
 Every flag: [`docs/operator/onboarding.md`](../../../operator/onboarding.md#suspend-reactivate-and-read-a-tenants-history-s67).

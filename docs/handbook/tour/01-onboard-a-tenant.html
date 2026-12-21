@@ -25,7 +25,7 @@
 <p>Run <code>nava-operator tenant create</code> once per customer and answer its questions (<a href="../stories/s62.html">S62</a>). It signs you in and calls the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.</p>
 <h2 id="try-it">Try it</h2>
 <p>Do one of these, not both: each claims the domain <code>acme-tour.test</code>. Both use the setup from <a href="../tour/index.html#before-you-start">the tour overview</a>.</p>
-<p><strong>With the command.</strong> It asks for the customer's sign-in secret (any text will do here) your password (<code>dev-only-operator</code>) and your one-time code (<code>node scripts/acceptance/operator-totp.mjs</code> prints it); none is shown as you type:</p>
+<p><strong>With the command.</strong> It asks for the customer's sign-in secret (any text will do here), your password (<code>dev-only-operator</code>) and your one-time code (<code>node scripts/acceptance/operator-totp.mjs</code> prints it); none is shown as you type:</p>
 <pre><code class="language-sh">go build -o bin/nava-operator ./cmd/nava-operator
 bin/nava-operator tenant create --idempotency-key tour-acme-1 \
   --api-url $ONBOARD --issuer-url $KC/realms/nava-operators --username operator@nava.test \

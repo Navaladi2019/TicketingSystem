@@ -157,7 +157,8 @@ KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs
 It reads the delta from the shipped realm file: it gives
 `service-account-nava-onboarding` the `create-client` and `view-clients` roles
 and creates or aligns the client-registration policies. It only adds and
-aligns, never removes. **Aligning also resets:** a registration policy you
+aligns, except with `--remove-operators`, which removes the old operator setup
+from `nava`. **Aligning also resets:** a registration policy you
 changed locally goes back to the shipped value. Check the step's output and
 apply your local changes again. A second run, or a run on a fresh realm, prints
 `no changes`.

@@ -37,8 +37,9 @@ token, calls `identity.IdentityResolver.Resolve`, and puts the returned
    tenant.
 4. The principal (`tenant`, `sub`) must exist, be enabled, and have its
    federated links known and all bound to the tenant.
-5. Last, the tenant's `tenants.state`, read inside `InTenantTx(tenant)`, must
-   be `active`. `suspended` is 403; any other state is 401.
+5. Last, the tenant's state (read with the binding, inside
+   `InTenantTx(tenant)`) must be `active`. `suspended` is 403; any other state
+   is 401.
 
 **`identity.Principal`'s fields.** `TenantID` (from the binding),
 `PrincipalID` (the `principals` row), `Groups`, `IdPAlias` (the token's `idp`,

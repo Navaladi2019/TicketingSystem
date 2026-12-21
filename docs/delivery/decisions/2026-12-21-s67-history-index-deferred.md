@@ -3,5 +3,5 @@
 - **What:** `GET /api/v1/operator/tenants/{tenant}/audit` reads `platform_audit_log` by subject and sorts by time. No index serves that order today, so the read scans the table.
 - **Decision:** ship without the index `platform_audit_log (subject_type, subject_key, occurred_at DESC, id DESC)`.
 - **Why:** the log grows by about 10,000 rows a year, and only operators read it, one tenant at a time.
-- **Revisit when:** a history page shows up as slow, or the table passes about 1 million rows. Owner then: the Postgres & Data Modeling Specialist.
+- **Revisit when:** the route's p95 passes 500 ms, or the table passes 100,000 rows (about 10 years). Proposed by the Postgres & Data Modeling Specialist on PR #1402, in place of "slow, or about 1 million rows", which would never fire. Owner then: the Postgres & Data Modeling Specialist.
 - **Dissent:** none.

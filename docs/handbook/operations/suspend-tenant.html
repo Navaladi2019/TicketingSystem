@@ -51,7 +51,7 @@
 </tr>
 </tbody>
 </table>
-<p><code>--reference</code> is an optional ticket id. In a script, <code>suspend</code> needs <code>--confirm-domain</code> and <code>reactivate</code> needs <code>--yes</code>.</p>
+<p><code>--reference</code> is an optional ticket id. In a script, <code>suspend</code> needs <code>--confirm-domain</code> and <code>reactivate</code> needs <code>--yes</code>. Both also need <code>NAVA_OPERATOR_USERNAME</code>, <code>NAVA_OPERATOR_PASSWORD</code> and <code>NAVA_OPERATOR_TOTP</code>.</p>
 <h2 id="what-stops-and-what-does-not">What stops, and what does not</h2>
 <table>
 <thead>
@@ -84,8 +84,8 @@
 </tr>
 <tr>
 <td>Timers and deadlines</td>
-<td><strong>Keep running</strong></td>
-<td><strong>Every overdue step fires at once</strong></td>
+<td><strong>Timers already running keep running.</strong> Dates that come due still start workflows, which are held at their first step</td>
+<td><strong>Every overdue step runs within about 5 minutes,</strong> not spread out over the missed time</td>
 </tr>
 <tr>
 <td>Signing in to Keycloak</td>
@@ -104,7 +104,11 @@
 </tr>
 </tbody>
 </table>
-<p><strong>If the reason is a break-in,</strong> remember that running work may finish (AR-TICK-1479-02).</p>
+<p><strong>If the reason is a break-in:</strong></p>
+<ul>
+<li>Work already running may finish (AR-TICK-1479-02).</li>
+<li>Suspending signs nobody out. Before you reactivate, end the affected users' Keycloak sessions and reset their credentials. If they sign in through the customer's own login system, the customer must do the reset there.</li>
+</ul>
 <h2 id="if-the-command-refuses">If the command refuses</h2>
 <table>
 <thead>
@@ -120,7 +124,7 @@
 </tr>
 <tr>
 <td>Already suspended, or already active</td>
-<td>Nothing: no request was sent</td>
+<td>Nothing: no change request was sent</td>
 </tr>
 <tr>
 <td>The tenant is <code>provisioning</code></td>
@@ -133,8 +137,9 @@
 </tbody>
 </table>
 <h2 id="who-gets-told">Who gets told</h2>
-<p>Each suspension raises the Prometheus alert <code>OperatorTenantSuspended</code> (<a href="../operations/observability.html#metrics-and-alerts">where to look</a>) and writes one entry to the platform audit log. The tenant can't read that log.</p>
-<p><strong>The alert can miss a suspension</strong> made in the first seconds after <code>nava-onboard</code> starts. The audit entry and the log line are always there.</p>
+<p>Each suspension writes one entry to the platform audit log, in the same transaction. The tenant can't read that log. <strong>This entry is the only record that is always there.</strong></p>
+<p>A suspension also writes a warning log line and raises the Prometheus alert <code>OperatorTenantSuspended</code> (<a href="../operations/observability.html#metrics-and-alerts">where to look</a>). Suspensions less than about 15 minutes apart show as one alert, so check the log lines for others.</p>
+<p><strong>The alert can miss a suspension</strong> made just before <code>nava-onboard</code> stops or just after it starts, because Prometheus reads the counter only every 15 seconds. If the command ended with exit <code>3</code>, the log line can be missing too. Read <code>tenant history</code>.</p>
 <p>Every flag: <a href="../../../docs/operator/onboarding.md#suspend-reactivate-and-read-a-tenants-history-s67"><code>docs/operator/onboarding.md</code></a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../operations/move-operators.html">&larr; Upgrade: move operators to their own accounts</a><a class="next" href="../operations/troubleshooting.html">Troubleshooting &rarr;</a></nav>

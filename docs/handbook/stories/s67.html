@@ -141,9 +141,9 @@ bin/nava-operator tenant history $A
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>No screen for operators.</strong> Their web app is S65 (TICK-1482).</li>
-<li><strong>Timers keep running</strong> while a tenant is suspended. Overdue steps all fire at reactivation; the command says so before it asks (AR-TICK-1479-04).</li>
+<li><strong>Timers keep running</strong> while a tenant is suspended. Overdue steps all run within about 5 minutes of the reactivation; the command warns of it before it asks (AR-TICK-1479-04).</li>
 <li><strong>Work already running may finish</strong> (AR-TICK-1479-02).</li>
-<li><strong>The alert can miss a suspension</strong> made in the first seconds after <code>nava-onboard</code> starts, before Prometheus has read its counter once. The audit entry and the log line still record it.</li>
+<li><strong>The alert can miss a suspension</strong> made just before <code>nava-onboard</code> stops or just after it starts. Only the audit entry is always there (<a href="../operations/suspend-tenant.html#who-gets-told">who gets told</a>).</li>
 <li><strong>Nothing cancels an unfinished setup yet.</strong> That is S75 (TICK-1521, <a href="../adr/adr-018.html">ADR-018</a>).</li>
 </ul>
 </article>

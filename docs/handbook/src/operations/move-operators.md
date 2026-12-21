@@ -32,7 +32,7 @@ flowchart LR
 | 4 | Deploy S67. On `nava-onboard` only: `NAVA_OIDC_ISSUERS` lists both realms, and `NAVA_OPERATORS` names the new accounts. `NAVA_ONBOARD_ISSUER` stays the customers' realm | `nava-onboard` refuses to start while `NAVA_OPERATORS` names the customers' realm |
 | 5 | Sign in with `nava-operator tenant list` | |
 | 6 | Set brute-force lock and a password policy on the live `nava` realm | Importing never changes a realm that exists |
-| 7 | `realm-upgrade.mjs --remove-operators`, then delete the old operator accounts by hand | Until this is done, a stolen service secret can still take over an old operator account ([AR-030](../security/accepted-risks.md)) |
+| 7 | `realm-upgrade.mjs --remove-operators`, then delete the old operator accounts by hand | The old accounts give no operator access after step 4, but they would again if `nava-onboard` were rolled back with its old settings |
 
 **Save the list step 7 prints.** It names the old operator accounts to delete, and it is printed only once.
 

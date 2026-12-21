@@ -40,8 +40,9 @@ token, calls <code>identity.IdentityResolver.Resolve</code>, and puts the return
 tenant.</li>
 <li>The principal (<code>tenant</code>, <code>sub</code>) must exist, be enabled, and have its
 federated links known and all bound to the tenant.</li>
-<li>Last, the tenant's <code>tenants.state</code>, read inside <code>InTenantTx(tenant)</code>, must
-be <code>active</code>. <code>suspended</code> is 403; any other state is 401.</li>
+<li>Last, the tenant's state (read with the binding, inside
+<code>InTenantTx(tenant)</code>) must be <code>active</code>. <code>suspended</code> is 403; any other state
+is 401.</li>
 </ol>
 <p><strong><code>identity.Principal</code>'s fields.</strong> <code>TenantID</code> (from the binding),
 <code>PrincipalID</code> (the <code>principals</code> row), <code>Groups</code>, <code>IdPAlias</code> (the token's <code>idp</code>,

@@ -345,7 +345,7 @@ the system constant <code>onboarding</code>, source <code>onboarding</code>, in 
 <td><code>Activate</code></td>
 <td><code>tenants.state</code> <code>provisioning</code> -&gt; <code>active</code></td>
 <td><code>state_change</code></td>
-<td>state before and after</td>
+<td>the new state</td>
 </tr>
 <tr>
 <td><code>ReleaseDomains</code></td>
@@ -361,11 +361,11 @@ guarded statement changed a row: the pointer insert reads
 <code>RowsAffected()</code> after <code>ON CONFLICT DO NOTHING</code>, <code>Activate</code> only when
 <code>WHERE state = &#x27;provisioning&#x27;</code> matched, <code>ReleaseDomains</code> only when a
 domain was deleted. A replay, or the reconcile on a tenant that already
-has its pointer, writes nothing and needs nothing, since no trigger fires.
-<code>tenants</code> has two triggers, INSERT and <code>UPDATE OF state WHEN (OLD.state IS DISTINCT FROM NEW.state)</code>
-(<code>TestTick1270PA7OnboardingWritesOneEntryPerChangingStep</code>). Since S63,
-<code>SET state = state</code> is refused with <code>42501</code>
-(<a href="../database/tenancy.html#states-and-suspension-s63">Tenancy</a>).</li>
+has its pointer, writes nothing and needs nothing, since no trigger fires
+(<code>TestTick1270PA7OnboardingWritesOneEntryPerChangingStep</code>).
+<code>tenants</code> has two triggers, INSERT and <code>UPDATE OF state WHEN (OLD.state IS DISTINCT FROM NEW.state)</code>. Since S63, <code>SET state = state</code> is refused with
+<code>42501</code> (<code>TestTick1270PA4TenantCommitChecks</code>,
+<a href="../database/tenancy.html#states-and-suspension-s63">Tenancy</a>).</li>
 <li><strong>No email address in an entry.</strong> <code>TenantDetail</code> has no field for one.</li>
 <li><strong>Mirror-exempt writes</strong> commit with no entry (<code>mirror_exempt</code> in the
 manifest, A3-11): <code>nava_groupsync</code> DELETE on the two pointer tables,
@@ -410,12 +410,12 @@ onboarding's included, newest first.</p>
 <ul>
 <li><strong>The filter is in the query.</strong> <code>nava_onboard</code> may read the whole log, so
 <code>platform.ListTenantEntries</code> always filters on subject type and key. A cursor
-from another tenant's history is <code>400 invalid_cursor</code> (<code>TestListTenantAudit</code>).</li>
+from another tenant's history is <code>400 invalid_cursor</code> (<code>TestListTenantAuditBadInput</code>).</li>
 <li><strong><code>before_state</code> is worked out,</strong> because the entry stores only new values.
 Suspended means it was <code>active</code>. Active means it was <code>suspended</code> if there is
 a reason code, else <code>provisioning</code> (<code>TestBeforeStateCoversEveryLegalTransition</code>).</li>
-<li><strong>No index serves this read yet.</strong> It is deferred until the page is slow or
-the table passes about 1 million rows
+<li><strong>No index serves this read yet.</strong> It is deferred until the route's p95
+passes 500 ms or the table passes 100,000 rows
 (<a href="../../../docs/delivery/decisions/2026-12-21-s67-history-index-deferred.md">decision</a>).</li>
 </ul>
 <h3 id="the-two-person-override-s53">The two-person override (S53)</h3>

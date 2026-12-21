@@ -113,7 +113,7 @@
 </table>
 <ul>
 <li>The 10 s cap is the P3-24 contract: an attempt on a dead worker is retried only when it expires, so it sets how fast a crash recovers. Proof: <code>TestApplyStepStartToCloseWithinContract</code>.</li>
-<li>The SDK default retries forever; the explicit policy fails the run after about six minutes of backoff. Proof: <code>TestActivityRetryPolicyIsBounded</code>, <code>TestPersistentNextStepFaultFailsTheRun</code>, <code>TestPersistentApplyStepFaultFailsTheRun</code>.</li>
+<li>The SDK default retries forever; the explicit policy fails the run after about four minutes of backoff. Proof: <code>TestActivityRetryPolicyIsBounded</code>, <code>TestPersistentNextStepFaultFailsTheRun</code>, <code>TestPersistentApplyStepFaultFailsTheRun</code>.</li>
 <li>Wait bounds of a timer or <code>wait_signal</code>: 1 s to 30 days (<code>internal/workerguard/directive.go:76-77</code>). Proof: <code>TestWaitBoundsMatchTheGuard</code>.</li>
 </ul>
 <p><code>NextStep</code> is the one activity whose result the guard lets carry a <code>workerguard.Directive</code>, and <code>nava.interpreter</code> the one workflow that may receive one (<code>directive.go:41,49</code>).</p>
@@ -141,7 +141,7 @@
 </tr>
 <tr>
 <td>The policy has an <code>under</code> condition</td>
-<td>answered as a record read answers it, <code>not under</code> included; a failed read is an error that Temporal retries for about six minutes (from code: <code>internal/authz/policyref.go</code>)</td>
+<td>answered as a record read answers it, <code>not under</code> included; a failed read is an error that Temporal retries for about four minutes (from code: <code>internal/authz/policyref.go</code>)</td>
 <td><code>TestPolicyTest_UnderResolvesAsARecordReadDoes</code>, <code>TestNamedPolicyAllows_Under</code> (the answers)</td>
 </tr>
 <tr>

@@ -59,7 +59,7 @@
 </ul>
 <p>See <a href="../database/audit.html#onboarding-entries-s33-story-branch">Audit: onboarding entries</a> and <a href="../database/roles-and-grants.html#platform-tables-and-ci-a3-s33-story-branch">Roles and grants</a>.</p>
 <h2 id="changed-by-adr-016">Changed by ADR-016</h2>
-<p><a href="../adr/adr-016.html">ADR-016</a> amends this record in two places:</p>
+<p><a href="../adr/adr-016.html">ADR-016</a> amends this record in three places:</p>
 <table>
 <thead>
 <tr>
@@ -80,6 +80,12 @@
 <td>The detail of a <code>tenant</code> entry (A3-12)</td>
 <td>No reason code or ticket id</td>
 <td><code>reason_code</code> and <code>reference</code>, for a suspension or reactivation</td>
+<td><a href="../stories/s67.html">S67</a></td>
+</tr>
+<tr>
+<td>An operator read route (Task C)</td>
+<td>Backlog</td>
+<td>One tenant's entries can be read; entries about host apps still have no route</td>
 <td><a href="../stories/s67.html">S67</a></td>
 </tr>
 </tbody>

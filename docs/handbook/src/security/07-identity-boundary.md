@@ -60,8 +60,10 @@ inside one tenant.
 - **Operators have their own realm (S67, [ADR-016](../adr/adr-016.md) D12).**
   The service accounts of `nava` can reset passwords there, but can't read or
   change anything in `nava-operators`. So a stolen service secret no longer
-  gives an operator account, once an installation has
-  [finished the move](../operations/move-operators.md) (AR-030).
+  gives an operator account, once an installation has reached step 4 of
+  [the move](../operations/move-operators.md). It is still serious for
+  customers: the onboarding account's secret can add a signing key to `nava`,
+  and so forge tokens for any tenant (AR-030).
 - **Suspension does not stop deprovisioning (S67).** Group sync keeps running
   for a suspended tenant, so a person removed meanwhile has no access after the
   reactivation either.

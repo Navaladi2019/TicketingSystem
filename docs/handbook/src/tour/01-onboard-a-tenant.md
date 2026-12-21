@@ -22,7 +22,7 @@ Run `nava-operator tenant create` once per customer and answer its questions ([S
 
 Do one of these, not both: each claims the domain `acme-tour.test`. Both use the setup from [the tour overview](index.md#before-you-start).
 
-**With the command.** It asks for the customer's sign-in secret (any text will do here) your password (`dev-only-operator`) and your one-time code (`node scripts/acceptance/operator-totp.mjs` prints it); none is shown as you type:
+**With the command.** It asks for the customer's sign-in secret (any text will do here), your password (`dev-only-operator`) and your one-time code (`node scripts/acceptance/operator-totp.mjs` prints it); none is shown as you type:
 
 ```sh
 go build -o bin/nava-operator ./cmd/nava-operator

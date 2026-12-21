@@ -97,12 +97,14 @@ refusal writes nothing. The checks run in this order:
 
 | Check | Refusal |
 |---|---|
+| The body is strict JSON: no member twice, valid UTF-8 | `422 invalid_tenant_state_change` |
 | The tenant exists | `404 not_found` |
 | `If-Match` is sent | `428 if_match_required` |
 | The body: state, reason code, `reference`; `confirm_domain` only on a suspend | `422 invalid_tenant_state_change` |
 | The tenant is not `provisioning` | `409 tenant_provisioning` |
-| The version is current | `412 version_conflict`, with the current `ETag` |
+| `If-Match` is the current version and the tenant is not yet in the target state, or it is a retry (below) | `412 version_conflict`, with the current `ETag` |
 | On a suspend, `confirm_domain` is one of this tenant's domains (its id, if it has none) | `422 invalid_tenant_state_change` at `/confirm_domain` |
+| `reference` does not look like a secret | `422 invalid_tenant_state_change` at `/reference` |
 
 - **A retry is safe.** The same request again finds the tenant already in the
   target state, one version on. It gets `200` and writes nothing. There is no

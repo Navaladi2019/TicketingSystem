@@ -224,6 +224,10 @@ refusal writes nothing. The checks run in this order:</p>
 </thead>
 <tbody>
 <tr>
+<td>The body is strict JSON: no member twice, valid UTF-8</td>
+<td><code>422 invalid_tenant_state_change</code></td>
+</tr>
+<tr>
 <td>The tenant exists</td>
 <td><code>404 not_found</code></td>
 </tr>
@@ -240,12 +244,16 @@ refusal writes nothing. The checks run in this order:</p>
 <td><code>409 tenant_provisioning</code></td>
 </tr>
 <tr>
-<td>The version is current</td>
+<td><code>If-Match</code> is the current version and the tenant is not yet in the target state, or it is a retry (below)</td>
 <td><code>412 version_conflict</code>, with the current <code>ETag</code></td>
 </tr>
 <tr>
 <td>On a suspend, <code>confirm_domain</code> is one of this tenant's domains (its id, if it has none)</td>
 <td><code>422 invalid_tenant_state_change</code> at <code>/confirm_domain</code></td>
+</tr>
+<tr>
+<td><code>reference</code> does not look like a secret</td>
+<td><code>422 invalid_tenant_state_change</code> at <code>/reference</code></td>
 </tr>
 </tbody>
 </table>

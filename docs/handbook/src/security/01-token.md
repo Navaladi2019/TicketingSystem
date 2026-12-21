@@ -22,7 +22,7 @@ refused before any tenant is looked up.
 
 `keycloak.Adapter` in `internal/identity/keycloak/keycloak.go` is the only
 package that imports a JWT or JWKS library (depguard and navalint, CI-11). It
-applies, in order:
+applies:
 
 - `iss` must be on the configured allow-list (`NAVA_OIDC_ISSUERS`), checked
   before any HTTP request, so a token cannot make the service fetch from a

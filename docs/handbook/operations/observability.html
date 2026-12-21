@@ -113,7 +113,7 @@ severity = &#x27;ERROR&#x27;                   -- by level
 <tbody>
 <tr>
 <td><code>OperatorTenantSuspended</code> (warning)</td>
-<td><code>operator_tenant_state_changes_total{to=&quot;suspended&quot;}</code> grew in the last 15 minutes: an operator suspended a tenant (<a href="../stories/s67.html">S67</a>, ADR-016 D8). It is a notice, not a fault. It can miss a suspension made before Prometheus has read the counter once after <code>nava-onboard</code> starts</td>
+<td><code>operator_tenant_state_changes_total{to=&quot;suspended&quot;}</code> grew in the last 15 minutes: an operator suspended a tenant (<a href="../stories/s67.html">S67</a>, ADR-016 D8). It is a notice, not a fault. It can miss a suspension made just before <code>nava-onboard</code> stops or just after it starts, or one whose commit reply was lost. Suspensions within 15 minutes of each other show as one alert</td>
 <td>The nava-onboard WARN line <code>tenant state changed</code> gives <code>tenant_id</code>, <code>operator</code> and <code>reason_code</code>; then <code>nava-operator tenant history &lt;id&gt;</code>. Reactivations are counted (<code>to=&quot;active&quot;</code>) but raise no alert</td>
 </tr>
 <tr>

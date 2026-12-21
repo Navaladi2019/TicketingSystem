@@ -172,7 +172,7 @@ sequenceDiagram
 | `CloseWorkflowRef` | `nava.workflow_ref.Close` | 30 s | SDK default | `internal/workerguard/workflowref.go:105-110` |
 
 - The 10 s cap is the P3-24 contract: an attempt on a dead worker is retried only when it expires, so it sets how fast a crash recovers. Proof: `TestApplyStepStartToCloseWithinContract`.
-- The SDK default retries forever; the explicit policy fails the run after about six minutes of backoff. Proof: `TestActivityRetryPolicyIsBounded`, `TestPersistentNextStepFaultFailsTheRun`, `TestPersistentApplyStepFaultFailsTheRun`.
+- The SDK default retries forever; the explicit policy fails the run after about four minutes of backoff. Proof: `TestActivityRetryPolicyIsBounded`, `TestPersistentNextStepFaultFailsTheRun`, `TestPersistentApplyStepFaultFailsTheRun`.
 - Wait bounds of a timer or `wait_signal`: 1 s to 30 days (`internal/workerguard/directive.go:76-77`). Proof: `TestWaitBoundsMatchTheGuard`.
 
 `NextStep` is the one activity whose result the guard lets carry a `workerguard.Directive`, and `nava.interpreter` the one workflow that may receive one (`directive.go:41,49`).
@@ -187,7 +187,7 @@ A `condition` step with `policy`, `who` and `op` (S32) is evaluated inside `Next
 |---|---|---|
 | Policy grants `op` to the record's `who` (judged by that policy alone) | `then` | `TestNextStepPolicyTest`, `TestNamedPolicyAllows` |
 | Policy does not grant it, or is voided (counted by `authz_policy_invalid_total`) | `else` | `TestNamedPolicyAllows` |
-| The policy has an `under` condition | answered as a record read answers it, `not under` included; a failed read is an error that Temporal retries for about six minutes (from code: `internal/authz/policyref.go`) | `TestPolicyTest_UnderResolvesAsARecordReadDoes`, `TestNamedPolicyAllows_Under` (the answers) |
+| The policy has an `under` condition | answered as a record read answers it, `not under` included; a failed read is an error that Temporal retries for about four minutes (from code: `internal/authz/policyref.go`) | `TestPolicyTest_UnderResolvesAsARecordReadDoes`, `TestNamedPolicyAllows_Under` (the answers) |
 | `who` column NULL, or not a live principal of the tenant | `else` | `TestPolicyTest_NullPrincipalIsFalse` |
 | The record's type is not `policy.entity_type`, or the type has no policy of that name | `else`; warning log, `authz_policy_ref_missing_total{entity_type}` + 1, audit `policy_ref_refused` in the same transaction | `TestPolicyTest_MissingDeniesCountsAndAudits` |
 | Same type key and name in another tenant | never seen; only the run's tenant's rows | `TestPolicyTest_SameNameInTwoTenantsSeesOnlyItsOwn` |

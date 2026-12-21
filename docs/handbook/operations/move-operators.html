@@ -77,7 +77,7 @@
 <tr>
 <td>7</td>
 <td><code>realm-upgrade.mjs --remove-operators</code>, then delete the old operator accounts by hand</td>
-<td>Until this is done, a stolen service secret can still take over an old operator account (<a href="../security/accepted-risks.html">AR-030</a>)</td>
+<td>The old accounts give no operator access after step 4, but they would again if <code>nava-onboard</code> were rolled back with its old settings</td>
 </tr>
 </tbody>
 </table>
