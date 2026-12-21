@@ -135,8 +135,8 @@ publish_wf() { # <token>: version 1 of the kit's workflow, as that tenant's admi
 	[ "$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H "Content-Type: application/json" -H "Idempotency-Key: s67-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')" \
 		--data "$S67WF" "$CORE/api/v1/workflow-definitions/s67_hold/versions")" = 201 ]
 }
-raise() { # <token> <title>: an incident; prints its id
-	[ "$(status "$1" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$2\",\"priority\":3,\"state\":\"new\"}}")" = 201 ] || die "could not create an incident: $(cat "$tmp/body")"
+raise() { # <token> <title>: an incident as the portal raises it (alice may not write priority); prints its id
+	[ "$(status "$1" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$2\"}}")" = 201 ] || die "could not create an incident: $(cat "$tmp/body")"
 	json "$tmp/body" j.id
 }
 # stage <tenant> <record>: the incident's state; the workflow's one write moves it from new to in_progress.
