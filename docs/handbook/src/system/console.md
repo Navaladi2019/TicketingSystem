@@ -171,7 +171,8 @@ Stitch: `Console / Organization suspended`, screens Default
 `d866a3a78c604cc0b4e4eee943b23e10`, Default (mobile)
 `d2032e751f2044708a86d00abafb7b08` and Retry running
 `9cf97d2d24a04f94aa0e7353ee19bf7b`. Tests:
-`console/test/component/suspended.test.tsx`, `console/e2e/suspended-stub.spec.ts`.
+`console/test/component/suspended.test.tsx`, `console/e2e/suspended-stub.spec.ts`
+and, against the real API, `console/e2e/s67-kit.spec.ts` (run by the S67 kit).
 
 ## The screens and their designs
 
