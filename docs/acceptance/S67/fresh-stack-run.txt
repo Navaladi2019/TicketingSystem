@@ -6,7 +6,7 @@ PASS AC1 a wrong code is refused (HTTP 400)
 PASS AC1 nava-operator with a wrong code: exit 1, sign-in refused
 PASS AC1 nava-operator with the right code is accepted
 PASS AC1: no password, one-time code or token in stdout or stderr
-s67: A's incident 01a29601-aa5e-7c69-b9df-f7e0f71371c1 starts the workflow; its timer runs out one minute from now
+s67: A's incident 01a297b2-9925-78f2-90e3-18bcd8091bfb starts the workflow; its timer runs out one minute from now
 == AC2: suspend A
 PASS AC2 B's domain typed for A is refused (exit 1, /confirm_domain)
 PASS AC2 nothing changed after the refusal (active, version 1)
@@ -46,4 +46,13 @@ PASS AC5 history shows who, when and why, for the suspension and the reactivatio
 PASS AC5 --output json holds both operator entries
 PASS AC5 exactly two operator entries in the audit log: the refusal wrote none
 PASS AC5: no password, one-time code or token in stdout or stderr
+== AC2, AC4 (browser): console/e2e/s67-kit.spec.ts
+
+Running 1 test using 1 worker
+
+  ✓  1 [s67-kit] › e2e/s67-kit.spec.ts:41:1 › steps 2 and 4: suspended mid-session, the notice stays on Retry; reactivated, Retry brings the same session and data back (33.3s)
+
+  1 passed (35.3s)
+PASS AC2, AC4 browser: the notice, Retry while suspended, Retry after reactivation; screenshots in docs/acceptance/S67/evidence
+PASS AC5 the browser part's suspension and reactivation are one entry each in the history
 s67: PASS
