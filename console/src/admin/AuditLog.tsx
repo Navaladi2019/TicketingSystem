@@ -141,11 +141,11 @@ export function AuditLog() {
                         {e.seq !== undefined ? t("admin.audit.openSeq", { seq: e.seq }) : t("admin.audit.openUnsealed", { id: shortId(e.id) })}
                       </button>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-normal">
                       <TenantDateTime value={e.occurred_at} />
                     </TableCell>
                     <TableCell className="font-mono text-xs">{`${e.domain}.${e.action}`}</TableCell>
-                    <TableCell>{actor(e)}</TableCell>
+                    <TableCell className="whitespace-normal">{actor(e)}</TableCell>
                     <TableCell className="font-mono text-xs" title={e.subject_id}>{`${e.subject_type} ${shortId(e.subject_id)}`}</TableCell>
                     <TableCell>{e.diff_redacted ? t("admin.audit.redacted") : e.seq !== undefined ? t("admin.audit.sealed") : t("admin.audit.unsealed")}</TableCell>
                   </TableRow>

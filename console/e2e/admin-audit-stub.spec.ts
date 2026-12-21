@@ -45,6 +45,9 @@ test("S49 audit (stub): open, expand, export 31 days, refuse 32, already running
   // TICK-1621: the table scrolls inside its own box; the page never scrolls sideways.
   await expect(page.getByTestId("audit-table")).toBeVisible({ timeout: 15_000 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  // ... and at 1280px all six columns are in view (the design wraps the date and the actor).
+  await page.setViewportSize({ width: 1280, height: 800 })
+  expect(await page.getByTestId("audit-table").evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth), "audit table").toBeLessThanOrEqual(0)
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId("audit-table")).toContainText("record.update")
   await guard.a11y(page, "audit log")
