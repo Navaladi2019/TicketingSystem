@@ -13,11 +13,15 @@ t_temporal_operator_reach() {
     [ -n "$(compose ps -q temporal-ui)" ] || fail "temporal-ui is not running: bring the stack up with --profile operator"
     ui_port=${TEMPORAL_UI_PORT:-18233}
     for target in "temporal-ui:8080" "host.docker.internal:$ui_port" "gateway.docker.internal:$ui_port" "172.17.0.1:$ui_port"; do
-        if compose exec -T nava-core wget -q -O - -T 3 "http://$target/api/v1/cluster-info" >/dev/null 2>&1; then
-            fail "nava-core reaches the Temporal UI (nava-operator identity) at $target"
-        fi
+        # nava-onboard publishes a port (ADR-016 D11, CI-14), so it too is
+        # probed, with the operator tunnel closed.
+        for svc in nava-core nava-onboard; do
+            if compose exec -T "$svc" wget -q -O - -T 3 "http://$target/api/v1/cluster-info" >/dev/null 2>&1; then
+                fail "$svc reaches the Temporal UI (nava-operator identity) at $target"
+            fi
+        done
     done
-    for net in internal default; do
+    for net in internal default operator-edge; do
         id=$(docker network ls -q --filter label=com.docker.compose.project=$PROJECT \
             --filter label=com.docker.compose.network=$net | head -n 1)
         for target in "host.docker.internal:$ui_port" "gateway.docker.internal:$ui_port"; do

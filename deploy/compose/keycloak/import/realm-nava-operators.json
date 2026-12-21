@@ -179,11 +179,43 @@
         "nava-operator-audience"
       ],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "nava-operator-web",
+      "name": "Operator web app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://localhost:18082/", "http://127.0.0.1:18082/"],
+      "webOrigins": ["http://localhost:18082", "http://127.0.0.1:18082"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "authenticationFlowBindingOverrides": {
+        "browser": "00000000-0000-4000-8000-0000000000f3"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "nava-operator-audience"
+      ],
+      "optionalClientScopes": []
     }
   ],
   "scopeMappings": [
     {
       "client": "nava-operator-cli",
+      "roles": [
+        "nava-operator"
+      ]
+    },
+    {
+      "client": "nava-operator-web",
       "roles": [
         "nava-operator"
       ]
@@ -265,6 +297,61 @@
     },
     {
       "alias": "nava-operator-direct-grant-role-check",
+      "description": "Deny unless the user holds nava-operator.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorConfig": "nava-deny-non-operator",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "deny-access-authenticator",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000f3",
+      "alias": "nava-operator-browser",
+      "description": "Browser sign-in for nava-operator-web: password, the nava-operator role, then a one-time code, every time. No cookie step.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "flowAlias": "nava-operator-browser-role-check",
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "nava-operator-browser-role-check",
       "description": "Deny unless the user holds nava-operator.",
       "providerId": "basic-flow",
       "topLevel": false,

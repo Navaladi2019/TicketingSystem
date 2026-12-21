@@ -4,6 +4,8 @@
 // nava_onboard database URL: nava-core, which parses every tenant's input,
 // never does, and answers the operator routes 501.
 //
+// The same listener serves the operator web app (ADR-016 D11).
+//
 // The admin listener serves /metrics, /healthz and /readyz.
 package main
 
@@ -25,12 +27,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
+	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle/operatorbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/health"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -76,11 +81,15 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 
 	handler, appPool, closeAll, err := build(ctx, log, tel, cfg)
+	if err == nil {
+		defer closeAll()
+		buildID, _ := lookup("NAVA_BUILD_ID")
+		handler, err = withOperatorWeb(log, tel, handler, cfg.Operators, buildID)
+	}
 	if err != nil {
 		_ = flush()
 		return err
 	}
-	defer closeAll()
 
 	mon, err := health.NewMonitor(log, tel.MeterProvider,
 		[]health.Check{{Name: "postgres", Critical: true, Probe: appPool.Ping}}, health.Options{})
@@ -115,6 +124,36 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		log.WarnContext(ctx, "telemetry shutdown failed", slog.Any("error", telErr))
 	}
 	return errors.Join(append(errs, telErr)...)
+}
+
+// withOperatorWeb serves the operator web app (ADR-016 D11) on the operator
+// API's listener, at every path the API, health and metrics do not own. The app
+// signs in at the operators' one issuer, the one NAVA_OPERATORS names.
+func withOperatorWeb(log *slog.Logger, tel *telemetry.Telemetry, api http.Handler, operators []config.OperatorEntry, buildID string) (http.Handler, error) {
+	if len(operators) == 0 {
+		return nil, errors.New("operator web: no operator, so no issuer to sign in at")
+	}
+	issuer := operators[0].Issuer
+	for _, o := range operators {
+		if o.Issuer != issuer {
+			return nil, errors.New("operator web: NAVA_OPERATORS names more than one issuer")
+		}
+	}
+	web, err := operatorbundle.Handler(issuer, buildID)
+	if err != nil {
+		return nil, fmt.Errorf("operator web: %w", err)
+	}
+	logged := httpobs.Middleware(log, tel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Pattern = "/" // the access log's route (httpobs)
+		web.ServeHTTP(w, r)
+	}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if consolebundle.IsReserved(r.URL.Path) || consolebundle.IsReserved(r.URL.EscapedPath()) {
+			api.ServeHTTP(w, r)
+			return
+		}
+		logged.ServeHTTP(w, r)
+	}), nil
 }
 
 // warnDevIdPHosts logs one WARN naming the dev-allowed IdP hosts when the list

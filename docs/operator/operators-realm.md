@@ -27,6 +27,18 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
    Use `https://` for any remote `KEYCLOAK_URL`. It removes the operator role, user, clients, audience scope and sign-in flow from `nava`. It refuses, changing nothing, unless the realm `nava-operators` exists (`OPERATORS_REALM` names another). A second run prints `no changes`.
    **It deletes only the development user `operator@nava.test`.** The real operators' accounts in `nava` stay enabled, without the role. Before it deletes the role it prints every account that still holds it. **Save that list first**: it is printed once, because the role is deleted straight after. The old `NAVA_OPERATORS` value also holds the operators' ids. Then delete each of those accounts in the admin console (Users), and check that no `nava` user is left that was an operator.
 
+## The operator web app in production
+
+ADR-016 D11. `nava-onboard` serves the web app at `/` on the same listener as the operator API (`NAVA_ONBOARD_ADDR`). It signs in at the one issuer `NAVA_OPERATORS` names; `nava-onboard` refuses to start if the entries name more than one.
+
+- **Expose it only to the operators' network, over TLS.** Put a TLS proxy in front of it, never the customers' ingress. Never join `nava-onboard` to the network of the Temporal screen, which asks for no login.
+- **Restrict its outbound traffic** to PostgreSQL (through PgBouncer), Keycloak and the telemetry collector. Publishing a port puts the container on a network with a route out; nothing in the platform limits it (accepted risk R7).
+- **Set the client's address.** The production realm file ships `nava-operator-web` with no redirect URI, so nobody can sign in through it until you add one: in `nava-operators`, set the client's valid redirect URI to exactly `https://<operator host>/` and its web origin to `https://<operator host>`. No wildcard.
+- Sign-in asks for the password and a one-time code every time, a page reload included. A code works once, so wait for the next one (up to 30 s).
+- A `nava-operators` realm imported before this release has no `nava-operator-web`: importing never changes a realm that exists.
+
+In the development stack the app is at `http://localhost:18082`, published on `127.0.0.1` only. `NAVA_OPERATOR_PORT` moves the port, but the development realm allows sign-in on 18082 only.
+
 ## Adding an operator later
 
 Create the user in `nava-operators` (with a first and last name), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code.

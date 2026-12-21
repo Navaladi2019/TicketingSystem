@@ -11,7 +11,7 @@
 #
 # Networks: `internal` (internal: true, no egress) carries every backing
 # service and is the platform network. `default` publishes ports to the host for
-# nava-core and Keycloak. `temporal-backplane` carries Temporal's own traffic and
+# nava-core and Keycloak, and `operator-edge` nava-onboard's. `temporal-backplane` carries Temporal's own traffic and
 # `operator` the Temporal UI (see the temporal services).
 # deploy/compose/compose.internal.yaml makes `default` and `operator` internal too.
 #
@@ -561,11 +561,11 @@ services:
     restart: unless-stopped
 
   # The operator onboarding API (T21, TICK-234): POST /api/v1/operator/tenants
-  # on :8081, in its own process and container. It is the only service that
+  # and the operator web app on :8081, in its own process and container. It is the only service that
   # holds the onboarding account's secret and the nava_onboard database URL;
-  # nava-core holds neither and answers the operator routes 501. On `internal`
-  # only and never published, so the tenant ingress (nava-core's port) cannot
-  # reach it; reach it with `docker compose exec`. Its admin listener (:9090)
+  # nava-core holds neither and answers the operator routes 501. Published on
+  # its own port through `operator-edge`, apart from the tenant ingress
+  # (nava-core's port). Its admin listener (:9090)
   # serves /metrics, /healthz and /readyz.
   nava-onboard:
     build:
@@ -607,7 +607,11 @@ services:
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-onboard
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-    networks: [internal]
+    # ADR-016 D11: the operator web app and API, on 127.0.0.1 only. Never the
+    # `operator` network: its Temporal screen asks for no login.
+    ports:
+      - "127.0.0.1:${NAVA_OPERATOR_PORT:-18082}:8081"
+    networks: [internal, operator-edge]
     depends_on:
       otel-collector: {condition: service_healthy}
       pgbouncer: {condition: service_healthy}
@@ -664,6 +668,9 @@ networks:
   # Operator tooling (Temporal UI). Not internal, so the UI can publish a port
   # on 127.0.0.1; the overlay makes it internal.
   operator: {}
+  # ADR-016 D11: nava-onboard alone, so it can publish its port. Not internal,
+  # so it has egress: restrict it in production (accepted risk R7).
+  operator-edge: {}
 
 volumes:
   pgdata: {}

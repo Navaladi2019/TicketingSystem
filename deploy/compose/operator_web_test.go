@@ -1,0 +1,147 @@
+package compose
+
+// ADR-016 D11/D12 (S65, TICK-1498): the operator web app's sign-in client and
+// the network nava-onboard serves it on.
+
+import (
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+func TestOperatorWebClient(t *testing.T) {
+	t.Parallel()
+	for path, redirects := range map[string][]any{
+		devOperatorsRealm:  {"http://localhost:18082/", "http://127.0.0.1:18082/"},
+		prodOperatorsRealm: {}, // the installer adds the one exact URI
+	} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			r := readRealm(t, path)
+			var web map[string]any
+			for _, c := range list(r, "clients") {
+				if c["clientId"] == "nava-operator-web" {
+					web = c
+				}
+			}
+			if web == nil {
+				t.Fatal("no client nava-operator-web")
+			}
+			for k, want := range map[string]any{
+				"publicClient": true, "standardFlowEnabled": true, "directAccessGrantsEnabled": false,
+				"implicitFlowEnabled": false, "serviceAccountsEnabled": false, "fullScopeAllowed": false,
+			} {
+				if web[k] != want {
+					t.Errorf("%s = %v, want %v", k, web[k], want)
+				}
+			}
+			if a, _ := web["attributes"].(map[string]any); a["pkce.code.challenge.method"] != "S256" {
+				t.Errorf("PKCE S256 is not required: %v", a)
+			}
+			if got, _ := web["redirectUris"].([]any); !reflect.DeepEqual(got, redirects) {
+				t.Errorf("redirectUris = %v, want %v", got, redirects)
+			}
+			origins := []any{}
+			for _, u := range redirects {
+				origins = append(origins, strings.TrimSuffix(u.(string), "/"))
+			}
+			if got, _ := web["webOrigins"].([]any); !reflect.DeepEqual(got, origins) {
+				t.Errorf("webOrigins = %v, want %v", got, origins)
+			}
+			if got, _ := web["defaultClientScopes"].([]any); !reflect.DeepEqual(got, []any{"basic", "roles", "nava-operator-audience"}) {
+				t.Errorf("defaultClientScopes = %v", got)
+			}
+			mapped := false
+			for _, m := range list(r, "scopeMappings") {
+				roles, _ := m["roles"].([]any)
+				mapped = mapped || m["client"] == "nava-operator-web" && slices.Contains(roles, any("nava-operator"))
+			}
+			if !mapped {
+				t.Error("the nava-operator role is not in the client's scope")
+			}
+			assertOperatorBrowserFlow(t, r, web)
+		})
+	}
+}
+
+// Password, the operator role, then the code, all three every time: no cookie
+// step, so a session made any other way never skips one (RFC-038 D12).
+func assertOperatorBrowserFlow(t *testing.T, r, web map[string]any) {
+	t.Helper()
+	flows := map[any]map[string]any{}
+	for _, f := range list(r, "authenticationFlows") {
+		flows[f["alias"]] = f
+	}
+	top, role := flows["nava-operator-browser"], flows["nava-operator-browser-role-check"]
+	if top == nil || role == nil {
+		t.Fatal("operator browser flow or its role check is missing")
+	}
+	if ov, _ := web["authenticationFlowBindingOverrides"].(map[string]any); ov["browser"] != top["id"] {
+		t.Errorf("browser binding = %v, want %v", ov["browser"], top["id"])
+	}
+	steps := func(f map[string]any) []string {
+		var out []string
+		for _, e := range list(f, "authenticationExecutions") {
+			name, _ := e["authenticator"].(string)
+			if a, ok := e["flowAlias"].(string); ok {
+				name = a
+			}
+			out = append(out, name+" "+e["requirement"].(string))
+		}
+		return out
+	}
+	if got, want := steps(top), []string{"auth-username-password-form REQUIRED", "nava-operator-browser-role-check CONDITIONAL", "auth-otp-form REQUIRED"}; !slices.Equal(got, want) {
+		t.Errorf("browser flow = %v, want %v", got, want)
+	}
+	if got, want := steps(role), []string{"conditional-user-role REQUIRED", "deny-access-authenticator REQUIRED"}; !slices.Equal(got, want) {
+		t.Errorf("role check = %v, want %v", got, want)
+	}
+	if e := list(role, "authenticationExecutions"); len(e) > 0 && e[0]["authenticatorConfig"] != "nava-deny-non-operator" {
+		t.Errorf("role condition config = %v", e[0]["authenticatorConfig"])
+	}
+}
+
+// ADR-016 D11: nava-onboard alone is on operator-edge, never on operator (the
+// Temporal screen asks for no login), and publishes on 127.0.0.1 only.
+func TestOperatorEdgeNetwork(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("../../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]struct {
+			Networks yaml.Node `yaml:"networks"`
+			Ports    []string  `yaml:"ports"`
+		} `yaml:"services"`
+		Networks map[string]any `yaml:"networks"`
+	}
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.Networks["operator-edge"]; !ok {
+		t.Fatal("no network operator-edge")
+	}
+	for name, s := range doc.Services {
+		var nets []string
+		_ = s.Networks.Decode(&nets)
+		if name != "nava-onboard" && slices.Contains(nets, "operator-edge") {
+			t.Errorf("%s joins operator-edge", name)
+		}
+	}
+	onboard := doc.Services["nava-onboard"]
+	var nets []string
+	if err := onboard.Networks.Decode(&nets); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(nets, []string{"internal", "operator-edge"}) {
+		t.Errorf("nava-onboard networks = %v", nets)
+	}
+	if want := []string{"127.0.0.1:${NAVA_OPERATOR_PORT:-18082}:8081"}; !slices.Equal(onboard.Ports, want) {
+		t.Errorf("nava-onboard ports = %v, want %v", onboard.Ports, want)
+	}
+}

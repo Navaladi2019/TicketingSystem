@@ -92,7 +92,7 @@ func TestOperatorsRealmFiles(t *testing.T) {
 				switch c["clientId"] {
 				case "nava-operator-cli":
 					cli = c
-				case "nava-operator-api":
+				case "nava-operator-api", "nava-operator-web": // the web client: operator_web_test.go
 				default:
 					t.Errorf("unexpected client %v", c["clientId"])
 				}
