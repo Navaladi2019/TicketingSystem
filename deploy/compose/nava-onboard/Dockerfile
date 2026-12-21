@@ -11,7 +11,10 @@ COPY forms-core/package.json ./forms-core/
 COPY tokens/package.json ./tokens/
 COPY console/package.json ./console/
 COPY operator-console/package.json ./operator-console/
-RUN npm ci --workspace @nava/operator-console
+# The app builds from @nava/ui's source and the tokens (TICK-1499), as the console does.
+RUN npm ci --workspace @nava/ui --workspace @nava/operator-console
+COPY ui ./ui
+COPY tokens ./tokens
 COPY operator-console ./operator-console
 RUN npm run build -w @nava/operator-console
 

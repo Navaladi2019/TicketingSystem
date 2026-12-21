@@ -64,6 +64,9 @@ node_modules/
 /console/.vitest/
 /console/playwright-report/
 /console/test-results/
+/operator-console/playwright-report/
+/operator-console/test-results/
+/operator-console/.vitest/
 /console/dist-drafts/
 /widget/e2e/hosts/dist/
 /widget/e2e/hosts/build/
