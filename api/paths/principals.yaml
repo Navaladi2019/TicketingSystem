@@ -62,7 +62,10 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [user, group]
+          enum: [user, group, external]
+          description: >
+            `external` is an outside user (ADR-017): a customer, partner or
+            guest, never a member of staff.
         display_name:
           type: [string, "null"]
           description: >

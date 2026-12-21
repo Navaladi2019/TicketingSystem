@@ -29,7 +29,8 @@ type Code string
 const (
 	TenantUnresolved          Code = "tenant_unresolved"
 	InvalidToken              Code = "invalid_token"
-	TenantSuspended           Code = "tenant_suspended" // ADR-016 D5
+	TenantSuspended           Code = "tenant_suspended"     // ADR-016 D5
+	ExternalNotAllowed        Code = "external_not_allowed" // ADR-017 D9, E1-6
 	IdempotencyKeyReuse       Code = "idempotency_key_reuse"
 	IdempotencyInFlight       Code = "idempotency_in_flight"
 	Forbidden                 Code = "forbidden"

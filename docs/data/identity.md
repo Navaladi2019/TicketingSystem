@@ -704,6 +704,11 @@ entry with subject type `external_access_settings` and the tenant id as
 subject, checked at commit. The primary key serves the only lookup, by
 `tenant_id`, so there is no other index.
 
+**Reader (TICK-1514):** `externalaccess.Load(ctx, tx)` in
+`internal/externalaccess/settings.go`, on every outside user's request, never
+cached. An unknown key, a wrong type, a duplicate member or an empty name is
+`ErrInvalidSettings` (500), so an unreadable document opens nothing.
+
 ## Integration principals (TICK-821)
 
 ADR-007 D4: a host backend calls the API with `client_credentials` on a

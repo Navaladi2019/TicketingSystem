@@ -1797,8 +1797,11 @@ export interface components {
         PrincipalName: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "user" | "group";
+            /**
+             * @description `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
+             * @enum {string}
+             */
+            kind: "user" | "group" | "external";
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
         };

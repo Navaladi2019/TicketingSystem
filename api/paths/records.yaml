@@ -3,6 +3,7 @@ paths:
   /api/v1/records/{entity}:
     get:
       operationId: listRecords
+      x-nava-external: true
       summary: List the records of an entity type the caller may read
       description: >
         Returns only the records the entity type's published ACL lets the
@@ -140,6 +141,7 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: createRecord
+      x-nava-external: true
       summary: Create a record of an entity type
       description: >
         Check order: authentication, then the entity type (an unknown key is a
@@ -250,6 +252,7 @@ paths:
   /api/v1/records/{entity}/{id}:
     get:
       operationId: getRecord
+      x-nava-external: true
       summary: Read a record
       description: >
         The caller must be allowed to read the record by the entity type's
@@ -430,6 +433,7 @@ paths:
   /api/v1/records/{entity}/{id}/history:
     get:
       operationId: getRecordHistory
+      x-nava-external: true
       summary: A record's change history
       description: >
         A caller who may read the record (its entity type's published ACL);
@@ -495,6 +499,7 @@ paths:
   /api/v1/records/{entity}/{id}/comments:
     post:
       operationId: addRecordComment
+      x-nava-external: true
       summary: Add a public comment or a work note to a record
       description: >
         Check order: authentication, then the entity type, then the record,
@@ -572,6 +577,7 @@ paths:
                 $ref: "../openapi.yaml#/components/schemas/Problem"
     get:
       operationId: listRecordComments
+      x-nava-external: true
       summary: List a record's comments, oldest first
       description: >
         A caller who may read the record (any other caller gets getRecord's
@@ -626,6 +632,7 @@ paths:
   /api/v1/records/{entity}/{id}/transitions:
     get:
       operationId: listRecordTransitions
+      x-nava-external: true
       summary: The state changes the caller may make on a record
       description: >
         The target states the caller may move the record to now, each with a
@@ -677,6 +684,7 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: transitionRecord
+      x-nava-external: true
       summary: Move a record to another state
       description: >
         Body `{to, comment?}` and nothing else: any other member is 400
