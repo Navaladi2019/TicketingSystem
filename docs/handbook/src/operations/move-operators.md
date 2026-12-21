@@ -1,7 +1,7 @@
 ---
 title: "Upgrade: move operators to their own accounts"
 section: operations
-status: in-progress
+status: delivered
 sources: [docs/operator/operators-realm.md, docs/adr/ADR-016-operator-tenant-management.md, docs/delivery/plan-adr-016.md, internal/platform/config/onboard.go, tools/realm-upgrade/realm-upgrade.mjs, deploy/keycloak/realm-nava-operators.production.json]
 adrs: [ADR-016]
 stories: [S67, S63]

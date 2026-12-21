@@ -1,7 +1,7 @@
 ---
 title: "Suspend a tenant"
 section: operations
-status: in-progress
+status: delivered
 sources: [docs/operator/onboarding.md, docs/adr/ADR-016-operator-tenant-management.md, internal/operatorcli/tenantstate.go, internal/server/operator_tenant_state.go, internal/workflow/interp/hold.go, deploy/compose/prometheus/rules/operator.yml]
 adrs: [ADR-016]
 stories: [S67, S63]

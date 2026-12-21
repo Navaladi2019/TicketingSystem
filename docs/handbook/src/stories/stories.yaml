@@ -606,7 +606,10 @@ stories:
   - id: S67
     issue: TICK-1488
     title: Suspend a tenant
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-21
+    verdict_comment: "TICK-1488 VERDICT: ACCEPTED; fresh-stack run 50813596087"
     bruno: S67
     evidence:
       - docs/acceptance/S67/README.md

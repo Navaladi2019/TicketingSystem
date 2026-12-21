@@ -53,22 +53,22 @@
 <tr>
 <td>D4, D8, D9 the suspend and reactivate route, its command and the alert</td>
 <td><a href="../stories/s67.html">S67</a>, <a href="../system/nava-onboard.html#suspend-reactivate-and-history-s67">nava-onboard</a>, <a href="../operations/observability.html#metrics-and-alerts">alerts</a></td>
-<td>built, story branch</td>
+<td>built</td>
 </tr>
 <tr>
 <td>D5 the 403 and the console notice; D7 nothing changes in Keycloak</td>
 <td><a href="../security/02-tenant-resolution.html#a-suspended-tenant-s67">Tenant resolution</a>, <a href="../system/console.html#the-suspended-notice-s67">The console</a></td>
-<td>built, story branch</td>
+<td>built</td>
 </tr>
 <tr>
 <td>D10 the audit fields and the history route</td>
 <td><a href="../database/audit.html#suspend-and-reactivate-entries-s67">Audit log</a></td>
-<td>built, story branch</td>
+<td>built</td>
 </tr>
 <tr>
 <td>D12 except its web client: the operators' own realm</td>
 <td><a href="../system/keycloak.html#the-operators-realm-s67">Keycloak</a></td>
-<td>built, story branch</td>
+<td>built</td>
 </tr>
 <tr>
 <td>D11, and D12's web client: the operators' web app</td>
@@ -132,7 +132,7 @@
 <h3>ADR ADR-013</h3><ul><li><a href="../adr/adr-007-a2.html">ADR-007-A2: requester widget v2, design tokens and tenant theme</a></li><li><a href="../adr/adr-013-a1.html">ADR-013-A1: per-user display time zone; business time uses a calendar zone</a></li><li><a href="../adr/adr-013-a2.html">ADR-013-A2: the No group queue</a></li><li><a href="../adr/adr-013-e1.html">ADR-013-E1: the tenant display name and versioned tenant settings</a></li><li><a href="../adr/adr-013-e2.html">ADR-013-E2: every role sees the tenant time zone (Me.tenant_time_zone)</a></li><li><a href="../adr/adr-013-e3.html">ADR-013-E3: host-client PKCE is refused on adopt and reconciled by realm-upgrade; two console storage keys</a></li><li><a href="../adr/adr-013-e4.html">ADR-013-E4: a refused sign-in stops on an error screen</a></li><li><a href="../adr/adr-013-e5.html">ADR-013-E5: blank fields on the ticket page</a></li><li><a href="../adr/adr-013-e6.html">ADR-013-E6: save again when someone else changed only other fields</a></li><li><a href="../adr/adr-013.html">ADR-013: Platform console frontend stack (D13)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../stories/s46.html">S46: Console foundation: sign in, see who you are, sign out</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../stories/s48.html">S48: Fulfiller workspace: pick up, note and resolve a ticket</a></li><li><a href="../stories/s49.html">S49: Admin console: ticket types, access rules, explainer and audit log</a></li><li><a href="../stories/s52.html">S52: A portal in the company&#x27;s own colours, where people reopen or cancel their requests</a></li><li><a href="../stories/s55.html">S55: Approve access changes, see their impact, and arrange the form in the console</a></li><li><a href="../stories/s57.html">S57: Draft screens: five future console screens to try on mock data</a></li><li><a href="../stories/s58.html">S58: Your own time zone in the console</a></li><li><a href="../stories/s60.html">S60: The ticket form changes with the category</a></li><li><a href="../stories/s61.html">S61: Set up ticket categories in the admin console</a></li><li><a href="../stories/s76.html">S76: See and hand out tickets that no team has</a></li><li><a href="../system/console-admin.html">The admin console</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/console-workspace.html">The fulfiller workspace</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/design-system.html">Design system: tokens, components and the form model</a></li><li><a href="../system/nava-core.html">nava-core</a></li></ul>
 <h3>ADR ADR-016</h3><ul><li><a href="../adr/adr-001.html">ADR-001: Platform blueprint</a></li><li><a href="../adr/adr-004-a3.html">ADR-004-A3: a platform audit log tenants can never read</a></li><li><a href="../adr/adr-011-e2.html">ADR-011-E2: messages for a suspended customer are refused</a></li><li><a href="../adr/adr-018.html">ADR-018: cancelling a failed setup</a></li><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li><li><a href="../adr/adr-022-a1.html">ADR-022-A1: the fence covers background jobs only</a></li><li><a href="../adr/adr-022.html">ADR-022: removing a tenant and its data</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../operations/finish-stuck-setups.html">Upgrade: finish stuck setups</a></li><li><a href="../operations/move-operators.html">Upgrade: move operators to their own accounts</a></li><li><a href="../operations/suspend-tenant.html">Suspend a tenant</a></li><li><a href="../security/01-token.html">1. Token validation</a></li><li><a href="../security/02-tenant-resolution.html">2. Tenant resolution</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../stories/s63.html">S63: List tenants</a></li><li><a href="../stories/s67.html">S67: Suspend a tenant</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 788c283a8a89 (2026-12-21)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 8d905aa6b565 (2026-12-21)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
