@@ -15,6 +15,8 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 **Status: ACCEPTED, 2026-12-14.** The owner said we need not follow Palantir's documentation, only what is viable here, and asked for "30 days before a contract expires" on Temporal. This text is therefore smaller than RFC-043 rev 1, with one addition, D11. The Technical Architect, Security and the Postgres specialist re-checked it: D11 and D3 hold, no path between tenants was found, and all their findings were text changes, now included. The CTO accepted D11 in place of the Q5 ruling. All three confirmed their items, and the Solution Architect accepted it after the CTO's go-ahead (TICK-1558, RFC-043 thread).
 
 > **Amended by [[ADR-019-A1-assignment-fairness-and-link-cap]]** (ACCEPTED 2026-12-17, after the SP-2 speed test failed): who can be assigned and what "open" means (D2, D8), a kept count for `least_open`, the order of locks (D9), a list of skipped dates (D11). Where the two differ, A1 wins. **Links (D3, and `linked` in D7) are postponed** by the owner (TICK-1583, 2026-12-16); A1 keeps their rules for later.
+>
+> **Amended by [[ADR-019-A3-actions-on-the-record-type]]** (ACCEPTED 2026-12-17, TICK-1595): there is no shared document and no `ontology_versions`. Each record type has its own document with its actions and rule sets (D1, D2, D4, D8), and a workflow version pins one version of it (D9). A hidden field in an action's criteria refuses (D5, D6), a new condition checks that a person is in the chosen team (D7), and an AI step is checked against two versions of the action (D13). D3 and D12 change slightly. Where they differ, A3 wins. Below, read "the ontology" as "the record type's document".
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
@@ -125,7 +127,7 @@ Every row also tests 401 and that another tenant's id is 404. Refusals write not
 
 | Operation | Scenarios |
 |---|---|
-| `GET`, `PUT /api/v1/ontology/draft` | 200; 403 not an admin; 412 stale; 422 bad shape, unknown reference, over a cap |
+| `GET`, `PUT /api/v1/ontology/draft` (replaced by [A3](ADR-019-A3-actions-on-the-record-type.md#api-test-scenarios), as are the next two rows) | 200; 403 not an admin; 412 stale; 422 bad shape, unknown reference, over a cap |
 | `POST /api/v1/ontology/draft:publish` | 200 with impact report; 403; 412; 422; repeat with the same key publishes once |
 | `GET /api/v1/ontology/versions/{n}` | 200; 403; 404 |
 | `POST …/actions/{key}` | 200; 200 replay, writes once; 403; 404 unknown action or unreadable record; 409 key reused with another body; 412; 422 inputs, `action_criteria_failed`, `link_target_not_found`, `link_cardinality` |
