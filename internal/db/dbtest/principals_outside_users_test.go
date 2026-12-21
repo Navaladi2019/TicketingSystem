@@ -60,17 +60,14 @@ const (
 		VALUES ($1, $2, 'external', NULL, 'outside@example.test', true, now())`
 )
 
-// allowOutsideUsers loosens today's schema, which refuses an outside user
-// (P17-03 allows one), and adds one to each of tenants A and B, beside a
+// seedOutsideUsers adds an outside user to each of tenants A and B, beside a
 // member of staff each and an integration in A.
-func allowOutsideUsers(t *testing.T) *pgx.Conn {
+func seedOutsideUsers(t *testing.T) *pgx.Conn {
 	t.Helper()
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA, tenantB}, nil)
 	seedIdentity(t, super, tenantA, tenantB)
-	exec(t, super, "ALTER TABLE principals DROP CONSTRAINT principals_kind_check")
-	exec(t, super, "ALTER TABLE principals ALTER COLUMN keycloak_user_id DROP NOT NULL")
 	exec(t, super, insertOutside, tenantA, outsideA)
 	exec(t, super, insertOutside, tenantB, outsideB)
 	exec(t, super, `INSERT INTO principals (tenant_id, id, kind, keycloak_user_id, enabled, synced_at)
@@ -115,7 +112,7 @@ func wantRLSRefusal(t *testing.T, what string, err error) {
 // of staff of its tenant, and no outside user, whose NULL Keycloak id it
 // cannot scan.
 func TestTICK1510OldBuildReadsStaffOnly(t *testing.T) {
-	allowOutsideUsers(t)
+	seedOutsideUsers(t)
 	got, err := staffPrincipals(asRole(t, "nava_groupsync"))
 	if err != nil {
 		t.Fatalf("the frozen SELECT: %v", err)
@@ -128,7 +125,7 @@ func TestTICK1510OldBuildReadsStaffOnly(t *testing.T) {
 // Red proof, and the Down migration: it restores the policies of before
 // exactly, and under them the same SELECT fails on the NULL id.
 func TestTICK1510OldPoliciesFailTheOldBuild(t *testing.T) {
-	super := allowOutsideUsers(t)
+	super := seedOutsideUsers(t)
 	m := manifest(t)
 	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)),
 		db.Migrations(), goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
@@ -155,7 +152,7 @@ func TestTICK1510OldPoliciesFailTheOldBuild(t *testing.T) {
 // nava_groupsync cannot see, change or create an outside user of its own
 // tenant; a member of staff it still can.
 func TestTICK1510GroupSyncNeverTouchesOutsideUsers(t *testing.T) {
-	super := allowOutsideUsers(t)
+	super := seedOutsideUsers(t)
 	sync := asRole(t, "nava_groupsync")
 	if got, want := strings.Join(principalIDs(t, sync, tenantA), ","), allPrincipalIDs(t, super, tenantA, "kind <> 'external'"); got != want {
 		t.Errorf("nava_groupsync sees %s, want A's staff only: %s", got, want)
@@ -183,7 +180,7 @@ func TestTICK1510GroupSyncNeverTouchesOutsideUsers(t *testing.T) {
 // Even with UPDATE on kind, nava_groupsync cannot turn a member of staff into
 // an outside user. No SELECT policy masks the refusal: WITH CHECK makes it.
 func TestTICK1510GroupSyncNeverMakesStaffExternal(t *testing.T) {
-	super := allowOutsideUsers(t)
+	super := seedOutsideUsers(t)
 	exec(t, super, "GRANT UPDATE (kind) ON principals TO nava_groupsync")
 	sync := asRole(t, "nava_groupsync")
 	// No WHERE and no RETURNING, so PostgreSQL applies only the UPDATE
@@ -200,7 +197,7 @@ func TestTICK1510GroupSyncNeverMakesStaffExternal(t *testing.T) {
 // Tenant wall: in A's transaction none of B's rows exist for nava_groupsync,
 // staff or outside, and with no tenant none do.
 func TestTICK1510TenantWall(t *testing.T) {
-	super := allowOutsideUsers(t)
+	super := seedOutsideUsers(t)
 	sync := asRole(t, "nava_groupsync")
 	if ids := principalIDs(t, sync, ""); len(ids) != 0 {
 		t.Errorf("no tenant set: nava_groupsync sees %v", ids)
@@ -227,7 +224,7 @@ func TestTICK1510TenantWall(t *testing.T) {
 // nava_app and nava_worker see every principal of their own tenant, outside
 // users included, and no other; principals_select names exactly them.
 func TestTICK1510OtherRolesUnchanged(t *testing.T) {
-	super := allowOutsideUsers(t)
+	super := seedOutsideUsers(t)
 	for _, role := range []string{"nava_app", "nava_worker"} {
 		conn := asRole(t, role)
 		for _, tenant := range []string{tenantA, tenantB} {

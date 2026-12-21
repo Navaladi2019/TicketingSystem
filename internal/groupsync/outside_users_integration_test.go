@@ -56,15 +56,6 @@ func outsideUsersSync(t *testing.T, super *pgx.Conn, dir *fakeDir, a, b uuid.UUI
 	dir.set(b, staff(b, "stays"))
 	must("first sync")
 
-	// Today's schema refuses an outside user; P17-03 (S69) allows one.
-	for _, q := range []string{
-		"ALTER TABLE principals DROP CONSTRAINT principals_kind_check",
-		"ALTER TABLE principals ALTER COLUMN keycloak_user_id DROP NOT NULL",
-	} {
-		if _, err := super.Exec(ctx, q); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, tid := range []uuid.UUID{a, a, b} {
 		if _, err := super.Exec(ctx, `INSERT INTO principals (tenant_id, id, kind, keycloak_user_id, email, enabled, synced_at)
 			VALUES ($1, $2, 'external', NULL, 'outside@example.test', true, now())`, tid, uuid.New()); err != nil {
