@@ -1,0 +1,16 @@
+{
+  "name": "@nava/operator-console",
+  "version": "1.0.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

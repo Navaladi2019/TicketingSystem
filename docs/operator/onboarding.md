@@ -30,7 +30,7 @@ nava-operator tenant create
 - **Errors.** The title, the code and the field pointer, in words, for `domain_claimed`, `onboarding_conflict`, `idempotency_key_reuse`, `invalid_idp_config`, 401, 403 and 429. `--output json` prints one JSON object on standard output for scripts.
 - **Exit codes.** `0` success; `1` refused by the server or the sign-in, any other 4xx, or any redirect (never followed); `2` usage; `3` network error, 5xx or 429 (shows `Retry-After`), safe to retry with the same key; the command never retries by itself. `nava-operator --help` lists them.
 
-`nava-onboard` publishes no port. On the compose stack, forward it with `sh docs/acceptance/guide/tools/tunnels.sh up` and use `--api-url http://127.0.0.1:18082`; the tunnel binds `127.0.0.1` only, so `http` is allowed. Stop it with `tunnels.sh down`. Elsewhere, reach `nava-onboard` through your own tunnel or private network; do not publish it.
+On the compose stack `nava-onboard` publishes its listener on `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`), for the operator web app (ADR-016 D11): use `--api-url http://127.0.0.1:18082`. It is bound to loopback only, so `http` is allowed. Elsewhere, reach `nava-onboard` through your own tunnel or private network over TLS; never expose it to the customers' network ([operators-realm.md](operators-realm.md)).
 
 Acceptance kit: [`docs/acceptance/S62/`](../acceptance/S62/README.md).
 
@@ -194,8 +194,8 @@ password. The accepted squatting risk is AR-037.
 
 ## Configuration (nava-onboard)
 
-The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service on the `internal` network,
-with no published port: the tenant ingress (nava-core's port) answers the operator
+The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service, published on the host's loopback only:
+the tenant ingress (nava-core's port) answers the operator
 route 501. From the host, call it inside its container, as `make stack-test-onboard`
 does, with the operator token in the environment, not on the command line:
 

@@ -35,8 +35,11 @@ type Lease struct {
 	BoxHTTPPort int `json:"box_http_port"`
 	BoxMgmtPort int `json:"box_mgmt_port"`
 	// CorePort is the host port of the task's own nava-core (kc leases only).
-	CorePort   int `json:"core_port,omitempty"`
-	ForwardPID int `json:"forward_pid,omitempty"`
+	CorePort int `json:"core_port,omitempty"`
+	// OperatorPort is the host port of the task's own nava-onboard, which
+	// serves the operator web app (kc leases only).
+	OperatorPort int `json:"operator_port,omitempty"`
+	ForwardPID   int `json:"forward_pid,omitempty"`
 	// ForwardStart identifies the forward process (its start time): a pid alone
 	// can name some other process after a reboot.
 	ForwardStart string    `json:"forward_start,omitempty"`

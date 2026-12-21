@@ -2,10 +2,23 @@
 # Mirrors `task console:embed`. It fails when the bundle, or the csp-nonce meta tag
 # in its index.html, is missing, so a binary never ships an empty site. Until the
 # console has a build (P14-05) the committed placeholder index.html is kept.
-.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack
+.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack operator-console-embed operator-console-build operator-console-airgap
 console-embed:
 	npm run build --if-present -w @nava/console
 	go run ./tools/ci/consoleembed
+
+## TICK-1498 (ADR-016 D11): the operator web app, embedded by nava-onboard only. Mirrors
+## `task operator-console:embed`. Its lint is in make lint (scripts/ci/ui-lint.sh) with the console's rules.
+operator-console-build: console-deps
+	npm run build -w @nava/operator-console
+
+operator-console-embed:
+	npm run build -w @nava/operator-console
+	go run ./tools/ci/consoleembed -dist operator-console/dist -out internal/consolebundle/operatorbundle/assets
+
+## The same air-gap rule as the console's (CI-C10).
+operator-console-airgap: operator-console-build
+	node console/scripts/airgap.mjs operator-console/dist
 
 ## TICK-1377: the console's own checks; the console job of the ci workflow runs them (TICK-1378). Lint is
 ## part of make lint (scripts/ci/ui-lint.sh: typecheck, ESLint with the CI-C2 bans, the gates' negative tests).

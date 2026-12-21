@@ -1422,6 +1422,11 @@ jobs:
         run: make console-hashed
       - name: Console embed check
         run: make console-embed
+      # TICK-1498 (ADR-016 D11): the operator web app, which only nava-onboard embeds.
+      - name: Operator console air-gap guard
+        run: make operator-console-airgap
+      - name: Operator console embed check
+        run: make operator-console-embed
       # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
       # data-nava-draft marker; the drafts build has both.
       - name: Console release build has no drafts

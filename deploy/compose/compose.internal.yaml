@@ -7,3 +7,5 @@ networks:
     internal: true
   operator:
     internal: true
+  operator-edge:
+    internal: true

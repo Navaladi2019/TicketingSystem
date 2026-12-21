@@ -6,6 +6,7 @@ package consolebundle
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -50,6 +51,12 @@ type Config struct {
 	Issuer string
 	// BuildID identifies the build, for the chunk-reload guard (T10).
 	BuildID string
+	// ConfigPath is where this app's configuration is served; empty means
+	// the console's, ConfigPath.
+	ConfigPath string
+	// ClientID is this app's Keycloak client; empty means the console's,
+	// ClientID.
+	ClientID string
 }
 
 // CSP returns the exact Content-Security-Policy for issuer, a realm URL; only
@@ -192,12 +199,13 @@ func Handler(fsys fs.FS, cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("consolebundle: read index.html: %w", err)
 	}
+	configPath, clientID := cmp.Or(cfg.ConfigPath, ConfigPath), cmp.Or(cfg.ClientID, ClientID)
 	// Marshalling a struct of plain strings cannot fail.
 	conf, _ := json.Marshal(struct {
 		Issuer   string `json:"issuer"`
 		ClientID string `json:"client_id"`
 		BuildID  string `json:"build_id"`
-	}{cfg.Issuer, ClientID, cfg.BuildID})
+	}{cfg.Issuer, clientID, cfg.BuildID})
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -217,7 +225,7 @@ func Handler(fsys fs.FS, cfg Config) (http.Handler, error) {
 			http.NotFound(w, r)
 			return
 		}
-		if p == ConfigPath {
+		if p == configPath {
 			h.Set("Content-Type", "application/json")
 			h.Set("Cache-Control", "no-cache")
 			serve(w, r, conf)
