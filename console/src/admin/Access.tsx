@@ -493,7 +493,7 @@ function Editor({ typeKey, loaded, onReload, filed, onFiled, onEdit }: { typeKey
                   </span>
                 ))}
                 <RuleSentence r={r} label={labels} />
-                <span className="ml-auto flex gap-2">
+                <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
                   <Button type="button" variant="outline" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
                     {t("admin.rule.edit", { name: r.name || "?" })}
                   </Button>
@@ -568,7 +568,7 @@ export function Access({ typeKey }: { typeKey: string }) {
   if (q.data === undefined) return <Spinner />
   return (
     <div className="flex max-w-6xl flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">{t("admin.access.title", { key: typeKey })}</h1>
         <Link to="/admin/types/$key" params={{ key: typeKey }} className="text-sm underline">
           {t("admin.access.back")}
