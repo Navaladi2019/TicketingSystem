@@ -53,28 +53,6 @@ func i5FloorCases(w *i5World, cases []i5F2Case, n int) []i5F2Case {
 	return out
 }
 
-// i5FloorMutants are the ADR's two mutants as list compilers. Each reads the
-// plan the same person has as staff.
-func i5FloorMutants() map[string]i5F2Compiler {
-	staff := func(p identity.Principal) identity.Principal {
-		p.Kind = identity.PrincipalKindUser
-		return p
-	}
-	return map[string]i5F2Compiler{
-		"floor_removed": func(c *i5F2Case, p identity.Principal, alias string, argBase int) (string, []any) {
-			return authz.CompileRead(c.bound(staff(p)), staff(p), alias, argBase)
-		},
-		// A list with AllRows set drops the access predicate, so a floor
-		// applied after it narrows nothing.
-		"floor_after_all_rows": func(c *i5F2Case, p identity.Principal, alias string, argBase int) (string, []any) {
-			if authz.ReadList(c.bound(staff(p)), staff(p), alias, argBase).AllRows {
-				return "true", nil
-			}
-			return authz.CompileRead(c.bound(p), p, alias, argBase)
-		},
-	}
-}
-
 // TestI5FloorAllowsMatchesTheReference: on every op, every document and every
 // record, an external caller gets what the reference says, and only on records
 // it requested.
