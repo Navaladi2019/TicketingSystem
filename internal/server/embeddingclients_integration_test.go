@@ -381,24 +381,27 @@ func TestEmbeddingClientConcurrentFirstPutGivesOne200AndOne428(t *testing.T) {
 	e := newETEnv(t)
 	ecRegister(t, e)
 	start := make(chan struct{})
-	codes := make(chan int, 2)
-	bodies := make(chan string, 2)
+	// One send per request, so a status is never paired with the other's body.
+	type result struct {
+		code int
+		body string
+	}
+	results := make(chan result, 2)
 	for _, key := range []string{"race-1", "race-2"} {
 		go func() {
 			<-start
 			rec := e.ecPut(t, "admin-a", ecClient, key, "", ecPutCreate)
-			codes <- rec.Code
-			bodies <- rec.Body.String()
+			results <- result{code: rec.Code, body: rec.Body.String()}
 		}()
 	}
 	close(start)
 	got := map[int]int{}
 	var lost string
 	for range 2 {
-		c, b := <-codes, <-bodies
-		got[c]++
-		if c != http.StatusOK {
-			lost = b
+		r := <-results
+		got[r.code]++
+		if r.code != http.StatusOK {
+			lost = r.body
 		}
 	}
 	if got[http.StatusOK] != 1 || got[http.StatusPreconditionRequired] != 1 {
