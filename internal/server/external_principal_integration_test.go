@@ -51,7 +51,7 @@ func TestExternalAssigneeAnswersAsAnUnknownUser(t *testing.T) {
 		},
 	} {
 		got, want := send(x), send(unknown)
-		wantProblem(t, got, http.StatusUnprocessableEntity, problem.ValidationFailed)
+		wantProblem(t, got, http.StatusUnprocessableEntity, problem.RecordInvalid)
 		if got.Code != want.Code || withoutInstance(t, got) != withoutInstance(t, want) {
 			t.Errorf("%s: external %d %s, unknown %d %s", name, got.Code, got.Body, want.Code, want.Body)
 		}

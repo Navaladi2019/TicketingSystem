@@ -115,7 +115,7 @@ func ruleID(pol *Policy, name string) string {
 }
 
 const targetSQL = `
-SELECT p.id,
+SELECT p.id, p.kind,
        ARRAY(SELECT gm.group_id FROM group_members gm
              JOIN groups g ON g.tenant_id = gm.tenant_id AND g.id = gm.group_id
              WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id AND g.deleted_at IS NULL
@@ -124,21 +124,25 @@ FROM principals p
 WHERE p.tenant_id = $1 AND p.id = $2 AND p.deleted_at IS NULL`
 
 // PrincipalOf is the principal a user of the transaction's tenant would be
-// when signed in: its id and its live groups, read in tx. found is false for
-// a user the tenant does not have (unknown, another tenant's, or removed from
-// the directory).
+// when signed in: its id, its kind and its live groups, read in tx. An
+// external user carries no groups, whatever group_members holds (ADR-017 D8).
+// found is false for a user the tenant does not have (unknown, another
+// tenant's, or removed from the directory).
 func PrincipalOf(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (p identity.Principal, found bool, err error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
 		return p, false, fmt.Errorf("authz: %w", err)
 	}
 	p.TenantID = tenant
-	err = tx.QueryRow(ctx, targetSQL, tenant, userID).Scan(&p.PrincipalID, &p.Groups)
+	err = tx.QueryRow(ctx, targetSQL, tenant, userID).Scan(&p.PrincipalID, &p.Kind, &p.Groups)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return identity.Principal{}, false, nil
 	}
 	if err != nil {
 		return identity.Principal{}, false, fmt.Errorf("authz: read principal: %w", err)
+	}
+	if p.Kind == identity.PrincipalKindExternal {
+		p.Groups = nil
 	}
 	return p, true, nil
 }

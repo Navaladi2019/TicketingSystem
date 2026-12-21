@@ -170,13 +170,20 @@ After the binding lookup (T09 Q1: 0.239 ms) has given the tenant, T17 reads
 the principal, its links and its group ids in one statement:
 
 ```sql
-SELECT p.id, p.enabled, p.federated_links,
+SELECT p.id, p.kind, p.enabled, p.federated_links,
        ARRAY(SELECT gm.group_id FROM group_members gm
              WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
              ORDER BY gm.group_id) AS groups
 FROM principals p
 WHERE p.tenant_id = $1 AND p.keycloak_user_id = $2;
 ```
+
+TICK-1513 added `p.kind` after the measurement below; it is a column of the
+same heap row, so the plan is the same. The resolver gives a tenant session
+only to the kinds `user` and `integration` (any other is a 401), and an
+`external` principal carries no groups, whatever `group_members` holds. The
+planner reads the kind too: see "The own-tickets floor" in
+[`acl-tables.md`](acl-tables.md#the-own-tickets-floor).
 
 | Query (`nava_app`) | Plan | Buffers (warm) | Time cold / warm |
 | --- | --- | --- | --- |

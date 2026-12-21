@@ -106,12 +106,13 @@ func flFaults(pol *Policy, planned []plannedPolicy, list ListRead) (faults []str
 	if len(list.Branches) > 0 || len(list.CountBranches) > 0 {
 		faults = append(faults, fmt.Sprintf("%d page and %d count branches, want one term", len(list.Branches), len(list.CountBranches)))
 	}
-	const floor = "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)"
+	const floor = "(r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)"
 	for name, sql := range map[string]string{"page": list.Where, "count": list.CountWhere} {
 		if sql == "false" {
 			continue
 		}
-		if !strings.HasPrefix(strings.TrimPrefix(sql, "("), floor) {
+		_, rest, found := strings.Cut(sql, floor)
+		if !found || strings.Trim(sql[:strings.Index(sql, floor)], "(") != "" || (rest != ")" && !strings.HasPrefix(rest, " AND ")) {
 			faults = append(faults, name+" does not start with the floor: "+sql)
 		}
 	}

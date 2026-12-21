@@ -234,6 +234,11 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	case err != nil:
 		return identity.Principal{}, fmt.Errorf("keycloak: resolve: %w", err)
 	}
+	// A tenant token is for staff and integrations (ADR-017 D1): an external
+	// person signs in to the portal, never here.
+	if p.Kind != identity.PrincipalKindUser && p.Kind != identity.PrincipalKindIntegration {
+		return identity.Principal{}, unresolved("principal kind may not sign in")
+	}
 	if !p.LinksKnown {
 		return identity.Principal{}, unresolved("federated links unknown")
 	}
@@ -258,7 +263,7 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	if groups == nil {
 		groups = []uuid.UUID{}
 	}
-	return identity.Principal{TenantID: b.TenantID, PrincipalID: p.ID, Groups: groups, IdPAlias: idp, ClientID: azp}, nil
+	return identity.Principal{TenantID: b.TenantID, PrincipalID: p.ID, Kind: p.Kind, Groups: groups, IdPAlias: idp, ClientID: azp}, nil
 }
 
 // ResolveOperator validates an operator access token: audience

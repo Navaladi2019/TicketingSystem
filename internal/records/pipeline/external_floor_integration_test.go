@@ -285,7 +285,9 @@ func TestExternalCallerStaysInItsTenant(t *testing.T) {
 }
 
 // CI-X3's plan half: an outside user's list and count read the requester
-// index, whatever the policies hold. No timing.
+// index. Under a policy that itself names a few records (shared with me,
+// assigned to me) PostgreSQL may start from those instead; no plan walks the
+// type. No timing.
 func TestExternalListUsesTheRequesterIndex(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
@@ -342,8 +344,15 @@ func TestExternalListUsesTheRequesterIndex(t *testing.T) {
 				if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+st.sql, st.args...).Scan(&plan); err != nil {
 					return err
 				}
-				if got := recordScans(t, plan); !slices.Equal(got, []string{"records_list_requester"}) {
-					t.Errorf("%s %s reads records through %v, want records_list_requester alone:\n%s", name, what, got, plan)
+				want := []string{"records_list_requester"}
+				switch name {
+				case "shared":
+					want = append(want, "records_pkey")
+				case "assignee":
+					want = append(want, "records_list_assignee")
+				}
+				if got := recordScans(t, plan); len(got) != 1 || !slices.Contains(want, got[0]) {
+					t.Errorf("%s %s reads records through %v, want one of %v:\n%s", name, what, got, want, plan)
 				}
 			}
 		}

@@ -211,7 +211,7 @@ func TestRoundTripsPerSignIn(t *testing.T) {
 	f := startFakePG(t, func(sql string) result {
 		switch {
 		case strings.Contains(sql, "FROM principals"):
-			return principalHandler([]*string{new(pid), new("t"), nil, new("{}")}, "")(sql)
+			return principalHandler([]*string{new(pid), new("user"), new("t"), nil, new("{}")}, "")(sql)
 		default:
 			return bindingHandler([][]*string{bindingRow(tenantX.String())}, [][]*string{{new("active")}}, "")(sql)
 		}
