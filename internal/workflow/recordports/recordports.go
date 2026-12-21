@@ -176,7 +176,7 @@ func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUI
 	if err != nil {
 		return fmt.Errorf("%w: %w", interp.ErrForbidden, err)
 	}
-	actor := identity.Principal{TenantID: tenantID}
+	actor := identity.Principal{TenantID: tenantID, Kind: identity.PrincipalKindSystem}
 	err = workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		causation, err := workerguard.ResolveCause(ctx, tx, cause)
 		if errors.Is(err, workerguard.ErrStaleCause) {

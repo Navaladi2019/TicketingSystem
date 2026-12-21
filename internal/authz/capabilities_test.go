@@ -11,7 +11,7 @@ import (
 )
 
 func TestOpsOf(t *testing.T) {
-	me := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	me := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	shape := NewRecordShape{InitialState: "new", FixedColumns: map[string]string{
 		"state": metadata.ColumnState, "requester": metadata.ColumnRequesterID,
 	}}

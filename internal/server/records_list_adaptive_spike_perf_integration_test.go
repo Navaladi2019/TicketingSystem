@@ -301,7 +301,7 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 		"m2": {agents, g["g6"], g["g6b"]}, "m3": {agents, g["g6"], g["g6b"], g["g6c"]},
 	}
 	for name, groups := range callers {
-		e.tokens[name] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Groups: groups}
+		e.tokens[name] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: groups}
 	}
 
 	t1 := time.Now()

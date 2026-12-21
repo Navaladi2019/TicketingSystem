@@ -36,7 +36,12 @@ var (
 type Principal struct {
 	TenantID    uuid.UUID
 	PrincipalID uuid.UUID
-	// Groups are platform group ids of this tenant, never IdP group names.
+	// Kind is one of the principal kinds below. Whoever builds a Principal
+	// sets it; the access planner grants nothing to an unset or unknown kind
+	// (ADR-017 D1).
+	Kind string
+	// Groups are platform group ids of this tenant, never IdP group names. An
+	// external principal has none, whatever group_members says.
 	Groups []uuid.UUID
 	// IdPAlias is the brokering IdP bound to the tenant, or empty for a
 	// local login.
@@ -48,13 +53,19 @@ type Principal struct {
 	ClientID string
 }
 
-// Principal kinds (principals.kind, ADR-007 D4), written by group sync. An
-// integration principal is a host backend's Keycloak service account; it has
-// no federated links. The resolver does not read the kind: it applies the
-// same checks to both.
+// Principal kinds. Group sync writes user and integration (principals.kind,
+// ADR-007 D4); an integration principal is a host backend's Keycloak service
+// account and has no federated links. An external principal is an outside user
+// (ADR-017 D1): it has no Keycloak id, so no token resolves to one, and the
+// access planner limits it to the records it requested (D8).
+//
+// PrincipalKindSystem is in memory only: the platform's own writer, with a
+// tenant and no principal id. No principals row ever has it.
 const (
 	PrincipalKindUser        = "user"
 	PrincipalKindIntegration = "integration"
+	PrincipalKindExternal    = "external"
+	PrincipalKindSystem      = "system"
 )
 
 // IdentityResolver turns a raw access token into a tenant principal. Only the
@@ -231,7 +242,9 @@ const TenantStateSuspended = "suspended"
 // PrincipalRecord is a principals row as group sync recorded it, with the
 // principal's group ids.
 type PrincipalRecord struct {
-	ID      uuid.UUID
+	ID uuid.UUID
+	// Kind is principals.kind.
+	Kind    string
 	Enabled bool
 	// LinksKnown is false when federated_links is NULL: sync has not recorded
 	// the user's links, which the resolver treats as unknown and refuses

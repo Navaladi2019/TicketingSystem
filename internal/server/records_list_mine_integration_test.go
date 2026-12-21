@@ -202,7 +202,7 @@ func TestListRecordsMineBranchesMatchTheSingleStatement(t *testing.T) {
 	}
 	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1([]authz.Rule{{ID: "mine", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true, Assignee: true, Shared: true}}})}
 	lq := pipeline.ListQuery{TenantID: e.a.id, DefinitionID: def, Where: "true", SortColumn: "updated_at", Desc: true, Limit: 1000}
-	lq.Branches, lq.Args = authz.ReadBranches(pol, identity.Principal{TenantID: e.a.id, PrincipalID: me}, "r", 2)
+	lq.Branches, lq.Args = authz.ReadBranches(pol, identity.Principal{TenantID: e.a.id, PrincipalID: me, Kind: identity.PrincipalKindUser}, "r", 2)
 	if len(lq.Branches) != 3 {
 		t.Fatalf("branches = %d, want 3", len(lq.Branches))
 	}
@@ -350,7 +350,7 @@ func TestListRecordsMineTotalIsCappedAtTheCap(t *testing.T) {
 				data["assignee"] = user.String()
 			}
 			if _, err := p.Write(t.Context(), tx, pipeline.Command{Op: pipeline.OpCreate, EntityKey: "ticket", Data: data,
-				Actor: identity.Principal{TenantID: e.a.id}, Source: pipeline.SourceSystem}); err != nil {
+				Actor: identity.Principal{TenantID: e.a.id, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem}); err != nil {
 				return err
 			}
 		}

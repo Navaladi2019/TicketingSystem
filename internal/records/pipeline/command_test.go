@@ -37,8 +37,8 @@ func (nopDefs) NumberFormat(context.Context, pgx.Tx, string, int) (numbering.Com
 // would panic if Write reached the database.
 func TestWriteRefusesBadCommands(t *testing.T) {
 	p := pipeline.New(fakeAuthz{}, nopDefs{}, pipeline.NoopSink{}, pipeline.PoolRunner{}, pipeline.SystemClock{})
-	user := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
-	system := identity.Principal{TenantID: user.TenantID}
+	user := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
+	system := identity.Principal{TenantID: user.TenantID, Kind: identity.PrincipalKindSystem}
 	valid := pipeline.Command{Op: pipeline.OpCreate, EntityKey: "incident", Actor: user, Source: pipeline.SourceUser}
 	cases := map[string]func(c *pipeline.Command){
 		"unknown op":               func(c *pipeline.Command) { c.Op = 0 },
@@ -107,7 +107,7 @@ func TestNewNeedsEveryDependency(t *testing.T) {
 // as well as the pipeline's own ErrInvalidCommand.
 func TestWorkflowWriteAtDepthZeroIsInvalidEntry(t *testing.T) {
 	p := pipeline.New(fakeAuthz{}, nopDefs{}, pipeline.NoopSink{}, pipeline.PoolRunner{}, pipeline.SystemClock{})
-	c := pipeline.Command{Op: pipeline.OpCreate, EntityKey: "incident", Actor: identity.Principal{TenantID: uuid.New()},
+	c := pipeline.Command{Op: pipeline.OpCreate, EntityKey: "incident", Actor: identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindSystem},
 		Source: pipeline.SourceWorkflow}
 	if _, err := p.Write(context.Background(), nil, c); !errors.Is(err, outbox.ErrInvalidEntry) || !errors.Is(err, pipeline.ErrInvalidCommand) {
 		t.Fatalf("err = %v, want ErrInvalidEntry and ErrInvalidCommand", err)

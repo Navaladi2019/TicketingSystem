@@ -26,7 +26,7 @@ func g3() uuid.UUID     { return uuid.MustParse("0a000000-0000-4000-8000-0000000
 
 // me is the caller, in groups g1 and g2.
 func me() identity.Principal {
-	return identity.Principal{TenantID: tenant(), PrincipalID: caller(), Groups: []uuid.UUID{g1(), g2()}}
+	return identity.Principal{TenantID: tenant(), PrincipalID: caller(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g1(), g2()}}
 }
 
 func pol(rules ...authz.Rule) *authz.Policy {
@@ -56,7 +56,7 @@ func TestAllows(t *testing.T) {
 	withAsg := func(id uuid.UUID) authz.Row { r := open; r.AssigneeID = new(id); return r }
 	withGroup := func(id uuid.UUID) authz.Row { r := open; r.AssignmentGroupID = new(id); return r }
 	shared := func(ids ...uuid.UUID) authz.Row { r := open; r.SharedWith = ids; return r }
-	nobody := identity.Principal{TenantID: tenant()} // a principal with no id
+	nobody := identity.Principal{TenantID: tenant(), Kind: identity.PrincipalKindUser} // a principal with no id
 
 	cases := []struct {
 		name   string
@@ -112,7 +112,7 @@ func TestAllows(t *testing.T) {
 		{"my_groups on assignment_group_id", pol(rw("r", everyone(), callerCond("assignment_group_id", "in", "my_groups"))), me(), authz.OpRead, withGroup(g2()), "r"},
 		{"my_groups, another group", pol(rw("r", everyone(), callerCond("assignment_group_id", "in", "my_groups"))), me(), authz.OpRead, withGroup(g3()), ""},
 		{"my_groups, no group", pol(rw("r", everyone(), callerCond("assignment_group_id", "in", "my_groups"))), me(), authz.OpRead, open, ""},
-		{"my_groups for a caller in no group", pol(rw("r", everyone(), callerCond("assignment_group_id", "in", "my_groups"))), identity.Principal{TenantID: tenant(), PrincipalID: caller()}, authz.OpRead, withGroup(g1()), ""},
+		{"my_groups for a caller in no group", pol(rw("r", everyone(), callerCond("assignment_group_id", "in", "my_groups"))), identity.Principal{TenantID: tenant(), PrincipalID: caller(), Kind: identity.PrincipalKindUser}, authz.OpRead, withGroup(g1()), ""},
 		{"my_groups on requester_id is invalid", pol(rw("r", everyone(), callerCond("requester_id", "in", "my_groups"))), me(), authz.OpRead, withReq(g1()), ""},
 
 		{"unknown column", pol(rw("r", everyone(), cond("data.priority", "eq", "high"))), me(), authz.OpRead, open, ""},
@@ -271,7 +271,7 @@ func TestACLCanRead(t *testing.T) {
 	if err := a.CanRead(ctx, tx, me(), "incident", row); err != nil || key != "incident" {
 		t.Fatalf("requester: %v (key %q)", err, key)
 	}
-	if err := a.CanRead(ctx, tx, identity.Principal{TenantID: tenant(), PrincipalID: other()}, "incident", row); !errors.Is(err, authz.ErrNotVisible) {
+	if err := a.CanRead(ctx, tx, identity.Principal{TenantID: tenant(), PrincipalID: other(), Kind: identity.PrincipalKindUser}, "incident", row); !errors.Is(err, authz.ErrNotVisible) {
 		t.Fatalf("someone else: %v, want ErrNotVisible", err)
 	}
 	// A principal of another tenant is refused before the policy is read:
@@ -362,7 +362,7 @@ func TestUUIDTexts(t *testing.T) {
 // Every argument CompileRead binds encodes in pgx's exec mode, which has no
 // parameter types: never a []uuid.UUID, including for an empty group set.
 func TestCompileReadArgsEncodeWithoutTypes(t *testing.T) {
-	noGroups := identity.Principal{TenantID: tenant(), PrincipalID: caller()}
+	noGroups := identity.Principal{TenantID: tenant(), PrincipalID: caller(), Kind: identity.PrincipalKindUser}
 	p := pol(rw("a", authz.Subject{Shared: true}, callerCond("assignment_group_id", "in", "my_groups")),
 		rw("b", authz.Subject{Requester: true, Shared: true}, cond("requester_id", "in", other().String())))
 	for _, principal := range []identity.Principal{me(), noGroups} {

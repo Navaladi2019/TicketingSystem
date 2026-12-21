@@ -132,7 +132,7 @@ func tenantCalls() []call {
 
 func principalCtx(t *testing.T) context.Context {
 	t.Helper()
-	return identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	return identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 }
 
 func testHandlers(t *testing.T) *handlers {
@@ -159,7 +159,7 @@ func TestTenantHandlersRefuseWithoutAPrincipal(t *testing.T) {
 	for _, c := range tenantCalls() {
 		for name, ctx := range map[string]context.Context{
 			"no principal":  t.Context(),
-			"nil principal": identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New()}),
+			"nil principal": identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser}),
 		} {
 			// The entity-type endpoints need only the tenant; a nil principal id
 			// is refused by the record endpoints alone, and by the pool check
@@ -333,7 +333,7 @@ func TestCursorRoutesRefuseAPrincipalWithoutATenant(t *testing.T) {
 	h := testHandlers(t)
 	h.pool, h.cursors, h.audit, h.acl = pool, ring, &read.Reader{}, authz.ACL{}
 	// No tenant: the cursor claims cannot be built, so no query may run.
-	ctx := identity.NewContext(t.Context(), identity.Principal{PrincipalID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 
 	if _, err := h.ListEntityTypes(ctx, api.ListEntityTypesRequestObject{}); !errors.Is(err, cursor.ErrNoPrincipal) {
 		t.Errorf("ListEntityTypes: err = %v, want cursor.ErrNoPrincipal", err)

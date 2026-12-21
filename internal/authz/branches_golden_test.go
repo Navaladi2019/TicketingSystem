@@ -32,14 +32,14 @@ func goldenPrincipals() map[string]identity.Principal {
 	c := id("0a000000-0000-4000-8000-0000000000c1")
 	listed := id("44444444-4444-4444-8444-444444444444")
 	return map[string]identity.Principal{
-		"no_id_no_groups":    {TenantID: t},
-		"id_no_groups":       {TenantID: t, PrincipalID: c},
-		"admin_group":        {TenantID: t, PrincipalID: c, Groups: []uuid.UUID{id("11111111-1111-4111-8111-111111111111")}},
-		"service_desk_group": {TenantID: t, PrincipalID: c, Groups: []uuid.UUID{id("22222222-2222-4222-8222-222222222222")}},
-		"auditor_group":      {TenantID: t, PrincipalID: c, Groups: []uuid.UUID{id("33333333-3333-4333-8333-333333333333")}},
-		"other_group":        {TenantID: t, PrincipalID: c, Groups: []uuid.UUID{id("66666666-6666-4666-8666-666666666666")}},
-		"listed_user":        {TenantID: t, PrincipalID: listed},
-		"listed_user_group":  {TenantID: t, PrincipalID: listed, Groups: []uuid.UUID{id("55555555-5555-4555-8555-555555555555")}},
+		"no_id_no_groups":    {TenantID: t, Kind: identity.PrincipalKindUser},
+		"id_no_groups":       {TenantID: t, PrincipalID: c, Kind: identity.PrincipalKindUser},
+		"admin_group":        {TenantID: t, PrincipalID: c, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{id("11111111-1111-4111-8111-111111111111")}},
+		"service_desk_group": {TenantID: t, PrincipalID: c, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{id("22222222-2222-4222-8222-222222222222")}},
+		"auditor_group":      {TenantID: t, PrincipalID: c, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{id("33333333-3333-4333-8333-333333333333")}},
+		"other_group":        {TenantID: t, PrincipalID: c, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{id("66666666-6666-4666-8666-666666666666")}},
+		"listed_user":        {TenantID: t, PrincipalID: listed, Kind: identity.PrincipalKindUser},
+		"listed_user_group":  {TenantID: t, PrincipalID: listed, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{id("55555555-5555-4555-8555-555555555555")}},
 	}
 }
 

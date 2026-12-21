@@ -43,7 +43,7 @@ func nullETagDigests() []string {
 }
 
 func principal() identity.Principal {
-	return identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	return identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 }
 
 func TestSetPrincipalTimeZoneRefusesABadZoneBeforeTheDatabase(t *testing.T) {

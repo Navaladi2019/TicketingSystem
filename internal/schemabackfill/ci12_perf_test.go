@@ -312,7 +312,7 @@ func (w *ci12Writers) write(id uuid.UUID, val string) error {
 			}
 			_, err := w.pipe.Write(ctx, tx, pipeline.Command{Op: pipeline.OpUpdate, EntityKey: w.key, RecordID: id,
 				ExpectedVersion: version, Data: map[string]any{"summary": val},
-				Actor: identity.Principal{TenantID: w.tenant}, Source: pipeline.SourceSystem})
+				Actor: identity.Principal{TenantID: w.tenant, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem})
 			return err
 		})
 		if errors.Is(err, pipeline.ErrVersionConflict) || errors.Is(err, pipeline.ErrRetryable) {

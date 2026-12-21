@@ -100,7 +100,7 @@ func TestT17ResolvesFromBindingAndPrincipal(t *testing.T) {
 	}
 	// Groups in id order, as the measured query sorts them.
 	want := identity.Principal{
-		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA),
+		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA), Kind: identity.PrincipalKindUser,
 		Groups:   []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
 		ClientID: "nava-web",
 	}

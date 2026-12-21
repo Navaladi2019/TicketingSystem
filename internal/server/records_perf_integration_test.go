@@ -546,7 +546,7 @@ func (e *perfEnv) actors(t *testing.T) {
 		for _, k := range []int{0, 17, 34} {
 			g = append(g, md5id(fmt.Sprintf("g%d/%d", r.tn, (u+k)%perfGroups)))
 		}
-		return identity.Principal{TenantID: r.tenant, PrincipalID: md5id(fmt.Sprintf("u%d/%d", r.tn, u)), Groups: g}
+		return identity.Principal{TenantID: r.tenant, PrincipalID: md5id(fmt.Sprintf("u%d/%d", r.tn, u)), Kind: identity.PrincipalKindUser, Groups: g}
 	}
 	for n := 1; n <= perfLargeActors; n++ {
 		tok := "agent-" + strconv.Itoa(n)
@@ -565,7 +565,7 @@ func (e *perfEnv) actors(t *testing.T) {
 			t.Fatal(err)
 		}
 		tok := "req-" + strconv.Itoa(len(e.requesters)+1)
-		e.tokens[tok] = identity.Principal{TenantID: ts[0].tenant, PrincipalID: id}
+		e.tokens[tok] = identity.Principal{TenantID: ts[0].tenant, PrincipalID: id, Kind: identity.PrincipalKindUser}
 		e.requesters = append(e.requesters, tok)
 	}
 	hrows.Close()

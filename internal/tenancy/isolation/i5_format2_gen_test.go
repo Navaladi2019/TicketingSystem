@@ -85,7 +85,7 @@ func (c *i5F2Case) bound(p identity.Principal) *authz.Policy {
 	}
 	groups := slices.Clone(p.Groups)
 	slices.SortFunc(groups, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
-	key := fmt.Sprintf("%p/%s/%s/%v", c.Policy, p.TenantID, p.PrincipalID, groups)
+	key := fmt.Sprintf("%p/%s/%s/%s/%v", c.Policy, p.TenantID, p.Kind, p.PrincipalID, groups)
 	if v, ok := c.boundMemo.Load(key); ok {
 		return v.(*authz.Policy) //nolint:forcetypeassert // only bound stores
 	}
@@ -649,7 +649,7 @@ func i5F2Shapes(w *i5World, cases []i5F2Case) map[string]bool {
 				reach[name]++
 			}
 			for _, row := range w.Records[:20] {
-				if _, valid := i5RefPolicy(d, np, identity.Principal{PrincipalID: w.Users[0]}, row.Row); !valid {
+				if _, valid := i5RefPolicy(d, np, identity.Principal{PrincipalID: w.Users[0], Kind: identity.PrincipalKindUser}, row.Row); !valid {
 					has["voided policy"] = true
 				}
 			}
@@ -668,7 +668,7 @@ func i5F2Shapes(w *i5World, cases []i5F2Case) map[string]bool {
 			})
 		}
 		for _, np := range d.Policies {
-			p := identity.Principal{PrincipalID: w.Users[0]}
+			p := identity.Principal{PrincipalID: w.Users[0], Kind: identity.PrincipalKindUser}
 			for _, rec := range w.Records {
 				v, valid := i5RefPolicy(d, np, p, rec.Row)
 				pv, pvalid := i5RefPolicy(authz.Document{Conditions: c.Prev, Policies: d.Policies}, np, p, rec.Row)
@@ -801,7 +801,7 @@ func i5F2Agree(w *i5World, cases []i5F2Case, n int) (proper, total int, err erro
 // i5NoIDCaller is p with no id, in p's groups or, when p has none, in the
 // first two of the tenant's groups.
 func i5NoIDCaller(w *i5World, p identity.Principal) identity.Principal {
-	q := identity.Principal{TenantID: p.TenantID, Groups: slices.Clone(p.Groups)}
+	q := identity.Principal{TenantID: p.TenantID, Kind: identity.PrincipalKindUser, Groups: slices.Clone(p.Groups)}
 	if len(q.Groups) == 0 {
 		q.Groups = slices.Clone(w.Groups[:2])
 	}
@@ -851,7 +851,7 @@ func TestI5Format2CapCasesPlanAsTheCapsSay(t *testing.T) {
 	w, cases := i5F2Generate(i5DefaultSeed)
 	// Eight drawn callers and one in no group with no id, so a valid policy
 	// cannot grant every row through member_of whatever the seed draws.
-	principals := append(slices.Clone(cases[0].Principals[:8]), identity.Principal{TenantID: w.Tenant})
+	principals := append(slices.Clone(cases[0].Principals[:8]), identity.Principal{TenantID: w.Tenant, Kind: identity.PrincipalKindUser})
 	for _, cc := range w.i5CapCases() {
 		for _, np := range cc.Policy.Document.Policies {
 			want, listed := cc.Valid[np.Name]
@@ -957,8 +957,8 @@ func TestI5ReferenceKnowsD5(t *testing.T) {
 	doc := func(when authz.Node, conds ...authz.Condition) *authz.Policy {
 		return &authz.Policy{Document: authz.Document{Format: 2, Conditions: conds, Policies: []authz.NamedPolicy{{Name: "p", Ops: []string{authz.OpRead}, When: when}}}}
 	}
-	caller := identity.Principal{PrincipalID: u, Groups: []uuid.UUID{g}}
-	noID := identity.Principal{Groups: []uuid.UUID{g}}
+	caller := identity.Principal{PrincipalID: u, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g}}
+	noID := identity.Principal{Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g}}
 	for _, tc := range []struct {
 		name string
 		pol  *authz.Policy

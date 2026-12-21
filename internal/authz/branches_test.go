@@ -35,7 +35,7 @@ func TestReadBranches(t *testing.T) {
 		t.Errorf("everyone rule: %q, want [true]", br)
 	}
 	// No rule can match: no branch (the caller falls back to CompileRead's "false").
-	if br, args := authz.ReadBranches(pol(), identity.Principal{TenantID: tenant()}, "r", 2); len(br) != 0 || len(args) != 0 {
+	if br, args := authz.ReadBranches(pol(), identity.Principal{TenantID: tenant(), Kind: identity.PrincipalKindUser}, "r", 2); len(br) != 0 || len(args) != 0 {
 		t.Errorf("no rule: %q %v, want none", br, args)
 	}
 	// Conditions ride on every branch of their rule.
