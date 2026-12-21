@@ -19,10 +19,6 @@
   "roles": {
     "realm": [
       {
-        "name": "nava-operator",
-        "description": "Platform operator (D-P12). Assignable only by the platform service account."
-      },
-      {
         "name": "tenant-admin",
         "description": "Administrator of the user's own tenant. Holds no realm-management role."
       }
@@ -294,29 +290,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "nava-operator-audience",
-      "description": "Audience nava-operator-api for operator tokens (D-P12).",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "false",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "nava-operator-api-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "nava-operator-api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
     }
   ],
   "clients": [
@@ -384,34 +357,6 @@
       "fullScopeAllowed": false
     },
     {
-      "clientId": "nava-operator-api",
-      "name": "Operator API audience (bearer only)",
-      "enabled": true,
-      "bearerOnly": true,
-      "publicClient": false,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "fullScopeAllowed": false
-    },
-    {
-      "clientId": "nava-operator-cli",
-      "name": "Operator sign-in (dev and tests)",
-      "enabled": true,
-      "publicClient": true,
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": true,
-      "fullScopeAllowed": false,
-      "authenticationFlowBindingOverrides": {
-        "direct_grant": "00000000-0000-4000-8000-0000000000f1"
-      },
-      "defaultClientScopes": [
-        "basic",
-        "roles",
-        "nava-operator-audience"
-      ],
-      "optionalClientScopes": []
-    },
-    {
       "clientId": "nava-platform",
       "name": "Runtime directory service account (Keycloak admin API): users and groups only; no realm or IdP role",
       "enabled": true,
@@ -474,12 +419,6 @@
       "client": "nava-test",
       "roles": [
         "tenant-admin"
-      ]
-    },
-    {
-      "client": "nava-operator-cli",
-      "roles": [
-        "nava-operator"
       ]
     }
   ],
@@ -694,25 +633,6 @@
         "/t/00000000-0000-4000-8000-0000000000b1/ou/eng/platform",
         "/t/00000000-0000-4000-8000-0000000000b1/service-desk"
       ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-00000000f001",
-      "username": "operator@nava.test",
-      "email": "operator@nava.test",
-      "emailVerified": true,
-      "firstName": "Op",
-      "lastName": "Erator",
-      "enabled": true,
-      "credentials": [
-        {
-          "type": "password",
-          "value": "dev-only-operator",
-          "temporary": false
-        }
-      ],
-      "realmRoles": [
-        "nava-operator"
-      ]
     }
   ],
   "groups": [
@@ -866,71 +786,8 @@
       ]
     }
   ],
-  "authenticatorConfig": [
-    {
-      "alias": "nava-deny-non-operator",
-      "config": {
-        "condUserRole": "nava-operator",
-        "negate": "true"
-      }
-    }
-  ],
+  "authenticatorConfig": [],
   "authenticationFlows": [
-    {
-      "id": "00000000-0000-4000-8000-0000000000f1",
-      "alias": "nava-operator-direct-grant",
-      "description": "Direct grant for nava-operator-cli: only holders of nava-operator get a token (the audience mapper alone does not check the role).",
-      "providerId": "basic-flow",
-      "topLevel": true,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "direct-grant-validate-username",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false
-        },
-        {
-          "authenticator": "direct-grant-validate-password",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 20,
-          "userSetupAllowed": false
-        },
-        {
-          "flowAlias": "nava-operator-direct-grant-role-check",
-          "authenticatorFlow": true,
-          "requirement": "CONDITIONAL",
-          "priority": 30,
-          "userSetupAllowed": false
-        }
-      ]
-    },
-    {
-      "alias": "nava-operator-direct-grant-role-check",
-      "description": "Deny unless the user holds nava-operator.",
-      "providerId": "basic-flow",
-      "topLevel": false,
-      "builtIn": false,
-      "authenticationExecutions": [
-        {
-          "authenticator": "conditional-user-role",
-          "authenticatorConfig": "nava-deny-non-operator",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 10,
-          "userSetupAllowed": false
-        },
-        {
-          "authenticator": "deny-access-authenticator",
-          "authenticatorFlow": false,
-          "requirement": "REQUIRED",
-          "priority": 20,
-          "userSetupAllowed": false
-        }
-      ]
-    },
     {
       "alias": "nava-first-broker-login",
       "description": "ADR-001 A.1: create if unique, then add to the organization. No link, no confirm, no email verification.",
@@ -957,108 +814,108 @@
   ],
   "components": {
     "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy": [
-        {
-          "name": "Trusted Hosts",
-          "providerId": "trusted-hosts",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {
-            "host-sending-registration-request-must-match": [
-              "true"
-            ],
-            "client-uris-must-match": [
-              "true"
-            ]
-          }
-        },
-        {
-          "name": "Consent Required",
-          "providerId": "consent-required",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {}
-        },
-        {
-          "name": "Full Scope Disabled",
-          "providerId": "scope",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {}
-        },
-        {
-          "name": "Max Clients Limit",
-          "providerId": "max-clients",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {
-            "max-clients": [
-              "200"
-            ]
-          }
-        },
-        {
-          "name": "Allowed Protocol Mapper Types",
-          "providerId": "allowed-protocol-mappers",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {
-            "allowed-protocol-mapper-types": [
-              "oidc-usermodel-property-mapper",
-              "oidc-usermodel-attribute-mapper",
-              "oidc-full-name-mapper",
-              "oidc-sha256-pairwise-sub-mapper",
-              "saml-user-property-mapper",
-              "saml-user-attribute-mapper",
-              "saml-role-list-mapper"
-            ]
-          }
-        },
-        {
-          "name": "Allowed Client Scopes",
-          "providerId": "allowed-client-templates",
-          "subType": "anonymous",
-          "subComponents": {},
-          "config": {
-            "allow-default-scopes": [
-              "true"
-            ]
-          }
-        },
-        {
-          "name": "Allowed Protocol Mapper Types",
-          "providerId": "allowed-protocol-mappers",
-          "subType": "authenticated",
-          "subComponents": {},
-          "config": {
-            "allowed-protocol-mapper-types": [
-              "oidc-usermodel-property-mapper",
-              "oidc-usermodel-attribute-mapper",
-              "oidc-full-name-mapper",
-              "oidc-sha256-pairwise-sub-mapper",
-              "saml-user-property-mapper",
-              "saml-user-attribute-mapper",
-              "saml-role-list-mapper"
-            ]
-          }
-        },
-        {
-          "name": "Allowed Client Scopes",
-          "providerId": "allowed-client-templates",
-          "subType": "authenticated",
-          "subComponents": {},
-          "config": {
-            "allowed-client-scopes": [
-              "basic",
-              "nava-idp",
-              "nava-api-audience",
-              "organization"
-            ],
-            "allow-default-scopes": [
-              "false"
-            ]
-          }
+      {
+        "name": "Trusted Hosts",
+        "providerId": "trusted-hosts",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {
+          "host-sending-registration-request-must-match": [
+            "true"
+          ],
+          "client-uris-must-match": [
+            "true"
+          ]
         }
-      ],
+      },
+      {
+        "name": "Consent Required",
+        "providerId": "consent-required",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {}
+      },
+      {
+        "name": "Full Scope Disabled",
+        "providerId": "scope",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {}
+      },
+      {
+        "name": "Max Clients Limit",
+        "providerId": "max-clients",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {
+          "max-clients": [
+            "200"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Protocol Mapper Types",
+        "providerId": "allowed-protocol-mappers",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {
+          "allowed-protocol-mapper-types": [
+            "oidc-usermodel-property-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "oidc-full-name-mapper",
+            "oidc-sha256-pairwise-sub-mapper",
+            "saml-user-property-mapper",
+            "saml-user-attribute-mapper",
+            "saml-role-list-mapper"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Client Scopes",
+        "providerId": "allowed-client-templates",
+        "subType": "anonymous",
+        "subComponents": {},
+        "config": {
+          "allow-default-scopes": [
+            "true"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Protocol Mapper Types",
+        "providerId": "allowed-protocol-mappers",
+        "subType": "authenticated",
+        "subComponents": {},
+        "config": {
+          "allowed-protocol-mapper-types": [
+            "oidc-usermodel-property-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "oidc-full-name-mapper",
+            "oidc-sha256-pairwise-sub-mapper",
+            "saml-user-property-mapper",
+            "saml-user-attribute-mapper",
+            "saml-role-list-mapper"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Client Scopes",
+        "providerId": "allowed-client-templates",
+        "subType": "authenticated",
+        "subComponents": {},
+        "config": {
+          "allowed-client-scopes": [
+            "basic",
+            "nava-idp",
+            "nava-api-audience",
+            "organization"
+          ],
+          "allow-default-scopes": [
+            "false"
+          ]
+        }
+      }
+    ],
     "org.keycloak.userprofile.UserProfileProvider": [
       {
         "providerId": "declarative-user-profile",

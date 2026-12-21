@@ -243,27 +243,33 @@ func queryString(q url.Values) string {
 // getJSON sends one authenticated GET and decodes a 200 body into v. On
 // anything else it prints the reason and returns the exit code with ok false.
 func (c *cmd) getJSON(ctx context.Context, target, token string, v any) (int, bool) {
+	_, rc, ok := c.getJSONHeader(ctx, target, token, v)
+	return rc, ok
+}
+
+// getJSONHeader is getJSON that also returns the response headers of a 200.
+func (c *cmd) getJSONHeader(ctx context.Context, target, token string, v any) (http.Header, int, bool) {
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return c.fail(usagef("--api-url is not usable")), false
+		return nil, c.fail(usagef("--api-url is not usable")), false
 	}
 	hr.Header.Set("Authorization", "Bearer "+token)
 	hr.Header.Set("Accept", "application/json, application/problem+json")
 	status, hdr, rb, err := c.do(hr)
 	if errors.Is(err, errRedirect) {
 		fmt.Fprintf(c.env.Stderr, "nava-operator: %s\n", err)
-		return c.result(ExitRefused, map[string]any{"result": "redirect_refused"}), false
+		return nil, c.result(ExitRefused, map[string]any{"result": "redirect_refused"}), false
 	}
 	if err != nil {
 		fmt.Fprintf(c.env.Stderr, "nava-operator: cannot reach the operator API: %s\nThis is a read; run it again.\n", err)
-		return c.result(ExitRetry, map[string]any{"result": "network_error"}), false
+		return nil, c.result(ExitRetry, map[string]any{"result": "network_error"}), false
 	}
 	if status == http.StatusOK {
 		if json.Unmarshal(rb, v) != nil {
 			fmt.Fprintln(c.env.Stderr, "nava-operator: the API answered 200 with an unreadable body. Run it again.")
-			return c.result(ExitRetry, map[string]any{"result": "unreadable_response"}), false
+			return nil, c.result(ExitRetry, map[string]any{"result": "unreadable_response"}), false
 		}
-		return 0, true
+		return hdr, 0, true
 	}
 	var p problem
 	jsonBody := json.Unmarshal(rb, &p) == nil
@@ -289,7 +295,7 @@ func (c *cmd) getJSON(ctx context.Context, target, token string, v any) (int, bo
 	if exit == ExitRetry {
 		out["result"] = "retry"
 	}
-	return c.result(exit, out), false
+	return nil, c.result(exit, out), false
 }
 
 // explainRead adds the read routes' own hints to explain.

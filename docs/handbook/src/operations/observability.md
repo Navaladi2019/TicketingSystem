@@ -2,7 +2,7 @@
 title: "Traces, logs and metrics"
 section: operations
 status: delivered
-sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example]
+sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go]
 ---
 
 Every nava service emits three signals. Locally, all of them land in two browser UIs that `task stack:up` starts (profile `operator`).
@@ -60,6 +60,7 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 | Alert | Fires when | Where to look |
 |---|---|---|
+| `OperatorTenantSuspended` (warning) | `operator_tenant_state_changes_total{to="suspended"}` grew in the last 15 minutes: an operator suspended a tenant ([S67](../stories/s67.md), ADR-016 D8). It is a notice, not a fault. It can miss a suspension made just before `nava-onboard` stops or just after it starts, or one whose commit reply was lost. Suspensions within 15 minutes of each other show as one alert | The nava-onboard WARN line `tenant state changed` gives `tenant_id`, `operator` and `reason_code`; then `nava-operator tenant history <id>`. Reactivations are counted (`to="active"`) but raise no alert |
 | `AuditSealLag` (warning) | An audit entry has been unsealed for more than 600 s | `audit_seal_failures_total` and the nava-worker `audit seal failed` log line, which names the tenant |
 | `AuditDeadLineage` (critical) | A seal lineage is more than 10 minutes overdue | The nava-purge `audit seal lineage dead` log line. Recovery is `POST /api/v1/audit/chain:reseed` |
 | `AuditDeadLineageCheckDown` (warning) | The dead-lineage check has reported nothing for 5 minutes | The nava-purge `audit dead lineage check failed` log line: a lost grant, a dropped policy or a renamed column |

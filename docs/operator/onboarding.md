@@ -18,11 +18,11 @@ The route takes an operator token only (realm role `nava-operator`, audience
 
 ```sh
 export NAVA_OPERATOR_API_URL=https://onboard.example.internal     # the nava-onboard address
-export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava
+export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava-operators
 nava-operator tenant create
 ```
 
-- **Sign-in.** Keycloak client `nava-operator-cli` (password grant; it refuses anyone without the `nava-operator` role). It asks for the user name and the password (typed with no echo), or reads `NAVA_OPERATOR_USERNAME` and `NAVA_OPERATOR_PASSWORD`. `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
+- **Sign-in.** Keycloak client `nava-operator-cli` in the realm `nava-operators` (password grant; it needs the password, the `nava-operator` role and a one-time code). It asks for the user name, the password and the code (typed with no echo), or reads `NAVA_OPERATOR_USERNAME`, `NAVA_OPERATOR_PASSWORD` and `NAVA_OPERATOR_TOTP`. A wrong code or a locked account is "sign-in refused", exit 1. Moving to this realm: [operators-realm.md](operators-realm.md). `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
 - **Input.** Flags `--admin-email`, `--domain` (repeatable), `--display-name`, `--provider oidc|saml`, `--setting KEY=VALUE` (provider settings such as `clientId`, `tokenUrl`), or `--file request.json` (`-` is standard input): the file is exactly the request body below, never a password or token, and cannot be combined with the detail flags (usage error). Anything required and missing is asked for on a terminal; with no terminal it is a usage error (exit 2).
 - **Secrets are never flags.** The identity provider's `clientSecret` is typed with no echo, or read from `NAVA_IDP_CLIENT_SECRET` or the `--file` body. A secret passed as `--setting` is refused. Nothing secret is printed or logged, not even with `--verbose`.
 - **Idempotency.** `--idempotency-key`; without one the command generates a key and prints it **before** the call. If the run fails, run it again with the same key and the same input to resume. `201` prints `created`; `200` prints `already done, nothing new created`.
@@ -68,6 +68,9 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 - `409 domain_claimed`: another tenant owns one of the email domains.
 - `409 onboarding_conflict`: the organization or IdP for this tenant, or the
   organization's binding, exists and is not this tenant's.
+- `409 onboarding_tenant_suspended`: this request already onboarded its tenant,
+  which is now suspended (ADR-016). Keycloak is not called and nothing changes.
+  Reactivate the tenant instead; onboarding never does.
 - `422 invalid_idp_config`: the IdP settings are not accepted (see below).
 
 ## Validation
@@ -248,6 +251,26 @@ nava-operator tenant show <tenant-id>
 ```
 
 Sign-in, `--api-url`, `--issuer-url`, `--output json`, `--verbose` and the exit codes are those of `tenant create`; both commands only read, so a failed call can simply be run again (exit `3`). An unknown id is HTTP 404 (exit `1`). The table strips control characters from names, which a tenant's admin sets; `--output json` prints them as the server sent them. The routes are `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}`; they are served by `nava-onboard` through the database role `nava_tenant_list`, which reads only the columns ADR-016 D1 lists. `nava-core` answers them 501.
+
+## Suspend, reactivate and read a tenant's history (S67)
+
+Suspending a tenant refuses its users on their next request (403 `tenant_suspended`), holds its workflows at their next step, and signs nobody out. Reactivating lets them back in with no data lost. Timers and deadlines keep running while a tenant is suspended: overdue steps all fire at reactivation.
+
+```sh
+nava-operator tenant suspend <tenant-id> --reason nonpayment --reference TICK-123   # asks for one of the tenant's domains
+nava-operator tenant reactivate <tenant-id> --reason payment_received              # warns about timers, asks yes or no
+nava-operator tenant history <tenant-id>                                           # who, when, why; --all, --limit N, --output json
+```
+
+- `suspend` reads the tenant, shows its name, state and domains, and asks you to type one of its email domains (its id, if it has none). With no terminal, `--confirm-domain` is required. Reasons: `nonpayment`, `security`, `customer_request`, `other`.
+- `reactivate` prints "Timers and deadlines kept running. Overdue steps will all fire now." and asks yes or no. With no terminal, `--yes` is required. Reasons: `payment_received`, `incident_resolved`, `customer_request`, `other`.
+- `--reference` is a ticket id: 1 to 64 of `A-Z a-z 0-9 . _ /  -`.
+- Both send the `ETag` they read, so a change made by someone else in between is refused ("Someone else changed this tenant", exit `1`). A tenant already in the target state is reported and nothing is sent. A network or server error (exit `3`) may have applied the change: read `tenant history` before repeating it.
+- Every change writes one `state_change` entry to the platform audit log, in the same transaction, with the operator as actor, and adds 1 to the counter `operator_tenant_state_changes_total{to}`. A suspension raises the Prometheus alert `OperatorTenantSuspended` (warning, 15 minutes) and one WARN log line, "tenant state changed", from `nava-onboard` with `tenant_id`, `to`, `operator` and `reason_code`.
+
+The alert can miss a suspension made just before `nava-onboard` stops or just after it starts: the rule counts the counter's increase, and Prometheus reads the counter only every 15 s (locally). Suspensions less than about 15 minutes apart show as one alert. Only the audit entry is always there, because it is in the change's transaction. The log line and the counter come after the commit, so they are missing when the commit's reply is lost (exit `3`) or the process dies right then.
+
+The routes are `PUT /api/v1/operator/tenants/{tenant}/state` (`If-Match` required) and `GET /api/v1/operator/tenants/{tenant}/audit`; `nava-onboard` serves them as `nava_onboard`, in the tenant's own transaction. `nava-core` answers them 501.
 
 ## Retry fails with admin group missing
 

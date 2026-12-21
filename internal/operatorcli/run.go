@@ -48,6 +48,7 @@ const (
 	maxResponseBytes = 1 << 20
 	tokenEnv         = "NAVA_OPERATOR_TOKEN"
 	passwordEnv      = "NAVA_OPERATOR_PASSWORD"
+	totpEnv          = "NAVA_OPERATOR_TOTP"
 	userEnv          = "NAVA_OPERATOR_USERNAME"
 	apiURLEnv        = "NAVA_OPERATOR_API_URL"
 	issuerURLEnv     = "NAVA_OPERATOR_ISSUER_URL"
@@ -99,6 +100,9 @@ Usage:
   nava-operator tenant create [flags]
   nava-operator tenant list [--state S] [--domain D] [--limit N] [--all] [flags]
   nava-operator tenant show <tenant-id> [flags]
+  nava-operator tenant suspend <tenant-id> --reason CODE [--reference REF] [--confirm-domain D] [flags]
+  nava-operator tenant reactivate <tenant-id> --reason CODE [--reference REF] [--yes] [flags]
+  nava-operator tenant history <tenant-id> [--limit N] [--all] [flags]
 
 Flags:
   --api-url URL          onboarding API base URL (env NAVA_OPERATOR_API_URL)
@@ -119,10 +123,18 @@ Flags:
   --domain D             (tenant list) the tenant that owns this email domain
   --limit N              (tenant list) page size, 1 to 200 (default 50)
   --all                  (tenant list) follow every page
+  --reason CODE          (suspend) nonpayment, security, customer_request or other;
+                         (reactivate) payment_received, incident_resolved, customer_request or other
+  --reference REF        (suspend, reactivate) a ticket id: 1 to 64 of A-Z a-z 0-9 . _ / -
+  --confirm-domain D     (suspend) one of the tenant's email domains (its id if it has none);
+                         asked for on a terminal, required without one
+  --yes                  (reactivate) answer the question; required without a terminal
+  --limit N              (tenant history) page size, 1 to 200; --all follows every page
   --verbose              print method, URL and status to standard error (never secrets)
 
 Secrets are never accepted as flags. The operator password is read with no echo
-or from NAVA_OPERATOR_PASSWORD; NAVA_OPERATOR_TOKEN skips sign-in; the identity
+or from NAVA_OPERATOR_PASSWORD, and the one-time code the same way or from
+NAVA_OPERATOR_TOTP; NAVA_OPERATOR_TOKEN skips sign-in; the identity
 provider's clientSecret is read with no echo, or from NAVA_IDP_CLIENT_SECRET, or
 from the --file body. Anything required and missing is asked for on a terminal;
 with no terminal it is a usage error.
@@ -155,9 +167,15 @@ func Run(ctx context.Context, args []string, env Env) int {
 			return c.tenantList(ctx, args[2:])
 		case "show":
 			return c.tenantShow(ctx, args[2:])
+		case "suspend":
+			return c.tenantSuspend(ctx, args[2:])
+		case "reactivate":
+			return c.tenantReactivate(ctx, args[2:])
+		case "history":
+			return c.tenantHistory(ctx, args[2:])
 		}
 	}
-	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show)\n\n%s", usageText)
+	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show|suspend|reactivate|history)\n\n%s", usageText)
 	return ExitUsage
 }
 
@@ -241,7 +259,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 		return c.fail(err)
 	}
 	token := c.env.Getenv(tokenEnv)
-	c.secrets = append(c.secrets, token, c.env.Getenv(passwordEnv), c.env.Getenv(idpSecretEnv))
+	c.secrets = append(c.secrets, token, c.env.Getenv(passwordEnv), c.env.Getenv(totpEnv), c.env.Getenv(idpSecretEnv))
 	var issuer string
 	if token == "" {
 		if issuer, err = c.baseURL("--issuer-url", *issuerURL, issuerURLEnv); err != nil {
@@ -544,11 +562,29 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 		password = p
 		c.secrets = append(c.secrets, p)
 	}
+	totp := strings.TrimSpace(c.env.Getenv(totpEnv))
+	if totp == "" {
+		if !interactive {
+			return 0, "", usagef("the one-time code is required: set %s, or run in a terminal", totpEnv)
+		}
+		fmt.Fprint(c.env.Stderr, "One-time code (hidden): ")
+		p, err := c.env.Term.ReadSecret(ctx)
+		fmt.Fprintln(c.env.Stderr)
+		if err != nil || strings.TrimSpace(p) == "" {
+			return 0, "", usagef("no one-time code")
+		}
+		totp = strings.TrimSpace(p)
+		c.secrets = append(c.secrets, totp)
+	}
+	// However it was supplied, the code is never printed (tenant list and show
+	// reach this path without create's secrets list).
+	c.secrets = append(c.secrets, password, totp)
 	form := url.Values{
 		"grant_type": {"password"},
 		"client_id":  {operatorClientID},
 		"username":   {username},
 		"password":   {password},
+		"totp":       {totp},
 	}
 	endpoint := issuer + "/protocol/openid-connect/token"
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
@@ -588,7 +624,7 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 		Error string `json:"error"`
 	}
 	_ = json.Unmarshal(body, &e)
-	fmt.Fprintf(c.env.Stderr, "nava-operator: sign-in refused (HTTP %d%s). Check the user name and password, and that the account holds the nava-operator role.\n", status, errSuffix(e.Error))
+	fmt.Fprintf(c.env.Stderr, "nava-operator: sign-in refused (HTTP %d%s). Check the user name, the password and the one-time code (repeated wrong codes lock the account), and that the account holds the nava-operator role.\n", status, errSuffix(e.Error))
 	return ExitRefused, "", nil
 }
 

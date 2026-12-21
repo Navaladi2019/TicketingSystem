@@ -3,11 +3,11 @@ title: "Tenancy"
 section: database
 status: delivered
 tables: [tenants, tenant_limits, tenant_theme]
-stories: [S22, S46, S50, S53, S63, S77]
-operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listTenants, getTenant]
+stories: [S22, S46, S50, S53, S63, S77, S67]
+operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listTenants, getTenant, setTenantState]
 adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1, ADR-016, ADR-019]
-sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md, db/migrations/20261220020000_tenant_suspension.sql, docs/data/tenant-states.md, internal/db/catalog/tenantstate.go]
-tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit, TestAccessTwoPerson, TestSetAccessTwoPersonRefusals, TestTick1420GuardRefusesTurningOff, TestTick1422TwoPersonSetting, TestTick1422OnboardRoleOnTenants, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTick1489CI3StatePairs, TestTick1489CI3GatePins, TestTick1489StateChangeStaysInTenant, TestTick1489TwoPersonOverrideOnActiveTenantsOnly, TestTick1489DownRefuses]
+sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md, db/migrations/20261220020000_tenant_suspension.sql, docs/data/tenant-states.md, internal/db/catalog/tenantstate.go, internal/server/operator_tenant_state.go]
+tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit, TestAccessTwoPerson, TestSetAccessTwoPersonRefusals, TestTick1420GuardRefusesTurningOff, TestTick1422TwoPersonSetting, TestTick1422OnboardRoleOnTenants, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTick1489CI3StatePairs, TestTick1489CI3GatePins, TestTick1489StateChangeStaysInTenant, TestTick1489TwoPersonOverrideOnActiveTenantsOnly, TestTick1489DownRefuses, TestSetTenantStateSuspendAndReactivate]
 ---
 
 `tenants` is the root of every other table. It is the one table whose tenant
@@ -25,15 +25,16 @@ change of state is legal is decided by a trigger, below.
 ## States and suspension (S63)
 
 [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D1 and D3
-(TICK-1489, migration `20261220020000`). **Nothing suspends a tenant yet**: the
-operator's route comes in S67 (TICK-1488).
+(TICK-1489, migration `20261220020000`). Since [S67](../stories/s67.md) an
+operator suspends and reactivates a tenant with
+[`setTenantState`](../system/nava-onboard.md#suspend-reactivate-and-history-s67).
 
 ```mermaid
 stateDiagram-v2
     [*] --> provisioning
     provisioning --> active: onboarding finishes
-    active --> suspended: not used before S67
-    suspended --> active: not used before S67
+    active --> suspended: an operator suspends
+    suspended --> active: an operator reactivates
 ```
 
 - **One trigger decides.** `tenants_state_transition` allows these three

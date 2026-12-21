@@ -58,11 +58,38 @@ type fakeDir struct {
 	creates   int
 	invites   []string
 	createErr error
+	// After forbid every method counts its call and fails.
+	forbidden bool
+	calls     int
+}
+
+func (d *fakeDir) forbid() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.forbidden = true
+}
+
+func (d *fakeDir) forbiddenCalls() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls
+}
+
+// refused is the error of a call made after forbid; d.mu is held.
+func (d *fakeDir) refused() error {
+	if !d.forbidden {
+		return nil
+	}
+	d.calls++
+	return errors.New("fakeDir: called after forbid")
 }
 
 func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", err
+	}
 	if d.createErr != nil {
 		return "", d.createErr
 	}
@@ -77,21 +104,31 @@ func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ [
 func (d *fakeDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return err
+	}
 	d.invites = append(d.invites, email)
 	return nil
 }
 
 func (d *fakeDir) EnsureAdminGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-admins-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-admins-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) EnsureAuditorGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-auditors-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-auditors-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) FindTenantOrg(_ context.Context, id uuid.UUID, _ string) (string, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", false, err
+	}
 	o, ok := d.orgs[id]
 	return o, ok, nil
 }
@@ -188,7 +225,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	hosts := newFakeHostAdmin()
 	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
-		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
+		server.WithOperatorLimits(onboardPool), server.WithOperatorTenantState(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
 		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)

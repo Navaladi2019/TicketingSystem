@@ -1,0 +1,26 @@
+meta {
+  name: S67.22 setTenantState 403: a tenant admin's token
+  type: http
+  seq: 25
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  If-Match: {{s67_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

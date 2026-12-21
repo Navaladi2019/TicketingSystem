@@ -1,0 +1,44 @@
+meta {
+  name: S67.15a A's held workflow goes on within 5 minutes of the reactivation
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s67_held}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // An access token lives 300 s: sign in again, then poll once a second for up to 330 s.
+  const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'));
+  bru.setVar('admin_a_token', t.data.access_token);
+  const t0 = Date.now();
+  for (;;) {
+    const r = await N.send({
+      url: N.url('{{core_url}}/api/v1/records/incident/{{s67_held}}'),
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') },
+    });
+    if ((r.status === 200 && r.data.state === 'in_progress') || Date.now() - t0 > 330 * 1000) break;
+    await bru.sleep(1000);
+  }
+  bru.setVar('s67_held_after_s', String(Math.round((Date.now() - t0) / 1000)));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the workflow went on after the reactivation: in_progress', () => expect(N.json().state).to.eql('in_progress'));
+  test('within 5 minutes of the reactivation', () => expect(Number(bru.getVar('s67_held_after_s'))).to.be.at.most(330));
+}
+
+docs {
+  Polls for up to 330 s until the workflow's write has moved the incident to `in_progress`. The hold itself (no write while A is suspended) is checked by `scripts/acceptance/s67.sh`, which can read the database.
+}

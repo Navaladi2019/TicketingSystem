@@ -32,6 +32,9 @@ Where to look first, by symptom. The acceptance guide's [troubleshooting page](.
 | 401 `tenant_unresolved` for a demo user (`tenant-a.test`, `tenant-b.test`) | The demo tenants are not seeded, or no group sync has run since | `sh docs/acceptance/guide/tools/seed.sh` |
 | 401 `tenant_unresolved` for the first admin of a tenant you onboarded | Group sync has not yet placed the admin's invite in `/admins` | Wait one group-sync cycle (default 5 min, `NAVA_GROUPSYNC_INTERVAL` in `.env`), sign in again and retry. Do not run `seed.sh` ([2. Sign in](../tour/02-sign-in.md#a-newly-onboarded-tenants-first-admin)) |
 | 403 `forbidden` on `/api/v1/operator/tenants` | A tenant token was sent | Use `nava-operator`, which signs in as the operator ([S62](../stories/s62.md)), or a token from client `nava-operator-cli` |
+| 403 `tenant_suspended` on every call of one tenant | An operator suspended the tenant | `nava-operator tenant history <id>` shows who and why; [reactivate it](suspend-tenant.md) if that is right |
+| `nava-operator` says "sign-in refused" | A wrong password or one-time code, a locked account, or the old issuer URL `/realms/nava` | Use `/realms/nava-operators` and a fresh code. Locally, `node scripts/acceptance/operator-totp.mjs` prints it |
+| `nava-onboard` does not start and names `NAVA_OPERATORS` | An entry still names the customers' realm | [Move the operators](move-operators.md) |
 | `nava-operator` exits 3 | The network, the API (5xx) or a rate limit (429) failed; the request may have been applied | Run it again with the idempotency key it printed and the same input |
 | Connection refused on `18082`, `19090` to `19095` or `18233` | The tunnels are not running; they stop when the stack is recreated | `sh docs/acceptance/guide/tools/tunnels.sh up` |
 | `18233` only | The Temporal UI is not started | Start with the `operator` profile (`task stack:up`), then the tunnels again |

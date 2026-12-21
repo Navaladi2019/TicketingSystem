@@ -603,6 +603,17 @@ stories:
     evidence:
       - docs/acceptance/S63/README.md
       - docs/acceptance/S63/fresh-stack-run.txt
+  - id: S67
+    issue: TICK-1488
+    title: Suspend a tenant
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-21
+    verdict_comment: "TICK-1488 VERDICT: ACCEPTED; fresh-stack run 50813596087"
+    bruno: S67
+    evidence:
+      - docs/acceptance/S67/README.md
+      - docs/acceptance/S67/fresh-stack-run.txt
   - id: S68
     issue: TICK-1503
     title: Group sync ignores outside users

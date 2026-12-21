@@ -3,10 +3,10 @@ title: "Audit log and seal chain"
 section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1, ADR-019]
-stories: [S18, S21d, S12, S23, S33, S59, S53, S77, S78]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md]
-tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1, ADR-019, ADR-004-A3, ADR-016]
+stories: [S18, S21d, S12, S23, S33, S59, S53, S77, S78, S67]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md, internal/audit/platform/tenantentries.go, internal/server/operator_tenant_state.go]
+tests: [TestListTenantAuditBadInput, TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride, TestSetTenantStateSuspendAndReactivate, TestListTenantAudit, TestBeforeStateCoversEveryLegalTransition, TestTenantDetailJSONCarriesReasonAndReference]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -294,7 +294,7 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
 | `Begin` | `tenants` INSERT, its `tenant_email_domain` rows | `create` | state `provisioning`, email domains |
 | `Bind` | `tenant_identity_binding` INSERT | `update` | issuer, org id, IdP aliases |
 | `recordGroup` admins, auditors; the P5-23 auditor reconcile | pointer INSERT | `update` | `admin_group_id` or `auditor_group_id` |
-| `Activate` | `tenants.state` `provisioning` -> `active` | `state_change` | state before and after |
+| `Activate` | `tenants.state` `provisioning` -> `active` | `state_change` | the new state |
 | `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: the `create` entry already holds the domains |
 
 - **Rows-changed rule (A3-14).** A step writes its entry only when its
@@ -302,10 +302,12 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
   `RowsAffected()` after `ON CONFLICT DO NOTHING`, `Activate` only when
   `WHERE state = 'provisioning'` matched, `ReleaseDomains` only when a
   domain was deleted. A replay, or the reconcile on a tenant that already
-  has its pointer, writes nothing and needs nothing, since no trigger fires.
-  `tenants` has two triggers, INSERT and `UPDATE OF state WHEN (OLD.state IS
-  DISTINCT FROM NEW.state)`, so `SET state = state` commits with no entry
+  has its pointer, writes nothing and needs nothing, since no trigger fires
   (`TestTick1270PA7OnboardingWritesOneEntryPerChangingStep`).
+  `tenants` has two triggers, INSERT and `UPDATE OF state WHEN (OLD.state IS
+  DISTINCT FROM NEW.state)`. Since S63, `SET state = state` is refused with
+  `42501` (`TestTick1270PA4TenantCommitChecks`,
+  [Tenancy](tenancy.md#states-and-suspension-s63)).
 - **No email address in an entry.** `TenantDetail` has no field for one.
 - **Mirror-exempt writes** commit with no entry (`mirror_exempt` in the
   manifest, A3-11): `nava_groupsync` DELETE on the two pointer tables,
@@ -321,6 +323,32 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
   them directly (TICK-1269). An operator who re-records a group pointer by
   hand writes the entry in the same transaction
   (`docs/operator/onboarding.md`).
+
+### Suspend and reactivate entries (S67)
+
+[S67](../stories/s67.md), [ADR-016](../adr/adr-016.md) D10 (TICK-1495). Each
+change writes one entry in the same transaction: subject `tenant`, key the
+tenant id, action `state_change`, actor `operator:<sub>`. A refused request and
+a retry write nothing. No migration was needed: `detail` is JSON.
+
+| New `TenantDetail` member | What it holds |
+|---|---|
+| `reason_code` | One of the fixed reasons, such as `nonpayment` |
+| `reference` | An optional ticket id, up to 64 of `[A-Za-z0-9._/-]`, checked for secret shapes |
+
+**Reading them.** `listTenantAudit` (`GET
+/api/v1/operator/tenants/{tenant}/audit`) returns every entry of one tenant,
+onboarding's included, newest first.
+
+- **The filter is in the query.** `nava_onboard` may read the whole log, so
+  `platform.ListTenantEntries` always filters on subject type and key. A cursor
+  from another tenant's history is `400 invalid_cursor` (`TestListTenantAuditBadInput`).
+- **`before_state` is worked out,** because the entry stores only new values.
+  Suspended means it was `active`. Active means it was `suspended` if there is
+  a reason code, else `provisioning` (`TestBeforeStateCoversEveryLegalTransition`).
+- **No index serves this read yet.** It is deferred until the route's p95
+  passes 500 ms or the table passes 100,000 rows
+  ([decision](../../../delivery/decisions/2026-12-21-s67-history-index-deferred.md)).
 
 ### The two-person override (S53)
 

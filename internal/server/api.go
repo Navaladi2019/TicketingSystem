@@ -94,6 +94,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/operator/embedding-clients": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidEmbeddingClient, fe)
 		},
+		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/state": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidTenantStateChange, fe)
+		},
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTenantLimits, fe)
 		},
@@ -170,9 +173,12 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
+	}
+	if h.stateChanges, err = newStateChangeCounter(context.Background(), tel.MeterProvider); err != nil {
+		return nil, err
 	}
 	if opts.pool != nil {
 		// The S10 composition (PLAN-003): the record ACL reads and writes,
@@ -351,6 +357,11 @@ type handlers struct {
 	// tenantListPool (nava_tenant_list) serves the operator's tenant list and
 	// lookup (WithOperatorTenantList); nil answers 501.
 	tenantListPool *pgxpool.Pool
+	// stateChangePool (nava_onboard) serves the operator's tenant state change
+	// and history (WithOperatorTenantState); nil answers 501. stateChanges
+	// counts the changes (StateChangesMetric).
+	stateChangePool *pgxpool.Pool
+	stateChanges    metric.Int64Counter
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
@@ -570,6 +581,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidTenantLimits:
 					h.reg.Write(w, r, problem.InvalidTenantLimits, pe.fields...)
+					return
+				case problem.InvalidTenantStateChange:
+					h.reg.Write(w, r, problem.InvalidTenantStateChange, pe.fields...)
 					return
 				case problem.NumberFormatInvalid:
 					h.reg.Write(w, r, problem.NumberFormatInvalid, pe.fields...)

@@ -1,0 +1,25 @@
+meta {
+  name: S67.11 A's open session: 403 tenant_suspended
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_suspended', 403);
+  test('the fixed text', () => expect(N.json().detail).to.eql("Your organization's access is suspended. Contact your administrator."));
+}
+
+docs {
+  The token was issued before the suspension and is not signed out: the next request is refused.
+}

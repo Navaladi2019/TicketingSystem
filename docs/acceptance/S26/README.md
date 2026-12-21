@@ -41,7 +41,7 @@ The seeded `tenant-a` and `tenant-b` are not used: a host sign-in with them woul
 
 | Story user | Kit user | Role here |
 |---|---|---|
-| operator | `operator@nava.test` | registers `kit-host` |
+| operator | `operator@nava.test` (realm `nava-operators`, password and one-time code) | registers `kit-host` |
 | tenant A admin | `admin@kit-a.test` (via `kit-idp-a`) | publishes the types and the mask, enables `kit-host` |
 | tenant A agent | `agent@kit-a.test` | every browser step of criteria 1 to 4 |
 | tenant B admin | `admin@kit-b.test` | writes B's `kit-host` row as disabled |

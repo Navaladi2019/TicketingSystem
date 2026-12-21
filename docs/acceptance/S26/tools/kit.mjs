@@ -23,6 +23,8 @@ import { request as httpRequest } from "node:http";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { operatorForm, OPERATOR_REALM } from "../../../../scripts/acceptance/operator-totp.mjs";
+
 
 const KC = process.env.KEYCLOAK_PUBLIC_URL || `http://localhost:${process.env.KEYCLOAK_PORT || 18081}`;
 const CORE = `http://localhost:${process.env.NAVA_CORE_PORT || 18080}`;
@@ -130,9 +132,9 @@ async function signIn(client, redirect, pair, user, password) {
 const webSignIn = (t, user) => signIn("nava-web", "http://localhost:5174/kit-callback", t, user, t.password);
 
 async function operatorToken() {
-  const t = await send(`${KC}/realms/nava/protocol/openid-connect/token`, {
+  const t = await send(`${KC}/realms/${OPERATOR_REALM}/protocol/openid-connect/token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: form({ grant_type: "password", client_id: "nava-operator-cli", scope: "openid", username: "operator@nava.test", password: "dev-only-operator" }),
+    body: form(operatorForm()),
   });
   if (t.status !== 200) throw new Error(`operator sign-in: HTTP ${t.status}`);
   return t.json.access_token;

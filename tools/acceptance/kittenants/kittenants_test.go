@@ -10,8 +10,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
-// operatorSub is operator@nava.test's fixed id in realm-nava.json.
-const operatorSub = "00000000-0000-4000-8000-00000000f001"
+// operatorSub is operator@nava.test's fixed id in realm-nava-operators.json.
+const operatorSub = "00000000-0000-4000-8000-00000000f101"
 
 // The pair is the D1-A1.3 derivation of the onboarded tenant id: t-<uuid>
 // and idp-<uuid>, the names onboarding gives the org and the IdP.
@@ -45,8 +45,8 @@ func TestDeriveIsStable(t *testing.T) {
 	}
 	// Pinned, so a change to the key or the namespace shows up in review
 	// rather than as kits whose recorded tenant ids no longer match.
-	// The values are the ones the first fresh-stack run printed (TICK-853).
-	for i, want := range []string{"feeaad30-ff00-5fff-8b22-5ccb6f9519d4", "5f174b93-b001-5fbb-8c14-3bbbbb555e8b"} {
+	// The values follow the operator id of realm nava-operators (S67, TICK-1493); the first fresh-stack run (TICK-853) printed the ones from the old id.
+	for i, want := range []string{"e63632c3-d559-54ad-b3cc-bab76962c51e", "f04a26cc-3ad8-5883-bb89-f0f328220c6d"} {
 		got := Derive(operatorSub, Specs()[i]).TenantID
 		if got != want || uuid.MustParse(got).Version() != 5 {
 			t.Errorf("%s tenant id = %s, want the UUIDv5 %s", Specs()[i].Name, got, want)
@@ -100,7 +100,7 @@ func TestPlatformAuditSpec(t *testing.T) {
 	}
 	id := Derive(operatorSub, p).TenantID
 	// Pinned: the kit's recorded transcript names this id.
-	if want := "f7ff993e-7260-5923-a55e-e93ead9662c8"; id != want || uuid.MustParse(id).Version() != 5 {
+	if want := "4213b9f0-86c0-569b-b686-cc5285d99a18"; id != want || uuid.MustParse(id).Version() != 5 {
 		t.Errorf("Kit P tenant id = %s, want the UUIDv5 %s", id, want)
 	}
 }

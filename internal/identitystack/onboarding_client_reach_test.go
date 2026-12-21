@@ -80,7 +80,7 @@ func proveUserReach(t *testing.T, clientID, secret string) {
 // API clients whose tokens the platform trusts.
 func TestOnboardingAccountCannotChangeExistingClients(t *testing.T) {
 	tok := accountToken(t, onboardingCreds)
-	for _, clientID := range []string{"nava-api", "nava-operator-api", runtimeCreds.ClientID} {
+	for _, clientID := range []string{"nava-api", runtimeCreds.ClientID} {
 		id := clientUUID(t, clientID)
 		_, rep := adminRealm(t, "nava", http.MethodGet, "/clients/"+id, nil)
 		var body map[string]any

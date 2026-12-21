@@ -103,7 +103,7 @@ export interface paths {
         put?: never;
         /**
          * Onboard a tenant (operator token only)
-         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse.
+         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse. If the tenant it onboarded is now suspended, the retry is 409 onboarding_tenant_suspended and nothing changes.
          */
         post: operations["onboardTenant"];
         delete?: never;
@@ -146,6 +146,46 @@ export interface paths {
          * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` registers a host backend: a confidential client with a service account (`client_credentials`), bound to exactly one tenant (`tenant_id`, required) and to `groups`, group paths under `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry row (`kind = integration`), then the service account joins the tenant's organization and groups. This route is the only place those memberships are set: never change an integration service account's organization or groups by hand in Keycloak. A `client_id` whose service account is already a member of another tenant's organization or groups is 409 `embedding_client_exists` and adds nothing; the tenant is recorded in the audit entry. The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`. If a later step fails (the registry insert, or a membership write answering 5xx) or the process dies after the create, the secret was never delivered: the retry answers 201 with the same body without `client_secret`, and `secret_note` says to rotate the secret in the identity provider. The principal appears after the next directory sync cycle, not right away: the route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client through `PUT /api/v1/embedding-clients/{client_id}` with `allowed_origins = []`; until then its tokens get 403 `client_not_enabled`. This route never creates that tenant row. Retire before delete or rename: set the registry row to `state = retired` before any route or runbook deletes or renames an integration client, because its service-account username is trusted only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
          */
         post: operations["registerEmbeddingClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspend or reactivate a tenant (operator token only)
+         * @description Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
+         */
+        put: operations["setTenantState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a tenant's state history (operator token only)
+         * @description Lists the platform audit entries of one tenant, newest first (`occurred_at DESC, id DESC`), ADR-016 D10. Requires an operator token; a tenant token is 403. An unknown tenant is 404. A bad `limit` is 400 `validation_failed`; an `after` that is not the id of an entry of this tenant is 400 `invalid_cursor`. Reads only. A member of an entry is absent when there is none.
+         */
+        get: operations["listTenantAudit"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1614,6 +1654,43 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @description `{state, confirm_domain?, reason_code, reference?}`. Kept as the request bytes (`json.RawMessage`): the server checks the members, in order, after the tenant and the `If-Match`, so a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_tenant_state_change`, not a schema 400. `state` is `suspended` or `active`. `reason_code`, for suspend: nonpayment, security, customer_request, other; for reactivate: payment_received, incident_resolved, customer_request, other. `confirm_domain` is for suspend only. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        SetTenantStateRequest: {
+            state?: string;
+            confirm_domain?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantState: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "provisioning" | "active" | "suspended";
+            /** Format: int64 */
+            state_version: number;
+        };
+        TenantAuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /** @description `create`, `update`, `state_change` or `delete`. */
+            action: string;
+            /** @description `operator:<sub>` or `onboarding`. */
+            actor: string;
+            before_state?: string;
+            after_state?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantAuditList: {
+            entries: components["schemas"]["TenantAuditEntry"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page; absent on the last page.
+             */
+            next_after?: string;
+        };
         TenantList: {
             tenants: components["schemas"]["TenantSummary"][];
             /**
@@ -2342,6 +2419,81 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    setTenantState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant's `ETag`, as `getTenant` returned it. Missing is 428. */
+                "If-Match"?: string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTenantStateRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant's state, now or already as asked. */
+            200: {
+                headers: {
+                    /** @description The tenant's `state_version`, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listTenantAudit: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The id of the last entry of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the tenant's entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAuditList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

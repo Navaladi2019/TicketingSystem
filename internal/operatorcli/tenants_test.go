@@ -445,6 +445,14 @@ func TestTenantReadServerOddities(t *testing.T) {
 	if r := runList(t, f, tokenEnv1(), "tenant", "show", tenantA); r.code != ExitRetry {
 		t.Errorf("502: %d %q", r.code, r.stderr)
 	}
+	// A 429 shows when to try again.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		problemJSON(w, http.StatusTooManyRequests, "rate_limited", "Too many requests")
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "list"); r.code != ExitRetry || !strings.Contains(r.stderr, "Retry-After: 30") {
+		t.Errorf("429: %d %q", r.code, r.stderr)
+	}
 	// Dates that are not times are shown as sent, with no age.
 	ts := sampleTenants()
 	ts[0]["created_at"] = "yesterday"
@@ -458,5 +466,30 @@ func TestTenantReadServerOddities(t *testing.T) {
 	lf = newListFake(t, ts)
 	if r := runList(t, lf, tokenEnv1(), "tenant", "show", tenantB); !strings.Contains(r.stdout, "name:") || strings.Count(r.stdout, "  -\n") != 2 {
 		t.Errorf("dash: %q", r.stdout)
+	}
+}
+
+// The one-time code and the password are hidden in every command's output,
+// including list and show, which sign in without create's secrets list.
+func TestListAndShowNeverPrintTheCode(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/realms/nava/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"access_token":"`+testToken+`"}`)
+	})
+	echo := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"type":"urn:nava:problem:bad_request","title":"echo `+testTOTP+` and `+testPassword+`","status":400,"code":"bad_request","detail":"echo `+testTOTP+` and `+testPassword+`","instance":"urn:nava:request:r"}`)
+	}
+	mux.HandleFunc("GET /api/v1/operator/tenants", echo)
+	mux.HandleFunc("GET /api/v1/operator/tenants/{id}", echo)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	for _, args := range [][]string{{"tenant", "list"}, {"tenant", "show", tenantA}} {
+		r := run(t, baseEnv(), nil, "", append(args, "--api-url", srv.URL, "--issuer-url", srv.URL+"/realms/nava", "--username", "o")...)
+		if r.code == ExitOK {
+			t.Fatalf("%v: expected the echoing server to fail", args)
+		}
+		noSecrets(t, r)
 	}
 }

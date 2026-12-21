@@ -585,11 +585,14 @@ services:
       # The pinned issuer (KC_HOSTNAME, TICK-160), the same one value nava-core
       # trusts; the binding issuer must equal it or /me cannot resolve the
       # tenant. Keys come from the back channel, never trusted as iss.
-      NAVA_OIDC_ISSUERS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava
+      # ADR-016 D12: nava-onboard alone also trusts the operators' realm; the
+      # customers' issuer stays first and stays NAVA_ONBOARD_ISSUER.
+      NAVA_OIDC_ISSUERS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava,${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava-operators
       NAVA_OIDC_FETCH_BASE_URL: http://keycloak:8080
       NAVA_ONBOARD_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava
-      # operator@nava.test, the realm export's only nava-operator (fixed id).
-      NAVA_OPERATORS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava|00000000-0000-4000-8000-00000000f001
+      # operator@nava.test in realm nava-operators, the development export's
+      # only nava-operator (fixed id, new in S67).
+      NAVA_OPERATORS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava-operators|00000000-0000-4000-8000-00000000f101
       NAVA_KEYCLOAK_URL: http://keycloak:8080
       NAVA_KEYCLOAK_REALM: nava
       NAVA_DIRECTORY_CLIENT_ID: nava-platform

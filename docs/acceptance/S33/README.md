@@ -27,7 +27,7 @@ The kit needs a stack where Kit P was never onboarded. A second run on the same 
 
 `platform-audit.sh` runs `TestPlatformAudit` (`tools/acceptance/kittenants/platformaudit_test.go`). It reuses the embedding kits' fixture (`embedding-tenants.sh`). In order, it:
 
-1. Onboards **Kit P** (`kit-p.test`, Idempotency-Key `kit-platform-audit-p`) as `operator@nava.test` through `nava-onboard`, the real onboarding path. The tenant id is derived from the operator and the key, so it is `f7ff993e-7260-5923-a55e-e93ead9662c8` on every fresh stack.
+1. Onboards **Kit P** (`kit-p.test`, Idempotency-Key `kit-platform-audit-p`) as `operator@nava.test` (realm `nava-operators`) through `nava-onboard`, the real onboarding path. The tenant id is derived from the operator and the key, so it is `4213b9f0-86c0-569b-b686-cc5285d99a18` on every fresh stack (it was `f7ff993e-7260-5923-a55e-e93ead9662c8` before the operators moved to their own realm, S67).
 2. Prints Kit P's `platform_audit_log` rows, read as `nava_onboard` in a read-only transaction in the stack's Postgres container.
 3. Replays the onboarding with the same key and body, then runs `nava-onboard reconcile-auditors <Kit P>` twice, and counts the rows again.
 4. Runs `SELECT count(*) FROM platform_audit_log` as `nava_app` and as `nava_audit_reader`.

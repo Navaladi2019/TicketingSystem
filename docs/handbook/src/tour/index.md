@@ -59,7 +59,12 @@ token() { curl -fsS -X POST $KC/realms/nava/protocol/openid-connect/token \
   -d grant_type=password -d client_id=$1 -d scope=openid \
   --data-urlencode "username=$2" --data-urlencode "password=$3" \
   | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'; }
-OPERATOR=$(token nava-operator-cli operator@nava.test dev-only-operator)
+# Operators have their own realm and need a one-time code (S67).
+OPERATOR=$(curl -fsS -X POST $KC/realms/nava-operators/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=nava-operator-cli -d scope=openid \
+  -d username=operator@nava.test -d password=dev-only-operator \
+  -d totp=$(node scripts/acceptance/operator-totp.mjs) \
+  | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 ADMIN=$(token nava-test admin@tenant-a.test dev-only-admin-a)
 AUDITOR=$(token nava-test auditor@tenant-a.test dev-only-auditor-a)
 ALICE=$(token nava-test alice@tenant-a.test dev-only-alice)

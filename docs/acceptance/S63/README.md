@@ -25,10 +25,12 @@ By hand, after `sh docs/acceptance/guide/tools/seed.sh` and `sh docs/acceptance/
 
 ```sh
 go build -o bin/nava-operator ./cmd/nava-operator
-export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava
+export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava-operators
 bin/nava-operator tenant list                      # --state provisioning, --domain acme.example, --limit 20, --all
 bin/nava-operator tenant show <tenant-id>
 ```
+
+`tenant list` and `tenant show` ask for the user name, the password and a one-time code. `node scripts/acceptance/operator-totp.mjs` prints the code.
 
 The Bruno folder `S63` (`docs/acceptance/guide/bruno/S63/`) calls the two routes directly, with every refusal.
 

@@ -7,7 +7,7 @@ workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2, ADR-016, ADR-019]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S63, S77, S78]
+stories: [S11b, S63, S77, S78, S67]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, acl_versions, audit_log]
 packages: [internal/workflow/interp, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
@@ -172,7 +172,7 @@ sequenceDiagram
 | `CloseWorkflowRef` | `nava.workflow_ref.Close` | 30 s | SDK default | `internal/workerguard/workflowref.go:105-110` |
 
 - The 10 s cap is the P3-24 contract: an attempt on a dead worker is retried only when it expires, so it sets how fast a crash recovers. Proof: `TestApplyStepStartToCloseWithinContract`.
-- The SDK default retries forever; the explicit policy fails the run after about six minutes of backoff. Proof: `TestActivityRetryPolicyIsBounded`, `TestPersistentNextStepFaultFailsTheRun`, `TestPersistentApplyStepFaultFailsTheRun`.
+- The SDK default retries forever; the explicit policy fails the run after about four minutes of backoff. Proof: `TestActivityRetryPolicyIsBounded`, `TestPersistentNextStepFaultFailsTheRun`, `TestPersistentApplyStepFaultFailsTheRun`.
 - Wait bounds of a timer or `wait_signal`: 1 s to 30 days (`internal/workerguard/directive.go:76-77`). Proof: `TestWaitBoundsMatchTheGuard`.
 
 `NextStep` is the one activity whose result the guard lets carry a `workerguard.Directive`, and `nava.interpreter` the one workflow that may receive one (`directive.go:41,49`).
@@ -187,7 +187,7 @@ A `condition` step with `policy`, `who` and `op` (S32) is evaluated inside `Next
 |---|---|---|
 | Policy grants `op` to the record's `who` (judged by that policy alone) | `then` | `TestNextStepPolicyTest`, `TestNamedPolicyAllows` |
 | Policy does not grant it, or is voided (counted by `authz_policy_invalid_total`) | `else` | `TestNamedPolicyAllows` |
-| The policy has an `under` condition | answered as a record read answers it, `not under` included; a failed read is an error that Temporal retries for about six minutes (from code: `internal/authz/policyref.go`) | `TestPolicyTest_UnderResolvesAsARecordReadDoes`, `TestNamedPolicyAllows_Under` (the answers) |
+| The policy has an `under` condition | answered as a record read answers it, `not under` included; a failed read is an error that Temporal retries for about four minutes (from code: `internal/authz/policyref.go`) | `TestPolicyTest_UnderResolvesAsARecordReadDoes`, `TestNamedPolicyAllows_Under` (the answers) |
 | `who` column NULL, or not a live principal of the tenant | `else` | `TestPolicyTest_NullPrincipalIsFalse` |
 | The record's type is not `policy.entity_type`, or the type has no policy of that name | `else`; warning log, `authz_policy_ref_missing_total{entity_type}` + 1, audit `policy_ref_refused` in the same transaction | `TestPolicyTest_MissingDeniesCountsAndAudits` |
 | Same type key and name in another tenant | never seen; only the run's tenant's rows | `TestPolicyTest_SameNameInTwoTenantsSeesOnlyItsOwn` |
@@ -218,8 +218,10 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 ## A suspended tenant's run is held (S63)
 
 [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D6
-(TICK-1490, `internal/workflow/interp/hold.go`). **Nothing can suspend a tenant
-yet**, so no run is held before S67 (TICK-1488).
+(TICK-1490, `internal/workflow/interp/hold.go`). An operator suspends a tenant
+with [S67](../stories/s67.md)'s route.
+`TestHeldWorkflowResumesAfterReactivationThroughTheRoute` runs a workflow
+through a suspension and a reactivation made that way.
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +260,7 @@ In short: a held run pauses before its next step, and goes on at most about
   suspended tenant's steps. If it picks up a run whose step a new worker has
   just refused, it fails that run for good, and reactivating the tenant does not
   bring it back. It can't replay a run that is already waiting. That is why the
-  suspend route ships [one release later](../operations/finish-stuck-setups.md).
+  suspend route (S67) ships [one release later](../operations/finish-stuck-setups.md).
 
 ## Tenant scoping
 

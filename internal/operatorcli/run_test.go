@@ -20,6 +20,7 @@ import (
 const (
 	testPassword = "pw-S3cret-operator"
 	testToken    = "tok-eyJ-operator-token"
+	testTOTP     = "493817"
 	testIdPSec   = "idp-Sup3r-client-secret"
 )
 
@@ -66,7 +67,7 @@ func newFake(t *testing.T) *fakeServer {
 			return
 		}
 		_ = r.ParseForm()
-		if r.Form.Get("client_id") != "nava-operator-cli" || r.Form.Get("grant_type") != "password" || r.Form.Get("password") != testPassword {
+		if r.Form.Get("client_id") != "nava-operator-cli" || r.Form.Get("grant_type") != "password" || r.Form.Get("password") != testPassword || r.Form.Get("totp") != testTOTP {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"Invalid user credentials echo `+testPassword+`"}`)
 			return
@@ -138,12 +139,12 @@ func baseArgs(f *fakeServer) []string {
 }
 
 func baseEnv() map[string]string {
-	return map[string]string{passwordEnv: testPassword, idpSecretEnv: testIdPSec}
+	return map[string]string{passwordEnv: testPassword, totpEnv: testTOTP, idpSecretEnv: testIdPSec}
 }
 
 func noSecrets(t *testing.T, r result) {
 	t.Helper()
-	for _, s := range []string{testPassword, testToken, testIdPSec} {
+	for _, s := range []string{testPassword, testTOTP, testToken, testIdPSec} {
 		if strings.Contains(r.stdout, s) || strings.Contains(r.stderr, s) {
 			t.Errorf("secret %q leaked.\nstdout: %s\nstderr: %s", s, r.stdout, r.stderr)
 		}
@@ -474,7 +475,7 @@ func TestPromptsOnTerminal(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
-	term := &fakeTerm{interactive: true, secrets: []string{testIdPSec, testPassword}}
+	term := &fakeTerm{interactive: true, secrets: []string{testIdPSec, testPassword, testTOTP}}
 	stdin := "admin@acme.example\nacme.example, acme.test\noidc\ncid\nhttps://a/auth\nhttps://a/token\nhttps://a/jwks\noperator@nava.test\n"
 	r := run(t, nil, term, stdin, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava")
 	if r.code != ExitOK {
@@ -502,7 +503,7 @@ func TestFileInput(t *testing.T) {
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e","singleSignOnServiceUrl":"https://idp.acme.example/sso","signingCertificate":"MIIB"}}}`
-	r := run(t, map[string]string{passwordEnv: testPassword}, nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
+	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
 	if r.code != ExitOK || got["admin_email"] != "a@acme.example" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
 	}
@@ -649,7 +650,7 @@ func TestSAMLFromFlags(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
-	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
+	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
 		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
 	idp, _ := got["identity_provider"].(map[string]any)
 	if r.code != ExitOK || idp["provider_id"] != "saml" {
@@ -735,7 +736,7 @@ func TestOIDCFromFlagsAndPromptsSendsUseJwksUrl(t *testing.T) {
 
 func TestSAMLNeedsItsSettings(t *testing.T) {
 	f := newFake(t)
-	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
+	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
 		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e")
 	if r.code != ExitUsage || !strings.Contains(r.stderr, "singleSignOnServiceUrl") || !strings.Contains(r.stderr, "signingCertificate") || f.onboardCalls.Load() != 0 {
 		t.Errorf("exit %d: %s", r.code, r.stderr)
@@ -795,4 +796,45 @@ func TestSAMLIgnoresIdPSecretEnv(t *testing.T) {
 	if r.code != ExitOK || cfg["clientSecret"] != testIdPSec {
 		t.Errorf("oidc via prompt: exit %d cfg %v: %s", r.code, cfg, r.stderr)
 	}
+}
+
+// ADR-016 D12: the one-time code is a second secret, never a flag.
+func TestOneTimeCode(t *testing.T) {
+	t.Run("missing, no terminal: usage error naming the variable", func(t *testing.T) {
+		f := newFake(t)
+		env := baseEnv()
+		delete(env, totpEnv)
+		r := run(t, env, nil, "", baseArgs(f)...)
+		if r.code != ExitUsage || !strings.Contains(r.stderr, totpEnv) || f.tokenCalls.Load() != 0 {
+			t.Errorf("exit %d, sign-ins %d: %s", r.code, f.tokenCalls.Load(), r.stderr)
+		}
+	})
+	t.Run("wrong code: sign-in refused, exit 1, the code is not shown", func(t *testing.T) {
+		f := newFake(t)
+		env := baseEnv()
+		env[totpEnv] = "000000"
+		r := run(t, env, nil, "", baseArgs(f)...)
+		if r.code != ExitRefused || !strings.Contains(r.stderr, "sign-in refused") || f.onboardCalls.Load() != 0 {
+			t.Errorf("exit %d: %s", r.code, r.stderr)
+		}
+		if strings.Contains(r.stderr, "000000") {
+			t.Errorf("the code is printed: %s", r.stderr)
+		}
+		noSecrets(t, r)
+	})
+	t.Run("no code in the form: refused", func(t *testing.T) {
+		f := newFake(t)
+		env := baseEnv()
+		env[totpEnv] = "  "
+		if r := run(t, env, nil, "", baseArgs(f)...); r.code != ExitUsage {
+			t.Errorf("exit %d: %s", r.code, r.stderr)
+		}
+	})
+	t.Run("a flag is not accepted", func(t *testing.T) {
+		f := newFake(t)
+		args := append(baseArgs(f), "--totp", testTOTP)
+		if r := run(t, baseEnv(), nil, "", args...); r.code != ExitUsage || strings.Contains(r.stderr, testTOTP) {
+			t.Errorf("exit %d: %s", r.code, r.stderr)
+		}
+	})
 }
