@@ -4,7 +4,7 @@ id: PLAN-019
 title: Implementing ADR-019 (workflows that start on a date, and actions and routing rules on each record type)
 adr: "[[ADR-019-tenant-ontology]] (ACCEPTED 2026-12-14, TICK-1558; PR #1303), as amended by [[ADR-019-A1-assignment-fairness-and-link-cap]] (PR #1315) and [[ADR-019-A3-actions-on-the-record-type]] (PR #1345)"
 issue: TICK-1564; revised for A3 on TICK-1623
-status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, PROPOSED (2026-12-21, TICK-1623)
+status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, APPROVED (2026-12-21, PLAN VERDICT by the Solution Architect on TICK-1623)
 date: 2026-12-15
 owner: Technical Lead
 ---
@@ -120,7 +120,7 @@ gantt
 | **D-19-10** | **No grooming meeting** (precedents D-16-7, D-18-6): the ADR had a critique round, rulings and a re-check. The fresh-reader checks ran on S77, S78, SP-2 and the seven phase 1 tasks that aren't handbook updates. They found three gaps that would have stopped a task and about 50 larger open choices; the bodies now answer them. Minor ones are left to the implementer. |
 | **D-19-11** | **Typed links are postponed** (vknavaladi, 2026-12-16, TICK-1583). S83 and S84 are parked, and publish keeps refusing link types and `linked`. Trigger: a customer needs a rule that a field on the record can't handle. Before S83 starts, the links part of ADR-019-A2 must pass its speed test and the owner must accept a total limit on links read. The texts of S83 and S84 are older than A3; whoever restarts them rewrites them, with a small publish route of their own for link types (A3-15). |
 | **D-19-12** | **S79 is merged into S80** (TICK-1623). S79 was the shared document, its draft and its templates, and A3 drops all three. What is left, one table and one request per record type, is only useful with an action to run. S80 has six tasks and the handbook. The number S79 isn't used again. |
-| **D-19-13** | **In S80 the publish report lists no workflows,** because no workflow can use an action yet. S80 builds the answer's shape, the query over pinned versions, its limit of 200 and its query plan. S82 (P19-31) adds the `action` and `rules` steps and TICK-1360 adds AI steps. A3-T13 runs in S80 and again in S82 with real workflows. |
+| **D-19-13** | **In S80 the publish report lists no workflows,** because no workflow can use an action yet. S80 builds the answer's shape, the query over pinned versions, its limit of 200 and its query plan. S82 (P19-31) adds the `action` and `rules` steps and TICK-1360 adds AI steps. A3-T13 runs in S80, and again in S82 and TICK-1360 with real workflows. |
 | **D-19-14** | **The first story that publishes a step with a pin builds the pin and the lock.** That is S82 (P19-31), or S40 (TICK-1362) if the AI work is released first. The other one extends it. Both issues say so. |
 | **D-19-15** | **`nava_worker` gets `principals.kind` and `principals.enabled` in the first story whose worker code reads them:** S81 (P19-18), or S40 (TICK-1360) if it comes first. S80 doesn't need them, because its actions run in the API as `nava_app`. |
 | **D-19-16** | **Tenant removal (S64, ADR-022) and this plan can be built in either order; the second one joins them up.** For `entity_action_versions` (S80, P19-11, or S64, TICK-1606): the rights and policies of `nava_offboard`, A3-T1 for that role, and the entry in `db/tenant-tables.yaml`. For A1's three tables (S81, P19-18, or S64, TICK-1606 and TICK-1610): the same, and the delete job removes the tenant's `assignee_count_types` rows before its `records`, with a test. |
@@ -216,7 +216,7 @@ S63 gives each worker activity a "held" or "exempt" mark, checked by a test. Bec
 | A3-T10 | P19-19 (engine), P19-31 (whole path, who sees the reason) |
 | A3-T11 | P19-14 |
 | A3-T12 | P19-13, P19-22 (rule sets) |
-| A3-T13 | P19-13, P19-31 (D-19-13) |
+| A3-T13 | P19-13, P19-31, TICK-1360 (D-19-13) |
 | A3-T14 | TICK-1361 (the list), TICK-1354 (what the step does with it) |
 | A1-T1, T2, T7a, T8 | P19-19 |
 | A1-T3 | P19-18 |
