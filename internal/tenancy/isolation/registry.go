@@ -506,6 +506,16 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("tenant_theme: the worker reads tenant B's theme", "nava_worker", Denied,
 			"SELECT body FROM tenant_theme WHERE tenant_id = $1", TenantB),
+		// TICK-1512 (ADR-017 D14): the outside-access settings. Writes are
+		// Denied probes, always rolled back: 0 rows, or 42501.
+		sql("external_access_settings: read tenant B's settings", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_access_settings WHERE tenant_id = $1", TenantB),
+		sql("external_access_settings: tenant A opens tenant B to outside users", "nava_app", Denied,
+			"UPDATE external_access_settings SET version = version + 1, doc = '{\"enabled\": true}' WHERE tenant_id = $1", TenantB),
+		sql("external_access_settings: tenant A writes a row under tenant B", "nava_app", Denied,
+			"INSERT INTO external_access_settings (tenant_id, doc) VALUES ($1, '{}')", TenantB),
+		sql("external_access_settings: the worker reads tenant B's settings", "nava_worker", Denied,
+			"SELECT doc FROM external_access_settings WHERE tenant_id = $1", TenantB),
 		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
 		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),

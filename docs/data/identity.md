@@ -24,12 +24,12 @@ erDiagram
     principals {
         uuid tenant_id PK,FK
         uuid id PK
-        text keycloak_user_id "UNIQUE (tenant_id, keycloak_user_id)"
+        text keycloak_user_id "UNIQUE (tenant_id, keycloak_user_id); NULL only for external"
         text email "nullable"
         boolean enabled
         jsonb federated_links "NULL = unknown; no default"
         timestamptz synced_at
-        text kind "user | integration; INSERT only (TICK-821)"
+        text kind "user | integration | external; INSERT only (TICK-821, TICK-1512)"
         text display_name "nullable; groupsync; never email or username (TICK-1375)"
     }
     groups {
@@ -652,6 +652,51 @@ its own, because tenants are never deleted at runtime (the same as T18a).
   To back it out, a later migration would drop the table, once no code
   reads it.
 
+## Outside users (TICK-1512)
+
+ADR-017 D1: a customer, partner, citizen or guest is a `principals` row with
+`kind = 'external'` and no Keycloak id. Migrations
+`db/migrations/20261221170000_external_principals.sql` and its validate step
+`20261221170100`; tests `internal/db/dbtest/external_principals_test.go`.
+
+| Rule | Enforced by |
+| --- | --- |
+| `external` has no Keycloak id; `user` and `integration` have one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
+| The kind is one of three, never unset | `principals_kind_check`; `NOT NULL DEFAULT 'user'` |
+| A tenant holds any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
+| Group sync never sees, changes or creates one | the policies under "Policies and grants" (TICK-1510) |
+| **No role can create one yet** | `principals_insert` is the only INSERT policy and refuses the kind (`TestTICK1512NobodyCreatesAnExternalPrincipal`, every role in `db/grants.yaml`). Story S70 adds `nava_portal` |
+
+`nava_worker` may read `kind`, beside `tenant_id`, `id` and `deleted_at`.
+
+**No rollback after the first outside user.** Down refuses while an external
+row exists. Switch outside access off instead, and fix forward.
+
+### `external_access_settings` (ADR-017 D14)
+
+```mermaid
+erDiagram
+    tenants ||--o| external_access_settings : "tenant_id"
+    external_access_settings {
+        uuid tenant_id PK,FK
+        bigint version "1 on insert"
+        jsonb doc "an object, checked in Go"
+    }
+```
+
+At most one row per tenant; **no row means everything is off**. The part of
+`doc` read in S69 (S70 adds keys; an unknown key is an error):
+
+```json
+{"enabled": false, "types": {"<entity type key>": {"read": ["<field>"], "write": ["<field>"]}}}
+```
+
+`nava_app` alone holds SELECT, INSERT and UPDATE (`version`, `doc`), each
+under the tenant predicate; there is no DELETE. Every write needs an audit
+entry with subject type `external_access_settings` and the tenant id as
+subject, checked at commit. The primary key serves the only lookup, by
+`tenant_id`, so there is no other index.
+
 ## Integration principals (TICK-821)
 
 ADR-007 D4: a host backend calls the API with `client_credentials` on a
@@ -681,7 +726,7 @@ not read the registry).
 
 A user whose name matches no registry row is a person (`kind = 'user'`), as
 before ADR-007. Sync writes `kind` on INSERT only: `nava_groupsync` has no
-UPDATE on it, and `principals_kind_check` admits only the two values. A
+UPDATE on it, and no policy lets it write a third kind, `external`. A
 recorded row whose kind differs from the derived one (for example, a service
 account synced before its client was registered) is never rewritten. Sync
 tombstones it, drops its memberships and reports it with the refusals below;
