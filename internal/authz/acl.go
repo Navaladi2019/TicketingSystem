@@ -246,6 +246,7 @@ func CompileOp(pol *Policy, p identity.Principal, op, alias string, argBase int)
 // compileRead is CompileRead over an existing plan; it counts nothing, so a
 // caller that plans once counts each voided policy once (D5b).
 func compileRead(planned []plannedPolicy, c *compiler) string {
+	planned = oneBranch(planned)
 	var ors []string
 	for _, pp := range planned {
 		if pp.err == nil {
@@ -387,6 +388,7 @@ func ReadListShaped(pol *Policy, p identity.Principal, alias string, argBase int
 // placeholders do not depend on its text, and every other term renders the
 // same text in both.
 func readList(planned []plannedPolicy, alias string, argBase int, shapes ListShapes) (ListRead, bool, []regionLeaf) {
+	planned = oneBranch(planned)
 	var out ListRead
 	count := &compiler{alias: alias, base: argBase, walk: shapes.rare}
 	branches, over := readBranches(planned, count)
@@ -541,6 +543,7 @@ func ReadBranches(pol *Policy, p identity.Principal, alias string, argBase int) 
 // reports that the plan has more than ReadBranchThreshold branches: then it
 // returns none and binds no argument (it counts before it renders).
 func readBranches(planned []plannedPolicy, c *compiler) (branches []string, over bool) {
+	planned = oneBranch(planned)
 	for _, pp := range planned {
 		if pp.err == nil && pp.tree.op == pTrue {
 			return []string{"true"}, false
@@ -574,9 +577,10 @@ func readBranches(planned []plannedPolicy, c *compiler) (branches []string, over
 }
 
 // splitAt is the index of a top-level all's only any child, the one D6
-// distributes; -1 when n is not an all or has no or several any children.
+// distributes; -1 when n is not an all, has no or several any children, or is
+// floored.
 func (n pnode) splitAt() int {
-	if n.op != pAll {
+	if n.op != pAll || n.floored {
 		return -1
 	}
 	at := -1
@@ -814,8 +818,12 @@ func (c *compiler) underArgs(tenant uuid.UUID, units []uuid.UUID) underArgs {
 
 // driverKey is the key of the under leaf that drives a term already rendered
 // by c: the term itself when it is one, or an all's first under child; else
-// "". The leaf's placeholders are those its rendering bound.
+// "". The leaf's placeholders are those its rendering bound. A floored term
+// has none: its requester is what drives it.
 func (c *compiler) driverKey(t pnode) string {
+	if t.floored {
+		return ""
+	}
 	leaf := t
 	if t.op == pAll {
 		i := slices.IndexFunc(t.kids, func(k pnode) bool { return k.op == pUnder })

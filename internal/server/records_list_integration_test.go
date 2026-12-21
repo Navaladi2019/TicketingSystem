@@ -620,7 +620,7 @@ func TestListRecordsTotalIsCappedAt1000UnderTheACL(t *testing.T) {
 				data["requester"] = user.String()
 			}
 			if _, err := p.Write(t.Context(), tx, pipeline.Command{Op: pipeline.OpCreate, EntityKey: "ticket", Data: data,
-				Actor: identity.Principal{TenantID: e.a.id}, Source: pipeline.SourceSystem}); err != nil {
+				Actor: identity.Principal{TenantID: e.a.id, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem}); err != nil {
 				return err
 			}
 		}

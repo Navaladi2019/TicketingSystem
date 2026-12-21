@@ -87,7 +87,7 @@ func TestRefusedCreatesLeaveTheCounter(t *testing.T) {
 	before := counterNext(t, e, f.id, entityKey)
 
 	// A principal of the tenant the published ACL does not admit.
-	stranger := identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
+	stranger := identity.Principal{TenantID: f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, f.id, stranger.PrincipalID, "kc-"+stranger.PrincipalID.String())
 	refused := createCmd(f, map[string]any{"title": "not mine"})

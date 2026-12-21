@@ -124,7 +124,7 @@ func newSGEnvSized(t *testing.T, n int) *sgEnv {
 // agent is a principal of tenant A in groups, registered as a token.
 func (e *sgEnv) agent(t *testing.T, name string, groups ...uuid.UUID) identity.Principal {
 	t.Helper()
-	p := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New(), Groups: groups}
+	p := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: groups}
 	if _, err := e.super.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) VALUES ($1, $2, $3, $4, true, '[]', now())",
 		p.TenantID, p.PrincipalID, "a-"+name, name+"@a.test"); err != nil {
 		t.Fatal(err)

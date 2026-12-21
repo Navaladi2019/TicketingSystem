@@ -114,7 +114,7 @@ func cascadePingPong(ctx context.Context, cl Cluster) error {
 	g := pingPong{pool: pool, tenant: uuid.MustParse(TenantA),
 		p: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, eventsink.Sink{},
 			pipeline.PoolRunner{Pool: pipePool}, pipeline.SystemClock{})}
-	actor := identity.Principal{TenantID: g.tenant}
+	actor := identity.Principal{TenantID: g.tenant, Kind: identity.PrincipalKindSystem}
 	run := uuid.NewString()[:8]
 	if err := createPingPongType(ctx, cl, g.tenant); err != nil {
 		return fmt.Errorf("create the %s type: %w", pingPongEntity, err)

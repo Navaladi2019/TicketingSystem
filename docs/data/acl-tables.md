@@ -105,3 +105,38 @@ so the total time does not improve. B-tree deduplication collapses the
 two-column index's repeated `(tenant, principal)` keys, which is why it is a
 seventh the size. Kept: the two-column index, as PLAN-003 states it. Revisit
 in P3-36 if the list query's shape changes.
+
+## The own-tickets floor
+
+An outside user (`principals.kind = 'external'`, ADR-017 D1 and D8) sees only
+the tickets it requested, whatever the access document says. The floor is in
+the planner (`internal/authz/plan.go`), not in the document, so no admin can
+switch it off and a policy written for staff opens nothing to an outsider.
+
+| Caller's kind | What `plan()` returns |
+| --- | --- |
+| `user`, `integration` | the document's policies, as before |
+| `system` (a workflow or tool, in memory only, never stored) | the same |
+| `external` | `requester_id = me AND` each policy; nothing for `internal`, or with no id |
+| unset or anything else | nothing |
+
+```mermaid
+flowchart LR
+  D[policy document] --> P["plan(): fold each policy for the caller"]
+  P --> K{kind}
+  K -->|staff, system| R[renderings]
+  K -->|external| F["floor: requester_id = me AND policy"] --> R
+  K -->|unset, unknown| N[no policy]
+  R --> A["Allows, explainer, workflow policy test"]
+  R --> L["list: one branch, requester_id = me AND (P1 OR P2 …)"]
+```
+
+The floor goes on before anything looks for a policy that is always true, so
+`AllRows` is never set for an outside user. A list merges the policies into one
+term and walks `records_list_requester`; it has no branches and no org-unit
+driver.
+
+Two rules follow from the kind elsewhere: an outside user carries no groups
+wherever a caller is built (`pgstore.Principal`, `authz.PrincipalOf`), and the
+record pipeline refuses one as an `assignee_id` with the same error as an
+unknown user id.

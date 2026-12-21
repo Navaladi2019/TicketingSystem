@@ -303,16 +303,16 @@ func (e *perfEnv) wideSetup(t *testing.T) {
 		for _, k := range []int{0, 17, 34} {
 			g = append(g, md5UUID("wg/"+strconv.Itoa((u+k)%50)))
 		}
-		p := identity.Principal{TenantID: tn.id, PrincipalID: md5UUID("wu/" + strconv.Itoa(u)), Groups: g}
+		p := identity.Principal{TenantID: tn.id, PrincipalID: md5UUID("wu/" + strconv.Itoa(u)), Kind: identity.PrincipalKindUser, Groups: g}
 		tok := "wagent-" + strconv.Itoa(n)
 		e.tokens[tok], e.agentGroups[tok] = p, g[1:]
-		e.tokens["r"+tok] = identity.Principal{TenantID: tn.id, PrincipalID: p.PrincipalID, Groups: append(append([]uuid.UUID{}, g...), w.regional)}
+		e.tokens["r"+tok] = identity.Principal{TenantID: tn.id, PrincipalID: p.PrincipalID, Kind: identity.PrincipalKindUser, Groups: append(append([]uuid.UUID{}, g...), w.regional)}
 		e.agentGroups["r"+tok] = g[1:]
 		e.pairBase[tok] = true
 		w.agents = append(w.agents, tok)
 		e.exec(t, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", tn.id, agents, p.PrincipalID)
 	}
-	w.only = identity.Principal{TenantID: tn.id, PrincipalID: uuid.NewMD5(uuid.NameSpaceOID, []byte("wide/region-only")), Groups: []uuid.UUID{w.regional}}
+	w.only = identity.Principal{TenantID: tn.id, PrincipalID: uuid.NewMD5(uuid.NameSpaceOID, []byte("wide/region-only")), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.regional}}
 	e.exec(t, `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
 		VALUES ($1, $2, 'perf-wide-region-only', 'region-only@wide.test', true, '[]', now())`, tn.id, w.only.PrincipalID)
 	e.exec(t, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $3)", tn.id, w.regional, w.only.PrincipalID)

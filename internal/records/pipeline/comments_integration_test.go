@@ -39,7 +39,7 @@ func seedCommentWorld(t *testing.T, e env) commentWorld {
 	t.Helper()
 	f := seedTenant(t, e)
 	w := commentWorld{f: f, p: newPipeline(e, nil), agent: f.principal}
-	w.requester = identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
+	w.requester = identity.Principal{TenantID: f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at) VALUES ($1, $2, $3, true, now())`,
 		f.id, w.requester.PrincipalID, "kc-"+w.requester.PrincipalID.String())
 	inTx(t, e, f.id, func(tx pgx.Tx) error {
@@ -107,7 +107,7 @@ func TestAddCommentRefusalsWriteNothing(t *testing.T) {
 	e := migrated(t)
 	w := seedCommentWorld(t, e)
 	before := count(t, e.super, `SELECT count(*) FROM comments WHERE tenant_id = $1`, w.f.id)
-	stranger := identity.Principal{TenantID: w.f.id, PrincipalID: uuid.New()}
+	stranger := identity.Principal{TenantID: w.f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	other := seedCommentWorld(t, e)
 	for name, tc := range map[string]struct {
 		actor identity.Principal
@@ -123,7 +123,7 @@ func TestAddCommentRefusalsWriteNothing(t *testing.T) {
 		"empty body":                 {w.agent, w.a, pipeline.VisibilityPublic, "", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"body over the limit":        {w.agent, w.a, pipeline.VisibilityPublic, strings.Repeat("x", pipeline.MaxCommentBody+1), func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"another tenant's actor":     {other.agent, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrForbidden) }},
-		"no principal":               {identity.Principal{TenantID: w.f.id}, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, pipeline.ErrInvalidCommand) }},
+		"no principal":               {identity.Principal{TenantID: w.f.id, Kind: identity.PrincipalKindUser}, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, pipeline.ErrInvalidCommand) }},
 		"NUL in the body":            {w.agent, w.a, pipeline.VisibilityPublic, "a\x00b", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"invalid UTF-8 in the body":  {w.agent, w.a, pipeline.VisibilityPublic, "a\xffb", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"unknown visibility":         {w.agent, w.a, "secret", "x", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},

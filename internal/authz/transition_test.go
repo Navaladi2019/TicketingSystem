@@ -25,7 +25,7 @@ func reopenRule() Rule {
 func TestAllowsTo(t *testing.T) {
 	t.Parallel()
 	me, other := uuid.New(), uuid.New()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Kind: identity.PrincipalKindUser}
 	row := func(state string, requester *uuid.UUID) Row {
 		return Row{ID: uuid.New(), State: state, RequesterID: requester}
 	}
@@ -57,7 +57,7 @@ func TestAllowsTo(t *testing.T) {
 		}
 	}
 	// A caller with no id is nobody's requester, not even a NULL one's.
-	if _, _, ok := AllowsTo(policy(reopenRule()), identity.Principal{TenantID: p.TenantID}, row("resolved", nil), "in_progress"); ok {
+	if _, _, ok := AllowsTo(policy(reopenRule()), identity.Principal{TenantID: p.TenantID, Kind: identity.PrincipalKindUser}, row("resolved", nil), "in_progress"); ok {
 		t.Error("a principal with no id was granted")
 	}
 	// The other ops are closed to the rule, and the op without a target is
@@ -79,7 +79,7 @@ func TestAllowsToUnder(t *testing.T) {
 	t.Parallel()
 	pol := &Policy{Document: Document{Format: 2, Policies: []NamedPolicy{
 		{Name: "region", Ops: []string{OpTransition}, To: []string{"open"}, When: Node{Under: &Under{Caller: true}}}}}}
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	if !UnderNeeded(pol, p) {
 		t.Error("UnderNeeded does not see the transition rule's under leaf")
 	}
@@ -122,7 +122,7 @@ func TestAllowsToUnder(t *testing.T) {
 func TestMalformedTransitionRulesAreVoided(t *testing.T) {
 	t.Parallel()
 	me := uuid.New()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Kind: identity.PrincipalKindUser}
 	row := Row{ID: uuid.New(), State: "resolved", RequesterID: &me}
 	mine := Node{Cmp: &Cond{Column: metadata.ColumnRequesterID, Op: CondEq, Caller: CallerSelf}}
 	many := slices.Repeat([]string{"in_progress"}, MaxPolicyLeaves)
@@ -162,7 +162,7 @@ func TestMalformedTransitionRulesAreVoided(t *testing.T) {
 func TestPlanOfOtherOpsIgnoresTransitionRules(t *testing.T) {
 	t.Parallel()
 	me, group := uuid.New(), uuid.New()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Groups: []uuid.UUID{group}}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{group}}
 	rules := []Rule{
 		{ID: "a", Ops: []string{OpRead, OpWrite}, Who: Subject{Groups: []uuid.UUID{group}}, Where: []Cond{{Column: metadata.ColumnState, Op: CondIn, Values: []string{"new"}}}},
 		{ID: "b", Ops: []string{OpRead, OpInternal}, Who: Subject{Requester: true, Shared: true}},

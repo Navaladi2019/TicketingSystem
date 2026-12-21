@@ -60,6 +60,7 @@ const RuleUnderUnresolved = "under_unresolved"
 // is the leaf's own ids and needs no read.
 type underScope struct {
 	tenant, principal uuid.UUID
+	kind              string
 	groups            [sha256.Size]byte // groupsFingerprint of the principal's groups
 	callerOK          bool
 	caller            []uuid.UUID
@@ -86,7 +87,7 @@ func BindUnder(pol *Policy, p identity.Principal, caller []uuid.UUID, closure ma
 		return nil
 	}
 	out := *pol
-	sc := &underScope{tenant: p.TenantID, principal: p.PrincipalID, groups: groupsFingerprint(p.Groups), callerOK: true,
+	sc := &underScope{tenant: p.TenantID, principal: p.PrincipalID, kind: p.Kind, groups: groupsFingerprint(p.Groups), callerOK: true,
 		caller: sortedIDs(caller), ancestors: make(map[uuid.UUID][]uuid.UUID, len(closure))}
 	for unit, ids := range closure {
 		sc.ancestors[unit] = ids // only intersected, never ordered
@@ -218,7 +219,7 @@ func ResolveUnder(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Princi
 			return nil, fmt.Errorf("authz: resolve under: %w", err)
 		}
 	}
-	bound := bindRest(pol, identity.Principal{TenantID: tenant, PrincipalID: p.PrincipalID, Groups: p.Groups}, caller, ancestors)
+	bound := bindRest(pol, identity.Principal{TenantID: tenant, PrincipalID: p.PrincipalID, Kind: p.Kind, Groups: p.Groups}, caller, ancestors)
 	if !need.caller {
 		bound.under.callerOK = false // folded away: rest, not a resolved set
 	}
@@ -235,11 +236,11 @@ func bindRest(pol *Policy, p identity.Principal, caller []uuid.UUID, closure map
 	return out
 }
 
-// scopeFor is pol's binding when it was made for p (tenant, id and groups),
+// scopeFor is pol's binding when it was made for p (tenant, id, kind and groups),
 // else nil.
 func scopeFor(pol *Policy, p identity.Principal) *underScope {
 	if pol == nil || pol.under == nil || pol.under.tenant != p.TenantID || pol.under.principal != p.PrincipalID ||
-		pol.under.groups != groupsFingerprint(p.Groups) {
+		pol.under.kind != p.Kind || pol.under.groups != groupsFingerprint(p.Groups) {
 		return nil
 	}
 	return pol.under

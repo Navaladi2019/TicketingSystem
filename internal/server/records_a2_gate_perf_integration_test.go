@@ -362,8 +362,8 @@ func TestA2Gate(t *testing.T) {
 	}{{g6, "a2-g6"}, {g50, "a2-g50"}, {gRest, "a2-rest"}} {
 		e.exec(t, "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", large, g.id, g.name, "/t/"+large.String()+"/"+g.name)
 	}
-	e.tokens["a6"] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Groups: []uuid.UUID{agentsGroup, g6}}
-	e.tokens["a50"] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Groups: []uuid.UUID{agentsGroup, g50}}
+	e.tokens["a6"] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{agentsGroup, g6}}
+	e.tokens["a50"] = identity.Principal{TenantID: large, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{agentsGroup, g50}}
 	for _, tb := range []string{"rfv_num", "rfv_text", "rfv_bool", "rfv_ts"} {
 		e.exec(t, "ALTER TABLE "+tb+" SET (autovacuum_enabled = false)")
 	}

@@ -129,9 +129,9 @@ func TestDefaultIncidentRulesDecide(t *testing.T) {
 	t.Parallel()
 	adminsG, deskG, otherG := uuid.New(), uuid.New(), uuid.New()
 	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1(DefaultIncidentRules(adminsG, []uuid.UUID{deskG}))}
-	admin := identity.Principal{PrincipalID: uuid.New(), Groups: []uuid.UUID{adminsG}}
-	agent := identity.Principal{PrincipalID: uuid.New(), Groups: []uuid.UUID{deskG}}
-	user := identity.Principal{PrincipalID: uuid.New()}
+	admin := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{adminsG}}
+	agent := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{deskG}}
+	user := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	rowOf := func(requester *uuid.UUID, group *uuid.UUID) authz.Row {
 		return authz.Row{ID: uuid.New(), State: "new", RequesterID: requester, AssignmentGroupID: group}
 	}
@@ -224,7 +224,7 @@ func TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly(t *testing.T) {
 	t.Parallel()
 	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1(DefaultIncidentRules(uuid.New(), nil))}
 	me, other := uuid.New(), uuid.New()
-	user := identity.Principal{PrincipalID: me}
+	user := identity.Principal{PrincipalID: me, Kind: identity.PrincipalKindUser}
 	at := func(state string, requester uuid.UUID) authz.Row {
 		return authz.Row{ID: uuid.New(), State: state, RequesterID: &requester}
 	}

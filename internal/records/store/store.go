@@ -134,6 +134,37 @@ func GroupLive(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID) (bool, er
 	return live, nil
 }
 
+const externalPrincipalSQL = `SELECT EXISTS (SELECT 1 FROM principals WHERE tenant_id = $1 AND id = $2 AND kind = 'external')`
+
+func scanExternal(row pgx.Row) (external bool, err error) {
+	if err := row.Scan(&external); err != nil {
+		return false, fmt.Errorf("records/store: read assignee: %w", err)
+	}
+	return external, nil
+}
+
+// RefuseExternalAssignee returns an error when id is an external user of the
+// transaction's tenant, who may never be a record's assignee (ADR-017 D8).
+// The error is the one records_assignee_fkey gives for an id no user has, so
+// no caller can tell an external user's id from an unknown one.
+func RefuseExternalAssignee(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID) error {
+	external, err := scanExternal(tx.QueryRow(ctx, externalPrincipalSQL, tenantID, id))
+	if err != nil {
+		return err
+	}
+	if external {
+		return externalAssignee()
+	}
+	return nil
+}
+
+func externalAssignee() error {
+	return fmt.Errorf("records/store: write record: %w", &pgconn.PgError{
+		Severity: "ERROR", Code: "23503", SchemaName: "public", TableName: "records", ConstraintName: "records_assignee_fkey",
+		Message: `insert or update on table "records" violates foreign key constraint "records_assignee_fkey"`,
+	})
+}
+
 // Insert writes a new record at r.Version.
 func Insert(ctx context.Context, tx pgx.Tx, r *Record) error {
 	data, err := json.Marshal(r.Data)

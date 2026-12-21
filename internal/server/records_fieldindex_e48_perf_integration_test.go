@@ -106,7 +106,7 @@ func (e *fiEnv) e48BroadAgents(t *testing.T) {
 				g = append(g, gid((u+k)%perfGroups))
 			}
 			tok := b.pre + strconv.Itoa(n)
-			e.tokens[tok] = identity.Principal{TenantID: base.TenantID, PrincipalID: base.PrincipalID, Groups: g}
+			e.tokens[tok] = identity.Principal{TenantID: base.TenantID, PrincipalID: base.PrincipalID, Kind: identity.PrincipalKindUser, Groups: g}
 			e.agentGroups[tok] = g[1:]
 		}
 	}

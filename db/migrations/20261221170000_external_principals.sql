@@ -19,10 +19,11 @@
 --     internal/audit/subjects.
 --
 -- Locks: catalogue changes only, under short ACCESS EXCLUSIVE locks on
--- principals and audit_log that lock_timeout bounds; no scan, no rewrite, no
--- index. The three CHECKs are NOT VALID here and validated by the next
--- migration under SHARE UPDATE EXCLUSIVE; new and updated rows are checked
--- from this one on.
+-- principals and audit_log, and a SHARE ROW EXCLUSIVE lock on tenants for the
+-- new foreign key (it blocks writes to tenants, not reads), all bounded by
+-- lock_timeout; no scan, no rewrite, no index. The three CHECKs are NOT VALID
+-- here and validated by the next migration under SHARE UPDATE EXCLUSIVE; new
+-- and updated rows are checked from this one on.
 --
 -- Down refuses while an outside user, or an audit entry about the settings,
 -- exists: the older schema cannot hold the first, and audit rows are never

@@ -77,7 +77,7 @@ func seedUnderWorld(t *testing.T, e env) underWorld {
 	// One record per unit of the tenant and one with none. The write
 	// pipeline sets org_unit_id on create only from TICK-949, so the test
 	// sets it directly, past the audit commit check (replica role).
-	sys := identity.Principal{TenantID: w.f.id}
+	sys := identity.Principal{TenantID: w.f.id, Kind: identity.PrincipalKindSystem}
 	tx, err := e.super.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -266,16 +266,16 @@ func TestUnderSetFromARealTreeAgreesInSQLAndGo(t *testing.T) {
 		return `{"under":{"of":[` + strings.Join(ids, ",") + `]}}`
 	}
 	caller := `{"under":{"of":"caller"}}`
-	u1 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
-	u2 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u2}
+	u1 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
+	u2 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u2, Kind: identity.PrincipalKindUser}
 	// u3 is a member of A and of A1 below it: overlapping caller units.
-	u3 := identity.Principal{TenantID: w.f.id, PrincipalID: uuid.New()}
+	u3 := identity.Principal{TenantID: w.f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at) VALUES ($1, $2, $3, true, now())`,
 		w.f.id, u3.PrincipalID, "kc-"+u3.PrincipalID.String())
 	for _, unit := range []string{"A", "A1"} {
 		mustExec(t, e.super, `INSERT INTO org_unit_members (tenant_id, org_unit_id, principal_id) VALUES ($1, $2, $3)`, w.f.id, w.unit[unit], u3.PrincipalID)
 	}
-	noID := identity.Principal{TenantID: w.f.id, Groups: []uuid.UUID{w.g1}}
+	noID := identity.Principal{TenantID: w.f.id, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}}
 	requester := `{"cmp":{"column":"requester_id","op":"eq","caller":"self"}}`
 	for _, tc := range []struct {
 		name string
@@ -420,7 +420,7 @@ func TestUnderAboveTenThousandUnitsIsANormalAnswer(t *testing.T) {
 	mustExec(t, e.super, `ANALYZE org_unit_closure`)
 
 	pol := underDoc(t, `{"under":{"of":["`+root.String()+`"]}}`)
-	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
+	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
 	inTx(t, e, w.f.id, func(tx pgx.Tx) error {
 		var deep uuid.UUID
 		var unit uuid.UUID
@@ -611,7 +611,7 @@ func TestUnderDuplicateUCountsOnce(t *testing.T) {
 	e := migrated(t)
 	w := seedUnderWorld(t, e)
 	ctx := context.Background()
-	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
+	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
 	pol := underDoc(t, `{"under":{"of":["`+w.unit["A"].String()+`"]}}`)
 	inTx(t, e, w.f.id, func(tx pgx.Tx) error {
 		bound, err := authz.ResolveUnder(ctx, tx, pol, p)

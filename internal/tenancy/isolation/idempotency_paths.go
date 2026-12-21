@@ -537,7 +537,7 @@ func (e *idemEnv) handler(before func()) http.Handler {
 func (e *idemEnv) do(h http.Handler, tenant, principal uuid.UUID, key, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/things", bytes.NewBufferString(body))
 	req.Header.Set(idempotency.Header, key)
-	req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: tenant, PrincipalID: principal}))
+	req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: tenant, PrincipalID: principal, Kind: identity.PrincipalKindUser}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec

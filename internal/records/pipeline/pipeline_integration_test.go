@@ -554,7 +554,7 @@ func TestPipelineKillProcess(t *testing.T) {
 		t.Skip("child process of TestPipelineKill")
 	}
 	tenant := uuid.MustParse(os.Getenv(killTenantEnv))
-	actor := identity.Principal{TenantID: tenant, PrincipalID: uuid.MustParse(os.Getenv(killActorEnv))}
+	actor := identity.Principal{TenantID: tenant, PrincipalID: uuid.MustParse(os.Getenv(killActorEnv)), Kind: identity.PrincipalKindUser}
 	e := env{app: appPool(t, os.Getenv(killDSNEnv))}
 	p := newPipeline(e, nil)
 	pipeline.SetBeforeReturn(p, func(context.Context) {

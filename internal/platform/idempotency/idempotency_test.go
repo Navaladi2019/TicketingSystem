@@ -118,7 +118,7 @@ func call(h http.Handler, method string, hdr http.Header, body string, withPrinc
 	req := httptest.NewRequestWithContext(context.Background(), method, "/api/v1/things", strings.NewReader(body))
 	maps.Copy(req.Header, hdr)
 	if withPrincipal {
-		req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}))
+		req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}))
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

@@ -95,7 +95,7 @@ func run(t *testing.T, st *fakeStore, p *identity.Principal, origin string) resu
 }
 
 func principal(client string) *identity.Principal {
-	return &identity.Principal{TenantID: tenantID(), PrincipalID: uuid.New(), ClientID: client}
+	return &identity.Principal{TenantID: tenantID(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, ClientID: client}
 }
 
 func TestFirstPartyPassesWithNoLookupAndNoClient(t *testing.T) {

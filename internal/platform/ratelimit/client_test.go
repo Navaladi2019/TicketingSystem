@@ -281,7 +281,7 @@ func TestMiddlewareKeyComesFromIdentityAndGate(t *testing.T) {
 		req.Header.Set("X-Client-Id", "spoofed")
 		mw.Handler(next).ServeHTTP(httptest.NewRecorder(), req)
 	}
-	firstParty := identity.NewContext(t.Context(), identity.Principal{TenantID: tenantA, ClientID: "nava-web"})
+	firstParty := identity.NewContext(t.Context(), identity.Principal{TenantID: tenantA, Kind: identity.PrincipalKindUser, ClientID: "nava-web"})
 	serve(firstParty)
 	serve(embedding.WithClient(firstParty, embedding.Client{ClientID: hostX, Share: 0.3}))
 

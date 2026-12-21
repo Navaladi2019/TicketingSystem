@@ -164,7 +164,7 @@ func TestTombstoneWithoutDeleteOnGroups(t *testing.T) {
 	if after := recState(); after != before {
 		t.Errorf("records changed on revive")
 	}
-	p := identity.Principal{TenantID: tid, Groups: []uuid.UUID{adm}}
+	p := identity.Principal{TenantID: tid, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{adm}}
 	var got error
 	if err := tenancy.InTenantTx(context.Background(), pool, tid, func(tx pgx.Tx) error {
 		got = authz.RequireTenantAdminTx(context.Background(), tx, p)

@@ -66,7 +66,7 @@ func changeRequestCalls(ctx context.Context, h *handlers) map[string]func() erro
 
 func TestTick1422RoutesFailWithoutACallerOrADatabase(t *testing.T) {
 	t.Parallel()
-	caller := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	caller := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	closed, err := pgxpool.New(t.Context(), "postgres://u:p@127.0.0.1:1/nava")
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestTick1422RequestBodies(t *testing.T) {
 
 func TestTick1422GroupsBadQueryAndNoCursorKeys(t *testing.T) {
 	t.Parallel()
-	caller := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	caller := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	closed, err := pgxpool.New(t.Context(), "postgres://u:p@127.0.0.1:1/nava")
 	if err != nil {
 		t.Fatal(err)

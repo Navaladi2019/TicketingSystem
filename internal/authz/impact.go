@@ -82,7 +82,7 @@ type memberSet struct {
 func unnamed() uuid.UUID { return uuid.Max }
 
 func (s memberSet) principal() identity.Principal {
-	p := identity.Principal{PrincipalID: s.user, Groups: s.groups}
+	p := identity.Principal{PrincipalID: s.user, Kind: identity.PrincipalKindUser, Groups: s.groups}
 	if p.PrincipalID == uuid.Nil {
 		p.PrincipalID = unnamed()
 	}
