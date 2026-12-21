@@ -525,6 +525,17 @@ INSERT INTO tenant_theme (tenant_id, body) VALUES
 ALTER TABLE tenant_theme ENABLE TRIGGER tenant_theme_audit_commit_check;
 COMMIT;
 
+-- TICK-1512 (ADR-017 D14): each tenant has outside-access settings, switched
+-- off, so a probe that reads or writes tenant B's has a row to find. The commit
+-- check is off for these bare fixture rows, in their own transaction.
+BEGIN;
+ALTER TABLE external_access_settings DISABLE TRIGGER external_access_settings_audit_commit_check;
+INSERT INTO external_access_settings (tenant_id, doc) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '{"enabled": false, "types": {}}'),
+    ('0b000000-0000-4000-8000-00000000000b', '{"enabled": false, "types": {}}');
+ALTER TABLE external_access_settings ENABLE TRIGGER external_access_settings_audit_commit_check;
+COMMIT;
+
 -- TICK-1419 (ADR-012-A1 A1-8): each tenant has a pending ACL change request
 -- on its ticket type, so a probe that reads or decides tenant B's request has
 -- a row to find. The commit check is off for these bare fixture rows, in
