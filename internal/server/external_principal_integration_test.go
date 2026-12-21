@@ -36,7 +36,7 @@ func (e *etEnv) addExternal(t *testing.T, group uuid.UUID) uuid.UUID {
 // answer for a user id nobody has, byte for byte, and nothing is written.
 //
 // covers: createRecord 422
-// covers: updateRecord 422
+// covers: patchRecord 422
 func TestExternalAssigneeAnswersAsAnUnknownUser(t *testing.T) {
 	e := newRecEnv(t)
 	x, unknown := e.addExternal(t, e.a.adminGroup), uuid.New()
