@@ -1,0 +1,23 @@
+# Operator alerts (ADR-016 D8, TICK-1495). Local dev only, like the scrape
+# config; prometheus.yml loads every file in this directory.
+#
+# operator_tenant_state_changes_total is nava-onboard's count of the tenant
+# state changes an operator made, by `to` (suspended or active). It is added to
+# after the commit and only when a row changed, so a retry that wrote nothing
+# does not count. Both series are 0 from start-up, so the first suspend is a
+# rise from 0 and fires. No tenant label: the tenant is on nava-onboard's
+# "tenant state changed" WARN log line. Tests: ../tests/operator_test.yml
+# (lineage.TestAlertRules).
+groups:
+  - name: operator
+    rules:
+      - alert: OperatorTenantSuspended
+        expr: sum(increase(operator_tenant_state_changes_total{to="suspended"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: An operator suspended a tenant (ADR-016 D8).
+          description: >-
+            See the nava-onboard WARN log line "tenant state changed" for the
+            tenant id, the operator and the reason code, and run
+            nava-operator tenant history <tenant-id> for the audit entries.

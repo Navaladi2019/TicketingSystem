@@ -1,0 +1,31 @@
+meta {
+  name: S67.6 setTenantState 412: a stale If-Match
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: "0"
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"suspended","confirm_domain":"{{seed_domain_a}}","reason_code":"nonpayment","reference":"S67/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+  test('the current ETag', () => expect(N.header('ETag')).to.eql(bru.getVar('s67_etag')));
+}
+
+docs {
+  The answer carries the current ETag.
+}

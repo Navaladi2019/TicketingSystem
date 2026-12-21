@@ -401,6 +401,106 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/state:
+    put:
+      operationId: setTenantState
+      summary: Suspend or reactivate a tenant (operator token only)
+      description: >
+        Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
+
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+        - name: If-Match
+          in: header
+          required: false
+          description: The tenant's `ETag`, as `getTenant` returned it. Missing is 428.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTenantStateRequest"
+      responses:
+        "200":
+          description: The tenant's state, now or already as asked.
+          headers:
+            ETag:
+              description: The tenant's `state_version`, quoted.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantState"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/audit:
+    get:
+      operationId: listTenantAudit
+      summary: Read a tenant's state history (operator token only)
+      description: >
+        Lists the platform audit entries of one tenant, newest first (`occurred_at DESC, id DESC`), ADR-016 D10. Requires an operator token; a tenant token is 403. An unknown tenant is 404. A bad `limit` is 400 `validation_failed`; an `after` that is not the id of an entry of this tenant is 400 `invalid_cursor`. Reads only. A member of an entry is absent when there is none.
+
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: after
+          in: query
+          required: false
+          description: The id of the last entry of the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of the tenant's entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantAuditList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/operator/tenants/{tenant}/limits:
     put:
       operationId: setTenantLimits
@@ -4323,6 +4423,71 @@ components:
         created_at:
           type: string
           format: date-time
+    SetTenantStateRequest:
+      type: object
+      description: >
+        `{state, confirm_domain?, reason_code, reference?}`. Kept as the request bytes (`json.RawMessage`): the server checks the members, in order, after the tenant and the `If-Match`, so a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_tenant_state_change`, not a schema 400. `state` is `suspended` or `active`. `reason_code`, for suspend: nonpayment, security, customer_request, other; for reactivate: payment_received, incident_resolved, customer_request, other. `confirm_domain` is for suspend only. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`.
+
+      x-go-type: json.RawMessage
+      properties:
+        state:
+          type: string
+        confirm_domain:
+          type: string
+        reason_code:
+          type: string
+        reference:
+          type: string
+    TenantState:
+      type: object
+      required: [id, state, state_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [provisioning, active, suspended]
+        state_version:
+          type: integer
+          format: int64
+          minimum: 1
+    TenantAuditEntry:
+      type: object
+      required: [id, occurred_at, action, actor]
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          description: "`create`, `update`, `state_change` or `delete`."
+        actor:
+          type: string
+          description: "`operator:<sub>` or `onboarding`."
+        before_state:
+          type: string
+        after_state:
+          type: string
+        reason_code:
+          type: string
+        reference:
+          type: string
+    TenantAuditList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TenantAuditEntry"
+        next_after:
+          type: string
+          format: uuid
+          description: Pass as `after` for the next page; absent on the last page.
     TenantList:
       type: object
       required: [tenants]

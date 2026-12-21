@@ -1797,6 +1797,159 @@ test('tenant A with an ETag of its state_version', () => {
     }
 
 
+# --------------------------------------------------------------------------- S67
+def s67():
+    ops = "{{onboard_url}}/api/v1/operator/tenants"
+    state = ops + "/%s/state" % A
+    suspend = '{"state":"suspended","confirm_domain":"{{seed_domain_a}}","reason_code":"nonpayment","reference":"S67/bruno"}'
+    return {
+        "dir": "S67", "name": "S67 suspend, reactivate and history",
+        "desc": "Story S67, TICK-1488 (ADR-016 D4, D8-D10; kit TICK-1495): an operator suspends and reactivates tenant A through `PUT /api/v1/operator/tenants/{tenant}/state` and reads its history through `GET .../audit`, on nava-onboard. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Tenant A is the seeded tenant (domain `tenant-a.test`), tenant B the other. The folder suspends A and reactivates it again, so it leaves A active; run it once per fresh stack for exact history counts.",
+        "items": [
+            token("S67.1 Sign in as the operator", "operator_username", "operator_password", "operator_token",
+                  client="nava-operator-cli",
+                  extra="""test('aud nava-operator-api, realm role nava-operator', () => {
+  expect([].concat(c.aud)).to.include('nava-operator-api');
+  expect((c.realm_access || {}).roles || []).to.include('nava-operator');
+});"""),
+            token("S67.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
+            token("S67.3 Sign in as Bob (tenant B)", "bob_username", "bob_password", "bob_token"),
+            req("S67.4 getTenant 200: read A and its ETag", "GET", ops + "/%s" % A, auth="operator_token",
+                desc="The ETag is the version a change must send in `If-Match`.",
+                tests="""N.status(200);
+const b = N.json();
+test('A is active with an ETag of its state_version', () => {
+  expect(b.state).to.eql('active');
+  expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+});
+bru.setVar('s67_etag', N.header('ETag'));
+bru.setVar('s67_version', String(b.state_version));"""),
+            req("S67.4a A's admin publishes a workflow: a minute's timer, then the incident's state", "POST",
+                "{{core_url}}/api/v1/workflow-definitions/s67_hold/versions", auth="admin_a_token",
+                headers={"Idempotency-Key": "s67-bruno-hold-v1"},
+                body={"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"}, "start": "wait",
+                      "steps": [{"key": "wait", "type": "timer", "duration": "PT1M", "next": "mark"},
+                                {"key": "mark", "type": "update_record", "set": {"state": "in_progress"}, "next": "done"},
+                                {"key": "done", "type": "end"}]},
+                desc="The workflow whose hold S67.15a checks. A second pass on the same stack publishes nothing new: the idempotency key replays version 1.",
+                tests="N.status(201);"),
+            req("S67.4b A's admin creates the incident that starts it", "POST", "{{core_url}}/api/v1/records/incident", auth="admin_a_token",
+                headers={"Idempotency-Key": "s67-bruno-hold-incident"},
+                body={"data": {"short_description": "S67 held workflow", "priority": 3, "state": "new"}},
+                desc="Its timer runs out a minute from now. The suspension below is within that minute only when the folder runs without pauses; either way the workflow cannot write while A is suspended, and S67.15a waits for it after the reactivation.",
+                tests="""N.status(201);
+bru.setVar('s67_held', N.json().id);"""),
+            problem_req("S67.5 setTenantState 428: no If-Match", "PUT", state, "if_match_required", 428, auth="operator_token", body=suspend),
+            problem_req("S67.6 setTenantState 412: a stale If-Match", "PUT", state, "version_conflict", 412, auth="operator_token",
+                        headers={"If-Match": '"0"'}, body=suspend,
+                        desc="The answer carries the current ETag.",
+                        extra="test('the current ETag', () => expect(N.header('ETag')).to.eql(bru.getVar('s67_etag')));"),
+            problem_req("S67.7 setTenantState 422: B's domain typed for A", "PUT", state, "invalid_tenant_state_change", 422, auth="operator_token",
+                        headers={"If-Match": "{{s67_etag}}"},
+                        body='{"state":"suspended","confirm_domain":"tenant-b.test","reason_code":"nonpayment"}',
+                        desc="Nothing changes: A stays active.",
+                        extra="test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/confirm_domain'));"),
+            problem_req("S67.8 setTenantState 422: a reason of the other state", "PUT", state, "invalid_tenant_state_change", 422, auth="operator_token",
+                        headers={"If-Match": "{{s67_etag}}"},
+                        body='{"state":"suspended","confirm_domain":"{{seed_domain_a}}","reason_code":"payment_received"}'),
+            req("S67.9 setTenantState 200: suspend A", "PUT", state, auth="operator_token",
+                headers={"If-Match": "{{s67_etag}}"}, body=suspend,
+                desc="One audit entry, the version up by one, and the answer's ETag is the new version.",
+                tests="""N.status(200);
+const b = N.json();
+test('suspended, one version up', () => {
+  expect(b.id).to.eql('%s');
+  expect(b.state).to.eql('suspended');
+  expect(b.state_version).to.eql(Number(bru.getVar('s67_version')) + 1);
+  expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+});
+bru.setVar('s67_etag2', N.header('ETag'));""" % A),
+            req("S67.10 setTenantState 200: the same call again is a retry", "PUT", state, auth="operator_token",
+                headers={"If-Match": "{{s67_etag}}"}, body=suspend,
+                desc="The answer was lost and the call is repeated with the same If-Match: 200, nothing written.",
+                tests="""N.status(200);
+test('still the one change', () => {
+  expect(N.json().state).to.eql('suspended');
+  expect(N.header('ETag')).to.eql(bru.getVar('s67_etag2'));
+});"""),
+            problem_req("S67.11 A's open session: 403 tenant_suspended", "GET", "{{core_url}}/api/v1/me", "tenant_suspended", 403, auth="admin_a_token",
+                        desc="The token was issued before the suspension and is not signed out: the next request is refused.",
+                        extra="test('the fixed text', () => expect(N.json().detail).to.eql(\"Your organization's access is suspended. Contact your administrator.\"));"),
+            req("S67.12 B notices nothing", "GET", "{{core_url}}/api/v1/me", auth="bob_token", tests="N.status(200);"),
+            req("S67.13 listTenantAudit 200: newest first", "GET", ops + "/%s/audit" % A, auth="operator_token",
+                tests="""N.status(200);
+const e = N.json().entries;
+test('the suspension is the newest entry', () => {
+  expect(e[0].action).to.eql('state_change');
+  expect(e[0].before_state).to.eql('active');
+  expect(e[0].after_state).to.eql('suspended');
+  expect(e[0].reason_code).to.eql('nonpayment');
+  expect(e[0].reference).to.eql('S67/bruno');
+  expect(e[0].actor).to.match(/^operator:/);
+});
+test('newest first', () => { for (let i = 1; i < e.length; i++) expect(e[i - 1].occurred_at >= e[i].occurred_at).to.eql(true); });
+bru.setVar('s67_entry', e[0].id);"""),
+            req("S67.14 setTenantState 200: reactivate A", "PUT", state, auth="operator_token",
+                headers={"If-Match": "{{s67_etag2}}"}, body='{"state":"active","reason_code":"payment_received","reference":"S67/bruno-2"}',
+                tests="""N.status(200);
+test('active again', () => {
+  expect(N.json().state).to.eql('active');
+  expect(N.json().state_version).to.eql(Number(bru.getVar('s67_version')) + 2);
+});"""),
+            req("S67.15 A's user is back on the same session", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token", tests="N.status(200);"),
+            req("S67.15a A's held workflow goes on within 5 minutes of the reactivation", "GET", "{{core_url}}/api/v1/records/incident/{{s67_held}}",
+                auth="admin_a_token",
+                pre=LOAD_PRE + """
+// An access token lives 300 s: sign in again, then poll once a second for up to 330 s.
+const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'));
+bru.setVar('admin_a_token', t.data.access_token);
+const t0 = Date.now();
+for (;;) {
+  const r = await N.send({
+    url: N.url('{{core_url}}/api/v1/records/incident/{{s67_held}}'),
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') },
+  });
+  if ((r.status === 200 && r.data.state === 'in_progress') || Date.now() - t0 > 330 * 1000) break;
+  await bru.sleep(1000);
+}
+bru.setVar('s67_held_after_s', String(Math.round((Date.now() - t0) / 1000)));""",
+                desc="Polls for up to 330 s until the workflow's write has moved the incident to `in_progress`. The hold itself (no write while A is suspended) is checked by `scripts/acceptance/s67.sh`, which can read the database.",
+                tests="""N.status(200);
+test('the workflow went on after the reactivation: in_progress', () => expect(N.json().state).to.eql('in_progress'));
+test('within 5 minutes of the reactivation', () => expect(Number(bru.getVar('s67_held_after_s'))).to.be.at.most(330));"""),
+            req("S67.16 listTenantAudit 200: pages of one", "GET", ops + "/%s/audit?limit=1" % A, auth="operator_token",
+                tests="""N.status(200);
+const b = N.json();
+test('one entry and a next_after', () => {
+  expect(b.entries.length).to.eql(1);
+  expect(b.entries[0].after_state).to.eql('active');
+  expect(b.next_after).to.eql(b.entries[0].id);
+});"""),
+            problem_req("S67.17 listTenantAudit 400: limit 0", "GET", ops + "/%s/audit?limit=0" % A, "validation_failed", 400, auth="operator_token"),
+            problem_req("S67.18 listTenantAudit 400: after is no entry of A", "GET", ops + "/%s/audit?after=00000000-0000-4000-8000-0000000000ff" % A,
+                        "invalid_cursor", 400, auth="operator_token"),
+            problem_req("S67.19 setTenantState 400: tenant is not a UUID", "PUT", ops + "/not-a-uuid/state", "validation_failed", 400, auth="operator_token",
+                        headers={"If-Match": '"1"'}, body='{"state":"active","reason_code":"other"}'),
+            problem_req("S67.20 setTenantState 404: an unknown tenant", "PUT", ops + "/00000000-0000-4000-8000-0000000000ff/state", "not_found", 404,
+                        auth="operator_token", headers={"If-Match": '"1"'}, body='{"state":"active","reason_code":"other"}'),
+            problem_req("S67.21 listTenantAudit 404: an unknown tenant", "GET", ops + "/00000000-0000-4000-8000-0000000000ff/audit", "not_found", 404, auth="operator_token"),
+            problem_req("S67.22 setTenantState 403: a tenant admin's token", "PUT", state, "forbidden", 403, auth="admin_a_token",
+                        headers={"If-Match": "{{s67_etag}}"}, body='{"state":"active","reason_code":"other"}'),
+            problem_req("S67.23 listTenantAudit 403: a tenant admin's token", "GET", ops + "/%s/audit" % A, "forbidden", 403, auth="admin_a_token",
+                        extra="N.noLeak('%s', 'tenant-a');" % A),
+            problem_req("S67.24 setTenantState 401: no token", "PUT", state, "invalid_token", 401, headers={"If-Match": '"1"'}, body='{"state":"active","reason_code":"other"}'),
+            problem_req("S67.25 listTenantAudit 401: no token", "GET", ops + "/%s/audit" % A, "invalid_token", 401),
+            problem_req("S67.26 setTenantState 501: the route on the tenant ingress (nava-core)", "PUT",
+                        "{{core_url}}/api/v1/operator/tenants/%s/state" % A, "not_implemented", 501, auth="operator_token",
+                        headers={"If-Match": '"1"'}, body='{"state":"active","reason_code":"other"}',
+                        desc="nava-core never serves the operator routes."),
+            problem_req("S67.27 listTenantAudit 501: the history on the tenant ingress (nava-core)", "GET",
+                        "{{core_url}}/api/v1/operator/tenants/%s/audit" % A, "not_implemented", 501, auth="operator_token"),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S77
 def s77():
     restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
@@ -7039,7 +7192,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

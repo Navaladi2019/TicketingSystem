@@ -1,0 +1,37 @@
+meta {
+  name: S67.4b A's admin creates the incident that starts it
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s67-bruno-hold-incident
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S67 held workflow",
+      "priority": 3,
+      "state": "new"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s67_held', N.json().id);
+}
+
+docs {
+  Its timer runs out a minute from now. The suspension below is within that minute only when the folder runs without pauses; either way the workflow cannot write while A is suspended, and S67.15a waits for it after the reactivation.
+}

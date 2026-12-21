@@ -240,7 +240,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.SecondApprovalRequired: true, problem.NotWidening: true, problem.ApproverIsRequester: true, problem.ApproverNotSeparate: true,
 		problem.RequesterNotUser: true, problem.RequestExpired: true, problem.RequestStale: true, problem.RequestDecided: true,
 		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
-		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true,
+		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true, problem.TenantProvisioning: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

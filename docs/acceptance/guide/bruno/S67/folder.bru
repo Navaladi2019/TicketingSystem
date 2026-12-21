@@ -1,0 +1,8 @@
+meta {
+  name: S67 suspend, reactivate and history
+  seq: 45
+}
+
+docs {
+  Story S67, TICK-1488 (ADR-016 D4, D8-D10; kit TICK-1495): an operator suspends and reactivates tenant A through `PUT /api/v1/operator/tenants/{tenant}/state` and reads its history through `GET .../audit`, on nava-onboard. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Tenant A is the seeded tenant (domain `tenant-a.test`), tenant B the other. The folder suspends A and reactivates it again, so it leaves A active; run it once per fresh stack for exact history counts.
+}

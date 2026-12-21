@@ -50,6 +50,11 @@ type TenantDetail struct {
 	// AccessTwoPerson is the tenant's two-person setting, on the entry of an
 	// operator override (ADR-012-A1 A1-12, TICK-1422).
 	AccessTwoPerson *bool `json:"access_two_person,omitempty"`
+	// ReasonCode and Reference are the operator's reason code and ticket id of a
+	// suspend or reactivate (ADR-016 D4, D10); both come from a closed list or a
+	// strict pattern, and are checked for secret shapes like the rest.
+	ReasonCode string `json:"reason_code,omitempty"`
+	Reference  string `json:"reference,omitempty"`
 	// Reason is why an operator made the change: a sentence the operator
 	// typed, checked for secret shapes like the rest of the detail.
 	Reason string `json:"reason,omitempty"`

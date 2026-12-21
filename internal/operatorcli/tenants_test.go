@@ -445,6 +445,14 @@ func TestTenantReadServerOddities(t *testing.T) {
 	if r := runList(t, f, tokenEnv1(), "tenant", "show", tenantA); r.code != ExitRetry {
 		t.Errorf("502: %d %q", r.code, r.stderr)
 	}
+	// A 429 shows when to try again.
+	f = serve(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		problemJSON(w, http.StatusTooManyRequests, "rate_limited", "Too many requests")
+	})
+	if r := runList(t, f, tokenEnv1(), "tenant", "list"); r.code != ExitRetry || !strings.Contains(r.stderr, "Retry-After: 30") {
+		t.Errorf("429: %d %q", r.code, r.stderr)
+	}
 	// Dates that are not times are shown as sent, with no age.
 	ts := sampleTenants()
 	ts[0]["created_at"] = "yesterday"

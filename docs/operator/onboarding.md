@@ -252,6 +252,26 @@ nava-operator tenant show <tenant-id>
 
 Sign-in, `--api-url`, `--issuer-url`, `--output json`, `--verbose` and the exit codes are those of `tenant create`; both commands only read, so a failed call can simply be run again (exit `3`). An unknown id is HTTP 404 (exit `1`). The table strips control characters from names, which a tenant's admin sets; `--output json` prints them as the server sent them. The routes are `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}`; they are served by `nava-onboard` through the database role `nava_tenant_list`, which reads only the columns ADR-016 D1 lists. `nava-core` answers them 501.
 
+## Suspend, reactivate and read a tenant's history (S67)
+
+Suspending a tenant refuses its users on their next request (403 `tenant_suspended`), holds its workflows at their next step, and signs nobody out. Reactivating lets them back in with no data lost. Timers and deadlines keep running while a tenant is suspended: overdue steps all fire at reactivation.
+
+```sh
+nava-operator tenant suspend <tenant-id> --reason nonpayment --reference TICK-123   # asks for one of the tenant's domains
+nava-operator tenant reactivate <tenant-id> --reason payment_received              # warns about timers, asks yes or no
+nava-operator tenant history <tenant-id>                                           # who, when, why; --all, --limit N, --output json
+```
+
+- `suspend` reads the tenant, shows its name, state and domains, and asks you to type one of its email domains (its id, if it has none). With no terminal, `--confirm-domain` is required. Reasons: `nonpayment`, `security`, `customer_request`, `other`.
+- `reactivate` prints "Timers and deadlines kept running. Overdue steps will all fire now." and asks yes or no. With no terminal, `--yes` is required. Reasons: `payment_received`, `incident_resolved`, `customer_request`, `other`.
+- `--reference` is a ticket id: 1 to 64 of `A-Z a-z 0-9 . _ /  -`.
+- Both send the `ETag` they read, so a change made by someone else in between is refused ("Someone else changed this tenant", exit `1`). A tenant already in the target state is reported and nothing is sent. A network or server error (exit `3`) may have applied the change: read `tenant history` before repeating it.
+- Every change writes one `state_change` entry to the platform audit log, in the same transaction, with the operator as actor, and adds 1 to the counter `operator_tenant_state_changes_total{to}`. A suspension raises the Prometheus alert `OperatorTenantSuspended` (warning, 15 minutes) and one WARN log line, "tenant state changed", from `nava-onboard` with `tenant_id`, `to`, `operator` and `reason_code`.
+
+The alert can miss a suspension made in the first seconds after `nava-onboard` starts or restarts: the rule counts the counter's increase, so Prometheus must have scraped it at 0 (every 15 s locally) before the change. No alert fires for such a suspension. The audit entry and the WARN log line still record it.
+
+The routes are `PUT /api/v1/operator/tenants/{tenant}/state` (`If-Match` required) and `GET /api/v1/operator/tenants/{tenant}/audit`; `nava-onboard` serves them as `nava_onboard`, in the tenant's own transaction. `nava-core` answers them 501.
+
 ## Retry fails with admin group missing
 
 This section covers both of onboarding's group steps: the `admins` group, whose

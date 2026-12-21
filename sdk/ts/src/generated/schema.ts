@@ -152,6 +152,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/tenants/{tenant}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspend or reactivate a tenant (operator token only)
+         * @description Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
+         */
+        put: operations["setTenantState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a tenant's state history (operator token only)
+         * @description Lists the platform audit entries of one tenant, newest first (`occurred_at DESC, id DESC`), ADR-016 D10. Requires an operator token; a tenant token is 403. An unknown tenant is 404. A bad `limit` is 400 `validation_failed`; an `after` that is not the id of an entry of this tenant is 400 `invalid_cursor`. Reads only. A member of an entry is absent when there is none.
+         */
+        get: operations["listTenantAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants/{tenant}/limits": {
         parameters: {
             query?: never;
@@ -1614,6 +1654,43 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @description `{state, confirm_domain?, reason_code, reference?}`. Kept as the request bytes (`json.RawMessage`): the server checks the members, in order, after the tenant and the `If-Match`, so a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_tenant_state_change`, not a schema 400. `state` is `suspended` or `active`. `reason_code`, for suspend: nonpayment, security, customer_request, other; for reactivate: payment_received, incident_resolved, customer_request, other. `confirm_domain` is for suspend only. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        SetTenantStateRequest: {
+            state?: string;
+            confirm_domain?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantState: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "provisioning" | "active" | "suspended";
+            /** Format: int64 */
+            state_version: number;
+        };
+        TenantAuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /** @description `create`, `update`, `state_change` or `delete`. */
+            action: string;
+            /** @description `operator:<sub>` or `onboarding`. */
+            actor: string;
+            before_state?: string;
+            after_state?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantAuditList: {
+            entries: components["schemas"]["TenantAuditEntry"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page; absent on the last page.
+             */
+            next_after?: string;
+        };
         TenantList: {
             tenants: components["schemas"]["TenantSummary"][];
             /**
@@ -2342,6 +2419,81 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    setTenantState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant's `ETag`, as `getTenant` returned it. Missing is 428. */
+                "If-Match"?: string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTenantStateRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant's state, now or already as asked. */
+            200: {
+                headers: {
+                    /** @description The tenant's `state_version`, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listTenantAudit: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The id of the last entry of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the tenant's entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAuditList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

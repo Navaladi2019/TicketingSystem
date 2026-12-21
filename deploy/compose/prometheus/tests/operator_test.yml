@@ -1,0 +1,61 @@
+# promtool test rules for rules/operator.yml (TICK-1495). Run by
+# internal/audit/lineage.TestAlertRules (integration) with the pinned
+# prom/prometheus image; this directory is not mounted into Prometheus.
+rule_files:
+  - ../rules/operator.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Fires on the first suspend (0 to 1) and again on a second one; silent on a
+  # reactivate, and silent once the 15 min window holds no rise.
+  - interval: 1m
+    input_series:
+      - series: 'operator_tenant_state_changes_total{job="nava",instance="nava-onboard:9090",to="suspended"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 2'
+      - series: 'operator_tenant_state_changes_total{job="nava",instance="nava-onboard:9090",to="active"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: OperatorTenantSuspended
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: OperatorTenantSuspended
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: An operator suspended a tenant (ADR-016 D8).
+              description: >-
+                See the nava-onboard WARN log line "tenant state changed" for the
+                tenant id, the operator and the reason code, and run
+                nava-operator tenant history <tenant-id> for the audit entries.
+      - eval_time: 24m
+        alertname: OperatorTenantSuspended
+        exp_alerts: []
+      - eval_time: 43m
+        alertname: OperatorTenantSuspended
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: An operator suspended a tenant (ADR-016 D8).
+              description: >-
+                See the nava-onboard WARN log line "tenant state changed" for the
+                tenant id, the operator and the reason code, and run
+                nava-operator tenant history <tenant-id> for the audit entries.
+      - eval_time: 60m
+        alertname: OperatorTenantSuspended
+        exp_alerts: []
+
+  # A reactivate alone never fires it.
+  - interval: 1m
+    input_series:
+      - series: 'operator_tenant_state_changes_total{job="nava",instance="nava-onboard:9090",to="suspended"}'
+        values: '0 0 0 0 0'
+      - series: 'operator_tenant_state_changes_total{job="nava",instance="nava-onboard:9090",to="active"}'
+        values: '0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: OperatorTenantSuspended
+        exp_alerts: []

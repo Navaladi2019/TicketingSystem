@@ -100,6 +100,9 @@ Usage:
   nava-operator tenant create [flags]
   nava-operator tenant list [--state S] [--domain D] [--limit N] [--all] [flags]
   nava-operator tenant show <tenant-id> [flags]
+  nava-operator tenant suspend <tenant-id> --reason CODE [--reference REF] [--confirm-domain D] [flags]
+  nava-operator tenant reactivate <tenant-id> --reason CODE [--reference REF] [--yes] [flags]
+  nava-operator tenant history <tenant-id> [--limit N] [--all] [flags]
 
 Flags:
   --api-url URL          onboarding API base URL (env NAVA_OPERATOR_API_URL)
@@ -120,6 +123,13 @@ Flags:
   --domain D             (tenant list) the tenant that owns this email domain
   --limit N              (tenant list) page size, 1 to 200 (default 50)
   --all                  (tenant list) follow every page
+  --reason CODE          (suspend) nonpayment, security, customer_request or other;
+                         (reactivate) payment_received, incident_resolved, customer_request or other
+  --reference REF        (suspend, reactivate) a ticket id: 1 to 64 of A-Z a-z 0-9 . _ / -
+  --confirm-domain D     (suspend) one of the tenant's email domains (its id if it has none);
+                         asked for on a terminal, required without one
+  --yes                  (reactivate) answer the question; required without a terminal
+  --limit N              (tenant history) page size, 1 to 200; --all follows every page
   --verbose              print method, URL and status to standard error (never secrets)
 
 Secrets are never accepted as flags. The operator password is read with no echo
@@ -157,9 +167,15 @@ func Run(ctx context.Context, args []string, env Env) int {
 			return c.tenantList(ctx, args[2:])
 		case "show":
 			return c.tenantShow(ctx, args[2:])
+		case "suspend":
+			return c.tenantSuspend(ctx, args[2:])
+		case "reactivate":
+			return c.tenantReactivate(ctx, args[2:])
+		case "history":
+			return c.tenantHistory(ctx, args[2:])
 		}
 	}
-	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show)\n\n%s", usageText)
+	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show|suspend|reactivate|history)\n\n%s", usageText)
 	return ExitUsage
 }
 
