@@ -135,6 +135,8 @@ const (
 	resultReuse    = "reuse"
 	resultInFlight = "in_flight"
 	resultRejected = "rejected"
+	// resultPassed: a trial run (PassTrials), which stores nothing.
+	resultPassed = "passed"
 	// resultStoredAfterCommit: a 2xx response was stored by the fallback, after
 	// the handler's transaction committed, because the handler did not call
 	// CompleteInTx. A tenant write route should never produce it.
@@ -159,6 +161,38 @@ type Middleware struct {
 	// inTx: the route patterns whose handler claims the key in its own
 	// transaction (ClaimInTx). Set before the middleware serves.
 	inTx map[string]bool
+	// reads: the route patterns that write nothing whatever their method
+	// (PassReads). Set before the middleware serves.
+	reads map[string]bool
+	// trials: the route patterns whose request may be a trial run
+	// (PassTrials). Set before the middleware serves.
+	trials map[string]func(*http.Request) bool
+}
+
+// PassTrials makes a request to the route with this pattern (http.Request.Pattern)
+// for which isTrial returns true pass through like a read: it still needs a
+// well-formed Idempotency-Key header, but no key is claimed or stored, so the
+// same key may be sent again, trial or real. Only for a request that writes
+// nothing (the publish trial run, ADR-019 D11). isTrial must not read the
+// body. Call it before the middleware serves a request.
+func (m *Middleware) PassTrials(pattern string, isTrial func(*http.Request) bool) {
+	if m.trials == nil {
+		m.trials = map[string]func(*http.Request) bool{}
+	}
+	m.trials[pattern] = isTrial
+}
+
+// PassReads makes the routes with these patterns (http.Request.Pattern) pass
+// through like a GET: they need no key, and none is stored. Only for a route
+// that writes nothing, so repeating it is safe. Call it before the middleware
+// serves a request.
+func (m *Middleware) PassReads(patterns ...string) {
+	if m.reads == nil {
+		m.reads = map[string]bool{}
+	}
+	for _, p := range patterns {
+		m.reads[p] = true
+	}
 }
 
 // ClaimInTx makes the routes with these patterns (http.Request.Pattern, as
@@ -192,8 +226,8 @@ func New(pool *pgxpool.Pool, reg *problem.Registry, log *slog.Logger, mp metric.
 	return &Middleware{pool: pool, reg: reg, log: log, requests: c}, nil
 }
 
-// Handler wraps next. Reads (GET, HEAD, OPTIONS, TRACE) pass through; every
-// other method needs the header. Operator routes are not wrapped (T21 does its
+// Handler wraps next. Reads (GET, HEAD, OPTIONS, TRACE, and the routes of
+// PassReads) pass through; every other method needs the header. Operator routes are not wrapped (T21 does its
 // own idempotency).
 //
 // The response of the first run is normalised so a replay is byte-identical:
@@ -211,6 +245,10 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if m.reads[r.Pattern] {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -237,6 +275,11 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
+		if isTrial := m.trials[r.Pattern]; isTrial != nil && isTrial(r) {
+			m.count(ctx, resultPassed)
+			next.ServeHTTP(w, r)
+			return
+		}
 
 		req := request{p: p, key: key, hash: RequestHash(r.Method, r.URL.RequestURI(), body)}
 		run := func(sc *scope) *captured {

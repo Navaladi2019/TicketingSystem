@@ -1,0 +1,26 @@
+== setup
+s63: tenants fedd9872-5912-5092-a538-7a87d66f1631 (one), 0e4ca213-888e-56db-939c-ec609501d9d5 (two), 483f1065-2ccd-43ca-9556-8b8842ca8fe9 (half set up)
+== AC1: list
+PASS AC1 exit 0
+PASS AC1 lists fedd9872-5912-5092-a538-7a87d66f1631
+PASS AC1 lists 0e4ca213-888e-56db-939c-ec609501d9d5
+PASS AC1 lists 483f1065-2ccd-43ca-9556-8b8842ca8fe9
+PASS AC1 columns: id, name, state, domains, creation date
+PASS AC1 a row shows name, state and domain
+PASS AC1 the half set-up tenant says provisioning and its age
+PASS AC1 newest first
+PASS AC1: no password, token or client secret in stdout or stderr
+PASS AC1 --output json lists every tenant (the seeded ones too)
+== AC2: filters
+PASS AC2 --state provisioning shows only the half set-up tenant
+PASS AC2 --domain shows only its owner
+PASS AC2 a domain nobody owns: an empty list
+== AC3: show
+PASS AC3 tenant show prints one tenant
+PASS AC3 show says provisioning and its age
+PASS AC3 an unknown id is refused (exit 1, HTTP 404)
+== AC4: a tenant admin
+PASS AC4 a tenant admin's sign-in is refused; nothing is shown
+PASS AC4 a tenant token is refused by the API (403) and sees nothing
+PASS AC4: no password, token or client secret in stdout or stderr
+s63: PASS

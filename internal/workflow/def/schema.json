@@ -20,9 +20,16 @@
         "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
         "offset": { "type": "string", "pattern": "^[+-]?P(0|[1-9][0-9]{0,3})D$" }
       },
-      "if": { "properties": { "on": { "const": "date.due" } }, "required": ["on"] },
-      "then": { "required": ["field", "offset"] },
-      "else": { "properties": { "field": false, "offset": false } }
+      "allOf": [
+        {
+          "if": { "properties": { "on": { "const": "date.due" } }, "required": ["on"] },
+          "then": { "required": ["field", "offset"] }
+        },
+        {
+          "if": { "properties": { "on": { "enum": ["record.created", "record.updated"] } }, "required": ["on"] },
+          "then": { "properties": { "field": false, "offset": false } }
+        }
+      ]
     },
     "start": { "$ref": "#/$defs/edge" },
     "steps": {

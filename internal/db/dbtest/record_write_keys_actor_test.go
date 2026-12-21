@@ -95,7 +95,7 @@ func TestTICK626RecordWriteKeysActorBackfill(t *testing.T) {
 	// Down past both migrations, then up again: the tenant-wide primary key comes
 	// back, the column goes, and the re-run fills it again.
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

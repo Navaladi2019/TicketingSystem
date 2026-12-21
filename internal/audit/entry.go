@@ -23,8 +23,8 @@ const (
 )
 
 // Action is audit_log.action, the closed R2 list with ADR-004-E1's two
-// cascade actions, ADR-004-E9's number_space_exhausted and TICK-1025's
-// policy_ref_refused.
+// cascade actions, ADR-004-E9's number_space_exhausted, TICK-1025's
+// policy_ref_refused and ADR-019 D11's restart.
 // audit_log_action_check mirrors it (TestP510bSubjectTypesMirrorRegistry).
 type Action string
 
@@ -55,6 +55,10 @@ const (
 	// a write: a 200 GET /api/v1/embedding-clients/{client_id} (TICK-815,
 	// ADR-007-A1 D1-A1.7). Version before and after are the version read.
 	ActionRead Action = "read"
+	// ActionRestart records an admin restart of a tenant's dead date-sweep
+	// chain, POST /api/v1/workflows/date-sweep:restart (ADR-019 D11, annex
+	// 2): subject date_sweep, subject_id the tenant's id.
+	ActionRestart Action = "restart"
 )
 
 // Source is audit_log.source, the closed R2 channel list.
@@ -80,7 +84,7 @@ func Actions() []Action {
 		ActionCreate, ActionUpdate, ActionPublish, ActionEnable, ActionDisable, ActionDelete,
 		ActionPromote, ActionRollback, ActionStateChange, ActionExport, ActionErase, ActionReseed,
 		ActionCascadeCycle, ActionCascadeTooDeep, ActionNumberSpaceExhausted, ActionPolicyRefRefused,
-		ActionRead,
+		ActionRead, ActionRestart,
 	}
 }
 

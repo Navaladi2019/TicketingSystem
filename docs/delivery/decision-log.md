@@ -6,6 +6,10 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted](decisions/2026-12-20-s55-layout-and-approval-screens.md)
+- [2026-12-20: PLAN-022 and PLAN-021 follow ADR-022-A1: the tenant fence covers background jobs only](decisions/2026-12-20-plan-022-adr-022-a1.md)
+- [2026-12-20: P16-01 (TICK-1489) replaces S53's tenant state guard; S63 goes before S36](decisions/2026-12-20-p16-01-replaces-s53-state-guard.md)
+- [2026-12-19: PLAN-022: ADR-022 (removing a tenant) lands as S64 (TICK-1481), after the fence spike, S67 and S75](decisions/2026-12-19-plan-022-adr-022.md)
 - [2026-12-17: PLAN-012 takes in ADR-011-A1 (customer labels in addresses) without a new task](decisions/2026-12-17-plan-012-adr-011-a1.md)
 - [2026-12-16: PLAN-021: ADR-021 (customer pods) starts with groundwork only: S36 with workflow positions, ADR-011-A1 and the load test](decisions/2026-12-16-plan-021-adr-021.md)
 - [2026-12-16: PLAN-020: ADR-020 (512 Temporal history shards) lands as one task in Milestone 2, before the load test](decisions/2026-12-16-plan-020-adr-020.md)

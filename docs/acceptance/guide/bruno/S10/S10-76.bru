@@ -1,0 +1,31 @@
+meta {
+  name: S10.76 Alice (not an admin) asks for a dry run: 403
+  type: http
+  seq: 76
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

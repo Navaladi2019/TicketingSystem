@@ -2,9 +2,9 @@
 title: "Turn on categories"
 section: operations
 status: delivered
-sources: [docs/adr/ADR-015-category-fields.md, internal/platform/config/config.go, internal/server/operator.go, compose.yaml, scripts/acceptance/s59.sh]
+sources: [docs/adr/ADR-015-category-fields.md, internal/platform/config/config.go, internal/server/operator.go, compose.yaml, scripts/acceptance/s59.sh, console/src/admin/CategoriesTab.tsx, console/src/i18n/en.json]
 adrs: [ADR-015]
-stories: [S59]
+stories: [S59, S61]
 tests: [TestLoadCategoriesEnabled, TestCategoriesSwitchOffRefusesAndWritesNothing]
 ---
 
@@ -17,6 +17,8 @@ Category fields ([ADR-015](../adr/adr-015.md), [S59](../stories/s59.md)) are off
 | anything else | `nava-core` does not start: `NAVA_CATEGORIES_ENABLED: want true or false`. |
 
 Off, everything else still works: saves and reads of tickets of a type that already has categories, and a publish that leaves `categories` out, which keeps the stored ones. `nava-worker` does not read the variable.
+
+**What an administrator sees.** Tenant admins set categories up in the console: **Admin**, a ticket type, the **Categories** tab ([S61](../stories/s61.md)). The tab is there whether the switch is on or off, because the server doesn't tell the console in advance. While it is off, **Publish new version** answers "Categories are not turned on for this installation" and "Ask your operator to enable categories before publishing." Nothing is saved, and what was typed stays on the page. After you turn the switch on, they can press Publish again.
 
 ## Why it waits for the new build
 
@@ -38,7 +40,7 @@ A build from before S59 does not know the `categories` column. If it publishes a
    NAVA_IMAGE_TAG=<tag from step 1> docker compose up -d --no-deps nava-core
    ```
 
-4. **Check it** with one publish: a create or publish of a type whose `definition` sets `categories` now answers 201 instead of `422 categories_not_enabled`. Use a test type, or a type the tenant admin meant to give categories anyway. Do **not** run the S59 kit (`scripts/acceptance/s59.sh`) on a stack with real tenants: it needs a fresh acceptance stack, seeds demo data, publishes test types and restarts `nava-core` twice.
+4. **Check it** with one publish, in the console's **Categories** tab or through the API: a create or publish of a type whose `definition` sets `categories` now answers 201 instead of `422 categories_not_enabled`. Use a test type, or a type the tenant admin meant to give categories anyway. Do **not** run the S59 or S61 kit (`scripts/acceptance/s59.sh`, `s61.sh`) on a stack with real tenants: each needs a fresh acceptance stack, seeds demo data, publishes test types and restarts `nava-core`.
 
 ## Turn it off
 

@@ -9,7 +9,7 @@ issue: TICK-1595
 rfc: RFC-046 (docs/adr/ADR-019/A3/rfc/RFC-046-actions-on-the-record-type.md)
 supersedes: none
 amends: "[[ADR-019-tenant-ontology]] D1 (replaced), D2 (templates, title field), D3 (where link types are published, when they return), D4 (targets), D5 and D6 (hidden fields in criteria), D7 (one new condition), D8 and D9 (where rule sets live, the pin, a removed rule set), D12 (version stored), D13 (which version an AI step uses, a person's approval); annex section 3. [[ADR-019-A1-assignment-fairness-and-link-cap]] A1-2, A1-3 and its publish scenarios (where they are published, not what they do)"
-evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-17. The Postgres specialist tested the locks on PostgreSQL 16.10 with simplified tables (docs/adr/ADR-019/A3/critique/postgres-round1.md). No timing: none of this is built."
+evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-17; checked again on 2026-12-21 against main at 769e28627 (ADR-019-E1, S77, S78). The Postgres specialist tested the locks on PostgreSQL 16.10 with simplified tables (docs/adr/ADR-019/A3/critique/postgres-round1.md). No timing: none of this is built."
 ---
 
 # ADR-019 amendment A3: actions and routing rules on each record type
@@ -70,7 +70,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 - PostgreSQL can't see that a pin is **missing**. A step that needs one and finds none fails without a retry and writes nothing.
 
 **Locks, so that two publishes can't miss each other:**
-- **Both publishes run at `READ COMMITTED` and take the lock in a statement of its own. Everything they compare or check is read in later statements: the document's current version, the type's schema and states, and the current workflows. Nothing read before the lock is used for a check or for the pin.** Publishing a document never changes the locked row, so PostgreSQL gives no error when an earlier read is out of date. `Store.Publish` in `internal/workflowdefs` reads the type before its first lock today, so that order must change.
+- **Both publishes run at `READ COMMITTED` and take the lock in a statement of its own. Everything they compare or check is read in later statements: the document's current version, the type's schema and states, and the current workflows. Nothing read before the lock is used for a check or for the pin.** Publishing a document never changes the locked row, so PostgreSQL gives no error when an earlier read is out of date. `Store.Publish` in `internal/workflowdefs` takes this lock first only for a `date.due` trigger today (S78); for any other trigger it reads the type before its first lock, so that order must change.
 - Publishing a document locks the type's row in `entity_definitions` `FOR NO KEY UPDATE`, then compares `If-Match`, checks, and inserts. **Don't copy `FOR UPDATE` from `internal/authz/publish.go`:** A1-3 forbids it here, because a save's audit entry needs that row while publish waits for the save.
 - Publishing a workflow with an `action` or `rules` step, or an AI step that lists actions, locks the same row `FOR SHARE`, before it creates or locks its own definition. So a workflow can't start naming a rule set while another admin removes it. Neither lock blocks a save.
 - A1-3's fill stays the last work before the commit. The fill now covers at most one type per publish.

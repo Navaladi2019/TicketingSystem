@@ -109,11 +109,12 @@ func sideEffectValueOK(v any) bool {
 // failureTypeAllowed lists the ApplicationError types whose message is
 // recorded as is. Their messages are constants or ids (review rule, TICK-245):
 // add a type here only with that review. The audit.seal types joined with
-// TICK-585 (guard review there).
+// TICK-585 (guard review there), ErrTypeTenantSuspended with TICK-1490.
 func failureTypeAllowed(t string) bool {
 	switch t {
 	case ErrTypeTenantGuard, ErrTypeWorkflowRef, ErrTypeWorkflowRejected,
-		ErrTypeAuditSealUnsealable, ErrTypeAuditSealHeadNotFound:
+		ErrTypeAuditSealUnsealable, ErrTypeAuditSealHeadNotFound,
+		ErrTypeTenantSuspended:
 		return true
 	}
 	return false
@@ -121,9 +122,16 @@ func failureTypeAllowed(t string) bool {
 
 // failureMessageAllowed: an allowed type keeps its message, except that an
 // ErrTypeWorkflowRejected failure keeps only a message Rejected writes
-// (P3-22a), so one built outside Rejected with other text is withheld.
+// (P3-22a), and an ErrTypeTenantSuspended one only its fixed message, so one
+// built elsewhere with other text is withheld.
 func failureMessageAllowed(app *temporal.ApplicationError) bool {
-	return app.Type() != ErrTypeWorkflowRejected || rejectionMessageOK(app.Message())
+	switch app.Type() {
+	case ErrTypeWorkflowRejected:
+		return rejectionMessageOK(app.Message())
+	case ErrTypeTenantSuspended:
+		return app.Message() == tenantSuspendedMessage
+	}
+	return true
 }
 
 // passesUnchanged: async completion, and the wrappers of an activity or child

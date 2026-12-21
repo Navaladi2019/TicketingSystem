@@ -1,0 +1,39 @@
+meta {
+  name: 10 Step 1 - dry run, only HR reads Salary
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+body:json {
+  {}
+}
+
+script:pre-request {
+  const tok = bru.getVar('alice');
+  const cur = await bru.sendRequest({ method: 'GET', url: bru.interpolate('{{core_url}}/api/v1/entity-types/incident/access'), headers: { Authorization: 'Bearer ' + tok } });
+  const doc = cur.data.rules;
+  const masks = cur.data.masks;
+  const hr = { groups: [bru.getVar('hr_group')] };
+  masks.push({ field: 'salary', read: hr, write: hr });
+  req.setBody({ document: doc, masks });
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  const b = res.getBody();
+  test('no problems', () => expect(b.problems).to.eql([]));
+  test('narrowing', () => expect(b.classification.kind).to.eql('narrowing'));
+  const salary = b.impact.masks.find(m => m.field === 'salary' && m.op === 'read');
+  test('Salary: hidden from nobody before', () => expect(salary.before.hidden_from).to.eql(0));
+  test('Salary: only the one HR person reads it after', () => expect(salary.after.hidden_from).to.eql(b.impact.principals_total - 1));
+}

@@ -108,9 +108,13 @@ const SealKind = "audit.seal"
 // SchemaBackfillKind is the schema backfill (TICK-920).
 const SchemaBackfillKind = "schema.backfill"
 
+// DateSweepKind is the hourly date sweep (TICK-1577).
+const DateSweepKind = "date.sweep"
+
 func notOwnEntryPointStart(e Entry) error {
 	for _, k := range [...]struct{ kind, via string }{
 		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
+		{DateSweepKind, "EnqueueDateSweep"},
 	} {
 		_ = k
 	}
@@ -266,6 +270,36 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 func registerSchemaBackfill(w worker.Registry, acts *schemabackfill.Activities, wf *schemabackfill.Workflow, workflows bool) {
 	if workflows {
 		wf.Register(w)
+	}
+	acts.Register(w)
+}
+""",
+    # TICK-1577: the date sweep registers like the sealer.
+    "internal/datesweep/workflow.go": """package datesweep
+
+const WorkflowType = outbox.DateSweepKind
+
+func RegisterWorkflow(r worker.WorkflowRegistry) {
+	r.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowType})
+}
+""",
+    "internal/datesweep/activities.go": """package datesweep
+
+const (
+	BookActivity  = outbox.DateSweepKind + ".Book"
+	SweepActivity = outbox.DateSweepKind + ".Sweep"
+)
+
+func (a *Activities) Register(r worker.ActivityRegistry) {
+	r.RegisterActivityWithOptions(a.Book, activity.RegisterOptions{Name: BookActivity})
+	r.RegisterActivityWithOptions(a.Sweep, activity.RegisterOptions{Name: SweepActivity})
+}
+""",
+    "cmd/nava-worker/datesweep.go": """package main
+
+func registerDateSweep(w worker.Registry, acts *datesweep.Activities, workflows bool) {
+	if workflows {
+		datesweep.RegisterWorkflow(w)
 	}
 	acts.Register(w)
 }
@@ -553,11 +587,11 @@ class TestReferences(Base):
         r = build.GoRegistry(self.root)
         r.load()
         self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
-                                   "schema.backfill": "EnqueueSchemaBackfill"})
-        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator",
+                                   "schema.backfill": "EnqueueSchemaBackfill", "date.sweep": "EnqueueDateSweep"})
+        self.assertEqual(r.workflows(), ["audit.seal", "date.sweep", "field_index.backfill.run", "field_index.coordinator",
                                          "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
                                          "nava.interpreter", "schema.backfill"])
-        self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "field_index.Barrier", "field_index.Batch",
+        self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "date.sweep.Book", "date.sweep.Sweep", "field_index.Barrier", "field_index.Batch",
                                           "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
                                           "schema_backfill.Admit", "schema_backfill.Page"])
 

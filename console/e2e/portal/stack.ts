@@ -13,3 +13,11 @@ export async function signInRequester(page: Page, user = REQUESTER) {
   await expect(page.getByTestId("account-menu")).toBeVisible()
 }
 
+
+/** Signs out and waits for the redirects to land on Keycloak's form, so a following goto cannot be cancelled by them. */
+export async function signOut(page: Page) {
+  await page.getByTestId("account-menu").click()
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
+  await expect(page.locator("#username")).toBeVisible()
+  await page.context().clearCookies()
+}

@@ -151,6 +151,8 @@ interface Seen {
   /** `body` is null when the browser could not read it. */
   responses: { url: string; status: number; body: string | null }[]
   requests: string[]
+  /** Writes whose body the browser did not give ("METHOD url"), see `unreadRequest`. */
+  unreadRequests: string[]
   /** `body` is null when the file could not be read or decoded (see downloadText); `why` says which. */
   downloads: { name: string; body: string | null; why?: string }[]
 }
@@ -236,11 +238,33 @@ export function downloadText(buf: Buffer, depth = 0): string {
 /** Keycloak's realm paths: authorize, token, login actions, the logout and check-session endpoints. */
 const IDP_PATH = /^\/realms\//
 
+/**
+ * A request to the identity provider itself: a realm path on the Keycloak origin. The path alone is not enough, or a
+ * console page under `/realms/` would skip the stub. Before the console has named its issuer, nothing is one.
+ */
+export function isIdpRequest(url: string, idpOrigin: string | undefined): boolean {
+  const u = new URL(url)
+  return u.origin === idpOrigin && IDP_PATH.test(u.pathname)
+}
+
+/** The Keycloak origin of the console's `config.json`; `undefined` when the body names no issuer. */
+export function issuerOrigin(body: string): string | undefined {
+  try {
+    return new URL((JSON.parse(body) as { issuer: string }).issuer).origin
+  } catch {
+    return undefined
+  }
+}
+
 async function watch(page: Page) {
-  const seen: Seen = { responses: [], requests: [], downloads: [] }
+  const seen: Seen = { responses: [], requests: [], unreadRequests: [], downloads: [] }
   const pending: Promise<unknown>[] = []
   const routed = new Set<Request>()
-  const onRequest = (r: Request) => void seen.requests.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`)
+  let idp: string | undefined // learnt from config.json, which every page load reads before it signs in
+  const onRequest = (r: Request) => {
+    seen.requests.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`)
+    if (unreadRequest({ method: r.method(), body: r.postData() })) seen.unreadRequests.push(`${r.method()} ${r.url()}`)
+  }
   // A download whose file cannot be read or decoded is recorded with no body, never dropped: an unread file is an
   // unchecked file (TICK-1382 review). d.path() rejects when the download failed or was cancelled.
   const onDownload = (d: Download) => {
@@ -264,7 +288,7 @@ async function watch(page: Page) {
     // re-sent request lacks the browser's IdP session cookie in WebKit, so the sign-in failed and no screen loaded.
     // They are not added to `routed`, so onResponse still reads and checks each body (an unreadable one, other
     // than a 3xx, is still a violation). Record data never comes from the IdP.
-    if (IDP_PATH.test(new URL(route.request().url()).pathname)) return route.continue().catch(() => {})
+    if (isIdpRequest(route.request().url(), idp)) return route.continue().catch(() => {})
     const run = (async () => {
       routed.add(route.request())
       const url = route.request().url()
@@ -284,6 +308,7 @@ async function watch(page: Page) {
         // stays null: unreadable
       }
       seen.responses.push({ url, status: response.status(), body })
+      if (body !== null && new URL(url).pathname === "/console/config.json") idp = issuerOrigin(body)
       await route.fulfill({ response }).catch(() => {})
     })()
     pending.push(run)
@@ -319,6 +344,16 @@ async function watch(page: Page) {
 /** N4, fail closed: a body the check could not read is a body it did not check, unless the response is a 3xx (it has none). */
 export function unreadable(r: { status: number; body: string | null }): boolean {
   return r.body === null && (r.status < 300 || r.status >= 400)
+}
+
+/**
+ * The same rule for what the page sends: a write with no visible body is one the check did not read. Routing every
+ * request makes the browser give the body (TICK-1429: without it, postData() is null for the SDK's calls in Chromium),
+ * except a Blob or beacon body in WebKit. A write that has no body looks the same, so it is a violation too; no screen
+ * of the walk sends one today.
+ */
+export function unreadRequest(r: { method: string; body: string | null }): boolean {
+  return r.body === null && !["GET", "HEAD", "OPTIONS"].includes(r.method)
 }
 
 /** What the browser holds once the screen settled: the DOM with form values, and every storage. */
@@ -443,6 +478,7 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
     if (state.dom.includes(name)) v.push(`${where}: field ${name} in the DOM`)
   }
   for (const r of w.seen.requests) if (found(r, c.masked)) v.push(`${where}: CANARY-M in a request: ${r.slice(0, 200)}`)
+  for (const r of w.seen.unreadRequests) v.push(`${where}: request body of ${r} unreadable, so it was not checked`)
   for (const d of w.seen.downloads) {
     if (d.body === null) v.push(`${where}: download ${d.name} unread (${d.why ?? "no body"}), so it was not checked`)
     else if (found(d.body, c.masked)) v.push(`${where}: CANARY-M in the download ${d.name}`)

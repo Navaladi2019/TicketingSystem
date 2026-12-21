@@ -2,18 +2,21 @@ import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
-import { Button, Textarea } from "@nava/ui"
+import { NavaProblem } from "@nava/sdk"
+import { Button, Skeleton, Textarea } from "@nava/ui"
 
 import { useApi } from "~/api/context"
+import { useIdempotencyKey } from "~/admin/common"
 import { signIn } from "~/auth/session"
 import { isBlocking } from "~/states/blocking"
 import { useMe } from "~/hooks/useMe"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
-import { useT, type Translate } from "~/i18n/i18n"
+import { useI18n, useT, type Translate } from "~/i18n/i18n"
 import { ACTOR, ActorSentence, CopyIdButton } from "~/shared/CopyIdButton"
-import { ApiErrorState, Spinner } from "~/states/states"
+import { ApiErrorState, NotFoundState, Spinner } from "~/states/states"
 import { LIVE, useTypeSchema } from "./data"
+import { RequestActions } from "./RequestActions"
 import { labelOfProperty } from "./SchemaForm"
 
 /** A value as text. Only keys the response carries reach here: a masked field is absent, never a placeholder. */
@@ -69,7 +72,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
-  const key = React.useRef<string | null>(null)
+  const key = useIdempotencyKey()
   const inFlight = React.useRef(false)
   const [body, setBody] = React.useState("")
   const [failed, setFailed] = React.useState(false)
@@ -92,21 +95,23 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
   const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
   const add = useMutation({
     mutationFn: async (text: string) => {
-      key.current ??= globalThis.crypto.randomUUID()
       try {
-        return await api.records.comments.add(type, id, text, { visibility: "public", idempotencyKey: key.current })
+        return await api.records.comments.add(type, id, text, { visibility: "public", idempotencyKey: key.current() })
       } finally {
         inFlight.current = false
       }
     },
     onSuccess: () => {
-      key.current = null
+      key.renew()
       setBody("")
       setFailed(false)
       void qc.invalidateQueries({ queryKey: ["request-comments", tenantId, type, id] })
       void qc.invalidateQueries({ queryKey: ["request-history", tenantId, type, id] })
     },
-    onError: () => setFailed(true),
+    onError: (e) => {
+      key.refused(e)
+      setFailed(true)
+    },
   })
   const tooLong = body.length > 65536
   return (
@@ -146,7 +151,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
           readOnly={add.isPending}
           onChange={(e) => {
             setBody(e.target.value)
-            key.current = null
+            key.renew()
             setFailed(false)
           }}
         />
@@ -217,34 +222,113 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
   )
 }
 
-/** One request: its details, public comments (with a reply box) and history. Refetches on focus and every 30 s. */
-export function RequestView({ type, id }: { type: string; id: string }) {
+/** The request while it is first read (design: Portal / Request / Loading). */
+function Loading() {
   const t = useT()
+  return (
+    <div className="flex flex-col gap-6" data-testid="request-loading">
+      <p role="status" className="sr-only">
+        {t("portal.request.loading")}
+      </p>
+      <Link to="/portal" className="text-sm underline">
+        {t("portal.request.back")}
+      </Link>
+      <div aria-hidden="true" className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-8 w-32" />
+        </div>
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    </div>
+  )
+}
+
+/** Not there, or not the caller's to see: nothing of the request stays on screen. */
+function NotFound() {
+  const t = useT()
+  return <NotFoundState home={{ to: "/portal", label: t("portal.request.notFound.home") }} />
+}
+
+/** One request: its details, the actions the server lists, public comments (with a reply box) and history. Refetches on focus and every 30 s. */
+export function RequestView({ type, id }: { type: string; id: string }) {
+  // Keyed, so a refusal or a not-found never carries over to another request.
+  return <Request key={`${type}/${id}`} type={type} id={id} />
+}
+
+function Request({ type, id }: { type: string; id: string }) {
+  const { t, locale } = useI18n()
   const api = useApi()
+  const qc = useQueryClient()
   const me = useMe()
   const tenantId = me.data?.tenant_id
   const schema = useTypeSchema(type)
+  const [refused, setRefused] = React.useState<403 | 412 | null>(null)
+  const [gone, setGone] = React.useState(false)
   const record = useQuery({
     queryKey: ["request", tenantId, type, id],
     enabled: tenantId !== undefined,
     queryFn: () => api.records.get(type, id),
     ...LIVE,
   })
-  if (record.isPending || !tenantId) return <Spinner />
-  if (isBlocking(record.error, record.data !== undefined)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/portal")} />
-  if (!record.data) return <Spinner />
+  const transitions = useQuery({
+    queryKey: ["request-transitions", tenantId, type, id, locale],
+    enabled: tenantId !== undefined,
+    queryFn: () => api.records.transitions.list(type, id, { acceptLanguage: locale }),
+    ...LIVE,
+  })
+  const missing = (error: unknown) => error instanceof NavaProblem && error.status === 404
+  if (gone || missing(transitions.error)) return <NotFound />
+  if (record.isPending || !tenantId) return <Loading />
+  if (isBlocking(record.error, record.data !== undefined)) {
+    if (missing(record.error)) return <NotFound />
+    return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/portal")} />
+  }
+  if (!record.data) return <Loading />
   const r = record.data.record
+  const reread = () => {
+    for (const name of ["request", "request-transitions", "request-comments", "request-history"]) void qc.invalidateQueries({ queryKey: [name, tenantId, type, id] })
+  }
   return (
     <article className="flex flex-col gap-6" data-testid="request-view">
       <Link to="/portal" className="text-sm underline">
         {t("portal.request.back")}
       </Link>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold">{r.number}</h1>
-        <p className="text-muted-foreground">
-          {r.state ? `${t("portal.request.state")}: ${r.state} · ` : ""}
-          {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} />
-        </p>
+      {refused ? (
+        <div role="alert" className="flex items-center justify-between gap-4 rounded-lg border border-destructive px-4 py-3 text-sm text-destructive">
+          <p>{refused === 412 ? t("portal.request.actions.changed") : t("portal.request.actions.forbidden")}</p>
+          <Button variant="ghost" size="sm" onClick={() => setRefused(null)}>
+            {t("portal.request.actions.dismiss")}
+          </Button>
+        </div>
+      ) : null}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold">{r.number}</h1>
+          <p className="text-muted-foreground">
+            {r.state ? `${t("portal.request.state")}: ${r.state} · ` : ""}
+            {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} />
+          </p>
+        </div>
+        <RequestActions
+          type={type}
+          id={id}
+          number={r.number}
+          version={record.data.version}
+          // A list that failed offers nothing, even when an older one is still held.
+          transitions={transitions.isError ? [] : (transitions.data ?? [])}
+          onStart={() => setRefused(null)}
+          onDone={reread}
+          onRefused={(status) => {
+            setRefused(status)
+            reread()
+          }}
+          onGone={() => setGone(true)}
+        />
       </header>
       <Details schema={schema.data} data={r.data} tenantId={tenantId} />
       <Comments type={type} id={id} tenantId={tenantId} />

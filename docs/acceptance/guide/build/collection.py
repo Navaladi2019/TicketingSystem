@@ -1682,6 +1682,147 @@ test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
     }
 
 
+# --------------------------------------------------------------------------- S63
+def s63():
+    ops = "{{onboard_url}}/api/v1/operator/tenants"
+    return {
+        "dir": "S63", "name": "S63 list and look up tenants",
+        "desc": "Story S63, TICK-1480 (ADR-016 D1, D2; kit TICK-1491): an operator lists tenants and looks one up through `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}` on nava-onboard. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Tenant A is the seeded tenant (domain `tenant-a.test`). The half-set-up tenant of the story is made by `scripts/acceptance/s63.sh`; here the provisioning filter is checked on whatever the stack holds. Every call is a read: the folder can run again.",
+        "items": [
+            token("S63.1 Sign in as the operator", "operator_username", "operator_password", "operator_token",
+                  client="nava-operator-cli",
+                  extra="""test('aud nava-operator-api, realm role nava-operator', () => {
+  expect([].concat(c.aud)).to.include('nava-operator-api');
+  expect((c.realm_access || {}).roles || []).to.include('nava-operator');
+});"""),
+            token("S63.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
+            req("S63.3 listTenants 200: every tenant, newest first", "GET", ops, auth="operator_token",
+                desc="Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted) and `created_at`, and nothing else. Newest first.",
+                tests="""N.status(200);
+const b = N.json();
+test('tenants is an array that holds tenant A', () => {
+  expect(b.tenants).to.be.an('array');
+  expect(b.tenants.map(t => t.id)).to.include('%s');
+});
+test('only the listed fields', () => b.tenants.forEach(t =>
+  expect(Object.keys(t).sort()).to.eql(['created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
+test('newest first', () => {
+  for (let i = 1; i < b.tenants.length; i++) expect(b.tenants[i - 1].created_at >= b.tenants[i].created_at).to.eql(true);
+});
+test('a valid state and sorted domains', () => b.tenants.forEach(t => {
+  expect(['provisioning', 'active', 'suspended']).to.include(t.state);
+  expect(t.domains).to.eql([...t.domains].sort());
+}));
+bru.setVar('s63_count', String(b.tenants.length));""" % A),
+            req("S63.4 listTenants 200: --state active", "GET", ops + "?state=active", auth="operator_token",
+                tests="""N.status(200);
+test('only active tenants', () => N.json().tenants.forEach(t => expect(t.state).to.eql('active')));"""),
+            req("S63.5 listTenants 200: --state provisioning", "GET", ops + "?state=provisioning", auth="operator_token",
+                desc="A tenant whose setup is not finished is shown. The list may be empty on a stack with none.",
+                tests="""N.status(200);
+test('only provisioning tenants', () => N.json().tenants.forEach(t => expect(t.state).to.eql('provisioning')));"""),
+            req("S63.6 listTenants 200: --domain tenant-a.test", "GET", ops + "?domain={{seed_domain_a}}", auth="operator_token",
+                desc="Only the tenant that owns the domain. The domain is lower-cased first.",
+                tests="""N.status(200);
+const b = N.json();
+test('exactly tenant A', () => {
+  expect(b.tenants.length).to.eql(1);
+  expect(b.tenants[0].id).to.eql('%s');
+  expect(b.tenants[0].domains).to.include(bru.getVar('seed_domain_a'));
+});""" % A),
+            req("S63.7 listTenants 200: a domain nobody owns", "GET", ops + "?domain=nobody-owns-this.example", auth="operator_token",
+                tests="""N.status(200);
+test('an empty list', () => expect(N.json().tenants).to.eql([]));"""),
+            req("S63.8 listTenants 200: pages of one", "GET", ops + "?limit=1", auth="operator_token",
+                desc="`next_after` is the id of the page's last tenant; the next call passes it as `after`.",
+                tests="""N.status(200);
+const b = N.json();
+test('one tenant per page', () => expect(b.tenants.length).to.eql(1));
+if (Number(bru.getVar('s63_count')) > 1) test('next_after is the last id', () => expect(b.next_after).to.eql(b.tenants[0].id));
+bru.setVar('s63_first', b.tenants[0].id);
+bru.setVar('s63_next', b.next_after || b.tenants[0].id);"""),
+            req("S63.9 listTenants 200: the next page has no repeat", "GET", ops + "?limit=1&after={{s63_next}}", auth="operator_token",
+                tests="""N.status(200);
+test('not the first tenant again', () => N.json().tenants.forEach(t => expect(t.id).to.not.eql(bru.getVar('s63_first'))));"""),
+            req("S63.10 getTenant 200", "GET", ops + "/%s" % A, auth="operator_token",
+                desc="One tenant, as in the list, with `ETag` = its `state_version`.",
+                tests="""N.status(200);
+const b = N.json();
+test('tenant A with an ETag of its state_version', () => {
+  expect(b.id).to.eql('%s');
+  expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+});""" % A),
+            problem_req("S63.11 getTenant 404: an unknown tenant", "GET", ops + "/00000000-0000-4000-8000-0000000000ff",
+                        "not_found", 404, auth="operator_token", desc="An id nobody has."),
+            problem_req("S63.12 getTenant 400: not a UUID", "GET", ops + "/not-a-uuid", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.13 listTenants 400: limit 0", "GET", ops + "?limit=0", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.14 listTenants 400: limit 201", "GET", ops + "?limit=201", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.15 listTenants 400: a state that does not exist", "GET", ops + "?state=deleted", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.16 listTenants 400: after is not a UUID", "GET", ops + "?after=zzz", "validation_failed", 400, auth="operator_token"),
+            problem_req("S63.17 listTenants 400: after names no tenant", "GET", ops + "?after=00000000-0000-4000-8000-0000000000ff",
+                        "invalid_cursor", 400, auth="operator_token"),
+            problem_req("S63.18 listTenants 403: a tenant admin's token", "GET", ops, "forbidden", 403, auth="admin_a_token",
+                        desc="A tenant admin is refused and sees nothing.",
+                        extra="N.noLeak('%s', 'tenant-a');" % A),
+            problem_req("S63.19 getTenant 403: a tenant admin's token", "GET", ops + "/%s" % A, "forbidden", 403, auth="admin_a_token"),
+            problem_req("S63.20 listTenants 401: no token", "GET", ops, "invalid_token", 401),
+            problem_req("S63.21 getTenant 401: no token", "GET", ops + "/%s" % A, "invalid_token", 401),
+            problem_req("S63.22 listTenants 501: the route on the tenant ingress (nava-core)", "GET",
+                        "{{core_url}}/api/v1/operator/tenants", "not_implemented", 501, auth="operator_token",
+                        desc="nava-core never holds the list credentials: it answers the operator route 501."),
+            problem_req("S63.23 getTenant 501: the lookup on the tenant ingress (nava-core)", "GET",
+                        "{{core_url}}/api/v1/operator/tenants/%s" % A, "not_implemented", 501, auth="operator_token"),
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- S77
+def s77():
+    restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
+    return {
+        "dir": "S77", "name": "S77 date sweep restart",
+        "desc": "Story S77, TICK-1566 (ADR-019 D11), `POST /api/v1/workflows/date-sweep:restart` (TICK-1578). Needs `tools/seed.sh`. Only the refusals can run here: a restart needs a chain whose next run is more than 10 minutes overdue, which the live steps in `scripts/acceptance/s77.sh` build with SQL. Tenant A has no date trigger, so the admin's call is 409 `date_sweep_absent`.",
+        "items": [
+            token("S77.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token"),
+            token("S77.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            problem_req("S77.3 restartDateSweep 409: no date sweep to restart", "POST", restart, "date_sweep_absent", 409,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="admin_a_token",
+                        desc="Tenant A has no date trigger and so no chain; nothing is written."),
+            problem_req("S77.4 restartDateSweep 403: not a tenant admin", "POST", restart, "forbidden", 403,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="alice_token", desc="Alice is an ordinary member."),
+            problem_req("S77.5 restartDateSweep 401: no token", "POST", restart, "invalid_token", 401,
+                        headers={"Idempotency-Key": "{{$guid}}"}, desc="Missing token."),
+            problem_req("S77.6 restartDateSweep 400: no Idempotency-Key", "POST", restart, "validation_failed", 400, auth="admin_a_token",
+                        desc="Every tenant write needs an Idempotency-Key; nothing is written."),
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- S78
+def s78():
+    pub = "{{core_url}}/api/v1/workflow-definitions/s78_trial/versions?dry_run=true"
+    body = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident",
+            "when": {"field": {"path": "/state", "op": "eq", "value": "new"}}},
+            "start": "done", "steps": [{"key": "done", "type": "end"}]}
+    return {
+        "dir": "S78", "name": "S78 publish trial run",
+        "desc": "Story S78, TICK-1567 (ADR-019 D10, D11), `POST /api/v1/workflow-definitions/{key}/versions?dry_run=true` (TICK-1580). Needs `tools/seed.sh`. A trial run checks the body and writes nothing, not even the idempotency record. The date trigger's count, the state rows and the entity type's `trigger_reference` refusal need a date property with a ready index and records: they are asserted in CI (`TestWorkflowPublishDateCount`, `TestWorkflowPublishDateState`, `TestEntityTypeProtectsTheDateTriggerField`).",
+        "items": [
+            token("S78.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token"),
+            token("S78.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            req("S78.3 publishWorkflowDefinitionVersion 200: a trial run of a trigger with a when", "POST", pub, auth="admin_a_token",
+                headers={"Idempotency-Key": "{{$guid}}"}, body=body,
+                desc="Every check runs and nothing is written: no definition, no version, no idempotency record. A record trigger answers `{\"date_trigger\": null}`.",
+                tests="""N.status(200);
+test('date_trigger is null for a record trigger', () => expect(N.json()).to.eql({ date_trigger: null }));"""),
+            problem_req("S78.4 publishWorkflowDefinitionVersion 403: not a tenant admin", "POST", pub, "forbidden", 403,
+                        headers={"Idempotency-Key": "{{$guid}}"}, auth="alice_token", body=body, desc="Alice is an ordinary member; a trial run is an admin's too."),
+            problem_req("S78.5 publishWorkflowDefinitionVersion 400: a trial run needs an Idempotency-Key", "POST", pub, "validation_failed", 400,
+                        auth="admin_a_token", body=body, desc="The key is required with `dry_run` too, though none is stored."),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S59
 S59_DEF = LOAD_PRE + r"""
 // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
@@ -2525,6 +2666,59 @@ test('items is an array of ids and codes, never values', () => {
         req("S10.70 The failures without a token: 401", "GET",
             "{{core_url}}/api/v1/entity-types/incident/backfill/failures",
             tests="N.problem('invalid_token', 401);"),
+        # ---- the dry run (ADR-012-A1 A1-9, TICK-1421): no Idempotency-Key, nothing written
+        req("S10.71 Dry run of the published policy: 200, narrowing, the same counts before and after", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {}}, pre=LOAD_PRE + r"""
+const cur = JSON.parse(bru.getVar('s10_policy'));
+req.setBody({ document: cur.rules, masks: [] });
+""",
+            desc="The draft is S10.10's policy, unchanged, so nothing changes for anyone. The request takes no `Idempotency-Key`: it writes nothing.",
+            tests="""N.status(200);
+const b = N.json();
+test('no problems, narrowing, no reasons', () => {
+  expect(b.problems).to.eql([]);
+  expect(b.classification).to.eql({ kind: 'narrowing', reasons: [] });
+});
+test('four ops, each with the same counts before and after', () => {
+  expect(Object.keys(b.impact.ops).sort()).to.eql(['internal', 'read', 'transition', 'write']);
+  Object.values(b.impact.ops).forEach(o => expect(o.after).to.eql(o.before));
+});
+test('every user is counted once', () => {
+  const c = b.impact.ops.read.after;
+  expect(b.impact.approximate).to.eql(false);
+  expect(c.all + c.conditional + c.none).to.eql(b.impact.principals_total);
+});"""),
+        req("S10.72 Dry run of a draft that lets nobody in: every user loses read", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="""N.status(200);
+const i = N.json().impact;
+test('nobody reads after', () => expect(i.ops.read.after).to.eql({ all: 0, conditional: 0, none: i.principals_total }));"""),
+        req("S10.73 Dry run naming a group the tenant does not have: 200 with the problem, no counts", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": [{"name": "x", "ops": ["read"], "when": {"member_of": {"groups": ["00000000-0000-4000-8000-00000000dead"]}}}]}},
+            tests="""N.status(200);
+const b = N.json();
+test('foreign_id at the group', () => expect(b.problems.map(p => p.pointer + ' ' + p.code)).to.eql(['/policies/0/when/member_of/groups/0 foreign_id']));
+test('no classification, no impact', () => { expect(b.classification).to.eql(null); expect(b.impact).to.eql(null); });"""),
+        req("S10.74 Dry run with an explain member: 400", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}, "explain": {"record_id": "{{s10_rec}}"}},
+            desc="The dry run never reads a record.",
+            tests="N.problem('unknown_field', 400);"),
+        req("S10.75 Dry run based on a stale version: 412", "POST", et + ":evaluate", auth="admin_a_token",
+            headers={"If-Match": 'W/"0"'}, body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="N.problem('version_conflict', 412);"),
+        req("S10.76 Alice (not an admin) asks for a dry run: 403", "POST", et + ":evaluate", auth="alice_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests="N.problem('forbidden', 403);"),
+        req("S10.77 Dry run for an unknown entity type: 404", "POST", "{{core_url}}/api/v1/entity-types/no_such_type/access:evaluate", auth="admin_a_token",
+            body={"document": {"format": 2, "conditions": [], "policies": []}},
+            tests=no404),
+        req("S10.78 Dry run without a token: 401", "POST", et + ":evaluate", body={"document": {}},
+            tests="N.problem('invalid_token', 401);"),
+        req("S10.79 Dry run with a member sent twice: 422", "POST", et + ":evaluate", auth="admin_a_token",
+            body={"document": {}}, pre=LOAD_PRE + r"""
+req.setBody('{"document": {"format": 2, "format": 2, "conditions": [], "policies": []}}');
+""",
+            tests="N.problem('invalid_access_policy', 422);"),
     ]
 
 
@@ -6390,6 +6584,116 @@ test('the S32.11 masks', () => expect(N.json().masks).to.eql(was.masks));"""),
     }
 
 
+# --------------------------------------------------------------------------- X6
+def x6():
+    types = "{{core_url}}/api/v1/entity-types"
+    et = types + "/{{x6_type}}"
+    acc = et + "/access"
+    file = et + "/access-change-requests"
+    crs = "{{core_url}}/api/v1/access-change-requests"
+    one = crs + "/{{x6_cr}}"
+    nobody = crs + "/00000000-0000-4000-8000-00000000dead"
+    setting = "{{core_url}}/api/v1/tenant/settings/access-two-person"
+    key = lambda k: {"Idempotency-Key": "tick1422-x6-{{x6_run}}-" + k}
+    schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": False,
+              "required": ["short_description", "state"],
+              "properties": {"short_description": {"type": "string"}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}}}
+    type_body = {"key": "{{x6_type}}", "name": "Acceptance change requests type", "number_prefix": "{{x6_prefix}}", "definition": {
+        "schema": schema, "fixed_columns": {"state": "state"},
+        "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}}}
+    pre = """
+// One type key and prefix per pass, so the folder can run again.
+bru.setVar('x6_type', `x6_${bru.getVar('x6_run')}`);
+bru.setVar('x6_prefix', Array.from({ length: 6 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''));
+"""
+    filing = {"document": {"format": 2, "conditions": [], "policies": [
+        {"name": "x6_admin", "ops": ["read", "write"], "when": {"member_of": {"users": ["{{x6_admin}}"]}}}]},
+        "masks": [], "base_acl_version": 1}
+    keep = "N.status(201);\nbru.setVar('x6_cr', N.json().id);\ntest('pending', () => expect(N.json().state).to.eql('pending'));"
+    return {
+        "dir": "X6", "name": "X6 — API suite: access change requests and the two-person setting",
+        "desc": "TICK-1422 (ADR-012-A1 A1-8, A1-12): file, read, list, reject and withdraw a request to widen access, and read and write the two-person setting. Tenant A of `tools/seed.sh` has the rule off and one administrator, and this folder leaves it so: an approval that succeeds and the 409 the rule answers need a second administrator and are in the S53 kit (`docs/acceptance/S53`). Self-contained; every run uses a new type key. Needs `tools/seed.sh`.",
+        "items": [
+            token("X6.1 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('x6_run', Math.random().toString(16).slice(2, 10));"),
+            token("X6.2 Sign in as Alice (tenant A)", "alice_username", "alice_password", "alice_token"),
+            req("X6.3 The admin's id", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token",
+                tests="N.status(200);\nbru.setVar('x6_admin', N.json().user_id);"),
+            req("X6.4 Setup: the admin creates the entity type", "POST", types, auth="admin_a_token", headers=key("type"), body=type_body,
+                pre=pre, tests="N.status(201);"),
+            req("X6.5 Setup: version 1 of its access policy lets nobody in", "PUT", acc, auth="admin_a_token",
+                headers={**key("acl"), "If-Match": 'W/"0"'}, body={"rules": [], "masks": []}, tests="N.status(200);"),
+            req("X6.6 File a widening request: 201", "POST", file, auth="admin_a_token", headers=key("file1"), body=filing,
+                desc="Nothing is published until another administrator approves.", tests=keep),
+            req("X6.7 List the pending requests: 200", "GET", crs + "?state=pending&entity_type={{x6_type}}", auth="admin_a_token",
+                tests="N.status(200);\ntest('holds the request', () => expect(N.json().items.map(i => i.id)).to.include(bru.getVar('x6_cr')));"),
+            req("X6.8 Read it: 200", "GET", one, auth="admin_a_token",
+                tests="N.status(200);\ntest('neither expired nor stale', () => expect([N.json().expired, N.json().stale]).to.eql([false, false]));"),
+            problem_req("X6.9 The requester approves it: 403", "POST", one + ":approve", "approver_is_requester", 403, auth="admin_a_token", headers=key("self")),
+            req("X6.10 Reject it: 200", "POST", one + ":reject", auth="admin_a_token", headers=key("reject"),
+                tests="N.status(200);\ntest('rejected', () => expect(N.json().state).to.eql('rejected'));"),
+            problem_req("X6.11 Reject it again: 409", "POST", one + ":reject", "request_decided", 409, auth="admin_a_token", headers=key("reject2")),
+            problem_req("X6.12 Withdraw the rejected request: 409", "POST", one + ":withdraw", "request_decided", 409, auth="admin_a_token", headers=key("late")),
+            req("X6.13 File again", "POST", file, auth="admin_a_token", headers=key("file2"), body=filing, tests=keep),
+            req("X6.14 Withdraw it: 200", "POST", one + ":withdraw", auth="admin_a_token", headers=key("withdraw"),
+                tests="N.status(200);\ntest('withdrawn', () => expect(N.json().state).to.eql('withdrawn'));"),
+            problem_req("X6.15 File a change that widens nothing: 409", "POST", file, "not_widening", 409, auth="admin_a_token",
+                        headers=key("same"), body={"document": {"format": 2, "conditions": [], "policies": []}, "masks": [], "base_acl_version": 1}),
+            problem_req("X6.16 File on a stale version: 412", "POST", file, "version_conflict", 412, auth="admin_a_token",
+                        headers=key("stale"), body={**filing, "base_acl_version": 0}),
+            problem_req("X6.17 File with an ai_run_id: 422", "POST", file, "invalid_access_policy", 422, auth="admin_a_token",
+                        headers=key("ai"), body={**filing, "ai_run_id": "00000000-0000-4000-8000-00000000dead"}),
+            problem_req("X6.18 Alice files: 403", "POST", file, "forbidden", 403, auth="alice_token", headers=key("alice"), body=filing),
+            problem_req("X6.19 File for an unknown entity type: 404", "POST", types + "/no_such_type_x6/access-change-requests",
+                        "not_found", 404, auth="admin_a_token", headers=key("notype"), body=filing),
+            problem_req("X6.20 Alice lists: 403", "GET", crs, "forbidden", 403, auth="alice_token"),
+            problem_req("X6.21 A cursor the server did not issue: 400", "GET", crs + "?cursor=nope", "invalid_cursor", 400, auth="admin_a_token"),
+            problem_req("X6.22 Alice reads it: 403", "GET", one, "forbidden", 403, auth="alice_token"),
+            problem_req("X6.23 An unknown request: 404", "GET", nobody, "not_found", 404, auth="admin_a_token"),
+            problem_req("X6.24 Alice approves: 403", "POST", one + ":approve", "forbidden", 403, auth="alice_token", headers=key("a-ap")),
+            problem_req("X6.25 Approve an unknown request: 404", "POST", nobody + ":approve", "not_found", 404, auth="admin_a_token", headers=key("ap404")),
+            problem_req("X6.26 Alice rejects: 403", "POST", one + ":reject", "forbidden", 403, auth="alice_token", headers=key("a-rj")),
+            problem_req("X6.27 Reject an unknown request: 404", "POST", nobody + ":reject", "not_found", 404, auth="admin_a_token", headers=key("rj404")),
+            problem_req("X6.28 Alice withdraws it: 403", "POST", one + ":withdraw", "forbidden", 403, auth="alice_token", headers=key("a-wd")),
+            problem_req("X6.29 Withdraw an unknown request: 404", "POST", nobody + ":withdraw", "not_found", 404, auth="admin_a_token", headers=key("wd404")),
+            problem_req("X6.30 Ask to turn off a rule that is off: 409", "POST", crs, "not_widening", 409, auth="admin_a_token",
+                        headers=key("set-off"), body={"kind": "setting", "setting_value": False}),
+            problem_req("X6.31 A setting request of another kind: 422", "POST", crs, "invalid_access_policy", 422, auth="admin_a_token",
+                        headers=key("set-kind"), body={"kind": "acl", "setting_value": False}),
+            problem_req("X6.32 Alice files a setting request: 403", "POST", crs, "forbidden", 403, auth="alice_token",
+                        headers=key("set-alice"), body={"kind": "setting", "setting_value": False}),
+            req("X6.33 Read the two-person setting: 200", "GET", setting, auth="admin_a_token",
+                tests="N.status(200);\ntest('off for the seeded tenant', () => expect(N.json().enabled).to.eql(false));\nbru.setVar('x6_etag', N.header('ETag'));"),
+            problem_req("X6.34 Alice reads it: 403", "GET", setting, "forbidden", 403, auth="alice_token"),
+            req("X6.35 Write it as it is: 200", "PUT", setting, auth="admin_a_token", headers={**key("put"), "If-Match": "{{x6_etag}}"},
+                body={"enabled": False}, tests="N.status(200);\ntest('still off', () => expect(N.json().enabled).to.eql(false));"),
+            problem_req("X6.36 No If-Match: 428", "PUT", setting, "if_match_required", 428, auth="admin_a_token", headers=key("nomatch"), body={"enabled": False}),
+            problem_req("X6.37 A stale If-Match: 412", "PUT", setting, "version_conflict", 412, auth="admin_a_token",
+                        headers={**key("oldtag"), "If-Match": '"stale"'}, body={"enabled": False}),
+            problem_req("X6.38 enabled is not a boolean: 422", "PUT", setting, "invalid_access_policy", 422, auth="admin_a_token",
+                        headers={**key("bad"), "If-Match": "{{x6_etag}}"}, body={"enabled": "yes"}),
+            problem_req("X6.39 Alice writes it: 403", "PUT", setting, "forbidden", 403, auth="alice_token",
+                        headers={**key("a-put"), "If-Match": "{{x6_etag}}"}, body={"enabled": False}),
+            problem_req("X6.40 File with no token: 401", "POST", file, "invalid_token", 401, headers=key("n1"), body=filing),
+            problem_req("X6.41 A setting request with no token: 401", "POST", crs, "invalid_token", 401, headers=key("n2"), body={"kind": "setting", "setting_value": False}),
+            problem_req("X6.42 List with no token: 401", "GET", crs, "invalid_token", 401),
+            problem_req("X6.43 Read with no token: 401", "GET", one, "invalid_token", 401),
+            problem_req("X6.44 Approve with no token: 401", "POST", one + ":approve", "invalid_token", 401, headers=key("n3")),
+            problem_req("X6.45 Reject with no token: 401", "POST", one + ":reject", "invalid_token", 401, headers=key("n4")),
+            problem_req("X6.46 Withdraw with no token: 401", "POST", one + ":withdraw", "invalid_token", 401, headers=key("n5")),
+            problem_req("X6.47 Read the setting with no token: 401", "GET", setting, "invalid_token", 401),
+            problem_req("X6.48 Write the setting with no token: 401", "PUT", setting, "invalid_token", 401, headers=key("n6"), body={"enabled": False}),
+            problem_req("X6.49 File with no Idempotency-Key: 400", "POST", file, "validation_failed", 400, auth="admin_a_token", body=filing),
+            problem_req("X6.50 A setting request with no Idempotency-Key: 400", "POST", crs, "validation_failed", 400, auth="admin_a_token", body={"kind": "setting", "setting_value": False}),
+            problem_req("X6.51 Read an id that is not a UUID: 400", "GET", crs + "/not-a-uuid", "validation_failed", 400, auth="admin_a_token"),
+            problem_req("X6.52 Approve with no Idempotency-Key: 400", "POST", one + ":approve", "validation_failed", 400, auth="admin_a_token"),
+            problem_req("X6.53 Reject with no Idempotency-Key: 400", "POST", one + ":reject", "validation_failed", 400, auth="admin_a_token"),
+            problem_req("X6.54 Withdraw with no Idempotency-Key: 400", "POST", one + ":withdraw", "validation_failed", 400, auth="admin_a_token"),
+            problem_req("X6.55 Write the setting with no Idempotency-Key: 400", "PUT", setting, "validation_failed", 400, auth="admin_a_token", headers={"If-Match": "{{x6_etag}}"}, body={"enabled": False}),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S31
 S31_USERS = [
     # (token var, env user var, env password var, label)
@@ -6714,7 +7018,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s50, s54, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

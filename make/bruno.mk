@@ -30,3 +30,20 @@ acceptance-s23: bruno-cli
 ## (default docs/acceptance/S24/evidence).
 acceptance-s24: bruno-cli
 	sh docs/acceptance/S24/tools/run-kit.sh
+
+.PHONY: acceptance-s77
+
+## Story S77 acceptance kit (TICK-1566) on a fresh stack: docs/acceptance/S77/tools/run-kit.sh
+## (deletes the stack's volumes first, then scripts/acceptance/s77.sh with a 1-minute sweep and the
+## S11b case, about 20 min). S77_OUT names the transcript. The GitHub workflow acceptance-s77 runs it.
+## Fails from S78 on, which allows the publish that step 1 expects to be refused.
+acceptance-s77: bruno-cli
+	sh docs/acceptance/S77/tools/run-kit.sh
+
+.PHONY: acceptance-s78
+
+## Story S78 acceptance kit (TICK-1581) on a fresh stack: docs/acceptance/S78/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s78.sh twice with a 1-minute sweep,
+## about 25 min). S78_OUT names the transcript. The GitHub workflow acceptance-s78 runs it.
+acceptance-s78:
+	sh docs/acceptance/S78/tools/run-kit.sh

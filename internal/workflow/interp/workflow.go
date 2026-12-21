@@ -99,6 +99,9 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 //   - update_record: ApplyStep, then NextStep for Next;
 //   - end: CloseWorkflowRef, then return.
 //
+// Either activity refused because the tenant is suspended is run again after
+// reactivation (executeStep, hold.go).
+//
 // It continues as new, when the server suggests it, only between steps: after
 // NextStep returns and before the Directive's wait starts, never during one,
 // because Refs carries only the step and a new run would restart the wait.
@@ -132,7 +135,7 @@ func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 	ref := StepRef{DefinitionVersionID: start.DefinitionVersionID, RecordID: start.RecordID, Step: refs.Step, Cause: cause}
 	for {
 		var d workerguard.Directive
-		if err := workflow.ExecuteActivity(ctx, NextStepActivity, ref).Get(ctx, &d); err != nil {
+		if err := executeStep(ctx, NextStepActivity, ref, &d); err != nil {
 			return err
 		}
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
@@ -152,7 +155,7 @@ func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 			next, err = r.waitSignal(ctx, d, &ref)
 		case workerguard.KindUpdateRecord:
 			apply := StepRef{DefinitionVersionID: ref.DefinitionVersionID, RecordID: ref.RecordID, Step: d.Step, Cause: ref.Cause}
-			if err = workflow.ExecuteActivity(ctx, ApplyStepActivity, apply).Get(ctx, nil); err == nil {
+			if err = executeStep(ctx, ApplyStepActivity, apply, nil); err == nil {
 				next, err = follow(d.Next)
 			}
 		case workerguard.KindEnd:

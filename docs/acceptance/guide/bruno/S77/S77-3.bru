@@ -1,0 +1,25 @@
+meta {
+  name: S77.3 restartDateSweep 409: no date sweep to restart
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{core_url}}/api/v1/workflows/date-sweep:restart
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('date_sweep_absent', 409);
+}
+
+docs {
+  Tenant A has no date trigger and so no chain; nothing is written.
+}

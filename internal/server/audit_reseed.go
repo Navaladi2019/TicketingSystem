@@ -43,7 +43,8 @@ func (h *handlers) ReseedAuditChain(ctx context.Context, _ api.ReseedAuditChainR
 			return err
 		}
 		// The key completes in this transaction, with the write (TICK-487).
-		// A refused call returned above, so it stores no completed key.
+		// A refused call returned above, so this does not run; the middleware stores
+		// its 4xx under the key instead, and a retry needs a new key.
 		resp = api.ReseedAuditChain200JSONResponse{ReseedId: res.ReseedID, SealOutboxId: res.OutboxID}
 		return idempotency.CompleteInTx(ctx, tx, resp.VisitReseedAuditChainResponse)
 	})

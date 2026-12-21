@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -67,6 +68,9 @@ type recordScenario struct {
 	// channel until the workflow reads it.
 	signals []recordSignal
 	can     bool // record on the server that suggests continue-as-new
+	// states answers the tenant-state reads in order, then every read is
+	// active (tenantStates.script).
+	states []string
 }
 
 type recordSignal struct {
@@ -114,6 +118,23 @@ var (
 				{outbox: uuid.MustParse("1a2b3c4d-5e6f-4708-9192-a3b4c5d6e7f4"), signal: "signal:approve"},
 			},
 			can: true,
+		},
+		{
+			// The signal path of a tenant suspended while the first timer ran
+			// (ADR-016 D6): NextStep is held for two polls, then ApplyStep is
+			// held, suspended again before its repeat and held a second time.
+			name: "held", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e85"),
+			record: map[string]any{"priority": "high", "team": "a"},
+			signals: []recordSignal{
+				{outbox: uuid.MustParse("1a2b3c4d-5e6f-4708-9192-a3b4c5d6e7f5"), signal: "signal:approve"},
+			},
+			states: []string{
+				stateActive,                                                 // cool_off
+				stateSuspended, stateSuspended, stateSuspended, stateActive, // is_high held, two failed polls
+				stateActive, stateActive, // is_high, mark_approved
+				stateSuspended, stateActive, // ApplyStep held, one poll
+				stateSuspended, stateActive, // held again, one poll
+			},
 		},
 	}
 )
@@ -200,6 +221,7 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 		Definitions: interptest.FixtureStore{Root: root},
 		Records:     interptest.FileRecords{Root: root},
 		Writer:      &interptest.FileWriter{Root: root},
+		Tenants:     &tenantStates{script: slices.Clone(s.states)},
 	}).Register(w)
 	// CloseWorkflowRef's real activity needs the database; the history holds
 	// only its name and no payload either way.

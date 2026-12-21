@@ -233,9 +233,8 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 	}
 }
 
-// TICK-280: nava_onboard reads tenant_id alone, and only its own tenant's;
-// a release or read that names the domain is refused. The other roles
-// cannot release at all.
+// TICK-280, TICK-1489: nava_onboard reads and releases its own tenant's domains
+// only. The other roles cannot release at all.
 func TestTICK280OnboardReadsOnlyOwnTenantID(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -253,18 +252,30 @@ func TestTICK280OnboardReadsOnlyOwnTenantID(t *testing.T) {
 			t.Errorf("nava_onboard in tenant %s sees %d other tenants' rows, %v; want 0, nil", tenant, n, err)
 		}
 	}
+	// TICK-1489 (ADR-016 D8): it reads its own tenant's domain, so it can
+	// name one in a WHERE or a RETURNING, and still reaches no other tenant's.
+	for tenant, want := range map[string]string{tenantX: "x.test", tenantA: "a.test"} {
+		var got string
+		err := inTenantTx(onboard, tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(t.Context(), "SELECT string_agg(domain, ',') FROM tenant_email_domain").Scan(&got)
+		})
+		if err != nil || got != want {
+			t.Errorf("nava_onboard in tenant %s reads domains %q, %v; want %q", tenant, got, err, want)
+		}
+	}
 	for _, c := range []struct {
 		q    string
 		args []any
 	}{
-		// platform-entry: refused (42501)
-		{"DELETE FROM tenant_email_domain WHERE domain = 'x.test'", nil},
-		{releaseDomains + " RETURNING domain", []any{tenantX}},
-		{"SELECT domain FROM tenant_email_domain", nil},
+		// platform-entry: refused (0 rows)
+		{"DELETE FROM tenant_email_domain WHERE domain = 'a.test'", nil},
+		// platform-entry: refused (0 rows)
+		{releaseDomains + " RETURNING domain", []any{tenantA}},
 	} {
-		// platform-entry: refused (42501)
-		_, err := execIn(onboard, tenantX, c.q, c.args...)
-		wantSQLState(t, "nava_onboard: "+c.q, err, "42501")
+		// platform-entry: refused (0 rows)
+		if n, err := execIn(onboard, tenantX, c.q, c.args...); err != nil || n != 0 {
+			t.Errorf("nava_onboard in X: %s: %d rows, %v; want 0, nil", c.q, n, err)
+		}
 	}
 	for _, role := range []string{"nava_app", "nava_groupsync"} {
 		// platform-entry: refused (42501)

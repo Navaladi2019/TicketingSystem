@@ -1,0 +1,8 @@
+meta {
+  name: S78 publish trial run
+  seq: 46
+}
+
+docs {
+  Story S78, TICK-1567 (ADR-019 D10, D11), `POST /api/v1/workflow-definitions/{key}/versions?dry_run=true` (TICK-1580). Needs `tools/seed.sh`. A trial run checks the body and writes nothing, not even the idempotency record. The date trigger's count, the state rows and the entity type's `trigger_reference` refusal need a date property with a ready index and records: they are asserted in CI (`TestWorkflowPublishDateCount`, `TestWorkflowPublishDateState`, `TestEntityTypeProtectsTheDateTriggerField`).
+}

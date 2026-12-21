@@ -1,0 +1,16 @@
+meta {
+  name: S63.20 listTenants 401: no token
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

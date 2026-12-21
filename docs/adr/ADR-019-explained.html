@@ -74,6 +74,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li><strong>Contract entered late,</strong> say 10 days before it ends: the workflow starts as soon as it is saved.</li>
 <li><strong>Extra conditions,</strong> such as "only active contracts", are checked once, on the day. A contract made active a day later does not start late. An administrator who wants that can start the workflow on the change to "active" instead.</li>
 <li><strong>No endless loops:</strong> a workflow that sets a date already due is still counted as part of the same chain of changes, and long chains are stopped.</li>
+<li><strong>Reading the filter index:</strong> the job finds due records through ADR-006's date index, which ADR-006 otherwise lets only the list screen read. This exception is for one function, <code>pageSQL</code> in <code>internal/datesweep/sweep.go</code>, which returns only the date and record id (erratum E1, <code>ADR-019-E1-explained.html</code>).</li>
 <li><strong>Timing:</strong> it can be up to an hour late, and "today" follows the customer's time zone. Response-time promises counted in minutes need a separate design.</li>
 </ul>
 

@@ -15,8 +15,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
-// Activities are NextStep and ApplyStep. Register them with Register: both
-// are regular activities, never local, because the guard accepts a Directive
+// Activities are NextStep, ApplyStep and AwaitTenantActive (hold.go). Register
+// them with Register: all are regular activities, never local, because the guard accepts a Directive
 // only as a regular activity's result (internal/workerguard/results.go).
 type Activities struct {
 	Definitions DefinitionStore
@@ -32,6 +32,9 @@ type Activities struct {
 	// entity type's current access version (ADR-010 D9, TICK-957). Nil makes
 	// every such test false.
 	Policies PolicyTester
+	// Tenants reads the tenant's state, which every step checks first
+	// (ADR-016 D6). Nil fails every step: it never runs unchecked.
+	Tenants TenantStates
 }
 
 // Re-walk bounds (TICK-784). Each is the number of extra tries inside one
@@ -50,6 +53,7 @@ const (
 func (a *Activities) Register(r worker.ActivityRegistry) {
 	r.RegisterActivityWithOptions(a.NextStep, activity.RegisterOptions{Name: NextStepActivity})
 	r.RegisterActivityWithOptions(a.ApplyStep, activity.RegisterOptions{Name: ApplyStepActivity})
+	r.RegisterActivityWithOptions(a.AwaitTenantActive, activity.RegisterOptions{Name: AwaitTenantActiveActivity})
 }
 
 // errNoTenant: the guard did not put a verified tenant on the context. It is
@@ -134,6 +138,9 @@ func (l *loaded) id(key string) (*uuid.UUID, error) {
 // against the record. The walk is bounded by def.MaxSteps (the graph is
 // acyclic). ref.Signal, when set, must be one of the version's signal ids.
 //
+// A suspended tenant's step is refused before anything else is read or
+// written (refuseSuspended, hold.go); ApplyStep does the same.
+//
 // Before it returns a Directive it records the run's record_changed wait
 // through Waits: the RecordChangedSignal id when the Directive is a
 // wait_signal on it, nil for any other Directive (D-3-29). When the record
@@ -142,6 +149,9 @@ func (l *loaded) id(key string) (*uuid.UUID, error) {
 // fails the attempt retryably (TICK-784). Any other failure to record the
 // wait fails the attempt, which is retried.
 func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Directive, error) {
+	if err := a.refuseSuspended(ctx); err != nil {
+		return workerguard.Directive{}, err
+	}
 	tenant, l, err := a.load(ctx, ref)
 	if err != nil {
 		return workerguard.Directive{}, err
@@ -293,6 +303,9 @@ func (l *loaded) directive(s *def.Step) (workerguard.Directive, error) {
 // run fails instead of retrying forever; any other error is retried, and the
 // guard withholds its text.
 func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) error {
+	if err := a.refuseSuspended(ctx); err != nil {
+		return err
+	}
 	tenant, l, err := a.load(ctx, ref)
 	if err != nil {
 		return err

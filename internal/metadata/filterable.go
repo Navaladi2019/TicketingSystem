@@ -204,3 +204,20 @@ func classifyFilterable(prev, next *Compiled) error {
 	slices.Sort(paths)
 	return &RefusalError{Code: RefusalFilterableTypeChange, Paths: paths}
 }
+
+// DateFilterable returns the keys of the properties, category fields too,
+// that are flagged x-nava-filterable and are a scalar string of
+// format: date, not date-time (ADR-019 D10: what a date.due trigger may name).
+func (c *Compiled) DateFilterable() map[string]bool {
+	props := c.allProperties()
+	out := map[string]bool{}
+	for _, f := range c.filterable {
+		if f.ValueType != fieldindex.TypeTS || f.Array {
+			continue
+		}
+		if p, _ := props[f.Key].(map[string]any); p["type"] == "string" && p["format"] == "date" {
+			out[f.Key] = true
+		}
+	}
+	return out
+}

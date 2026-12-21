@@ -1,0 +1,28 @@
+meta {
+  name: X6.55 Write the setting with no Idempotency-Key: 400
+  type: http
+  seq: 55
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  If-Match: {{x6_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

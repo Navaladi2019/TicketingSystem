@@ -2,9 +2,9 @@
 title: "The fulfiller workspace"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-015]
-stories: [S48, S47, S46, S76, S60]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md, docs/acceptance/S55/README.md, console/test/component/ticket-layout.test.tsx]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-014, ADR-015]
+stories: [S48, S47, S46, S76, S60, S61, S55]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -166,6 +166,8 @@ flowchart TD
     C -- "use theirs, or Discard my change" --> D
 ```
 
+**A change that can't be completed (S61).** If the server refuses the change because a required field is missing that this page can't fill in (a date and time, a `uuid`, a read-only field, a kind with no edit control, or a field the person may not read or write), the whole change is dropped. The category goes back to the saved one, and the page says why: "Can't switch to Hardware: "Installed at" is required, and it can't be filled in here. Switched back to Software." A field the person may not read is not named. The change is always sent first, because the server may bring back a value set aside earlier. The Categories tab doesn't offer Required for such fields, so this needs a category published through the API, or a field the person has no right to.
+
 | While a change waits | What happens |
 |---|---|
 | Another field, such as the summary, is edited | It saves on its own. The waiting category, what was typed for it and its errors stay. |
@@ -181,6 +183,17 @@ flowchart TD
 | Not drawn, and no category field either | The caller may not read it |
 
 A `422` on a field that is not on the page shows the general message, without the field's name. A polite live region reads out the category fields that appear or go.
+
+### A ticket with a layout (S55)
+
+Added in [S55](../stories/s55.md). When the type has a [layout](core-metadata.md#form-layout-s54), the ticket page follows it:
+
+- **Pinned** fields are in a bar above the conversation.
+- The fields at the side are grouped in the layout's **sections**, in its order. A field the layout doesn't place is under **Other**.
+- **A field the person may not read is not drawn**, and a section with no field left disappears. The same holds for fields the chosen category hides; they come back with the category.
+- Saving, conflicts and who may edit work as before.
+
+Without a layout the page is unchanged. **New ticket** does not use the layout: it offers every field the person may write. A section title can repeat a built-in heading: one called "Details" shows under the panel's own "Details".
 
 ### Resolve
 
@@ -227,6 +240,8 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | New ticket | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842): it reuses the portal's form |
 | The ticket | [Workspace / Record Detail](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f05bcbe39e04890ae6af9b2fec922c1), [Default (unassigned)](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ff2703d75f9c405fb60362324c44f844), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f2f0eec511e41ae9438c6c35ff63fe2) |
 | The ticket: category (S60) | [Category changed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ffbd607167b342388ff4c1ffed7d872f), [Retired category, locked](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e0a5f6e1c83a4ffbbccbe7b669241cc0). The waiting change has no screen of its own. |
+| The ticket: a category that can't be chosen (S61) | [A required field can't be filled in here](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ecb8055aeddf4fb1b0b6bdc59e407e27) |
+| The ticket with a layout (S55) | [Pinned, sections and Other](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=fcd150643e474c38a0e6aa085db277d8) |
 | The ticket: work note | [Work note](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11c9bac901544bc5b11b342464fc6cff), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0dea6dec4ee54383aab6d02d29e92dcb) |
 | The ticket: history | [History](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=95891c7016014540ac366bf4c96f2506), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=136a345ab4a04792af496415d51fa6b1) |
 | The ticket: conflict | [Record Detail, Edit Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=742a8259b3de419c9e0ab36407fe15bd), [Edit conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=16b483bcf8a34354ab7c0ce5621d59ee), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d9fbc4bde4664488ad72c2a23ba951f1) |
@@ -247,6 +262,8 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | Blank fields and the check before saving (ADR-013-E5) | `console/test/component/ticket-blank-fields.test.tsx` |
 | Save again after a `412` (ADR-013-E6) | `console/test/component/ticket-save-again.test.tsx` |
 | Changing category: the waiting change, its conflict, the lock, retired, labels (S60) | `console/test/component/category-forms.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
+| A category change that can't be completed, and never naming a hidden field (S61) | `console/test/component/admin-categories.test.tsx`, `admin-categories-masked.test.tsx` |
+| The layout: pinned bar, sections, a masked section gone, category sections (S55) | `console/test/component/ticket-layout.test.tsx`; on a real stack, step 4 of `console/e2e/s55-kit.spec.ts` |
 | Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save | `console/test/component/ticket-s48-fixes.test.tsx` |
 | A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |

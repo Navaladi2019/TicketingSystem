@@ -61,7 +61,10 @@ roles:
     tables:
       # TICK-795 / TICK-1393 (ADR-005 §3.6, ADR-013-E1): the tenant admin routes read and
       # set their own tenant's time_zone and display_name; tenants_own_row_update scopes the row.
-      tenants: { SELECT: [id, state, time_zone, display_name], UPDATE: [time_zone, display_name] }
+      # TICK-1419 (ADR-012-A1 A1-12): access_two_person is read by the publish gate and
+      # written by the setting route and a setting request's approval (tenant_setting entry);
+      # TICK-1420's triggers refuse off without a request approved in the transaction, and any change with no entry.
+      tenants: { SELECT: [id, state, time_zone, display_name, access_two_person], UPDATE: [time_zone, display_name, access_two_person] }
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # P3-09 (TICK-353): UPDATE leaves out tenant_id, id and the columns set
       # once at insert (entity_definition_id, number, created_by, created_at),
@@ -115,6 +118,20 @@ roles:
       # TICK-1406 (ADR-007-A2 A2-5): a tenant admin's brand theme. UPDATE leaves out tenant_id and
       # created_at. No DELETE: a theme is cleared by writing an empty one.
       tenant_theme: { SELECT: [], INSERT: [], UPDATE: [body, version, updated_at] }
+      # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
+      # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
+      # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
+      # is always filed pending, now and undecided (access_change_request_decide_once guards UPDATE).
+      access_change_request: { SELECT: [], INSERT: [tenant_id, id, kind, definition_id, base_acl_version, rules, masks, setting_value, reasons, requested_by, ai_run_id, expires_at], UPDATE: [state, decided_by, decided_at, applied_version] }
+      # TICK-1575 (ADR-019 D11, annex 4): date triggers. Publishing inserts the
+      # tenant's head and books the first run; it and the restart route repoint
+      # it under the lock. UPDATE never moves a row to another tenant. Publish
+      # creates, resets or deletes a trigger's sweep state, and a save whose
+      # date is already due writes its fired row. No update or delete of a
+      # fired row, no delete of a head.
+      date_sweep_head: { SELECT: [], INSERT: [], UPDATE: [version, next_outbox_id, next_at] }
+      date_sweep_state: { SELECT: [], INSERT: [], UPDATE: [sweep_from, swept_through, last_completed_at], DELETE: [] }
+      date_trigger_fired: { SELECT: [], INSERT: [] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }
@@ -277,8 +294,9 @@ roles:
     tables:
       # TICK-868 (20261115100000_tenants_select_worker.sql): a create on a
       # dated number format reads its tenant's time_zone (ADR-005 §3.6, A7);
-      # tenants_tenant scopes the row. Never state or the onboarding columns.
-      tenants: { SELECT: [id, time_zone] }
+      # tenants_tenant scopes the row. Never the onboarding columns.
+      # TICK-1489 (ADR-016 D6): state, read before each workflow step.
+      tenants: { SELECT: [id, state, time_zone] }
       # TICK-947 (ADR-010 D7, SP-2): the worker resolves under for workflow
       # policy tests: the tree and its tombstones, and a principal's units.
       # Never keycloak_group_id or name.
@@ -322,6 +340,13 @@ roles:
       audit_chain_head:
         SELECT: []
         UPDATE: [version, seq, entry_hash, next_seal_outbox_id, next_seal_at, seal_interval_s]
+      # TICK-1575 (ADR-019 D11, annex 4): the date.sweep run books the next run
+      # and ends the chain on its head, advances its triggers' sweep state, and
+      # writes each fired row. Never inserts a head or a state row (publish
+      # does), never sweep_from, never deletes.
+      date_sweep_head: { SELECT: [], UPDATE: [version, next_outbox_id, next_at] }
+      date_sweep_state: { SELECT: [], UPDATE: [swept_through, last_completed_at] }
+      date_trigger_fired: { SELECT: [], INSERT: [] }
       record_write_keys: { SELECT: [], INSERT: [] }
       cascade_start: { SELECT: [], INSERT: [] }
       record_counters: { SELECT: [], INSERT: [], UPDATE: [next] }
@@ -409,6 +434,10 @@ roles:
       # and R17's column behind audit_chain_head_purge_select, whose USING is
       # R17's predicate: only dead heads, never written.
       audit_chain_head: { SELECT: [tenant_id, next_seal_at] }
+      # TICK-1575 (ADR-019 D11, annex 2): the chain-dead alert reads the key and
+      # next_at behind date_sweep_head_purge_select, whose USING is
+      # datesweep.DeadPredicate: only dead heads, never written.
+      date_sweep_head: { SELECT: [tenant_id, next_at] }
       # P6-10 (TICK-675, ADR-005 §4.3): the key and period_end of period
       # counters past the 2-day grace, under record_counters_purge_select and
       # record_counters_purge. Never next. The batch DELETE needs the key, as
@@ -443,11 +472,18 @@ roles:
       # UPDATE, DELETE or TRUNCATE for any role; FORCE RLS with the two
       # allow-listed TO nava_onboard policies.
       platform_audit_log: { SELECT: [], INSERT: [id, action, subject_type, subject_key, actor_system, source, request_id, detail] }
-      tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state] }
+      # TICK-1422 (ADR-012-A1 A1-12, 20261217100000): access_two_person is read
+      # and set by the operator override, `nava-onboard two-person-off`, on an
+      # active tenant only (tenants_onboard_two_person), with its platform
+      # audit entry enforced at COMMIT.
+      # TICK-1489 (ADR-016 D3): state_version is the ETag of a state change;
+      # tenants_state_transition sets it, so no role may UPDATE it.
+      tenants: { SELECT: [id, state, state_version, onboarding_request_hash, created_at, access_two_person], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state, access_two_person] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
       # provisioning tenant's (DELETE ... WHERE tenant_id = $1).
-      tenant_email_domain: { SELECT: [tenant_id], INSERT: [tenant_id, domain], DELETE: [] }
+      # TICK-1489 (ADR-016 D8): domain, to check confirm_domain; own tenant only.
+      tenant_email_domain: { SELECT: [tenant_id, domain], INSERT: [tenant_id, domain], DELETE: [] }
       # InviteUser's insert and re-invite upsert (T252a): SELECT for the
       # conflict target, the DO UPDATE WHERE and EXCLUDED.expires_at; UPDATE
       # only expires_at, so a consumed invite cannot be reopened.
@@ -471,6 +507,20 @@ roles:
       # also requires kind = 'audit.seal'. Columns equal outbox.insertSealSQL.
       audit_chain_head: { INSERT: [tenant_id, id, next_seal_outbox_id, next_seal_at] }
       outbox: { INSERT: [id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload, trace_context] }
+
+  # ADR-016 D1 (TICK-1489): the operator's tenant list, held only by
+  # nava-onboard, in read-only transactions. It sees every tenant, through the
+  # allow-listed tenants_list and email_domain_list (20261220020000), in these
+  # columns only. A member of nothing, writes nothing. Another column or table
+  # needs a new CTO sign-off. PgBouncer caps it at pool_size=2.
+  nava_tenant_list:
+    attributes: [LOGIN]
+    pgbouncer_login: true
+    database: [CONNECT]
+    schemas: { public: [USAGE] }
+    tables:
+      tenants: { SELECT: [id, state, state_version, display_name, created_at] }
+      tenant_email_domain: { SELECT: [tenant_id, domain] }
 
   # ADR-001-A6.1 (P5-10b): the one-shot erasure job (Epic 30), one run per
   # erasure request with app.tenant_id set, under canonical policies only.

@@ -121,6 +121,8 @@
       label: "Field-index backfill and removal"
     - page: workflows/schema-backfill.md
       label: "Schema backfill"
+    - page: workflows/date-sweep.md
+      label: "Date sweep"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -303,6 +305,8 @@
             label: "A2: requester widget v2, design tokens, tenant theme"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
+          - page: adr/adr-007-e2.md
+            label: "E2: the contrast check covers main button text on hover"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -351,6 +355,8 @@
         children:
           - page: adr/adr-012-a1.md
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
+          - page: adr/adr-012-e1.md
+            label: "E1: the requester is a person, and a missing email refuses"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -388,12 +394,19 @@
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
         children:
+          - page: adr/adr-019-e1.md
+            label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
             label: "A3: actions and rules on each record type"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
         label: "ADR-021 Customer pods, and moving a customer"
+      - page: adr/adr-022.md
+        label: "ADR-022 Removing a tenant and its data"
+        children:
+          - page: adr/adr-022-a1.md
+            label: "A1: the fence covers background jobs only"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -485,8 +498,14 @@
             label: "Requester actions and brand theme"
           - page: stories/s51.md
             label: "Requester screens on your own site (in progress)"
+          - page: stories/s52.md
+            label: "Branded portal, reopen and cancel (in progress)"
+          - page: stories/s53.md
+            label: "Two-person approval of access changes"
           - page: stories/s54.md
             label: "Form layout of a record type"
+          - page: stories/s55.md
+            label: "Access approvals and form layout in the console"
           - page: stories/s57.md
             label: "Draft screens on mock data"
           - page: stories/s58.md
@@ -495,12 +514,20 @@
             label: "Category fields"
           - page: stories/s60.md
             label: "Forms that follow the category"
+          - page: stories/s61.md
+            label: "Set up categories in the console"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
+          - page: stories/s63.md
+            label: "List all customers"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
           - page: stories/s76.md
             label: "The No group queue"
+          - page: stories/s77.md
+            label: "Workflows start on a date (built, off)"
+          - page: stories/s78.md
+            label: "Publish a workflow that starts on a date"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
@@ -529,6 +556,8 @@
       label: "Access document size limit"
     - page: operations/categories.md
       label: "Turn on categories"
+    - page: operations/finish-stuck-setups.md
+      label: "Upgrade: finish stuck setups"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

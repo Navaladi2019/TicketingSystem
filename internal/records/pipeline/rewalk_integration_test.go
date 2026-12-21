@@ -80,6 +80,7 @@ func TestApplyStep_NewCauseMidStepWritesWithTheNewestDepth(t *testing.T) {
 	var once sync.Once
 	v := interpVersion(t, applyDefinition)
 	acts := &interp.Activities{
+		Tenants: workerguard.TenantStates{Pool: w.pool},
 		Definitions: hookedDefinitions{v: v, hook: func() {
 			once.Do(func() {
 				// The relay dispatches a new delivery to the run mid-step.
@@ -131,7 +132,7 @@ func TestApplyStep_StaleCauseWithNoRowOfItsOwnIsRefused(t *testing.T) {
 	other, _ := openRun(t, e, a, r.RecordID, false)
 	foreign := seedCauseRow(t, e, a.id, other, uuid.New(), 0, time.Now())
 	v := interpVersion(t, applyDefinition)
-	acts := &interp.Activities{Definitions: hookedDefinitions{v: v}, Records: w.reader, Writer: w.writer, Causes: workerguard.CauseTracker{Pool: w.pool}}
+	acts := &interp.Activities{Tenants: workerguard.TenantStates{Pool: w.pool}, Definitions: hookedDefinitions{v: v}, Records: w.reader, Writer: w.writer, Causes: workerguard.CauseTracker{Pool: w.pool}}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: r.RecordID, Step: v.StepIDs["apply"], Cause: foreign}
 	err := asRun(t, a.id, run, func(ctx context.Context) error { return acts.ApplyStep(ctx, ref) })
 	if err == nil {
@@ -180,7 +181,7 @@ func TestNextStep_RecordChangingBetweenReadAndWaitStillWaits(t *testing.T) {
 		}
 	}}
 	v := interpVersion(t, waitDefinition)
-	acts := &interp.Activities{Definitions: hookedDefinitions{v: v}, Records: reader, Writer: w.writer, Waits: w.waits, Causes: workerguard.CauseTracker{Pool: w.pool}}
+	acts := &interp.Activities{Tenants: workerguard.TenantStates{Pool: w.pool}, Definitions: hookedDefinitions{v: v}, Records: reader, Writer: w.writer, Waits: w.waits, Causes: workerguard.CauseTracker{Pool: w.pool}}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: r.RecordID, Cause: uuid.New()}
 
 	var d workerguard.Directive

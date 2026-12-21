@@ -1,0 +1,29 @@
+meta {
+  name: X6.31 A setting request of another kind: 422
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-set-kind
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "kind": "acl",
+    "setting_value": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_access_policy', 422);
+}

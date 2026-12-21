@@ -2,6 +2,23 @@
 export interface FieldError {
   pointer: string;
   rule?: string;
+  /** `theme_invalid`: the refused token and why. */
+  token?: string;
+  reason?: string;
+  /** `theme_invalid` and `theme_contrast`: the mode refused. */
+  mode?: "light" | "dark";
+  /** `theme_contrast`: the failing pair, its ratio and the ratio it needs. */
+  pair?: string;
+  ratio?: number;
+  required?: number;
+}
+
+/** Why a change widens access (`second_approval_required` and a change request). `pointer` points into the body of `PUT .../access`. */
+export interface ChangeReason {
+  code: string;
+  pointer: string;
+  op?: string;
+  field?: string;
 }
 
 export interface ProblemInit {
@@ -10,6 +27,8 @@ export interface ProblemInit {
   title: string;
   detail: string;
   fields?: FieldError[];
+  /** `second_approval_required`: why the change widens access. */
+  reasons?: ChangeReason[];
   indexProgress?: number;
   /** The problem's `instance`, the reference to quote to support; absent on the 404 of a resource that may be another tenant's. */
   instance?: string;
@@ -22,6 +41,8 @@ export class NavaProblem extends Error {
   readonly title: string;
   readonly detail: string;
   readonly fields?: FieldError[];
+  /** `second_approval_required` (409): why the change widens access. */
+  readonly reasons?: ChangeReason[];
   /** `field_not_ready` (422): how far the filtered field's index is, a whole percentage 0 to 100. */
   readonly indexProgress?: number;
   /** The problem's `instance`, a reference to quote to support. */
@@ -35,6 +56,7 @@ export class NavaProblem extends Error {
     this.title = init.title;
     this.detail = init.detail;
     if (init.fields) this.fields = init.fields;
+    if (init.reasons) this.reasons = init.reasons;
     if (init.indexProgress !== undefined) this.indexProgress = init.indexProgress;
     if (init.instance !== undefined) this.instance = init.instance;
   }
@@ -80,6 +102,7 @@ export async function problemFromResponse(res: Response): Promise<NavaProblem> {
   if (typeof body.index_progress === "number" && Number.isFinite(body.index_progress)) init.indexProgress = Math.min(100, Math.max(0, Math.round(body.index_progress)));
   if (typeof body.instance === "string" && body.instance !== "") init.instance = body.instance;
   if (Array.isArray(body.errors)) init.fields = body.errors as FieldError[];
+  if (Array.isArray(body.reasons)) init.reasons = body.reasons as ChangeReason[];
   if (res.status === 412) return new VersionConflict(init);
   if (res.status === 429) return new RateLimited(init, parseRetryAfter(res.headers.get("Retry-After")));
   return new NavaProblem(init);

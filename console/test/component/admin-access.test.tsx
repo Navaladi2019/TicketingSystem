@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { page } from "vitest/browser"
+import { NavaProblem } from "@nava/sdk"
 
 import { adminApi, ADMINS_ID, conflict, DESC_MASK, GHOST_MASK, INCIDENT_RULES, refusal, type AdminState } from "./admin-fake"
 import { axeViolations, renderApp } from "./harness"
@@ -12,7 +13,7 @@ const state = (over: Partial<AdminState> = {}): AdminState => ({
   access: { version: 3, rules: structuredClone(INCIDENT_RULES), masks: [structuredClone(GHOST_MASK), structuredClone(DESC_MASK)] },
   ...over,
 })
-const save = () => page.getByRole("button", { name: "Save access rules" })
+const save = () => page.getByRole("button", { name: "Publish access" })
 
 it("the default Incident rules open in the form, not as JSON", async () => {
   const { api } = adminApi(state())
@@ -149,6 +150,20 @@ it("resubmitting after a network error reuses the idempotency key; an edit makes
   await save().click()
   await expect.poll(() => calls.put.length).toBe(3)
   expect(calls.put[2]!.idem).not.toBe(calls.put[0]!.idem)
+})
+
+// The server stores a 4xx against its key and replays it, so the same key would be refused forever.
+it("after a refusal, saving again with no edit sends a new idempotency key", async () => {
+  const s = state({ putError: new NavaProblem({ status: 403, code: "forbidden", title: "forbidden", detail: "Not allowed" }) })
+  const { api, calls } = adminApi(s)
+  await renderApp(api, ACCESS)
+  await page.getByRole("button", { name: "Edit rule requester_read" }).click()
+  await page.getByLabelText("Rule name").fill("name_a")
+  await save().click()
+  await expect.poll(() => calls.put.length).toBe(1)
+  await save().click()
+  await expect.poll(() => calls.put.length).toBe(2)
+  expect(calls.put[1]!.idem).not.toBe(calls.put[0]!.idem)
 })
 
 it("the explainer shows the answer in a polite live region, says it reads published rules, and a 404 reads as no such record", async () => {

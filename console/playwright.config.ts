@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test"
 //   canary   CI-C5, the field-mask canary on the production build against the stub (TICK-1379, e2e/canary/README.md).
 //   canary-stack-*  the same walk on the real stack, every screen, three engines (TICK-1470, TICK-1389; the console_e2e stack case);
 //            the canary-stack-red-* red paths run only after every green walk.
-//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case), the S60 journey included.
+//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case), the S60 journey and the
+//            CI-C8 cross-role journey (workspace-stack.spec.ts, TICK-1616) included.
 //   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
 //   s47-kit  the S47 acceptance kit's browser part (scripts/acceptance/s47.sh).
 //   s48-kit  the S48 acceptance kit's browser part (scripts/acceptance/s48.sh).
@@ -28,7 +29,7 @@ export default defineConfig({
     ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub|portal-stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
     // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
     { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
-    { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "negative", testMatch: /guards-(negative|body-canary|body-canary-gaps|body-canary-sent)\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the production build (dist) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: /canary\/(?!real-stack)[^/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // TICK-1470, TICK-1389: the same walk on the real stack, as the seeded requester and the masked admin, in each engine (each on its own canary type).
@@ -44,7 +45,8 @@ export default defineConfig({
       timeout: 300_000,
       use: { ...device },
     })),
-    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack|category-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
+    // The theme journey changes tenant A's one stored theme, so only one engine runs it (engines run side by side).
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: name === "chromium" ? /(session|portal-stack|workspace-stack|category-stack|category-admin-stack|theme-stack).spec.ts/ : /(session|portal-stack|workspace-stack|category-stack|category-admin-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.
@@ -55,8 +57,12 @@ export default defineConfig({
     { name: "s49-kit", testMatch: "s49-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S76 acceptance kit (scripts/acceptance/s76.sh): the No group queue on a fresh stack with no routing workflow.
     { name: "s76-kit", testMatch: "s76-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S52 acceptance kit (scripts/acceptance/s52.sh): the branded portal and its Reopen and Cancel actions.
+    { name: "s52-kit", testMatch: "s52-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S55 acceptance kit (docs/acceptance/S55/README.md): the Access tab as two admins, after sh docs/acceptance/S55/run-seed.sh.
+    { name: "s55-kit", testMatch: "s55-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.
     { name: "s57-kit", testMatch: "s57-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],

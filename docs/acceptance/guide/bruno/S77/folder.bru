@@ -1,0 +1,8 @@
+meta {
+  name: S77 date sweep restart
+  seq: 45
+}
+
+docs {
+  Story S77, TICK-1566 (ADR-019 D11), `POST /api/v1/workflows/date-sweep:restart` (TICK-1578). Needs `tools/seed.sh`. Only the refusals can run here: a restart needs a chain whose next run is more than 10 minutes overdue, which the live steps in `scripts/acceptance/s77.sh` build with SQL. Tenant A has no date trigger, so the admin's call is 409 `date_sweep_absent`.
+}

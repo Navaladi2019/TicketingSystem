@@ -83,7 +83,7 @@ func TestLoadRealManifest(t *testing.T) {
 	if w := raw.Roles["nava_worker"].Tables[audited.LogTable]; len(m.Roles["nava_worker"].Tables[audited.LogTable]["SELECT"]) != len(w["SELECT"]) {
 		t.Errorf("nava_worker's sealer SELECT changed in the merge")
 	}
-	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader"} {
+	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader", "nava_tenant_list"} {
 		if !reflect.DeepEqual(m.Roles[r], raw.Roles[r]) {
 			t.Errorf("%s writes no audited table, but the merge changed its grants", r)
 		}
@@ -428,9 +428,9 @@ func TestRealPlatformIsTheRegistry(t *testing.T) {
 	}
 	ten := a.Platform["tenants"]
 	if ten.KeyColumn != "id" || len(ten.Triggers) != 2 || !slices.Equal(ten.Triggers[1].UpdateOf, []string{"state"}) ||
-		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 1 ||
+		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 2 || ten.MirrorExempt[1].Role != "nava_onboard" ||
 		ten.MirrorExempt[0].Role != "nava_app" || ten.MirrorExempt[0].Privilege != "UPDATE" {
-		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, keyed by id, nava_app UPDATE exempt", ten)
+		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, keyed by id, nava_app and nava_onboard UPDATE exempt", ten)
 	}
 	for _, name := range []string{"tenant_admin_group", "tenant_auditor_group"} {
 		if me := a.Platform[name].MirrorExempt; len(me) != 1 || me[0].Role != "nava_groupsync" || me[0].Privilege != "DELETE" {
