@@ -43,6 +43,12 @@ __pycache__/
 /internal/consolebundle/assets/*
 !/internal/consolebundle/assets/index.html
 
+# TICK-1498: the operator web app's build and its go:embed copy (task
+# operator-console:embed); only the placeholder index.html is tracked.
+/operator-console/dist/
+/internal/consolebundle/operatorbundle/assets/*
+!/internal/consolebundle/operatorbundle/assets/index.html
+
 # S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
 .s26-kit/
 # S51 acceptance kit work folder (TICK-1409): the sample site's config.json and setup.json.

@@ -35,9 +35,20 @@ ADR-016 D11. `nava-onboard` serves the web app at `/` on the same listener as th
 - **Restrict its outbound traffic** to PostgreSQL (through PgBouncer), Keycloak and the telemetry collector. Publishing a port puts the container on a network with a route out; nothing in the platform limits it (accepted risk R7).
 - **Set the client's address.** The production realm file ships `nava-operator-web` with no redirect URI, so nobody can sign in through it until you add one: in `nava-operators`, set the client's valid redirect URI to exactly `https://<operator host>/` and its web origin to `https://<operator host>`. No wildcard.
 - Sign-in asks for the password and a one-time code every time, a page reload included. A code works once, so wait for the next one (up to 30 s).
-- A `nava-operators` realm imported before this release has no `nava-operator-web`: importing never changes a realm that exists.
 
-In the development stack the app is at `http://localhost:18082`, published on `127.0.0.1` only. `NAVA_OPERATOR_PORT` moves the port, but the development realm allows sign-in on 18082 only.
+### A realm imported before this release
+
+Importing never changes a realm that exists, so it has no `nava-operator-web`. Add the client, its browser flow and its role scope with the upgrade step, not by hand:
+
+```sh
+read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD
+KEYCLOAK_URL=<keycloak admin URL> OPERATORS_REALM_FILE=deploy/keycloak/realm-nava-operators.production.json \
+  node tools/realm-upgrade/realm-upgrade.mjs --add-operator-web
+```
+
+It changes only the operators' realm (`OPERATORS_REALM`, default the file's). A second run prints `no changes`. It leaves an existing client as it is. Then set the client's address, above. For a development stack, omit `OPERATORS_REALM_FILE`.
+
+In the development stack the app is at `http://localhost:18082`, published on `127.0.0.1` only. `NAVA_OPERATOR_PORT` moves the port. The development realm accepts sign-in on that one port: Keycloak fills it into the redirect URIs when it imports the realm, so a stack whose realm already exists keeps the port it was imported with.
 
 ## Adding an operator later
 

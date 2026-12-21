@@ -27,8 +27,16 @@
 //      exists. Run it after the new realm is imported and the operators are
 //      moved (docs/operator/operators-realm.md).
 //
+// and what ADR-016 D11 (S65) added, only when run with --add-operator-web,
+// which does this and nothing else, in the operators' realm:
+//
+//   7. the client nava-operator-web, its browser flow (password, the operator
+//      role, then a one-time code) and its scope mapping, read from
+//      OPERATORS_REALM_FILE. An existing client is left as it is.
+//
 // It does not create the dev-only nava-test client (recreate a dev stack's
-// volumes for it) and does not write redirect URIs.
+// volumes for it) and writes no redirect URI but those step 7's file holds (the
+// production file holds none).
 //
 // It only adds and aligns; it removes nothing, except step 6 when asked. Idempotent: a second run, or a
 // run on a fresh realm, prints "no changes" and writes nothing.
@@ -38,7 +46,9 @@
 // Environment: KEYCLOAK_URL (default http://127.0.0.1:18081, or
 // KEYCLOAK_PORT), KEYCLOAK_ADMIN (default admin), KEYCLOAK_ADMIN_PASSWORD
 // (required), REALM_FILE (default deploy/compose/keycloak/import/realm-nava.json),
-// REALM (default: the file's realm), OPERATORS_REALM (default nava-operators). Exit 0 on success, 1 on any failure.
+// REALM (default: the file's realm), OPERATORS_REALM (default nava-operators),
+// OPERATORS_REALM_FILE (step 7; default deploy/compose/keycloak/import/realm-nava-operators.json,
+// whose ${NAVA_OPERATOR_PORT:18082} is filled from the environment). Exit 0 on success, 1 on any failure.
 import { readFileSync } from 'node:fs';
 
 const POLICY = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
@@ -106,13 +116,79 @@ async function removeOperators(kc) {
   return n;
 }
 
+// readRealm reads a realm file, filling ${NAME:default} from the environment as
+// Keycloak does at import.
+function readRealm(file) {
+  return JSON.parse(readFileSync(file, 'utf8').replace(/\$\{(NAVA_[A-Z_]+):([^}]*)\}/g, (_, name, fallback) => process.env[name] || fallback));
+}
+
+// createFlow builds the flow `alias` of the file through the admin API, its
+// sub-flows included, in the file's order, and returns its id. Keycloak has no
+// call that takes a whole flow.
+async function createFlow(kc, realm, alias) {
+  const flow = realm.authenticationFlows.find((f) => f.alias === alias);
+  await kc('POST', '/authentication/flows', { alias, description: flow.description, providerId: flow.providerId, topLevel: true, builtIn: false });
+  await fillFlow(kc, realm, flow, alias);
+  return (await kc('GET', '/authentication/flows')).find((f) => f.alias === alias).id;
+}
+
+async function fillFlow(kc, realm, flow, alias) {
+  const path = `/authentication/flows/${encodeURIComponent(alias)}/executions`;
+  for (const step of [...flow.authenticationExecutions].sort((a, b) => a.priority - b.priority)) {
+    const sub = step.flowAlias && realm.authenticationFlows.find((f) => f.alias === step.flowAlias);
+    if (sub) await kc('POST', `${path}/flow`, { alias: sub.alias, description: sub.description, provider: 'registration-page-form', type: sub.providerId });
+    else await kc('POST', `${path}/execution`, { provider: step.authenticator });
+    // The new step is the last direct child; a new step starts disabled.
+    const added = (await kc('GET', path)).filter((e) => e.level === 0).at(-1);
+    await kc('PUT', path, { ...added, requirement: step.requirement });
+    if (step.authenticatorConfig) {
+      const { config } = realm.authenticatorConfig.find((c) => c.alias === step.authenticatorConfig);
+      await kc('POST', `/authentication/executions/${added.id}/config`, { alias: `${step.authenticatorConfig}-${alias}`, config });
+    }
+    if (sub) await fillFlow(kc, realm, sub, sub.alias);
+  }
+}
+
+// addOperatorWeb is step 7. The client is created after its flow, so a client
+// that exists has its whole flow; flows without a client are an interrupted
+// run's and are built again.
+async function addOperatorWeb(kc, realm) {
+  const ID = 'nava-operator-web';
+  const want = realm.clients.find((c) => c.clientId === ID);
+  let n = 0;
+  let [client] = await kc('GET', `/clients?clientId=${ID}`);
+  if (!client) {
+    const alias = realm.authenticationFlows.find((f) => f.id === want.authenticationFlowBindingOverrides.browser).alias;
+    const children = realm.authenticationFlows.find((f) => f.alias === alias).authenticationExecutions.map((e) => e.flowAlias).filter(Boolean);
+    for (const name of [alias, ...children]) {
+      for (const f of (await kc('GET', '/authentication/flows')).filter((x) => x.alias === name)) await kc('DELETE', `/authentication/flows/${f.id}`);
+    }
+    const browser = await createFlow(kc, realm, alias);
+    await kc('POST', '/clients', { ...want, authenticationFlowBindingOverrides: { browser } });
+    [client] = await kc('GET', `/clients?clientId=${ID}`);
+    n++;
+    console.log(`realm-upgrade: client ${ID} and flow ${alias}: created`);
+    if (!want.redirectUris.length) console.log(`realm-upgrade: ${ID} has no redirect URI, so nobody can sign in through it yet: set it (docs/operator/operators-realm.md)`);
+  }
+  const mapped = `/clients/${client.id}/scope-mappings/realm`;
+  if (!(await kc('GET', mapped)).some((r) => r.name === 'nava-operator')) {
+    await kc('POST', mapped, [await kc('GET', '/roles/nava-operator')]);
+    n++;
+    console.log(`realm-upgrade: client ${ID}: role nava-operator in scope`);
+  }
+  return n;
+}
+
 async function main() {
   const env = process.env;
   if (!env.KEYCLOAK_ADMIN_PASSWORD) throw new Error('KEYCLOAK_ADMIN_PASSWORD is required');
   const KC = env.KEYCLOAK_URL || `http://127.0.0.1:${env.KEYCLOAK_PORT || 18081}`;
-  const file = env.REALM_FILE || new URL('../../deploy/compose/keycloak/import/realm-nava.json', import.meta.url);
-  const realm = JSON.parse(readFileSync(file, 'utf8'));
-  const R = `${KC}/admin/realms/${encodeURIComponent(env.REALM || realm.realm)}`;
+  const operatorWeb = process.argv.includes('--add-operator-web');
+  const file = operatorWeb
+    ? env.OPERATORS_REALM_FILE || new URL('../../deploy/compose/keycloak/import/realm-nava-operators.json', import.meta.url)
+    : env.REALM_FILE || new URL('../../deploy/compose/keycloak/import/realm-nava.json', import.meta.url);
+  const realm = readRealm(file);
+  const R = `${KC}/admin/realms/${encodeURIComponent((operatorWeb ? env.OPERATORS_REALM : env.REALM) || realm.realm)}`;
 
   const t = await fetch(`${KC}/realms/master/protocol/openid-connect/token`, {
     method: 'POST',
@@ -125,6 +201,10 @@ async function main() {
     const text = await r.text();
     if (r.status >= 300) throw new Error(`${method} ${path}: HTTP ${r.status} ${text.slice(0, 200)}`);
     return text ? JSON.parse(text) : null;
+  }
+  if (operatorWeb) {
+    if (!(await addOperatorWeb(kc, realm))) console.log('realm-upgrade: no changes');
+    return;
   }
   let changes = 0;
   // Step 6 refuses before anything else runs, so a refused run changes nothing.

@@ -12,33 +12,46 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
-const (
-	operatorWebClient   = "nava-operator-web"
-	operatorWebRedirect = "http://localhost:18082/"
-)
+const operatorWebClient = "nava-operator-web"
+
+// operatorWebRedirect is the app's address on this stack: the development
+// realm accepts NAVA_OPERATOR_PORT's, 18082 by default.
+func operatorWebRedirect() string {
+	port := os.Getenv("NAVA_OPERATOR_PORT")
+	if port == "" {
+		port = "18082"
+	}
+	return "http://localhost:" + port + "/"
+}
 
 // operatorWebSignIn drives the browser flow: it posts the password form, then
 // the code form with totp. It returns the authorization code, or "" when
 // Keycloak never redirected back with one.
 func operatorWebSignIn(t *testing.T, c *http.Client, user, pass, totp string) (code, verifier string) {
 	t.Helper()
+	return operatorWebSignInAt(t, operatorRealm, c, user, pass, totp)
+}
+
+func operatorWebSignInAt(t *testing.T, realm string, c *http.Client, user, pass, totp string) (code, verifier string) {
+	t.Helper()
 	var final *url.URL
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if strings.HasPrefix(req.URL.String(), operatorWebRedirect) {
+		if strings.HasPrefix(req.URL.String(), operatorWebRedirect()) {
 			final = req.URL
 			return http.ErrUseLastResponse
 		}
 		return nil
 	}
-	q := url.Values{"client_id": {operatorWebClient}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {operatorWebRedirect}}
+	q := url.Values{"client_id": {operatorWebClient}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {operatorWebRedirect()}}
 	verifier = addPKCE(q)
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet,
-		baseURL()+"/realms/"+operatorRealm+"/protocol/openid-connect/auth?"+q.Encode(), nil)
+		baseURL()+"/realms/"+realm+"/protocol/openid-connect/auth?"+q.Encode(), nil)
 	_, page := do(t, c, req)
 	for range 3 {
 		m := pickerForm.FindSubmatch(page)
@@ -67,7 +80,7 @@ func operatorWebSignIn(t *testing.T, c *http.Client, user, pass, totp string) (c
 
 func exchangeOperatorWebCode(t *testing.T, code, verifier string) (int, map[string]any) {
 	t.Helper()
-	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {operatorWebClient}, "code": {code}, "redirect_uri": {operatorWebRedirect}}
+	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {operatorWebClient}, "code": {code}, "redirect_uri": {operatorWebRedirect()}}
 	if verifier != "" {
 		form.Set("code_verifier", verifier)
 	}
@@ -114,7 +127,7 @@ func TestOperatorWebSignIn(t *testing.T) {
 		}
 	})
 	t.Run("without PKCE", func(t *testing.T) {
-		authorize := authorizeErrorIn(t, operatorRealm, operatorWebRedirect)
+		authorize := authorizeErrorIn(t, operatorRealm, operatorWebRedirect())
 		if e := authorize(operatorWebClient, false); e == "" {
 			t.Error("authorization without a code challenge was accepted")
 		}
@@ -125,7 +138,7 @@ func TestOperatorWebSignIn(t *testing.T) {
 		}
 	})
 	t.Run("wrong redirect URI", func(t *testing.T) {
-		for _, redirect := range []string{"http://localhost:18082/callback", "http://localhost:9/cb", "https://evil.test/"} {
+		for _, redirect := range []string{operatorWebRedirect() + "callback", "http://localhost:9/cb", "https://evil.test/"} {
 			q := url.Values{"client_id": {operatorWebClient}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {redirect}}
 			addPKCE(q)
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet,
@@ -149,7 +162,7 @@ func TestOperatorWebSignIn(t *testing.T) {
 			t.Fatalf("control: no customer session: %s", res.Page)
 		}
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		q := url.Values{"client_id": {operatorWebClient}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {operatorWebRedirect}, "prompt": {"none"}}
+		q := url.Values{"client_id": {operatorWebClient}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {operatorWebRedirect()}, "prompt": {"none"}}
 		addPKCE(q)
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet,
 			baseURL()+"/realms/"+operatorRealm+"/protocol/openid-connect/auth?"+q.Encode(), nil)

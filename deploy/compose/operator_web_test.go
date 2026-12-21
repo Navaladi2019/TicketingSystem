@@ -16,7 +16,8 @@ import (
 func TestOperatorWebClient(t *testing.T) {
 	t.Parallel()
 	for path, redirects := range map[string][]any{
-		devOperatorsRealm:  {"http://localhost:18082/", "http://127.0.0.1:18082/"},
+		// Keycloak fills the placeholder at import, so each stack's realm accepts its own port only.
+		devOperatorsRealm:  {"http://localhost:${NAVA_OPERATOR_PORT:18082}/", "http://127.0.0.1:${NAVA_OPERATOR_PORT:18082}/"},
 		prodOperatorsRealm: {}, // the installer adds the one exact URI
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -107,6 +108,45 @@ func assertOperatorBrowserFlow(t *testing.T, r, web map[string]any) {
 
 // ADR-016 D11: nava-onboard alone is on operator-edge, never on operator (the
 // Temporal screen asks for no login), and publishes on 127.0.0.1 only.
+func TestKeycloakGetsTheOperatorPort(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("../../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Services["keycloak"].Environment["NAVA_OPERATOR_PORT"]; got != "${NAVA_OPERATOR_PORT:-18082}" {
+		t.Errorf("keycloak NAVA_OPERATOR_PORT = %q: the realm import cannot follow a moved port", got)
+	}
+}
+
+// The internal overlay promises that no network has egress.
+func TestInternalOverlayClosesOperatorEdge(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("compose.internal.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Networks map[string]struct {
+			Internal bool `yaml:"internal"`
+		} `yaml:"networks"`
+	}
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if !doc.Networks["operator-edge"].Internal {
+		t.Error("operator-edge is not internal in the overlay")
+	}
+}
+
 func TestOperatorEdgeNetwork(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile("../../compose.yaml")

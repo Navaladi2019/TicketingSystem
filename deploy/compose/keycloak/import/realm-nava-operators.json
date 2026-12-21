@@ -190,8 +190,8 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
-      "redirectUris": ["http://localhost:18082/", "http://127.0.0.1:18082/"],
-      "webOrigins": ["http://localhost:18082", "http://127.0.0.1:18082"],
+      "redirectUris": ["http://localhost:${NAVA_OPERATOR_PORT:18082}/", "http://127.0.0.1:${NAVA_OPERATOR_PORT:18082}/"],
+      "webOrigins": ["http://localhost:${NAVA_OPERATOR_PORT:18082}", "http://127.0.0.1:${NAVA_OPERATOR_PORT:18082}"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "+"

@@ -163,6 +163,9 @@ services:
     volumes:
       - ./deploy/compose/keycloak/import:/opt/keycloak/data/import:ro
     environment:
+      # ADR-016 D11: the development operators' realm names the operator web app's
+      # published port; Keycloak fills it in when it imports the realm.
+      NAVA_OPERATOR_PORT: ${NAVA_OPERATOR_PORT:-18082}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
