@@ -550,6 +550,9 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if err := checkTriggerReferences(ctx, tx, tenantID, defID, next); err != nil {
 		return nil, err
 	}
+	if err := checkExternalAccess(ctx, tx, tenantID, in.Key, next); err != nil {
+		return nil, err
+	}
 	class, paths, err := metadata.Classify(prev, next)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: classify: %w", err)

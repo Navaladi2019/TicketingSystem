@@ -359,7 +359,8 @@ func (a *Adapter) verify(ctx context.Context, raw, aud string) (jwt.Token, error
 	if typ, _ := stringClaim(tok, "typ"); typ != "Bearer" {
 		return nil, invalid("typ")
 	}
-	if azp, _ := stringClaim(tok, "azp"); azp == "" {
+	// ADR-017 D16: Keycloak never issues the portal's reserved client id.
+	if azp, _ := stringClaim(tok, "azp"); azp == "" || azp == identity.PortalClientID {
 		return nil, invalid("azp")
 	}
 	return tok, nil

@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
@@ -431,6 +432,7 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		quota    *entitytypes.IndexQuotaError
 		busy     *entitytypes.FieldIndexBusyError
 		trigger  *entitytypes.TriggerReferenceError
+		external *entitytypes.ExternalAccessError
 	)
 	var conflict *metadata.CategoryFieldConflictError
 	switch {
@@ -460,6 +462,8 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 			}
 		}
 		return &problemError{problem.TriggerReference, fields, err}
+	case errors.As(err, &external):
+		return externalAccessProblem(external, err)
 	case errors.As(err, &breaking):
 		fields := make([]problem.FieldError, len(breaking.Paths))
 		for i, path := range breaking.Paths {
@@ -1008,4 +1012,23 @@ func pointerErrors(paths []string, code string) []problem.FieldError {
 		out[i] = invalid("/definition"+p, code)
 	}
 	return out
+}
+
+// externalAccessProblem is the 422 of a publish the tenant's external access
+// settings refuse (ADR-017 D17, E1-6). external_unique_field points at the
+// property; the first violation decides the code, and a requester gap
+// points at the fixed columns.
+func externalAccessProblem(e *entitytypes.ExternalAccessError, err error) *problemError {
+	code := problem.ExternalRequesterMissing
+	fields := make([]problem.FieldError, 0, len(e.Violations))
+	for _, v := range e.Violations {
+		switch v.Code {
+		case externalaccess.CodeUniqueField:
+			code = problem.ExternalUniqueField
+			fields = append(fields, invalid("/definition/schema/properties/"+strings.NewReplacer("~", "~0", "/", "~1").Replace(v.Field), "external_unique_field"))
+		default:
+			fields = append(fields, invalid("/definition/fixed_columns", "external_requester_missing"))
+		}
+	}
+	return &problemError{code, fields, err}
 }

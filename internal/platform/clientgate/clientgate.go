@@ -3,6 +3,10 @@
 // limiter, and it only ever refuses: it never sets or changes the tenant.
 //
 //   - A client in the first-party list passes with no lookup.
+//   - The portal's reserved id (identity.PortalClientID) passes only for an
+//     external principal, with no lookup and share PortalShare; an external
+//     principal with any other id, or another kind with that id, is 403
+//     client_not_enabled (ADR-017 D16).
 //   - Any other client, and an empty ClientID, needs an enabled
 //     embedding_client row of the principal's tenant whose registry entry is
 //     not retired, else 403 client_not_enabled. The gate fails closed
@@ -37,6 +41,10 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
+
+// PortalShare is the part of a tenant's request rate the portal's client id
+// carries (ADR-017 D16).
+const PortalShare = 0.5
 
 // Row is what the gate reads for one client of one tenant.
 type Row struct {
@@ -118,6 +126,18 @@ func (g *Gate) Handler(next http.Handler) http.Handler {
 		p, ok := identity.FromContext(ctx)
 		if !ok {
 			g.reg.WriteError(w, r, g.log, problem.InternalError, errNoPrincipal, slog.String("route", r.Pattern))
+			return
+		}
+		// ADR-017 D16: the portal's id passes only for an external caller, with
+		// no lookup and half the tenant's rate; an external caller with any
+		// other id, or any other caller with this one, is refused.
+		if (p.Kind == identity.PrincipalKindExternal) != (p.ClientID == identity.PortalClientID) {
+			g.refuse(ctx, r, problem.ClientNotEnabled, "client id does not fit the principal kind", p.ClientID)
+			g.reg.Write(w, r, problem.ClientNotEnabled)
+			return
+		}
+		if p.ClientID == identity.PortalClientID {
+			next.ServeHTTP(w, r.WithContext(embedding.WithClient(ctx, embedding.Client{ClientID: p.ClientID, Share: PortalShare})))
 			return
 		}
 		// An empty ClientID is never first-party: worker and system

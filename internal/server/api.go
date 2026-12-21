@@ -630,6 +630,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotPromotable:
 					h.reg.Write(w, r, problem.FieldNotPromotable, pe.fields...)
 					return
+				case problem.ExternalUniqueField:
+					h.reg.Write(w, r, problem.ExternalUniqueField, pe.fields...)
+					return
+				case problem.ExternalRequesterMissing:
+					h.reg.Write(w, r, problem.ExternalRequesterMissing, pe.fields...)
+					return
 				case problem.TriggerReference:
 					h.reg.Write(w, r, problem.TriggerReference, pe.fields...)
 					return
