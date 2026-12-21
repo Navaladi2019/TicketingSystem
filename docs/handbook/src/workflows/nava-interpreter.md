@@ -7,7 +7,7 @@ workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2, ADR-016, ADR-019]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S63, S77, S78]
+stories: [S11b, S63, S77, S78, S67]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, acl_versions, audit_log]
 packages: [internal/workflow/interp, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
@@ -218,8 +218,10 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 ## A suspended tenant's run is held (S63)
 
 [S63](../stories/s63.md), [ADR-016](../adr/adr-016.md) D6
-(TICK-1490, `internal/workflow/interp/hold.go`). **Nothing can suspend a tenant
-yet**, so no run is held before S67 (TICK-1488).
+(TICK-1490, `internal/workflow/interp/hold.go`). An operator suspends a tenant
+with [S67](../stories/s67.md)'s route.
+`TestHeldWorkflowResumesAfterReactivationThroughTheRoute` runs a workflow
+through a suspension and a reactivation made that way.
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +260,7 @@ In short: a held run pauses before its next step, and goes on at most about
   suspended tenant's steps. If it picks up a run whose step a new worker has
   just refused, it fails that run for good, and reactivating the tenant does not
   bring it back. It can't replay a run that is already waiting. That is why the
-  suspend route ships [one release later](../operations/finish-stuck-setups.md).
+  suspend route (S67) ships [one release later](../operations/finish-stuck-setups.md).
 
 ## Tenant scoping
 

@@ -6,7 +6,7 @@ sources: [docs/operator/onboarding.md, docs/acceptance/operator-onboards-tenant.
 adrs: [ADR-001, ADR-010-A7]
 operations: [onboardTenant]
 tables: [tenants, tenant_email_domain, tenant_identity_binding, pending_invite, tenant_admin_group, audit_chain_head]
-stories: [S62, S63]
+stories: [S62, S63, S67]
 packages: [internal/onboard, internal/operatorcli]
 ---
 
@@ -22,12 +22,12 @@ Run `nava-operator tenant create` once per customer and answer its questions ([S
 
 Do one of these, not both: each claims the domain `acme-tour.test`. Both use the setup from [the tour overview](index.md#before-you-start).
 
-**With the command.** It asks for the customer's sign-in secret (any text will do here) and your password (`dev-only-operator`); neither is shown as you type:
+**With the command.** It asks for the customer's sign-in secret (any text will do here) your password (`dev-only-operator`) and your one-time code (`node scripts/acceptance/operator-totp.mjs` prints it); none is shown as you type:
 
 ```sh
 go build -o bin/nava-operator ./cmd/nava-operator
 bin/nava-operator tenant create --idempotency-key tour-acme-1 \
-  --api-url $ONBOARD --issuer-url $KC/realms/nava --username operator@nava.test \
+  --api-url $ONBOARD --issuer-url $KC/realms/nava-operators --username operator@nava.test \
   --admin-email admin@acme-tour.test --domain acme-tour.test \
   --provider oidc --idp-name "Acme SSO" --setting clientId=acme-client \
   --setting authorizationUrl=https://93.184.216.34/auth \

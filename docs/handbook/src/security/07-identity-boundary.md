@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/identity-ci5.md, internal/groupsync, internal/identity/keycloak/directory.go, internal/identity/keycloak/admin.go, internal/identity/pgstore, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/security/deprovisioning-identity-boundary.md]
-adrs: [ADR-001, ADR-013-A1, ADR-017]
+adrs: [ADR-001, ADR-013-A1, ADR-017, ADR-016]
 invariants: [I2]
-stories: [S3, S4, S5, S58, S68]
+stories: [S3, S4, S5, S58, S68, S67]
 tables: [principals, principal_preferences, groups]
 packages: [internal/groupsync, internal/identitystack, internal/tenancy/isolation]
-tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal]
+tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestNavaTokenShapedLikeAnOperatorCannotChangeOrReadTenantState, TestSyncRemovesAUserOfASuspendedTenant]
 ---
 
 ## Boundary
@@ -57,6 +57,14 @@ inside one tenant.
 - **Operator and tenant tokens do not cross.** A tenant admin's token is
   refused on `/api/v1/operator/*`; an operator token (audience
   `nava-operator-api` only) gets 401 on a tenant endpoint.
+- **Operators have their own realm (S67, [ADR-016](../adr/adr-016.md) D12).**
+  The service accounts of `nava` can reset passwords there, but can't read or
+  change anything in `nava-operators`. So a stolen service secret no longer
+  gives an operator account, once an installation has
+  [finished the move](../operations/move-operators.md) (AR-030).
+- **Suspension does not stop deprovisioning (S67).** Group sync keeps running
+  for a suspended tenant, so a person removed meanwhile has no access after the
+  reactivation either.
 
 ```mermaid
 sequenceDiagram
@@ -108,6 +116,10 @@ The eight T26 cases (TICK-82), one named test or registered path each:
 Cases 3, 4, 5 and 7 need the real Keycloak and run in
 `make stack-test-identity`; the isolation report lists them as `STACK`.
 
+Operators and suspended tenants (S67): `TestNavaServiceAccountsCannotReachTheOperatorsRealm`
+(real Keycloak), `TestNavaTokenShapedLikeAnOperatorCannotChangeOrReadTenantState`
+and `TestSyncRemovesAUserOfASuspendedTenant`.
+
 Group sync and invitations across tenants: `TestHostileSnapshotNeverTouchesAnotherTenant`,
 `TestTombstoneIsolatedPerTenant`, `TestTenantACannotReachTenantBGroups`,
 `TestDisableUserInAnotherTenantsSubtreeIsRefused`,
@@ -152,7 +164,7 @@ succeed), so a case that never had the access cannot pass.
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-022,AR-030,AR-036,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01,AR-TICK-1448-01,AR-TICK-1448-02 -->
+<!-- gen:accepted-risks ids=AR-022,AR-030,AR-036,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01,AR-TICK-1448-01,AR-TICK-1448-02,AR-TICK-1479-05 -->
 
 ## Related
 

@@ -2,7 +2,7 @@
 title: "prometheus"
 section: system
 status: delivered
-sources: [compose.yaml, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/records.yml, deploy/compose/prometheus/tests/records_test.yml]
+sources: [compose.yaml, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/records.yml, deploy/compose/prometheus/tests/records_test.yml, deploy/compose/prometheus/rules/operator.yml, deploy/compose/prometheus/tests/operator_test.yml]
 tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs]
 ---
 
@@ -17,7 +17,7 @@ Local metrics and alert rules. Local development only, in the `operator` profile
 | Scrapes | `/metrics` on `:9090` of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge and nava-onboard, every 15 s; one-shot jobs are not scraped |
 | DB role | none |
 | Introduced by | commit `4a9f3788` (names no ticket) |
-| Alert rules | every file in `deploy/compose/prometheus/rules/` (`audit.yml`, `authz.yml`, `groupsync.yml`, `numbering.yml`, `records.yml`); tests in `deploy/compose/prometheus/tests/`, run by `lineage.TestAlertRules` |
+| Alert rules | every file in `deploy/compose/prometheus/rules/` (`audit.yml`, `authz.yml`, `groupsync.yml`, `numbering.yml`, `operator.yml`, `records.yml`); tests in `deploy/compose/prometheus/tests/`, run by `lineage.TestAlertRules` |
 
 ## Alert rules
 

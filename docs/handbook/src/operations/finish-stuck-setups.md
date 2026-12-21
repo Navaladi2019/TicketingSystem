@@ -1,22 +1,22 @@
 ---
 title: "Upgrade: finish stuck setups"
 section: operations
-status: in-progress
+status: delivered
 sources: [docs/adr/ADR-016-operator-tenant-management.md, docs/delivery/plan-adr-016.md, docs/operator/onboarding.md, internal/operatorcli/tenants.go, internal/workflow/interp/hold.go]
 adrs: [ADR-016, ADR-018]
-stories: [S63, S62]
+stories: [S63, S62, S67]
 operations: [listTenants, onboardTenant]
 ---
 
-For an installation that already has tenants. It starts with the [S63](../stories/s63.md) release. This is the first half of the upgrade to suspending tenants ([ADR-016](../adr/adr-016.md)). The second half comes with S67 (TICK-1488), the next release.
+For an installation that already has tenants. It starts with the [S63](../stories/s63.md) release. This is the first half of the upgrade to suspending tenants ([ADR-016](../adr/adr-016.md)). The second half, for the S67 release, is [Upgrade: move operators to their own accounts](move-operators.md).
 
 **Do all four steps before you deploy the next release.**
 
 ```mermaid
 flowchart LR
-    A["1. Deploy S63<br/>to every worker"] --> B["2. List unfinished setups"]
-    B --> C["3. Finish each one"]
-    C --> E["4. Start no new setup,<br/>list once more"]
+    A["Step 1: Deploy S63<br/>to every worker"] --> B["Step 2: List unfinished setups"]
+    B --> C["Step 3: Finish each one"]
+    C --> E["Step 4: Start no new setup,<br/>list once more"]
     E --> D["Next release (S67)"]
 ```
 

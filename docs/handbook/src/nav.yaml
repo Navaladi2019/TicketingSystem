@@ -518,6 +518,8 @@
             label: "Onboard a tenant with one command"
           - page: stories/s63.md
             label: "List all customers"
+          - page: stories/s67.md
+            label: "Suspend a customer"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
           - page: stories/s76.md
@@ -556,6 +558,10 @@
       label: "Turn on categories"
     - page: operations/finish-stuck-setups.md
       label: "Upgrade: finish stuck setups"
+    - page: operations/move-operators.md
+      label: "Upgrade: move operators"
+    - page: operations/suspend-tenant.md
+      label: "Suspend a tenant"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md
