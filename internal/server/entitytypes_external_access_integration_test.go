@@ -111,3 +111,28 @@ func TestPublishAllowsATypeThatIsNotListedWithNoRequesterColumn(t *testing.T) {
 		t.Fatalf("publish = %d: %s", rec.Code, rec.Body)
 	}
 }
+
+// covers: publishEntityTypeVersion 201
+//
+// Tenants (security review, TICK-1515): B's settings never reach A's publish.
+// A has no settings row. A's "incident" has a unique field from creation (it
+// cannot be added later: that is Breaking) and no requester column. B lists
+// "incident" with that field writable, so B's row would refuse A's publish
+// under both rules (D17 and E1-6). A 422 here means the settings read crossed
+// the tenant boundary (a missing tenant predicate or RLS policy).
+func TestPublishIgnoresAnotherTenantsExternalAccessSettings(t *testing.T) {
+	e := newETEnv(t)
+	create := strings.Replace(etBody("incident", "INC"), `"note": {`, etSerial+`"note": {`, 1)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-iso-create", create); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
+	}
+	etSetSettings(t, e, e.b.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["serial","note"]}}}`)
+	rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-iso", etPublishBody(t, `"note": {`, etSerial+`"extra": {"type": "string"}, "note": {`))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("A's publish with only B's settings present = %d, want 201: %s", rec.Code, rec.Body)
+	}
+	// The control: the same row under A's own tenant refuses the same publish.
+	etSetSettings(t, e, e.a.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["serial","note"]}}}`)
+	rec = e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-iso-own", etPublishBody(t, `"note": {`, etSerial+`"extra2": {"type": "string"}, "note": {`))
+	wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ExternalUniqueField)
+}
