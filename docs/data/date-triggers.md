@@ -104,6 +104,14 @@ route write their own audit entries.
 | Due records of a promoted field | `records_px_ts_1_plain (tenant_id, entity_definition_id, px_ts_1, …, id DESC)` (ADR-006-A3) |
 | "Already fired" check (`NOT EXISTS`) | `date_trigger_fired_pkey`, an equality probe on all four columns |
 
+A promoted field's page also sorts: `records_px_ts_1_plain` has no `id` right
+after the date, so each page reads the whole remaining group of a day. For
+10,000 records on one day that is 105,000 index rows instead of 10,000, about
+16% on top of the buffers used to start them. An index in the page's order was
+counted and not added, because it costs about 7% more buffers and WAL on every
+edit of such a record. Look again at 100,000 records on one date
+([SP-2](../adr/ADR-019/spikes/sp2/README.md#many-records-due-on-one-day-2026-12-21)).
+
 The definition foreign keys of `date_sweep_state` and `date_trigger_fired`
 have no index on the referencing side. Definitions are never deleted, so
 nothing scans them. The Epic 30 erasure adds what its deletes need.

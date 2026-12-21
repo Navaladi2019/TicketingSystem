@@ -157,6 +157,36 @@ After each candidate repeat: every claimed position distinct, the cursor equal t
 
 Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish split fixes`. Raw lines: [results.txt](results.txt). Plans: [plans.md](plans.md).
 
+## Many records due on one day (2026-12-21)
+
+**Recommendation: no new index.** Counts of the shipped sweep SQL (`internal/datesweep`), 20,000 records, 10,000 of them due on one day. No timed run was made for this section.
+
+With the date promoted to `px_ts_1`, every page reads that day's whole remaining group and sorts it, because `records_px_ts_1_plain` does not hold `id` right after the date.
+
+| Whole day, 21 pages | Index rows | Fired-row probes | Buffers | First page's buffers |
+|---|---|---|---|---|
+| Side table `rfv_ts` | 10,000 | 10,000 | 30,210 | about 1,510 |
+| Promoted `px_ts_1`, today | 105,000 | 105,000 | 318,128 | about 30,150 |
+| Promoted, with the candidate index | 10,000 | 10,000 | 30,176 | about 1,510 |
+
+The candidate is `records (tenant_id, entity_definition_id, px_ts_1, id) WHERE px_ts_1 IS NOT NULL`.
+
+- **What it would save:** about 288,000 buffers a day of 10,000. Starting those 10,000 workflows takes about 1.75 million (175 a record, from 500 records through the real `Sweeper`), so the re-reads add about 16%. In time it is less: the first run's sweep of 10,000 records on one day, at 800,000 records, had a longest page of 83.6 ms. Its 21 pages took at most 1.8 s of the 82 s. That run used this spike's own page query, which filters and sorts the same way.
+- **What it would cost:** one more index entry on every edit of a record that has a promoted date, whether or not the date changes: buffers +7.5%, WAL records +7%, WAL bytes +6 to 7% (1,000 updates, triggers off). Its size is 1.7 MB at 20,000 records, so about 70 MB at 800,000 (calculated).
+- **When to look again:** a tenant with 100,000 or more records on one promoted date. The page reads grow with the square of the day: calculated from the 83.6 ms page, about 84 s in all at 100,000, or a tenth of the time to start them.
+
+**Reads with no lower date bound** (the publish trial run's count, and a first sweep with "include already due") walk past every record that has already fired. Both storages cost the same: one index row and about 3 buffers per fired record.
+
+| Already fired | Count, buffers (side / promoted) | First page, buffers (side / promoted) |
+|---|---|---|
+| 2,500 | 37,649 / 37,903 | 9,041 / 9,127 |
+| 5,000 | 45,177 / 45,441 | 16,566 / 16,651 |
+| 9,500 | 58,729 / 58,976 | 30,120 / 30,197 |
+
+The candidate index doesn't change this. At 800,000 records the first run walked 10,000 fired records in 57 ms, so 50,000 should take about 0.3 to 0.5 s and 400,000 about 2.5 to 3.5 s. These are calculated, not measured, and assume the pages are cached. The limits around them are 30 s for the publish request and one minute between two heartbeats of the sweep.
+
+Raw lines: [sweep-counts.txt](sweep-counts.txt). Reproduce: `SP2_N=20000 sh bench/adr019-sp2/run.sh sweepcells`; `SP2_CELLS_TIMED=1` also times the cells and needs a CPU slot. Same host and PostgreSQL 16.10; autovacuum and full page images off, tables vacuumed first.
+
 ## Second run
 
 **Verdict: FAIL, 10 of 34 scored cells** ([outcome](#sp-2-rule-speed-at-800000-records)). 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells ADR-019-A1 set before the run (PR #1315 at `bae75e910`). The laptop stayed on mains and no transaction failed. Measured with the count kept for every record type. A1 has since limited it to types that use `least_open`, which adds one shared lock and one lookup per save; their cost isn't in these figures. The migration fill measured here is no longer part of A1.
