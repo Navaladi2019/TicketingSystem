@@ -89,3 +89,62 @@ func TestRealmUpgradeAddsTheOperatorWebClient(t *testing.T) {
 		t.Error("password alone gave an authorization code")
 	}
 }
+
+// An existing client is compared with the file before anything is written. The
+// installer's own exact redirect URI is theirs; a change to the sign-in is not.
+func TestRealmUpgradeChecksAnExistingOperatorWebClient(t *testing.T) {
+	const realm = "nava-operators-existing"
+	preS65OperatorsRealm(t, realm)
+	run := func() (string, error) {
+		return runUpgradeWith(t, "nava", []string{"--add-operator-web"}, "OPERATORS_REALM="+realm)
+	}
+	if out, err := run(); err != nil {
+		t.Fatalf("add: %v\n%s", err, out)
+	}
+	_, b := adminRealm(t, realm, http.MethodGet, "/clients?clientId="+operatorWebClient, nil)
+	var clients []map[string]any
+	if json.Unmarshal(b, &clients) != nil || len(clients) != 1 {
+		t.Fatalf("client: %s", b)
+	}
+	c := clients[0]
+	path := "/clients/" + c["id"].(string)
+	c["redirectUris"], c["webOrigins"] = []string{"https://ops.example.test/"}, []string{"https://ops.example.test"}
+	if code, b := adminRealm(t, realm, http.MethodPut, path, c); code != http.StatusNoContent {
+		t.Fatalf("set the installer's address: %d %s", code, b)
+	}
+	if out, err := run(); err != nil || !strings.Contains(out, "no changes") {
+		t.Fatalf("the installer's exact redirect URI was not accepted: %v\n%s", err, out)
+	}
+
+	// The code made optional in the client's flow.
+	const executions = "/authentication/flows/nava-operator-browser/executions"
+	_, b = adminRealm(t, realm, http.MethodGet, executions, nil)
+	var steps []map[string]any
+	if json.Unmarshal(b, &steps) != nil {
+		t.Fatalf("executions: %s", b)
+	}
+	changed := false
+	for _, s := range steps {
+		if s["providerId"] == "auth-otp-form" {
+			s["requirement"] = "DISABLED"
+			if code, b := adminRealm(t, realm, http.MethodPut, executions, s); code >= http.StatusMultipleChoices {
+				t.Fatalf("disable the code: %d %s", code, b)
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		t.Fatal("control: no code step in the flow")
+	}
+	if out, err := run(); err == nil || !strings.Contains(out, "browser flow") {
+		t.Errorf("a client whose flow skips the code was accepted: %v\n%s", err, out)
+	}
+}
+
+// The development stack imports the client; the step finds nothing to do.
+func TestRealmUpgradeAcceptsTheImportedOperatorWebClient(t *testing.T) {
+	out, err := runUpgradeWith(t, "nava", []string{"--add-operator-web"})
+	if err != nil || !strings.Contains(out, "no changes") {
+		t.Errorf("on the imported realm: %v\n%s", err, out)
+	}
+}

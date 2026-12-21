@@ -12,6 +12,12 @@ set -eu
 t_temporal_operator_reach() {
     [ -n "$(compose ps -q temporal-ui)" ] || fail "temporal-ui is not running: bring the stack up with --profile operator"
     ui_port=${TEMPORAL_UI_PORT:-18233}
+    # "Cannot reach" means nothing from a service that is stopped or has no
+    # wget, so each must answer from inside first.
+    for svc in nava-core nava-onboard; do
+        compose exec -T "$svc" wget -q -O /dev/null -T 3 http://127.0.0.1:9090/readyz ||
+            fail "$svc does not answer its own /readyz, so the probes from it would prove nothing"
+    done
     for target in "temporal-ui:8080" "host.docker.internal:$ui_port" "gateway.docker.internal:$ui_port" "172.17.0.1:$ui_port"; do
         # nava-onboard publishes a port (ADR-016 D11, CI-14), so it too is
         # probed, with the operator tunnel closed.
@@ -24,6 +30,7 @@ t_temporal_operator_reach() {
     for net in internal default operator-edge; do
         id=$(docker network ls -q --filter label=com.docker.compose.project=$PROJECT \
             --filter label=com.docker.compose.network=$net | head -n 1)
+        [ -n "$id" ] || fail "no $net network in project $PROJECT"
         for target in "host.docker.internal:$ui_port" "gateway.docker.internal:$ui_port"; do
             if docker run --rm --network "$id" --entrypoint /usr/local/bin/temporal-server "$TEMPORAL_IMAGE" \
                 health -tcp-only -addr "$target" -timeout 3s >/dev/null 2>&1; then

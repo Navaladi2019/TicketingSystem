@@ -32,7 +32,12 @@
 //
 //   7. the client nava-operator-web, its browser flow (password, the operator
 //      role, then a one-time code) and its scope mapping, read from
-//      OPERATORS_REALM_FILE. An existing client is left as it is.
+//      OPERATORS_REALM_FILE. An existing client is never edited: its flags,
+//      PKCE, scopes and browser flow are compared with the file first, and if
+//      they differ, or it has a wildcard redirect URI, the step names the
+//      differences, exits 1 and writes nothing. Its exact redirect URIs are the
+//      installer's own. It writes no http:// redirect URI into a realm whose
+//      sslRequired is "all".
 //
 // It does not create the dev-only nava-test client (recreate a dev stack's
 // volumes for it) and writes no redirect URI but those step 7's file holds (the
@@ -149,6 +154,62 @@ async function fillFlow(kc, realm, flow, alias) {
   }
 }
 
+// flowSteps flattens the file's flow `alias` the way Keycloak lists a flow's
+// executions: depth first, in priority order.
+function flowSteps(realm, alias, level = 0) {
+  const flow = realm.authenticationFlows.find((f) => f.alias === alias);
+  return [...flow.authenticationExecutions].sort((a, b) => a.priority - b.priority).flatMap((e) => {
+    const config = e.authenticatorConfig ? realm.authenticatorConfig.find((c) => c.alias === e.authenticatorConfig).config : null;
+    const step = { level, step: e.flowAlias ? 'sub-flow' : e.authenticator, requirement: e.requirement, config };
+    return e.flowAlias ? [step, ...flowSteps(realm, e.flowAlias, level + 1)] : [step];
+  });
+}
+
+async function liveFlowSteps(kc, id) {
+  const flow = (await kc('GET', '/authentication/flows')).find((f) => f.id === id);
+  if (!flow) return [];
+  const out = [];
+  for (const e of await kc('GET', `/authentication/flows/${encodeURIComponent(flow.alias)}/executions`)) {
+    const config = e.authenticationConfig ? (await kc('GET', `/authentication/config/${e.authenticationConfig}`)).config : null;
+    out.push({ level: e.level, step: e.authenticationFlow && !e.providerId ? 'sub-flow' : e.providerId, requirement: e.requirement, config });
+  }
+  return out;
+}
+
+// operatorWebDifferences names what makes an existing client, or its sign-in,
+// differ from the file's.
+async function operatorWebDifferences(kc, realm, client, want) {
+  const diffs = [];
+  const differ = (what, have, wanted) => {
+    if (canon(have) !== canon(wanted)) diffs.push(`${what} is ${canon(have)}, want ${canon(wanted)}`);
+  };
+  for (const k of ['enabled', 'publicClient', 'standardFlowEnabled', 'implicitFlowEnabled', 'directAccessGrantsEnabled', 'serviceAccountsEnabled', 'fullScopeAllowed']) {
+    differ(k, client[k], want[k]);
+  }
+  const PKCE = 'pkce.code.challenge.method';
+  differ(PKCE, client.attributes?.[PKCE] ?? '', want.attributes[PKCE]);
+  for (const k of ['oauth2.device.authorization.grant.enabled', 'oidc.ciba.grant.enabled', 'standard.token.exchange.enabled']) {
+    differ(k, client.attributes?.[k] ?? 'false', 'false');
+  }
+  differ('default client scopes', client.defaultClientScopes ?? [], want.defaultClientScopes);
+  differ('optional client scopes', client.optionalClientScopes ?? [], want.optionalClientScopes);
+  differ('client protocol mappers', (client.protocolMappers ?? []).map((m) => m.name), []);
+  const mappings = await kc('GET', `/clients/${client.id}/scope-mappings`);
+  const extra = [
+    ...(mappings.realmMappings ?? []).map((r) => r.name).filter((name) => name !== 'nava-operator'),
+    ...Object.entries(mappings.clientMappings ?? {}).flatMap(([id, m]) => m.mappings.map((r) => `${id}/${r.name}`)),
+  ];
+  differ('roles in scope besides nava-operator', extra, []);
+  const addresses = [...(client.redirectUris ?? []), ...(client.webOrigins ?? []), client.attributes?.['post.logout.redirect.uris'] ?? ''];
+  differ('wildcard redirect URIs or web origins', addresses.filter((a) => a.includes('*')), []);
+  // The order of the steps matters, so the lists are compared as they are.
+  const alias = realm.authenticationFlows.find((f) => f.id === want.authenticationFlowBindingOverrides.browser).alias;
+  const have = (await liveFlowSteps(kc, client.authenticationFlowBindingOverrides?.browser)).map(canon);
+  const wanted = flowSteps(realm, alias).map(canon);
+  if (have.join() !== wanted.join()) diffs.push(`browser flow is [${have.join(', ')}], want [${wanted.join(', ')}]`);
+  return diffs;
+}
+
 // addOperatorWeb is step 7. The client is created after its flow, so a client
 // that exists has its whole flow; flows without a client are an interrupted
 // run's and are built again.
@@ -157,7 +218,15 @@ async function addOperatorWeb(kc, realm) {
   const want = realm.clients.find((c) => c.clientId === ID);
   let n = 0;
   let [client] = await kc('GET', `/clients?clientId=${ID}`);
-  if (!client) {
+  if (client) {
+    const diffs = await operatorWebDifferences(kc, realm, client, want);
+    if (diffs.length) throw new Error(`client ${ID} exists and differs from the file, nothing was changed (correct it, or delete it and run this again): ${diffs.join('; ')}`);
+  } else {
+    // The dev file's addresses in a production realm: OPERATORS_REALM_FILE was forgotten.
+    const plain = [...want.redirectUris, ...want.webOrigins].filter((a) => a.startsWith('http://'));
+    if (plain.length && (await kc('GET', '')).sslRequired === 'all') {
+      throw new Error(`this realm requires TLS (sslRequired all); refusing to write ${plain.join(', ')}, nothing was changed (set OPERATORS_REALM_FILE to the production file)`);
+    }
     const alias = realm.authenticationFlows.find((f) => f.id === want.authenticationFlowBindingOverrides.browser).alias;
     const children = realm.authenticationFlows.find((f) => f.alias === alias).authenticationExecutions.map((e) => e.flowAlias).filter(Boolean);
     for (const name of [alias, ...children]) {

@@ -4,6 +4,7 @@ package compose
 // the network nava-onboard serves it on.
 
 import (
+	"encoding/json"
 	"os"
 	"reflect"
 	"slices"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/contracttest"
 )
 
 func TestOperatorWebClient(t *testing.T) {
@@ -183,5 +186,24 @@ func TestOperatorEdgeNetwork(t *testing.T) {
 	}
 	if want := []string{"127.0.0.1:${NAVA_OPERATOR_PORT:-18082}:8081"}; !slices.Equal(onboard.Ports, want) {
 		t.Errorf("nava-onboard ports = %v, want %v", onboard.Ports, want)
+	}
+}
+
+// ADR-016 D12: operators' refresh tokens and sessions are limited as nava-web's
+// are (ADR-013 D3), in both environments.
+func TestOperatorsRealmSessionLimitsAreNavaWebs(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{devOperatorsRealm, prodOperatorsRealm, devCustomersRealm, prodCustomersRealm} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got contracttest.SessionPolicy
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		if want := contracttest.ConsoleSessionPolicy(); got != want {
+			t.Errorf("%s: session policy = %+v, want %+v", path, got, want)
+		}
 	}
 }

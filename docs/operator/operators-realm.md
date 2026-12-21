@@ -46,13 +46,20 @@ KEYCLOAK_URL=<keycloak admin URL> OPERATORS_REALM_FILE=deploy/keycloak/realm-nav
   node tools/realm-upgrade/realm-upgrade.mjs --add-operator-web
 ```
 
-It changes only the operators' realm (`OPERATORS_REALM`, default the file's). A second run prints `no changes`. It leaves an existing client as it is. Then set the client's address, above. For a development stack, omit `OPERATORS_REALM_FILE`.
+It changes only the operators' realm (`OPERATORS_REALM`, default the file's). A second run prints `no changes`. It never edits an existing client: it compares the client's flags, PKCE, scopes and browser flow with the file, and if they differ, or a redirect URI holds a wildcard, it names the differences, exits 1 and writes nothing. Correct the client, or delete it and run the step again. Your exact redirect URI is accepted. It also refuses to write an `http://` address into a realm that requires TLS, which is what happens when `OPERATORS_REALM_FILE` is left out in production. Then set the client's address, above. For a development stack, omit `OPERATORS_REALM_FILE`.
 
 In the development stack the app is at `http://localhost:18082`, published on `127.0.0.1` only. `NAVA_OPERATOR_PORT` moves the port. The development realm accepts sign-in on that one port: Keycloak fills it into the redirect URIs when it imports the realm, so a stack whose realm already exists keeps the port it was imported with.
 
 ## Adding an operator later
 
-Create the user in `nava-operators` (with a first and last name), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code.
+Create the user in `nava-operators` (with a first and last name), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up is treated differently by the two clients. The CLI gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code. **The web sign-in instead offers to set up a new code**, so anyone who has only the password can set up their own and get a token. Never leave a listed operator without a code.
+
+## A lost phone or code
+
+1. Remove the operator's entry from `NAVA_OPERATORS` and restart `nava-onboard`. It does not start with an empty list: if this is the only operator, stop it instead, until step 4.
+2. In `nava-operators`, open the user: sign out their sessions (Sessions), set a new password, and delete the old one-time code (Credentials).
+3. Give the operator the new password and have them set up the new code: the web sign-in offers it. Check in Credentials that the user holds exactly one code, set up when they did it.
+4. Put the entry back in `NAVA_OPERATORS` and restart (or start) `nava-onboard`.
 
 ## Development
 

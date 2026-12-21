@@ -165,3 +165,17 @@ func TestLoadOnboardRefusesOperatorInCustomersIssuer(t *testing.T) {
 		t.Errorf("error echoes the subject: %v", err)
 	}
 }
+
+// NAVA_BUILD_ID is the operator web app's build id (ADR-016 D11), as for
+// nava-core's console.
+func TestLoadOnboardBuildID(t *testing.T) {
+	vars := onboardEnv()
+	cfg, err := config.LoadOnboard(env(vars))
+	if err != nil || cfg.BuildID != "" {
+		t.Fatalf("default: %q, %v", cfg.BuildID, err)
+	}
+	vars["NAVA_BUILD_ID"] = "abc123"
+	if cfg, err = config.LoadOnboard(env(vars)); err != nil || cfg.BuildID != "abc123" {
+		t.Errorf("set: %q, %v", cfg.BuildID, err)
+	}
+}

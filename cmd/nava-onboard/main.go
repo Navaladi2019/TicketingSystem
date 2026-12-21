@@ -83,8 +83,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	handler, appPool, closeAll, err := build(ctx, log, tel, cfg)
 	if err == nil {
 		defer closeAll()
-		buildID, _ := lookup("NAVA_BUILD_ID")
-		handler, err = withOperatorWeb(log, tel, handler, cfg.Operators, buildID)
+		handler, err = withOperatorWeb(log, tel, handler, cfg.Operators, cfg.BuildID)
 	}
 	if err != nil {
 		_ = flush()
