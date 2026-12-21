@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
@@ -29,6 +30,16 @@ func WithHistoryCap(limit int, rows func(int)) Option {
 // WithLinkCap sets the most links a links read returns before it reports
 // truncated (TICK-1243).
 func WithLinkCap(n int) Option { return func(o *options) { o.linkCap = n } }
+
+// WithImpactSets lowers the cap on membership sets of an access dry run, so a
+// test reaches the approximate counts with a few users (TICK-1421).
+func WithImpactSets(n int) Option { return func(o *options) { o.impactSets = n } }
+
+// WithImpactFold calls f in every access dry run, after its transaction and
+// before it counts, so a test can hold, cancel or break one (TICK-1421).
+func WithImpactFold(f func(ctx context.Context, tenant uuid.UUID)) Option {
+	return func(o *options) { o.onImpactFold = f }
+}
 
 // WithLinkPageSize sets how many raw links a links read checks per round, so a
 // test can reach the paging path with a few links.
@@ -101,3 +112,14 @@ func CallerTimeZoneErr(ctx context.Context, pool *pgxpool.Pool, p identity.Princ
 // NoStoreAPI exposes the Cache-Control wrapper so a test can drive statuses
 // the real routes reach only with a database (TICK-1527).
 func NoStoreAPI(h http.Handler) http.Handler { return noStoreAPI(h) }
+
+// TenantListTransactionReadOnly runs SHOW transaction_read_only through the
+// handler's own list transaction (tenantListRead) and returns the answer.
+func TenantListTransactionReadOnly(ctx context.Context, p *pgxpool.Pool) (string, error) {
+	h := &handlers{tenantListPool: p}
+	var got string
+	err := h.tenantListRead(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SHOW transaction_read_only").Scan(&got)
+	})
+	return got, err
+}

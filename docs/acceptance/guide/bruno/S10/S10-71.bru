@@ -1,0 +1,51 @@
+meta {
+  name: S10.71 Dry run of the published policy: 200, narrowing, the same counts before and after
+  type: http
+  seq: 71
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {}
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const cur = JSON.parse(bru.getVar('s10_policy'));
+  req.setBody({ document: cur.rules, masks: [] });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('no problems, narrowing, no reasons', () => {
+    expect(b.problems).to.eql([]);
+    expect(b.classification).to.eql({ kind: 'narrowing', reasons: [] });
+  });
+  test('four ops, each with the same counts before and after', () => {
+    expect(Object.keys(b.impact.ops).sort()).to.eql(['internal', 'read', 'transition', 'write']);
+    Object.values(b.impact.ops).forEach(o => expect(o.after).to.eql(o.before));
+  });
+  test('every user is counted once', () => {
+    const c = b.impact.ops.read.after;
+    expect(b.impact.approximate).to.eql(false);
+    expect(c.all + c.conditional + c.none).to.eql(b.impact.principals_total);
+  });
+}
+
+docs {
+  The draft is S10.10's policy, unchanged, so nothing changes for anyone. The request takes no `Idempotency-Key`: it writes nothing.
+}

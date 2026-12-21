@@ -398,8 +398,7 @@ func (s *PGStore) ReleaseDomains(ctx context.Context, tenantID uuid.UUID) (int64
 		if n == 0 {
 			return nil
 		}
-		// No detail: nava_onboard cannot read the domains it deleted, and
-		// they were recorded by the create entry.
+		// No detail: the create entry already recorded the domains.
 		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate, nil, nil)
 	})
 	if err != nil {

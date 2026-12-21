@@ -72,13 +72,24 @@ pull)
     done
     echo "$ref" ;;
 image)
+    [ "$ref" != registry.example.test/db:1 ] || exit 1 # never local
     case ${FAKE_DIGEST:+$ref} in
     *"${FAKE_DIGEST_FOR:-@}"*) ref=${ref%@*}@$FAKE_DIGEST ;;
     esac
     echo "${ref#docker.io/}" ;;
 run) echo "openobserve $FAKE_VERSION" ;;
 compose)
-    case " $* " in *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;; esac ;;
+    case " $* " in
+    *" config --images "*) printf 'registry.example.test/db:1\nnava/nava-core:dev\nopenobserve:1@sha256:0\n' ;;
+    *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;;
+    esac ;;
+buildx)
+    case " $* " in
+    *" --print "*)
+        printf '      "context": ".",\n      "dockerfile": "deploy/compose/nava-core/Dockerfile",\n'
+        printf '      "context": "temporal-server",\n      "dockerfile": "Dockerfile",\n' ;;
+    *" bake "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
+    esac ;;
 esac
 `
 
@@ -134,7 +145,7 @@ func runFake(t *testing.T, env []string, name string, args ...string) fakeRun {
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FAKE_LOG="+filepath.ToSlash(log), "GITHUB_ENV="+filepath.ToSlash(gh),
 		"FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_DIGEST_FOR=", "FAKE_VERSION=", "FAKE_HANG=", "FAKE_STUBBORN=",
-		"OPENOBSERVE_REPO=", "PULL_TIMEOUT=", "COMPOSE_YAML=")
+		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -399,7 +410,7 @@ func TestOpenObservePullFollowsTheProfile(t *testing.T) {
 // Once OPENOBSERVE_REPO is set, image-ci's registry pull leaves the
 // service out; without it (a laptop) it pulls every service as before.
 func TestImageCILeavesVerifiedOpenObserveOut(t *testing.T) {
-	const pull = "compose pull --quiet --ignore-buildable --ignore-pull-failures"
+	const pull = "compose pull --quiet --ignore-buildable --ignore-pull-failures --policy missing"
 	for repo, want := range map[string]string{
 		ooSecond: pull + " postgres prometheus",
 		"":       pull,
@@ -409,6 +420,24 @@ func TestImageCILeavesVerifiedOpenObserveOut(t *testing.T) {
 		if r.code != 0 || !slices.Contains(r.calls, want) {
 			t.Errorf("OPENOBSERVE_REPO=%q: exit %d, docker calls %q; want %q\n%s", repo, r.code, r.calls, want, r.out)
 		}
+		// TICK-1472: the registry images first, through pull-images.sh; never
+		// the images built here nor OpenObserve.
+		if got := r.pulls(); !slices.Equal(got, []string{"registry.example.test/db:1"}) {
+			t.Errorf("OPENOBSERVE_REPO=%q: pulled %v, want only the registry image", repo, got)
+		}
+	}
+}
+
+// A registry image that cannot be pulled fails image-ci, although the bake
+// succeeded (TICK-1472): before, the failure showed only at the stack start.
+func TestImageCIFailsWhenAPullFails(t *testing.T) {
+	r := runFake(t, []string{"FAKE_REFUSE=registry.example.test", "PULL_ATTEMPTS=1"}, "make", "--no-print-directory", "image-ci",
+		"COMPOSE_PROFILES=operator", "IMAGE_CACHE=", "IMAGE_THIN=", "PREBUILT_SERVICES=")
+	if r.code == 0 || !strings.Contains(r.out, "image pull failed: registry.example.test/db:1 from registry registry.example.test") {
+		t.Errorf("exit %d, want a failure naming the image\n%s", r.code, r.out)
+	}
+	if !slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "buildx bake ") }) {
+		t.Errorf("no bake among %q", r.calls)
 	}
 }
 

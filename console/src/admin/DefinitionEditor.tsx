@@ -5,7 +5,7 @@ import { useT } from "~/i18n/i18n"
 import { ErrorList, errorLine, inputClass, problemOf, tagClass, useIdempotencyKey, useUnsavedWarning } from "./common"
 import {
   addField, checkFieldKey, clone, editField, fieldOfPointer, kindOf, predictCompat, properties, requiredOf, TAGS, KINDS,
-  type ApiFieldError, type Definition, type FieldKind, type Obj,
+  type ApiFieldError, type Definition, type FieldEdit, type FieldKind, type Obj, type Tag,
 } from "./model"
 
 interface Props {
@@ -27,19 +27,39 @@ interface Props {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-function FieldRow({ name, def, errors, onChange }: { name: string; def: Definition; errors: string[]; onChange: (d: Definition) => void }) {
+/** What the Categories tab adds to the S49 field editor; the shared editor passes none of it. */
+export interface FieldRowProps {
+  name: string
+  p: Obj
+  errors: string[]
+  required: boolean
+  onEdit: (edit: Omit<FieldEdit, "required">) => void
+  onRequired: (on: boolean) => void
+  /** The `x-nava-*` checkboxes offered; `default` is offered only with `withDefault`. */
+  tags?: readonly Tag[]
+  withDefault?: boolean
+  /** A published drop-down: these choices stay, more can be added. */
+  keptChoices?: readonly string[] | undefined
+  requiredDisabled?: boolean
+  headerTags?: React.ReactNode
+  /** Shown above the inputs, under the Required box and at the end of the open form. */
+  notice?: React.ReactNode
+  requiredNote?: React.ReactNode
+  footer?: React.ReactNode
+}
+
+export function FieldRow({ name, p, errors, required, onEdit, onRequired, tags = TAGS, withDefault = true, keptChoices, requiredDisabled, headerTags, notice, requiredNote, footer }: FieldRowProps) {
   const t = useT()
-  const p = properties(def.schema)[name] as Obj
   const kind = kindOf(p)
   const [open, setOpen] = React.useState(false)
   const [defText, setDefText] = React.useState(p.default === undefined ? "" : String(p.default))
-  const [choiceText, setChoiceText] = React.useState(Array.isArray(p.enum) ? (p.enum as unknown[]).join("\n") : "")
+  const [choiceText, setChoiceText] = React.useState(() => (Array.isArray(p.enum) ? (p.enum as unknown[]).map(String).filter((c) => !keptChoices?.includes(c)).join("\n") : ""))
   const numeric = kind === "integer" || kind === "number"
   const defBad = defText !== "" && numeric && !Number.isFinite(Number(defText))
-  const required = requiredOf(def.schema).includes(name)
   const id = `field-${name}`
+  const noteId = `${id}-required-note`
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3" data-testid={`field-${name}`}>
+    <li className={`flex flex-col gap-2 rounded-md border p-3 ${errors.length > 0 ? "border-destructive/40" : ""}`} data-testid={`field-${name}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{typeof p.title === "string" && p.title ? p.title : name}</span>
         <code className="text-xs text-muted-foreground">{name}</code>
@@ -50,6 +70,7 @@ function FieldRow({ name, def, errors, onChange }: { name: string; def: Definiti
             {t(`admin.tag.${x}`)}
           </span>
         ))}
+        {headerTags}
         <Button type="button" variant="outline" className="ml-auto" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
           {t("admin.field.edit", { name })}
         </Button>
@@ -57,91 +78,115 @@ function FieldRow({ name, def, errors, onChange }: { name: string; def: Definiti
       {errors.length > 0 ? <ErrorList lines={errors} testId={`${id}-errors`} /> : null}
       {open ? (
         <div id={`${id}-form`} className="grid gap-3 md:grid-cols-2">
+          {notice ? <div className="md:col-span-2">{notice}</div> : null}
           <label className="flex flex-col gap-1 text-sm">
             {t("admin.field.title")}
-            <input className={inputClass} value={typeof p.title === "string" ? p.title : ""} onChange={(e) => onChange(editField(def, name, { title: e.target.value }))} />
+            <input className={inputClass} value={typeof p.title === "string" ? p.title : ""} onChange={(e) => onEdit({ title: e.target.value })} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             {t("admin.field.description")}
-            <input className={inputClass} value={typeof p.description === "string" ? p.description : ""} onChange={(e) => onChange(editField(def, name, { description: e.target.value }))} />
+            <input className={inputClass} value={typeof p.description === "string" ? p.description : ""} onChange={(e) => onEdit({ description: e.target.value })} />
           </label>
           {kind === "choice" ? (
+            <div className="flex flex-col gap-1 text-sm">
+              {keptChoices ? <p>{t("admin.categories.field.publishedChoices", { choices: keptChoices.join(", ") })}</p> : null}
+              <label className="flex flex-col gap-1">
+                {t(keptChoices ? "admin.categories.field.addChoices" : "admin.field.choices")}
+                <textarea
+                  className={`${inputClass} h-24`}
+                  value={choiceText}
+                  onChange={(e) => {
+                    setChoiceText(e.target.value)
+                    const typed = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean)
+                    onEdit({ choices: keptChoices ? [...new Set([...keptChoices, ...typed])] : typed })
+                  }}
+                />
+              </label>
+            </div>
+          ) : null}
+          {withDefault ? (
             <label className="flex flex-col gap-1 text-sm">
-              {t("admin.field.choices")}
-              <textarea
-                className={`${inputClass} h-24`}
-                value={choiceText}
+              {t("admin.field.default")}
+              <input
+                className={inputClass}
+                aria-invalid={defBad}
+                value={defText}
                 onChange={(e) => {
-                  setChoiceText(e.target.value)
-                  onChange(editField(def, name, { choices: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) }))
+                  setDefText(e.target.value)
+                  const bad = e.target.value !== "" && numeric && !Number.isFinite(Number(e.target.value))
+                  if (!bad) onEdit({ default: e.target.value })
                 }}
               />
+              {defBad ? <span className="text-destructive">{t("admin.field.defaultBad")}</span> : null}
             </label>
           ) : null}
-          <label className="flex flex-col gap-1 text-sm">
-            {t("admin.field.default")}
-            <input
-              className={inputClass}
-              aria-invalid={defBad}
-              value={defText}
-              onChange={(e) => {
-                setDefText(e.target.value)
-                const bad = e.target.value !== "" && numeric && !Number.isFinite(Number(e.target.value))
-                if (!bad) onChange(editField(def, name, { default: e.target.value }))
-              }}
-            />
-            {defBad ? <span className="text-destructive">{t("admin.field.defaultBad")}</span> : null}
-          </label>
-          <div className="flex flex-wrap gap-4 text-sm md:col-span-2">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={required} onChange={(e) => onChange(editField(def, name, { required: e.target.checked }))} />
-              {t("admin.tag.required")}
-            </label>
-            {TAGS.map((x) => (
-              <label key={x} className="flex items-center gap-2">
-                <input type="checkbox" checked={p[x] === true} onChange={(e) => onChange(editField(def, name, { tags: { [x]: e.target.checked } }))} />
-                {t(`admin.tag.${x}`)}
+          <div className="flex flex-col gap-2 text-sm md:col-span-2">
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={required} disabled={requiredDisabled} aria-describedby={requiredNote ? noteId : undefined} onChange={(e) => onRequired(e.target.checked)} />
+                {t("admin.tag.required")}
               </label>
-            ))}
+              {tags.map((x) => (
+                <label key={x} className="flex items-center gap-2">
+                  <input type="checkbox" checked={p[x] === true} onChange={(e) => onEdit({ tags: { [x]: e.target.checked } })} />
+                  {t(`admin.tag.${x}`)}
+                </label>
+              ))}
+            </div>
+            {requiredNote ? <div id={noteId}>{requiredNote}</div> : null}
           </div>
+          {footer ? <div className="text-sm text-muted-foreground md:col-span-2">{footer}</div> : null}
         </div>
       ) : null}
     </li>
   )
 }
 
-function AddField({ def, onAdd }: { def: Definition; onAdd: (key: string, kind: FieldKind, choices: string[]) => void }) {
+export interface AddFieldProps {
+  /** Why the typed key can't be added (`""`: nothing to say). */
+  problem: (key: string) => string
+  /** The note for a key that reuses an existing definition: the picked kind is then ignored. */
+  reuse?: (key: string) => string | null
+  onAdd: (key: string, kind: FieldKind, choices: string[]) => void
+  disabled?: boolean
+}
+
+export function AddField({ problem: problemFor, reuse, onAdd, disabled }: AddFieldProps) {
   const t = useT()
   const [key, setKey] = React.useState("")
   const [kind, setKind] = React.useState<FieldKind>("text")
   const [choices, setChoices] = React.useState("")
-  const problem = key === "" ? null : checkFieldKey(key, def.schema)
+  const problem = key === "" ? "" : problemFor(key)
+  const reused = key === "" || problem !== "" ? null : (reuse?.(key) ?? null)
   const list = choices.split("\n").map((s) => s.trim()).filter(Boolean)
-  const ok = key !== "" && problem === null && (kind !== "choice" || list.length > 0)
+  const ok = !disabled && key !== "" && problem === "" && (reused !== null || kind !== "choice" || list.length > 0)
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border p-3">
       <legend className="px-1 text-sm font-medium">{t("admin.field.add")}</legend>
       <div className="flex flex-wrap items-start gap-3">
-        <div className="flex flex-col gap-1 text-sm">
+        <div className="flex max-w-sm flex-col gap-1 text-sm">
           <label className="flex flex-col gap-1">
             {t("admin.field.key")}
-            <input className={inputClass} aria-invalid={problem !== null} aria-describedby="add-key-error" value={key} onChange={(e) => setKey(e.target.value)} />
+            <input className={inputClass} aria-invalid={problem !== ""} aria-describedby="add-key-error" value={key} onChange={(e) => setKey(e.target.value)} />
           </label>
-          <span id="add-key-error" className="text-destructive">
-            {problem === "pattern" ? t("admin.field.keyPattern") : problem === "taken" ? t("admin.field.keyTaken") : ""}
+          <span id="add-key-error" className={problem ? "text-destructive" : ""}>
+            {problem || reused}
           </span>
         </div>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("admin.field.kind")}
-          <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as FieldKind)}>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`admin.kind.${k}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {kind === "choice" ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1">
+            {t("admin.field.kind")}
+            <select className={inputClass} value={kind} disabled={reused !== null} onChange={(e) => setKind(e.target.value as FieldKind)}>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`admin.kind.${k}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {reused !== null ? <span>{t("admin.categories.field.kindIgnored")}</span> : null}
+        </div>
+        {kind === "choice" && reused === null ? (
           <label className="flex flex-col gap-1 text-sm">
             {t("admin.field.choices")}
             <textarea className={`${inputClass} h-20`} value={choices} onChange={(e) => setChoices(e.target.value)} />
@@ -203,6 +248,7 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
     try {
       await onSubmit(def, key.current())
     } catch (e) {
+      key.refused(e)
       const p = problemOf(e)
       const rest = p.conflict ? null : (onRefused?.(e) ?? null)
       if (rest) {
@@ -232,10 +278,24 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
       {top !== null || topLines.length > 0 ? <ErrorList testId="publish-errors" lines={[...(top ? [top] : []), ...topLines]} /> : null}
       <ul className="flex flex-col gap-2" aria-label={t("admin.fields.title")}>
         {names.map((n) => (
-          <FieldRow key={n} name={n} def={def} errors={byField.get(n) ?? []} onChange={edit} />
+          <FieldRow
+            key={n}
+            name={n}
+            p={properties(def.schema)[n] as Obj}
+            required={requiredOf(def.schema).includes(n)}
+            errors={byField.get(n) ?? []}
+            onEdit={(e) => edit(editField(def, n, e))}
+            onRequired={(required) => edit(editField(def, n, { required }))}
+          />
         ))}
       </ul>
-      <AddField def={def} onAdd={(k, kind, choices) => edit(addField(def, k, kind, choices))} />
+      <AddField
+        problem={(k) => {
+          const why = checkFieldKey(k, def.schema)
+          return why === "pattern" ? t("admin.field.keyPattern") : why === "taken" ? t("admin.field.keyTaken") : ""
+        }}
+        onAdd={(k, kind, choices) => edit(addField(def, k, kind, choices))}
+      />
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         {compat ? (
           <p role="status" data-testid="compat" className="text-sm">

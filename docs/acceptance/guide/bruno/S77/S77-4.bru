@@ -1,0 +1,25 @@
+meta {
+  name: S77.4 restartDateSweep 403: not a tenant admin
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{core_url}}/api/v1/workflows/date-sweep:restart
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Alice is an ordinary member.
+}

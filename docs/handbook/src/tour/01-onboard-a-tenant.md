@@ -6,7 +6,7 @@ sources: [docs/operator/onboarding.md, docs/acceptance/operator-onboards-tenant.
 adrs: [ADR-001, ADR-010-A7]
 operations: [onboardTenant]
 tables: [tenants, tenant_email_domain, tenant_identity_binding, pending_invite, tenant_admin_group, audit_chain_head]
-stories: [S62]
+stories: [S62, S63]
 packages: [internal/onboard, internal/operatorcli]
 ---
 
@@ -120,6 +120,6 @@ The tenant stays `provisioning` until the last step, so a failure halfway is fin
 
 ## Not built yet
 
-- No operation abandons a half-onboarded tenant (AR-036).
+- `nava-operator tenant list --state provisioning` shows which setups are unfinished ([S63](../stories/s63.md)), but no operation abandons a half-onboarded tenant (AR-036).
 - A refused invite is answered like a sent one, so an operator is not told when the admin cannot sign in.
 - There is no operator screen: onboarding is the command or the API.

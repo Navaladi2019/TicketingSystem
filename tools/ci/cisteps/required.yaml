@@ -106,6 +106,9 @@ steps:
   # Stack suites and their reports. The cases are the files in deploy/compose/test/cases/
   # (TICK-296); each job runs the ones whose header names it, so a new case needs no entry here.
   - job: stack
+    run: make buildkit-pull
+    why: the buildx builder pulls a floating BuildKit tag from Docker Hub alone again, and the job is red whenever Docker Hub refuses (TICK-1472)
+  - job: stack
     run: make openobserve-pull
     why: a full run pulls OpenObserve from ECR Public alone again, unverified, and is red whenever that registry refuses (TICK-1128)
   - job: stack

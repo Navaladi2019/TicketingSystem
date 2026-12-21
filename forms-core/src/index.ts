@@ -69,6 +69,14 @@ export function fieldKind(s: JsonSchema, depth: 0 | 1 = 0): Kind {
   }
 }
 
+/** The kinds a person gets a control for on both the create forms and the ticket page. */
+export const EDITABLE_KINDS: readonly Kind[] = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"];
+
+/** Whether staff can always fill in a property: an editable kind that the forms also draw (never a `uuid` or read-only field). */
+export function staffCanFill(s: JsonSchema): boolean {
+  return EDITABLE_KINDS.includes(fieldKind(s)) && s.format !== "uuid" && s.readOnly !== true;
+}
+
 /** The `x-nava-rule` of a property, or undefined when it is absent or cannot be read. */
 export function parseRule(s: JsonSchema): Rule | undefined {
   const r = s["x-nava-rule"];
@@ -181,4 +189,88 @@ export function categoryLocked(schema: JsonSchema, categories: Categories | unde
 export function errorTarget(pointer: string, drawn: ReadonlySet<string>): { kind: "field"; key: string } | { kind: "summary" } {
   const key = schemaPointer(pointer).split("/")[1] ?? "";
   return key !== "" && drawn.has(key) ? { kind: "field", key } : { kind: "summary" };
+}
+
+// ---- Layout (ADR-014 L1, L4) -------------------------------------------------------------------------------------
+// A layout names top-level property keys, never values. The caller says which keys it may show (`visible`: the
+// field mask and the category rules); a hidden key is never in the result and a section left empty is dropped.
+
+export interface LayoutSection {
+  key: string;
+  title: string;
+  fields: string[];
+}
+export interface Layout {
+  pinned: string[];
+  sections: LayoutSection[];
+  portal?: { fields: string[]; steps?: string[] };
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** The `layout` member as a `Layout`, or null when absent or unreadable. Members it does not know are ignored. */
+export function parseLayout(v: unknown): Layout | null {
+  if (!isRecord(v) || !Array.isArray(v.sections)) return null;
+  const sections: LayoutSection[] = [];
+  for (const s of v.sections) if (isRecord(s) && typeof s.key === "string" && typeof s.title === "string") sections.push({ key: s.key, title: s.title, fields: strings(s.fields) });
+  const out: Layout = { pinned: strings(v.pinned), sections };
+  if (isRecord(v.portal)) out.portal = { fields: strings(v.portal.fields), ...(Array.isArray(v.portal.steps) ? { steps: strings(v.portal.steps) } : {}) };
+  return out;
+}
+
+const propKeys = (schema: JsonSchema): string[] => (isRecord(schema.properties) ? Object.keys(schema.properties) : []);
+
+/** Keys of top-level properties whose `x-nava-rule` hides them for these values. */
+export function hiddenByRules(schema: JsonSchema, values: Record<string, unknown>): Set<string> {
+  const out = new Set<string>();
+  const props = isRecord(schema.properties) ? schema.properties : {};
+  for (const [k, p] of Object.entries(props)) {
+    const r = isRecord(p) ? parseRule(p) : undefined;
+    if (r && !ruleVisible(r, values[r.when.field])) out.add(k);
+  }
+  return out;
+}
+
+export interface LayoutView {
+  pinned: string[];
+  /** Placed sections in layout order, then a trailing `other` (key "other") when properties are left. `null` layout: one section with key "". */
+  sections: LayoutSection[];
+}
+
+/** What a form or ticket page draws. Titles are plain text: render them as text, never as markup. */
+export function layoutView(schema: JsonSchema, layout: Layout | null, visible: (key: string) => boolean): LayoutView {
+  const known = new Set(propKeys(schema));
+  const shown = (k: string) => known.has(k) && visible(k);
+  if (!layout) {
+    const fields = propKeys(schema).filter(shown);
+    return { pinned: [], sections: fields.length ? [{ key: "", title: "", fields }] : [] };
+  }
+  const seen = new Set<string>();
+  const take = (keys: string[]) =>
+    keys.filter((k) => {
+      if (!known.has(k) || seen.has(k)) return false;
+      seen.add(k); // a placed key counts as placed even when hidden: it never falls into Other
+      return visible(k);
+    });
+  const pinned = take(layout.pinned);
+  const sections = layout.sections.map((s) => ({ key: s.key, title: s.title, fields: take(s.fields) })).filter((s) => s.fields.length > 0);
+  const other = propKeys(schema).filter((k) => !seen.has(k) && shown(k));
+  if (other.length) sections.push({ key: "other", title: "", fields: other });
+  return { pinned, sections };
+}
+
+/** The portal form: one entry per step (a lone page without steps). Pinned portal fields go first in the first step. Null when the layout sets no portal. */
+export function portalView(schema: JsonSchema, layout: Layout | null, visible: (key: string) => boolean): LayoutSection[] | null {
+  if (!layout?.portal) return null;
+  const on = new Set(layout.portal.fields);
+  const v = layoutView(schema, layout, visible);
+  const pins = v.pinned.filter((k) => on.has(k));
+  const byKey = new Map(v.sections.filter((s) => s.key !== "other").map((s) => [s.key, s]));
+  const steps = layout.portal.steps;
+  let out: LayoutSection[];
+  if (steps && steps.length > 0) out = steps.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])).map((s) => ({ ...s, fields: s.fields.filter((f) => on.has(f)) }));
+  else out = [{ key: "", title: "", fields: [...byKey.values()].flatMap((s) => s.fields).filter((f) => on.has(f)) }];
+  if (out.length === 0) out = [{ key: "", title: "", fields: [] }];
+  out = out.map((s, i) => (i === 0 ? { ...s, fields: [...pins, ...s.fields.filter((f) => !pins.includes(f))] } : s));
+  return out.filter((s) => s.fields.length > 0);
 }

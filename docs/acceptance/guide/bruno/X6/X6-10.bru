@@ -1,0 +1,22 @@
+meta {
+  name: X6.10 Reject it: 200
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{x6_cr}}:reject
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-reject
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('rejected', () => expect(N.json().state).to.eql('rejected'));
+}

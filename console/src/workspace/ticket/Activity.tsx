@@ -10,6 +10,7 @@ import { LockIcon } from "lucide-react"
 import { Timeline, TimelineDescription, TimelineItem, TimelineMarker, TimelineTitle } from "@nava/ui"
 
 import { useApi } from "~/api/context"
+import { useIdempotencyKey } from "~/admin/common"
 import { signIn } from "~/auth/session"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
@@ -38,7 +39,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
-  const key = React.useRef<string | null>(null)
+  const key = useIdempotencyKey()
   const inFlight = React.useRef(false)
   const [body, setBody] = React.useState("")
   const [kind, setKind] = React.useState<"public" | "internal">("public")
@@ -63,21 +64,23 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
   React.useEffect(() => () => onDirty(false), [onDirty])
   const add = useMutation({
     mutationFn: async (v: { text: string; visibility: "public" | "internal" }) => {
-      key.current ??= globalThis.crypto.randomUUID()
       try {
-        return await api.records.comments.add(type, id, v.text, { visibility: v.visibility, idempotencyKey: key.current })
+        return await api.records.comments.add(type, id, v.text, { visibility: v.visibility, idempotencyKey: key.current() })
       } finally {
         inFlight.current = false
       }
     },
     onSuccess: () => {
-      key.current = null
+      key.renew()
       setBody("")
       setFailed(false)
       void qc.invalidateQueries({ queryKey: commentsKey(tenantId, type, id) })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId, type, id) })
     },
-    onError: () => setFailed(true),
+    onError: (e) => {
+      key.refused(e)
+      setFailed(true)
+    },
   })
   const send = () => {
     // A note stays a note: losing `internal` never turns it into a public reply (the draft is kept and Send is off).
@@ -130,7 +133,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
                   checked={kind === k}
                   onChange={() => {
                     setKind(k)
-                    key.current = null
+                    key.renew()
                   }}
                 />
                 {k === "public" ? t("workspace.ticket.composer.public") : t("workspace.ticket.composer.note")}
@@ -153,7 +156,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
           readOnly={add.isPending}
           onChange={(e) => {
             setBody(e.target.value)
-            key.current = null
+            key.renew()
             setFailed(false)
           }}
           onKeyDown={(e) => {

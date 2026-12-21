@@ -1,0 +1,33 @@
+meta {
+  name: S10.72 Dry run of a draft that lets nobody in: every user loses read
+  type: http
+  seq: 72
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const i = N.json().impact;
+  test('nobody reads after', () => expect(i.ops.read.after).to.eql({ all: 0, conditional: 0, none: i.principals_total }));
+}

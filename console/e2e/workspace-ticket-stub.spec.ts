@@ -205,3 +205,13 @@ test("TICK-1387 Copy id (stub): the history actor's full id is copied by mouse a
   await guard.page.getByRole("tab", { name: "History" }).click()
   await copyIdCheck(guard, guard.page, "ticket-history", "Ada Lovelace", ME, "ticket: copy id (history)")
 })
+
+// TICK-1621: with the 16px root the header buttons must wrap below the title, not squeeze it.
+test("ticket header (stub): the title and date line keep their width at 390px", async ({ guard }) => {
+  test.slow()
+  const { s } = await begin(guard)
+  await guard.page.setViewportSize({ width: 390, height: 844 })
+  await open(guard, s)
+  const width = await guard.page.locator("header p").filter({ hasText: "Raised" }).evaluate((el) => el.getBoundingClientRect().width)
+  expect(width).toBeGreaterThan(250)
+})

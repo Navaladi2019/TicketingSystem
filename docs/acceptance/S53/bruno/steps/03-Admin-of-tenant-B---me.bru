@@ -1,0 +1,21 @@
+meta {
+  name: 03 Admin of tenant B - me
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  bru.setVar('admin_b_id', res.getBody().user_id);
+  test('tenant B, not acme', () => expect(res.getBody().tenant_id).to.not.eql(bru.getVar('acme')));
+}

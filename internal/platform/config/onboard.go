@@ -30,6 +30,10 @@ type Onboard struct {
 	// passwords: never logged, never echoed in an error.
 	DatabaseURL        string
 	OnboardDatabaseURL string
+	// TenantListDatabaseURL is NAVA_TENANT_LIST_DATABASE_URL, connecting as
+	// nava_tenant_list (ADR-016 D1): the operator's tenant list and lookup
+	// only, in read-only transactions. Required; nava-core never reads it.
+	TenantListDatabaseURL string
 	// OIDCIssuers is NAVA_OIDC_ISSUERS; Issuer is NAVA_ONBOARD_ISSUER, one of
 	// them, written to the tenant binding.
 	OIDCIssuers []string
@@ -93,20 +97,21 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 			IdleTimeout:       r.duration("NAVA_HTTP_IDLE_TIMEOUT", 120*time.Second),
 			ShutdownTimeout:   r.duration("NAVA_HTTP_SHUTDOWN_TIMEOUT", 15*time.Second),
 		},
-		DatabaseURL:         r.databaseURL("NAVA_DATABASE_URL"),
-		OnboardDatabaseURL:  r.databaseURL("NAVA_ONBOARD_DATABASE_URL"),
-		OIDCIssuers:         r.urlList("NAVA_OIDC_ISSUERS"),
-		Issuer:              r.str("NAVA_ONBOARD_ISSUER"),
-		OIDCFetchBaseURL:    strings.TrimRight(r.baseURL("NAVA_OIDC_FETCH_BASE_URL"), "/"),
-		Operators:           r.operators("NAVA_OPERATORS"),
-		KeycloakURL:         r.baseURL("NAVA_KEYCLOAK_URL"),
-		KeycloakRealm:       r.str("NAVA_KEYCLOAK_REALM"),
-		RuntimeClientID:     r.str("NAVA_DIRECTORY_CLIENT_ID"),
-		RuntimeClientSecret: r.str("NAVA_DIRECTORY_CLIENT_SECRET"),
-		OnboardClientID:     r.str("NAVA_ONBOARD_CLIENT_ID"),
-		OnboardClientSecret: r.str("NAVA_ONBOARD_CLIENT_SECRET"),
-		InviteTTL:           r.duration("NAVA_INVITE_TTL", DefaultInviteTTL),
-		FirstPartyClients:   r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
+		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
+		OnboardDatabaseURL:    r.databaseURL("NAVA_ONBOARD_DATABASE_URL"),
+		TenantListDatabaseURL: r.databaseURL("NAVA_TENANT_LIST_DATABASE_URL"),
+		OIDCIssuers:           r.urlList("NAVA_OIDC_ISSUERS"),
+		Issuer:                r.str("NAVA_ONBOARD_ISSUER"),
+		OIDCFetchBaseURL:      strings.TrimRight(r.baseURL("NAVA_OIDC_FETCH_BASE_URL"), "/"),
+		Operators:             r.operators("NAVA_OPERATORS"),
+		KeycloakURL:           r.baseURL("NAVA_KEYCLOAK_URL"),
+		KeycloakRealm:         r.str("NAVA_KEYCLOAK_REALM"),
+		RuntimeClientID:       r.str("NAVA_DIRECTORY_CLIENT_ID"),
+		RuntimeClientSecret:   r.str("NAVA_DIRECTORY_CLIENT_SECRET"),
+		OnboardClientID:       r.str("NAVA_ONBOARD_CLIENT_ID"),
+		OnboardClientSecret:   r.str("NAVA_ONBOARD_CLIENT_SECRET"),
+		InviteTTL:             r.duration("NAVA_INVITE_TTL", DefaultInviteTTL),
+		FirstPartyClients:     r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
 	if v, ok := r.lookup("NAVA_ONBOARD_DEV_IDP_HOSTS"); ok {
 		hosts, err := parseDevIdPHosts(v)
@@ -119,17 +124,18 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 		cfg.KeycloakRealm = "nava"
 	}
 	for key, empty := range map[string]bool{
-		"NAVA_DATABASE_URL":            cfg.DatabaseURL == "",
-		"NAVA_ONBOARD_DATABASE_URL":    cfg.OnboardDatabaseURL == "",
-		"NAVA_OIDC_ISSUERS":            len(cfg.OIDCIssuers) == 0,
-		"NAVA_ONBOARD_ISSUER":          cfg.Issuer == "",
-		"NAVA_OPERATORS":               len(cfg.Operators) == 0,
-		"NAVA_KEYCLOAK_URL":            cfg.KeycloakURL == "",
-		"NAVA_DIRECTORY_CLIENT_ID":     cfg.RuntimeClientID == "",
-		"NAVA_DIRECTORY_CLIENT_SECRET": cfg.RuntimeClientSecret == "",
-		"NAVA_ONBOARD_CLIENT_ID":       cfg.OnboardClientID == "",
-		"NAVA_ONBOARD_CLIENT_SECRET":   cfg.OnboardClientSecret == "",
-		"NAVA_FIRST_PARTY_CLIENTS":     len(cfg.FirstPartyClients) == 0,
+		"NAVA_DATABASE_URL":             cfg.DatabaseURL == "",
+		"NAVA_ONBOARD_DATABASE_URL":     cfg.OnboardDatabaseURL == "",
+		"NAVA_TENANT_LIST_DATABASE_URL": cfg.TenantListDatabaseURL == "",
+		"NAVA_OIDC_ISSUERS":             len(cfg.OIDCIssuers) == 0,
+		"NAVA_ONBOARD_ISSUER":           cfg.Issuer == "",
+		"NAVA_OPERATORS":                len(cfg.Operators) == 0,
+		"NAVA_KEYCLOAK_URL":             cfg.KeycloakURL == "",
+		"NAVA_DIRECTORY_CLIENT_ID":      cfg.RuntimeClientID == "",
+		"NAVA_DIRECTORY_CLIENT_SECRET":  cfg.RuntimeClientSecret == "",
+		"NAVA_ONBOARD_CLIENT_ID":        cfg.OnboardClientID == "",
+		"NAVA_ONBOARD_CLIENT_SECRET":    cfg.OnboardClientSecret == "",
+		"NAVA_FIRST_PARTY_CLIENTS":      len(cfg.FirstPartyClients) == 0,
 	} {
 		if empty {
 			r.errs = append(r.errs, fmt.Errorf("%s: required", key))

@@ -99,8 +99,8 @@ func newest(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID) (*Published, 
 const lockDefinitionSQL = `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 FOR UPDATE`
 
 const insertACLSQL = `
-INSERT INTO acl_versions (tenant_id, entity_definition_id, version, rules, masks, published_by)
-VALUES ($1, $2, $3, $4::text::jsonb, $5::text::jsonb, $6)
+INSERT INTO acl_versions (tenant_id, entity_definition_id, version, rules, masks, published_by, change_request_id)
+VALUES ($1, $2, $3, $4::text::jsonb, $5::text::jsonb, $6, $7)
 RETURNING published_at`
 
 // Publisher identifies who publishes: a principal (the API) or a named system
@@ -109,6 +109,16 @@ type Publisher struct {
 	Principal *uuid.UUID
 	System    string
 	Source    audit.Source
+	// AIRunID is the AI run that drafted the change. Every path refuses one
+	// with ErrAIRunNotAccepted until S56 can check it (TICK-1432).
+	AIRunID *uuid.UUID
+}
+
+func (by Publisher) actor() audit.Actor {
+	if by.Principal != nil {
+		return audit.Actor{PrincipalID: by.Principal}
+	}
+	return audit.Actor{System: &by.System}
 }
 
 // Publish inserts rules and masks as version expected+1 of the entity type's
@@ -119,7 +129,9 @@ type Publisher struct {
 // may call it: the publish route uses PublishPrepared, and onboarding uses
 // PublishIfNone, which runs the checks. It takes the definition's row lock, so two publishes
 // serialize, and returns *ConflictError when expected is not the newest
-// version. expected 0 is the first publish.
+// version. expected 0 is the first publish. The two-person gate applies here
+// too: a fixture that publishes a widening version above 1 turns the tenant's
+// setting off first (acltest.TwoPersonOff).
 func (PolicyStore) Publish(ctx context.Context, tx pgx.Tx, entityKey string, expected int, by Publisher, rules []Rule, masks []Mask) (*Published, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
@@ -254,12 +266,35 @@ func publishLocked(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID, expect
 	if err != nil {
 		return nil, fmt.Errorf("authz: encode masks: %w", err)
 	}
-	return publishRaw(ctx, tx, tenant, def, expected, by, rb, mb)
+	return publishRaw(ctx, tx, publication{tenant: tenant, def: def, expected: expected, by: by, rules: rb, masks: mb, format: 1})
 }
 
-// publishRaw inserts rb and mb, already encoded, as version expected+1.
-func publishRaw(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID, expected int, by Publisher, rb, mb []byte) (*Published, error) {
-	cur, err := newest(ctx, tx, tenant, def)
+// publication is one version to insert: version expected+1 of def, with rules
+// and masks already encoded.
+type publication struct {
+	tenant, def  uuid.UUID
+	expected     int
+	by           Publisher
+	rules, masks []byte
+	// format is the format the rules were submitted in, 1 or 2: the pointers
+	// of a refusal are into that body.
+	format int
+	// approval is set by approveACL only (arch_test.go).
+	approval *approval
+}
+
+// prepared is p as the classifier reads it.
+func (p *Published) prepared(format int) *Prepared {
+	return &Prepared{Format: format, Document: p.Document, Rules: p.RulesJSON, Masks: p.MasksJSON, MaskList: p.Masks}
+}
+
+// publishRaw is the one insert into acl_versions and holds the two-person gate
+// (ADR-012-A1 A1-7). Every writer reaches it under the definition's lock.
+func publishRaw(ctx context.Context, tx pgx.Tx, p publication) (*Published, error) {
+	if p.by.AIRunID != nil {
+		return nil, ErrAIRunNotAccepted
+	}
+	cur, err := newest(ctx, tx, p.tenant, p.def)
 	if err != nil {
 		return nil, err
 	}
@@ -267,21 +302,28 @@ func publishRaw(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID, expected 
 	if cur != nil {
 		have = cur.Version
 	}
-	if have != expected {
+	if have != p.expected {
 		return nil, &ConflictError{Current: have}
 	}
 	next := have + 1
-	out := &Published{Version: next, RulesJSON: rb, MasksJSON: mb, PublishedBy: by.Principal, DefinitionID: def}
-	if out.Document, err = Decode(rb); err != nil {
+	out := &Published{Version: next, RulesJSON: p.rules, MasksJSON: p.masks, PublishedBy: p.by.Principal, DefinitionID: p.def}
+	if out.Document, err = Decode(p.rules); err != nil {
 		return nil, fmt.Errorf("authz: decode published rules: %w", err)
 	}
-	if err := decodeStrict(mb, &out.Masks); err != nil {
+	if err := decodeStrict(p.masks, &out.Masks); err != nil {
 		return nil, fmt.Errorf("authz: decode published masks: %w", err)
 	}
-	if err := tx.QueryRow(ctx, insertACLSQL, tenant, def, next, string(rb), string(mb), by.Principal).Scan(&out.PublishedAt); err != nil {
+	if err := gate(ctx, tx, p, cur, out); err != nil {
+		return nil, err
+	}
+	var request, cause *uuid.UUID
+	if p.approval != nil {
+		request, cause = &p.approval.request, &p.approval.createdEntry
+	}
+	if err := tx.QueryRow(ctx, insertACLSQL, p.tenant, p.def, next, string(p.rules), string(p.masks), p.by.Principal, request).Scan(&out.PublishedAt); err != nil {
 		return nil, fmt.Errorf("authz: insert acl version: %w", err)
 	}
-	if err := auditPublish(ctx, tx, def, cur, out, by); err != nil {
+	if err := auditPublish(ctx, tx, cur, out, cause, p.by); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -298,8 +340,9 @@ func policyDoc(rules, masks json.RawMessage) (json.RawMessage, error) {
 // subject is the entity type, the versions are ACL versions, the content hash
 // covers the canonical rules and masks, and the diff is against the previous
 // version (nil for the first). The entry is built from the stored values,
-// never from the request body.
-func auditPublish(ctx context.Context, tx pgx.Tx, def uuid.UUID, before, after *Published, by Publisher) error {
+// never from the request body. cause is the entry of the change request the
+// version applies, nil for none.
+func auditPublish(ctx context.Context, tx pgx.Tx, before, after *Published, cause *uuid.UUID, by Publisher) error {
 	afterDoc, err := policyDoc(after.RulesJSON, after.MasksJSON)
 	if err != nil {
 		return fmt.Errorf("authz: encode policy: %w", err)
@@ -323,18 +366,14 @@ func auditPublish(ctx context.Context, tx pgx.Tx, def uuid.UUID, before, after *
 		Domain:        audit.DomainConfig,
 		Action:        audit.ActionPublish,
 		SubjectType:   audit.SubjectACLPolicy,
-		SubjectID:     def,
+		SubjectID:     after.DefinitionID,
 		VersionBefore: vBefore,
 		VersionAfter:  &va,
+		Actor:         by.actor(),
 		Source:        by.Source,
+		CausationID:   cause,
 		ContentSHA256: &sum,
 		Diff:          diff,
-	}
-	if by.Principal != nil {
-		e.Actor = audit.Actor{PrincipalID: by.Principal}
-	} else {
-		s := by.System
-		e.Actor = audit.Actor{System: &s}
 	}
 	if id := requestid.FromContext(ctx); id != "" {
 		e.RequestID = &id
@@ -373,7 +412,9 @@ func (e *InvalidPolicyError) Error() string {
 
 // PublishPrepared inserts a checked policy (Prepare) as version expected+1,
 // with its audit entry, in tx. It takes the definition's row lock, and
-// returns *ConflictError when expected is not the newest version. The stored
+// returns *ConflictError when expected is not the newest version, and a
+// *SecondApprovalError when the change widens access and the tenant's
+// two-person rule is on (ApproveChangeRequest publishes those). The stored
 // values are Prepare's canonical text, never the request body.
 func (PolicyStore) PublishPrepared(ctx context.Context, tx pgx.Tx, entityKey string, expected int, by Publisher, p *Prepared) (*Published, error) {
 	return PublishPrepared(ctx, tx, entityKey, expected, by, p)
@@ -392,5 +433,5 @@ func PublishPrepared(ctx context.Context, tx pgx.Tx, entityKey string, expected 
 		return nil, fmt.Errorf("authz: lock entity type: %w", err)
 	}
 	tenancy.Forget(tx, policyKey{entityKey})
-	return publishRaw(ctx, tx, tenant, def, expected, by, p.Rules, p.Masks)
+	return publishRaw(ctx, tx, publication{tenant: tenant, def: def, expected: expected, by: by, rules: p.Rules, masks: p.Masks, format: p.Format})
 }

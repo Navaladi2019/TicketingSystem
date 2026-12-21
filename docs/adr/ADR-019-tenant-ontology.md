@@ -7,7 +7,7 @@ date: 2026-12-14
 issue: TICK-1558
 rfc: RFC-043 rev 2 (docs/adr/ADR-019/rfc/RFC-043-tenant-ontology.md)
 supersedes: none
-amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date sweep only); ADR-004 (subject type action_run, action run, and masking of action inputs, D12); ADR-010 D11 Q1 (answered: one expression tree); ADR-012 D8 (apply.actions = the actions below; apply.fields is dropped before it ships); D-3-33 (links can be removed, and workflows may write them)"
+amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date sweep only); ADR-004 (subject type action_run, action run, and masking of action inputs, D12); ADR-010 D11 Q1 (answered: one expression tree); ADR-012 D8 (apply.actions = the actions below; apply.fields is dropped before it ships); D-3-33 (links can be removed, and workflows may write them); ADR-006 D7 (one more side-table reader, internal/datesweep/sweep.go, pageSQL only, the date sweep's platform read of rfv_ts or px_ts_1; only (date, record_id) leaves the query; erratum ADR-019-E1)"
 ---
 
 # ADR-019: One shared model for workflows, assignment and AI
@@ -90,7 +90,7 @@ sequenceDiagram
 - **S8 no longer arises:** there is no separate rule-author role. If one is added later, S8 (a)–(d) are its conditions. S10 and S11 go with the features they concern.
 - **Temporal server:** the Temporal Authorizer allows `date.sweep` as a start-only type, so the new Temporal server image ships before any date trigger can be published. `worker.enableScheduler` stays `false`.
 - **Suggested order:** (1) D11 and `when`, which need no ontology; (2) D1, D2, D4–D7, D12; (3) D8, D9; (4) D3; (5) D13 with S38, S40 and S42. The Technical Lead decides, including whether those stories wait (Q3) and which side effects come first (Q4).
-- **Parent records:** ADR-001-A5 (A5-6), ADR-004 (R2) and D-3-33 each carry an "Amended by ADR-019" line.
+- **Parent records:** ADR-001-A5 (A5-6), ADR-004 (R2), D-3-33 and ADR-006 D7 (added by [erratum E1](ADR-019-E1-d11-sweep-reads-adr-006-date-index.md)) each carry an "Amended by ADR-019" line.
 - **Backlog to update in the plan:** TICK-1354, TICK-1360, TICK-1361, TICK-1333.
 
 ## Acceptance tests

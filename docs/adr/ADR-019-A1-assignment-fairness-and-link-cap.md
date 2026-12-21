@@ -106,7 +106,7 @@ All three have forced RLS, one policy per command, `tenant_id` first. `nava_work
 **The trigger.** `AFTER INSERT`, `UPDATE` and `DELETE` on `records`, per statement, `SECURITY INVOKER`.
 1. It adds up the changes per key. If no assignee, state or type changed, it stops: no lock, no read. Otherwise it raises an error unless the transaction runs at `READ COMMITTED`.
 2. For each type left, in id order, it takes a **shared** advisory lock on tenant and type, held to the end of the transaction.
-3. **In a new statement,** it reads `assignee_count_types` and applies the changes of the types that are switched on, in key order, so two opposite reassignments don't deadlock.
+3. **In a new statement,** it reads `assignee_count_types`. If none of the types is switched on, it stops before any statement that writes, because PostgreSQL checks write rights even when no row is written. Otherwise it applies the changes of the types that are switched on, in key order, so two opposite reassignments don't deadlock.
 
 This holds because each transaction writes one record; today an action edits only its own record. If that ever changes, the Solution Architect reviews the order first. `n` has no `>= 0` check: a wrong count must not stop a ticket being saved. A1-T3 guards the trigger.
 
@@ -123,7 +123,7 @@ This holds because each transaction writes one record; today an action edits onl
 **Rollout.** One migration transaction, with `lock_timeout` at 5 seconds, creates the tables, their grants, the function and the trigger. **It fills nothing,** because no type is switched on yet. So it never lifts `FORCE` on `records` and never blocks reads; creating the trigger stops writes only for that moment.
 - The grants, also those on functions, must be in the migration itself. Otherwise every save that changes an assignee or a state fails until the migrate run applies `db/grants.yaml`. Both must list exactly the same rights and columns, or the migrator fails on a fresh database. This is the first `GRANT` in a migration, so P19-18 also corrects `docs/data/roles-and-grants.md` and the header of `db/grants.yaml`, which rule it out.
 - Older servers' writes are counted too, because the trigger runs in the database.
-- Every role that writes `records` needs rights and policies on both count tables. Today those are `nava_app` and `nava_worker`. A later purge or erasure job needs them too, or its deletes fail.
+- Every role that writes `records` needs rights and policies on both count tables. Today those are `nava_app` and `nava_worker`. A later purge or erasure job needs them too, or its deletes fail. **One exception:** the job that deletes a whole tenant, `nava_offboard` ([ADR-022](ADR-022-tenant-offboarding.md) D9, D14, accepted after this text), may not insert or update rows in these tables. It deletes the tenant's `assignee_count_types` rows before its `records`, so no type is switched on and step 3 writes nothing. It then needs only the select and delete that ADR-022 already gives it, and `EXECUTE` on any helper the trigger calls. Whichever of P19-18 and ADR-022's delete job is built second adds that order, and a test of it, and the entries for these three tables in `db/tenant-tables.yaml`.
 
 **Index for A1-10:** `date_trigger_fired (tenant_id, definition_id, due_value DESC, record_id) WHERE outcome <> 'started'`.
 

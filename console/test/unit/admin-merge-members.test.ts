@@ -30,7 +30,9 @@ it("the merged form matches exactly the callers the read rule matches", () => {
     const form = parseWhen(when)!
     expect(form.who.filter((w) => w.kind === "member_of").length).toBeLessThanOrEqual(1)
     const sent = buildWhen(form)
-    for (const w of worlds) expect(holds(sent, w), JSON.stringify({ when, w })).toBe(holds(when, w))
+    // Compared in plain code, one expect per rule: an expect per world (165,000) outlasted the 5 s limit on a busy host.
+    const wrong = worlds.find((w) => holds(sent, w) !== holds(when, w))
+    expect(wrong, JSON.stringify({ when, wrong })).toBeUndefined()
     checked++
   }
   expect(checked).toBe(LEAVES.length ** 3 * 2)

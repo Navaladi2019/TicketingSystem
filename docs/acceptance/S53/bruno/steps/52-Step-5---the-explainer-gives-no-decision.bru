@@ -1,0 +1,26 @@
+meta {
+  name: 52 Step 5 - the explainer gives no decision
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{core_url}}/api/v1/access/explain?entity=incident&record={{ticket}}&user={{hanna_id}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+}
+
+tests {
+  test('HTTP 400 masked_field', () => {
+    expect(res.getStatus()).to.eql(400);
+    expect(res.getBody().code).to.eql('masked_field');
+  });
+  test('no decision and no trace', () => {
+    expect(res.getBody()).to.not.have.property('allowed');
+    expect(res.getBody()).to.not.have.property('trace');
+  });
+}

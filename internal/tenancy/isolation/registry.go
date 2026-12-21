@@ -299,6 +299,10 @@ func Exemptions() []Exemption {
 		// TICK-1070 (D-11A2-2): the N-hat_e refresh job lists tenants; its
 		// grant is tenant_id only.
 		{"nava_worker", "public.tenant_identity_binding", "SELECT", "binding_lookup"},
+		// TICK-1489 (ADR-016 D1): the operator's tenant list; id, state,
+		// version, display name, creation time, and email domains only.
+		{"nava_tenant_list", "public.tenants", "SELECT", "tenants_list"},
+		{"nava_tenant_list", "public.tenant_email_domain", "SELECT", "email_domain_list"},
 	}
 }
 
@@ -502,6 +506,53 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("tenant_theme: the worker reads tenant B's theme", "nava_worker", Denied,
 			"SELECT body FROM tenant_theme WHERE tenant_id = $1", TenantB),
+		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
+		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("access_change_request: tenant A approves tenant B's change request", "nava_app", Denied,
+			"UPDATE access_change_request SET state = 'rejected', decided_by = requested_by, decided_at = now() WHERE tenant_id = $1", TenantB),
+		// refused (42501 RLS WITH CHECK; Denied probe, always rolled back)
+		sql("access_change_request: tenant A files a request under tenant B", "nava_app", Denied,
+			"INSERT INTO access_change_request (tenant_id, id, kind, setting_value, requested_by, expires_at) "+
+				"VALUES ($1, gen_random_uuid(), 'setting', false, '0b000000-0000-4000-8000-0000000003b1', now() + interval '1 day')", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("access_change_request: the worker reads tenant B's change request", "nava_worker", Denied,
+			"SELECT state FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// TICK-1575 (ADR-019 D11): the date-sweep tables. Writes are Denied
+		// probes, always rolled back: 0 rows, or 42501 from RLS WITH CHECK.
+		sql("date_sweep_head: read tenant B's chain head", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: tenant A repoints tenant B's chain (restart)", "nava_app", Denied,
+			"UPDATE date_sweep_head SET version = version + 1, next_outbox_id = gen_random_uuid(), next_at = now() WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: tenant A starts a chain under tenant B", "nava_app", Denied,
+			"INSERT INTO date_sweep_head (tenant_id, next_outbox_id, next_at) VALUES ($1, gen_random_uuid(), now())", TenantB),
+		sql("date_sweep_head: the worker reads tenant B's chain head", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: the worker ends tenant B's chain", "nava_worker", Denied,
+			"UPDATE date_sweep_head SET next_outbox_id = NULL, next_at = NULL WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_head: nava_purge reads tenant B's live chain head", "nava_purge", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_head WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: read tenant B's sweep state", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_sweep_state WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: tenant A deletes tenant B's sweep state (publish)", "nava_app", Denied,
+			"DELETE FROM date_sweep_state WHERE tenant_id = $1", TenantB),
+		sql("date_sweep_state: tenant A creates a sweep state under tenant B", "nava_app", Denied,
+			"INSERT INTO date_sweep_state (tenant_id, definition_id) VALUES ($1, '0d000000-0000-4000-8000-0000000009d2')", TenantB),
+		sql("date_sweep_state: the worker advances tenant B's sweep", "nava_worker", Denied,
+			"UPDATE date_sweep_state SET swept_through = '2030-01-01', last_completed_at = now() WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: read tenant B's fired dates", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM date_trigger_fired WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: the worker reads tenant B's fired dates", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM date_trigger_fired WHERE tenant_id = $1", TenantB),
+		sql("date_trigger_fired: the worker fires tenant B's record under tenant B", "nava_worker", Denied,
+			"INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-02-01', 'started')", TenantB),
+		// CI-10: tenant A's tenant_id with tenant B's record; refused by the
+		// composite foreign key (class 23).
+		sql("date_trigger_fired: the worker fires tenant B's record under tenant A", "nava_worker", Denied,
+			"INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-02-01', 'started')", TenantA),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
@@ -510,6 +561,16 @@ func Paths() []Path {
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenants: onboarding changes tenant B's state", "nava_onboard", Denied,
 			"UPDATE tenants SET state = 'active' WHERE id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
+		sql("tenants: onboarding suspends tenant B", "nava_onboard", Denied,
+			"UPDATE tenants SET state = 'suspended' WHERE id = $1", TenantB),
+		// platform-entry: refused (42501; Denied probe, always rolled back)
+		sql("tenants: the list role suspends tenant B", "nava_tenant_list", Denied,
+			"UPDATE tenants SET state = 'suspended' WHERE id = $1", TenantB),
+		sql("tenants: the list role reads an ungranted column", "nava_tenant_list", Denied,
+			"SELECT onboarding_request_hash FROM tenants WHERE id = $1", TenantB),
+		sql("tenant_email_domain: onboarding reads tenant B's domains", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id, domain FROM tenant_email_domain WHERE tenant_id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_identity_binding: onboarding binds tenant B", "nava_onboard", Denied,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://idp.example/realms/iso', 'org-iso')", TenantB),

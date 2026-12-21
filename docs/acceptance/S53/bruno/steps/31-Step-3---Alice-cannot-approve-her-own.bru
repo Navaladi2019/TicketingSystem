@@ -1,0 +1,23 @@
+meta {
+  name: 31 Step 3 - Alice cannot approve her own
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests/{{cr}}:approve
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-self
+}
+
+tests {
+  test('HTTP 403 approver_is_requester', () => {
+    expect(res.getStatus()).to.eql(403);
+    expect(res.getBody().code).to.eql('approver_is_requester');
+  });
+}

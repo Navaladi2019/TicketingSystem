@@ -179,8 +179,21 @@ paths:
       operationId: listGroups
       summary: List the tenant's live groups (tenant admin)
       description: >
-        Every live group of the caller's tenant, for the ticket page's group picker: `{id, path}` with the path relative to the tenant root and a leading `/`, sorted bytewise by path. At most 1,000 items; `truncated` is true when there are more. A removed group is absent, and so is another tenant's. Tenant admins only: anyone else, including a member of a subgroup of `admins` and any caller of a tenant with no `admins` group, gets 403 `forbidden`. There are no parameters. Read-only: it writes no audit or outbox row.
+        Every live group of the caller's tenant, for the ticket page's group picker: `{id, path}` with the path relative to the tenant root and a leading `/`, sorted bytewise by path. At most 1,000 items; `truncated` is true when there are more. A removed group is absent, and so is another tenant's. `q` keeps the groups whose path contains it, without case. `cursor` continues after a page: `next_cursor` is present when `truncated` is true. Tenant admins only: anyone else, including a member of a subgroup of `admins` and any caller of a tenant with no `admins` group, gets 403 `forbidden`. No other parameter is accepted. Read-only: it writes no audit or outbox row.
 
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
       responses:
         "200":
           description: The tenant's live groups.
@@ -201,6 +214,60 @@ paths:
         "501":
           $ref: "#/components/responses/Problem"
   /api/v1/operator/tenants:
+    get:
+      operationId: listTenants
+      summary: List tenants (operator token only)
+      description: >
+        Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [provisioning, active, suspended]
+        - name: domain
+          in: query
+          required: false
+          description: An email domain, matched exactly after lower-casing.
+          schema:
+            type: string
+            maxLength: 253
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: after
+          in: query
+          required: false
+          description: The id of the last tenant of the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of tenants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
     post:
       operationId: onboardTenant
       summary: Onboard a tenant (operator token only)
@@ -243,6 +310,41 @@ paths:
         "409":
           $ref: "#/components/responses/Problem"
         "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}:
+    get:
+      operationId: getTenant
+      summary: Read one tenant (operator token only)
+      description: >
+        Returns one tenant in the shape of a list entry (ADR-016 D2), with `ETag: "<state_version>"`. Requires an operator token; a tenant token is 403. An unknown tenant is 404. Reads only.
+
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+      responses:
+        "200":
+          description: The tenant.
+          headers:
+            ETag:
+              description: The tenant's `state_version`, quoted.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSummary"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
@@ -785,6 +887,9 @@ paths:
         Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
 
 
+        **Two-person rule (ADR-012-A1 A1-7).** While the tenant's `access-two-person` setting is on, a version above 1 that widens access is 409 `second_approval_required` with `reasons`, and nothing is written: file it with `POST .../access-change-requests`. A non-null `ai_run_id` is 422 `invalid_access_policy` at `/ai_run_id` until AI drafting ships.
+
+
         `rules` is either a format-1 array (`[{id, ops, who, where?, fields?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`, or `transition` alone; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
 
 
@@ -843,7 +948,11 @@ paths:
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "409":
-          $ref: "#/components/responses/Problem"
+          description: "`second_approval_required` with `reasons`, or an Idempotency-Key conflict."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SecondApprovalProblem"
         "412":
           description: The `If-Match` version is not the newest; the current `ETag` is in the header.
           headers:
@@ -858,6 +967,368 @@ paths:
         "422":
           $ref: "#/components/responses/Problem"
         "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/entity-types/{key}/access:evaluate:
+    post:
+      operationId: evaluateEntityTypeAccess
+      summary: Dry run of an access policy draft (tenant admin)
+      description: >
+        Says what publishing the draft `{document, masks}` with `PUT .../access` would do, and **writes nothing** (ADR-012-A1 A1-9). Tenant admins only, own tenant only. It reads no record: the answer holds field keys and numbers of users, never a value.
+
+        `problems` is every reason the draft would be refused, with a pointer into the draft: `/policies/2/when` is in `document`, `/masks/0/field` in `masks`. The codes are the `rule` values of `invalid_access_policy`, and `mask_conflicts_number_format`. A draft with problems is still a 200; `classification` and `impact` are then null.
+
+        `classification` is the change from the published version: `initial` when there is none, `narrowing` when it can only take access away, `widening` when it may give someone more, with every reason. While the tenant's two-person rule is on, a widening draft needs a second admin.
+
+        `impact` counts the tenant's users, disabled users included, before and after. An op is `all` for a user who holds it on every record, `conditional` when a `when` still depends on the record (a list of org units and `{"of": "caller"}` included), `none` otherwise. `masks` has a `read` and a `write` entry for each field either version masks, and for each category field a mask on the category hides with it. Integrations are not counted. When more than 256 different combinations of the named groups occur, `approximate` is true and a user in several named groups is counted once per group, as if it were their only one: counts can then add up to more than `principals_total`, and a policy that needs two groups shows as `none`.
+
+        `If-Match` is optional: with it, a draft based on another version than the newest is 412 (`W/"0"` when none is published). Check order: authentication, admin (403), a dry run already running (429), entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400 `unknown_field`; there is no `explain`. A repeated member name or invalid UTF-8 is 422 `invalid_access_policy`.
+
+        **One at a time:** a tenant runs one dry run at a time on each server replica. A second one meanwhile is 429 `rate_limited` with `Retry-After`; it does not wait. This is checked after the admin check, so a caller who is not an admin still gets 403.
+
+        **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
+
+      parameters:
+        - $ref: "#/components/parameters/Key"
+        - name: If-Match
+          in: header
+          required: false
+          description: The `ETag` of the version the draft is based on.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluateAccessRequest"
+      responses:
+        "200":
+          description: The draft's problems, or its classification and impact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessEvaluation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "412":
+          description: The `If-Match` version is not the newest; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/entity-types/{key}/access-change-requests:
+    post:
+      operationId: createAccessChangeRequest
+      summary: File a widening access change for approval (tenant admin)
+      description: >
+        Tenant admins only, and a person. The body is `{document, masks, base_acl_version}`: the access document and masks to publish, and the version they were made from. `document` may be format 1 or 2; the request stores and returns format 2, and `reasons` point into that form. It is checked as a publish is. Check order: authentication, admin (403), entity type (404), body shape (422), `base_acl_version` (412 `version_conflict` with the current `ETag`), the policy (422), then 409 `not_widening` for a change that needs no approval (it narrows, or it is the first version). Nothing is written on any refusal. The request expires after the platform's configured time, 7 days by default. A non-null `ai_run_id` is 422 until AI drafting ships. `Idempotency-Key` is required.
+
+      parameters:
+        - $ref: "#/components/parameters/Key"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessChangeRequest"
+      responses:
+        "201":
+          description: The pending request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          description: "`base_acl_version` is not the newest; the current `ETag` is in the header."
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/access-change-requests:
+    get:
+      operationId: listAccessChangeRequests
+      summary: List the tenant's access change requests (tenant admin)
+      description: >
+        Tenant admins only, own tenant only. Newest first, 50 per page. `expired` and `stale` are computed when the list is read, for pending requests only.
+
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected, withdrawn]
+        - name: entity_type
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: A page of change requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequestList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createAccessSettingChangeRequest
+      summary: File a request to turn the two-person rule off (tenant admin)
+      description: >
+        Tenant admins only, and a person. The body is `{"kind": "setting", "setting_value": false}`. Another admin approves it. 409 `not_widening` when the value is `true` or the rule is already off. A request to change an entity type's access is filed with `POST /api/v1/entity-types/{key}/access-change-requests`. `Idempotency-Key` is required.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessSettingChangeRequest"
+      responses:
+        "201":
+          description: The pending request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:
+    get:
+      operationId: getAccessChangeRequest
+      summary: One access change request (tenant admin)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:approve:
+    post:
+      operationId: approveAccessChangeRequest
+      summary: Approve and apply a change request (another tenant admin)
+      description: >
+        The approver is a tenant admin, a person, not the requester, shares no email address or federated identity with the requester, and was an admin before the request was filed. An `acl` request publishes exactly the stored policy, published by the approver, and answers that version. A `setting` request answers the setting now in force. The policy is checked again against the current entity type and tenant: a failure is 422 and nothing is published. `Idempotency-Key` is required.
+
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: >
+            The published access version (`acl`, the `AccessPolicy` shape, with its `ETag`), or `{enabled}` (`setting`).
+
+          headers:
+            ETag:
+              required: true
+              description: ETag of what is now in force.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:reject:
+    post:
+      operationId: rejectAccessChangeRequest
+      summary: Reject a pending change request (tenant admin)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The rejected request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/access-change-requests/{id}:withdraw:
+    post:
+      operationId: withdrawAccessChangeRequest
+      summary: Withdraw a pending change request (its requester)
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The withdrawn request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessChangeRequest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
@@ -1454,6 +1925,107 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/tenant/settings/access-two-person:
+    get:
+      operationId: getTenantAccessTwoPerson
+      summary: Read whether widening access changes need a second admin (tenant admin)
+      description: >
+        Tenant admins only. The tenant is the token's. On by default (ADR-012-A1 A1-12). The `ETag` is the one `PUT` takes in `If-Match`.
+
+      responses:
+        "200":
+          description: The setting.
+          headers:
+            ETag:
+              required: true
+              description: Strong ETag of the setting.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantAccessTwoPerson"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putTenantAccessTwoPerson
+      summary: Turn the two-person rule on (tenant admin)
+      description: >
+        Tenant admins only. The body is `{enabled}`. `true` takes effect at once, with one `tenant_setting` audit entry. `false` while the rule is on is 409 `second_approval_required`, and nothing is written: file a `setting` request with `POST /api/v1/access-change-requests` and have another admin approve it. Setting the value the tenant already has writes nothing and answers 200. `If-Match` is required: missing or `*` is 428, a stale one is 412 with the current `ETag`. A body without a boolean `enabled` is 422 `invalid_access_policy` at `/enabled`. Check order: authentication, admin (403), `If-Match` (428), body (422), ETag (412), then 409. `Idempotency-Key` is required.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428.
+
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTenantAccessTwoPersonRequest"
+      responses:
+        "200":
+          description: The setting now in force.
+          headers:
+            ETag:
+              required: true
+              description: Strong ETag of the setting.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantAccessTwoPerson"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/tenant/settings/theme:
     get:
       operationId: getTenantTheme
@@ -1590,6 +2162,12 @@ paths:
       description: >
         Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. `Idempotency-Key` is required.
 
+
+        A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+
+
+        `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
+
       parameters:
         - $ref: "#/components/parameters/WorkflowDefinitionKey"
         - name: Idempotency-Key
@@ -1599,6 +2177,20 @@ paths:
             type: string
             minLength: 1
             maxLength: 255
+        - name: dry_run
+          in: query
+          required: false
+          description: "`true` checks and counts, and writes nothing (200); default `false`."
+          schema:
+            type: boolean
+            default: false
+        - name: include_already_due
+          in: query
+          required: false
+          description: "`true`: the first sweep has no lower bound. Only with a `date.due` trigger; default `false`."
+          schema:
+            type: boolean
+            default: false
       requestBody:
         required: true
         content:
@@ -1606,12 +2198,18 @@ paths:
             schema:
               $ref: "#/components/schemas/PublishWorkflowDefinitionRequest"
       responses:
+        "200":
+          description: "A trial run (`dry_run=true`): every check passed and nothing was written."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionTrial"
         "201":
           description: The new version, now current.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WorkflowDefinitionVersion"
+                $ref: "#/components/schemas/PublishedWorkflowDefinitionVersion"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1628,12 +2226,48 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/workflows/date-sweep:restart:
+    post:
+      operationId: restartDateSweep
+      summary: Restart a stopped date sweep (tenant admin)
+      description: >
+        Tenant admins only; the check runs first. While the tenant's date-sweep chain is alive, that is until its next run is more than 10 minutes overdue, the call is refused with 409 `date_sweep_alive` and writes nothing. A tenant that never had a date trigger, or whose chain ended, is refused with 409 `date_sweep_absent`. Otherwise it books a new run for now, retires the old one (which, if it ever starts, books nothing) and writes a `config`/`restart` audit entry on subject type `date_sweep`, whose subject id is the tenant's id and whose `diff` holds the old `next_at` and the new outbox id. Records that came due while the chain was dead are fired by the new run. The tenant is the token's. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more. A refused call writes nothing, but its 409 is the key's stored answer, as on `chain:reseed`: retry with a new key.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The new run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DateSweepRestart"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/access/explain:
     get:
       operationId: explainAccess
       summary: Why a user can or cannot read a record (tenant admin)
       description: >
-        Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code. `internal` is whether the user may read and add work notes on the record (op `internal`), decided by the same Allows a comment read uses.
+        Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code. `internal` is whether the user may read and add work notes on the record (op `internal`), decided by the same Allows a comment read uses. When the decision (read or `internal`) tests a field the calling admin cannot read, the answer is `400 masked_field` with no decision and no trace, and names no field (ADR-012-A1 A1-10): otherwise each call would tell the admin one bit of the masked value.
 
       parameters:
         - name: entity
@@ -2613,6 +3247,118 @@ components:
           type: string
         detail:
           type: string
+    SecondApprovalProblem:
+      type: object
+      description: >
+        A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read.
+
+      required: [type, title, status, code, detail, instance]
+      properties:
+        type:
+          type: string
+          description: A URN naming the problem type, `urn:nava:problem:<code>`.
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+          description: Fixed text per code; never carries request input.
+        instance:
+          type: string
+          description: "`urn:nava:request:<request id>`, the X-Request-Id of the response."
+        errors:
+          type: array
+          description: Present on validation_failed. Never carries request input.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        reasons:
+          type: array
+          description: >
+            Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off.
+
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+    AccessChangeReason:
+      type: object
+      required: [code, pointer]
+      properties:
+        code:
+          type: string
+          description: >
+            `policy_added`, `op_added`, `condition_relaxed`, `transition_to_added`, `subject_added`, `mask_removed`, `mask_relaxed`, `mask_property_dropped` or `undecidable`.
+
+        pointer:
+          type: string
+          description: >
+            JSON pointer into the body `PUT .../access` takes: `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that is gone.
+
+        op:
+          type: string
+        field:
+          type: string
+    AccessChangeRequest:
+      type: object
+      required: [id, kind, entity_type, base_acl_version, document, masks, setting_value, reasons, requested_by, ai_run_id, state, created_at, expires_at, expired, stale, decided_by, decided_at, applied_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [acl, setting]
+        entity_type:
+          type: [string, "null"]
+          description: The entity type of an `acl` request.
+        base_acl_version:
+          type: [integer, "null"]
+        document:
+          type: [object, "null"]
+          description: The format-2 access document of an `acl` request.
+          additionalProperties: true
+        masks:
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: true
+        setting_value:
+          type: [boolean, "null"]
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+        requested_by:
+          type: string
+          format: uuid
+        ai_run_id:
+          type: [string, "null"]
+          format: uuid
+          description: Always null until AI drafting ships.
+        state:
+          type: string
+          enum: [pending, approved, rejected, withdrawn]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+          description: A pending request past `expires_at`.
+        stale:
+          type: boolean
+          description: A pending request whose base has changed since it was filed.
+        decided_by:
+          type: [string, "null"]
+          format: uuid
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        applied_version:
+          type: [integer, "null"]
     FieldError:
       type: object
       required: [pointer]
@@ -2645,6 +3391,27 @@ components:
         required:
           type: number
           description: Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3.
+    CreateAccessSettingChangeRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the admin check. Kept as the request bytes (`json.RawMessage`).
+
+      x-go-type: json.RawMessage
+      properties:
+        kind:
+          description: Always `setting`.
+        setting_value:
+          description: Always `false`.
+    AccessChangeRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessChangeRequest"
+        next_cursor:
+          type: string
     AccessExplanation:
       type: object
       required: [decision, rule_id, acl_version, masked_fields]
@@ -2845,6 +3612,19 @@ components:
         updated_at:
           type: string
           format: date-time
+    CreateAccessChangeRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the admin check. Kept as the request bytes (`json.RawMessage`).
+
+      x-go-type: json.RawMessage
+      properties:
+        document:
+          description: The access document to publish.
+        masks:
+          description: The masks to publish.
+        base_acl_version:
+          description: The version the change was made from.
     Capabilities:
       type: object
       required: [ops, readable, writable]
@@ -2882,6 +3662,117 @@ components:
           description: >
             Optional, needs `definition`: `{id, version}` or `null`, as in the version publish.
 
+    EvaluateAccessRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here, like PutAccessPolicyRequest: a draft that is not valid is answered with `problems`, not refused. Kept as the request bytes.
+
+      x-go-type: json.RawMessage
+      properties:
+        document:
+          description: The draft, a format-2 `AccessDocument`.
+        masks:
+          description: "Array of `{field, read, write}`; optional."
+    AccessEvaluation:
+      type: object
+      required: [problems, classification, impact]
+      properties:
+        problems:
+          type: array
+          description: Empty when the draft can be published.
+          items:
+            type: object
+            required: [pointer, code, message]
+            properties:
+              pointer:
+                type: string
+                description: JSON pointer into `document`, or `/masks/...`.
+              code:
+                type: string
+              message:
+                type: string
+                description: The code in English. Never a value from the draft.
+        classification:
+          oneOf:
+            - $ref: "#/components/schemas/AccessClassification"
+            - type: "null"
+        impact:
+          oneOf:
+            - $ref: "#/components/schemas/AccessImpact"
+            - type: "null"
+    AccessClassification:
+      type: object
+      required: [kind, reasons]
+      properties:
+        kind:
+          type: string
+          enum: [initial, narrowing, widening]
+        reasons:
+          type: array
+          description: Every reason the change is widening; empty otherwise.
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+    AccessImpact:
+      type: object
+      required: [approximate, principals_total, ops, masks]
+      properties:
+        approximate:
+          type: boolean
+        principals_total:
+          type: integer
+          description: The tenant's users, disabled users included.
+        ops:
+          type: object
+          required: [read, write, internal, transition]
+          properties:
+            read:
+              $ref: "#/components/schemas/AccessOpImpact"
+            write:
+              $ref: "#/components/schemas/AccessOpImpact"
+            internal:
+              $ref: "#/components/schemas/AccessOpImpact"
+            transition:
+              $ref: "#/components/schemas/AccessOpImpact"
+        masks:
+          type: array
+          items:
+            type: object
+            required: [field, op, before, after]
+            properties:
+              field:
+                type: string
+              op:
+                type: string
+                enum: [read, write]
+              before:
+                $ref: "#/components/schemas/AccessHiddenCount"
+              after:
+                $ref: "#/components/schemas/AccessHiddenCount"
+    AccessOpImpact:
+      type: object
+      required: [before, after]
+      properties:
+        before:
+          $ref: "#/components/schemas/AccessOpCounts"
+        after:
+          $ref: "#/components/schemas/AccessOpCounts"
+    AccessOpCounts:
+      type: object
+      required: [all, conditional, none]
+      properties:
+        all:
+          type: integer
+        conditional:
+          type: integer
+        none:
+          type: integer
+    AccessHiddenCount:
+      type: object
+      required: [hidden_from]
+      properties:
+        hidden_from:
+          type: integer
+          description: Users who may not read (or write) the field.
     AccessPolicy:
       type: object
       required: [version, rules, masks, published_at]
@@ -3196,14 +4087,20 @@ components:
             $ref: "#/components/schemas/GroupItem"
         truncated:
           type: boolean
-          description: True when the tenant has more than 1,000 live groups; `items` holds the first 1,000 by path.
+          description: True when more than 1,000 live groups match; `items` holds 1,000 of them by path.
+        next_cursor:
+          type: string
+          description: Pass as `cursor` for the next page. Present only when `truncated` is true.
     GroupItem:
       type: object
-      required: [id, path]
+      required: [id, name, path]
       properties:
         id:
           type: string
           format: uuid
+        name:
+          type: string
+          description: The last segment of the path.
         path:
           type: string
           description: The group's path relative to the tenant root, with a leading `/`.
@@ -3396,6 +4293,43 @@ components:
         next_cursor:
           type: string
           description: Present when more formats follow; pass it as `cursor`.
+    TenantSummary:
+      type: object
+      required: [id, display_name, state, state_version, domains, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: [string, "null"]
+          description: The name the tenant's admin set, or null.
+        state:
+          type: string
+          enum: [provisioning, active, suspended]
+        state_version:
+          type: integer
+          format: int64
+          minimum: 1
+        domains:
+          type: array
+          description: The tenant's email domains, sorted.
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+    TenantList:
+      type: object
+      required: [tenants]
+      properties:
+        tenants:
+          type: array
+          items:
+            $ref: "#/components/schemas/TenantSummary"
+        next_after:
+          type: string
+          format: uuid
+          description: Pass as `after` for the next page; absent on the last page.
     FieldIndexChangeRequest:
       type: object
       required: [reason]
@@ -3863,6 +4797,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecordLink"
+    PutTenantAccessTwoPersonRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the admin check and `If-Match`. Kept as the request bytes (`json.RawMessage`).
+
+      x-go-type: json.RawMessage
+      properties:
+        enabled:
+          description: Whether a widening access change needs a second admin.
+    TenantAccessTwoPerson:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
     PutTenantTimeZoneRequest:
       type: object
       description: >
@@ -3930,6 +4879,70 @@ components:
         A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte.
 
       x-go-type: json.RawMessage
+    DateTriggerOutcome:
+      type: object
+      nullable: true
+      description: What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
+      required: [already_due, included]
+      properties:
+        already_due:
+          type: object
+          nullable: true
+          description: >
+            The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row, and when the field is masked from the caller (the count would reveal its dates; the publish still succeeds).
+
+          required: [count, capped]
+          properties:
+            count:
+              type: integer
+              description: At most 10,000.
+            capped:
+              type: boolean
+              description: True when more than 10,000 are due.
+        included:
+          type: boolean
+          description: True only if this publish set the sweep state to include the records already due.
+    WorkflowDefinitionTrial:
+      type: object
+      required: [date_trigger]
+      properties:
+        date_trigger:
+          $ref: "#/components/schemas/DateTriggerOutcome"
+    PublishedWorkflowDefinitionVersion:
+      description: >
+        A published version, with what the publish says about a date trigger. The members of WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read.
+
+      type: object
+      required: [key, entity, version, current, version_id, body, body_sha256, step_ids, published_at, date_trigger]
+      properties:
+        key:
+          type: string
+        entity:
+          type: string
+          description: The key of the trigger entity type.
+        version:
+          type: integer
+        current:
+          type: boolean
+        version_id:
+          type: string
+          format: uuid
+          description: The id a workflow is pinned to.
+        body:
+          type: object
+          description: The published definition, the stored bytes.
+        body_sha256:
+          type: string
+        step_ids:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        published_at:
+          type: string
+          format: date-time
+        date_trigger:
+          $ref: "#/components/schemas/DateTriggerOutcome"
     WorkflowDefinitionVersion:
       type: object
       required: [key, entity, version, current, version_id, body, body_sha256, step_ids, published_at]
@@ -3960,6 +4973,18 @@ components:
         published_at:
           type: string
           format: date-time
+    DateSweepRestart:
+      type: object
+      required: [restart_id, sweep_outbox_id]
+      properties:
+        restart_id:
+          type: string
+          format: uuid
+          description: The id of the `config`/`restart` audit entry.
+        sweep_outbox_id:
+          type: string
+          format: uuid
+          description: The new run's start row, now the chain's next run.
   responses:
     Problem:
       description: An RFC 9457 problem.
@@ -3974,6 +4999,13 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemNoInstance"
   parameters:
+    ChangeRequestID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ClientId:
       name: client_id
       in: path

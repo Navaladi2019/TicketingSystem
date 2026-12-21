@@ -58,6 +58,7 @@ func interpreterActivities(lookup config.LookupFunc, pool, pipePool *pgxpool.Poo
 		Definitions: interptest.FixtureStore{Root: dir},
 		Records:     interptest.FileRecords{Root: dir},
 		Writer:      &interptest.FileWriter{Root: writes},
+		Tenants:     interptest.ActiveTenants{},
 	}, nil
 }
 

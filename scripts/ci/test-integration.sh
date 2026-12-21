@@ -17,6 +17,11 @@ export NAVA_TEST_PG_IMAGE
 bouncer_tag=$(sed -n 's/^| `edoburu\/pgbouncer` | \([^ |]*\) |.*/\1/p' docs/pins.md)
 [ -n "$bouncer_tag" ] || { echo "no edoburu/pgbouncer row in docs/pins.md" >&2; exit 1; }
 bouncer_image="edoburu/pgbouncer:$bouncer_tag"
+# TestAlertRules (internal/audit/lineage) runs promtool from this image with a
+# plain docker run, which would ask Docker Hub for it (TICK-1472).
+prom_tag=$(sed -n 's/^| `prom\/prometheus` | \([^ |]*\) |.*/\1/p' docs/pins.md)
+[ -n "$prom_tag" ] || { echo "no prom/prometheus row in docs/pins.md" >&2; exit 1; }
+prom_image="prom/prometheus:$prom_tag"
 # Git Bash would rewrite the container paths given to docker cp.
 MSYS_NO_PATHCONV=1
 export MSYS_NO_PATHCONV
@@ -131,9 +136,11 @@ fi
 # and 632 s (run 48421659650) on green hosted runs, by runner speed alone, and
 # run 48427996186 hit 11m in two of them with no test failing. More shards on
 # that CPU-bound runner would not help (TICK-1228). 14m panics at about 15.5
-# minutes, leaving about 4.5 for teardown and the dump.
+# minutes, leaving about 4.5 for teardown and the dump. The integration-solo
+# job sets 20m and has 28 minutes (TICK-1472): a slow runner needs 750 to 840 s
+# for what a fast one does in about half the time.
 # Rule: when green runs of the slowest package on a fast runner go over about
-# 55 % of this limit (about 460 s), split the package (NAVA_IT_SOLO) rather than
+# 460 s (55 % of 14m), split the package (NAVA_IT_SOLO) rather than
 # raise the limit again. A later -timeout in the script's arguments wins.
 # NAVA_IT_GO_TIMEOUT: a slower host sets more (the self-hosted runner, whose
 # integration job has 30 minutes and shares the host with other jobs, TICK-641).
@@ -180,10 +187,10 @@ trap 'stop; exit 143' TERM
 # trap at once; the shell runs a trap only after a foreground command ends.
 fgrun() { "$@" & fgpid=$!; wait "$fgpid"; }
 
-# Pull both images first, with a bounded retry: a reset connection to the
+# Pull every image first, with a bounded retry: a reset connection to the
 # registry otherwise fails the job before any test runs (TICK-1233). Exit 3
 # with the registry and image named when the registry stays down.
-fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image"
+fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image" "$prom_image"
 t0=$(date +%s)
 # shellcheck disable=SC2086
 docker network create $labels "$net" >/dev/null
@@ -394,9 +401,10 @@ echo "integration: tests done after ${el}s"
 # job's alert line is 80 % of its 20 minutes, 960 s; the job spends about 45 s
 # outside this script, so tests done after 900 s raise a warning on the run.
 # Not a failure: the run is green, and the warning asks for a Performance
-# pending issue to rebalance the groups. NAVA_IT_WARN_S: another host's line.
+# pending issue to rebalance the groups. NAVA_IT_WARN_S: another job's line
+# (integration-solo: 1060 s, 80 % of its 20m go test limit plus the start-up).
 warn=${NAVA_IT_WARN_S:-900}
-[ "$el" -le "$warn" ] || echo "::warning title=integration over budget::tests done after ${el}s, over the ${warn}s alert line (80 % of timeout-minutes); open a Performance pending issue, see docs/quality/ci-pipeline.md (TICK-1199)"
+[ "$el" -le "$warn" ] || echo "::warning title=integration over budget::tests done after ${el}s, over the ${warn}s alert line; open a Performance pending issue, see docs/quality/ci-pipeline.md (TICK-1199)"
 # The groups' output was streamed above; this repeats, per group, the package
 # results and the output of every failed test, then checks that every
 # registered isolation suite in these packages ran a test (tools/ci/suiteran,

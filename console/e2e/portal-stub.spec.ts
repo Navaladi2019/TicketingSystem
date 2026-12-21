@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 
 import { expect, test } from "./guards/fixture.ts"
 import { copyIdCheck, stubClipboard } from "./copy-id.ts"
-import { keyboardRaise, portalJourney } from "./portal/journey.ts"
+import { keyboardRaise, portalJourney, requestViewA11y } from "./portal/journey.ts"
 import { startStub, TENANTS, type Stub } from "./stub-server.ts"
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
@@ -16,7 +16,7 @@ let stub: Stub | undefined
 test.afterEach(() => void stub?.server.close())
 
 /** records and comments in memory; a repeated Idempotency-Key returns the first answer. */
-function portalApi() {
+function portalApi(refusals: number[] = []) {
   const records: Record<string, unknown>[] = []
   const comments: Record<string, unknown>[] = []
   const stored = new Map<string, unknown>()
@@ -51,10 +51,27 @@ function portalApi() {
       return { status: 201, body: stored.get(key) }
     }
     if (path === "/api/v1/records/incident") return { status: 200, body: { items: records, total: records.length, total_state: "exact" } }
-    const m = /^\/api\/v1\/records\/incident\/([^/]+)(\/history|\/comments)?$/.exec(path)
+    const m = /^\/api\/v1\/records\/incident\/([^/]+)(\/history|\/comments|\/transitions)?$/.exec(path)
     if (m) {
       const rec = records.find((r) => r.id === m[1])
       if (!rec) return { status: 404, body: { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "" } }
+      if (m[2] === "/transitions" && req.method === "POST") {
+        // A scripted refusal first: the record has moved on, so the re-read list differs.
+        const status = refusals.shift()
+        if (status !== undefined) {
+          rec.state = "resolved"
+          rec.version = Number(rec.version) + 1
+          const code = status === 412 ? "version_conflict" : "forbidden"
+          return { status, body: { type: `urn:nava:problem:${code}`, title: code, status, code, detail: "" } }
+        }
+        rec.state = (req.body as { to: string }).to
+        rec.version = Number(rec.version) + 1
+        return { status: 200, body: { record_id: rec.id, state: rec.state, version: rec.version } }
+      }
+      if (m[2] === "/transitions") {
+        if (rec.state === "resolved") return { status: 200, body: [{ to: "in_progress", label: "Reopen" }] }
+        return { status: 200, body: rec.state === "cancelled" ? [] : [{ to: "cancelled", label: "Cancel request" }] }
+      }
       if (m[2] === "/history") return { status: 200, body: { items: [{ at, actor_id: ME, source: "api", action: "create", changed: [], after: rec.data }] } }
       if (m[2] === "/comments" && req.method === "POST") {
         if (!stored.has(key)) {
@@ -73,8 +90,8 @@ function portalApi() {
   return api
 }
 
-async function begin(guard: import("./guards/fixture.ts").Guard) {
-  stub = await startStub({ dist, ops: ["read", "create", "write"], api: portalApi() })
+async function begin(guard: import("./guards/fixture.ts").Guard, refusals: number[] = []) {
+  stub = await startStub({ dist, ops: ["read", "create", "write"], api: portalApi(refusals) })
   guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
   guard.forbid(TENANTS.acme.tenant_display_name)
   return stub
@@ -112,3 +129,32 @@ test("CI-C7 portal: raise by keyboard alone", async ({ guard }) => {
   await capabilities
   await keyboardRaise(guard, s.url, "From the keyboard")
 })
+
+// TICK-1412: the refusals of POST …/transitions, then the action that the re-read list offers.
+for (const [status, message] of [
+  [403, "You can no longer take that action on this request. Reloaded the latest version and available actions."],
+  [412, "This request changed since you opened it. Reloaded the latest version and available actions."],
+] as const) {
+  test(`portal actions (stub): ${status} says so and shows the re-read actions`, async ({ guard }) => {
+    test.slow()
+    const s = await begin(guard, [status])
+    const { page } = guard
+    await page.goto(s.url + "/portal/raise/incident")
+    await page.getByLabel(/Short description/).fill("Wi-Fi is down")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect(page.getByTestId("request-view")).toBeVisible()
+
+    await page.getByRole("button", { name: "Cancel request" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel request" }).click()
+    await expect(page.getByRole("alert")).toContainText(message)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByTestId("request-actions").getByRole("button")).toHaveText(["Reopen"])
+    await requestViewA11y(guard, page, `portal: action refused (${status})`)
+
+    await page.getByRole("button", { name: "Reopen" }).click()
+    await expect(page.getByRole("alert")).toHaveCount(0)
+    await page.getByRole("dialog").getByRole("button", { name: "Reopen" }).click()
+    await expect(page.getByTestId("request-view")).toContainText("State: in_progress")
+    await expect(page.getByTestId("request-actions").getByRole("button")).toHaveText(["Cancel request"])
+  })
+}

@@ -255,6 +255,14 @@ type Event struct {
 	// which the sink never signals about it (D-3-14). uuid.Nil for a write
 	// no workflow made.
 	WorkflowRef uuid.UUID
+	// Values returns the record's effective values (Effective: the current
+	// version's defaults applied to the stored payload, numbers as
+	// json.Number) before and after the write; before is nil on a create.
+	// They are not masked: a workflow is not a reader (ADR-019 D10). The
+	// first call computes them and later calls return the same maps, which
+	// the caller must not change; a write whose sink never asks pays
+	// nothing. Nil in an Event a test builds by hand.
+	Values func() (before, after map[string]any, err error)
 }
 
 // EventSink is told about every write, in the write's transaction (D-3-14).
@@ -1267,9 +1275,13 @@ func (w *write) finish(ctx context.Context, rec *store.Record, prev *prior) (Res
 	if err := appendRecordEntry(ctx, w.tx, w.cmd, e); err != nil {
 		return Result{}, err
 	}
+	var beforeJSON []byte
+	if prev != nil {
+		beforeJSON = prev.payload
+	}
 	ev := Event{Op: w.cmd.Op, EntityDefinitionID: rec.EntityDefinitionID, RecordID: rec.ID, Version: rec.Version,
 		Causation: w.cmd.Causation, ActorID: w.cmd.Actor.PrincipalID, Source: w.cmd.Source, SourceRef: w.cmd.SourceRef,
-		WorkflowRef: w.cmd.WorkflowRef}
+		WorkflowRef: w.cmd.WorkflowRef, Values: effectiveValues(w.def, beforeJSON, after)}
 	// A materialize tells no sink (ADR-009 D6): no on_updated start, no
 	// signal, no outbox row.
 	if w.cmd.Op != OpMaterialize {

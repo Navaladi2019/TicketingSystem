@@ -3,10 +3,10 @@ title: "Audit log and seal chain"
 section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015]
-stories: [S18, S21d, S12, S23, S33, S59]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql]
-tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1, ADR-019]
+stories: [S18, S21d, S12, S23, S33, S59, S53, S77, S78]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md]
+tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -37,7 +37,8 @@ and `audit.Actions()` (`internal/audit/entry.go`): `create`, `update`,
 `publish`, `enable`, `disable`, `delete`, `promote`, `rollback`,
 `state_change`, `export`, `erase`, `reseed`, `cascade_cycle`,
 `cascade_too_deep` (ADR-004-E1), `number_space_exhausted` (ADR-004-E9,
-S18) and `policy_ref_refused` (ADR-010 D9, S32). A `number_space_exhausted` entry records a create refused because its
+S18), `policy_ref_refused` (ADR-010 D9, S32), `read` (ADR-007-A1) and
+`restart` (ADR-019 D11, S77; [below](#date-sweep-restart-s77)). A `number_space_exhausted` entry records a create refused because its
 number format's scope is full: domain `record`, subject `entity_definition`
 (the type), both versions NULL, and a `diff` of one `add` of `/number_space`
 with `epoch`, `scope_key`, `width` and `counter`; never the attempted record
@@ -199,6 +200,53 @@ Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D5, D7; TICK-146
 
 **Hidden category: the whole diff is redacted (amends ADR-004 R7).** For a reader who may not read a type's selector, an entry whose diff has any op with a `path` or `from` at or under the selector or any category field, or on the whole document, has its whole diff redacted: `{"redacted":"diff"}`, `diff_redacted` true, no salt. Redacting only the category-field ops would still hint at the category through their number. This applies to the audit list and the audit export (`read.FieldMasks.Whole`, `read.TouchesFields`; `ACL.ReadMasks` returns a `Category` list per type). See [Field masks](../system/core-masks.md#hidden-category-s59). Proving tests: `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestCategoryChangeAudit`.
 
+## Access change requests (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-8
+(TICK-1419, TICK-1420). Migration `20261214103000` adds the subject type
+**`access_change_request`** (subject id the request id) and attaches the
+`audit_commit_check` trigger to the
+[`access_change_request` table](acl.md#change-requests-accesschangerequest-s53):
+every INSERT, and every change of a decision column, needs an entry about the
+request in the same transaction, or **the commit fails**
+(`TestDecisionWithoutItsEntryDoesNotCommit`). Every write is therefore audited:
+
+| Event | Entry |
+|---|---|
+| Filed | `config` / `create`, actor the requester, the request as its diff (kind, rules and masks or setting value, reasons, expiry) |
+| Approved, rejected, withdrawn | `config` / `state_change`, actor the decider, the diff of the state |
+| An approved `acl` request is published | also one `acl_policy` / `publish` entry, actor the **approver**, with `causation_id` = the request's `create` entry |
+| An approved `setting` request is applied | also one `tenant_setting` entry for `access_two_person`, with the same `causation_id` |
+
+The database enforces the request's own entries; the `causation_id` link is
+the service's (`authz.ApproveChangeRequest`), checked by
+`TestApproveChangeRequestPublishesTheStoredPolicy` and step 3 of the S53 kit.
+
+**The setting.** Every change of `tenants.access_two_person` by `nava_app` needs
+a `tenant_setting` entry for the tenant in the same transaction
+(`tenants_access_two_person_audit_commit_check`, 23514 at COMMIT); the column is
+`mirror_exempt` from the platform `tenants` entry, like `time_zone`. The
+operator override by `nava_onboard` instead needs a **platform** entry, below.
+
+## Date sweep restart (S77)
+
+[S77](../stories/s77.md) (ADR-019 D11, TICK-1575, TICK-1578) adds the action
+**`restart`** and the subject type **`date_sweep`**, whose subject id is the
+tenant's id (a tenant has one chain). Both CHECKs were widened `NOT VALID` in
+`20261218140000` and validated in `20261218140100`; they mirror
+`audit.Actions()` and `subjects.All()`.
+
+One entry is written per successful `POST /api/v1/workflows/date-sweep:restart`:
+domain `config`, action `restart`, actor the tenant admin, and a `diff` with the
+old `next_at` and the new run's outbox id. Its id is the answer's `restart_id`.
+A refused restart (409 `date_sweep_alive` or `date_sweep_absent`) writes
+nothing. The three date-sweep tables themselves are exempt from the audit log
+([Workflow state](workflow-state.md#date-triggers-s77)).
+
+## Publishing a date trigger (S78)
+
+The `workflow_definition` entry of a `date.due` version carries one more operation in its `diff`: `{"op": "add", "path": "/include_already_due", "value": true}` (or `false`). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. It is the value sent: on a republish with the same `field` and `offset` it had no effect. A trial run writes no entry.
+
 ## Platform audit log
 
 **S23; ADR-004-A3 (accepted on `main`, TICK-1260), TICK-1266,
@@ -247,7 +295,7 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
 | `Bind` | `tenant_identity_binding` INSERT | `update` | issuer, org id, IdP aliases |
 | `recordGroup` admins, auditors; the P5-23 auditor reconcile | pointer INSERT | `update` | `admin_group_id` or `auditor_group_id` |
 | `Activate` | `tenants.state` `provisioning` -> `active` | `state_change` | state before and after |
-| `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: `nava_onboard` cannot read the deleted domains; the `create` entry holds them |
+| `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: the `create` entry already holds the domains |
 
 - **Rows-changed rule (A3-14).** A step writes its entry only when its
   guarded statement changed a row: the pointer insert reads
@@ -273,6 +321,19 @@ the system constant `onboarding`, source `onboarding`, in the step's own transac
   them directly (TICK-1269). An operator who re-records a group pointer by
   hand writes the entry in the same transaction
   (`docs/operator/onboarding.md`).
+
+### The two-person override (S53)
+
+`nava-onboard two-person-off` (TICK-1422, ADR-012-A1 A1-12 and OQ1) turns
+`tenants.access_two_person` off for a tenant with one admin. It writes one
+platform entry: subject `tenant`, key the tenant id, action **`update`**, actor
+`operator:<sub>`, and a `TenantDetail` with `access_two_person: false` and the
+operator's `reason` (checked for secret shapes like the rest of the detail).
+The deferred trigger `tenants_access_two_person_operator_audit_check` refuses
+the commit (23514) without it; an activation's `state_change` entry does not
+count (`TestTick1420ActivationEntryIsNotTheOverride`). It runs for
+`nava_onboard` only. It is not a `platform_audit_commit_check`, which would
+make the column one only `nava_onboard` may write (A3-10 rule (i)).
 
 ## Diagram
 

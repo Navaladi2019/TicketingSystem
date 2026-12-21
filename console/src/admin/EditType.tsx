@@ -19,7 +19,7 @@ export function EditType({ typeKey }: { typeKey: string }) {
   if (q.error && !q.data) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (!q.data) return <Spinner />
   // The editor keeps the version it mounted with (the If-Match one); a background refetch never replaces it.
-  return <Mounted key={loads} typeKey={typeKey} latest={q.data} onReload={() => void q.refetch().then(() => setLoads((n) => n + 1))} />
+  return <Mounted key={loads} typeKey={typeKey} latest={q.data} onReload={() => void q.refetch().then((r) => (r.isError ? undefined : setLoads((n) => n + 1)))} />
 }
 
 function Mounted({ typeKey, latest, onReload }: { typeKey: string; latest: EntityTypeVersion; onReload: () => void }) {

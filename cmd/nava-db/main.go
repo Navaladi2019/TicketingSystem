@@ -10,6 +10,12 @@
 //	                 manifest, then the catalogue gate (ADR-001 CI-1, CI-3,
 //	                 CI-4; ADR-004 CI-A3)
 //
+//	nava-db precheck before an upgrade, as the bootstrap superuser (row-level
+//	                 security hides other tenants from every other role): list
+//	                 stored entity-type versions that use x-nava-filterable or
+//	                 x-nava-searchable and that metadata.Compile now refuses
+//	                 (TICK-893, ADR-006 D8); exits 1 when it lists any
+//
 // The connection comes from the libpq environment (PGHOST, PGPORT, PGUSER,
 // ...). PGPASSWORD_FILE, when set, is read for the password, so a secret
 // never has to sit in the environment. db-roles reads each LOGIN role's
@@ -35,6 +41,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/db/roles"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
+	"github.com/Navaladi2019/TicketingSystem/internal/preupgrade"
 )
 
 func main() {
@@ -49,8 +56,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, lookup config.LookupFunc, log *slog.Logger) error {
-	if len(args) != 1 || (args[0] != "roles" && args[0] != "migrate") {
-		return errors.New("usage: nava-db roles|migrate")
+	if len(args) != 1 || (args[0] != "roles" && args[0] != "migrate" && args[0] != "precheck") {
+		return errors.New("usage: nava-db roles|migrate|precheck")
 	}
 	m, a, err := audited.Load(db.Grants(), db.AuditedTables())
 	if err != nil {
@@ -68,6 +75,9 @@ func run(ctx context.Context, args []string, lookup config.LookupFunc, log *slog
 		_, err = roles.Run(ctx, cfg, m, func(role string) (string, bool) {
 			return lookup(roles.PasswordEnv(role))
 		}, log)
+	case "precheck":
+		cfg.Database = m.PlatformDatabase
+		err = precheck(ctx, cfg, log)
 	case "migrate":
 		var g *catalog.GlobalTables
 		if g, err = catalog.ParseGlobalTables(db.GlobalTables()); err != nil {
@@ -93,4 +103,29 @@ func connConfig(lookup config.LookupFunc) (*pgx.ConnConfig, error) {
 		cfg.Password = strings.TrimRight(string(b), "\r\n")
 	}
 	return cfg, nil
+}
+
+// precheck lists the stored versions the new Compile refuses and fails when
+// there are any, so an upgrade script stops before nava-db migrate.
+func precheck(ctx context.Context, cfg *pgx.ConnConfig, log *slog.Logger) error {
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	found, err := preupgrade.StoredMarkers(ctx, conn)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		log.ErrorContext(ctx, "stored version is refused by Compile",
+			slog.String("tenant_id", f.TenantID.String()), slog.String("definition_id", f.DefinitionID.String()),
+			slog.String("key", f.Key), slog.Int("version", f.Version), slog.String("code", f.Code), slog.String("error", f.Err),
+			slog.Any("paths", f.Paths))
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("precheck: %d stored version(s) are refused by metadata.Compile (a misplaced marker, or another fault in a version that uses a marker or a \\u escape); review each before upgrading", len(found))
+	}
+	log.InfoContext(ctx, "precheck ok: no stored version is refused")
+	return nil
 }

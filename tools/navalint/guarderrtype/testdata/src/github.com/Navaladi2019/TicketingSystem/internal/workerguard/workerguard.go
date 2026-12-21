@@ -7,6 +7,8 @@ const (
 
 	ErrTypeWorkflowRejected = "nava.WorkflowRejected"
 
+	ErrTypeTenantSuspended = "tenant_suspended"
+
 	ErrTypeAuditSealUnsealable   = "nava.audit.seal.Unsealable"
 	ErrTypeAuditSealHeadNotFound = "nava.audit.seal.HeadNotFound"
 )

@@ -131,3 +131,45 @@ func TestBeginTenant(t *testing.T) {
 		}
 	}
 }
+
+// BeginTenant recognises the ReadOnlySnapshot BEGIN too, with its tenant,
+// so the driver-side GUC-ordering guard (tenancytest.Guard) accepts it.
+func TestBeginTenantReadOnlySnapshot(t *testing.T) {
+	t.Parallel()
+	tenantA := uuid.New()
+	begin := "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY; SELECT set_config('app.tenant_id', '" + tenantA.String() + "', true)"
+	if got, ok := tenancy.BeginTenant(begin); !ok || got != tenantA {
+		t.Fatalf("BeginTenant(the snapshot BEGIN) = %s, %v; want %s", got, ok, tenantA)
+	}
+	for name, sql := range map[string]string{
+		"serializable": "BEGIN ISOLATION LEVEL SERIALIZABLE; SELECT set_config('app.tenant_id', '" + tenantA.String() + "', true)",
+		"trailing":     begin + "; SELECT 1",
+	} {
+		if got, ok := tenancy.BeginTenant(sql); ok {
+			t.Errorf("%s: BeginTenant(%q) = %s, want no match", name, sql, got)
+		}
+	}
+}
+
+// TestReadOnlySnapshotRefusesFirstBatch: BeginInFirstBatch sends its own
+// BEGIN and would drop the snapshot, so the pair is refused before any
+// connection. The pool is nil: reaching Acquire would panic.
+func TestReadOnlySnapshotRefusesFirstBatch(t *testing.T) {
+	t.Parallel()
+	called := false
+	for name, opts := range map[string][]tenancy.TxOption{
+		"snapshot first": {tenancy.ReadOnlySnapshot(), tenancy.BeginInFirstBatch()},
+		"batch first":    {tenancy.BeginInFirstBatch(), tenancy.ReadOnlySnapshot()},
+	} {
+		err := tenancy.InTenantTx(t.Context(), nil, uuid.New(), func(pgx.Tx) error {
+			called = true
+			return nil
+		}, opts...)
+		if !errors.Is(err, tenancy.ErrSnapshotFirstBatch) {
+			t.Errorf("%s: err = %v, want ErrSnapshotFirstBatch", name, err)
+		}
+	}
+	if called {
+		t.Error("fn ran")
+	}
+}

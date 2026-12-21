@@ -1,0 +1,48 @@
+meta {
+  name: X6.49 File with no Idempotency-Key: 400
+  type: http
+  seq: 49
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{x6_type}}/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": [
+        {
+          "name": "x6_admin",
+          "ops": [
+            "read",
+            "write"
+          ],
+          "when": {
+            "member_of": {
+              "users": [
+                "{{x6_admin}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "masks": [],
+    "base_acl_version": 1
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

@@ -110,12 +110,12 @@ export function NoAccessState({ tenant, onOtherAccount }: { tenant?: string | nu
 }
 
 /** The reference 404: the record or page is not there, or the caller cannot see it (the API does not say which). */
-export function NotFoundState() {
+export function NotFoundState({ home }: { home?: { to: AreaPath; label: string } }) {
   const t = useT()
   return (
     <StatePanel testId="state-not-found" icon={<FileSearchIcon className="size-10" />} title={t("state.notFound.title")} body={t("state.notFound.body")}>
-      <Button variant="outline" render={<Link to="/" />}>
-        {t("state.notFound.home")}
+      <Button variant="outline" render={<Link to={home?.to ?? "/"} />}>
+        {home?.label ?? t("state.notFound.home")}
       </Button>
     </StatePanel>
   )
