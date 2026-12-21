@@ -125,3 +125,16 @@ ADR-012-A1 A1-9 (TICK-1421). `POST /api/v1/entity-types/{key}/access:evaluate` f
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
 | `access:evaluate` impact, p95 | Set query plus one fold per set and version, at most 256 sets (`authz.DefaultImpactSets`); above it, one fold per named group. Named users come on top, one fold each per version, limited by the 32 KB document size | 2 s p95 | Spike: 256 sets x 2 versions about 0.38 s, set query up to 0.19 s (50,000 users, 250,000 memberships of 10 named groups), one laptop run, not a p95 | TICK-1416 (SP-T2), 2026-12-09, postgres 16.10, i7-1260P | Principal Software Engineer |
+
+## Rule steps, links and the date sweep
+
+ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, at 800,000 records with one tenant of 400,000, 8 clients, median p95 of three repeats, on a laptop (i7-1260P). [Report](adr/ADR-019/spikes/sp2/README.md).
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| `ApplyStep`, `fixed`, and `linked` exists or count on an ordinary record | `bench/adr019-sp2/run.sh cells` | p95 ≤ 50 ms | 22 to 33 ms, both tenants | ADR-019 D7, D9 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `round_robin` | Same, and `split` for a rule per client | p95 ≤ 50 ms | With a rule per client: 37 ms large, 24 ms small (second run). All 8 clients on one rule: **over**, 136 and 121 ms (first run 149 and 109). About 100 assignments a second per rule | ADR-019 D8, D9 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `least_open`, teams of 10, 50 and 200 | Same | p95 ≤ 50 ms | **Over, accepted by the owner 2026-12-16 (`AR-TICK-1558-02`).** With kept counts (second run): large 65, 54 and 36 ms, small 66, 48 and 47 ms. First run, counting live: large 69, 66 and 84 ms, small 36, 40 and 43 ms | ADR-019 D8 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `linked` from a record with 10,000 links | Same | p95 ≤ 50 ms | Capped at 1,000 a level, 1 client (second run): 11 to 14 ms. First run, no cap, 8 clients: **over**, exists 81 to 90 ms, count 346 to 699 ms | ADR-019 D7 | Postgres & Data Modeling Specialist |
+| A condition asked by a person or an AI, by total links read | `bench/adr019-sp2/run.sh a1cells`, 1 client | p95 ≤ 50 ms | Links are postponed with S83 and S84; the total limit is not decided. 5,000 links: 40 ms. 10,000: **over**, 60 ms. 20,000: **over**, 114 ms | ADR-019-A1 A1-8 | Postgres & Data Modeling Specialist |
+| A sweep day of 10,000 due records, one worker | `bench/adr019-sp2/run.sh sweep` | 50 minutes | 68 s (side table), 82 s (promoted column) | ADR-019 D11, annex 5 | Postgres & Data Modeling Specialist |

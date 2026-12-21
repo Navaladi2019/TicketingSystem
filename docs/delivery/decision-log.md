@@ -7,6 +7,7 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2026-12-21: S67 (suspend a tenant, TICK-1488): the index for a tenant's history is deferred](decisions/2026-12-21-s67-history-index-deferred.md)
+- [2026-12-21: PLAN-019 follows ADR-019-A3: actions and routing rules on each record type, S79 merged into S80](decisions/2026-12-21-plan-019-a3.md)
 - [2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted](decisions/2026-12-20-s55-layout-and-approval-screens.md)
 - [2026-12-20: PLAN-022 and PLAN-021 follow ADR-022-A1: the tenant fence covers background jobs only](decisions/2026-12-20-plan-022-adr-022-a1.md)
 - [2026-12-20: P16-01 (TICK-1489) replaces S53's tenant state guard; S63 goes before S36](decisions/2026-12-20-p16-01-replaces-s53-state-guard.md)
