@@ -121,7 +121,6 @@ ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a)
 BOB=$(token bob@tenant-b.test dev-only-bob)
 [ "$(status "$ADMIN_A" GET /api/v1/me)" = 200 ] || die "A's user cannot read /me before the suspension: $(cat "$tmp/body")"
 [ "$(status "$BOB" GET /api/v1/me)" = 200 ] || die "B's user cannot read /me before the suspension: $(cat "$tmp/body")"
-DIGEST_A=$(digest "$A"); DIGEST_B=$(digest "$B")
 
 # The workflow of AC3 and AC4: on a created incident, a one-minute timer, then one write to the incident. Tenant B has
 # the same one. admin@tenant-b.test is not in the realm import: the S18 kit's seeder adds it (idempotent).
@@ -139,24 +138,36 @@ stage() { psql_su "SELECT state FROM records WHERE tenant_id = '$1' AND id = '$2
 node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "group sync after seeding admin@tenant-b.test failed"
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+# After the seeding: it adds a principal to B.
+DIGEST_B=$(digest "$B")
 publish_wf "$ADMIN_A" || die "could not publish tenant A's workflow: $(cat "$tmp/body")"
 publish_wf "$ADMIN_B" || die "could not publish tenant B's workflow: $(cat "$tmp/body")"
-HELD=$(raise "$ADMIN_A" "S67 held $$")
-HELD_AT=$(date +%s)
-echo "s67: A's incident $HELD starts the workflow; its timer runs out one minute from now"
-DIGEST_A=$(digest "$A")
-
 echo "== AC1: sign-in with a one-time code"
 form="grant_type=password&client_id=nava-operator-cli&scope=openid&username=operator@nava.test&password=dev-only-operator"
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST "$KC/realms/nava-operators/protocol/openid-connect/token" -d "$form")
 [ "$code" != 200 ] && ! grep -q access_token "$tmp/body" && pass "AC1 the password alone is refused (HTTP $code)" || fail "AC1 password alone: HTTP $code"
+# The bad sign-ins are spaced more than a second apart: Keycloak's quick-login check locks the operator for a minute
+# otherwise (brute-force protection of the operators' realm, which stays as it is).
+sleep 2
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X POST "$KC/realms/nava-operators/protocol/openid-connect/token" -d "$form" -d totp=000000)
 [ "$code" != 200 ] && ! grep -q access_token "$tmp/body" && pass "AC1 a wrong code is refused (HTTP $code)" || fail "AC1 wrong code: HTTP $code"
+sleep 2
 rc=0; (NAVA_OPERATOR_TOTP=000000; export NAVA_OPERATOR_TOTP; set +e; "$tmp/nava-operator" tenant show "$A" >"$tmp/out" 2>"$tmp/err"; exit $?) || rc=$?
 [ "$rc" = 1 ] && grep -q "sign-in refused" "$tmp/err" && pass "AC1 nava-operator with a wrong code: exit 1, sign-in refused" || fail "AC1 command with a wrong code: exit $rc $(cat "$tmp/err")"
+# Clear what the three refusals left on the operator, so the right code is not refused for them.
+kcadmin || die "no Keycloak admin token"
+kc "$KCA/admin/realms/nava-operators/users?exact=true&username=operator@nava.test" -o "$tmp/op.json" || die "could not read the operator"
+kc -X DELETE "$KCA/admin/realms/nava-operators/attack-detection/brute-force/users/$(json "$tmp/op.json" 'j[0].id')" >/dev/null || die "could not clear the operator's sign-in failures"
+sleep 2
 rc=0; op tenant show "$A" || rc=$?
 [ "$rc" = 0 ] && pass "AC1 nava-operator with the right code is accepted" || fail "AC1 right code: exit $rc $(cat "$tmp/err")"
 no_secret AC1
+
+# A's workflow starts here, just before AC2, so nothing slow sits between its one-minute timer and the suspension.
+HELD=$(raise "$ADMIN_A" "S67 held $$")
+HELD_AT=$(date +%s)
+echo "s67: A's incident $HELD starts the workflow; its timer runs out one minute from now"
+DIGEST_A=$(digest "$A")
 
 echo "== AC2: suspend A"
 rc=0; op tenant suspend "$A" --reason nonpayment --reference "S67-1" --confirm-domain "$DOMAIN_B" || rc=$?
@@ -178,7 +189,7 @@ code=$(status "$BOB" GET /api/v1/me)
 
 echo "== AC3: workflows"
 # B's workflow starts while A is suspended: it must run to its end.
-B_INC=$(raise "$BOB" "S67 tenant B $$")
+B_INC=$(raise "$ADMIN_B" "S67 tenant B $$")
 wait_for_stage() { # <tenant> <record> <seconds>: waits for the workflow's write (state in_progress)
 	n=$3
 	while [ "$n" -gt 0 ]; do
@@ -197,6 +208,8 @@ left=$((HELD_AT + 90 - $(date +%s)))
 [ "$(stage "$A" "$HELD")" = new ] && pass "AC3 A's timer has run out and its workflow has written nothing while A is suspended" || fail "AC3 A's workflow wrote while A was suspended: '$(stage "$A" "$HELD")'"
 
 echo "== AC6: a tenant admin"
+# A token lives 300 s and AC3 alone can take longer: sign B's user in again, so a 403 below is not a 401.
+BOB=$(token bob@tenant-b.test dev-only-bob)
 code=$(curl -sS -o "$tmp/body" -w '%{http_code}' -X PUT -H "Authorization: Bearer $BOB" -H 'If-Match: "3"' -H "Content-Type: application/json" \
 	--data '{"state":"active","reason_code":"other"}' "$ONBOARD/api/v1/operator/tenants/$A/state")
 [ "$code" = 403 ] && pass "AC6 a tenant token cannot reactivate A: 403" || fail "AC6 tenant token PUT: $code $(cat "$tmp/body")"

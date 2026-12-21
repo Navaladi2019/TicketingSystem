@@ -32,19 +32,23 @@ const heldTimerWorkflow = "tick1495.held_timer"
 
 // heldTimer is a workflow of one timer and one guarded step: the step is what
 // the interpreter does at its next step when its tenant is suspended, which is
-// to wait in AwaitTenantActive and then go on. It returns when the step ran.
-func heldTimer(ctx workflow.Context) (time.Time, error) {
-	if err := workflow.Sleep(ctx, time.Hour); err != nil {
-		return time.Time{}, err
+// to wait in AwaitTenantActive and then go on. It sets *ranAt to when the step
+// ran: the guard lets a workflow return no time (only a JSON object of UUIDs).
+func heldTimer(ranAt *time.Time) func(workflow.Context) error {
+	return func(ctx workflow.Context) error {
+		if err := workflow.Sleep(ctx, time.Hour); err != nil {
+			return err
+		}
+		ao := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+			StartToCloseTimeout: 10 * time.Second,
+			RetryPolicy:         interp.AwaitTenantActiveRetryPolicy(),
+		})
+		if err := workflow.ExecuteActivity(ao, interp.AwaitTenantActiveActivity).Get(ctx, nil); err != nil {
+			return err
+		}
+		*ranAt = workflow.Now(ctx)
+		return nil
 	}
-	ao := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 10 * time.Second,
-		RetryPolicy:         interp.AwaitTenantActiveRetryPolicy(),
-	})
-	if err := workflow.ExecuteActivity(ao, interp.AwaitTenantActiveActivity).Get(ctx, nil); err != nil {
-		return time.Time{}, err
-	}
-	return workflow.Now(ctx), nil
 }
 
 // CI-6 over the operator route: tenant A's workflow, whose timer runs out
@@ -61,7 +65,7 @@ func TestHeldWorkflowResumesAfterReactivationThroughTheRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newEnv := func(tenant uuid.UUID) *testsuite.TestWorkflowEnvironment {
+	newEnv := func(tenant uuid.UUID, ranAt *time.Time) *testsuite.TestWorkflowEnvironment {
 		var suite testsuite.WorkflowTestSuite
 		env := suite.NewTestWorkflowEnvironment()
 		env.SetWorkerOptions(workerguard.WorkerOptions(sdkworker.Options{DeadlockDetectionTimeout: 10 * time.Second}, g))
@@ -76,14 +80,15 @@ func TestHeldWorkflowResumesAfterReactivationThroughTheRoute(t *testing.T) {
 			t.Fatal(err)
 		}
 		env.SetHeader(&commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: p}})
-		env.RegisterWorkflowWithOptions(heldTimer, workflow.RegisterOptions{Name: heldTimerWorkflow})
+		env.RegisterWorkflowWithOptions(heldTimer(ranAt), workflow.RegisterOptions{Name: heldTimerWorkflow})
 		(&interp.Activities{Tenants: workerguard.TenantStates{Pool: workerPool}}).Register(env)
 		(&workerguard.Activities{Pool: workerPool}).Register(env)
 		return env
 	}
 
 	runB := func() {
-		env := newEnv(b)
+		var ranB time.Time
+		env := newEnv(b, &ranB)
 		env.ExecuteWorkflow(heldTimerWorkflow)
 		if !env.IsWorkflowCompleted() {
 			t.Error("tenant B's workflow did not complete")
@@ -93,7 +98,8 @@ func TestHeldWorkflowResumesAfterReactivationThroughTheRoute(t *testing.T) {
 		}
 	}
 
-	envA := newEnv(a)
+	var ranAt time.Time
+	envA := newEnv(a, &ranAt)
 	began := envA.Now()
 	const suspendedAt, reactivatedAt = 30 * time.Minute, 24*time.Hour + 30*time.Minute
 	envA.RegisterDelayedCallback(func() {
@@ -114,10 +120,6 @@ func TestHeldWorkflowResumesAfterReactivationThroughTheRoute(t *testing.T) {
 	}
 	if err := envA.GetWorkflowError(); err != nil {
 		t.Fatalf("tenant A's workflow: %v", err)
-	}
-	var ranAt time.Time
-	if err := envA.GetWorkflowResult(&ranAt); err != nil {
-		t.Fatal(err)
 	}
 	if took := ranAt.Sub(began); took < reactivatedAt || took > reactivatedAt+5*time.Minute {
 		t.Errorf("A's step ran %v after the start, want within 5 minutes after the reactivation at %v", took, reactivatedAt)
