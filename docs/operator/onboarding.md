@@ -268,6 +268,8 @@ nava-operator tenant history <tenant-id>                                        
 - Both send the `ETag` they read, so a change made by someone else in between is refused ("Someone else changed this tenant", exit `1`). A tenant already in the target state is reported and nothing is sent. A network or server error (exit `3`) may have applied the change: read `tenant history` before repeating it.
 - Every change writes one `state_change` entry to the platform audit log, in the same transaction, with the operator as actor, and adds 1 to the counter `operator_tenant_state_changes_total{to}`. A suspension raises the Prometheus alert `OperatorTenantSuspended` (warning, 15 minutes) and one WARN log line, "tenant state changed", from `nava-onboard` with `tenant_id`, `to`, `operator` and `reason_code`.
 
+The alert can miss a suspension made in the first seconds after `nava-onboard` starts or restarts: the rule counts the counter's increase, so Prometheus must have scraped it at 0 (every 15 s locally) before the change. No alert fires for such a suspension. The audit entry and the WARN log line still record it.
+
 The routes are `PUT /api/v1/operator/tenants/{tenant}/state` (`If-Match` required) and `GET /api/v1/operator/tenants/{tenant}/audit`; `nava-onboard` serves them as `nava_onboard`, in the tenant's own transaction. `nava-core` answers them 501.
 
 ## Retry fails with admin group missing

@@ -91,6 +91,10 @@ no_secret() { # <label>
 alert_firing() { # <name>: is the alert firing in Prometheus?
 	curl -fsS "$PROM/api/v1/alerts" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.exit(JSON.parse(s).data.alerts.some(a=>a.labels.alertname===process.argv[1]&&a.state==="firing")?0:1)}catch{process.exit(1)}})' "$1"
 }
+# suspend_series_zero: does Prometheus hold nava-onboard's suspension counter, still at 0?
+suspend_series_zero() {
+	curl -fsS -G "$PROM/api/v1/query" --data-urlencode 'query=operator_tenant_state_changes_total{to="suspended",instance="nava-onboard:9090"}' 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).data.result;process.exit(r.length>0&&r.every(x=>x.value[1]==="0")?0:1)}catch{process.exit(1)}})'
+}
 # digest <tenant>: a fingerprint of the tenant's data, so "nothing lost" is a comparison.
 digest() { psql_su "SELECT md5(concat_ws('|',
   (SELECT count(*) FROM entity_definitions WHERE tenant_id = '$1'),
@@ -162,6 +166,13 @@ sleep 2
 rc=0; op tenant show "$A" || rc=$?
 [ "$rc" = 0 ] && pass "AC1 nava-operator with the right code is accepted" || fail "AC1 right code: exit $rc $(cat "$tmp/err")"
 no_secret AC1
+
+# The alert rule is increase(...) > 0, which sees a suspension only if Prometheus scraped the counter at 0 before it.
+# Prometheus was started a few seconds ago and scrapes every 15 s: wait for that first sample. Before A's workflow
+# starts, so the wait does not use up its timer.
+n=45
+while [ "$n" -gt 0 ] && ! suspend_series_zero; do sleep 2; n=$((n - 1)); done
+suspend_series_zero || die "Prometheus did not return operator_tenant_state_changes_total{to=\"suspended\"} = 0 for nava-onboard within 90 s: the alert could not fire"
 
 # A's workflow starts here, just before AC2, so nothing slow sits between its one-minute timer and the suspension.
 HELD=$(raise "$ADMIN_A" "S67 held $$")
