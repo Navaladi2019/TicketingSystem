@@ -48,28 +48,27 @@ SELECT occurred_at FROM platform_audit_log
  WHERE id = $1 AND subject_type = 'tenant' AND subject_key = $2`
 
 // ListTenantEntries returns up to limit entries of the tenant, newest first
-// (occurred_at DESC, id DESC), after the entry `after` when it is not
-// uuid.Nil, and whether more follow. An `after` that is not an entry of this
-// tenant returns ErrNoSuchEntry. It only reads, inside tx, which must run as
+// (occurred_at DESC, id DESC), after the entry `after` when it is not nil,
+// and whether more follow. An `after` that is not an entry of this tenant,
+// uuid.Nil included, returns ErrNoSuchEntry. It only reads, inside tx, which must run as
 // nava_onboard.
-func ListTenantEntries(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int, after uuid.UUID) (entries []TenantEntry, more bool, err error) {
+func ListTenantEntries(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int, after *uuid.UUID) (entries []TenantEntry, more bool, err error) {
 	if limit < 1 || limit > MaxTenantEntriesPage {
 		return nil, false, invalid("limit", "out of range")
 	}
 	key := tenant.String()
 	var afterAt *time.Time
-	var afterID any
-	if after != uuid.Nil {
+	if after != nil {
 		var at time.Time
-		if err := tx.QueryRow(ctx, tenantEntryCursorSQL, after, key).Scan(&at); err != nil {
+		if err := tx.QueryRow(ctx, tenantEntryCursorSQL, *after, key).Scan(&at); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, false, ErrNoSuchEntry
 			}
 			return nil, false, fmt.Errorf("platform audit: read cursor: %w", err)
 		}
-		afterAt, afterID = &at, after
+		afterAt = &at
 	}
-	rows, err := tx.Query(ctx, listTenantEntriesSQL, key, afterAt, afterID, limit+1)
+	rows, err := tx.Query(ctx, listTenantEntriesSQL, key, afterAt, after, limit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("platform audit: list tenant entries: %w", err)
 	}

@@ -361,10 +361,6 @@ func (h *handlers) ListTenantAudit(ctx context.Context, req api.ListTenantAuditR
 			return nil, listInvalid("/query/limit", "range")
 		}
 	}
-	after := uuid.Nil
-	if req.Params.After != nil {
-		after = *req.Params.After
-	}
 	var entries []platform.TenantEntry
 	var more bool
 	err := tenancy.InTenantTx(ctx, h.stateChangePool, req.Tenant, func(tx pgx.Tx) error {
@@ -376,7 +372,7 @@ func (h *handlers) ListTenantAudit(ctx context.Context, req api.ListTenantAuditR
 			return err
 		}
 		var err error
-		entries, more, err = platform.ListTenantEntries(ctx, tx, req.Tenant, limit, after)
+		entries, more, err = platform.ListTenantEntries(ctx, tx, req.Tenant, limit, req.Params.After)
 		if errors.Is(err, platform.ErrNoSuchEntry) {
 			return &problemError{problem.InvalidCursor, nil, err}
 		}

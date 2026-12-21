@@ -134,7 +134,7 @@ func TestViewTenantEntryIgnoresOtherPaths(t *testing.T) {
 // A limit outside the page bounds is refused before the database is asked.
 func TestListTenantEntriesLimit(t *testing.T) {
 	for _, limit := range []int{-1, 0, MaxTenantEntriesPage + 1} {
-		if _, _, err := ListTenantEntries(t.Context(), nil, uuid.New(), limit, uuid.Nil); err == nil {
+		if _, _, err := ListTenantEntries(t.Context(), nil, uuid.New(), limit, nil); err == nil {
 			t.Errorf("limit %d is accepted", limit)
 		}
 	}

@@ -97,13 +97,15 @@ alert_firing() { # <name>: is the alert firing in Prometheus?
 suspend_series_zero() {
 	curl -fsS -G "$PROM/api/v1/query" --data-urlencode 'query=operator_tenant_state_changes_total{to="suspended",instance="nava-onboard:9090"}' 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).data.result;process.exit(r.length>0&&r.every(x=>x.value[1]==="0")?0:1)}catch{process.exit(1)}})'
 }
-# digest <tenant>: a fingerprint of the tenant's data, so "nothing lost" is a comparison.
+# digest <tenant> [<record>]: a fingerprint of the tenant's data, so "nothing lost" is a comparison: every record in
+# full, and the ids of the entity types, groups, principals and domains, each in a fixed order. <record> is the one the
+# kit's workflow changes between two readings: only its id counts.
 digest() { psql_su "SELECT md5(concat_ws('|',
-  (SELECT count(*) FROM entity_definitions WHERE tenant_id = '$1'),
-  (SELECT count(*) FROM records WHERE tenant_id = '$1'),
-  (SELECT count(*) FROM groups WHERE tenant_id = '$1'),
-  (SELECT count(*) FROM principals WHERE tenant_id = '$1'),
-  (SELECT count(*) FROM tenant_email_domain WHERE tenant_id = '$1')))"; }
+  (SELECT jsonb_agg(id ORDER BY id) FROM entity_definitions WHERE tenant_id = '$1'),
+  (SELECT jsonb_agg(CASE WHEN r.id::text = '${2:-}' THEN to_jsonb(r.id) ELSE to_jsonb(r) END ORDER BY r.id) FROM records r WHERE r.tenant_id = '$1'),
+  (SELECT jsonb_agg(id ORDER BY id) FROM groups WHERE tenant_id = '$1'),
+  (SELECT jsonb_agg(id ORDER BY id) FROM principals WHERE tenant_id = '$1'),
+  (SELECT jsonb_agg(domain ORDER BY domain) FROM tenant_email_domain WHERE tenant_id = '$1')))"; }
 
 echo "== setup: tenants A and B"
 go build -o "$tmp/nava-operator" ./cmd/nava-operator || die "build failed"
@@ -144,6 +146,10 @@ stage() { psql_su "SELECT state FROM records WHERE tenant_id = '$1' AND id = '$2
 node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "group sync after seeding admin@tenant-b.test failed"
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+# One incident in each tenant that nothing changes afterwards, so the fingerprints cover a record's content. Raised
+# before the workflows are published: they start on creation, so none ever runs on these two.
+raise "$ADMIN_A" "S67 kept $$" >/dev/null
+raise "$ADMIN_B" "S67 kept $$" >/dev/null
 # After the seeding: it adds a principal to B.
 DIGEST_B=$(digest "$B")
 publish_wf "$ADMIN_A" || die "could not publish tenant A's workflow: $(cat "$tmp/body")"
@@ -180,7 +186,7 @@ suspend_series_zero || die "Prometheus did not return operator_tenant_state_chan
 HELD=$(raise "$ADMIN_A" "S67 held $$")
 HELD_AT=$(date +%s)
 echo "s67: A's incident $HELD starts the workflow; its timer runs out one minute from now"
-DIGEST_A=$(digest "$A")
+DIGEST_A=$(digest "$A" "$HELD")
 
 echo "== AC2: suspend A"
 rc=0; op tenant suspend "$A" --reason nonpayment --reference "S67-1" --confirm-domain "$DOMAIN_B" || rc=$?
@@ -269,7 +275,7 @@ sleep 10 # a second, wrong write would land by now
 # Once: the record is at version 2 (the create, then the workflow's write) and has exactly one workflow entry in the audit log.
 [ "$(psql_su "SELECT (SELECT version FROM records WHERE tenant_id = '$A' AND id = '$HELD') || '|' || (SELECT count(*) FROM audit_log WHERE tenant_id = '$A' AND subject_type = 'record' AND subject_id = '$HELD' AND source = 'workflow')")" = "2|1" ] \
 	&& pass "AC4 the workflow wrote once: record version 2, one workflow audit entry" || fail "AC4 the workflow's write: version|workflow entries = $(psql_su "SELECT (SELECT version FROM records WHERE tenant_id = '$A' AND id = '$HELD') || '|' || (SELECT count(*) FROM audit_log WHERE tenant_id = '$A' AND subject_type = 'record' AND subject_id = '$HELD' AND source = 'workflow')")"
-[ "$(digest "$A")" = "$DIGEST_A" ] && pass "AC4 A's data is unchanged" || fail "AC4 A's data changed"
+[ "$(digest "$A" "$HELD")" = "$DIGEST_A" ] && pass "AC4 A's data is unchanged" || fail "AC4 A's data changed"
 rc=0; op tenant show "$A" --output json || rc=$?
 [ "$(json "$tmp/out" j.state)" = active ] && pass "AC4 tenant show A: active" || fail "AC4 show: $(cat "$tmp/out")"
 
