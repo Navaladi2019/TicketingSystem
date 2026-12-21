@@ -22,7 +22,7 @@
 
 html {
   font-family: var(--nava-font-family-sans);
-  font-size: var(--nava-font-size-body);
+  /* Root stays at the browser's 16px: every rem size in the design assumes it. The 14px body size is set on body by @nava/ui. */
   background: var(--nava-color-bg);
   color: var(--nava-color-text);
 }

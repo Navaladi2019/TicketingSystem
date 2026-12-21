@@ -15,7 +15,7 @@ How an operator registers a **host app** (another web application that calls the
 
 - `NAVA_FIRST_PARTY_CLIENTS` (in `.env`, default `nava-web,nava-api,nava-test` in `compose.yaml`; `nava-test` is the dev and CI client, leave it out in production) lists the platform's own Keycloak clients. nava-core and nava-onboard do not start without it. Never add a host app to it: a first-party client skips the tenant opt-in and the origin check.
 - The realm must have S23's changes (the onboarding account's `create-client` and `view-clients` roles and the client-registration policy). A fresh stack has them. An upgraded stack needs the realm upgrade step: see [keycloak](../system/keycloak.md#upgrading-the-realm).
-- The operator route is on `nava-onboard`, which publishes no port. Reach it through the tunnel (`sh docs/acceptance/guide/tools/tunnels.sh up`, `127.0.0.1:18082`; see [unpublished listeners](listeners.md)) with an operator token (realm role `nava-operator`, audience `nava-operator-api`).
+- The operator route is on `nava-onboard`, which publishes no port. Reach it through the tunnel (`sh docs/acceptance/guide/tools/tunnels.sh up`, `127.0.0.1:18082`; see [unpublished listeners](listeners.md)) with an operator token (from realm `nava-operators`, with a one-time code; realm role `nava-operator`, audience `nava-operator-api`).
 
 ## 1. The operator registers the host app (once)
 

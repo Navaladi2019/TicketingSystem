@@ -185,7 +185,7 @@ function ShellBody({ me, navSections, currentArea }: { me: Me; navSections: NavS
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
       {currentArea === "portal" ? <PortalTheme key={me.tenant_id} tenantId={me.tenant_id} /> : null}
       <Nav areas={areas} me={me} sections={currentArea ? navSections[currentArea] : null} />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <Header me={me} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />

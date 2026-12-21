@@ -4,11 +4,11 @@ section: security
 status: delivered
 sources: [internal/identity/keycloak/keycloak.go, docs/security/identity-ci5.md, docs/architecture/tenant-resolution.md]
 evidence: [docs/security/identity-ci5.md]
-adrs: [ADR-001]
+adrs: [ADR-001, ADR-016]
 invariants: [I2]
-stories: [S3]
+stories: [S3, S67]
 packages: [internal/identity/keycloak, internal/identitystack]
-tests: [TestVerifyMatrix, TestIDTokenRejected, TestRealmKeyCannotSignForAnotherIssuer, TestUnknownIssuerMakesNoRequest, TestUnknownKidsFetchAtMostOncePer30s, TestConcurrentUnknownKidsShareOneFetch, TestRotatedKeyAcceptedWithoutRestart, TestDiscoveryDocumentChecked, TestJWKSURIUnderIssuer, TestDiscoveryJWKSOnOtherHostNotFetched, TestErrorsCarryNoTokenValues, TestOperatorAllowList, TestTenantCannotRequestOperatorAudience, TestTenantCannotExchangeForOperatorAudience, TestForgedIssuerTokenRejectedByAPI, TestCI5, TestKC2612FixtureOrgPickerTamperSucceeds]
+tests: [TestVerifyMatrix, TestIDTokenRejected, TestRealmKeyCannotSignForAnotherIssuer, TestUnknownIssuerMakesNoRequest, TestUnknownKidsFetchAtMostOncePer30s, TestConcurrentUnknownKidsShareOneFetch, TestRotatedKeyAcceptedWithoutRestart, TestDiscoveryDocumentChecked, TestJWKSURIUnderIssuer, TestDiscoveryJWKSOnOtherHostNotFetched, TestErrorsCarryNoTokenValues, TestOperatorAllowList, TestTenantCannotRequestOperatorAudience, TestTenantCannotExchangeForOperatorAudience, TestForgedIssuerTokenRejectedByAPI, TestCI5, TestKC2612FixtureOrgPickerTamperSucceeds, TestTwoPinnedIssuersLoadKeysThroughOneFetchBase, TestEachRealmsTokenIsRefusedAtTheOtherService, TestNavaTokenShapedLikeAnOperatorIsRefusedByOnboard]
 ---
 
 ## Boundary
@@ -22,7 +22,7 @@ refused before any tenant is looked up.
 
 `keycloak.Adapter` in `internal/identity/keycloak/keycloak.go` is the only
 package that imports a JWT or JWKS library (depguard and navalint, CI-11). It
-applies, in order:
+applies:
 
 - `iss` must be on the configured allow-list (`NAVA_OIDC_ISSUERS`), checked
   before any HTTP request, so a token cannot make the service fetch from a
@@ -37,6 +37,10 @@ applies, in order:
 - One audience per resolver: `nava-api` for tenants, `nava-operator-api` for
   operators. An operator must also be on `Config.Operators`, so a role
   mapping alone never makes anyone an operator.
+- **Two realms since S67** ([ADR-016](../adr/adr-016.md) D12). `nava-core`
+  trusts the customers' realm only. `nava-onboard` also trusts the operators'
+  realm, and its operator list names accounts of that realm only. So a token
+  from `nava` is refused as an operator even with the right role and audience.
 - An unknown `kid` forces at most one JWKS fetch per issuer per 30 s, shared
   by concurrent callers, so a rotated key works without a restart and an
   unauthenticated caller cannot drive key fetches.
@@ -73,6 +77,9 @@ sequenceDiagram
 | Random-`kid` flood | `TestUnknownKidsFetchAtMostOncePer30s`, `TestConcurrentUnknownKidsShareOneFetch` |
 | Key rotation still works | `TestRotatedKeyAcceptedWithoutRestart` |
 | Tenant user asks for, or exchanges into, the operator audience | `TestTenantCannotRequestOperatorAudience`, `TestTenantCannotExchangeForOperatorAudience`, `TestOperatorAllowList` |
+| An operator's token at `nava-core` | `TestEachRealmsTokenIsRefusedAtTheOtherService` |
+| A token signed by one trusted realm that claims to be the other's | `TestTwoPinnedIssuersLoadKeysThroughOneFetchBase` |
+| A `nava` token given the operator role and audience | `TestNavaTokenShapedLikeAnOperatorIsRefusedByOnboard` |
 | Forged-issuer token at the running API | `TestForgedIssuerTokenRejectedByAPI` (stack) |
 | No token value in errors | `TestErrorsCarryNoTokenValues` |
 

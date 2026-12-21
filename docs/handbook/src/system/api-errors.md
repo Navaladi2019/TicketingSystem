@@ -2,10 +2,10 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems]
 ---
@@ -34,7 +34,7 @@ Every error is RFC 9457 `application/problem+json`. Its `code` comes from one re
 |---|---|---|
 | 400 | `validation_failed`, `invalid_cursor`, `masked_field` | The request does not match the OpenAPI contract, including JSON that does not parse, or a bad cursor or masked field |
 | 401 | `invalid_token`, `tenant_unresolved` | No valid token, or the token maps to no tenant |
-| 403 | `forbidden` | The token does not allow the operation |
+| 403 | `forbidden`, `tenant_suspended` | The token does not allow the operation, or the caller's whole organization is suspended |
 | 409 | `idempotency_key_reuse`, `domain_claimed` and others | Conflict with stored state |
 | 422 | `record_invalid`, `invalid_definition`, … | The body parses but is not accepted |
 | 429 | `rate_limited` | Retry after `Retry-After`; other tenants are not affected |
@@ -57,6 +57,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | Operation | `code` |
 |---|---|
 | `onboardTenant` | `invalid_idp_config` |
+| `setTenantState` (S67) | `invalid_tenant_state_change` |
 | `createEntityType`, `publishEntityTypeVersion` | `invalid_definition` |
 | `putEntityTypeAccess` | `invalid_access_policy` |
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
@@ -181,6 +182,21 @@ Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; 
 | `masked_field` | 400 | the same caller filters on one | none |
 
 A record error's pointer is `/data/<field>`; a definition error's is under `/definition/categories`.
+
+## Suspension codes (S67)
+
+Added by [S67](../stories/s67.md) ([ADR-016](../adr/adr-016.md)).
+
+| Code | Status | When |
+|---|---|---|
+| `tenant_suspended` | 403 | Any tenant route, for a token that passes every other check while its tenant is suspended. Fixed text: "Your organization's access is suspended. Contact your administrator." No `WWW-Authenticate`, because a new token would not help. Match on the code, not on 403 |
+| `onboarding_tenant_suspended` | 409 | `onboardTenant` repeated for a tenant that is now suspended. Nothing changes; reactivate the tenant instead |
+| `invalid_tenant_state_change` | 422 | `setTenantState` with a bad state, reason code or `reference`, a wrong `confirm_domain`, or a `confirm_domain` on a reactivation. `errors[]` gives the pointer and rule, never the value |
+| `tenant_provisioning` | 409 | `setTenantState` on a tenant whose setup is not finished |
+
+`setTenantState` also answers `428 if_match_required` and `412
+version_conflict`; `listTenantAudit` answers `400 invalid_cursor` for an
+`after` that is not an entry of that tenant.
 
 ## Two-person codes (S53)
 

@@ -875,7 +875,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         <span className="font-mono">{r.number}</span>
       </nav>
       <header className="flex flex-wrap items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 grow basis-64 flex-col gap-1">
           <h1 className="text-xl font-semibold">{title}</h1>
           <p className="text-sm text-muted-foreground">
             {stateKnown ? `${r.state} · ` : ""}

@@ -72,3 +72,24 @@ test("S49 admin (stub): list, Incident, add a field, publish, backfill banner, c
   await guard.a11y(page, "admin explainer result")
   await guard.storage(page, "S49 admin")
 })
+
+// TICK-1621: with the 16px root every rem size is larger; the narrow admin screens must still fit.
+test("admin (stub): no sideways page scroll or cut-off theme token names at 390px", async ({ guard }) => {
+  test.slow()
+  stub = await startStub({ dist, api: adminApi().api, me: { groups: [GROUP], group_paths: [{ id: GROUP, path: "service-desk" }, { id: ADMINS, path: "admins" }] } })
+  guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
+  guard.forbid(TENANTS.acme.tenant_display_name)
+  const { page } = guard
+  await page.setViewportSize({ width: 390, height: 844 })
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  await page.goto(stub.url + "/admin/types/incident")
+  await expect(page.getByRole("tab", { name: "Versions" })).toBeVisible({ timeout: 15_000 })
+  expect(await overflow(), "entity type").toBeLessThanOrEqual(0)
+  await page.getByRole("link", { name: "Access rules" }).click()
+  await expect(page.getByTestId("rule-requester_read")).toBeVisible()
+  expect(await overflow(), "access rules").toBeLessThanOrEqual(0)
+  await page.goto(stub.url + "/admin/theme")
+  const name = page.locator("label", { hasText: "color-accent-hover" })
+  await expect(name).toBeVisible({ timeout: 15_000 })
+  expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth), "token name").toBeLessThanOrEqual(0)
+})

@@ -2,13 +2,13 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md]
 adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-016]
-stories: [S62, S63, S53]
-operations: [listTenants, getTenant]
+stories: [S62, S63, S53, S67]
+operations: [listTenants, getTenant, setTenantState, listTenantAudit]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService]
 ---
 
 The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists tenants. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
@@ -26,8 +26,9 @@ Being unpublished means the tenant ingress (nava-core's port) cannot reach it.
 
 ## Operator routes
 
-Every route needs an operator token (realm role `nava-operator`, audience
-`nava-operator-api`); a tenant token is `403`. The tenant is the path's, never
+Every route needs an operator token (realm `nava-operators` since S67, realm
+role `nava-operator`, audience `nava-operator-api`); a tenant token is `403`,
+a suspended tenant's too. The tenant is the path's, never
 the body's.
 
 | Operation | Route | What it does | Since |
@@ -35,6 +36,8 @@ the body's.
 | `onboardTenant` | `POST /api/v1/operator/tenants` | creates a tenant, its organisation and admin group | S4 |
 | `listTenants` | `GET /api/v1/operator/tenants` | lists every tenant, newest first | S63 |
 | `getTenant` | `GET /api/v1/operator/tenants/{tenant}` | one tenant, with its version as `ETag` | S63 |
+| `setTenantState` | `PUT /api/v1/operator/tenants/{tenant}/state` | suspends or reactivates a tenant | S67 |
+| `listTenantAudit` | `GET /api/v1/operator/tenants/{tenant}/audit` | who changed a tenant, when and why, newest first | S67 |
 | `setTenantLimits` | `PUT /api/v1/operator/tenants/{tenant}/limits` | raises the per-type limit of flagged fields, 5 to 10, with a reason; one audited `tenant_limits` row | S22 |
 | `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d |
 | `demoteField` | `POST .../fields/{field}/demote` | moves a promoted field back to its side table; `202 demoting` | S21d |
@@ -80,6 +83,55 @@ workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-br
 - **Log.** Each read logs one line with the operator and the outcome, plus the
   tenant id on a lookup; never a tenant's name or domain.
 
+## Suspend, reactivate and history (S67)
+
+[S67](../stories/s67.md), [ADR-016](../adr/adr-016.md) D4 and D8 to D10
+(TICK-1495, `internal/server/operator_tenant_state.go`). What a suspension
+stops: [Suspend a tenant](../operations/suspend-tenant.md#what-stops-and-what-does-not).
+
+<!-- gen:operations ids=setTenantState,listTenantAudit -->
+
+Both run as `nava_onboard` in the path tenant's own transaction. The change
+locks the tenant's row, updates `state` alone and writes one audit entry. A
+refusal writes nothing. The checks run in this order:
+
+| Check | Refusal |
+|---|---|
+| The body is strict JSON: no member twice, valid UTF-8 | `422 invalid_tenant_state_change` |
+| The tenant exists | `404 not_found` |
+| `If-Match` is sent | `428 if_match_required` |
+| The body: state, reason code, `reference`; `confirm_domain` only on a suspend | `422 invalid_tenant_state_change` |
+| The tenant is not `provisioning` | `409 tenant_provisioning` |
+| `If-Match` is the current version and the tenant is not yet in the target state, or it is a retry (below) | `412 version_conflict`, with the current `ETag` |
+| On a suspend, `confirm_domain` is one of this tenant's domains (its id, if it has none) | `422 invalid_tenant_state_change` at `/confirm_domain` |
+| `reference` does not look like a secret | `422 invalid_tenant_state_change` at `/reference` |
+
+- **A retry is safe.** The same request again finds the tenant already in the
+  target state, one version on. It gets `200` and writes nothing. There is no
+  `Idempotency-Key`.
+- **History.** `limit` is 50 by default and at most 200. An `after` that is not
+  an entry of this tenant is `400 invalid_cursor`. `before_state` is worked out
+  from the change, because the stored entry holds only the new state.
+- **Signals.** A change adds 1 to `operator_tenant_state_changes_total{to}` and
+  logs one WARN line, "tenant state changed". A retry does neither.
+- **Onboarding again.** Repeating the onboarding request of a suspended tenant
+  is `409 onboarding_tenant_suspended`. Keycloak is not called and nothing
+  changes.
+- **`nava-core` answers `501`** on both routes.
+
+## Which accounts it trusts (S67)
+
+This is the only service that trusts two realms ([Keycloak](keycloak.md#the-operators-realm-s67)):
+
+| Setting | Value |
+|---|---|
+| `NAVA_OIDC_ISSUERS` | the customers' realm `nava` and the operators' realm `nava-operators` |
+| `NAVA_ONBOARD_ISSUER` | the customers' realm: new tenants are bound to it |
+| `NAVA_OPERATORS` | one entry per operator, issuer and user id, all in the operators' realm |
+
+It **refuses to start** when `NAVA_OPERATORS` names the customers' realm.
+Moving an installation over: [Upgrade: move operators](../operations/move-operators.md).
+
 ## Sign-in settings it requires
 
 `onboardTenant` checks the customer's sign-in settings before it saves
@@ -105,11 +157,15 @@ saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
 `nava-operator tenant create` ([S62](../stories/s62.md)) is the main way to call
 `onboardTenant`. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client `nava-operator-cli`)
-and the operator API. `tenant list` and `tenant show` (S63) call
-the two routes above. It opens no database and no Keycloak admin API, and no
-other operator route has a command yet. It is not part of `nava`,
+and the operator API. `tenant list` and `tenant show` (S63), and `tenant
+suspend`, `tenant reactivate` and `tenant history` (S67), call the routes
+above. It opens no database and no Keycloak admin API, and no other operator
+route has a command yet. It is not part of `nava`,
 which is offline by contract.
 
+- **Sign-in (S67):** user name, password and one-time code, at the realm
+  `nava-operators`. The code is typed with no echo or read from
+  `NAVA_OPERATOR_TOTP`. It is never a flag.
 - **Reaching this process:** it publishes no port, so the operator opens the
   [tunnel](../operations/listeners.md#tunnels) and passes
   `--api-url http://127.0.0.1:18082`.
@@ -136,8 +192,9 @@ tenant id, actor `onboarding` (ADR-004-A3 A3-15, TICK-1270): `Begin`
 `ReleaseDomains` `update`. A step whose guarded statement changed no row, as
 on a replay of `onboardTenant`, writes nothing (A3-14). A COMMIT that changes
 a lifecycle row without its entry fails with `23514 platform_audit_missing`.
-Operators read the entries in the database as `nava_onboard`; there is no
-read route yet (ADR-004-A3 Task C). See [S33](../stories/s33.md).
+Operators read one tenant's entries with
+[`listTenantAudit`](#suspend-reactivate-and-history-s67) (S67). Entries about
+host apps have no read route yet (ADR-004-A3 Task C). See [S33](../stories/s33.md).
 
 ## Tenant display name (S46)
 

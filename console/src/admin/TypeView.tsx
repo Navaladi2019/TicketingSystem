@@ -240,7 +240,7 @@ export function TypeView({ typeKey }: { typeKey: string }) {
         </div>
       </div>
       <Banner typeKey={typeKey} status={v.backfill} />
-      <div role="tablist" aria-label={t("admin.type.tabs")} className="flex gap-2" onKeyDown={arrows}>
+      <div role="tablist" aria-label={t("admin.type.tabs")} className="flex flex-wrap gap-2" onKeyDown={arrows}>
         {tabs.map((x) => (
           <Button key={x} role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls={`panel-${x}`} tabIndex={tab === x ? 0 : -1} variant={tab === x ? "default" : "outline"} onClick={() => select(x)}>
             {t(`admin.tab.${x}`)}

@@ -44,7 +44,7 @@ No other index. Evidence (postgres 16.10, i7-1260P, 16 threads, 40 GB RAM; [spik
 | 10⁴ (1) | 2.0 MB | 408 kB | 872 kB | Index Only Scan, 0.024 ms, 2 buffers |
 | 10⁵ (10) | 20 MB | 4.2 MB | 8.6 MB | Index Only Scan, 0.021 ms, 3 buffers |
 
-The generic plan stays on `_commit_key` on a never-analysed table, so the check function needs no `force_custom_plan`. Write cost: two B-tree inserts per entry, at tens of entries a day. A subject-history reader (Task C, backlog) adds its own index with `CREATE INDEX CONCURRENTLY` once its `EXPLAIN` asks.
+The generic plan stays on `_commit_key` on a never-analysed table, so the check function needs no `force_custom_plan`. Write cost: two B-tree inserts per entry, at tens of entries a day. S67 shipped a reader of one tenant's history without its own index; when to add one (with `CREATE INDEX CONCURRENTLY`) is in the [decision](../delivery/decisions/2026-12-21-s67-history-index-deferred.md).
 
 ## Guards
 

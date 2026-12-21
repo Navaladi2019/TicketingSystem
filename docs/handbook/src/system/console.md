@@ -2,9 +2,9 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7]
-stories: [S46, S47, S48, S49, S55, S57, S58, S76]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md, console/src/auth/suspension.ts, console/src/states/states.tsx]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016]
+stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
@@ -151,6 +151,28 @@ It never uses the browser's own zone. A saved zone this browser does not know fa
 
 The `ETag` is a digest of the value under its own key, `principal_time_zone`, so one from the tenant settings route never matches. The check and the write are one SQL statement (a compare-and-set): of two first writes at once, one gets `200` and the other `412`. A change writes no audit entry and no outbox event.
 
+## The suspended notice (S67)
+
+[S67](../stories/s67.md), [ADR-016](../adr/adr-016.md) (TICK-1496,
+`console/src/auth/suspension.ts`). When any API answer is `403` with the code
+`tenant_suspended`, one full-screen notice replaces the whole console, in every
+area.
+
+- **It matches the code, not the status.** Any other `403` shows its usual state.
+- **Nothing of the tenant stays on screen.** The query cache is emptied, no
+  screen is mounted, and no request goes out except the one **Retry** sends.
+  Only the server's own message is kept, in memory. The notice gives no reason.
+- **Retry** asks `GET /api/v1/me` again. `200` returns to the app;
+  `tenant_suspended` stays on the notice; any other failure shows its usual state.
+- **Sign in with another account** clears the session and signs in again.
+
+Stitch: `Console / Organization suspended`, screens Default
+`075d805cb5b040d6b516d9f37bf758a6`, Default (dark)
+`d866a3a78c604cc0b4e4eee943b23e10`, Default (mobile)
+`d2032e751f2044708a86d00abafb7b08` and Retry running
+`9cf97d2d24a04f94aa0e7353ee19bf7b`. Tests:
+`console/test/component/suspended.test.tsx`, `console/e2e/suspended-stub.spec.ts`.
+
 ## The screens and their designs
 
 The design source is the private Stitch project [`Nava Platform — Unified UX`](https://stitch.withgoogle.com/projects/4532982388408271109) (owner's decision, 2026-12-09). It replaced Penpot, which S46 was built from. States a Stitch screen does not draw (loading, empty, error, sign-in, conflict) follow `epic26-ux-spec.md`, attached on TICK-1367.
@@ -162,6 +184,7 @@ The design source is the private Stitch project [`Nava Platform — Unified UX`]
 | The admin area (S49), with its Stitch links | [The admin console](console-admin.md#the-stitch-screens) |
 | The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
 | The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
+| The suspended notice (S67) | [above](#the-suspended-notice-s67) |
 | The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
 
 ## The drafts build (S57)
