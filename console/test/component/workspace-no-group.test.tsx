@@ -150,7 +150,7 @@ const options = () => Array.from(document.querySelectorAll<HTMLOptionElement>("#
 
 describe("group picker", () => {
   it("lists every tenant group, in the order returned, for a tenant admin whose own list is empty", async () => {
-    const { api } = fakeApi({ me: { groups: [], group_paths: [{ id: "adm", path: "/admins" }] }, records: [T1], groups: { items: [{ id: G2, path: "/network" }, { id: G3, path: "/billing" }], truncated: false } })
+    const { api } = fakeApi({ me: { groups: [], group_paths: [{ id: "adm", path: "/admins" }] }, records: [T1], groups: { items: [{ id: G2, name: "network", path: "/network" }, { id: G3, name: "billing", path: "/billing" }], truncated: false } })
     await renderApp(api, URL1)
     await expect.poll(options).toEqual([G2, G3])
     await expect.element(page.getByLabelText("Group", { exact: true })).toHaveValue(G3)
@@ -172,14 +172,14 @@ describe("group picker", () => {
   })
 
   it("says so when the list is truncated", async () => {
-    const { api } = fakeApi({ ...admin, records: [T1], groups: { items: [{ id: G2, path: "/network" }], truncated: true } })
+    const { api } = fakeApi({ ...admin, records: [T1], groups: { items: [{ id: G2, name: "network", path: "/network" }], truncated: true } })
     await renderApp(api, URL1)
     await expect.element(page.getByText("Showing the first 1,000 groups")).toBeVisible()
   })
 
   it("saves with one PATCH and then refetches both queue lists", async () => {
     const spy = vi.spyOn(QueryClient.prototype, "invalidateQueries")
-    const { api, calls } = fakeApi({ ...admin, records: [T1], groups: { items: [{ id: G2, path: "/network" }, { id: G3, path: "/billing" }], truncated: false } })
+    const { api, calls } = fakeApi({ ...admin, records: [T1], groups: { items: [{ id: G2, name: "network", path: "/network" }, { id: G3, name: "billing", path: "/billing" }], truncated: false } })
     await renderApp(api, URL1)
     await expect.poll(options).toEqual([G2, G3])
     await page.getByLabelText("Group", { exact: true }).selectOptions(G2)

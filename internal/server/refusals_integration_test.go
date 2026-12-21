@@ -51,6 +51,9 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "getRecordHistory", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/history", want: http.StatusOK},
 		{id: "listAuditEntries", method: http.MethodGet, path: "/api/v1/audit/entries", want: http.StatusOK},
 		{id: "getEntityTypeAccess", method: http.MethodGet, path: "/api/v1/entity-types/ticket/access", want: http.StatusOK},
+		// A dry run: a POST that writes nothing and takes no key (TICK-1421).
+		{id: "evaluateEntityTypeAccess", method: http.MethodPost, path: "/api/v1/entity-types/ticket/access:evaluate", want: http.StatusOK,
+			body: `{"document": {"format": 2, "conditions": [], "policies": []}}`},
 		{id: "listEntityTypeBackfillFailures", method: http.MethodGet, path: "/api/v1/entity-types/ticket/backfill/failures", want: http.StatusOK},
 		// A policy that keeps every seeded principal able to use the type, so
 		// the writes after it still succeed.
@@ -169,6 +172,7 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: listEntityTypeBackfillFailures 401
 // covers: putEntityTypeAccess 401
 // covers: explainAccess 401
+// covers: evaluateEntityTypeAccess 401
 // covers: publishWorkflowDefinitionVersion 401
 // covers: getWorkflowDefinition 401
 func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
@@ -190,6 +194,7 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: listEntityTypeBackfillFailures 429
 // covers: putEntityTypeAccess 429
 // covers: explainAccess 429
+// covers: evaluateEntityTypeAccess 429
 // covers: publishWorkflowDefinitionVersion 429
 // covers: getWorkflowDefinition 429
 func TestEveryTenantOperationOverTheLimitIs429AndWritesNothing(t *testing.T) {
@@ -223,6 +228,7 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: listEntityTypeBackfillFailures 500
 // covers: putEntityTypeAccess 500
 // covers: explainAccess 500
+// covers: evaluateEntityTypeAccess 500
 // covers: publishWorkflowDefinitionVersion 500
 // covers: getWorkflowDefinition 500
 func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.T) {
@@ -240,6 +246,7 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"getRecordHistory":         "audit_log",
 		"listAuditEntries":         "audit_log",
 		"getEntityTypeAccess":      "acl_versions",
+		"evaluateEntityTypeAccess": "acl_versions",
 
 		"listEntityTypeBackfillFailures": "entity_definitions",
 		"putEntityTypeAccess":            "entity_definitions",

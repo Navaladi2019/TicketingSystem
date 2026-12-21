@@ -332,7 +332,8 @@ func EnqueueSignal(ctx context.Context, tx pgx.Tx, ref uuid.UUID, e Entry, versi
 
 // notOwnEntryPointStart refuses, in EnqueueAtVersion, the starts that have
 // their own entry point: InterpreterKind (EnqueueStart), SealKind
-// (EnqueueSeal) and SchemaBackfillKind (EnqueueSchemaBackfill).
+// (EnqueueSeal), SchemaBackfillKind (EnqueueSchemaBackfill) and
+// DateSweepKind (EnqueueDateSweep).
 func notOwnEntryPointStart(e Entry) error {
 	t, ok := e.Target.(TargetStart)
 	if !ok {
@@ -340,6 +341,7 @@ func notOwnEntryPointStart(e Entry) error {
 	}
 	for _, k := range [...]struct{ kind, via string }{
 		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
+		{DateSweepKind, "EnqueueDateSweep"},
 	} {
 		if t.Kind == k.kind || e.Kind == k.kind {
 			return fmt.Errorf("%w: a start of %s goes through %s", ErrInvalidEntry, k.kind, k.via)
@@ -683,6 +685,9 @@ func validate(e Entry) (json.RawMessage, error) {
 	if strings.HasPrefix(e.DedupeKey, sealDedupePrefix) {
 		return nil, invalid("dedupe keys starting %q are EnqueueSeal's", sealDedupePrefix)
 	}
+	if isDateSweepDedupeKey(e.DedupeKey) {
+		return nil, invalid("dedupe keys starting %q are EnqueueDateSweep's", dateSweepDedupePrefix)
+	}
 	// A backfill is not tied to a record, so it has its own entry point. The
 	// kind is guarded here, not in notOwnEntryPointStart, whose rows the
 	// handbook build reads as the closed list of registered workflow kinds;
@@ -734,6 +739,7 @@ var kindPayloadKeys = map[string][]string{
 	InterpreterKind:        {"definition_version_id", "record_id"},
 	InterpreterSignalKind:  {"signal"},
 	SealKind:               {},
+	DateSweepKind:          {},
 	FieldIndexBackfillKind: {"tenant_id", "field_id"},
 	SchemaBackfillKind:     {"entity_definition_id"},
 	FieldIndexRemoveKind:   {"tenant_id", "field_id"},

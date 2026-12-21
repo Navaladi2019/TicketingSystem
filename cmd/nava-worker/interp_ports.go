@@ -47,6 +47,7 @@ func productionActivities(pool, pipePool *pgxpool.Pool, mp metric.MeterProvider)
 		Waits:       workerguard.WaitTracker{Pool: pool},
 		Causes:      workerguard.CauseTracker{Pool: pool},
 		Policies:    recordports.PolicyTester{Pool: pool, Policies: authz.PolicyStore{}},
+		Tenants:     workerguard.TenantStates{Pool: pool},
 	}, nil
 }
 

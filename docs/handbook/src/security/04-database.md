@@ -4,9 +4,9 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-017]
+adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019]
 invariants: [I1, I3]
-stories: [S2, S68]
+stories: [S2, S68, S77]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
 tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
@@ -30,19 +30,20 @@ roles):
   policies apply to the table owner as well.
 - **Owner vs app.** `nava_migrator` owns the schema and is granted to no one;
   runtime roles (`nava_app`, `nava_worker`, `nava_relay`, `nava_purge`,
-  `nava_onboard`, `nava_groupsync`, `nava_erasure`, `nava_audit_reader` and
+  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_erasure`, `nava_audit_reader` and
   the others) own nothing, cannot run DDL, and none has `SUPERUSER` or
   `BYPASSRLS`.
 - **Per-service roles.** `db/grants.yaml` lists each role's table and column
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. Today it has 13 policies; these are the
+  a fixed `FOR`, `TO` and predicate. It has 18 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
     (`dispatched_at IS NULL AND dead_at IS NULL`), `WITH CHECK (true)`.
-  - `binding_lookup`: `SELECT` by `nava_app` and `nava_groupsync`, `USING (true)`.
+  - `binding_lookup`: `SELECT` by `nava_app`, `nava_groupsync` and `nava_worker`
+    (`catalog.BindingLookupRoles`), `USING (true)`.
   - `binding_onboard`: `INSERT` by `nava_onboard`, `WITH CHECK` the tenant is
     `provisioning`.
   - `idempotency_purge` and `idempotency_purge_select`: `DELETE` and `SELECT`
@@ -54,9 +55,27 @@ roles):
     by `nava_purge`, `USING` closed more than 30 days ago.
   - `audit_chain_head_purge_select`: `SELECT` by `nava_purge`, `USING` the R17
     predicate (shared with the `chain:reseed` gate).
+  - `date_sweep_head_purge_select` ([S77](../stories/s77.md), ADR-019 D11):
+    `SELECT` by `nava_purge` of `tenant_id` and `next_at` only, `USING` the
+    chain is dead (`next_at < now() - interval '10 minutes'`,
+    `datesweep.DeadPredicate`, shared with the date-sweep restart route). It
+    feeds the `DateSweepChainDead` alert. Proof:
+    `TestP1902PurgePolicyIsDeadPredicate`, `TestP1902Grants`.
   - `record_counters_purge` and `record_counters_purge_select`: `DELETE` and
     `SELECT` by `nava_purge`, `USING` a period counter more than 2 days past
     its `period_end` (ADR-005 §4.3; never an open, in-grace or NULL row).
+  - `platform_audit_log_onboard_select`: `SELECT` by `nava_onboard`,
+    `USING (true)`. The platform audit sink has no tenant column
+    (ADR-004-A3, TICK-1266), so there is no tenant to test.
+  - `platform_audit_log_onboard_insert`: `INSERT` by `nava_onboard`,
+    `WITH CHECK (true)`, on the same tenantless table.
+  - `tenants_list` and `email_domain_list` ([S63](../stories/s63.md),
+    ADR-016 D1): `SELECT` by `nava_tenant_list`, `USING (true)`, for the
+    operator's list of tenants. Column grants limit the role to each tenant's
+    id, name, state, version, creation date and email domains. Only
+    `nava-onboard` holds its password, and it reads in read-only transactions
+    (AR-TICK-1479-01). Proof: `TestTick1489CI1ListRoleReadsItsColumnsOnly`,
+    `TestTenantListPoliciesAllowListed`.
 
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
@@ -139,7 +158,7 @@ RLS cannot stop it, and Temporal histories in the shared cluster are not
 encrypted. AR-S31-02 and AR-S31-03 are about the S31 upgrade
 ([Migration history](../database/migrations.md#upgrading-to-s31)).
 
-<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03 -->
+<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01 -->
 
 ## Related
 

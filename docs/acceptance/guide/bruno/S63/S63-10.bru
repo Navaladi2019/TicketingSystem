@@ -1,0 +1,29 @@
+meta {
+  name: S63.10 getTenant 200
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('tenant A with an ETag of its state_version', () => {
+    expect(b.id).to.eql('00000000-0000-4000-8000-0000000000a1');
+    expect(N.header('ETag')).to.eql('"' + b.state_version + '"');
+  });
+}
+
+docs {
+  One tenant, as in the list, with `ETag` = its `state_version`.
+}

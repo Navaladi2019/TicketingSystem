@@ -27,9 +27,11 @@ ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
 RESET ROLE;
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
-INSERT INTO tenants (id, state) VALUES
-    ('0a000000-0000-4000-8000-00000000000a', 'active'),
-    ('0b000000-0000-4000-8000-00000000000b', 'active');
+-- The two-person rule (ADR-012-A1 A1-12) is off: the attack paths publish
+-- widening access versions directly.
+INSERT INTO tenants (id, state, access_two_person) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'active', false),
+    ('0b000000-0000-4000-8000-00000000000b', 'active', false);
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
@@ -522,3 +524,33 @@ INSERT INTO tenant_theme (tenant_id, body) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '{"light": {"color-accent": "#b3261e"}}');
 ALTER TABLE tenant_theme ENABLE TRIGGER tenant_theme_audit_commit_check;
 COMMIT;
+
+-- TICK-1419 (ADR-012-A1 A1-8): each tenant has a pending ACL change request
+-- on its ticket type, so a probe that reads or decides tenant B's request has
+-- a row to find. The commit check is off for these bare fixture rows, in
+-- their own transaction.
+BEGIN;
+ALTER TABLE access_change_request DISABLE TRIGGER access_change_request_audit_commit_check;
+INSERT INTO access_change_request (tenant_id, id, kind, definition_id, base_acl_version, rules, masks, requested_by, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000020a1', 'acl',
+        '0a000000-0000-4000-8000-0000000006a1', 1, '[]', '[]', '0a000000-0000-4000-8000-0000000003a1', now() + interval '7 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000020b1', 'acl',
+        '0b000000-0000-4000-8000-0000000006b1', 1, '[]', '[]', '0b000000-0000-4000-8000-0000000003b1', now() + interval '7 days');
+ALTER TABLE access_change_request ENABLE TRIGGER access_change_request_audit_commit_check;
+COMMIT;
+
+-- TICK-1575 (ADR-019 D11): each tenant has a live date-sweep chain, a sweep
+-- state for its shared_claim/triage definition 0d…9d2, and one fired row on
+-- its first record, so a probe that reads, repoints, advances, deletes or
+-- fires across tenants has a row to find. The heads are due in an hour, so
+-- nava_purge's dead-chain policy shows neither. The tables are exempt from
+-- the commit check.
+INSERT INTO date_sweep_head (tenant_id, next_outbox_id, next_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000021a1', now() + interval '1 hour'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000021b1', now() + interval '1 hour');
+INSERT INTO date_sweep_state (tenant_id, definition_id, sweep_from, swept_through) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0d000000-0000-4000-8000-0000000009d2', '2026-12-01', '2026-12-17'),
+    ('0b000000-0000-4000-8000-00000000000b', '0d000000-0000-4000-8000-0000000009d2', '2026-12-01', '2026-12-17');
+INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started');

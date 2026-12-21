@@ -51,8 +51,8 @@ test("CI-C5 canary red path: mask removed turns the walk red", async ({ page }) 
 
 test("CI-C5 canary red path: mask removed turns every registered screen red", async ({ page }) => {
   const { violations } = await run(page, "mask removed")
-  // The type's Fields page reads the type's schema, never a record, so a server that forgets a record mask cannot reach it.
-  for (const { name } of registeredScreens().filter((s) => s.name !== "admin: entity type, fields (S49)" && !s.name.startsWith("categories:"))) {
+  // The type's Fields and Categories tabs read the type's definition, never a record, so a server that forgets a record mask cannot reach them.
+  for (const { name } of registeredScreens().filter((s) => !["admin: entity type, fields (S49)", "admin: entity type, categories (S61)"].includes(s.name) && !s.name.startsWith("categories:"))) {
     expect(violations.some((v) => v.includes(`screen ${name}:`) && v.includes("CANARY-M")), name).toBe(true)
   }
   // The export body, in both formats (TICK-1389): the harness reads each download.

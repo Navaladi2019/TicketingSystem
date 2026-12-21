@@ -15,7 +15,7 @@ const U1 = "44444444-4444-4444-8444-444444444444"
 const U2 = "55555555-5555-4555-8555-555555555555"
 const U3 = "66666666-6666-4666-8666-666666666666"
 const REC = "00000000-0000-4000-8000-000000000001"
-const save = () => page.getByRole("button", { name: "Save access rules" })
+const save = () => page.getByRole("button", { name: "Publish access" })
 const rule = (name: string, when: unknown = { shared: true }) => ({ name, ops: ["read"], when })
 const access = (policies: unknown[], masks: unknown[] = [], over: Partial<AdminState> = {}): AdminState => ({
   version: { version: 1 },

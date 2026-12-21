@@ -25,6 +25,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-14</span> <span class="src">ADR-019 · issue TICK-1558 · RFC-043 rev 2</span>
 <h1>One shared model for workflows, assignment and AI</h1>
 <blockquote><strong>The decision.</strong> Each customer describes their business once: the kinds of records they keep, how records relate, and the named actions people and software may take. Workflows (automatic steps that run after a change), ticket assignment and AI steps (where an AI model suggests what to do) all use that description. Workflows can also start on a date, such as 30 days before a contract ends.</blockquote>
+<blockquote><strong>Changed since.</strong> <a href="ADR-019-A3-explained.html">Amendment A3</a> (17 December 2026) drops the one shared description: each kind of record gets its own list of actions and rules. <a href="ADR-019-A1-explained.html">Amendment A1</a> (same day) changes how a rule picks a person, and links between records are postponed.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
@@ -74,6 +75,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li><strong>Contract entered late,</strong> say 10 days before it ends: the workflow starts as soon as it is saved.</li>
 <li><strong>Extra conditions,</strong> such as "only active contracts", are checked once, on the day. A contract made active a day later does not start late. An administrator who wants that can start the workflow on the change to "active" instead.</li>
 <li><strong>No endless loops:</strong> a workflow that sets a date already due is still counted as part of the same chain of changes, and long chains are stopped.</li>
+<li><strong>Reading the filter index:</strong> the job finds due records through ADR-006's date index, which ADR-006 otherwise lets only the list screen read. This exception is for one function, <code>pageSQL</code> in <code>internal/datesweep/sweep.go</code>, which returns only the date and record id (erratum E1, <code>ADR-019-E1-explained.html</code>).</li>
 <li><strong>Timing:</strong> it can be up to an hour late, and "today" follows the customer's time zone. Response-time promises counted in minutes need a separate design.</li>
 </ul>
 

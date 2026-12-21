@@ -85,6 +85,8 @@ Every M1 screen is registered in `screens.ts`:
 - **Admin (S49):** the type's Fields page (CANARY-V in a field title; it reads the schema, not a record); the audit
   log (the canary's record entry, its diff showing CANARY-V and `{"redacted":"mask"}` for `secret`) and the export,
   downloaded as JSON Lines and as CSV, each file holding CANARY-V.
+- **Admin (S61):** the type's Categories tab. Like the Fields page it reads the definition, never a record, so the
+  "mask removed" red path leaves both out.
 
 ## Types with categories (S60)
 
@@ -144,6 +146,12 @@ recorded as unreadable, and so is a response to a request Playwright does not ro
 redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
 spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
+What the page sends follows the same rule (TICK-1429). A write (any method but GET, HEAD and OPTIONS) whose body the
+browser does not give is a violation, because it was not checked. Routing makes the body visible for every call the
+console makes, in all three engines; a Blob or beacon body in WebKit is the known exception. A write with no body at
+all looks the same: a screen that needs one has to change `unreadRequest` in `harness.ts`. `gaps.spec.ts` submits the
+raise form with `CANARY-M` in it and requires the request to be named.
+
 Each screen starts from `about:blank`, so a previous page's requests still in flight (a sign-in landing's prefetches)
 are not answered under the screen's watch. The identity provider's own requests (`/realms/...`, the silent sign-in
 on each page load) are passed to the browser as they are: a request the harness re-sends lacks the browser's
@@ -159,3 +167,11 @@ cd console && npx playwright test --project canary   # canary only, after the bu
 ```
 
 CI runs it in the console job (`make console-e2e`), and the real-stack walk in the `console_e2e` stack case.
+
+## Access change requests (S55, TICK-1429)
+
+`approvals:` screens (the requests list and one request) hold rules and counts about masked fields. The stub serves one
+pending request, and the requester's display name carries CANARY-V. Under "mask removed" its bodies carry CANARY-M, so
+both screens turn red. They are stub only, like `categories:`: a request on the real stack needs a second admin's
+approval path the single seeded admin cannot file. `/admin/settings/two-person` shows one setting, no record, and is in
+`NO_RECORD_ROUTES`.

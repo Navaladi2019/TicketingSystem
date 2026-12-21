@@ -431,3 +431,56 @@ test("groups.list reads GET /groups and returns items and truncated", async () =
   assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/groups");
   await assert.rejects(h.client.groups.list(), (e) => e instanceof NavaProblem && e.status === 403);
 });
+
+test("tenant theme: GET gives the ETag, PUT sends it as If-Match with an Idempotency-Key", async () => {
+  const h = harness([
+    () => json(200, { light: {} }, { ETag: '"a"' }),
+    () => json(200, { light: { "radius-md": "8px" } }, { ETag: '"b"' }),
+  ]);
+  assert.deepEqual(await h.client.tenantSettings.getTheme(), { light: {}, etag: '"a"' });
+  const out = await h.client.tenantSettings.setTheme({ light: { "radius-md": "8px" } }, { etag: '"a"', idempotencyKey: "k1" });
+  assert.deepEqual(out, { light: { "radius-md": "8px" }, etag: '"b"' });
+  assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/tenant/settings/theme");
+  assert.equal(h.calls[1]!.headers.get("If-Match"), '"a"');
+  assert.equal(h.calls[1]!.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await h.calls[1]!.json(), { light: { "radius-md": "8px" } });
+});
+
+test("a 409 second_approval_required carries its reasons", async () => {
+  const reasons = [{ code: "subject_added", pointer: "/rules/policies/0", op: "read" }];
+  const h = harness([() => json(409, problem(409, "second_approval_required", { reasons }))]);
+  await assert.rejects(h.client.access.put("incident", { rules: {}, masks: [] }, { version: 1 }), (e: unknown) => {
+    assert.ok(e instanceof NavaProblem);
+    assert.equal(e.code, "second_approval_required");
+    assert.deepEqual(e.reasons, reasons);
+    return true;
+  });
+});
+
+test("the setting request is a POST of kind setting and value false, never a PUT", async () => {
+  const h = harness([() => json(201, { id: "r1", kind: "setting" })]);
+  await h.client.accessChangeRequests.fileSetting({ idempotencyKey: "k1" });
+  const req = h.calls[0]!;
+  assert.equal(req.method, "POST");
+  assert.equal(new URL(req.url).pathname, "/api/v1/access-change-requests");
+  assert.equal(req.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await req.json(), { kind: "setting", setting_value: false });
+});
+
+test("evaluate sends If-Match with the version read; the list passes state and cursor; groups pass q", async () => {
+  const h = harness([
+    () => json(200, { problems: [], classification: null, impact: null }),
+    () => json(200, { items: [], next_cursor: "n2" }),
+    () => json(200, { items: [], truncated: false }),
+  ]);
+  await h.client.access.evaluate("incident", { document: { format: 2 } }, { version: 3 });
+  assert.equal(h.calls[0]!.headers.get("If-Match"), 'W/"3"');
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/entity-types/incident/access:evaluate");
+  const page = await h.client.accessChangeRequests.list({ state: "pending", cursor: "n1" });
+  assert.equal(page.next_cursor, "n2");
+  const u = new URL(h.calls[1]!.url);
+  assert.equal(u.searchParams.get("state"), "pending");
+  assert.equal(u.searchParams.get("cursor"), "n1");
+  await h.client.groups.list({ q: "contr" });
+  assert.equal(new URL(h.calls[2]!.url).searchParams.get("q"), "contr");
+});

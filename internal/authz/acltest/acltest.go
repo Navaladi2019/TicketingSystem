@@ -11,10 +11,31 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 )
+
+// TwoPersonOff turns the two-person rule off for fixture tenants (ADR-012-A1
+// A1-12, TICK-1420). It is on by default, and then no publish path, the seam
+// here included, stores a widening version above 1. super must be the
+// database's owner or a superuser: nava_app may turn the rule off only with an
+// approved request.
+func TwoPersonOff(ctx context.Context, super interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, tenants ...uuid.UUID) error {
+	for _, id := range tenants {
+		tag, err := super.Exec(ctx, "UPDATE tenants SET access_two_person = false WHERE id = $1", id)
+		if err != nil {
+			return fmt.Errorf("acltest: two-person off: %w", err)
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("acltest: two-person off: no tenant %s", id)
+		}
+	}
+	return nil
+}
 
 // Publish inserts rules, with no masks, as the entity type's next ACL
 // version, in tx, and returns the version. The entity type must exist in tx's

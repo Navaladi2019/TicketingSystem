@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-017]
-stories: [S68]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017]
+stories: [S63, S68]
 packages: [internal/db/catalog]
 ---
 
@@ -24,6 +24,12 @@ Three of the pinned policies are on `principals`: they add
 `kind <> 'external'` to the tenant predicate, so that group sync never reaches
 an outside user
 ([why](identity.md#outside-users-and-group-sync-s68), S68).
+
+On `tenants`, S63 adds two pinned policies,
+`tenants_suspend` and `tenants_reactivate`, and two that cross tenants,
+`tenants_list` and `email_domain_list`, for `nava_tenant_list` only. Which
+change of state is legal is decided by a
+[trigger](tenancy.md#states-and-suspension-s63), not by policies.
 
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They

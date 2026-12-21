@@ -1,0 +1,20 @@
+meta {
+  name: 34 Step 3 - Carl now reads Alice's ticket
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{ticket}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{carl}}
+}
+
+tests {
+  test('HTTP 200', () => expect(res.getStatus()).to.eql(200));
+  test('the ticket', () => expect(res.getBody().id).to.eql(bru.getVar('ticket')));
+}

@@ -1,0 +1,38 @@
+meta {
+  name: S10.74 Dry run with an explain member: 400
+  type: http
+  seq: 74
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    },
+    "explain": {
+      "record_id": "{{s10_rec}}"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_field', 400);
+}
+
+docs {
+  The dry run never reads a record.
+}

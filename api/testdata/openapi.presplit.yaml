@@ -31,6 +31,60 @@ paths:
         "501":
           $ref: "#/components/responses/Problem"
   /api/v1/operator/tenants:
+    get:
+      operationId: listTenants
+      summary: List tenants (operator token only)
+      description: >
+        Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [provisioning, active, suspended]
+        - name: domain
+          in: query
+          required: false
+          description: An email domain, matched exactly after lower-casing.
+          schema:
+            type: string
+            maxLength: 253
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: after
+          in: query
+          required: false
+          description: The id of the last tenant of the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of tenants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
     post:
       operationId: onboardTenant
       summary: Onboard a tenant (operator token only)

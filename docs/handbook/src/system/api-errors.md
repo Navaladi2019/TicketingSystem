@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -153,6 +153,19 @@ from `putTenantTheme` only, and nothing is written.
 The rules are on [The tenant theme](tenant-theme.md). `transitionRecord` adds no
 code; its answers are on [the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).
 
+## Date trigger codes (S78)
+
+Built by [S78](../stories/s78.md) ([ADR-019](../adr/adr-019.md) D10, D11). One new code, and new rules under an existing one. Nothing is written.
+
+| Code | Status | When | `errors[].rule` |
+|---|---|---|---|
+| `trigger_reference` | 422 | `publishEntityTypeVersion`, or a coupled `putEntityTypeAccess`, removes a field a current date trigger uses, or drops its filterable flag or `format: date`. Pointer `/definition/schema/properties/<field>`; `detail` names the workflow | `trigger_reference` |
+| `workflow_definition_invalid` | 422 | `publishWorkflowDefinitionVersion`: the date trigger's field is not a filterable `format: date` property (`/trigger/field`) | `date_field_required` |
+| `workflow_definition_invalid` | 422 | A `when` names a property the record type lacks (inside `/trigger/when`) | `unknown_field` |
+| `workflow_definition_invalid` | 422 | `include_already_due=true` without a date trigger (`/trigger/on`) | `invalid` |
+
+The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
+
 ## Category codes (S59)
 
 Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
@@ -168,3 +181,21 @@ Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; 
 | `masked_field` | 400 | the same caller filters on one | none |
 
 A record error's pointer is `/data/<field>`; a definition error's is under `/definition/categories`.
+
+## Two-person codes (S53)
+
+Delivered by S53 ([ADR-012-A1](../adr/adr-012-a1.md)). The routes are on [Access API](access-api.md#two-person-approval-s53).
+
+| Code | Status | When |
+|---|---|---|
+| `second_approval_required` | 409 | `PUT .../access` widens access, or `PUT /tenant/settings/access-two-person` turns the rule off, while the rule is on. `reasons[]` (code and pointer) says why. Nothing written |
+| `not_widening` | 409 | A change request for a change that needs no approval |
+| `request_expired` | 409 | Approving a request past its `expires_at` |
+| `request_stale` | 409 | Approving a request whose base version is no longer the newest |
+| `request_decided` | 409 | Approving, rejecting or withdrawing a request already decided |
+| `approver_is_requester` | 403 | The requester approves their own request |
+| `approver_not_separate` | 403 | The approver cannot be shown to be another person (shared email or federated identity, missing data), or became an admin after the request |
+| `requester_not_user` | 403 | An integration files a request |
+| `masked_field` | 400 | `GET /access/explain` when the decision tests a field hidden from the asking admin; no decision, no field named |
+| `invalid_access_policy` | 422 | A non-null `ai_run_id` (until S56), pointer `/ai_run_id` |
+| `rate_limited` | 429 | A second `access:evaluate` of the tenant while one runs on the replica, with `Retry-After: 1` |

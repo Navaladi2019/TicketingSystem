@@ -1,13 +1,19 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { NavaProblem, type AccessPolicy } from "@nava/sdk"
+import { NavaProblem, type AccessChangeReason, type AccessChangeRequest, type AccessEvaluation, type AccessPolicy } from "@nava/sdk"
 import { Button } from "@nava/ui"
+import { formSchemaOf } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
 import { useT, type Translate } from "~/i18n/i18n"
+import { TenantDateTime } from "~/i18n/TenantDateTime"
+import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
+import { hasProblems, reasonText } from "./approval"
+import { tone, ZoneCaption } from "./approvalUi"
+import { ImpactPanel, type EvalStatus } from "./ImpactPanel"
 import { Explainer } from "./Explainer"
 import { ErrorList, errorLine, IdSetEditor, inputClass, problemOf, tagClass, useIdLabels, useIdempotencyKey, useTenantId, useType, useUnsavedWarning } from "./common"
 import {
@@ -212,27 +218,52 @@ function RuleForm({ r, all, states, errors, onChange }: { r: RuleDraft; all: Rul
   )
 }
 
-function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: string[]; errors: string[]; onChange: (m: MaskDraft) => void }) {
+/** A field a mask may name; `category` ones come from the form schema (ADR-015 D7). */
+interface MaskField {
+  key: string
+  title: string
+  category: boolean
+}
+
+function MaskOptions({ fields }: { fields: MaskField[] }) {
   const t = useT()
-  const unknown = isUnknownField(m, { properties: Object.fromEntries(fields.map((f) => [f, {}])) })
+  const category = fields.filter((f) => f.category)
+  // A type without categories lists plain keys, as before.
+  if (category.length === 0) return fields.map((f) => <option key={f.key}>{f.key}</option>)
+  const option = (f: MaskField) => (
+    <option key={f.key} value={f.key}>
+      {t(f.category ? "admin.mask.categoryOption" : "admin.mask.option", { title: f.title, key: f.key })}
+    </option>
+  )
+  return (
+    <>
+      <optgroup label={t("admin.mask.sharedGroup")}>{fields.filter((f) => !f.category).map(option)}</optgroup>
+      <optgroup label={t("admin.mask.categoryGroup")}>{category.map(option)}</optgroup>
+    </>
+  )
+}
+
+function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: MaskField[]; errors: string[]; onChange: (m: MaskDraft) => void }) {
+  const t = useT()
+  const unknown = isUnknownField(m, { properties: Object.fromEntries(fields.map((f) => [f.key, {}])) })
+  const category = fields.find((f) => f.key === m.field && f.category)
   const outside = writeOutsideRead(m)
   return (
-    <li className="flex flex-col gap-2 rounded-md border p-3" data-testid={`mask-${m.field}`}>
+    <li className="flex flex-col gap-2 rounded-md border bg-card p-3" data-testid={`mask-${m.field}`}>
       <ErrorList lines={errors} />
       <div className="flex flex-wrap items-center gap-3">
         {m.orig !== null ? (
           // A mask the server returned keeps its field: moving it would unmask the old field. Remove it and add a new one instead.
           <span>
-            <code>{m.field}</code> {unknown ? <span className={tagClass}>{t("admin.mask.unknown")}</span> : null}
+            {category ? <span className="mr-1 font-medium">{category.title}</span> : null}
+            <code>{m.field}</code> {category ? <span className={tagClass}>{t("admin.mask.categoryTag")}</span> : null} {unknown ? <span className={tagClass}>{t("admin.mask.unknown")}</span> : null}
           </span>
         ) : (
           <label className="flex items-center gap-2 text-sm">
             {t("admin.mask.field")}
             <select className={`${inputClass} w-auto`} value={m.field} onChange={(e) => onChange({ ...m, field: e.target.value })}>
               <option value="">{t("admin.mask.pick")}</option>
-              {fields.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
+              <MaskOptions fields={fields} />
             </select>
           </label>
         )}
@@ -247,7 +278,7 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: str
   )
 }
 
-function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded; onReload: () => void }) {
+function Editor({ typeKey, loaded, onReload, filed, onFiled, onEdit }: { typeKey: string; loaded: Loaded; onReload: () => void; filed: AccessChangeRequest | null; onFiled: (r: AccessChangeRequest) => void; onEdit: () => void }) {
   const t = useT()
   const api = useApi()
   const qc = useQueryClient()
@@ -267,14 +298,30 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   const [errors, setErrors] = React.useState<Tagged[]>([])
   const [warnings, setWarnings] = React.useState<Tagged[]>([])
   const [saved, setSaved] = React.useState(false)
+  // The second-approval refusal (409) of the last publish: why the change widens access.
+  const [needed, setNeeded] = React.useState<readonly AccessChangeReason[] | null>(null)
+  const [evaluation, setEvaluation] = React.useState<AccessEvaluation | null>(null)
+  const [evalStatus, setEvalStatus] = React.useState<EvalStatus>("idle")
+  const filing = useIdempotencyKey()
+  const neededRef = React.useRef<HTMLDivElement>(null)
   useUnsavedWarning(dirty)
+  React.useEffect(() => {
+    if (needed) neededRef.current?.focus()
+  }, [needed])
 
   const touch = () => {
     idem.renew()
+    filing.renew()
+    setNeeded(null)
+    onEdit()
     setDirty(true)
     setSaved(false)
   }
-  const fields = Object.keys(properties((type.data?.schema ?? {}) as Obj))
+  const shared = properties((type.data?.schema ?? {}) as Obj)
+  const fields: MaskField[] = Object.entries(properties(formSchemaOf(type.data))).map(([key, p]) => {
+    const title = (p as Obj).title
+    return { key, title: typeof title === "string" && title ? title : key, category: !Object.hasOwn(shared, key) }
+  })
   const states = ((type.data?.states as { states?: string[] } | undefined)?.states ?? []) as string[]
   const live = masks.filter((m) => !m.removed)
   // Names of the people the rules mention, looked up once for all the sentences.
@@ -286,10 +333,49 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   })()
   const invalid = condBad || rules.some((r) => r.touched && ruleErrors(r, rules).length > 0) || live.some((m) => m.field === "" || writeOutsideRead(m))
 
+  // The live dry run (A1-9): while the draft is edited, 300 ms after the last change. A failed or rate-limited check never blocks editing.
+  const skipEval = !dirty || condBad || conflict || live.some((m) => m.field === "")
+  React.useEffect(() => {
+    if (skipEval) {
+      setEvalStatus("idle")
+      if (!dirty) setEvaluation(null)
+      return
+    }
+    let alive = true
+    const timer = setTimeout(() => {
+      setEvalStatus("pending")
+      let body: { document: unknown; masks: unknown }
+      try {
+        body = { document: docOf(base, rules, condText), masks: masksOf(masks) }
+      } catch {
+        setEvalStatus("idle")
+        return
+      }
+      api.access
+        .evaluate(typeKey, body, { version })
+        .then((out) => {
+          if (!alive) return
+          setEvaluation(out)
+          setEvalStatus("ok")
+        })
+        .catch((e: unknown) => {
+          if (!alive) return
+          if (e instanceof NavaProblem && e.status === 412) setConflict(true)
+          setEvalStatus(e instanceof NavaProblem && e.status === 429 ? "limited" : "failed")
+        })
+    }, 300)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [api, typeKey, base, rules, masks, condText, version, dirty, skipEval])
+  // The server's sentence is shown as it is, without its JSON pointer: the pointer only says which card to put it on.
+  const evalProblems = evaluation && evalStatus !== "pending" ? tag(evaluation.problems.map((p) => ({ pointer: p.pointer, message: p.message })), rules.map((r) => r.id), live.map((m) => m.id)).map((m) => ({ ...m, line: { message: m.line.message } })) : []
+
   // A message belongs to the rule or mask it was returned for, whatever its position is now. One whose
   // rule or mask is gone is dropped; one that names neither goes at the top.
-  const on = (id: string) => [...errors, ...warnings].filter((m) => m.target === id).map((m) => errorLine(m.line))
-  const topLines = [...(top ? [top] : []), ...[...errors, ...warnings].filter((m) => m.target === null).map((m) => errorLine(m.line))]
+  const on = (id: string) => [...errors, ...warnings, ...evalProblems].filter((m) => m.target === id).map((m) => errorLine(m.line))
+  const topLines = [...(top ? [top] : []), ...[...errors, ...warnings, ...evalProblems].filter((m) => m.target === null).map((m) => errorLine(m.line))]
 
   async function save() {
     setBusy(true)
@@ -309,6 +395,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       setRules(nextRules)
       setMasks(nextMasks)
       setCondText(null)
+      setNeeded(null)
+      setEvaluation(null)
       setWarnings(tag(out.warnings ?? [], nextRules.map((r) => r.id), nextMasks.map((m) => m.id)))
       setDirty(false)
       setSaved(true)
@@ -316,8 +404,10 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       qc.setQueryData(["admin", "access", tenant, typeKey], out)
       await qc.invalidateQueries({ queryKey: ["admin", "access-masks"] })
     } catch (e) {
+      idem.refused(e)
       const p = problemOf(e)
       if (p.conflict) setConflict(true)
+      else if (e instanceof NavaProblem && e.status === 409 && e.code === "second_approval_required") setNeeded(e.reasons ?? [])
       else {
         setTop(p.detail)
         setErrors(tag(p.fields, sentRules, sentMasks))
@@ -327,11 +417,58 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
     }
   }
 
+  async function requestApproval() {
+    setBusy(true)
+    setTop(null)
+    try {
+      const req = await api.accessChangeRequests.fileAcl(typeKey, { document: docOf(base, rules, condText), masks: masksOf(masks), base_acl_version: version }, { idempotencyKey: filing.current() })
+      void qc.invalidateQueries({ queryKey: ["admin", "access-requests"] })
+      onFiled(req)
+    } catch (e) {
+      filing.refused(e)
+      const p = problemOf(e)
+      if (p.conflict) setConflict(true)
+      else setTop(p.detail)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const titles = Object.fromEntries(fields.map((f) => [f.key, f.title]))
+
   return (
     <div className="flex flex-col gap-6">
+      {filed ? (
+        <div role="status" data-testid="request-filed" className={`flex flex-col gap-1 rounded-md border p-3 ${tone("success")}`}>
+          <strong>{t("approval.filed.title")}</strong>
+          <p className="text-sm">{t("approval.filed.body")} <TenantDateTime value={filed.expires_at} /></p>
+          <ZoneCaption />
+          <Link to="/admin/access-change-requests/$id" params={{ id: filed.id }} className="w-fit text-sm underline">
+            {t("approval.filed.view")}
+          </Link>
+        </div>
+      ) : null}
+      {needed ? (
+        <div ref={neededRef} tabIndex={-1} role="alert" data-testid="needs-approval" className={`flex flex-col gap-2 rounded-md border p-3 ${tone("warning")}`}>
+          <strong>{t("approval.needed.title")}</strong>
+          <p className="text-sm">{t("approval.needed.body")}</p>
+          <ul className="list-disc pl-5 text-sm">
+            {needed.map((r, i) => (
+              <li key={i}>{reasonText(t, r, (n) => rules[n]?.name)}</li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <Button type="button" disabled={busy} onClick={() => void requestApproval()}>
+              {t("approval.needed.request")}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setNeeded(null)}>
+              {t("approval.needed.keep")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {loaded.version === 0 && version === 0 ? <p data-testid="no-policy" role="status">{t("admin.access.none")}</p> : null}
       {conflict ? (
-        <div role="alert" data-testid="conflict" className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
+        <div role="alert" data-testid="conflict" className={`flex flex-col gap-2 rounded-md border p-3 ${tone("danger")}`}>
           <p>{t("admin.conflict.body")}</p>
           <Button type="button" variant="outline" className="self-start" onClick={onReload}>
             {t("state.conflict.reload")}
@@ -341,11 +478,13 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       <ErrorList testId="save-errors" lines={topLines} />
       {saved ? <p role="status">{t("admin.access.saved", { version })}</p> : null}
 
+      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
       <section aria-label={t("admin.access.rules")} className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("admin.access.rules")}</h2>
         <ul className="flex flex-col gap-2">
           {rules.map((r) => (
-            <li key={r.id} className="flex flex-col gap-2 rounded-md border p-3" data-testid={`rule-${r.name || "new"}`}>
+            <li key={r.id} className="flex flex-col gap-2 rounded-md border bg-card p-3" data-testid={`rule-${r.name || "new"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <strong>{r.name || t("admin.rule.unnamed")}</strong>
                 {r.ops.map((o) => (
@@ -354,7 +493,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
                   </span>
                 ))}
                 <RuleSentence r={r} label={labels} />
-                <span className="ml-auto flex gap-2">
+                <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
                   <Button type="button" variant="outline" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
                     {t("admin.rule.edit", { name: r.name || "?" })}
                   </Button>
@@ -402,13 +541,18 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       </section>
 
       <div className="flex items-center gap-3 border-t pt-3">
-        <Button type="button" disabled={busy || invalid} onClick={() => void save()}>
+        <Button type="button" disabled={busy || invalid || hasProblems(evaluation) && evalStatus !== "pending"} onClick={() => void save()}>
           {t("admin.access.save")}
         </Button>
         {invalid ? <span className="text-sm text-muted-foreground">{t("admin.access.fixFirst")}</span> : null}
       </div>
 
       <Explainer typeKey={typeKey} unsaved={dirty} version={version} />
+      </div>
+      <div className="min-w-0 lg:sticky lg:top-6 lg:col-span-5 lg:self-start">
+        <ImpactPanel status={evalStatus} evaluation={evaluation} policyName={(n) => rules[n]?.name} titles={titles} />
+      </div>
+      </div>
     </div>
   )
 }
@@ -417,18 +561,20 @@ export function Access({ typeKey }: { typeKey: string }) {
   const t = useT()
   const q = useAccess(typeKey)
   const [loads, setLoads] = React.useState(0)
+  const [filed, setFiled] = React.useState<AccessChangeRequest | null>(null)
   if (q.isPending) return <Spinner />
-  if (q.error && q.data === undefined) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
+  // A failed background refresh keeps the editor and its unsaved draft on screen (see isBlocking).
+  if (isBlocking(q.error, q.data !== undefined)) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin")} />
   if (q.data === undefined) return <Spinner />
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
-      <div className="flex items-center gap-3">
+    <div className="flex max-w-6xl flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">{t("admin.access.title", { key: typeKey })}</h1>
         <Link to="/admin/types/$key" params={{ key: typeKey }} className="text-sm underline">
           {t("admin.access.back")}
         </Link>
       </div>
-      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} onReload={() => void q.refetch().then(() => setLoads((n) => n + 1))} />
+      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} filed={filed} onFiled={(r) => { setFiled(r); setLoads((n) => n + 1) }} onEdit={() => setFiled(null)} onReload={() => void q.refetch().then(() => { setFiled(null); setLoads((n) => n + 1) })} />
     </div>
   )
 }

@@ -6,7 +6,14 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted](decisions/2026-12-20-s55-layout-and-approval-screens.md)
+- [2026-12-20: PLAN-022 and PLAN-021 follow ADR-022-A1: the tenant fence covers background jobs only](decisions/2026-12-20-plan-022-adr-022-a1.md)
+- [2026-12-20: P16-01 (TICK-1489) replaces S53's tenant state guard; S63 goes before S36](decisions/2026-12-20-p16-01-replaces-s53-state-guard.md)
+- [2026-12-19: PLAN-022: ADR-022 (removing a tenant) lands as S64 (TICK-1481), after the fence spike, S67 and S75](decisions/2026-12-19-plan-022-adr-022.md)
+- [2026-12-17: PLAN-012 takes in ADR-011-A1 (customer labels in addresses) without a new task](decisions/2026-12-17-plan-012-adr-011-a1.md)
+- [2026-12-16: PLAN-021: ADR-021 (customer pods) starts with groundwork only: S36 with workflow positions, ADR-011-A1 and the load test](decisions/2026-12-16-plan-021-adr-021.md)
 - [2026-12-16: PLAN-020: ADR-020 (512 Temporal history shards) lands as one task in Milestone 2, before the load test](decisions/2026-12-16-plan-020-adr-020.md)
+- [2026-12-16: PLAN-019: typed links (S83, S84) are postponed; date starts, actions and rules go ahead](decisions/2026-12-16-plan-019-links-postponed.md)
 - [2026-12-15: PLAN-019: ADR-019 (date starts, named actions, rules, typed links) lands as S77 to S84, phase 1 right after S53](decisions/2026-12-15-plan-019-adr-019.md)
 - [2026-12-14: PLAN-011-E5: ADR-010-E5 (create forms send only set fields) lands as three tasks under TICK-1559](decisions/2026-12-14-plan-011-e5-adr-010-e5.md)
 - [2026-12-12: PLAN-011-A7: ADR-010-A7 (write-field allow-list) lands as three tasks under TICK-1546](decisions/2026-12-12-plan-011-a7-adr-010-a7.md)

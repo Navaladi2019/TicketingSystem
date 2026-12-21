@@ -1,0 +1,30 @@
+meta {
+  name: S63.6 listTenants 200: --domain tenant-a.test
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?domain={{seed_domain_a}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('exactly tenant A', () => {
+    expect(b.tenants.length).to.eql(1);
+    expect(b.tenants[0].id).to.eql('00000000-0000-4000-8000-0000000000a1');
+    expect(b.tenants[0].domains).to.include(bru.getVar('seed_domain_a'));
+  });
+}
+
+docs {
+  Only the tenant that owns the domain. The domain is lower-cased first.
+}

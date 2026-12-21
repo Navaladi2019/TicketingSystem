@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
@@ -60,6 +61,9 @@ type options struct {
 	// fieldIndexPool is the nava_app pool of the operator's promote and
 	// demote routes (WithOperatorFieldIndex).
 	fieldIndexPool *pgxpool.Pool
+	// tenantListPool is the nava_tenant_list pool of the operator's tenant
+	// list and lookup routes (WithOperatorTenantList).
+	tenantListPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
@@ -77,6 +81,12 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
+	// dateCountLimit is the most already-due records a workflow publish
+	// counts; 0 is datesweep.DefaultCountLimit.
+	dateCountLimit int
+	// changeRequestTTL is how long an access change request may wait; 0 is
+	// the default.
+	changeRequestTTL time.Duration
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
@@ -96,6 +106,12 @@ type options struct {
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// impactSets overrides the cap on an access dry run's membership sets
+	// (WithImpactSets); tests only.
+	impactSets int
+	// onImpactFold is called before an access dry run counts, after its
+	// transaction (WithImpactFold); tests only.
+	onImpactFold func(context.Context, uuid.UUID)
 	// linkCap overrides the links read cap (WithLinkCap); tests only.
 	linkCap      int
 	linkPageSize int
@@ -184,6 +200,17 @@ func WithCursors(k *cursor.Keyring) Option { return func(o *options) { o.cursors
 // policy's rules and masks (NAVA_ACL_MAX_DOCUMENT_BYTES). Without it the route
 // uses the 32 KiB default.
 func WithACLMaxDocumentBytes(n int) Option { return func(o *options) { o.aclMaxBytes = n } }
+
+// WithDateCountLimit sets the most already-due records the publish of a date
+// trigger counts before it answers capped (ADR-019 D11). Without it the limit
+// is 10,000.
+func WithDateCountLimit(n int) Option { return func(o *options) { o.dateCountLimit = n } }
+
+// WithChangeRequestTTL sets how long an access change request may wait for
+// its approval (NAVA_ACCESS_REQUEST_TTL). Without it the default is 7 days.
+func WithChangeRequestTTL(d time.Duration) Option {
+	return func(o *options) { o.changeRequestTTL = d }
+}
 
 // OperatorOnly restricts the handler to the operator routes.
 func OperatorOnly() Option { return func(o *options) { o.operatorOnly = true } }

@@ -112,7 +112,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [nava-worker](nava-worker.md) | platform | `:9090` admin | none | `nava_worker` | PLAN-001 T31b (TICK-159) |
 | [nava-relay](nava-relay.md) | platform | `:9090` admin | none | `nava_relay` | PLAN-001 T30b (TICK-85) |
 | [nava-purge](nava-purge.md) | platform | `:9090` admin | none | `nava_purge` | PLAN-001 T13 (TICK-143) |
-| [nava-onboard](nava-onboard.md) | platform | `:8081` operator API, `:9090` admin | none | `nava_app`, `nava_onboard` | PLAN-001 T21b (TICK-234) |
+| [nava-onboard](nava-onboard.md) | platform | `:8081` operator API, `:9090` admin | none | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
 | [nava-groupsync](nava-groupsync.md) | platform | `:9090` admin | none | `nava_groupsync` | PLAN-001 T21b (TICK-234) |
 
 "Introduced by" names the work that first added the service to the compose file. The story manifest does not list these yet, so they are named in prose here, not linked.

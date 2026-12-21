@@ -2,22 +2,22 @@
 title: "The tenant theme"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-007-A2-requester-widget-v2.md, docs/adr/ADR-007-E1-a2-border-contrast-pair.md, internal/tenantsettings/theme/theme.go, internal/tenantsettings/theme/contrast.go, internal/tenantsettings/themestore.go, internal/server/tenanttheme.go, cmd/nava-themecheck/main.go, docs/quality/release-checklist.md, tokens/test/theme-corpus.json, tokens/test/theme-fixtures.json, tokens/src/contrast.ts]
+sources: [docs/adr/ADR-007-A2-requester-widget-v2.md, docs/adr/ADR-007-E1-a2-border-contrast-pair.md, docs/adr/ADR-007-E2-hover-contrast-pair.md, console/src/portal/theme.ts, internal/tenantsettings/theme/theme.go, internal/tenantsettings/theme/contrast.go, internal/tenantsettings/themestore.go, internal/server/tenanttheme.go, cmd/nava-themecheck/main.go, docs/quality/release-checklist.md, tokens/test/theme-corpus.json, tokens/test/theme-fixtures.json, tokens/src/contrast.ts]
 normative: docs/adr/ADR-007-A2-requester-widget-v2.md
-adrs: [ADR-007-A2, ADR-007-E1]
-stories: [S50]
+adrs: [ADR-007-A2, ADR-007-E1, ADR-007-E2]
+stories: [S50, S52]
 operations: [getTenantTheme, putTenantTheme]
 tables: [tenant_theme]
 packages: [internal/tenantsettings/theme, internal/tenantsettings, cmd/nava-themecheck]
 invariants: [I1, I2, I4, I7, I8]
-tests: [TestTenantThemeSetAndRead, TestTenantThemeAuth, TestClientGateFrontsTheThemeRead, TestTenantThemeCorpusRefused, TestTenantThemeContrastPairs, TestTenantThemeIfMatchAndReplay, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTenantThemeConcurrentChangesFromOneETag, TestSpikeS3Corpus, TestPairsMatchTokens, TestLightNeverFillsDark, TestEveryPairFailsInBothModes, TestFailingThemeExitsOneAndNamesTenantAndPair]
+tests: [TestTenantThemeSetAndRead, TestTenantThemeAuth, TestClientGateFrontsTheThemeRead, TestTenantThemeCorpusRefused, TestTenantThemeContrastPairs, TestTenantThemeHoverContrast, TestTenantThemeIfMatchAndReplay, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTenantThemeConcurrentChangesFromOneETag, TestSpikeS3Corpus, TestPairsMatchTokens, TestLightNeverFillsDark, TestEveryPairFailsInBothModes, TestFailingThemeExitsOneAndNamesTenantAndPair]
 ---
 
-Delivered by [S50](../stories/s50.md).
+Delivered by [S50](../stories/s50.md). The screens that set and show it, and the hover pair, are [S52](../stories/s52.md), on its story branch.
 
 ## Purpose
 
-A tenant admin can give the hosted portal the tenant's own colours, corner radius and font. The server accepts only a short list of settings in a fixed format, and refuses colours that make text hard to read. The portal that applies the theme is S52; the embedded widget ignores it, because the host page themes the widget.
+A tenant admin can give the hosted portal the tenant's own colours, corner radius and font. The server accepts only a short list of settings in a fixed format, and refuses colours that make text hard to read. An admin sets it on the [Portal theme](console-admin.md#portal-theme-s52) screen, and the [portal applies it](console-portal.md#the-tenants-theme-s52) after sign-in. The embedded widget ignores it, because the host page themes the widget.
 
 <!-- gen:operations ids=getTenantTheme,putTenantTheme -->
 
@@ -59,6 +59,8 @@ After the format check, the tenant's values are laid over the `@nava/tokens` def
 
 The Go list must equal `tokens/src/contrast.ts` (`TestPairsMatchTokens`). A grey `color-bg` can fail on `border-strong/bg`, although the tenant cannot set `border-strong`. That is intended ([ADR-007-E1](../adr/adr-007-e1.md)).
 
+A setting the tenant leaves out uses our default; no colour is worked out from another. So a `#ffd400` accent with black text fails on `on-accent/accent-hover` at 2.38:1, because our default hover colour is dark blue. Setting `color-accent-hover` as well, for example to `#e6bf00`, passes ([ADR-007-E2](../adr/adr-007-e2.md)).
+
 ## Order of checks on PUT
 
 | # | Check | Answer |
@@ -81,7 +83,9 @@ A new default colour can break a saved theme that passed before. So before each 
 
 Exit 1 names each failing tenant and pair, never a colour, and **blocks the release**. The defaults are fixed instead, because there is no way to notify tenants.
 
+**One exception: the pair `on-accent/accent-hover`** ([ADR-007-E2](../adr/adr-007-e2.md), E2-5). A theme saved before that pair existed can fail it. It stays saved and in use, but it still blocks the release. The defaults are not changed for it, because no usable hover colour suits both our white button text and a tenant's dark one. The Technical Lead asks the tenant's admin to set `color-accent-hover`.
+
 ## Related
 
 - [Design system](design-system.md), the tokens and their defaults.
-- [ADR-007-A2](../adr/adr-007-a2.md) (A2-5) and [ADR-007-E1](../adr/adr-007-e1.md).
+- [ADR-007-A2](../adr/adr-007-a2.md) (A2-5), [ADR-007-E1](../adr/adr-007-e1.md) and [ADR-007-E2](../adr/adr-007-e2.md).

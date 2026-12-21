@@ -1,0 +1,29 @@
+meta {
+  name: X6.37 A stale If-Match: 412
+  type: http
+  seq: 37
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-oldtag
+  If-Match: "stale"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}

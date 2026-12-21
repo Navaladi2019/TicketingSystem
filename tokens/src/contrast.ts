@@ -16,6 +16,7 @@ const ui = (fg: string, bg: string): ContrastPair => ({ fg, bg, required: 3 })
 
 export const contrastPairs: readonly ContrastPair[] = [
   aa("on-accent", "accent"),
+  aa("on-accent", "accent-hover"),
   aa("accent-text", "surface"),
   aa("accent-text", "bg"),
   aa("accent-text", "accent-subtle"),

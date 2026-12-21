@@ -7,12 +7,16 @@ date: 2026-12-14
 issue: TICK-1558
 rfc: RFC-043 rev 2 (docs/adr/ADR-019/rfc/RFC-043-tenant-ontology.md)
 supersedes: none
-amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date sweep only); ADR-004 (subject type action_run, action run, and masking of action inputs, D12); ADR-010 D11 Q1 (answered: one expression tree); ADR-012 D8 (apply.actions = the actions below; apply.fields is dropped before it ships); D-3-33 (links can be removed, and workflows may write them)"
+amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date sweep only); ADR-004 (subject type action_run, action run, and masking of action inputs, D12); ADR-010 D11 Q1 (answered: one expression tree); ADR-012 D8 (apply.actions = the actions below; apply.fields is dropped before it ships); D-3-33 (links can be removed, and workflows may write them); ADR-006 D7 (one more side-table reader, internal/datesweep/sweep.go, pageSQL only, the date sweep's platform read of rfv_ts or px_ts_1; only (date, record_id) leaves the query; erratum ADR-019-E1)"
 ---
 
 # ADR-019: One shared model for workflows, assignment and AI
 
 **Status: ACCEPTED, 2026-12-14.** The owner said we need not follow Palantir's documentation, only what is viable here, and asked for "30 days before a contract expires" on Temporal. This text is therefore smaller than RFC-043 rev 1, with one addition, D11. The Technical Architect, Security and the Postgres specialist re-checked it: D11 and D3 hold, no path between tenants was found, and all their findings were text changes, now included. The CTO accepted D11 in place of the Q5 ruling. All three confirmed their items, and the Solution Architect accepted it after the CTO's go-ahead (TICK-1558, RFC-043 thread).
+
+> **Amended by [[ADR-019-A1-assignment-fairness-and-link-cap]]** (ACCEPTED 2026-12-17, after the SP-2 speed test failed): who can be assigned and what "open" means (D2, D8), a kept count for `least_open`, the order of locks (D9), a list of skipped dates (D11). Where the two differ, A1 wins. **Links (D3, and `linked` in D7) are postponed** by the owner (TICK-1583, 2026-12-16); A1 keeps their rules for later.
+>
+> **Amended by [[ADR-019-A3-actions-on-the-record-type]]** (ACCEPTED 2026-12-17, TICK-1595): there is no shared document and no `ontology_versions`. Each record type has its own document with its actions and rule sets (D1, D2, D4, D8), and a workflow version pins one version of it (D9). A hidden field in an action's criteria refuses (D5, D6), a new condition checks that a person is in the chosen team (D7), and an AI step is checked against two versions of the action (D13). D3 and D12 change slightly. Where they differ, A3 wins. Below, read "the ontology" as "the record type's document".
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
@@ -88,7 +92,7 @@ sequenceDiagram
 - **S8 no longer arises:** there is no separate rule-author role. If one is added later, S8 (a)–(d) are its conditions. S10 and S11 go with the features they concern.
 - **Temporal server:** the Temporal Authorizer allows `date.sweep` as a start-only type, so the new Temporal server image ships before any date trigger can be published. `worker.enableScheduler` stays `false`.
 - **Suggested order:** (1) D11 and `when`, which need no ontology; (2) D1, D2, D4–D7, D12; (3) D8, D9; (4) D3; (5) D13 with S38, S40 and S42. The Technical Lead decides, including whether those stories wait (Q3) and which side effects come first (Q4).
-- **Parent records:** ADR-001-A5 (A5-6), ADR-004 (R2) and D-3-33 each carry an "Amended by ADR-019" line.
+- **Parent records:** ADR-001-A5 (A5-6), ADR-004 (R2), D-3-33 and ADR-006 D7 (added by [erratum E1](ADR-019-E1-d11-sweep-reads-adr-006-date-index.md)) each carry an "Amended by ADR-019" line.
 - **Backlog to update in the plan:** TICK-1354, TICK-1360, TICK-1361, TICK-1333.
 
 ## Acceptance tests
@@ -123,7 +127,7 @@ Every row also tests 401 and that another tenant's id is 404. Refusals write not
 
 | Operation | Scenarios |
 |---|---|
-| `GET`, `PUT /api/v1/ontology/draft` | 200; 403 not an admin; 412 stale; 422 bad shape, unknown reference, over a cap |
+| `GET`, `PUT /api/v1/ontology/draft` (replaced by [A3](ADR-019-A3-actions-on-the-record-type.md#api-test-scenarios), as are the next two rows) | 200; 403 not an admin; 412 stale; 422 bad shape, unknown reference, over a cap |
 | `POST /api/v1/ontology/draft:publish` | 200 with impact report; 403; 412; 422; repeat with the same key publishes once |
 | `GET /api/v1/ontology/versions/{n}` | 200; 403; 404 |
 | `POST …/actions/{key}` | 200; 200 replay, writes once; 403; 404 unknown action or unreadable record; 409 key reused with another body; 412; 422 inputs, `action_criteria_failed`, `link_target_not_found`, `link_cardinality` |

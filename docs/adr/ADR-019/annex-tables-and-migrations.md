@@ -4,6 +4,8 @@ This annex holds the detail behind [ADR-019](../ADR-019-tenant-ontology.md) D3, 
 
 **Rules for every new table here:** `tenant_id` comes first in every key and index. RLS is enabled and forced, with one policy per command. Every foreign key includes `tenant_id`, because PostgreSQL's foreign-key checks ignore RLS and a plain key would accept another tenant's id.
 
+**Amended by [ADR-019-A3](../ADR-019-A3-actions-on-the-record-type.md):** `action_run` stores the version of the record type's document where section 3 says "ontology version", and link types, if they return, get their own publish route (section 1 says "when an ontology is published").
+
 ## 1. Links (D3)
 
 ### Tables

@@ -188,7 +188,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	hosts := newFakeHostAdmin()
 	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
-		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool),
+		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
 		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)
@@ -413,8 +413,19 @@ func TestGetMeTombstonedAndDisabledPrincipals(t *testing.T) {
 	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "a-admin", "tenant-a", "org-a"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
 
 	// A tenant that is not active resolves to nobody.
-	execTenant(t, v.e.super, platformtest.StateChange, v.e.b.id, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", v.e.b.id)
-	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "b-admin", "tenant-b", "org-b"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
+	c := uuid.New()
+	execTenant(t, v.e.super, platformtest.Create, c, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", c)
+	execTenant(t, v.e.super, platformtest.Update, c, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, 'org-c', '{idp-c}')", c, v.realm.Issuer())
+	if _, err := v.e.super.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at) VALUES ($1, $1, 'c-user', true, '[]', now())", c); err != nil {
+		t.Fatal(err)
+	}
+	tokC := v.tenantToken(t, "c-user", "tenant-c", "org-c")
+	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", tokC, "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
+	// Control: its state was the only reason.
+	execTenant(t, v.e.super, platformtest.StateChange, c, "UPDATE tenants SET state = 'active' WHERE id = $1", c)
+	if rec := v.call(t, http.MethodGet, "/api/v1/me", tokC, "", ""); rec.Code != http.StatusOK {
+		t.Fatalf("tenant C once active = %d: %s", rec.Code, rec.Body)
+	}
 }
 
 // covers: getMe 429

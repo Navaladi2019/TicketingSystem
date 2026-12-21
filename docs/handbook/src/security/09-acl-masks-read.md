@@ -2,14 +2,14 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
+sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md, docs/data/access-change-request.md, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/onboard/twoperson.go]
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
-adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7]
+adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7, ADR-012-A1]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60]
-tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55]
+tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding, access_change_request]
 packages: [internal/authz, internal/tenancy/isolation]
-tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead]
+tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead, TestAccessVersionsAreInsertedBehindTheGate, TestClassifyIsSound, TestApproveChangeRequestRefusals, TestSharedEmail, TestSharedLink, TestMissingEmailIsNotSeparate, TestIntegrationRequesterIsNotASecondPerson, TestStoredRequestOfAnIntegrationIsNotApproved, TestApproveAndWithdrawRace, TestEvaluateAccessReadsNoRecordAndWritesNothing, TestImpactCountsOnlyTheTransactionsTenant, TestReadsMaskedFieldCoversTheTrace]
 ---
 
 ## Boundary
@@ -256,9 +256,13 @@ data is in it:
 
 | Area | Screens walked | What the walk does there |
 |---|---|---|
-| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button |
+| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button. Opens the dialog of the first action the request offers ([S52](../stories/s52.md)) |
 | [Workspace](../system/console-workspace.md) (S48, S76) | The queue, its No group view, New ticket, the ticket | Submits the form. Checks the details, conversation and history one by one, and clicks every **Copy id** button |
-| [Admin](../system/console-admin.md) (S49) | A type's Fields page, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
+| [Admin](../system/console-admin.md) (S49, S61) | A type's Fields and Categories tabs, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
+
+The Fields and Categories tabs read the type's definition, never a ticket, so they can't show a ticket's value. They are walked for leaks, but the "mask removed" red path leaves them out. The Categories tab came with [S61](../stories/s61.md).
+
+The walk lets a request go straight to Keycloak only when it goes to Keycloak's own origin **and** a `/realms/` path. Before S61 the path alone was enough, so a console page under `/realms/` would have skipped the stub (`console/e2e/canary/gaps.spec.ts`).
 
 Each part must show `CANARY-V` on its own, so one failed call cannot hide
 behind another. Each **Copy id** button must copy a principal id.
@@ -276,6 +280,14 @@ The type's own definition (`getEntityType`) is exempt: it is configuration and n
 
 These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category or category field; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
 
+### Access change requests (S55)
+
+Added in [S55](../stories/s55.md). The list of access change requests and the page of one request are walked as `approvals: …`. They hold rules, field names and counts, never a record. The stub's requester has `CANARY-V` in their name, so a page that never loaded fails. With the mask removed the answers carry `CANARY-M`, and both screens must fail.
+
+They run against the stub only: on a real stack a request needs a second admin, and the canary has one. The security review accepted that (`AR-S55-02`). The [S55 kit](../../../acceptance/S55/README.md) is the real-stack check of these screens. It masks a salary of 424242 from everyone but HR, and fails if that number is in the page text or an API answer of anyone else it signs in. Hanna, in HR, must see it, which proves the mask is what hides it. The kit runs on every pull request into the S55 story branch, and after that only by hand. So run it by hand when a change touches these screens or the `:evaluate` route.
+
+**What the page sends** is checked too (TICK-1429). A write whose body the browser does not give to the test is a failure, because it was not checked. A Blob or beacon body in WebKit is the known exception.
+
 ### Adding a console route
 
 **A new route turns the `console` job red until it is covered.**
@@ -287,8 +299,8 @@ change:
    loads ticket data. It opens each tab and panel, starts each download, and
    checks `CANARY-V` in each part.
 2. A one-line reason in `NO_RECORD_ROUTES` (`routes.ts`), when it loads none.
-   Today: `/`, the type picker, the types list, new type, edit type and the
-   access rules page.
+   Today: `/`, the type picker, the types list, new type, edit type, the
+   access rules page, the portal theme and the two-person setting.
 
 A reason for a route that is gone, or that has a screen, is red too. A
 download in a format the walk cannot read fails as well. The steps are in the
@@ -350,6 +362,70 @@ tests, all delivered by TICK-1550:
 (`TestCapabilitiesWritableFollowsTheWriteFields`). It is still a hint: every
 write is checked on its own row. Residuals AR-TICK-1546-01 and
 AR-TICK-1546-02 are on the [ADR-010-A7 page](../adr/adr-010-a7.md#residuals).
+
+## Two-person approval (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-6 to
+A1-12. One admin, or one stolen admin session, can no longer widen access
+alone.
+
+**The rule.** While `tenants.access_two_person` is on (the default for every
+tenant), any publish that widens an entity type's access needs a change
+request approved by a second tenant admin. The check is in `authz.publishRaw`,
+the only code that inserts into `acl_versions`, under the type's row lock, so
+every publish path meets it, the coupled publish and onboarding included
+(`TestAccessVersionsAreInsertedBehindTheGate`). The classifier fails closed:
+what it cannot prove narrowing is widening (`TestClassifyIsSound`). The
+approved version is the stored request's bytes, re-checked at approval, with
+`published_by` the approver. Turning the rule off is itself a request a second
+admin approves, and the database refuses any other way for `nava_app`
+([guard](../database/acl.md#the-guard-on-tenantsaccesstwoperson)).
+
+**Approver separation.** At approval the approver must be:
+
+| Check | Refused with |
+|---|---|
+| A tenant admin, read in the transaction | `403 forbidden` |
+| The approver is a person, not an integration or AI | `403 forbidden` |
+| The requester is a person | `403 requester_not_user` at filing; `403 approver_not_separate` at approval of a stored request (`TestStoredRequestOfAnIntegrationIsNotApproved`) |
+| Not the requester (also a database CHECK) | `403 approver_is_requester` |
+| No shared email (case and surrounding space ignored), no shared federated identity (provider and user id), and an admin since before the request (`group_members.added_at`) | `403 approver_not_separate` |
+| Unknown counts as not separate: a missing email on either side, NULL `added_at` or `federated_links`, a common provider with no user id | `403 approver_not_separate` |
+
+Tests: `TestApproveChangeRequestRefusals`, `TestSharedEmail`,
+`TestSharedLink`, `TestMissingEmailIsNotSeparate`,
+`TestIntegrationRequesterIsNotASecondPerson`,
+`TestStoredRequestOfAnIntegrationIsNotApproved`, `TestApproveAndWithdrawRace`.
+The table is tenant-scoped under forced RLS and in the isolation registry; a
+request of another tenant is the same 404 as an unknown one.
+
+**The dry run and the explainer.** `access:evaluate` reads no record, share or
+comment and answers only counts, never values or ids
+(`TestEvaluateAccessReadsNoRecordAndWritesNothing`,
+`TestImpactCountsOnlyTheTransactionsTenant`). The explainer answers
+`400 masked_field`, with no decision, when the decision tests a field hidden
+from the asking admin; otherwise each call leaked one bit of the hidden value
+(`TestReadsMaskedFieldCoversTheTrace`).
+
+**Residuals** (ADR-012-A1 Risks; owner the Security & Multi-Tenancy Reviewer
+unless stated):
+
+| # | Residual | Revisit when |
+|---|---|---|
+| R1 | One person with two separate admin accounts in the identity provider can approve their own change. The separation checks narrow it; they cannot close it. | Any incident, or a tenant asks for separation by device or identity provider. |
+| R5 | Widening through group membership in the identity provider is outside the rule. | A tenant asks for approval of membership changes. |
+| R9 | Widening by record data (a field a condition tests) or by org-unit moves is outside the rule (Low). | A tenant asks, or an incident. |
+| OQ1 | A tenant with one admin cannot approve anything while the rule is on. The answer is default on plus an audited operator override, `nava-onboard two-person-off` ([nava-onboard](../system/nava-onboard.md#turning-the-two-person-rule-off-for-a-one-admin-tenant-s53)). Owner: vknavaladi. | The owner changes the default. |
+
+**Accepted risks.** `AR-TICK-1421-01` (one tenant's dry runs can keep a core
+busy on each replica; one at a time per tenant and replica, 429 above that)
+and `AR-TICK-1422-01` (the operator override counts the admins and writes in
+two transactions, so an admin added in between is missed). Low, not
+registered: with several operators configured, `--operator` is the caller's
+own claim; the command does not authenticate it, and it runs only where the
+`nava_onboard` database URL is.
+
+<!-- gen:accepted-risks ids=AR-TICK-1421-01,AR-TICK-1422-01 -->
 
 ## Fixture that turns it red
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { fieldKind, formSchemaOf, isRecord, parseCategories, type Categories, type JsonSchema } from "@nava/forms-core"
+import { fieldKind, formSchemaOf, isRecord, parseCategories, parseLayout, type Categories, type JsonSchema, type Layout } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { useCapabilities, useMe } from "~/hooks/useMe"
@@ -16,6 +16,8 @@ export interface TypeForm {
   schema: JsonSchema
   base: JsonSchema
   categories: Categories | undefined
+  /** ADR-014 `layout`; null is the default rendering. */
+  layout: Layout | null
 }
 
 /** The published form of a type (ADR-015 D11). A type without categories has `schema === base`. */
@@ -29,7 +31,7 @@ export function useTypeForm(type: string, enabled = true) {
     queryFn: async (): Promise<TypeForm> => {
       const v = await api.entityTypes.get(type)
       const base = (isRecord(v.schema) ? v.schema : {}) as JsonSchema
-      return { schema: formSchemaOf(v), base, categories: parseCategories(v.categories) }
+      return { schema: formSchemaOf(v), base, categories: parseCategories(v.categories), layout: parseLayout(v.layout) }
     },
   })
 }

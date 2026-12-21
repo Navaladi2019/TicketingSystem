@@ -225,13 +225,29 @@ when its input ends, and the server cancels the request on that EOF. The admin's
 
 
 `NAVA_ONBOARD_ADDR`, `NAVA_ADMIN_ADDR`, `NAVA_DATABASE_URL` (as `nava_app`),
-`NAVA_ONBOARD_DATABASE_URL` (as `nava_onboard`), `NAVA_OIDC_ISSUERS`,
+`NAVA_ONBOARD_DATABASE_URL` (as `nava_onboard`), `NAVA_TENANT_LIST_DATABASE_URL`
+(as `nava_tenant_list`, read-only, the tenant list only; 2 connections), `NAVA_OIDC_ISSUERS`,
 `NAVA_ONBOARD_ISSUER` (one of them), `NAVA_OPERATORS` (`issuer|subject,...`),
 `NAVA_OIDC_FETCH_BASE_URL` (optional back channel for discovery and JWKS),
 `NAVA_KEYCLOAK_URL`, `NAVA_KEYCLOAK_REALM`, `NAVA_DIRECTORY_CLIENT_ID/SECRET` (runtime
 account, for the invite) and `NAVA_ONBOARD_CLIENT_ID/SECRET` (onboarding account).
 `NAVA_INVITE_TTL` (default `168h`, at most `720h`) is how long a pending admin invite
 stays valid. Every one but the realm, the TTL and the fetch base URL is required; the process refuses to start without them.
+
+## List and look up tenants (S63)
+
+`nava-operator tenant list` prints every tenant, newest first: id, name, state, email domains and creation date. A tenant whose onboarding did not finish says `provisioning` and its age; finish it by repeating `tenant create` with the same key and body. `nava-operator tenant show <id>` prints one tenant.
+
+```sh
+nava-operator tenant list                          # first 50
+nava-operator tenant list --state provisioning     # also active, suspended
+nava-operator tenant list --domain acme.example    # the tenant that owns the domain
+nava-operator tenant list --limit 200              # page size, 1 to 200
+nava-operator tenant list --all --output json      # every page, one JSON object
+nava-operator tenant show <tenant-id>
+```
+
+Sign-in, `--api-url`, `--issuer-url`, `--output json`, `--verbose` and the exit codes are those of `tenant create`; both commands only read, so a failed call can simply be run again (exit `3`). An unknown id is HTTP 404 (exit `1`). The table strips control characters from names, which a tenant's admin sets; `--output json` prints them as the server sent them. The routes are `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}`; they are served by `nava-onboard` through the database role `nava_tenant_list`, which reads only the columns ADR-016 D1 lists. `nava-core` answers them 501.
 
 ## Retry fails with admin group missing
 

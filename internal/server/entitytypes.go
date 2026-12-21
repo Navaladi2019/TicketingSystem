@@ -430,6 +430,7 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		required *entitytypes.SecretRequiredError
 		quota    *entitytypes.IndexQuotaError
 		busy     *entitytypes.FieldIndexBusyError
+		trigger  *entitytypes.TriggerReferenceError
 	)
 	var conflict *metadata.CategoryFieldConflictError
 	switch {
@@ -449,6 +450,16 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		return formatLinkProblem(err)
 	case errors.As(err, &token):
 		return fieldTokenProblem(token, err)
+	case errors.As(err, &trigger):
+		fields := make([]problem.FieldError, len(trigger.Refs))
+		for i, ref := range trigger.Refs {
+			fields[i] = problem.FieldError{
+				Pointer: "/definition/schema/properties/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(ref.Field),
+				Rule:    "trigger_reference",
+				Detail:  "used by the date trigger of workflow " + ref.Workflow,
+			}
+		}
+		return &problemError{problem.TriggerReference, fields, err}
 	case errors.As(err, &breaking):
 		fields := make([]problem.FieldError, len(breaking.Paths))
 		for i, path := range breaking.Paths {

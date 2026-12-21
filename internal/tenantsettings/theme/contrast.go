@@ -25,6 +25,7 @@ const (
 func Pairs() []Pair {
 	return []Pair{
 		{"on-accent", "accent", aa},
+		{"on-accent", "accent-hover", aa},
 		{"accent-text", "surface", aa},
 		{"accent-text", "bg", aa},
 		{"accent-text", "accent-subtle", aa},

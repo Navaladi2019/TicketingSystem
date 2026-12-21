@@ -1,0 +1,20 @@
+meta {
+  name: S63.14 listTenants 400: limit 201
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?limit=201
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}
