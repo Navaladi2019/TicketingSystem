@@ -467,7 +467,7 @@ export function LayoutTab({ typeKey, version: opened, masked, onDirty, onPublish
         </div>
 
         <section aria-labelledby="layout-preview" className="self-start rounded-md border" data-testid="preview">
-          <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
             <h3 id="layout-preview" className="font-semibold">
               {t("admin.layout.preview")}
             </h3>

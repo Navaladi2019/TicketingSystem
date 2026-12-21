@@ -200,8 +200,8 @@ function Editor({ loaded, reload }: { loaded: Loaded; reload: () => Promise<Load
     const swatch = resolved[token] ?? ""
     return (
       <div key={token} className="flex flex-col gap-1">
-        <div className={stacked ? "flex flex-col items-start gap-1" : "grid grid-cols-[minmax(0,5fr)_minmax(0,5fr)_auto] items-center gap-3"}>
-          <label htmlFor={id} className="truncate font-mono text-sm">{token}</label>
+        <div className={stacked ? "flex flex-col items-start gap-1" : "flex flex-col items-start gap-1 sm:grid sm:grid-cols-[minmax(0,5fr)_minmax(0,5fr)_auto] sm:items-center sm:gap-3"}>
+          <label htmlFor={id} title={token} className="max-w-full truncate font-mono text-sm">{token}</label>
           <div className="flex w-full items-center gap-2">
             {token.startsWith("color-") ? (
               <input
