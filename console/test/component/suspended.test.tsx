@@ -204,6 +204,7 @@ describe("a suspended organization", () => {
   it("tab order is Retry, then Sign in with another account, which signs in again", async () => {
     net.suspended = true
     await open("/portal")
+    await expect.element(heading()).toBeVisible()
     await userEvent.tab()
     expect(document.activeElement).toBe(page.getByRole("button", { name: "Retry" }).element())
     await userEvent.tab()
