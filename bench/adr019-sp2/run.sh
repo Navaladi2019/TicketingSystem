@@ -72,7 +72,7 @@ setup() {
     until docker exec "$pg" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/null 2>&1; do sleep 1; done
     port=$(docker port "$pg" 5432/tcp | head -n 1 | sed 's/.*://')
     go build -o bin/nava-db ./cmd/nava-db
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/sp2-sweep ./bench/adr019-sp2/sweep
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags perf -o bin/sp2-sweep ./bench/adr019-sp2/sweep
     for r in NAVA_MIGRATOR NAVA_APP NAVA_WORKER NAVA_RELAY NAVA_PURGE NAVA_ONBOARD NAVA_GROUPSYNC \
         NAVA_AUDIT_READER NAVA_ERASURE NAVA_BACKUP KEYCLOAK TEMPORAL PGBOUNCER_AUTH; do
         export "DBROLES_PASSWORD_$r=bench"

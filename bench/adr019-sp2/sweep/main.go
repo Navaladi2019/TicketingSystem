@@ -1,3 +1,5 @@
+//go:build perf
+
 // Command sweep is SP-2's (TICK-1583) stand-in for one date.sweep activity
 // (ADR-019 D11, annex 2, TICK-1577 section 5), one worker, no workflow runs:
 // it reads pages of 500 due records, and settles each record, each in its own
