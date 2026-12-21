@@ -1952,13 +1952,13 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>
 </tr>
 <tr>
-<td>AR-TICK-1558-02 (R2, rule speed is not measured)</td>
+<td>AR-TICK-1558-02 (R2, rule speed misses its limit)</td>
 <td>🟡 Low</td>
-<td>The <code>linked</code> condition and the <code>least_open</code> strategy may be slow at scale. Spike SP-2 measures them before rule sets and links are built.</td>
-<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558)</td>
+<td><strong>The trigger fired.</strong> SP-2 (TICK-1583) measured p95 at 800k records: <code>round_robin</code> on one shared cursor 149 ms, <code>least_open</code> in a large tenant 66 to 84 ms, <code>linked</code> from a record with 10,000 links 81 to 699 ms. <code>linked</code> on ordinary records passes (22 to 33 ms). A second run with ADR-019-A1's fixes still misses: <code>least_open</code> 54 to 66 ms for small teams, and conditions asked by people past 5,000 links 60 ms and up. Capped workflow conditions (11 to 22 ms) and <code>round_robin</code> with a rule per client (24 to 37 ms) pass. The owner accepted the <code>least_open</code> misses in small teams. Links are postponed with S83 and S84; the total limit is not decided.</td>
+<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558); the <code>least_open</code> misses accepted by the owner (2026-12-16, option B, TICK-1583)</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
-<td>p95 of <code>ApplyStep</code> over 50 ms at 800k records</td>
-<td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>
+<td><code>least_open</code> p95 over 70 ms for any team size, or any other scored <code>ApplyStep</code> cell over 50 ms, once S81 is built; or work on links restarts</td>
+<td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a>, <a href="../../../docs/adr/ADR-019/spikes/sp2/README.md">SP-2</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1558-03 (R3, the AI picks a permitted but wrong action)</td>
@@ -2356,7 +2356,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/13-console-sign-in.html">&larr; 13. Console sign-in: PKCE, memory-only tokens, logout</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 769e28627e0b (2026-12-21)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 788c283a8a89 (2026-12-21)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
