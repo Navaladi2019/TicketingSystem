@@ -290,3 +290,39 @@ func TestMiddlewareKeyComesFromIdentityAndGate(t *testing.T) {
 		t.Errorf("keys = %+v, want %+v", spy.keys, want)
 	}
 }
+
+// ADR-017 D16 (TICK-1515): outside users, who come through nava-portal with
+// share 0.5, can use up only their half of the tenant's rate. Their refusals
+// spend no tenant token, so the tenant's staff (first-party, no client) still
+// get the other half; another tenant's portal bucket is its own.
+func TestPortalHalfUsedUpStaffStillGetThrough(t *testing.T) {
+	t.Parallel()
+	const burst = 10
+	m := ratelimit.NewMemory(ratelimit.Config{Rate: 1, Burst: burst}, newClock().now)
+	h := newClientHandler(t, m, 0.5)
+
+	granted := 0
+	for range 3 * burst { // outside users keep hammering past their half
+		if doAs(t, h, tenantA, identity.PortalClientID).Code == http.StatusNoContent {
+			granted++
+		}
+	}
+	if granted != burst/2 {
+		t.Fatalf("portal granted %d, want its half %d", granted, burst/2)
+	}
+	if rec := doAs(t, h, tenantA, identity.PortalClientID); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("portal over its half = %d, want 429", rec.Code)
+	}
+	staff := 0
+	for range 2 * burst {
+		if doAs(t, h, tenantA, "").Code == http.StatusNoContent {
+			staff++
+		}
+	}
+	if staff != burst-granted {
+		t.Errorf("staff granted %d with the portal's half used up, want %d", staff, burst-granted)
+	}
+	if rec := doAs(t, h, tenantB, identity.PortalClientID); rec.Code != http.StatusNoContent {
+		t.Errorf("tenant B's portal = %d, want 204 (own buckets)", rec.Code)
+	}
+}
