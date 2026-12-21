@@ -1117,6 +1117,8 @@ jobs:
           path: |
             console/playwright-report
             console/test-results
+            operator-console/playwright-report
+            operator-console/test-results
             widget/playwright-report
             widget/test-results
           if-no-files-found: warn
@@ -1422,9 +1424,16 @@ jobs:
         run: make console-hashed
       - name: Console embed check
         run: make console-embed
+      # TICK-1499 (P16-11): the operator web app's own tests, then its browser run in three engines.
+      - name: Operator console typecheck, unit and component tests
+        run: make operator-console-test
+      - name: Operator console in Chromium, Firefox and WebKit (CI-11 app part)
+        run: make operator-console-e2e
       # TICK-1498 (ADR-016 D11): the operator web app, which only nava-onboard embeds.
       - name: Operator console air-gap guard
         run: make operator-console-airgap
+      - name: Operator console assets carry a content hash
+        run: make operator-console-hashed
       - name: Operator console embed check
         run: make operator-console-embed
       # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
