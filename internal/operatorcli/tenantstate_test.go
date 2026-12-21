@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -421,26 +422,135 @@ func TestStateCommandsRefuseAProvisioningTenant(t *testing.T) {
 	}
 }
 
-// The server went away after the read: the change may or may not have been
-// applied, and the command says how to check.
-func TestStateChangeNetworkErrorSaysHowToCheck(t *testing.T) {
-	f := newStateFake(t, "active", []string{"acme.test"})
+// putAnswer serves the tenant read, then answers the state change with put.
+func putAnswer(t *testing.T, state string, put http.HandlerFunc) *stateFake {
+	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/operator/tenants/{id}", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(f.tenant) // no ETag header: the command falls back to the version
+	mux.HandleFunc("GET /api/v1/operator/tenants/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("ETag", `"2"`)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": tenantA, "display_name": "Acme", "state": state, "state_version": 2, "domains": []string{"acme.test"}})
 	})
-	hijack := httptest.NewServer(mux)
-	t.Cleanup(hijack.Close)
-	f2 := &stateFake{Server: hijack}
-	r := runState(t, f2, tokenEnv1(), nil, "", "tenant", "suspend", tenantA, "--reason", "other", "--confirm-domain", "acme.test")
-	// The PUT route is not served: a 404/405 from the mux is a refusal, not a crash.
-	if r.code == ExitOK {
-		t.Fatalf("exit %d: %s", r.code, r.stdout)
+	mux.HandleFunc("PUT /api/v1/operator/tenants/{id}/state", put)
+	s := httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	return &stateFake{Server: s}
+}
+
+// After the change is sent, an answer the command cannot read leaves the
+// change unknown: it says how to check and exits "retry", never OK. A redirect
+// is refused and not followed.
+func TestStateChangeUnreadableAnswers(t *testing.T) {
+	var followed atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Add(1) }))
+	t.Cleanup(target.Close)
+	check := "nava-operator tenant history " + tenantA
+	for _, c := range []struct {
+		name   string
+		put    http.HandlerFunc
+		exit   int
+		stderr string
+		result string
+	}{
+		{"connection lost", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, ExitRetry, check, "network_error"},
+		{"200 that is not JSON", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") }, ExitRetry, check, "unreadable_response"},
+		{"200 with no tenant id", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"state":"suspended"}`) }, ExitRetry, check, "unreadable_response"},
+		{"redirect", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+		}, ExitRefused, "redirect", "redirect_refused"},
+	} {
+		for _, cmd := range []struct {
+			state string
+			args  []string
+		}{
+			{"active", []string{"tenant", "suspend", tenantA, "--reason", "other", "--confirm-domain", "acme.test"}},
+			{"suspended", []string{"tenant", "reactivate", tenantA, "--reason", "other", "--yes"}},
+		} {
+			f := putAnswer(t, cmd.state, c.put)
+			r := runState(t, f, tokenEnv1(), nil, "", append(cmd.args, "--output", "json")...)
+			var out struct{ Result string }
+			if err := json.Unmarshal([]byte(r.stdout), &out); err != nil {
+				t.Errorf("%s, %s: stdout is not JSON: %q", c.name, cmd.args[1], r.stdout)
+			}
+			if r.code != c.exit || out.Result != c.result || !strings.Contains(r.stderr, c.stderr) {
+				t.Errorf("%s, %s: exit %d, result %q, want %d %q: %s", c.name, cmd.args[1], r.code, out.Result, c.exit, c.result, r.stderr)
+			}
+			if strings.Contains(r.stdout+r.stderr, testToken) {
+				t.Errorf("%s, %s: the token is printed", c.name, cmd.args[1])
+			}
+		}
 	}
-	hijack.Close()
-	r = runState(t, f2, tokenEnv1(), nil, "", "tenant", "reactivate", tenantA, "--reason", "other", "--yes")
-	if r.code != ExitRetry {
-		t.Errorf("a dead server: exit %d: %s", r.code, r.stderr)
+	if n := followed.Load(); n != 0 {
+		t.Errorf("the redirect was followed %d times", n)
+	}
+}
+
+// A server that is down at the first read: retry, and no change was sent.
+func TestStateChangeServerDown(t *testing.T) {
+	f := newStateFake(t, "suspended", nil)
+	f.Close()
+	r := runState(t, f, tokenEnv1(), nil, "", "tenant", "reactivate", tenantA, "--reason", "other", "--yes")
+	if r.code != ExitRetry || len(f.puts) != 0 {
+		t.Errorf("exit %d, puts %v: %s", r.code, f.puts, r.stderr)
+	}
+}
+
+// The terminal closes at the question: nothing is sent.
+func TestStateChangeNoAnswerSendsNothing(t *testing.T) {
+	for state, args := range map[string][]string{
+		"active":    {"tenant", "suspend", tenantA, "--reason", "other"},
+		"suspended": {"tenant", "reactivate", tenantA, "--reason", "other"},
+	} {
+		f := newStateFake(t, state, []string{"acme.test"})
+		r := runState(t, f, tokenEnv1(), &fakeTerm{interactive: true}, "", args...)
+		if r.code != ExitUsage || len(f.puts) != 0 || !strings.Contains(r.stderr, "no answer") {
+			t.Errorf("%s: exit %d, puts %v: %s", args[1], r.code, f.puts, r.stderr)
+		}
+	}
+}
+
+// Refused before anything is sent: a bad --output, and no way to sign in.
+func TestReactivateAndHistoryRefuseBeforeSending(t *testing.T) {
+	f := newStateFake(t, "suspended", []string{"acme.test"})
+	for _, c := range []struct {
+		env  map[string]string
+		args []string
+		want string
+	}{
+		{tokenEnv1(), []string{"tenant", "reactivate", tenantA, "--reason", "other", "--yes", "--output", "xml"}, "--output"},
+		{nil, []string{"tenant", "reactivate", tenantA, "--reason", "other", "--yes"}, "NAVA_OPERATOR_ISSUER_URL"},
+		{nil, []string{"tenant", "history", tenantA}, "NAVA_OPERATOR_ISSUER_URL"},
+	} {
+		r := runState(t, f, c.env, nil, "", c.args...)
+		if r.code != ExitUsage || !strings.Contains(r.stderr, c.want) || len(f.puts)+len(f.queries)+len(f.auth) != 0 {
+			t.Errorf("%v: exit %d, puts %v, queries %v: %s", c.args, r.code, f.puts, f.queries, r.stderr)
+		}
+	}
+}
+
+// A next page is announced, a marker that is not an id is refused, and a
+// server that never ends its pages is stopped at the cap.
+func TestHistoryNextPage(t *testing.T) {
+	entry := `{"id":"00000000-0000-4000-8000-000000000001","occurred_at":"2026-12-20T10:00:00Z","action":"create","actor":"onboarding","after_state":"provisioning"}`
+	for _, c := range []struct {
+		name, body string
+		all        bool
+		exit       int
+		stderr     string
+	}{
+		{"more entries", `{"entries":[` + entry + `],"next_after":"` + tenantA + `"}`, false, ExitOK, "More entries follow"},
+		{"marker is not an id", `{"entries":[],"next_after":"zzz"}`, true, ExitRefused, "not an id"},
+		{"endless pages", `{"entries":[],"next_after":"` + tenantA + `"}`, true, ExitRefused, "stopped"},
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, c.body) }))
+		t.Cleanup(s.Close)
+		args := []string{"tenant", "history", tenantA}
+		if c.all {
+			args = append(args, "--all")
+		}
+		r := runState(t, &stateFake{Server: s}, tokenEnv1(), nil, "", args...)
+		if r.code != c.exit || !strings.Contains(r.stderr, c.stderr) {
+			t.Errorf("%s: exit %d: %s", c.name, r.code, r.stderr)
+		}
 	}
 }
 

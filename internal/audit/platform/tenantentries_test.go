@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // ADR-016 D10: an entry's detail is the RFC 6902 patch from the state before
@@ -116,5 +118,50 @@ func TestBeforeStateCoversEveryLegalTransition(t *testing.T) {
 		if e.BeforeState != from || e.AfterState != to {
 			t.Errorf("%s: view says %s > %s", pair, e.BeforeState, e.AfterState)
 		}
+	}
+}
+
+// Only the three members of the view are read from a patch, and only when they
+// are set; any other path or operation is left out, whatever it holds.
+func TestViewTenantEntryIgnoresOtherPaths(t *testing.T) {
+	e := TenantEntry{Action: ActionStateChange}
+	e.applyDetail([]byte(`[{"op":"remove","path":"/reference"},{"op":"replace","path":"/access_two_person","value":"x"},{"op":"replace","path":"/state","value":"suspended"}]`))
+	if want := (TenantEntry{Action: ActionStateChange, BeforeState: "active", AfterState: "suspended"}); e != want {
+		t.Errorf("got %+v, want %+v", e, want)
+	}
+}
+
+// A limit outside the page bounds is refused before the database is asked.
+func TestListTenantEntriesLimit(t *testing.T) {
+	for _, limit := range []int{-1, 0, MaxTenantEntriesPage + 1} {
+		if _, _, err := ListTenantEntries(t.Context(), nil, uuid.New(), limit, uuid.Nil); err == nil {
+			t.Errorf("limit %d is accepted", limit)
+		}
+	}
+}
+
+// ADR-018: a tenant is abandoned from provisioning only.
+func TestViewTenantEntryAbandoned(t *testing.T) {
+	e := TenantEntry{Action: ActionStateChange}
+	e.applyDetail([]byte(`[{"op":"replace","path":"/state","value":"abandoned"}]`))
+	if e.BeforeState != "provisioning" || e.AfterState != "abandoned" {
+		t.Errorf("got %q -> %q", e.BeforeState, e.AfterState)
+	}
+}
+
+// A pointer to a detail is recorded as its value; a nil one is refused, not
+// recorded as an empty state.
+func TestTenantDetailPointers(t *testing.T) {
+	want, err := Change{Before: TenantDetail{State: "active"}, After: TenantDetail{State: "suspended"}}.patch("tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Change{Before: &TenantDetail{State: "active"}, After: &TenantDetail{State: "suspended"}}.patch("tenant")
+	if err != nil || string(got) != string(want) {
+		t.Errorf("pointers: %s, %v; want %s", got, err, want)
+	}
+	var none *TenantDetail
+	if _, err := (Change{Before: TenantDetail{State: "active"}, After: none}).patch("tenant"); err == nil {
+		t.Error("a nil detail pointer is accepted")
 	}
 }

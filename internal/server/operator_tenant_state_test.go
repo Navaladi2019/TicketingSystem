@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
@@ -124,5 +125,22 @@ func TestStateConflictErrorIsNotAProblem(t *testing.T) {
 	var pe *problemError
 	if errors.As(error(&stateConflict{current: 3}), &pe) {
 		t.Fatal("a conflict is its own 412, not a problemError")
+	}
+}
+
+// Without an operator in the context, or with one that has no id, both routes
+// refuse before they look at the database: an audit entry needs its actor.
+func TestTenantStateRoutesNeedAnOperator(t *testing.T) {
+	h := &handlers{}
+	for name, ctx := range map[string]context.Context{
+		"no operator":     t.Context(),
+		"operator, no id": context.WithValue(t.Context(), operatorCtxKey{}, operatorCall{}),
+	} {
+		if _, err := h.SetTenantState(ctx, api.SetTenantStateRequestObject{}); !errors.Is(err, errNoPrincipal) {
+			t.Errorf("%s: set state: %v", name, err)
+		}
+		if _, err := h.ListTenantAudit(ctx, api.ListTenantAuditRequestObject{}); !errors.Is(err, errNoPrincipal) {
+			t.Errorf("%s: list audit: %v", name, err)
+		}
 	}
 }

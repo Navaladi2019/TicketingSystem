@@ -2,7 +2,7 @@
 
 Story TICK-1488 · task TICK-1495 · design [ADR-016](../../adr/ADR-016-operator-tenant-management.md) D4, D8, D9, D10. Builds on S62 (the command), S63 (the list) and the operators' realm (TICK-1493). Operator reference: [`docs/operator/onboarding.md`](../../operator/onboarding.md).
 
-**Result:** not yet run on a fresh stack. The workflow `acceptance-s67` runs `scripts/acceptance/s67.sh` on the story branch; its transcript goes to `fresh-stack-run.txt` and the result is entered here when it passes.
+**Result: PASS** on a fresh stack in GitHub Actions ([run 50700030033](https://github.com/Navaladi2019/TicketingSystem/actions/runs/50700030033), workflow `acceptance-s67`, PR #1398 at `ae60c9ade`): all six steps, 38 checks, transcript ending in `s67: PASS`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt).
 
 ## What you can now do
 

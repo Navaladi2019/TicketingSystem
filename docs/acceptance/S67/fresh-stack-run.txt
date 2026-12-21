@@ -1,0 +1,49 @@
+== setup: tenants A and B
+s67: A 00000000-0000-4000-8000-0000000000a1 (tenant-a.test), B 00000000-0000-4000-8000-0000000000b1 (tenant-b.test)
+== AC1: sign-in with a one-time code
+PASS AC1 the password alone is refused (HTTP 400)
+PASS AC1 a wrong code is refused (HTTP 400)
+PASS AC1 nava-operator with a wrong code: exit 1, sign-in refused
+PASS AC1 nava-operator with the right code is accepted
+PASS AC1: no password, one-time code or token in stdout or stderr
+s67: A's incident 01a29601-aa5e-7c69-b9df-f7e0f71371c1 starts the workflow; its timer runs out one minute from now
+== AC2: suspend A
+PASS AC2 B's domain typed for A is refused (exit 1, /confirm_domain)
+PASS AC2 nothing changed after the refusal (active, version 1)
+PASS AC2 A's session still works after the refusal
+PASS AC2 A's own domain suspends it
+PASS AC2: no password, one-time code or token in stdout or stderr
+PASS AC2 tenant show A: suspended
+PASS AC2 A's open session is refused on its next request: 403 tenant_suspended
+PASS AC2 B notices nothing: 200
+PASS AC2 B's data is unchanged
+== AC3: workflows
+PASS AC3 B's workflow, started while A is suspended, ran to its write
+PASS AC3 A's timer has run out and its workflow has written nothing while A is suspended
+== AC6: a tenant admin
+PASS AC6 a tenant token cannot reactivate A: 403
+PASS AC6 a tenant token cannot read A's history: 403
+PASS AC6 a nava-realm token with the operator audience and role cannot reactivate A: 401
+PASS AC6 a nava-realm token with the operator audience and role cannot read A's history: 401
+PASS AC6 A is still suspended at the same version after the forged calls
+PASS AC6 the forged calls wrote no audit entry
+PASS AC6 the forged role and client are gone from realm nava
+PASS AC6 a tenant admin's operator sign-in is refused
+PASS AC6 B is still active
+PASS AC6 B's user still works
+== AC5: the alert
+PASS AC5 Prometheus shows OperatorTenantSuspended firing
+== AC4: reactivate A
+PASS AC4 reactivated, after the warning about timers
+PASS AC4: no password, one-time code or token in stdout or stderr
+PASS AC4 A's user works again: 200, not 403 tenant_suspended
+PASS AC4 A's held workflow went on within 5 minutes of the reactivation and wrote
+PASS AC4 the workflow wrote once: record version 2, one workflow audit entry
+PASS AC4 A's data is unchanged
+PASS AC4 tenant show A: active
+== AC5: history
+PASS AC5 history shows who, when and why, for the suspension and the reactivation
+PASS AC5 --output json holds both operator entries
+PASS AC5 exactly two operator entries in the audit log: the refusal wrote none
+PASS AC5: no password, one-time code or token in stdout or stderr
+s67: PASS
