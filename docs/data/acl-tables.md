@@ -140,3 +140,25 @@ Two rules follow from the kind elsewhere: an outside user carries no groups
 wherever a caller is built (`pgstore.Principal`, `authz.PrincipalOf`), and the
 record pipeline refuses one as an `assignee_id` with the same error as an
 unknown user id.
+
+## Outside users' fields and types (TICK-1514)
+
+On top of the floor, an outside user reads and writes only what the tenant
+listed in `external_access_settings` (ADR-017 D9), read on every request:
+
+| Rule | Where |
+| --- | --- |
+| A field is readable (writable) only when it is on the type's `read` (`write`) list **and** every mask admits the caller | `authz.Readable`, `authz.Writable`; the lists are bound by `BindExternal` in `ACL.published`, so reads, filters, sorts, writes, capabilities and the history masks all follow |
+| The fields mapped to `assignee_id` and `assignment_group_id` are never readable or writable; the one mapped to `requester_id` is never writable (a create defaults it to the caller) | `BindExternal` |
+| A category field is hidden when its selector is not on the read list | `BindExternal` |
+| An outside user whose policy has no lists bound reads and writes nothing | `externalAdmits` (fail closed) |
+| A type not listed, or any type while `enabled` is false, answers as an unknown type (404) and is left out of `GET /entity-types` | `server.currentType`, `exposedType`, `Store.ListOnly` |
+
+```mermaid
+flowchart LR
+  R[request] --> T{type exposed?<br/>Settings.Type}
+  T -- no --> U[404 as unknown type]
+  T -- yes --> P[ACL.published]
+  P --> B["BindExternal: lists minus assignee, group;<br/>requester read-only"]
+  B --> M[Readable / Writable = list AND masks]
+```

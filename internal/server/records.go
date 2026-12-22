@@ -141,7 +141,7 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		if err := idempotency.ResolveClaim(ctx, tx, tx.SendBatch(ctx, b).Close()); err != nil {
 			return err
 		}
-		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		def, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
@@ -296,7 +296,7 @@ func (h *handlers) GetRecord(ctx context.Context, req api.GetRecordRequestObject
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
 		}
-		cur, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		cur, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}

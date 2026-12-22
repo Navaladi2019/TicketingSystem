@@ -257,6 +257,9 @@ func (a ACL) published(ctx context.Context, tx pgx.Tx, p identity.Principal, ent
 	if err != nil {
 		return nil, fmt.Errorf("authz: %w", err)
 	}
+	if p.Kind == identity.PrincipalKindExternal {
+		return a.bindExternal(ctx, tx, entity, pol)
+	}
 	return pol, nil
 }
 
@@ -347,6 +350,12 @@ JOIN entity_definitions d ON d.tenant_id = a.tenant_id AND d.id = a.entity_defin
 WHERE a.tenant_id = $1
 ORDER BY a.entity_definition_id, a.version DESC`
 
+// typeMasks is one entity type's newest ACL version, as ReadMasks reads it.
+type typeMasks struct {
+	key string
+	pol Policy
+}
+
 // ReadMasks implements MaskSource. It reads under the transaction's tenant,
 // never one a caller names. A stored mask list that does not decode, or a
 // definition that cannot be read for the computed category masks, is an
@@ -359,10 +368,6 @@ func (a ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (ma
 	}
 	if p.TenantID == uuid.Nil || p.TenantID != tenant {
 		return nil, ErrNotVisible
-	}
-	type typeMasks struct {
-		key string
-		pol Policy
 	}
 	var masked []typeMasks
 	err = func() error {
@@ -382,7 +387,7 @@ func (a ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (ma
 			if err := decodeStrict(masks, &t.pol.Masks); err != nil {
 				return fmt.Errorf("authz: decode acl %d masks: %w", t.pol.Version, err)
 			}
-			if len(MaskedFields(&t.pol, p)) > 0 {
+			if p.Kind == identity.PrincipalKindExternal || len(MaskedFields(&t.pol, p)) > 0 {
 				masked = append(masked, t)
 			}
 		}
@@ -397,6 +402,9 @@ func (a ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (ma
 	// The definitions are read after the rows are closed: tx has one
 	// connection.
 	out := make(map[uuid.UUID]ReadMask, len(masked))
+	if p.Kind == identity.PrincipalKindExternal {
+		return a.externalReadMasks(ctx, tx, p, masked, out)
+	}
 	for _, t := range masked {
 		selector, fields, err := categoryOf(ctx, tx, a.Definitions, t.key)
 		if err != nil {

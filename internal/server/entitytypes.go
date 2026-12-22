@@ -80,6 +80,16 @@ func (h *handlers) ListEntityTypes(ctx context.Context, req api.ListEntityTypesR
 	}
 	var rows []entitytypes.Summary
 	if err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		if p.Kind == identity.PrincipalKindExternal {
+			// ADR-017 D9: an outside user lists only the exposed types, none
+			// while access is off; pages stay full (the filter is in the query).
+			s, err := externalaccess.Load(ctx, tx)
+			if err != nil {
+				return err
+			}
+			rows, err = h.store.ListOnly(ctx, tx, s.ExposedTypes(), after, limit+1)
+			return err
+		}
 		rows, err = h.store.List(ctx, tx, after, limit+1)
 		return err
 	}); err != nil {
@@ -222,6 +232,11 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 			if v, err = h.store.GetCurrent(ctx, tx, key); err != nil {
 				return err
 			}
+			// ADR-017 D9: an outside user asking for a type the tenant does
+			// not expose gets the unknown type's 404.
+			if err = exposedType(ctx, tx, p, key); err != nil {
+				return err
+			}
 			// ADR-009 D10: the current version's read carries the newest job.
 			if bf, err = h.store.NewestBackfill(ctx, tx, p.TenantID, key); err != nil {
 				return err
@@ -233,8 +248,8 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 					fs, err = c.FormSchema()
 				}
 			}
-		} else {
-			v, err = h.store.GetVersion(ctx, tx, key, version)
+		} else if v, err = h.store.GetVersion(ctx, tx, key, version); err == nil {
+			err = exposedType(ctx, tx, p, key)
 		}
 		return err
 	})
