@@ -17,7 +17,7 @@ export function Shell({ name, onSignOut }: { name: string; onSignOut: () => void
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-[var(--nava-color-surface)] focus:p-3">{t("nav.skip")}</a>
-      <header className="flex items-center justify-between bg-[var(--nava-color-text)] px-6 py-4 text-[var(--nava-color-bg)]">
+      <header className="op-topbar flex items-center justify-between px-6 py-4">
         <span className="flex items-center gap-2 text-lg font-semibold">
           <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-md bg-[var(--nava-color-accent)] text-sm text-[var(--nava-color-on-accent)]">{t("app.mark")}</span>
           {t("app.name")}

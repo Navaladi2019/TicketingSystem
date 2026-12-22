@@ -44,7 +44,9 @@ test("1. the operator signs in with the one-time code and sees the tenant list; 
   const noCode = await (await browser.newContext()).newPage()
   await noCode.goto(url)
   await keycloakSignIn(noCode, "operator@nava.test", "dev-only-operator", "000000")
-  await expect(noCode.locator("#kc-login, #input-error, .kc-feedback-text, [id^=input-error]").first()).toBeVisible()
+  // Keycloak shows its form again: still on the realm's page, not in the app.
+  await expect(noCode.locator("#kc-login")).toBeVisible()
+  await expect(noCode).toHaveURL(/\/realms\/nava-operators\//)
   await expect(noCode.getByRole("heading", { name: "Tenants", level: 1 })).toHaveCount(0)
   await noCode.context().close()
 
@@ -52,6 +54,8 @@ test("1. the operator signs in with the one-time code and sees the tenant list; 
   const admin = await (await browser.newContext()).newPage()
   await admin.goto(url)
   await keycloakSignIn(admin, "admin@tenant-a.test", "dev-only-admin-a")
+  await expect(admin.locator("#kc-login")).toBeVisible()
+  await expect(admin).toHaveURL(/\/realms\/nava-operators\//)
   await expect(admin.getByRole("heading", { name: "Tenants", level: 1 })).toHaveCount(0)
   await admin.context().close()
 

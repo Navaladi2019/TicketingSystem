@@ -25,10 +25,10 @@ export interface SessionActions {
 
 const isState = (v: unknown): v is TenantState => v === "active" || v === "suspended" || v === "provisioning"
 
-export function createAppRouter(opts: { history?: RouterHistory; forbidden: () => boolean; onSignOut: () => void; name: () => string; now?: () => number }) {
+export function createAppRouter(opts: { history?: RouterHistory; onSignOut: () => void; name: () => string; now?: () => number }) {
   const root = createRootRoute({
     component: function Root() {
-      return opts.forbidden() ? <NotAllowedCard onSignOut={opts.onSignOut} /> : <Shell name={opts.name()} onSignOut={opts.onSignOut} />
+      return <Shell name={opts.name()} onSignOut={opts.onSignOut} />
     },
   })
   const index = createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => { throw redirect({ to: "/tenants" }) } })
@@ -72,7 +72,7 @@ export function createAppRouter(opts: { history?: RouterHistory; forbidden: () =
 }
 
 /** The screens, the card for an ended session, and the card for a 403. */
-export function App({ api, queryClient, locale, session, actions, history, now, forbidden, onForbidden }: {
+export function App({ api, queryClient, locale, session, actions, history, now, forbidden }: {
   api: OperatorApi
   queryClient: QueryClient
   locale: string
@@ -81,20 +81,18 @@ export function App({ api, queryClient, locale, session, actions, history, now, 
   history?: RouterHistory
   now?: () => number
   forbidden: boolean
-  onForbidden?: () => void
 }) {
-  void onForbidden
-  const flags = React.useRef({ forbidden, name: session.name })
-  flags.current = { forbidden, name: session.name }
+  const flags = React.useRef({ name: session.name })
+  flags.current = { name: session.name }
   const router = React.useMemo(
-    () => createAppRouter({ ...(history ? { history } : {}), forbidden: () => flags.current.forbidden, name: () => flags.current.name, onSignOut: actions.signOut, ...(now ? { now } : {}) }),
+    () => createAppRouter({ ...(history ? { history } : {}), name: () => flags.current.name, onSignOut: actions.signOut, ...(now ? { now } : {}) }),
     // One router for the life of the page; the flags ref carries the changing values.
     [],
   )
   // The router re-renders its root when these change.
   React.useEffect(() => {
     void router.invalidate()
-  }, [router, forbidden, session.name])
+  }, [router, session.name])
   return (
     <I18nProvider locale={locale}>
       <Inner session={session} actions={actions} forbidden={forbidden}>
@@ -112,6 +110,7 @@ function Inner({ session, actions, forbidden, children }: { session: SessionView
   const t = useT()
   if (session.phase === "error" || session.phase === "signed-out") return <SessionEndedCard onSignIn={actions.signInAgain} />
   if (session.phase !== "authenticated") return <p role="status" className="p-8">{t("session.signingIn")}</p>
-  void forbidden
+  // A 403 from any call: the whole app gives way to the Not allowed card (not only the screen that asked).
+  if (forbidden) return <NotAllowedCard onSignOut={actions.signOut} />
   return <UiLabelsProvider labels={uiLabels(t)}>{children}</UiLabelsProvider>
 }

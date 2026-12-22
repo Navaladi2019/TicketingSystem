@@ -95,10 +95,13 @@ describe("Tenants list", () => {
 
   it("shows the Not allowed card on a 403", async () => {
     const fake = fakeApi({ listTenants: async () => { throw problem(403) } })
-    const { queryClient } = await mount({ fake, forbidden: true })
-    void queryClient
+    let signedOut = 0
+    await mount({ fake, signOut: () => signedOut++ })
+    // No fixed flag: the 403 from the list itself must switch the app to the Not allowed card (not an empty page).
     await expect.element(page.getByRole("heading", { name: "You don't have access to the operator console" })).toBeVisible()
     expect(page.getByRole("link", { name: "Onboard tenant" }).query()).toBeNull()
+    await page.getByRole("button", { name: "Sign out" }).click()
+    expect(signedOut).toBe(1)
   })
 
   it("shows the session-ended card with Sign in when the session has ended", async () => {

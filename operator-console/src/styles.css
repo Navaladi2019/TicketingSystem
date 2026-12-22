@@ -26,3 +26,7 @@ html {
   background: var(--nava-color-bg);
   color: var(--nava-color-text);
 }
+
+/* The top bar: dark in light mode; in dark mode the surface colour with a bottom border (Stitch "Loaded (dark)"). */
+.op-topbar { background: var(--nava-color-text); color: var(--nava-color-bg); }
+[data-nava-theme="dark"] .op-topbar { background: var(--nava-color-surface); color: var(--nava-color-text); border-bottom: 1px solid var(--nava-color-border); }

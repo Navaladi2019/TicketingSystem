@@ -59,28 +59,24 @@ export const audit = (over: Partial<AuditEntry> = {}): AuditEntry => ({ id: "e1"
 export interface Mount {
   path?: string
   fake: Fake
+  /** A fixed value; leave it out to let a 403 from any call switch the app, as main.tsx does. */
   forbidden?: boolean
   phase?: "authenticated" | "error" | "starting"
   signOut?: () => void
   signInAgain?: () => void
 }
 
-export async function mount({ path = "/tenants", fake, forbidden = false, phase = "authenticated", signOut = () => {}, signInAgain = () => {} }: Mount) {
+/** What main.tsx does: a 403 from any query or mutation turns the flag on, and the whole app shows Not allowed. */
+function Harness({ fake, session, actions, history, fixed }: { fake: Fake; session: { phase: "authenticated" | "error" | "starting"; name: string }; actions: { signOut: () => void; signInAgain: () => void }; history: ReturnType<typeof createMemoryHistory>; fixed: boolean | undefined }) {
+  const [flag, setFlag] = React.useState(false)
+  const queryClient = React.useMemo(() => createQueryClient(() => setFlag(true)), [])
+  return <App api={fake.api} queryClient={queryClient} locale="en" session={session} actions={actions} history={history} now={() => NOW} forbidden={fixed ?? flag} />
+}
+
+export async function mount({ path = "/tenants", fake, forbidden,  phase = "authenticated", signOut = () => {}, signInAgain = () => {} }: Mount) {
   const history = createMemoryHistory({ initialEntries: [path] })
-  const queryClient = createQueryClient()
-  const screen = await render(
-    <App
-      api={fake.api}
-      queryClient={queryClient}
-      locale="en"
-      session={{ phase, name: "Maya Chen" }}
-      actions={{ signOut, signInAgain }}
-      history={history}
-      now={() => NOW}
-      forbidden={forbidden}
-    />,
-  )
-  return { ...screen, history, queryClient }
+  const screen = await render(<Harness fake={fake} session={{ phase, name: "Maya Chen" }} actions={{ signOut, signInAgain }} history={history} fixed={forbidden} />)
+  return { ...screen, history }
 }
 
 /** axe on the current document: serious and critical violations fail the test. */

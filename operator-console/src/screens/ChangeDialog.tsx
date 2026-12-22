@@ -104,7 +104,7 @@ function ChangeDialog({ kind, tenant, etag, label, onClose, onReload }: Props & 
   const sending = send.isPending
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !sending) onClose() }}>
-      <DialogContent aria-describedby={undefined} data-testid={`${kind}-dialog`}>
+      <DialogContent aria-describedby={undefined} className="sm:max-w-[440px]" data-testid={`${kind}-dialog`}>
         <form onSubmit={submit} noValidate aria-busy={sending} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t(`${kind}.title`, { name: label })}</DialogTitle>

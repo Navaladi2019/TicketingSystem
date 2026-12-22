@@ -16,10 +16,11 @@ type Provider = "oidc" | "saml"
 /** The settings per provider (docs/operator/onboarding.md, internal/onboard/idp.go): required first, then the optional ones. */
 export const IDP_FIELDS: Record<Provider, { required: string[]; optional: string[] }> = {
   oidc: { required: ["clientId", "authorizationUrl", "tokenUrl", "jwksUrl"], optional: ["logoutUrl", "userInfoUrl", "issuer", "defaultScope"] },
-  saml: { required: ["entityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl", "nameIDPolicyFormat"] },
+  saml: { required: ["entityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl"] },
 }
 const URL_KEYS = new Set(["authorizationUrl", "tokenUrl", "jwksUrl", "logoutUrl", "userInfoUrl", "issuer", "singleSignOnServiceUrl", "singleLogoutServiceUrl"])
 const SECRET = "clientSecret"
+const PLACEHOLDERS: Record<string, MessageId> = { entityId: "onboard.entityIdPlaceholder" }
 
 interface Form {
   displayName: string
@@ -92,6 +93,7 @@ export function Onboard() {
   const [showSecret, setShowSecret] = React.useState(false)
   const [done, setDone] = React.useState<{ result: OnboardedTenant; replayed: boolean; name: string; email: string; domains: string[] } | null>(null)
   // Focus moves after the render that re-enables the fields: a disabled field cannot take it.
+  const [advancedOpen, setAdvancedOpen] = React.useState(false)
   const [focusId, setFocusId] = React.useState<string | null>(null)
 
   const change = (patch: Partial<Form>, field?: string) => {
@@ -126,12 +128,20 @@ export function Onboard() {
           if (f) fields[f] = e.code === "invalid_idp_config" ? t("onboard.field.missing") : t("onboard.refused")
         }
         if (e.status === 409 && e.code === "domain_claimed") {
-          setErrors({ ...fields, domains: t("onboard.domainClaimed") })
+          const index = e.fields.map((p) => /^\/email_domains\/(\d+)$/.exec(p.pointer)?.[1]).find((n) => n !== undefined)
+          const domain = index === undefined ? undefined : buildRequest(form).email_domains[Number(index)]
+          setErrors({ ...fields, domains: domain ? t("onboard.domainClaimedNamed", { domain }) : t("onboard.domainClaimed") })
           setOutcome({ kind: "none" })
           setFocusId("onboard-domains")
         } else if (e.status === 422 && e.code === "invalid_idp_config") {
           setErrors(fields)
           setOutcome({ kind: "refused" })
+          // A refused optional setting is inside the closed section: open it and put focus on the first one.
+          const hidden = IDP_FIELDS[form.provider].optional.find((k) => fields[`config.${k}`])
+          if (hidden) {
+            setAdvancedOpen(true)
+            setFocusId(`onboard-${hidden}`)
+          }
         } else if (e.status === 422) {
           setErrors(fields)
           setOutcome({ kind: "message", text: "onboard.refused" })
@@ -143,7 +153,7 @@ export function Onboard() {
         else setOutcome({ kind: "message", text: "onboard.refused" })
       } else if (e instanceof NetworkError) setOutcome({ kind: "retry" })
       else setOutcome({ kind: "retry" })
-      if (!(e instanceof OperatorProblem && e.code === "domain_claimed")) setFocusId("onboard-alert")
+      if (!(e instanceof OperatorProblem && (e.code === "domain_claimed" || (e.code === "invalid_idp_config" && IDP_FIELDS[form.provider].optional.some((k) => e.fields.some((p) => fieldOf(p.pointer) === `config.${k}`)))))) setFocusId("onboard-alert")
     },
   })
 
@@ -254,7 +264,8 @@ export function Onboard() {
 
       <fieldset className="flex flex-col gap-5 rounded-xl border border-[var(--nava-color-border)] p-6" disabled={sending}>
         <legend className="px-1 text-lg font-semibold">{t("onboard.idp")}</legend>
-        <div role="radiogroup" aria-label={t("onboard.provider")} className="inline-flex w-fit overflow-hidden rounded-lg border border-[var(--nava-color-border)]">
+        <p id="onboard-provider-label" className="-mb-3 text-sm font-medium">{t("onboard.provider")}</p>
+        <div role="radiogroup" aria-labelledby="onboard-provider-label" className="inline-flex w-fit overflow-hidden rounded-lg border border-[var(--nava-color-border)]">
           {(["oidc", "saml"] as const).map((v) => (
             <label key={v} className={`cursor-pointer px-5 py-2 text-sm font-medium has-[:focus-visible]:outline has-[:focus-visible]:outline-2 ${p === v ? "bg-[var(--nava-color-accent)] text-[var(--nava-color-on-accent)]" : ""}`}>
               <input type="radio" name="provider" value={v} checked={p === v} className="sr-only" onChange={() => change({ provider: v, config: {} })} />
@@ -280,9 +291,12 @@ export function Onboard() {
           </>
         ) : null}
         {IDP_FIELDS[p].required.filter((k) => !(p === "oidc" && k === "clientId")).map((k) => configField(k))}
-        <details className="border-t border-[var(--nava-color-border)] pt-4">
-          <summary className="cursor-pointer font-medium">{t(`onboard.advanced.${p}`)}</summary>
-          <p className="mt-1 text-sm text-[var(--nava-color-text-2)]">{t(`onboard.advanced.${p}Note`)}</p>
+        <details open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} className="border-t border-[var(--nava-color-border)] pt-4">
+          {/* The note is part of the summary, so it stays visible while the section is closed: it holds a rule the operator must know before sending. */}
+          <summary className="cursor-pointer">
+            <span className="font-medium">{t(`onboard.advanced.${p}`)}</span>
+            <span data-testid="advanced-note" className="mt-1 block text-sm text-[var(--nava-color-text-2)]">{t(`onboard.advanced.${p}Note`)}</span>
+          </summary>
           <div className="mt-4 flex flex-col gap-5">
             {IDP_FIELDS[p].optional.map((k) => configField(k, true))}
           </div>
@@ -291,7 +305,7 @@ export function Onboard() {
 
       <div className="flex justify-end gap-3">
         <Link to="/tenants" className={buttonVariants({ variant: "outline", size: "lg" })} aria-disabled={sending}>{t("onboard.cancel")}</Link>
-        <Button type="submit" size="lg" disabled={sending} aria-disabled={sending}>{sending ? t("onboard.sending") : t("onboard.submit")}</Button>
+        <Button type="submit" size="lg" disabled={sending} aria-disabled={sending}>{sending ? t("onboard.sending") : outcome.kind === "retry" ? t("onboard.retry") : t("onboard.submit")}</Button>
       </div>
     </form>
   )
@@ -304,9 +318,9 @@ export function Onboard() {
     return (
       <Field key={k} name={k} label={label} required={!optional} error={errors[name]}>
         {k === "signingCertificate" ? (
-          <Textarea {...common} rows={6} spellCheck={false} autoComplete="off" className="font-mono" value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} />
+          <Textarea {...common} placeholder={t("onboard.certPlaceholder")} rows={6} spellCheck={false} autoComplete="off" className="font-mono" value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} />
         ) : (
-          <Input {...common} value={form.config[k] ?? ""} placeholder={URL_KEYS.has(k) ? t("onboard.urlPlaceholder") : undefined} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setConfig(k, e.target.value)} />
+          <Input {...common} value={form.config[k] ?? ""} placeholder={PLACEHOLDERS[k] ? t(PLACEHOLDERS[k]) : URL_KEYS.has(k) ? t("onboard.urlPlaceholder") : undefined} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setConfig(k, e.target.value)} />
         )}
       </Field>
     )

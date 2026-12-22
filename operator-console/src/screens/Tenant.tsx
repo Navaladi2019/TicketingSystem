@@ -98,7 +98,7 @@ export function Tenant({ id, initialAction, now = Date.now }: { id: string; init
           <dt className="text-sm text-[var(--nava-color-text-2)]">{t("tenant.domains")}</dt>
           <dd className="mt-1 flex flex-wrap gap-2">
             {tenant.domains.length === 0 ? t("tenants.noDomains") : tenant.domains.map((d) => (
-              <span key={d} className="rounded-full border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] px-3 py-0.5 text-sm">{d}</span>
+              <span key={d} className="rounded-full border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] px-3 py-0.5 text-sm whitespace-nowrap">{d}</span>
             ))}
           </dd>
         </div>

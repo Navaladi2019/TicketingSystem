@@ -85,7 +85,7 @@ test("an onboarding retry after a 500 sends the same key, and editing a field ma
   const key = await page.getByTestId("idempotency-key").textContent()
   await page.getByRole("button", { name: "Onboard tenant" }).last().click()
   await expect(page.getByText("Onboarding did not finish")).toBeVisible()
-  await page.getByRole("button", { name: "Onboard tenant" }).last().click()
+  await page.getByRole("button", { name: "Retry onboarding" }).last().click()
   await expect(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
   expect(stub.onboardKeys).toEqual([key, key])
 })

@@ -143,9 +143,9 @@ function TenantRow({ row, now, onSuspend, onReactivate }: { row: TenantSummary; 
         </Link>
       </th>
       <td className="px-4 py-3">
-        <ul className="flex flex-col items-start gap-1">
+        <ul className="flex flex-wrap items-start gap-1">
           {row.domains.length === 0 ? <li className="text-[var(--nava-color-text-3)]">{t("tenants.noDomains")}</li> : row.domains.map((d) => (
-            <li key={d} className="rounded border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] px-2 py-0.5 text-sm">{d}</li>
+            <li key={d} className="rounded border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] px-2 py-0.5 text-sm whitespace-nowrap">{d}</li>
           ))}
         </ul>
       </td>
