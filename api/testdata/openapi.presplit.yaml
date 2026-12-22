@@ -98,7 +98,10 @@ paths:
         ignored. A retry with the same key and body resumes; the same key with
         a different body is 409 idempotency_key_reuse. If the tenant it
         onboarded is now suspended, the retry is 409
-        onboarding_tenant_suspended and nothing changes.
+        onboarding_tenant_suspended and nothing changes. If the operator
+        cancelled its setup, the key is 409 onboarding_abandoned, whatever
+        the body, and nothing changes: a corrected request uses a new
+        Idempotency-Key.
       parameters:
         - name: Idempotency-Key
           in: header
