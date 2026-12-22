@@ -154,7 +154,9 @@ func TestTick1524CancelOverlappingBindLeavesNoBinding(t *testing.T) {
 			id, _ := beginTenant(t, s)
 			bound := make(chan error, 1)
 			err := cancelTenant(cancelConn, id, func() {
-				go func() { bound <- s.Bind(context.Background(), id, "https://kc/realms/nava", "org-"+id.String(), "idp-x") }()
+				go func() {
+					bound <- s.Bind(context.Background(), id, "https://kc/realms/nava", "org-"+id.String(), "idp-x")
+				}()
 				waitLocked(t, super, "Bind behind the cancel")
 			})
 			if err != nil {

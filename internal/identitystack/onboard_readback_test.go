@@ -381,7 +381,9 @@ func TestCI8CleanUpAfterCancelLive(t *testing.T) {
 		}
 		idp := keycloak.TenantIdPAlias(c.tenant)
 		other, _ := holderOrg(t)
-		t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, "/organizations/"+other+"/identity-providers/"+idp, nil) })
+		t.Cleanup(func() {
+			adminRealm(t, "nava", http.MethodDelete, "/organizations/"+other+"/identity-providers/"+idp, nil)
+		})
 		if code, b := adminRealm(t, "nava", http.MethodDelete, "/organizations/"+orgID+"/identity-providers/"+idp, nil); code != http.StatusNoContent {
 			t.Fatalf("unlink: %d %s", code, b)
 		}
