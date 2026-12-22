@@ -107,11 +107,14 @@ test("2-4. onboard from the form, see domain_claimed at the domain field, suspen
   await page.getByRole("button", { name: "Onboard tenant" }).last().click()
   const domains = page.getByLabel(/^Email domains/)
   await expect(domains).toHaveAttribute("aria-invalid", "true", { timeout: 30_000 })
-  await expect(page.getByText(/already owns one of these domains/)).toBeVisible()
+  await expect(page.getByText(/already owns one of these domains|is already claimed by another customer/)).toBeVisible()
   await page.screenshot({ path: `${EVIDENCE}step2-domain-claimed.png`, fullPage: true })
 
   // 3. Suspend A: the dialog asks for the domain, then Reactivate warns.
-  await page.goto(`${url}/tenants?domain=${encodeURIComponent(domainA)}`)
+  // In-app navigation: the tokens live in memory only, so a full page load would sign in again.
+  await page.getByRole("link", { name: "Tenants", exact: true }).first().click()
+  await page.getByLabel("Exact domain").fill(domainA)
+  await page.getByRole("button", { name: "Filter", exact: true }).click()
   await expect(page.getByRole("button", { name: /^Suspend / })).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: /^Suspend / }).click()
   const dialog = page.getByRole("dialog")

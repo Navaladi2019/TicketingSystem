@@ -132,6 +132,9 @@ describe("Onboard tenant", () => {
     await submit()
     await expect.element(page.getByText("The identity provider settings were refused")).toBeVisible()
     expect(L("Token URL").element().getAttribute("aria-invalid")).toBe("true")
+    // A filled-in value the platform refused is not "required".
+    await expect.element(page.getByText("The platform refused this value. Check it and send again.")).toBeVisible()
+    expect(page.getByText("This setting is required.").query()).toBeNull()
     expect(L("Client ID").element().getAttribute("aria-invalid")).toBeNull()
     // What was typed is still there.
     expect((L("Client ID").element() as HTMLInputElement).value).toBe("acme-client")

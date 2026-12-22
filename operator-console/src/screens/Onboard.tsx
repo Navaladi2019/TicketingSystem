@@ -150,7 +150,10 @@ export function Onboard() {
         const fields: Errors = {}
         for (const p of e.fields) {
           const f = fieldOf(p.pointer)
-          if (f) fields[f] = e.code === "invalid_idp_config" ? t("onboard.field.missing") : t("onboard.refused")
+          if (!f) continue
+          // "Required" only when the value is empty or the platform says so: a filled-in field the platform refused is not missing.
+          const empty = f.startsWith("config.") && !(form.config[f.slice(7)] ?? "").trim()
+          fields[f] = e.code !== "invalid_idp_config" ? t("onboard.refused") : p.rule === "required" || empty ? t("onboard.field.missing") : t("onboard.field.refusedValue")
         }
         if (e.status === 409 && e.code === "domain_claimed") {
           const index = e.fields.map((p) => /^\/email_domains\/(\d+)$/.exec(p.pointer)?.[1]).find((n) => n !== undefined)

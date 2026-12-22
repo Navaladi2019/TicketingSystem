@@ -233,6 +233,7 @@
   "onboard.principal.subject": "Subject NameID",
   "onboard.principal.attribute": "Attribute",
   "onboard.principal.friendly": "Attribute friendly name",
+  "onboard.field.refusedValue": "The platform refused this value. Check it and send again.",
   "onboard.field.missing": "This setting is required.",
   "onboard.urlPlaceholder": "https://",
   "onboard.secretPlaceholder": "Enter client secret",
