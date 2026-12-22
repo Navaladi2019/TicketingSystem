@@ -382,4 +382,3 @@ func TestOnboardDomainLinkedIgnoresItsOwnAlias(t *testing.T) {
 	}
 	checkHolderLog(t, logs, tenant, "")
 }
-

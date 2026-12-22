@@ -163,8 +163,8 @@ func TestTick1524CancelOverlappingBindLeavesNoBinding(t *testing.T) {
 			if err := <-bound; !errors.Is(err, onboard.ErrAbandoned) {
 				t.Fatalf("round %d: Bind = %v, want ErrAbandoned", i, err)
 			}
-			if n := countRows(t, "SELECT count(*) FROM tenant_identity_binding WHERE tenant_id = $1", id); n != 0 {
-				t.Fatalf("round %d: %d bindings left after the cancel", i, n)
+			if n := queryString(t, super, "SELECT count(*)::text FROM tenant_identity_binding WHERE tenant_id = $1", id); n != "0" {
+				t.Fatalf("round %d: %s bindings left after the cancel", i, n)
 			}
 		}
 	})
@@ -202,8 +202,8 @@ func TestTick1524CancelOverlappingBindLeavesNoBinding(t *testing.T) {
 			if err := <-cancelled; err != nil {
 				t.Fatalf("round %d: cancel: %v", i, err)
 			}
-			if n := countRows(t, "SELECT count(*) FROM tenant_identity_binding WHERE tenant_id = $1", id); n != 0 {
-				t.Fatalf("round %d: %d bindings left after the cancel", i, n)
+			if n := queryString(t, super, "SELECT count(*)::text FROM tenant_identity_binding WHERE tenant_id = $1", id); n != "0" {
+				t.Fatalf("round %d: %s bindings left after the cancel", i, n)
 			}
 		}
 	})

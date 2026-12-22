@@ -107,6 +107,7 @@ func TestCreateTenantOrgPaths(t *testing.T) {
 			"GET " + idpPath: {gone("/identity-provider/instances/x"), {status: 200, body: idpJSON("", false, FirstBrokerLoginFlow)},
 				{status: 200, body: idpJSON("org-1", false, FirstBrokerLoginFlow)}},
 			"POST /organizations":                          one(kcAnswer{status: 201, loc: orgLoc}),
+			"GET /organizations/org-1":                     one(ok(`{"id":"org-1","alias":"tenant-a","domains":[{"name":"a.test"}]}`)),
 			"POST /identity-provider/instances":            one(st(201)),
 			"POST /organizations/org-1/identity-providers": one(st(204)),
 			"GET " + idpPath + "/mappers":                  {ok(`[]`), ok(mapperJSON())},

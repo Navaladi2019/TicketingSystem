@@ -103,7 +103,7 @@ export interface paths {
         put?: never;
         /**
          * Onboard a tenant (operator token only)
-         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse. If the tenant it onboarded is now suspended, the retry is 409 onboarding_tenant_suspended and nothing changes.
+         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse. If the tenant it onboarded is now suspended, the retry is 409 onboarding_tenant_suspended and nothing changes. If the operator cancelled its setup, the key is 409 onboarding_abandoned, whatever the body, and nothing changes: a corrected request uses a new Idempotency-Key.
          */
         post: operations["onboardTenant"];
         delete?: never;

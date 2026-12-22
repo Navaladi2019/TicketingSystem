@@ -72,8 +72,14 @@ type pgLock struct {
 	release func()
 }
 
-// Held implements TenantLock.
-func (l *pgLock) Held(ctx context.Context) error { return nil }
+// Held implements TenantLock: a query on the lock's own transaction. A lost
+// connection, or a backend that was ended, fails it (ADR-018 D6).
+func (l *pgLock) Held(ctx context.Context) error {
+	if _, err := l.tx.Exec(ctx, "SELECT 1"); err != nil {
+		return fmt.Errorf("onboard: setup lock lost: %w", err)
+	}
+	return nil
+}
 
 // Release implements TenantLock.
 func (l *pgLock) Release() { l.release() }
@@ -133,6 +139,11 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 		case err != nil:
 			return err
 		}
+		// ADR-018 D5: a cancelled setup is never resumed by its old key,
+		// whatever the body, so the state is checked before the hash.
+		if state == stateAbandoned {
+			return ErrAbandoned
+		}
 		if !bytes.Equal(stored, hash) {
 			return ErrKeyReuse
 		}
@@ -140,7 +151,7 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, ErrKeyReuse) {
+		if errors.Is(err, ErrKeyReuse) || errors.Is(err, ErrAbandoned) {
 			return State{}, err
 		}
 		var pgErr *pgconn.PgError
@@ -160,6 +171,22 @@ type BindingReader interface {
 	Binding(ctx context.Context, tenantID uuid.UUID) (issuer, orgID string, found bool, err error)
 }
 
+// stateAbandoned is tenants.state of a cancelled setup (ADR-018 D1).
+const stateAbandoned = "abandoned"
+
+// errNoProvisioningRow is what Bind's insert transaction returns, to roll
+// back, when its locking read found no provisioning row.
+var errNoProvisioningRow = errors.New("onboard: no provisioning row")
+
+// notProvisioning is the error for a tenant found in state: ErrAbandoned for
+// a cancelled one, ErrNotProvisioning for any other.
+func notProvisioning(state string) error {
+	if state == stateAbandoned {
+		return ErrAbandoned
+	}
+	return ErrNotProvisioning
+}
+
 // Bind implements Store. The caller holds the per-tenant lock. If the tenant's
 // binding row exists, an earlier Bind committed it, so a retry with the same
 // (issuer, org id) inserts nothing; a different pair is ErrConflict (the stored
@@ -168,6 +195,14 @@ type BindingReader interface {
 // of the binding as nava_onboard. A unique violation on the (issuer, org id)
 // key means the organization is bound to another tenant (ErrConflict). The
 // domains were claimed in Begin; the caller reads ownership as a second check.
+//
+// The insert transaction starts with a locking read of the tenant, FOR SHARE,
+// while it is provisioning (ADR-018 D6). A cancel's UPDATE to abandoned then
+// waits until the binding commits, and deletes it after; a cancel that
+// committed first leaves no provisioning row, and Bind writes nothing. With
+// no row it reads the state in a new transaction: abandoned is ErrAbandoned,
+// anything else ErrNotProvisioning. The early state check follows the same
+// rule.
 func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, idpAlias string) error {
 	// Only a provisioning tenant is bound, whether or not a binding row exists:
 	// this refusal comes before the retry decision. nava_onboard reads its own
@@ -179,7 +214,7 @@ func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, i
 		return fmt.Errorf("onboard: bind: %w", err)
 	}
 	if state != "provisioning" {
-		return ErrNotProvisioning
+		return notProvisioning(state)
 	}
 	boundIssuer, boundOrg, bound, err := s.bindings.Binding(ctx, tenantID)
 	if err != nil {
@@ -192,6 +227,15 @@ func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, i
 		return nil
 	}
 	err = tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		var locked string
+		err := tx.QueryRow(ctx,
+			"SELECT state FROM tenants WHERE id = $1 AND state = 'provisioning' FOR SHARE", tenantID).Scan(&locked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoProvisioningRow
+		}
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
 			tenantID, issuer, orgID, []string{idpAlias}); err != nil {
@@ -205,6 +249,13 @@ func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, i
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, errNoProvisioningRow):
+		if err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "SELECT state FROM tenants WHERE id = $1", tenantID).Scan(&state)
+		}); err != nil {
+			return fmt.Errorf("onboard: bind: %w", err)
+		}
+		return notProvisioning(state)
 	case errors.As(err, &pgErr) && pgErr.Code == "23505":
 		return ErrConflict
 	default:

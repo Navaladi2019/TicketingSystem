@@ -30,6 +30,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -164,6 +165,11 @@ type Directory struct {
 	devHosts   []string
 	now        func() time.Time
 	log        *slog.Logger
+
+	// afterOrgCreate is the test hook of SetAfterOrgCreateHook; nil in
+	// production.
+	hookMu         sync.Mutex
+	afterOrgCreate func(ctx context.Context, orgID string)
 }
 
 var _ identity.DirectoryAdmin = (*Directory)(nil)
@@ -1008,8 +1014,10 @@ func TenantIdPAlias(tenantID uuid.UUID) string { return IdPAliasPrefix + tenantI
 // CreateTenantOrg creates the tenant's organization and its IdP, and links
 // that IdP to that organization. It uses the onboarding account. It sets
 // trustEmail=false and the first-login flow itself, creates no IdP mapper, and
-// refuses an IdP that is already linked to an organization. On a failure after
-// the first object exists it deletes what it created.
+// refuses an IdP that is already linked to an organization. Right after the
+// organization is created, and before the IdP, it reads the organization back:
+// one that lacks a requested domain is ErrDomainLinked (ADR-018 D6). On a
+// failure after the first object exists it deletes what it created.
 func (d *Directory) CreateTenantOrg(ctx context.Context, tenantID uuid.UUID, alias string, domains []string) (string, error) {
 	if err := requireTenant(tenantID); err != nil {
 		return "", err
@@ -1082,6 +1090,11 @@ func (d *Directory) CreateTenantOrg(ctx context.Context, tenantID uuid.UUID, ali
 		_, _ = d.api.do(rb, d.onboarding, http.MethodDelete, "/organizations/{id}",
 			"/organizations/"+url.PathEscape(orgID), nil, nil, http.StatusNoContent)
 		return "", err
+	}
+
+	d.runAfterOrgCreate(ctx, orgID)
+	if err := d.readBack(ctx, orgID, domains); err != nil {
+		return fail(err)
 	}
 
 	_, err = d.api.do(ctx, d.onboarding, http.MethodPost, "/identity-provider/instances", "/identity-provider/instances", nil,
