@@ -44,6 +44,8 @@ export interface OnboardRequest {
 export interface OnboardedTenant {
   tenant_id: string
   state: "active"
+  /** True when the platform answered 200: this request had already finished and nothing new was created. */
+  replayed?: boolean
 }
 
 export interface SetStateRequest {
@@ -86,6 +88,10 @@ export interface OperatorApiOptions {
   baseUrl: string
   getToken: (ctx?: { rejected: string }) => Promise<string>
   fetch: typeof globalThis.fetch
+  /** A 401 that survived the one refresh: the session is over. */
+  onUnauthorized?: () => void
+  /** The first answer the platform accepted (any 2xx). */
+  onAccepted?: () => void
 }
 
 const BASE = "/api/v1/operator/tenants"
@@ -112,7 +118,10 @@ export function createOperatorApi(o: OperatorApiOptions) {
     }
     const first = (await attempt()) as Response & { sentToken: string }
     // One refresh after a 401: the provider is told which token the server refused.
-    return first.status === 401 ? attempt(first.sentToken) : first
+    const res = first.status === 401 ? await attempt(first.sentToken) : first
+    if (res.status === 401) o.onUnauthorized?.()
+    else if (res.ok) o.onAccepted?.()
+    return res
   }
 
   async function problem(res: Response): Promise<OperatorProblem> {
@@ -158,8 +167,10 @@ export function createOperatorApi(o: OperatorApiOptions) {
     listAudit: async (id: string, p: { after?: string; limit?: number } = {}) =>
       json<AuditList>(await send("GET", `${BASE}/${encodeURIComponent(id)}/audit${q({ after: p.after, limit: p.limit })}`)),
     /** `idempotencyKey` is the form's key: the same on a retry, new when a field changed. */
-    onboard: async (body: OnboardRequest, idempotencyKey: string) =>
-      json<OnboardedTenant>(await send("POST", BASE, { body, headers: { "idempotency-key": idempotencyKey } })),
+    onboard: async (body: OnboardRequest, idempotencyKey: string): Promise<OnboardedTenant> => {
+      const res = await send("POST", BASE, { body, headers: { "idempotency-key": idempotencyKey } })
+      return { ...(await json<OnboardedTenant>(res)), replayed: res.status === 200 }
+    },
     setState: async (id: string, body: SetStateRequest, etag: string) =>
       json<{ id: string; state: TenantState; state_version: number }>(
         await send("PUT", `${BASE}/${encodeURIComponent(id)}/state`, { body, headers: { "if-match": etag } }),

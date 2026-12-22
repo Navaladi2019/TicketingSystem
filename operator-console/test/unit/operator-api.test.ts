@@ -88,4 +88,29 @@ describe("operator API", () => {
     const { api } = harness([new TypeError("failed")])
     await expect(api.listTenants()).rejects.toBeInstanceOf(NetworkError)
   })
+
+  it("says a 200 on onboarding is a replay and a 201 is not", async () => {
+    const body = { admin_email: "a@b.example", email_domains: ["b.example"], identity_provider: { provider_id: "oidc" as const, config: {} } }
+    expect((await harness([json(200, { tenant_id: "t", state: "active" })]).api.onboard(body, "k")).replayed).toBe(true)
+    expect((await harness([json(201, { tenant_id: "t", state: "active" })]).api.onboard(body, "k")).replayed).toBe(false)
+  })
+
+  it("tells the session about a 401 that survives the refresh, and about the first accepted answer", async () => {
+    const seen: string[] = []
+    const mk = (answers: Response[]) => {
+      let n = 0
+      return createOperatorApi({
+        baseUrl: "https://op.example",
+        getToken: async () => "t",
+        fetch: async () => answers[Math.min(n++, answers.length - 1)]!,
+        onUnauthorized: () => seen.push("expired"),
+        onAccepted: () => seen.push("accepted"),
+      })
+    }
+    await mk([json(401, {}), json(200, { items: [] })]).listTenants().catch(() => undefined)
+    expect(seen).toEqual(["accepted"]) // a refresh that worked is not an expiry
+    seen.length = 0
+    await mk([json(401, {}), json(401, {})]).listTenants().catch(() => undefined)
+    expect(seen).toEqual(["expired"])
+  })
 })

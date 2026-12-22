@@ -61,11 +61,14 @@ echo "== AC1 to AC4 in the browser (Chromium)"
 	|| fail "AC1-AC4 the browser walk (see operator-console/test-results)"
 
 echo "== the platform's own record of what the browser did"
-n=$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%'")
-[ "$n" = 2 ] && pass "AC4 two state_change entries for A, with the kit's references" || fail "AC4 audit entries for A: $n"
-state=$(psql_su "SELECT state FROM tenants WHERE id = '$A'")
+audit_n() { psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$A' AND action = 'state_change' AND actor_system LIKE 'operator:%' $1" || echo error; }
+n=$(audit_n "") || n=error
+r1=$(audit_n "AND detail::text LIKE '%S65-1%'") || r1=error
+r2=$(audit_n "AND detail::text LIKE '%S65-2%'") || r2=error
+[ "$n" = 2 ] && [ "$r1" = 1 ] && [ "$r2" = 1 ] && pass "AC4 two state_change entries for A, one carrying each of the kit's references (S65-1, S65-2)" || fail "AC4 audit entries for A: $n (reference S65-1: $r1, S65-2: $r2)"
+state=$(psql_su "SELECT state FROM tenants WHERE id = '$A'") || state=error
 [ "$state" = active ] && pass "AC3 A is active again" || fail "AC3 A's state: $state"
-c=$(psql_su "SELECT count(*) FROM tenant_email_domain WHERE domain = '$NEW_DOMAIN'")
+c=$(psql_su "SELECT count(*) FROM tenant_email_domain WHERE domain = '$NEW_DOMAIN'") || c=error
 [ "$c" = 1 ] && pass "AC2 the new customer's domain is held by exactly one tenant" || fail "AC2 the domain is held by $c tenants"
 
 [ "$bad" = 0 ] && { echo "s65: PASS"; exit 0; }

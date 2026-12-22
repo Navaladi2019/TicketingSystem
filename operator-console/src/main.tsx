@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react"
 import "./styles.css"
 import { App } from "./App"
 import { createOperatorApi } from "./api/operator"
-import { initSession, getToken, type Session } from "./auth/session"
+import { initSession, getToken, expireSession, markApiAccepted, type Session } from "./auth/session"
 import { I18nProvider, resolveLocale, useT } from "./i18n/i18n"
 import { createQueryClient } from "./shared/query"
 import { followSystemTheme } from "./theme-mode"
@@ -38,7 +38,7 @@ function Boot({ session }: { session: Session }) {
     // The one place that names the browser's transport: the API module takes it as an argument.
     // eslint-disable-next-line no-restricted-properties
     const transport: typeof globalThis.fetch = (...args) => globalThis.fetch(...args)
-    const api = createOperatorApi({ baseUrl: window.location.origin, getToken, fetch: transport })
+    const api = createOperatorApi({ baseUrl: window.location.origin, getToken, fetch: transport, onUnauthorized: expireSession, onAccepted: markApiAccepted })
     return { queryClient, api }
   })
   const locale = resolveLocale(snap.claims.locale, navigator.languages)

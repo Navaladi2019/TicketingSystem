@@ -312,4 +312,12 @@ describe("Onboard tenant", () => {
       "Onboard tenant",
     ])
   })
+
+  it("says nothing new was created when the platform answers that the request had already finished", async () => {
+    const fake = fakeApi({ onboard: async () => ({ tenant_id: ID_A, state: "active" as const, replayed: true }) })
+    await mount({ fake, path: "/onboard" })
+    await fillOidc()
+    await submit()
+    await expect.element(page.getByText("This request had already finished. Nothing new was created.")).toBeVisible()
+  })
 })

@@ -142,7 +142,7 @@ export function Onboard() {
     },
     onSuccess: async ({ result, body }) => {
       setForm((f) => ({ ...f, config: { ...f.config, [SECRET]: "" } })) // the secret is not kept
-      setDone({ result, replayed: false, name: body.display_name ?? "", email: body.admin_email, domains: body.email_domains })
+      setDone({ result, replayed: result.replayed === true, name: body.display_name ?? "", email: body.admin_email, domains: body.email_domains })
       await qc.invalidateQueries({ queryKey: ["tenants"] })
     },
     onError: (e) => {
@@ -219,6 +219,7 @@ export function Onboard() {
           <h1 id="done-title" className="text-2xl font-semibold">{t("onboard.done.title")}</h1>
           {/* The name and the email are text: React escapes them. */}
           <p className="mt-2 text-[var(--nava-color-text-2)]">{name ? t("onboard.done.body", { name, email: done.email }) : t("onboard.done.bodyUnnamed", { email: done.email })}</p>
+          {done.replayed ? <p role="status" data-testid="onboard-replayed" className="mt-4 rounded-lg border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] p-3 text-sm">{t("onboard.done.replayed")}</p> : null}
           <dl className="mt-6 divide-y divide-[var(--nava-color-border)] rounded-lg border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] px-4">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt>{t("onboard.done.id")}</dt>
