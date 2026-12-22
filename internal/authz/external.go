@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -70,13 +71,34 @@ func BindExternal(pol *Policy, read, write []string, def *metadata.Compiled) *Po
 		slices.Sort(out)
 		return slices.Compact(out)
 	}
+	readable := keep(read, func(string) bool { return false })
+	props := def.PropertyTypes()
+	for _, c := range SystemColumns() {
+		if _, isProp := props[c]; !isProp && !slices.Contains(readable, c) {
+			readable = append(readable, c)
+		}
+	}
+	slices.Sort(readable)
 	out := *pol
 	out.external = &externalFields{
-		read:  keep(read, func(string) bool { return false }),
+		read:  readable,
 		write: keep(write, func(f string) bool { return f == requester }),
 	}
 	return &out
 }
+
+// SystemColumns returns the record columns that are not data properties and name
+// no person: an outside user may sort and page by them (the list's default
+// sort is updated_at), so BindExternal puts them on the read list. Masks on
+// them still apply. A property of the same name is not one of them: it
+// follows the tenant's list.
+func SystemColumns() []string { return []string{"created_at", "number", "updated_at"} }
+
+// errTypeHidden marks, beside ErrNoEntityType, a type the tenant does not
+// expose to outside users. CanRead answers it as ErrNotVisible, CanWrite and
+// CanTransition as ErrForbidden, so a link to a record of a hidden type reads
+// like a link to a record that does not exist.
+var errTypeHidden = errors.New("authz: entity type not exposed to outside users")
 
 // externalAdmits reports whether the bound lists let p read (or write) field.
 // It is the whole answer for anyone but an outside user.
@@ -96,8 +118,9 @@ func externalAdmits(pol *Policy, p identity.Principal, field string, write bool)
 // bindExternal binds the tenant's outside-user lists of entity onto pol for an
 // outside user, read in tx on every request (never cached). A type the
 // tenant does not expose, or every type while access is off, is
-// ErrNoEntityType: the handlers have already answered it as an unknown type,
-// so reaching here means a missed gate, and the check fails closed.
+// errTypeHidden (an ErrNoEntityType): the type-scoped handlers have already
+// answered it as an unknown type; a linked record of such a type reaches here
+// and CanRead hides it (ErrNotVisible).
 func (a ACL) bindExternal(ctx context.Context, tx pgx.Tx, entity string, pol *Policy) (*Policy, error) {
 	s, err := externalaccess.Load(ctx, tx)
 	if err != nil {
@@ -105,7 +128,7 @@ func (a ACL) bindExternal(ctx context.Context, tx pgx.Tx, entity string, pol *Po
 	}
 	ts, ok := s.Type(entity)
 	if !ok {
-		return nil, ErrNoEntityType
+		return nil, fmt.Errorf("%w: %w", errTypeHidden, ErrNoEntityType)
 	}
 	if a.Definitions == nil {
 		return nil, errNoDefinitions

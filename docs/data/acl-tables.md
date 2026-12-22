@@ -153,6 +153,11 @@ listed in `external_access_settings` (ADR-017 D9), read on every request:
 | A category field is hidden when its selector is not on the read list | `BindExternal` |
 | An outside user whose policy has no lists bound reads and writes nothing | `externalAdmits` (fail closed) |
 | A type not listed, or any type while `enabled` is false, answers as an unknown type (404) and is left out of `GET /entity-types` | `server.currentType`, `exposedType`, `Store.ListOnly` |
+| The record columns that name no person (`created_at`, `updated_at`, `number`) are always readable, so a list can sort and page by `created_at` and `updated_at`; masks on them still apply | `authz.SystemColumns`, `BindExternal` |
+| A linked record of a hidden type reads like a missing record: dropped from links and history, never a 500 | `ACL.CanRead` (`ErrNotVisible`), `CanWrite`/`CanTransition` (`ErrForbidden`) |
+| A record is shaped by its own version's mapping: the old assignee and group fields are removed, the old requester field stays only with the caller's own id, and the assignment group is never shown | `server.dropPeopleFields` |
+| The settings row is read with an explicit tenant filter (`tenancy.TenantOf`), held by row-level security too; no tenant set is an error | `externalaccess.Load` |
+| The external gate lets `user` and `integration` through, checks `external` against the marked operations, and refuses any other kind (empty, `system`, unknown) with 403 `forbidden` | `server.externalGate` |
 
 ```mermaid
 flowchart LR

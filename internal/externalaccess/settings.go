@@ -7,13 +7,15 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
-// loadSQL reads the settings of the tenant the transaction runs as. The
-// table has at most one row per tenant, and its row-level security is
-// enabled and forced (external_access_settings_select), so the one row
-// nava_app sees is its own tenant's, and none with no tenant set.
-const loadSQL = `SELECT doc FROM external_access_settings`
+// loadSQL reads one tenant's settings. The table has at most one row per
+// tenant. The tenant filter is explicit, and row-level security (enabled and
+// forced, external_access_settings_select) holds it too: a wrong id still
+// reads no other tenant's row.
+const loadSQL = `SELECT doc FROM external_access_settings WHERE tenant_id = $1`
 
 // Load reads the outside-access settings of the tenant tx runs as
 // (tenancy.InTenantTx), exactly as stored: Enabled and every listed type,
@@ -22,9 +24,16 @@ const loadSQL = `SELECT doc FROM external_access_settings`
 // reads it every time, so switching access off holds from the next request.
 // A request that serves an outside user asks ExposedTypes or Type, never
 // Types, which ignores Enabled.
+//
+// The tenant is the transaction's own (tenancy.TenantOf), passed as the
+// filter; a transaction with no tenant set is an error, never "no settings".
 func Load(ctx context.Context, tx pgx.Tx) (Settings, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return Settings{}, fmt.Errorf("externalaccess: %w", err)
+	}
 	var doc []byte
-	switch err := tx.QueryRow(ctx, loadSQL).Scan(&doc); {
+	switch err := tx.QueryRow(ctx, loadSQL, tenant).Scan(&doc); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Settings{}, nil
 	case err != nil:

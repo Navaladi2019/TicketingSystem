@@ -187,7 +187,7 @@ func (a ACL) QueuePolicy(ctx context.Context, tx pgx.Tx, b *pgx.Batch, p identit
 // CanRead implements Authorizer.
 func (a ACL) CanRead(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, r Row) error {
 	pol, err := a.policy(ctx, tx, p, entity)
-	if errors.Is(err, errOtherTenant) {
+	if errors.Is(err, errOtherTenant) || errors.Is(err, errTypeHidden) {
 		return ErrNotVisible
 	}
 	if err != nil {
@@ -208,7 +208,7 @@ func (a ACL) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, enti
 		return fmt.Errorf("authz: CanWrite needs the after row")
 	}
 	pol, err := a.policy(ctx, tx, p, entity)
-	if errors.Is(err, errOtherTenant) {
+	if errors.Is(err, errOtherTenant) || errors.Is(err, errTypeHidden) {
 		return ErrForbidden
 	}
 	if err != nil {

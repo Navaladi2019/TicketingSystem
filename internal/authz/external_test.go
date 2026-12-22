@@ -124,3 +124,33 @@ func TestExternalShapeQueryAndWriteFollowTheLists(t *testing.T) {
 		t.Errorf("create with listed fields only = %v", err)
 	}
 }
+
+// The record columns that name no person (created_at, updated_at, number) are
+// readable by an outside user whatever the tenant listed, so the list can sort
+// and page by them, and they are never writable. A mask on one still applies,
+// and the person fields stay closed in a query.
+func TestExternalSystemColumnsAreReadable(t *testing.T) {
+	t.Parallel()
+	x := outsider()
+	pol := authz.BindExternal(maskedPol(), []string{"title"}, nil, peopleDef(t))
+	for _, c := range authz.SystemColumns() {
+		if !authz.Readable(pol, x, c) {
+			t.Errorf("Readable(%s) = false: an outside user's list cannot sort by it", c)
+		}
+		if authz.Writable(pol, x, c) {
+			t.Errorf("Writable(%s) = true", c)
+		}
+	}
+	if err := authz.CheckQueryFields(pol, x, []string{"updated_at", "created_at"}); err != nil {
+		t.Errorf("CheckQueryFields(updated_at, created_at) = %v, want nil", err)
+	}
+	for _, f := range []string{"assignee", "group", "cost"} {
+		if err := authz.CheckQueryFields(pol, x, []string{"updated_at", f}); err == nil {
+			t.Errorf("CheckQueryFields(updated_at, %s) = nil, want masked", f)
+		}
+	}
+	masked := authz.BindExternal(maskedPol(authz.Mask{Field: "updated_at", Read: deskOnly(), Write: deskOnly()}), []string{"title"}, nil, peopleDef(t))
+	if authz.Readable(masked, x, "updated_at") {
+		t.Error("a mask on updated_at did not apply to an outside user")
+	}
+}

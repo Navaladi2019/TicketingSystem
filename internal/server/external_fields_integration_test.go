@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -276,5 +278,108 @@ func TestExternalRetriedWritesWriteOnce(t *testing.T) {
 	}
 	if n := count(); n != 1 {
 		t.Errorf("two comments with one key wrote %d", n)
+	}
+}
+
+// problemPointers are the errors[].pointer of a problem answer, in order.
+func problemPointers(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	var p struct {
+		Errors []struct {
+			Pointer string `json:"pointer"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+		t.Fatalf("problem body %s: %v", rec.Body, err)
+	}
+	out := make([]string, 0, len(p.Errors))
+	for _, e := range p.Errors {
+		out = append(out, e.Pointer)
+	}
+	return out
+}
+
+// recordIDs are the ids of a list answer, in order.
+func recordIDs(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("list body %s: %v", rec.Body, err)
+	}
+	out := make([]string, 0, len(page.Items))
+	for _, r := range page.Items {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// An outside user's plain list, and its sorts by the record columns that name
+// no person, answer 200 with only their own ticket; a cursor pages it. A sort
+// or filter on a hidden field is 400 masked_field naming that field, where the
+// same query is fine for staff. description is a data field, which no list
+// sorts by: its sort is refused before any mask is looked at, the same answer
+// staff get.
+//
+// covers: listRecords 200 400
+func TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields(t *testing.T) {
+	e, _ := newPortalEnv(t)
+	own := e.mustCreateRec(t, "outside-a", "portal", "xl-own", `{"short_description": "mine"}`)
+	other := e.mustCreateRec(t, "user-a", "portal", "xl-other", `{"short_description": "staff's"}`)
+	for _, q := range []string{"", "?sort=-created_at", "?sort=updated_at", "?sort=created_at&limit=1"} {
+		rec := e.do(t, http.MethodGet, "/api/v1/records/portal"+q, "outside-a", "", "")
+		if rec.Code != http.StatusOK {
+			t.Errorf("outside list %q = %d %s, want 200", q, rec.Code, rec.Body)
+			continue
+		}
+		if ids := recordIDs(t, rec); !slices.Equal(ids, []string{own.ID}) {
+			t.Errorf("outside list %q = %v, want only %s (not %s)", q, ids, own.ID, other.ID)
+		}
+	}
+	for q, want := range map[string]string{
+		"sort=assignee":         "/assignee",
+		"sort=-group":           "/group",
+		"filter[description]=x": "/description",
+		"filter[assignee]=" + e.a.user.PrincipalID.String(): "/assignee",
+	} {
+		rec := e.do(t, http.MethodGet, "/api/v1/records/portal?"+q, "outside-a", "", "")
+		wantProblem(t, rec, http.StatusBadRequest, problem.MaskedField)
+		if got := problemPointers(t, rec); !slices.Equal(got, []string{want}) {
+			t.Errorf("outside %s: pointers %v, want [%s]", q, got, want)
+		}
+		if staff := e.do(t, http.MethodGet, "/api/v1/records/portal?"+q, "user-a", "", ""); staff.Code == http.StatusBadRequest && patchProblemCode(t, staff) == string(problem.MaskedField) {
+			t.Errorf("staff %s = %s: the refusal must be the outside user's", q, staff.Body)
+		}
+	}
+	outside := e.do(t, http.MethodGet, "/api/v1/records/portal?sort=description", "outside-a", "", "")
+	staff := e.do(t, http.MethodGet, "/api/v1/records/portal?sort=description", "user-a", "", "")
+	wantProblem(t, outside, http.StatusBadRequest, problem.ValidationFailed)
+	if withoutInstance(t, outside) != withoutInstance(t, staff) {
+		t.Errorf("sort=description: outside %s differs from staff %s", outside.Body, staff.Body)
+	}
+}
+
+// Staff link the outside user's own ticket to a record of a type the tenant
+// does not expose: the outside user's history stays 200 and holds no link
+// entry, as if the other end did not exist; staff still see the link.
+func TestExternalHistoryHidesALinkToAHiddenType(t *testing.T) {
+	e, _ := newPortalEnv(t)
+	own := e.mustCreateRec(t, "outside-a", "portal", "xh-own", `{"short_description": "mine"}`)
+	hidden := e.mustCreateRec(t, "user-a", "ticket", "xh-t", `{"short_description": "internal"}`)
+	if rec := e.addLink(t, "admin-a", "portal", own.ID, "", fmt.Sprintf(`{"target_entity": "ticket", "target_id": %q, "link_type": "relates_to"}`, hidden.ID)); rec.Code != http.StatusCreated {
+		t.Fatalf("staff link = %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do(t, http.MethodGet, "/api/v1/records/portal/"+own.ID+"/history", "admin-a", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"record_link"`) {
+		t.Fatalf("staff history = %d %s, want the link entry", rec.Code, rec.Body)
+	}
+	rec := e.do(t, http.MethodGet, "/api/v1/records/portal/"+own.ID+"/history", "outside-a", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("outside history = %d %s, want 200", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), `"record_link"`) || strings.Contains(rec.Body.String(), hidden.ID) {
+		t.Errorf("outside history shows the link to the hidden type: %s", rec.Body)
 	}
 }

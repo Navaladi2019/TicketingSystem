@@ -373,6 +373,9 @@ func (h *handlers) shapedBody(ctx context.Context, tx pgx.Tx, p identity.Princip
 // data only.
 func shapeRecord(pol *authz.Policy, p identity.Principal, rec *pipeline.Record, data map[string]any, fixed map[string]string) api.Record {
 	body := recordBody(rec, authz.Shape(pol, p, data))
+	if p.Kind == identity.PrincipalKindExternal {
+		dropPeopleFields(&body, p, fixed, func(prop string) bool { return authz.Readable(pol, p, prop) })
+	}
 	for prop, col := range fixed {
 		if authz.Readable(pol, p, prop) {
 			continue
@@ -385,6 +388,26 @@ func shapeRecord(pol *authz.Policy, p identity.Principal, rec *pipeline.Record, 
 		}
 	}
 	return body
+}
+
+// dropPeopleFields applies E1-6's person rules to an outside user's record
+// by the mapping of the version the record was written under (fixed), not
+// only the current type's names, which a later version may have reused: the
+// properties mapped to assignee_id and assignment_group_id are removed, the
+// one mapped to requester_id stays only when readable and holding the
+// caller's own id, and the record's assignment group is never shown.
+func dropPeopleFields(body *api.Record, p identity.Principal, fixed map[string]string, readable func(string) bool) {
+	body.AssignmentGroup = nil
+	for prop, col := range fixed {
+		switch col {
+		case metadata.ColumnAssigneeID, metadata.ColumnAssignmentGroupID:
+			delete(body.Data, prop)
+		case metadata.ColumnRequesterID:
+			if v, ok := body.Data[prop]; ok && (!readable(prop) || v != p.PrincipalID.String()) {
+				delete(body.Data, prop)
+			}
+		}
+	}
 }
 
 // fixedColumnsOf is the fixed-column mapping of the version a row was written

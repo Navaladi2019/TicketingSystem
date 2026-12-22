@@ -38,7 +38,11 @@ func externalPatterns(spec *openapi3.T) map[string]bool {
 // external_not_allowed. It runs right after authentication, so the client
 // gate, the limiter, idempotency, the validator and the handler never see a
 // refused request, and nothing reads its body. A request with no route
-// (Pattern empty) goes on to its 404 or 405. Any other caller passes.
+// (Pattern empty) goes on to its 404 or 405. Staff (user) and integration
+// principals pass. Every other kind (system, the empty kind, a kind this
+// build does not know) is refused every route with 403 forbidden: only those
+// three kinds come in over HTTP, so anything else is a resolver bug, and the
+// gate fails closed rather than treat it as staff.
 type externalGate struct {
 	open    map[string]bool
 	reg     *problem.Registry
@@ -52,7 +56,7 @@ func newExternalGate(spec *openapi3.T, reg *problem.Registry, log *slog.Logger, 
 	}
 	c, err := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
 		"nava.external.refused",
-		metric.WithDescription("Requests by outside users refused because the operation is not open to them (ADR-017 D9), by route. No tenant label."),
+		metric.WithDescription("Requests refused by the external gate (ADR-017 D9), by route: an outside user on an operation not open to them, or a principal of a kind that does not come in over HTTP. No tenant label."),
 		metric.WithUnit("{request}"))
 	if err != nil {
 		return nil, err
@@ -63,7 +67,23 @@ func newExternalGate(spec *openapi3.T, reg *problem.Registry, log *slog.Logger, 
 func (g *externalGate) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := identity.FromContext(r.Context())
-		if !ok || p.Kind != identity.PrincipalKindExternal || r.Pattern == "" || g.open[r.Pattern] {
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		switch p.Kind {
+		case identity.PrincipalKindUser, identity.PrincipalKindIntegration:
+			next.ServeHTTP(w, r)
+			return
+		case identity.PrincipalKindExternal:
+		default:
+			g.refused.Add(r.Context(), 1, metric.WithAttributes(attribute.String("route", r.Pattern)))
+			g.log.WarnContext(r.Context(), "principal of a kind that does not come in over HTTP refused",
+				slog.String("route", r.Pattern), slog.String("kind", p.Kind), slog.String("tenant_id", p.TenantID.String()))
+			g.reg.Write(w, r, problem.Forbidden)
+			return
+		}
+		if r.Pattern == "" || g.open[r.Pattern] {
 			next.ServeHTTP(w, r)
 			return
 		}

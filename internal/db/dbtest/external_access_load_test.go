@@ -13,9 +13,10 @@ import (
 )
 
 // TICK-1514 (P17-05, ADR-017 D9, D14): externalaccess.Load as nava_app reads
-// only the tenant its transaction runs as, by row-level security alone. No
-// row exposes nothing; "enabled": false exposes nothing but keeps its listed
-// types; a change is seen on the next read (no cache).
+// only the tenant its transaction runs as (an explicit tenant filter, held by
+// row-level security too). No row exposes nothing; "enabled": false exposes
+// nothing but keeps its listed types; a transaction with no tenant is an
+// error, never "no settings"; a change is seen on the next read (no cache).
 func TestTICK1514LoadReadsOnlyItsTenant(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -47,8 +48,11 @@ func TestTICK1514LoadReadsOnlyItsTenant(t *testing.T) {
 	if got := load(tenantC); got.Enabled || len(got.Types) != 0 {
 		t.Errorf("C (no row) = %+v, want the zero settings", got)
 	}
-	if got := load(""); got.Enabled || len(got.Types) != 0 {
-		t.Errorf("no tenant = %+v, want the zero settings", got)
+	if err := inTenantTx(app, "", func(tx pgx.Tx) error {
+		_, err := externalaccess.Load(context.Background(), tx)
+		return err
+	}); err == nil {
+		t.Error("load with no tenant set succeeded, want an error")
 	}
 	if n, err := execIn(app, tenantA, settingsEntry+updateSettings, tenantA, settingsOff); err != nil || n != 1 {
 		t.Fatalf("A switches off: %d rows, %v", n, err)

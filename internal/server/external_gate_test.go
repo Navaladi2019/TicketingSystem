@@ -278,3 +278,43 @@ func TestExternalGetMeListsNoGroups(t *testing.T) {
 		t.Errorf("GroupPaths was called %d times for an outside user, want 0", n)
 	}
 }
+
+// kindResolver resolves "kind-<k>" to a principal of tenant A of kind k.
+type kindResolver struct{}
+
+func (kindResolver) Resolve(_ context.Context, raw string) (identity.Principal, error) {
+	k, ok := strings.CutPrefix(raw, "kind-")
+	if !ok {
+		return identity.Principal{}, fmt.Errorf("%w: signature", identity.ErrInvalidToken)
+	}
+	return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: k}, nil
+}
+
+// The gate lets through only staff and integration principals, checks an
+// outside user against the marked operations, and refuses every other kind
+// (the empty kind, system, one it does not know) on every route, marked or
+// not, with 403 forbidden: it never treats an unknown kind as staff.
+func TestExternalGateRefusesEveryOtherKind(t *testing.T) {
+	t.Parallel()
+	tel := newTripwireTelemetry(t)
+	lim := &spyLimiter{}
+	lim.reset(true)
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, kindResolver{}, stubPaths{}, server.WithLimiter(lim))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/v1/me", "/api/v1/groups"} {
+		for _, kind := range []string{"", identity.PrincipalKindSystem, "robot"} {
+			rec := get(t, h, path, http.Header{"Authorization": {"Bearer kind-" + kind}})
+			if rec.Code != http.StatusForbidden || problemCode(rec) != problem.Forbidden {
+				t.Errorf("kind %q GET %s = %d %s, want 403 forbidden", kind, path, rec.Code, problemCode(rec))
+			}
+		}
+		for _, kind := range []string{identity.PrincipalKindUser, identity.PrincipalKindIntegration} {
+			rec := get(t, h, path, http.Header{"Authorization": {"Bearer kind-" + kind}})
+			if c := problemCode(rec); c == problem.Forbidden || c == problem.ExternalNotAllowed {
+				t.Errorf("kind %q GET %s = %d %s: the gate refused it", kind, path, rec.Code, c)
+			}
+		}
+	}
+}
