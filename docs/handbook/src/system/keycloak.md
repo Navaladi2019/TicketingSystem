@@ -4,9 +4,9 @@ section: system
 status: delivered
 sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md, deploy/compose/keycloak/import/realm-nava-operators.json, deploy/keycloak/realm-nava-operators.production.json, docs/operator/operators-realm.md, tools/realm-upgrade/realm-upgrade.mjs]
 adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-016]
-stories: [S23, S67]
+stories: [S23, S67, S65]
 invariants: [I2]
-tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape, TestOperatorSignInNeedsTheCode, TestOperatorWithoutRoleOrCodeAndLockout, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorRealmHasNoIdentityProvider, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestOperatorsRealmFiles, TestCustomersRealmHoldsNoOperatorAndProductionLocksBruteForce]
+tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape, TestOperatorSignInNeedsTheCode, TestOperatorWithoutRoleOrCodeAndLockout, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorRealmHasNoIdentityProvider, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestOperatorsRealmFiles, TestCustomersRealmHoldsNoOperatorAndProductionLocksBruteForce, TestOperatorWebClient, TestOperatorWebSignIn, TestOperatorWebSignInAsksEveryTime, TestOperatorWebRefreshIsSingleUseAndNeverOffline, TestOperatorsRealmSessionLimitsAreNavaWebs, TestRealmUpgradeAddsTheOperatorWebClient, TestRealmUpgradeRefusesAnUnsafeOperatorWebClient]
 ---
 
 The identity provider. It has two realms (separate sets of accounts): `nava` for customers and, since S67, `nava-operators` for our own operators. Both are imported at first boot from `deploy/compose/keycloak/import`.
@@ -37,7 +37,7 @@ company login skips the one-time code.
 | | |
 |---|---|
 | Who is in it | Operators only: no customer login systems, no organizations, no service accounts from `nava` |
-| Sign-in | Client `nava-operator-cli`: password, then the role `nava-operator`, then a one-time code |
+| Sign-in | Clients `nava-operator-cli` (the command) and, since S65, `nava-operator-web` (the web app): password, then the role `nava-operator`, then a one-time code |
 | Lockout | Brute-force lock on |
 | Who trusts it | `nava-onboard` only. `nava-core` refuses its tokens, and `nava-onboard` refuses `nava`'s as operator tokens |
 | Development | `operator@nava.test`, with a fixed development-only code secret; a code may be reused, so tests need not wait |
@@ -50,7 +50,25 @@ company login skips the one-time code.
   sets brute-force lock and a password policy.
 - **An existing installation** has to be moved by hand once:
   [Upgrade: move operators](../operations/move-operators.md).
-- The operators' web app will add its own client (S65).
+- **The web app's client `nava-operator-web` (S65, TICK-1498).** Public,
+  code flow with PKCE S256 required, no password grant, exact redirect URIs
+  and web origins. Its browser flow asks for the password, checks the
+  operator role, then the one-time code, every time: there is no silent
+  sign-in from a customer's session. Refresh and session limits are
+  `nava-web`'s; a refresh token works once and is never offline.
+  - In development its two redirect URIs are `http://localhost:${NAVA_OPERATOR_PORT}/`
+    and `http://127.0.0.1:${NAVA_OPERATOR_PORT}/`, with matching web origins,
+    filled in when the realm is imported.
+  - The production file ships it with **no** redirect URI: the installer
+    sets the exact `https://<operator host>/`.
+  - A realm imported before S65 gets the client from
+    `node tools/realm-upgrade/realm-upgrade.mjs --add-operator-web`, which
+    never edits an existing client and refuses a wildcard or an `http://`
+    address in a TLS realm
+    ([`operators-realm.md`](../../../operator/operators-realm.md#a-realm-imported-before-this-release)).
+  - **Unlike the command, the web sign-in offers a user with no code to set
+    one up.** Never list an operator in `NAVA_OPERATORS` before their code is
+    registered.
 
 ## The `nava_primary_org_unit` attribute (S31)
 

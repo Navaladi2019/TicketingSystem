@@ -45,6 +45,9 @@ type Onboard struct {
 	// Operators is NAVA_OPERATORS: comma-separated "issuer|subject" pairs
 	// (AR-030). Required: empty would refuse every call.
 	Operators []OperatorEntry
+	// BuildID is NAVA_BUILD_ID, served in the operator web app's config.json
+	// (ADR-016 D11). Optional.
+	BuildID string
 
 	KeycloakURL   string // NAVA_KEYCLOAK_URL
 	KeycloakRealm string // NAVA_KEYCLOAK_REALM
@@ -104,6 +107,7 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 		Issuer:                r.str("NAVA_ONBOARD_ISSUER"),
 		OIDCFetchBaseURL:      strings.TrimRight(r.baseURL("NAVA_OIDC_FETCH_BASE_URL"), "/"),
 		Operators:             r.operators("NAVA_OPERATORS"),
+		BuildID:               r.str("NAVA_BUILD_ID"),
 		KeycloakURL:           r.baseURL("NAVA_KEYCLOAK_URL"),
 		KeycloakRealm:         r.str("NAVA_KEYCLOAK_REALM"),
 		RuntimeClientID:       r.str("NAVA_DIRECTORY_CLIENT_ID"),

@@ -204,7 +204,7 @@ PAGES = [
         "story": "Story S4, TICK-46. Kit: `docs/acceptance/operator-onboards-tenant.md`. Operator reference: `docs/operator/onboarding.md`.",
         "what": [
             "The operator `operator@nava.test` (realm `nava-operators`, password and one-time code) creates a tenant with one call to nava-onboard. A replay with the same `Idempotency-Key` returns the same answer and creates nothing; the same key with a different body is `409 idempotency_key_reuse`; a domain another tenant owns is `409 domain_claimed` with no hint of the owner. A tenant token is 403, and the tenant ingress (nava-core) answers the operator route 501.",
-            ("note", "nava-onboard publishes no port, on purpose: the tenant ingress must not reach it. `tools/tunnels.sh up` forwards `127.0.0.1:18082` to it for this test only. The operator reference shows the `docker compose exec` way instead."),
+            ("note", "nava-onboard publishes its listener on `127.0.0.1:18082` only (the operator web app, ADR-016 D11); the tenant ingress cannot reach it. `tools/tunnels.sh up` adds no forward for it, and forwards the other listeners. The operator reference shows the `docker compose exec` way instead."),
             ("note", "The new admin's first sign-in goes through the tenant's own identity provider in a browser, which Bruno cannot drive. Step 7 runs the recorded harness for it."),
         ],
         "flows": [{

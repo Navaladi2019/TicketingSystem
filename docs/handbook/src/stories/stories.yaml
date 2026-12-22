@@ -603,6 +603,12 @@ stories:
     evidence:
       - docs/acceptance/S63/README.md
       - docs/acceptance/S63/fresh-stack-run.txt
+  - id: S65
+    issue: TICK-1482
+    title: Operators manage customers from their own web app
+    status: in-progress
+    evidence:
+      - docs/acceptance/S65/README.md
   - id: S67
     issue: TICK-1488
     title: Suspend a tenant

@@ -121,7 +121,7 @@ There is no going back past step 4 once a tenant is suspended: an older `nava-on
 
 **S67:** `deploy/keycloak/**`, `deploy/compose/keycloak/**`, `tools/realm-upgrade/**`, `internal/identity/**`, `internal/platform/auth/**`, `internal/onboard/**`, `internal/audit/platform/**`, `internal/server/**`, `internal/operatorcli/**`, `cmd/nava-onboard/**`, `api/**`, `sdk/ts/**`, `compose.yaml`, `deploy/compose/prometheus/**`, `console/src/**`, every kit that uses an operator token.
 
-**S65:** `operator-console/**`, `internal/consolebundle/**`, `cmd/nava-onboard/**`, both `nava-operators` realm files, `compose.yaml`, `package-lock.json`, `.github/workflows/ci.yml`.
+**S65:** `operator-console/**`, `internal/consolebundle/**`, `cmd/nava-onboard/**`, both `nava-operators` realm files, `compose.yaml`, `package-lock.json`, `.github/workflows/ci.yml`. Added for P16-10 (TICK-1498): `package.json`, `eslint.config.mjs`, `.gitignore`, `Taskfile.yml`, `make/*.mk`, `tools/ci/consoleembed/**`, `tools/ci/cichanged/**`, `tools/ci/cisteps/**`, `scripts/ci/**`, `tools/realm-upgrade/**`, `deploy/compose/compose.internal.yaml`, `deploy/compose/nava-onboard/Dockerfile`, `deploy/compose/test/cases/temporal_operator_reach.sh`, `docs/operator/operators-realm.md`, `internal/identitystack/**`, tests in `deploy/compose/` and `cmd/nava-core/`, `internal/identity/keycloak/realm_template_test.go`, `docs/acceptance/guide/tools/tunnels.sh`, `docs/acceptance/S62/README.md`, `docs/operator/onboarding.md`, `tools/dev/kcpool/**`, `docs/quality/ci-pipeline.md`, `internal/platform/config/onboard.go` and its test, `.dockerignore`.
 
 ## The cut
 
