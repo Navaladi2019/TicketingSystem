@@ -176,7 +176,7 @@ func TestCreateRefusesAListedTypeWithNoRequesterColumn(t *testing.T) {
 }
 
 // covers: createEntityType 201
-func TestCreateAllowsUnlistedAndReadOnlyUniqueTypes(t *testing.T) {
+func TestCreateAllowsAReadOnlyUniqueField(t *testing.T) {
 	e := newETEnv(t)
 	etSetSettings(t, e, e.a.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["note"]}}}`)
 	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-ok", etCreateBody(etSerial)); rec.Code != http.StatusCreated {

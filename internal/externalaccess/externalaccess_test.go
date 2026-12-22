@@ -31,7 +31,9 @@ const props = `"state":{"type":"string","enum":["new"]},
 "asset":{"type":"string","x-nava-unique":true},
 "note":{"type":"string"}`
 
-var withRequester = map[string]string{"state": "state", "requester": "requester_id"}
+func withRequester() map[string]string {
+	return map[string]string{"state": "state", "requester": "requester_id"}
+}
 
 func settings(t *testing.T, doc string) externalaccess.Settings {
 	t.Helper()
@@ -54,7 +56,7 @@ func codes(v []externalaccess.Violation) []string {
 func TestUniqueAndWritableIsRefused(t *testing.T) {
 	t.Parallel()
 	s := settings(t, `{"enabled":true,"types":{"ticket":{"read":["serial","note"],"write":["serial","asset","note"]}}}`)
-	got := codes(externalaccess.Check(s, "ticket", compiled(t, props, withRequester)))
+	got := codes(externalaccess.Check(s, "ticket", compiled(t, props, withRequester())))
 	want := []string{"external_unique_field:asset", "external_unique_field:serial"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("violations = %v, want %v", got, want)
@@ -64,7 +66,7 @@ func TestUniqueAndWritableIsRefused(t *testing.T) {
 // Unique and only readable, or the type not exposed: allowed.
 func TestUniqueReadableOnlyOrNotExposedIsAllowed(t *testing.T) {
 	t.Parallel()
-	c := compiled(t, props, withRequester)
+	c := compiled(t, props, withRequester())
 	for name, doc := range map[string]string{
 		"read only":       `{"enabled":true,"types":{"ticket":{"read":["serial"],"write":["note"]}}}`,
 		"other type only": `{"enabled":true,"types":{"other":{"read":[],"write":["serial"]}}}`,
@@ -84,7 +86,7 @@ func TestUniqueReadableOnlyOrNotExposedIsAllowed(t *testing.T) {
 func TestAppliesWhileAccessIsOff(t *testing.T) {
 	t.Parallel()
 	s := settings(t, `{"enabled":false,"types":{"ticket":{"read":[],"write":["serial"]}}}`)
-	got := codes(externalaccess.Check(s, "ticket", compiled(t, props, withRequester)))
+	got := codes(externalaccess.Check(s, "ticket", compiled(t, props, withRequester())))
 	if !slices.Equal(got, []string{"external_unique_field:serial"}) {
 		t.Fatalf("violations = %v", got)
 	}
@@ -99,7 +101,7 @@ func TestListedTypeNeedsARequesterColumn(t *testing.T) {
 	if !slices.Equal(got, []string{"external_requester_missing:"}) {
 		t.Fatalf("listed, no requester: violations = %v", got)
 	}
-	if v := externalaccess.Check(listed, "ticket", compiled(t, props, withRequester)); len(v) != 0 {
+	if v := externalaccess.Check(listed, "ticket", compiled(t, props, withRequester())); len(v) != 0 {
 		t.Errorf("listed, with requester: %v", codes(v))
 	}
 	unlisted := settings(t, `{"enabled":true,"types":{"other":{"read":[],"write":[]}}}`)
