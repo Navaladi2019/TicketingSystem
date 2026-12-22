@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
@@ -61,6 +63,9 @@ type fakeDir struct {
 	// After forbid every method counts its call and fails.
 	forbidden bool
 	calls     int
+	// domains are the email domains each organization holds, by org id, for
+	// check 4 (ADR-018 D6).
+	domains map[string][]string
 }
 
 func (d *fakeDir) forbid() {
@@ -84,7 +89,7 @@ func (d *fakeDir) refused() error {
 	return errors.New("fakeDir: called after forbid")
 }
 
-func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
+func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, domains []string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.refused(); err != nil {
@@ -98,7 +103,41 @@ func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ [
 	}
 	d.creates++
 	d.orgs[id] = "org-" + id.String()
+	if d.domains == nil {
+		d.domains = map[string][]string{}
+	}
+	d.domains[d.orgs[id]] = domains
 	return d.orgs[id], nil
+}
+
+func (d *fakeDir) DeleteTenantOrg(_ context.Context, id uuid.UUID, orgID string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return err
+	}
+	if d.orgs[id] == orgID {
+		delete(d.orgs, id)
+	}
+	delete(d.domains, orgID)
+	return nil
+}
+
+// OrgsByDomain finds the organizations holding domain; org-<id> has alias
+// t-<id>.
+func (d *fakeDir) OrgsByDomain(_ context.Context, domain string) ([]keycloak.TenantOrg, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return nil, err
+	}
+	var out []keycloak.TenantOrg
+	for org, doms := range d.domains {
+		if slices.Contains(doms, domain) {
+			out = append(out, keycloak.TenantOrg{ID: org, Alias: "t-" + strings.TrimPrefix(org, "org-")})
+		}
+	}
+	return out, nil
 }
 
 func (d *fakeDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {

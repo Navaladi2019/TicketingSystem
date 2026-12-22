@@ -71,6 +71,10 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 - `409 onboarding_tenant_suspended`: this request already onboarded its tenant,
   which is now suspended (ADR-016). Keycloak is not called and nothing changes.
   Reactivate the tenant instead; onboarding never does.
+- `409 onboarding_abandoned`: the operator cancelled this request's setup
+  (ADR-018 D5). The old key never resumes it, with the same body or a corrected
+  one; Keycloak is not called and nothing changes. Send the corrected request
+  with a new `Idempotency-Key`: it becomes a new tenant.
 - `422 invalid_idp_config`: the IdP settings are not accepted (see below).
 
 ## Validation
@@ -101,7 +105,12 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 1. Per-tenant lock: a PostgreSQL advisory lock held in an open transaction for the
    whole call, so two calls for one tenant run one after the other. At most half the
    `nava_onboard` pool's connections run onboardings at once (each takes a lock
-   connection and one for its statements).
+   connection and one for its statements). The setup checks the lock is still
+   held (a query on its own transaction) before step 3 finds the organization
+   and again right before it creates one: a setup whose lock connection was
+   lost stops there with a `500`, and the same key resumes (ADR-018 D6). Do not
+   set an idle-transaction timeout for `nava_onboard`: the lock's transaction
+   sits idle, and the timeout would end it.
 2. `tenants` row in `provisioning` with the request hash, and one
    `tenant_email_domain` row per domain, in one transaction as `nava_onboard`
    (inside `InTenantTx(newTenantID)`). The domain claim is the ownership check:
@@ -110,12 +119,16 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
    (`409`). The transaction rolls back, so no `provisioning` row is left and
    Keycloak is never called. Two requests for one domain serialise on the key:
    one wins. A retry that finds its own `tenants` row inserts nothing (it
-   already owns its domains). An `active` tenant ends here: a replay returns
+   already owns its domains). A row the operator cancelled (`abandoned`) is
+   `409 onboarding_abandoned`, checked before the request hash. An `active` tenant ends here: a replay returns
    `200` and changes nothing. A request that fails after this step keeps its
    domains held by the `provisioning` tenant until the same key completes it.
 3. Keycloak organization and IdP (`DirectoryAdmin.CreateTenantOrg`). A retry first
    asks `Directory.FindTenantOrg`: a complete org and IdP are reused, a lone
    organization is deleted and recreated, anything else is `onboarding_conflict`.
+   Right after creating the organization, before the IdP, it reads the
+   organization back: one without every requested domain is rolled back and
+   answered `domain_claimed` (ADR-018 D6; see "domain_claimed from Keycloak").
 4. Binding, in one transaction as `nava_onboard`, while the tenant is still
    `provisioning`. `nava_onboard` has no SELECT on this table (its grants are the
    isolation control), so the retry decision is made without `ON CONFLICT`, which
@@ -127,11 +140,19 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
    outside the platform and this attempt resolved another) is
    `onboarding_conflict` and the tenant stays `provisioning`. If not, a plain
    INSERT runs; a unique violation on the `(issuer, org id)` key is
-   `onboarding_conflict`. The service then reads ownership of every domain with
+   `onboarding_conflict`. The insert transaction first locks the tenant row
+   `FOR SHARE` while it is `provisioning`, so a cancel waits for the binding and
+   then deletes it. A tenant the operator cancelled first is
+   `409 onboarding_abandoned`; if this call created the organization, it deletes
+   it and its IdP (a failed clean-up is logged with the tenant and organization
+   ids; the answer is still `409`). An `active` tenant here deletes nothing. The
+   service then reads ownership of every domain with
    `WHERE tenant_id` as a second check. Keycloak's refusal of a domain that is
    already linked to another organization (a `400` on organization create, step
    3) is also `domain_claimed`, as defence in depth.
-5. `DirectoryAdmin.InviteUser` for the admin (see "Admin invite lifecycle"
+5. Check 4 (ADR-018 D6): Keycloak's search by each requested domain must return
+   this tenant's organization and no other, else `domain_claimed`.
+   `DirectoryAdmin.InviteUser` for the admin (see "Admin invite lifecycle"
    below). A refused invite (`ErrInviteRefused`)
    is answered exactly like a sent one. Any other invite error is `5xx`, on the
    first call and on every replay.
@@ -418,6 +439,20 @@ SELECT t.state, a.group_id, g.keycloak_group_id
 
 A second occurrence, or any automation that re-creates Keycloak groups, goes to the
 Architecture squad as an RFC for automated repair (TICK-372).
+
+## domain_claimed from Keycloak (ADR-018 D6)
+
+A `domain_claimed` that Keycloak caused (a refused create, the read-back, or
+check 4) logs a WARN line `onboard: email domain held by another organization`
+with the new `tenant_id` and `holder_alias`, the alias `t-<tenant id>` of the
+organization holding a domain: one line per domain another organization holds,
+or one line without `holder_alias` when the search failed or found none. The
+domain itself is never logged.
+
+| `domain_claimed`, and | Then |
+|---|---|
+| `holder_alias` names a cancelled tenant (the usual case) | Cancel that tenant again, then repeat the setup with the **same** key |
+| It comes back after that: the new setup crashed before the read-back, and each repeat reuses its organization, which has no domain | Cancel the new tenant too, then set it up with a **new** key |
 
 ## TODO: abandoning a provisioning tenant
 

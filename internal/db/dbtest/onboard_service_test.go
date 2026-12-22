@@ -6,12 +6,15 @@ import (
 	"context"
 	"log/slog"
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -30,9 +33,16 @@ type e2eDir struct {
 	creates int
 	ensures int
 	invites []string
+	// domains are the email domains each organization holds, by org id, for
+	// check 4 (ADR-018 D6); deleted lists DeleteTenantOrg's org ids.
+	domains map[string][]string
+	deleted []string
+	finds   int
+	// beforeFind, when set, runs at the start of FindTenantOrg.
+	beforeFind func()
 }
 
-func (d *e2eDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
+func (d *e2eDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, domains []string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if _, ok := d.orgs[id]; ok {
@@ -40,7 +50,36 @@ func (d *e2eDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []
 	}
 	d.creates++
 	d.orgs[id] = "org-" + id.String()
+	if d.domains == nil {
+		d.domains = map[string][]string{}
+	}
+	d.domains[d.orgs[id]] = domains
 	return d.orgs[id], nil
+}
+
+func (d *e2eDir) DeleteTenantOrg(_ context.Context, id uuid.UUID, orgID string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.deleted = append(d.deleted, orgID)
+	if d.orgs[id] == orgID {
+		delete(d.orgs, id)
+	}
+	delete(d.domains, orgID)
+	return nil
+}
+
+// OrgsByDomain finds the organizations holding domain; org-<id> has alias
+// t-<id>.
+func (d *e2eDir) OrgsByDomain(_ context.Context, domain string) ([]keycloak.TenantOrg, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []keycloak.TenantOrg
+	for org, doms := range d.domains {
+		if slices.Contains(doms, domain) {
+			out = append(out, keycloak.TenantOrg{ID: org, Alias: "t-" + strings.TrimPrefix(org, "org-")})
+		}
+	}
+	return out, nil
 }
 
 func (d *e2eDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {
@@ -62,8 +101,12 @@ func (d *e2eDir) EnsureAuditorGroup(_ context.Context, id uuid.UUID) (string, er
 }
 
 func (d *e2eDir) FindTenantOrg(_ context.Context, id uuid.UUID, _ string) (string, bool, error) {
+	if d.beforeFind != nil {
+		d.beforeFind()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.finds++
 	o, ok := d.orgs[id]
 	return o, ok, nil
 }

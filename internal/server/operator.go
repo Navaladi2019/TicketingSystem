@@ -375,6 +375,8 @@ func onboardError(err error) error {
 		return &problemError{problem.OnboardingConflict, nil, err}
 	case errors.Is(err, onboard.ErrTenantSuspended):
 		return &problemError{problem.OnboardingTenantSuspended, nil, err}
+	case errors.Is(err, onboard.ErrAbandoned):
+		return &problemError{problem.OnboardingAbandoned, nil, err}
 	}
 	return err
 }

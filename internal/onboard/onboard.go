@@ -50,6 +50,9 @@ var (
 	ErrTenantSuspended = errors.New("onboard: tenant suspended")
 	// ErrInvalid wraps a *FieldError.
 	ErrInvalid = errors.New("onboard: invalid request")
+	// ErrAbandoned: the tenant of this request was cancelled (ADR-018 D5). The
+	// old Idempotency-Key never resumes it, whatever the body.
+	ErrAbandoned = errors.New("onboard: onboarding abandoned")
 )
 
 // FieldError names the failing request field by JSON pointer. It never carries
@@ -79,20 +82,33 @@ type Result struct {
 // State is what Begin found; the zero value is a provisioning tenant.
 type State struct{ Active, Suspended bool }
 
+// TenantLock is the per-tenant setup lock a Store holds (ADR-018 D6). It
+// lives in a transaction left open on its own connection, so losing that
+// connection loses the lock while the setup runs on.
+type TenantLock interface {
+	// Held is nil when a query on the lock's own transaction succeeded, so the
+	// lock is still held.
+	Held(ctx context.Context) error
+	// Release frees the lock. It is safe to call once the lock is lost.
+	Release()
+}
+
 // Store is the tenant database as nava_onboard.
 type Store interface {
-	// Lock holds the per-tenant lock until the returned func is called.
-	Lock(ctx context.Context, tenantID uuid.UUID) (release func(), err error)
+	// Lock holds the per-tenant lock until Release.
+	Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, error)
 	// Begin records the provisioning row with the request hash and claims the
-	// email domains, in one transaction, or reports the existing row. A
-	// different stored hash is ErrKeyReuse. A domain owned by another tenant is
+	// email domains, in one transaction, or reports the existing row. An
+	// abandoned row is ErrAbandoned, before the hash is compared (ADR-018 D5).
+	// A different stored hash is ErrKeyReuse. A domain owned by another tenant is
 	// ErrDomainClaimed and rolls the row back too, so nothing is left behind.
 	// An existing row already owns its domains: nothing is inserted. A
 	// displayName ("" for none, already validated and NFC) is written in the
 	// same INSERT; an existing row keeps what it has, so a replay never
 	// overwrites a later admin edit (ADR-013-E1 E1-6).
 	Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string, displayName string) (State, error)
-	// Bind writes the binding while the tenant is provisioning. It is
+	// Bind writes the binding while the tenant is provisioning; an abandoned
+	// tenant is ErrAbandoned, any other state ErrNotProvisioning. It is
 	// idempotent: if the tenant's binding row already exists (read as nava_app)
 	// it inserts nothing. An organization bound to another tenant is
 	// ErrConflict and rolls back. Onboard then reads domain ownership under the
@@ -125,7 +141,14 @@ type Store interface {
 
 // Directory is the part of identity.DirectoryAdmin onboarding uses.
 type Directory interface {
+	// CreateTenantOrg reads the organization back right after creating it, and
+	// is keycloak.ErrDomainLinked, with nothing left, when it lacks a domain.
 	CreateTenantOrg(ctx context.Context, tenantID uuid.UUID, alias string, domains []string) (string, error)
+	// DeleteTenantOrg deletes an organization this setup created, and the
+	// tenant's IdP if it is linked to that organization alone.
+	DeleteTenantOrg(ctx context.Context, tenantID uuid.UUID, orgID string) error
+	// OrgsByDomain lists the organizations Keycloak finds for an email domain.
+	OrgsByDomain(ctx context.Context, domain string) ([]keycloak.TenantOrg, error)
 	InviteUser(ctx context.Context, tenantID uuid.UUID, email string) error
 	EnsureAdminGroup(ctx context.Context, tenantID uuid.UUID) (keycloakGroupID string, err error)
 	EnsureAuditorGroup(ctx context.Context, tenantID uuid.UUID) (keycloakGroupID string, err error)
@@ -219,11 +242,11 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 		}
 	}
 
-	release, err := s.o.Store.Lock(ctx, tenantID)
+	lock, err := s.o.Store.Lock(ctx, tenantID)
 	if err != nil {
 		return Result{}, err
 	}
-	defer release()
+	defer lock.Release()
 
 	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains, displayName)
 	if err != nil {
@@ -239,11 +262,14 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	}
 
 	alias := Alias(tenantID)
-	orgID, err := s.org(ctx, tenantID, alias, domains, spec)
+	orgID, created, err := s.org(ctx, lock, tenantID, alias, domains, spec)
 	if err != nil {
 		return Result{}, err
 	}
 	if err := s.o.Store.Bind(ctx, tenantID, s.o.Issuer, orgID, keycloak.TenantIdPAlias(tenantID)); err != nil {
+		if errors.Is(err, ErrAbandoned) && created {
+			s.cleanUp(ctx, tenantID, orgID)
+		}
 		return Result{}, err
 	}
 	// Begin claimed the domains, and a domain owned by another tenant failed it
@@ -310,6 +336,9 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	if err := s.o.Store.SeedAuditChain(ctx, tenantID); err != nil {
 		return Result{}, err
 	}
+	if err := s.checkDomains(ctx, tenantID, orgID, domains); err != nil {
+		return Result{}, err
+	}
 	if err := s.inviteAdmin(ctx, tenantID, req.AdminEmail); err != nil {
 		return Result{}, err
 	}
@@ -367,33 +396,122 @@ func SeedEntityTypes(ctx context.Context, store Store, tenantID uuid.UUID) error
 	return nil
 }
 
-func (s *Service) org(ctx context.Context, tenantID uuid.UUID, alias string, domains []string, spec keycloak.IdPSpec) (string, error) {
+// org finds the organization an earlier run left, or creates it. created is
+// true only when this run created it. The setup's lock is checked before the
+// find and again right before the create (ADR-018 D6): a setup that lost it
+// stops before any further Keycloak call, with an ordinary error, and a
+// repeat resumes.
+func (s *Service) org(ctx context.Context, lock TenantLock, tenantID uuid.UUID, alias string, domains []string, spec keycloak.IdPSpec) (orgID string, created bool, err error) {
 	if s.o.Finder != nil {
+		if err := lock.Held(ctx); err != nil {
+			return "", false, fmt.Errorf("onboard: before find org: %w", err)
+		}
 		orgID, found, err := s.o.Finder.FindTenantOrg(ctx, tenantID, alias)
 		if err != nil {
-			return "", fmt.Errorf("onboard: find org: %w", err)
+			return "", false, fmt.Errorf("onboard: find org: %w", err)
 		}
 		if found {
-			return orgID, nil
+			return orgID, false, nil
 		}
+	}
+	if err := lock.Held(ctx); err != nil {
+		return "", false, fmt.Errorf("onboard: before create org: %w", err)
 	}
 	s.o.Specs.put(tenantID, spec)
 	defer s.o.Specs.drop(tenantID)
-	orgID, err := s.o.Directory.CreateTenantOrg(ctx, tenantID, alias, domains)
+	orgID, err = s.o.Directory.CreateTenantOrg(ctx, tenantID, alias, domains)
 	switch {
 	case errors.Is(err, identity.ErrAlreadyExists):
-		return "", ErrConflict
+		return "", false, ErrConflict
 	case errors.Is(err, keycloak.ErrDomainLinked):
-		// Defence in depth: Begin already refused a domain another tenant
-		// owns, so this is an organization created or left outside the platform
-		// (e.g. a deleted tenant's).
-		return "", ErrDomainClaimed
+		// Keycloak refused the domain, or the read-back found the new
+		// organization without it (ADR-018 D6). Begin already refused a
+		// domain another tenant owns, so the holder is an organization left
+		// outside the platform, such as a cancelled tenant's.
+		s.warnHolders(ctx, tenantID, "", domains, nil)
+		return "", false, ErrDomainClaimed
 	case errors.Is(err, identity.ErrInvalidInput):
-		return "", &FieldError{Pointer: "/identity_provider/config"}
+		return "", false, &FieldError{Pointer: "/identity_provider/config"}
 	case err != nil:
-		return "", fmt.Errorf("onboard: create org: %w", err)
+		return "", false, fmt.Errorf("onboard: create org: %w", err)
 	}
-	return orgID, nil
+	return orgID, true, nil
+}
+
+// cleanUp deletes the organization, and its IdP, that this run created for a
+// tenant Bind found cancelled (ADR-018 D6). Abandoned is final, and Bind read
+// it in a transaction of its own, so nothing can still use them. It runs on a
+// context that outlives the request; a failure is logged, and the caller
+// still answers ErrAbandoned. A cancel that commits after Bind needs none of
+// this: it finds the bound organization and removes it.
+func (s *Service) cleanUp(ctx context.Context, tenantID uuid.UUID, orgID string) {
+	if err := s.o.Directory.DeleteTenantOrg(context.WithoutCancel(ctx), tenantID, orgID); err != nil {
+		s.o.Log.ErrorContext(ctx, "onboard: clean-up after a cancelled setup failed",
+			slog.String("tenant_id", tenantID.String()), slog.String("org_id", orgID), slog.Any("error", err))
+		return
+	}
+	s.o.Log.InfoContext(ctx, "onboard: cancelled setup's organization deleted",
+		slog.String("tenant_id", tenantID.String()), slog.String("org_id", orgID))
+}
+
+// checkDomains is check 4 (ADR-018 D6), before the admin is invited:
+// Keycloak's search by each requested domain must return this tenant's
+// organization and no other. Otherwise ErrDomainClaimed, and the holders are
+// logged. A failed search stops the setup with an ordinary error.
+func (s *Service) checkDomains(ctx context.Context, tenantID uuid.UUID, orgID string, domains []string) error {
+	found := make(map[string][]keycloak.TenantOrg, len(domains))
+	ok := true
+	for _, d := range domains {
+		orgs, err := s.o.Directory.OrgsByDomain(ctx, d)
+		if err != nil {
+			return fmt.Errorf("onboard: check domains: %w", err)
+		}
+		found[d] = orgs
+		if len(orgs) != 1 || orgs[0].ID != orgID {
+			ok = false
+		}
+	}
+	if ok {
+		return nil
+	}
+	s.warnHolders(ctx, tenantID, orgID, domains, found)
+	return ErrDomainClaimed
+}
+
+// warnHolders logs a domain_claimed that came from Keycloak: one WARN line
+// with the new tenant's id and the alias of the organization holding it, per
+// requested domain another organization holds, one line without an alias
+// per domain whose search failed, and one line without an alias when no
+// search found a holder and none failed. found holds searches already made; any other
+// domain is searched here. The domain itself is never logged: the alias names
+// the holder's tenant, which is what the runbook needs.
+func (s *Service) warnHolders(ctx context.Context, tenantID uuid.UUID, ownOrgID string, domains []string, found map[string][]keycloak.TenantOrg) {
+	const msg = "onboard: email domain held by another organization"
+	logged := false
+	for _, d := range domains {
+		orgs, searched := found[d]
+		if !searched {
+			var err error
+			if orgs, err = s.o.Directory.OrgsByDomain(ctx, d); err != nil {
+				// A failed search always writes its own line, without the
+				// alias, whatever the other domains found.
+				s.o.Log.WarnContext(ctx, msg, slog.String("tenant_id", tenantID.String()))
+				logged = true
+				continue
+			}
+		}
+		for _, o := range orgs {
+			if o.ID == ownOrgID || o.Alias == Alias(tenantID) {
+				continue
+			}
+			s.o.Log.WarnContext(ctx, msg, slog.String("tenant_id", tenantID.String()), slog.String("holder_alias", o.Alias))
+			logged = true
+			break
+		}
+	}
+	if !logged {
+		s.o.Log.WarnContext(ctx, msg, slog.String("tenant_id", tenantID.String()))
+	}
 }
 
 // inviteAdmin invites the admin. ErrInviteRefused (an existing user, or an
