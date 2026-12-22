@@ -6,6 +6,8 @@
 #   AC2  onboard a tenant from the form; the same email domain again: the error shows at the domain field
 #   AC3  suspend A (the dialog asks for its domain and a reason); reactivate it (the dialog warns that overdue steps fire)
 #   AC4  A's page shows who did both, when and why
+#   Isolation (AC1, AC3): a customer's admin is refused by the operator app; while A is suspended from the browser, B's
+#        open session still works and A's is refused (403 tenant_suspended); afterwards B was never touched
 # The browser part is operator-console/e2e/s65-kit.spec.ts in Chromium; screenshots go to docs/acceptance/S65/evidence.
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh):
@@ -16,7 +18,9 @@ cd "$(dirname "$0")/../.."
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 KC="${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}"
 ONBOARD="http://127.0.0.1:${ACCEPT_ONBOARD_PORT:-${NAVA_OPERATOR_PORT:-18082}}"
+CORE="http://localhost:${NAVA_CORE_PORT:-18080}"
 A=00000000-0000-4000-8000-0000000000a1
+B=00000000-0000-4000-8000-0000000000b1
 tmp=$(mktemp -d)
 bad=0
 pass() { echo "PASS $*"; }
@@ -55,9 +59,11 @@ kcget "$KCA/admin/realms/nava-operators/users?exact=true&username=operator@nava.
 kcget -X DELETE "$KCA/admin/realms/nava-operators/attack-detection/brute-force/users/$(json "$tmp/op.json" 'j[0].id')" >/dev/null || die "could not clear the operator's sign-in failures"
 
 echo "== AC1 to AC4 in the browser (Chromium)"
-( cd operator-console && OPERATOR_URL="$ONBOARD" S65_DOMAIN_A="$DOMAIN_A" S65_NEW_DOMAIN="$NEW_DOMAIN" \
+B_BEFORE=$(psql_su "SELECT state || ':' || state_version FROM tenants WHERE id = '$B'") || die "could not read tenant B"
+case "$B_BEFORE" in active:*) ;; *) die "tenant B is not active before the walk: $B_BEFORE" ;; esac
+( cd operator-console && OPERATOR_URL="$ONBOARD" S65_DOMAIN_A="$DOMAIN_A" S65_NEW_DOMAIN="$NEW_DOMAIN" S65_CORE_URL="$CORE" S65_KC_URL="$KC" \
 	S65_TOTP_SECRET="${NAVA_DEV_OPERATOR_TOTP_SECRET:-NavaDevOperatorTotp1}" npx playwright test --project kit ) \
-	&& pass "AC1-AC4 the browser walk: sign-in with the code, refusals, onboarding and its domain error, suspend, reactivate, history" \
+	&& pass "AC1-AC4 the browser walk: sign-in with the code, refusals (incl. a customer's admin), onboarding and its domain error, suspend (A's session 403 tenant_suspended, B's 200), reactivate, history" \
 	|| fail "AC1-AC4 the browser walk (see operator-console/test-results)"
 
 echo "== the platform's own record of what the browser did"
@@ -68,6 +74,9 @@ r2=$(audit_n "AND detail::text LIKE '%S65-2%'") || r2=error
 [ "$n" = 2 ] && [ "$r1" = 1 ] && [ "$r2" = 1 ] && pass "AC4 two state_change entries for A, one carrying each of the kit's references (S65-1, S65-2)" || fail "AC4 audit entries for A: $n (reference S65-1: $r1, S65-2: $r2)"
 state=$(psql_su "SELECT state FROM tenants WHERE id = '$A'") || state=error
 [ "$state" = active ] && pass "AC3 A is active again" || fail "AC3 A's state: $state"
+b_after=$(psql_su "SELECT state || ':' || state_version FROM tenants WHERE id = '$B'") || b_after=error
+b_audit=$(psql_su "SELECT count(*) FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = '$B' AND action = 'state_change'") || b_audit=error
+[ "$b_after" = "$B_BEFORE" ] && [ "$b_audit" = 0 ] && pass "AC3 B was never touched by A's suspend and reactivate ($b_after, no state_change entry)" || fail "AC3 B: before $B_BEFORE, after $b_after, state_change entries $b_audit"
 c=$(psql_su "SELECT count(*) FROM tenant_email_domain WHERE domain = '$NEW_DOMAIN'") || c=error
 [ "$c" = 1 ] && pass "AC2 the new customer's domain is held by exactly one tenant" || fail "AC2 the domain is held by $c tenants"
 

@@ -1,10 +1,10 @@
 // The S65 acceptance kit's browser part (scripts/acceptance/s65.sh): the operator app against the real stack, in Chromium.
 // It signs in at the operators' realm in Keycloak (password and one-time code) and walks the story's four steps. Screenshots go
 // to docs/acceptance/S65/evidence/. Environment: OPERATOR_URL (nava-onboard), S65_DOMAIN_A (tenant A's first domain), S65_NEW_DOMAIN,
-// S65_TOTP (a fresh code per call is made here from S65_TOTP_SECRET).
+// S65_TOTP (a fresh code per call is made here from S65_TOTP_SECRET), S65_CORE_URL (nava-core), S65_KC_URL (Keycloak).
 import { createHmac } from "node:crypto"
 import { fileURLToPath } from "node:url"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 
 const EVIDENCE = fileURLToPath(new URL("../../docs/acceptance/S65/evidence/", import.meta.url))
 const env = (k: string) => {
@@ -32,6 +32,21 @@ async function keycloakSignIn(page: Page, user: string, password: string, code?:
     await page.locator("#otp").fill(code)
     await page.locator("#kc-login").click()
   }
+}
+
+/** A tenant user's access token from realm nava (the seeded users, as scripts/acceptance/s67.sh does). */
+async function tenantToken(request: APIRequestContext, username: string, password: string): Promise<string> {
+  const res = await request.post(`${env("S65_KC_URL")}/realms/nava/protocol/openid-connect/token`, {
+    form: { grant_type: "password", client_id: "nava-test", scope: "openid", username, password },
+  })
+  expect(res.status(), `token for ${username}`).toBe(200)
+  return (await res.json()).access_token as string
+}
+
+/** GET /api/v1/me with a tenant user's token: the status and the body. */
+async function me(request: APIRequestContext, token: string) {
+  const res = await request.get(`${env("S65_CORE_URL")}/api/v1/me`, { headers: { Authorization: `Bearer ${token}` } })
+  return { status: res.status(), body: await res.text() }
 }
 
 test.describe.configure({ mode: "serial" })
@@ -74,7 +89,7 @@ test("1. the operator signs in with the one-time code and sees the tenant list; 
   await context.close()
 })
 
-test("2-4. onboard from the form, see domain_claimed at the domain field, suspend and reactivate A, and read the history", async ({ browser }) => {
+test("2-4. onboard from the form, see domain_claimed at the domain field, suspend and reactivate A, and read the history", async ({ browser, request }) => {
   const url = env("OPERATOR_URL")
   const secret = env("S65_TOTP_SECRET")
   const domainA = env("S65_DOMAIN_A")
@@ -116,6 +131,11 @@ test("2-4. onboard from the form, see domain_claimed at the domain field, suspen
   await page.getByLabel("Exact domain").fill(domainA)
   await page.getByRole("button", { name: "Filter", exact: true }).click()
   await expect(page.getByRole("button", { name: /^Suspend / })).toBeVisible({ timeout: 30_000 })
+  // Open sessions of both customers, taken before the suspension: A's must be refused while A is suspended, B's must not.
+  const aliceA = await tenantToken(request, "alice@tenant-a.test", "dev-only-alice")
+  const bobB = await tenantToken(request, "bob@tenant-b.test", "dev-only-bob")
+  expect((await me(request, aliceA)).status, "A's user before the suspension").toBe(200)
+  expect((await me(request, bobB)).status, "B's user before the suspension").toBe(200)
   await page.getByRole("button", { name: /^Suspend / }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText(`Type ${domainA} to confirm`, { exact: false })).toBeVisible()
@@ -129,6 +149,12 @@ test("2-4. onboard from the form, see domain_claimed at the domain field, suspen
   await dialog.getByLabel(/^Confirm domain/).fill(domainA)
   await dialog.getByRole("button", { name: "Suspend customer" }).click()
   await expect(page.getByText("Suspended", { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+  // Isolation while A is suspended from the browser: A's open session is refused, B's keeps working.
+  const a = await me(request, aliceA)
+  expect(a.status, `A's user while A is suspended: ${a.body}`).toBe(403)
+  expect(a.body).toContain("tenant_suspended")
+  const b = await me(request, bobB)
+  expect(b.status, `B's user while A is suspended: ${b.body}`).toBe(200)
   await page.getByRole("button", { name: "Reactivate" }).click()
   await expect(page.getByText("Timers and deadlines kept running.")).toBeVisible()
   await expect(page.getByText("Overdue steps will all fire now.", { exact: true })).toBeVisible()
@@ -139,6 +165,7 @@ test("2-4. onboard from the form, see domain_claimed at the domain field, suspen
   await reactivate.getByLabel(/^Reference/).fill("S65-2")
   await reactivate.getByRole("button", { name: "Reactivate customer" }).click()
   await expect(page.getByText("Active", { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+  expect((await me(request, aliceA)).status, "A's user after the reactivation").toBe(200)
 
   // 4. A's page shows who did both, when and why.
   const history = page.getByRole("region", { name: "History" })
