@@ -706,8 +706,10 @@ subject, checked at commit. The primary key serves the only lookup, by
 
 **Reader (TICK-1514):** `externalaccess.Load(ctx, tx)` in
 `internal/externalaccess/settings.go`, on every outside user's request, never
-cached. An unknown key, a wrong type, a duplicate member or an empty name is
-`ErrInvalidSettings` (500), so an unreadable document opens nothing.
+cached. It returns the document as stored (`ParseSettings`, shared with the
+publish checks of TICK-1515): keys it does not read are ignored, a wrong type
+is an error. Outside users' requests ask `Settings.ExposedTypes()` or
+`Settings.Type()`, which expose nothing while `enabled` is false.
 
 ## Integration principals (TICK-821)
 
