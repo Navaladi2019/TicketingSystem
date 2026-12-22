@@ -207,4 +207,106 @@ describe("Onboard tenant", () => {
     const body = fake.calls.find((c) => c.op === "onboard")!.args[0] as { identity_provider: { config: Record<string, string> } }
     expect(body.identity_provider.config.singleLogoutServiceUrl).toBe("https://sso.acme.example/slo")
   })
+
+  async function fillSaml() {
+    await page.getByText("SAML", { exact: true }).click()
+    await L("Email domains").fill("acme.example")
+    await L("Admin email").fill("admin@acme.example")
+    await L("Entity ID").fill("https://sso.acme.example/saml")
+    await L("Single Sign-On Service URL").fill("https://sso.acme.example/sso")
+    await L("Signing certificate (PEM)").fill("MIIC...")
+  }
+  const samlConfig = (fake: ReturnType<typeof fakeApi>) => (fake.calls.find((c) => c.op === "onboard")!.args[0] as { identity_provider: { config: Record<string, string> } }).identity_provider.config
+
+  it("shows the SAML additional settings per the design, with the defaults that send no key", async () => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    await fillSaml()
+    await page.getByText("Additional SAML settings").click()
+    expect((L("Single logout URL").element() as HTMLInputElement).placeholder).toBe("https://idp.acme.example/saml/slo")
+    const nameId = L("Name ID format").element() as HTMLSelectElement
+    expect([...nameId.options].map((o) => o.text)).toEqual(["IdP default", "Email address", "Persistent", "Transient", "Unspecified"])
+    expect(nameId.selectedOptions[0]!.text).toBe("IdP default")
+    const who = L("User identity from").element() as HTMLSelectElement
+    expect([...who.options].map((o) => o.text)).toEqual(["Subject NameID", "Attribute", "Attribute friendly name"])
+    expect(who.selectedOptions[0]!.text).toBe("Subject NameID")
+    expect(L("Attribute name").query()).toBeNull() // only for an attribute option
+    for (const name of ["Require signed assertions", "Send AuthnRequest with HTTP-POST", "Expect responses with HTTP-POST"]) {
+      expect((page.getByLabelText(name).element() as HTMLInputElement).checked).toBe(false)
+    }
+    await expect.element(page.getByText("Off sends it with HTTP-Redirect.")).toBeVisible()
+    await expect.element(page.getByText("Off expects HTTP-Redirect.")).toBeVisible()
+    await expect.element(page.getByRole("group", { name: "Bindings and signatures" })).toBeVisible()
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    expect(Object.keys(samlConfig(fake)).sort()).toEqual(["entityId", "signingCertificate", "singleSignOnServiceUrl"])
+  })
+
+  it("sends the chosen name ID format, the attribute settings and each ticked box", async () => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    await fillSaml()
+    await page.getByText("Additional SAML settings").click()
+    await L("Name ID format").selectOptions("Persistent")
+    await L("User identity from").selectOptions("Attribute friendly name")
+    await L("Attribute name").fill("mail")
+    await page.getByLabelText("Require signed assertions").click()
+    await page.getByLabelText("Send AuthnRequest with HTTP-POST").click()
+    await page.getByLabelText("Expect responses with HTTP-POST").click()
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    expect(samlConfig(fake)).toMatchObject({
+      nameIDPolicyFormat: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+      principalType: "FRIENDLY_ATTRIBUTE",
+      principalAttribute: "mail",
+      wantAssertionsSigned: "true",
+      postBindingAuthnRequest: "true",
+      postBindingResponse: "true",
+    })
+  })
+
+  it("requires the attribute name for an attribute option, opens the section on it, and does not send it after going back to Subject NameID", async () => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    await fillSaml()
+    await page.getByText("Additional SAML settings").click()
+    await L("User identity from").selectOptions("Attribute")
+    await page.getByText("Additional SAML settings").click() // close it
+    await submit()
+    expect(fake.calls.filter((c) => c.op === "onboard")).toHaveLength(0)
+    expect((document.querySelector("details") as HTMLDetailsElement).open).toBe(true)
+    await expect.poll(() => document.activeElement?.id).toBe("onboard-principalAttribute")
+    expect(L("Attribute name").element().getAttribute("aria-invalid")).toBe("true")
+    await L("Attribute name").fill("email")
+    await L("User identity from").selectOptions("Subject NameID")
+    expect(L("Attribute name").query()).toBeNull()
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    expect(samlConfig(fake).principalAttribute).toBeUndefined()
+    expect(samlConfig(fake).principalType).toBeUndefined()
+  })
+
+  it("keeps the keyboard order: certificate, disclosure, the fields in the design order, Cancel, Onboard tenant", async () => {
+    await mount({ fake: fakeApi(), path: "/onboard" })
+    await fillSaml()
+    await page.getByText("Additional SAML settings").click()
+    await L("User identity from").selectOptions("Attribute")
+    await expectNoAxeViolations()
+    const tabbable = [...document.querySelectorAll<HTMLElement>("form a[href], form button, form input, form select, form textarea, form summary")].filter((e) => !(e as HTMLInputElement).disabled && (e as HTMLInputElement).type !== "radio")
+    const ids = tabbable.map((e) => e.id || e.textContent?.trim() || e.tagName)
+    const from = ids.indexOf("onboard-signingCertificate")
+    expect(ids.slice(from, from + 11)).toEqual([
+      "onboard-signingCertificate",
+      "Additional SAML settingsPlatform enforces validateSignature=true and syncMode=IMPORT. SAML IdPs must emit email_verified=true.",
+      "onboard-singleLogoutServiceUrl",
+      "onboard-nameIDPolicyFormat",
+      "onboard-principalType",
+      "onboard-principalAttribute",
+      "onboard-wantAssertionsSigned",
+      "onboard-postBindingAuthnRequest",
+      "onboard-postBindingResponse",
+      "Cancel",
+      "Onboard tenant",
+    ])
+  })
 })

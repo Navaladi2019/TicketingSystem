@@ -16,11 +16,34 @@ type Provider = "oidc" | "saml"
 /** The settings per provider (docs/operator/onboarding.md, internal/onboard/idp.go): required first, then the optional ones. */
 export const IDP_FIELDS: Record<Provider, { required: string[]; optional: string[] }> = {
   oidc: { required: ["clientId", "authorizationUrl", "tokenUrl", "jwksUrl"], optional: ["logoutUrl", "userInfoUrl", "issuer", "defaultScope"] },
-  saml: { required: ["entityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl"] },
+  saml: { required: ["entityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl", "nameIDPolicyFormat", "principalType", "principalAttribute", "wantAssertionsSigned", "postBindingAuthnRequest", "postBindingResponse"] },
+}
+/** The two selects of the SAML section. The first option of each sends no key (the IdP or Keycloak default). */
+export const NAME_ID_FORMATS: Array<{ value: string; label: MessageId }> = [
+  { value: "", label: "onboard.nameId.default" },
+  { value: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress", label: "onboard.nameId.email" },
+  { value: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", label: "onboard.nameId.persistent" },
+  { value: "urn:oasis:names:tc:SAML:2.0:nameid-format:transient", label: "onboard.nameId.transient" },
+  { value: "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified", label: "onboard.nameId.unspecified" },
+]
+export const PRINCIPAL_TYPES: Array<{ value: string; label: MessageId }> = [
+  { value: "", label: "onboard.principal.subject" },
+  { value: "ATTRIBUTE", label: "onboard.principal.attribute" },
+  { value: "FRIENDLY_ATTRIBUTE", label: "onboard.principal.friendly" },
+]
+const CHECKBOXES = ["wantAssertionsSigned", "postBindingAuthnRequest", "postBindingResponse"]
+const needsAttribute = (c: Record<string, string>) => c.principalType === "ATTRIBUTE" || c.principalType === "FRIENDLY_ATTRIBUTE"
+const HELP: Record<string, MessageId> = {
+  nameIDPolicyFormat: "onboard.help.nameIDPolicyFormat",
+  principalType: "onboard.help.principalType",
+  principalAttribute: "onboard.help.principalAttribute",
+  wantAssertionsSigned: "onboard.help.wantAssertionsSigned",
+  postBindingAuthnRequest: "onboard.help.postBindingAuthnRequest",
+  postBindingResponse: "onboard.help.postBindingResponse",
 }
 const URL_KEYS = new Set(["authorizationUrl", "tokenUrl", "jwksUrl", "logoutUrl", "userInfoUrl", "issuer", "singleSignOnServiceUrl", "singleLogoutServiceUrl"])
 const SECRET = "clientSecret"
-const PLACEHOLDERS: Record<string, MessageId> = { entityId: "onboard.entityIdPlaceholder" }
+const PLACEHOLDERS: Record<string, MessageId> = { entityId: "onboard.entityIdPlaceholder", singleSignOnServiceUrl: "onboard.ssoPlaceholder", singleLogoutServiceUrl: "onboard.sloPlaceholder" }
 
 interface Form {
   displayName: string
@@ -39,6 +62,7 @@ export function buildRequest(f: Form): OnboardRequest {
   const config: Record<string, string> = {}
   const keys = [...IDP_FIELDS[f.provider].required, ...(f.provider === "oidc" ? [SECRET] : []), ...IDP_FIELDS[f.provider].optional]
   for (const k of keys) {
+    if (k === "principalAttribute" && !needsAttribute(f.config)) continue // not shown, so not sent
     const v = (f.config[k] ?? "").trim()
     // The certificate and the secret are kept exactly as typed apart from the outer blanks.
     if (v) config[k] = v
@@ -61,6 +85,7 @@ export function validate(f: Form, t: ReturnType<typeof useT>): Errors {
   if (!email) e.adminEmail = t("onboard.adminEmailRequired")
   else if (domains.length > 0 && !domains.includes(email.slice(email.lastIndexOf("@") + 1))) e.adminEmail = t("onboard.adminEmailDomain")
   for (const k of IDP_FIELDS[f.provider].required) if (!(f.config[k] ?? "").trim()) e[`config.${k}`] = t("onboard.field.missing")
+  if (f.provider === "saml" && needsAttribute(f.config) && !(f.config.principalAttribute ?? "").trim()) e["config.principalAttribute"] = t("onboard.field.missing")
   return e
 }
 
@@ -171,9 +196,10 @@ export function Onboard() {
     const found = validate(form, t)
     setErrors(found)
     setOutcome({ kind: "none" })
-    const order = ["displayName", "domains", "adminEmail", ...IDP_FIELDS[form.provider].required.map((k) => `config.${k}`)]
+    const order = ["displayName", "domains", "adminEmail", ...IDP_FIELDS[form.provider].required.map((k) => `config.${k}`), "config.principalAttribute"]
     const first = order.find((k) => found[k])
     if (first) {
+      if (first === "config.principalAttribute") setAdvancedOpen(true)
       setFocusId(`onboard-${first.replace("config.", "")}`)
       return
     }
@@ -297,8 +323,19 @@ export function Onboard() {
             <span className="font-medium">{t(`onboard.advanced.${p}`)}</span>
             <span data-testid="advanced-note" className="mt-1 block text-sm text-[var(--nava-color-text-2)]">{t(`onboard.advanced.${p}Note`)}</span>
           </summary>
-          <div className="mt-4 flex flex-col gap-5">
-            {IDP_FIELDS[p].optional.map((k) => configField(k, true))}
+          <div className="mt-4 flex flex-col gap-5 pl-6">
+            {p === "oidc" ? IDP_FIELDS.oidc.optional.map((k) => configField(k, true)) : (
+              <>
+                {configField("singleLogoutServiceUrl", true)}
+                {selectField("nameIDPolicyFormat", NAME_ID_FORMATS)}
+                {selectField("principalType", PRINCIPAL_TYPES)}
+                {needsAttribute(form.config) ? configField("principalAttribute", true, true) : null}
+                <fieldset className="flex flex-col gap-3">
+                  <legend className="sr-only">{t("onboard.bindings")}</legend>
+                  {CHECKBOXES.map((k) => checkboxField(k))}
+                </fieldset>
+              </>
+            )}
           </div>
         </details>
       </fieldset>
@@ -311,12 +348,35 @@ export function Onboard() {
   )
 
   // A render function, not a component: a component defined here would be a new type on every keystroke and lose focus.
-  function configField(k: string, optional = false) {
+  function describedBy(k: string) {
+    return [HELP[k] ? `onboard-${k}-help` : "", errors[`config.${k}`] ? `onboard-${k}-error` : ""].filter(Boolean).join(" ") || undefined
+  }
+  function selectField(k: string, options: Array<{ value: string; label: MessageId }>) {
+    return (
+      <Field key={k} name={k} label={t(`onboard.field.${k}` as MessageId)} help={HELP[k] ? t(HELP[k]) : undefined} error={errors[`config.${k}`]}>
+        <select id={`onboard-${k}`} disabled={sending} aria-describedby={describedBy(k)} value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50">
+          {options.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+        </select>
+      </Field>
+    )
+  }
+  function checkboxField(k: string) {
+    return (
+      <div key={k} className="flex items-start gap-3">
+        <input id={`onboard-${k}`} type="checkbox" disabled={sending} checked={form.config[k] === "true"} aria-describedby={describedBy(k)} onChange={(e) => setConfig(k, e.target.checked ? "true" : "")} className="mt-0.5 size-5 shrink-0 accent-[var(--nava-color-accent)]" />
+        <div>
+          <label htmlFor={`onboard-${k}`} className="text-sm font-medium">{t(`onboard.field.${k}` as MessageId)}</label>
+          <p id={`onboard-${k}-help`} className="text-sm text-[var(--nava-color-text-2)]">{t(HELP[k]!)}</p>
+        </div>
+      </div>
+    )
+  }
+  function configField(k: string, optional = false, required = false) {
     const name = `config.${k}`
     const label = t(`onboard.field.${k}` as MessageId)
-    const common = { id: `onboard-${k}`, disabled: sending, "aria-invalid": errors[name] ? (true as const) : undefined, "aria-describedby": errors[name] ? `onboard-${k}-error` : undefined }
+    const common = { id: `onboard-${k}`, disabled: sending, "aria-invalid": errors[name] ? (true as const) : undefined, "aria-describedby": describedBy(k) }
     return (
-      <Field key={k} name={k} label={label} required={!optional} error={errors[name]}>
+      <Field key={k} name={k} label={label} required={!optional || required} help={HELP[k] ? t(HELP[k]) : undefined} error={errors[name]}>
         {k === "signingCertificate" ? (
           <Textarea {...common} placeholder={t("onboard.certPlaceholder")} rows={6} spellCheck={false} autoComplete="off" className="font-mono" value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} />
         ) : (
