@@ -11,6 +11,8 @@ on:
     paths:
       - 'operator-console/**'
       - 'internal/consolebundle/operatorbundle/**'
+      - 'api/paths/operator.yaml'
+      - 'internal/server/operator_*'
       - 'scripts/acceptance/s65.sh'
       - 'docs/acceptance/S65/**'
       - 'deploy/compose/nava-onboard/**'
