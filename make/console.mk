@@ -2,7 +2,7 @@
 # Mirrors `task console:embed`. It fails when the bundle, or the csp-nonce meta tag
 # in its index.html, is missing, so a binary never ships an empty site. Until the
 # console has a build (P14-05) the committed placeholder index.html is kept.
-.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack operator-console-embed operator-console-build operator-console-airgap
+.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack operator-console-embed operator-console-build operator-console-airgap operator-console-hashed operator-console-test operator-console-e2e
 console-embed:
 	npm run build --if-present -w @nava/console
 	go run ./tools/ci/consoleembed
@@ -15,6 +15,21 @@ operator-console-build: console-deps
 operator-console-embed:
 	npm run build -w @nava/operator-console
 	go run ./tools/ci/consoleembed -dist operator-console/dist -out internal/consolebundle/operatorbundle/assets
+
+## TICK-1499 (P16-11): the operator app's own checks, in the console job. Typecheck, unit and component tests
+## (Chromium), then the browser run against the stub in Chromium, Firefox and WebKit (CI-11, app part; storage, markup, retry key, axe).
+operator-console-test: console-deps console-browsers
+	npm run typecheck -w @nava/operator-console
+	npm test -w @nava/operator-console
+	npm run test:component -w @nava/operator-console
+
+operator-console-e2e: console-deps console-browsers
+	npm run e2e -w @nava/operator-console
+
+## Every file under operator-console/dist/assets carries a content hash, as the console's does (console-hashed). P16-10's
+## placeholder had no assets, so the check starts here.
+operator-console-hashed: operator-console-build
+	go run ./tools/ci/consoleembed -check-hashed -dist operator-console/dist
 
 ## The same air-gap rule as the console's (CI-C10).
 operator-console-airgap: operator-console-build

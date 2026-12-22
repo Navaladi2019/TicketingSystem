@@ -95,6 +95,14 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
   the domain is released by hand (AR-036).
 - `validateSignature=true`, `syncMode=IMPORT` and, for OIDC, `useJwksUrl=true` are set by the platform whatever
   the request says. The IdP alias is derived from the tenant id.
+- Optional SAML settings the operator web form offers, in a section that is closed by default (a note under its
+  heading stays visible: the platform enforces `validateSignature=true` and `syncMode=IMPORT`, and a SAML IdP must emit
+  `email_verified=true`). All are keys the server allows (`samlConfigKeys`). A 422 on one of them opens the section.
+  `singleLogoutServiceUrl` (https URL); `nameIDPolicyFormat` (the form sends no key for "IdP default"; otherwise the
+  `urn:oasis:names:tc:SAML:...:nameid-format:` value for email address, persistent, transient or unspecified);
+  `principalType` (no key for "Subject NameID"; otherwise `ATTRIBUTE` or `FRIENDLY_ATTRIBUTE`); `principalAttribute`
+  (required, and sent, only for those two); `wantAssertionsSigned`, `postBindingAuthnRequest`, `postBindingResponse`
+  (check boxes: checked sends `"true"`, unchecked sends no key).
 
 ## Steps and recovery
 
