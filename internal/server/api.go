@@ -477,17 +477,14 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	if groups == nil {
 		groups = []uuid.UUID{}
 	}
-	var raw []identity.GroupPath
 	if p.Kind == identity.PrincipalKindExternal {
 		// ADR-017-E1 E1-6: an outside user's /me names no group and no
 		// sign-in provider, whatever group_members or the resolver holds.
-		groups, p.IdPAlias = []uuid.UUID{}, ""
-	} else {
-		var err error
-		raw, err = h.paths.GroupPaths(ctx, p.TenantID, p.PrincipalID) //nolint:forbidigo // ADR-002: GetMe is the one allowed GroupPaths caller
-		if err != nil {
-			return nil, err
-		}
+		return h.externalMe(ctx, p)
+	}
+	raw, err := h.paths.GroupPaths(ctx, p.TenantID, p.PrincipalID) //nolint:forbidigo // ADR-002: GetMe is the one allowed GroupPaths caller
+	if err != nil {
+		return nil, err
 	}
 	// Strip the tenant prefix; an entry without it is dropped and logged
 	// without its path, so one bad row cannot take /me down (ADR-002 section 3).
@@ -510,6 +507,20 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		return nil, err
 	}
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
+}
+
+// externalMe is GET /me for an outside user (ADR-017-E1 E1-6): its own id and
+// name, and the tenant's name and time zone. It never reads group paths, and
+// names no group and no sign-in provider.
+func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.GetMeResponseObject, error) {
+	name, tenantName, timeZone, userZone, err := h.callerNames(ctx, p)
+	if err != nil {
+		if errors.Is(err, errTenantTimeZoneMissing) {
+			h.log.ErrorContext(ctx, "tenant time zone not visible", slog.String("tenant_id", p.TenantID.String()))
+		}
+		return nil, err
+	}
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and

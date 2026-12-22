@@ -60,9 +60,10 @@ func (s Settings) Types() []string {
 }
 
 // loadSQL reads the settings of the tenant the transaction runs as. The
-// predicate repeats the row-level security policy, so the read names its
-// tenant even where a role bypassed RLS.
-const loadSQL = `SELECT doc FROM external_access_settings WHERE tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`
+// table has at most one row per tenant, and its row-level security is
+// enabled and forced (external_access_settings_select), so the one row
+// nava_app sees is its own tenant's, and none with no tenant set.
+const loadSQL = `SELECT doc FROM external_access_settings`
 
 // Load reads the outside-access settings of the tenant tx runs as
 // (tenancy.InTenantTx). No row, or "enabled": false, is everything off. It is
