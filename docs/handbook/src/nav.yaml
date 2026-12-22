@@ -522,6 +522,8 @@
             label: "Onboard a tenant with one command"
           - page: stories/s63.md
             label: "List all customers"
+          - page: stories/s65.md
+            label: "Operators' web app"
           - page: stories/s67.md
             label: "Suspend a customer"
           - page: stories/s68.md

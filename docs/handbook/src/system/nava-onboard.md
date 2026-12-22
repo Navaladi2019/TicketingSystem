@@ -2,27 +2,27 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-016]
-stories: [S62, S63, S53, S67]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md, internal/consolebundle/consolebundle.go, internal/consolebundle/operatorbundle/operatorbundle.go, operator-console/src]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-013, ADR-016]
+stories: [S62, S63, S53, S67, S65]
 operations: [listTenants, getTenant, setTenantState, listTenantAudit]
-packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
+packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli, internal/consolebundle]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorWebSharesTheListenerWithTheAPI, TestOperatorWebNeedsOneIssuer, TestOnlyNavaOnboardEmbedsTheOperatorWeb, TestServesThePlaceholderWithTheExactCSP, TestOperatorEdgeNetwork]
 ---
 
-The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists tenants. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
+The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists, suspends and reactivates tenants, and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
 
 | | |
 |---|---|
-| Network | `internal` |
-| Listeners | `:8081` operator API (`NAVA_ONBOARD_ADDR`), `:9090` admin |
-| Host port | none: `docker compose exec`, or tunnel 18082 (API) and 19091 (admin) |
+| Networks | `internal`, `operator-edge` (S65) |
+| Listeners | `:8081` operator web app and API (`NAVA_ONBOARD_ADDR`), `:9090` admin |
+| Host port | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`, S65); admin by tunnel 19091 |
 | DB roles | `nava_app` (token checks, registry reads), `nava_onboard` (onboarding writes) and `nava_tenant_list` (the tenant list, 2 connections, S63), all through PgBouncer |
-| Talks to | keycloak (organisation and admin group, Admin API); pgbouncer; otel-collector |
+| Talks to | keycloak (organisation and admin group, Admin API); pgbouncer; otel-collector. Never the `operator` network |
 | Introduced by | PLAN-001 T21b (TICK-234) |
 
-Being unpublished means the tenant ingress (nava-core's port) cannot reach it.
+It publishes its own port, apart from the tenant ingress (nava-core's port): `nava-core` answers every operator route `501`. The port is bound to `127.0.0.1`, on its own network `operator-edge`, which no other service joins.
 
 ## Operator routes
 
@@ -119,6 +119,34 @@ refusal writes nothing. The checks run in this order:
   changes.
 - **`nava-core` answers `501`** on both routes.
 
+## The operator web app (S65)
+
+[S65](../stories/s65.md), [ADR-016](../adr/adr-016.md) D11 (TICK-1498,
+TICK-1499). `nava-onboard` serves the app `operator-console/` at `/`, on the
+same origin as `/api/v1/operator/*`. Only `nava-onboard` embeds it
+(`internal/consolebundle/operatorbundle`); `nava-core` serves neither the app
+nor the operator routes.
+
+- **Serving.** The same code as the tenant console (`internal/consolebundle`,
+  with the config path and client id as parameters): ADR-013 D4's
+  Content-Security-Policy, its cache rules and its fallback page. Asset file
+  names carry a content hash; the `console` CI job checks it.
+- **Configuration.** `/operator-console/config.json` gives `{issuer,
+  client_id: "nava-operator-web", build_id}`. The issuer is the one realm
+  `NAVA_OPERATORS` names; `nava-onboard` **refuses to start** if its entries
+  name more than one.
+- **Sign-in.** Keycloak client `nava-operator-web` in `nava-operators`
+  ([Keycloak](keycloak.md#the-operators-realm-s67)): code flow with PKCE,
+  password, operator role, one-time code. Tokens stay in the browser's memory.
+- **Network.** In compose, `nava-onboard` joins `internal` and
+  `operator-edge`, and publishes `127.0.0.1:${NAVA_OPERATOR_PORT:-18082}`. It
+  never joins `operator`, whose Temporal screen asks for no login. The
+  no-egress overlay (`deploy/compose/compose.internal.yaml`) makes
+  `operator-edge` internal too.
+- **Production.** Expose it only to the operators' network, over TLS, and
+  restrict its outbound traffic (AR-TICK-1479-07). Steps:
+  [`docs/operator/operators-realm.md`](../../../operator/operators-realm.md#the-operator-web-app-in-production).
+
 ## Which accounts it trusts (S67)
 
 This is the only service that trusts two realms ([Keycloak](keycloak.md#the-operators-realm-s67)):
@@ -166,9 +194,10 @@ which is offline by contract.
 - **Sign-in (S67):** user name, password and one-time code, at the realm
   `nava-operators`. The code is typed with no echo or read from
   `NAVA_OPERATOR_TOTP`. It is never a flag.
-- **Reaching this process:** it publishes no port, so the operator opens the
-  [tunnel](../operations/listeners.md#tunnels) and passes
-  `--api-url http://127.0.0.1:18082`.
+- **Reaching this process:** on the local stack it is published on
+  `127.0.0.1:18082` (S65), so the operator passes
+  `--api-url http://127.0.0.1:18082`. Elsewhere, through the operators' own
+  network over TLS.
 - **Token safety:** plain `http` is refused unless the host is loopback, and a
   redirect is never followed.
 - **Secrets:** passwords, tokens and the customer's `clientSecret` are never

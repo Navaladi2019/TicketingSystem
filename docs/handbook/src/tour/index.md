@@ -12,7 +12,7 @@ Every step has the same parts. **In plain words** is written for support and bus
 
 ## The ten steps in plain words
 
-1. **[Onboard a tenant](01-onboard-a-tenant.md).** A platform operator sets up a new customer organisation (a "tenant") with one call. The customer gets its own private space, its own sign-in through its own company login, and a first administrator. Built.
+1. **[Onboard a tenant](01-onboard-a-tenant.md).** A platform operator sets up a new customer organisation (a "tenant") with one call, from the command or the operators' web app (S65). The customer gets its own private space, its own sign-in through its own company login, and a first administrator. Built.
 2. **[Sign in](02-sign-in.md).** People sign in with their company login. The platform works out which customer they belong to from the sign-in itself, never from anything the person types, so nobody can look into another customer's data. Built.
 3. **[Create groups](03-create-groups.md).** Groups such as "loan officers" or "service desk" are created where the customer manages its people. The platform picks them up on a schedule. Built; a customer creates groups in the identity system, not in the platform.
 4. **[Add users to groups](04-add-users-to-groups.md).** Putting a person in a group changes what they can do. The change reaches the platform within one refresh cycle, without the person signing in again. Built.
