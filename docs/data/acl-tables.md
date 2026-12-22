@@ -158,6 +158,8 @@ listed in `external_access_settings` (ADR-017 D9), read on every request:
 | A record is shaped by its own version's mapping: the old assignee and group fields are removed, the old requester field stays only with the caller's own id, and the assignment group is never shown | `server.dropPeopleFields` |
 | The settings row is read with an explicit tenant filter (`tenancy.TenantOf`), held by row-level security too; no tenant set is an error | `externalaccess.Load` |
 | The external gate lets `user` and `integration` through, checks `external` against the marked operations, and refuses any other kind (empty, `system`, unknown) with 403 `forbidden` | `server.externalGate` |
+| `getEntityType` names only the properties the caller may read or write: in the schema (allow-listed top-level keywords only; `schema_sha256` hashes the bytes returned), `fixed_columns`, the layout (an emptied section and its step go), the categories and `form_schema` (both dropped when the selector is hidden); no `backfill` | `server.outsideVersion` (E1-6) |
+| History: each entry keeps only readable fields, minus every field any version of the type mapped to the assignee or group; a requester field is null unless it is the caller's own id; an entry with nothing visible is dropped **before** paging; a staff `actor_id` is absent | `server.outsideHistory`, `historyActor`, `entitytypes.Store.PersonFields` (E1-7) |
 
 ```mermaid
 flowchart LR

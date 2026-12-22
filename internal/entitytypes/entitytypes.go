@@ -199,6 +199,43 @@ func (Store) GetVersion(ctx context.Context, tx pgx.Tx, key string, version int)
 	return scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.key = $1 AND v.version = $2`, key, version))
 }
 
+// PersonFields maps every property that any version of the entity type key
+// mapped to requester_id, assignee_id or assignment_group_id to that column.
+// An outside user's history is shaped with it (ADR-017-E1 E1-7): an audit
+// entry stores its payload under the names of the version it was written
+// under, and a later version may have renamed those fields or reused a name.
+// A name two versions mapped to different person columns maps to the one
+// sorted first (assignee_id, assignment_group_id, then requester_id), so a
+// name ever used for the assignee or the group is never shown. No row (an
+// unknown type) is an empty map.
+func (Store) PersonFields(ctx context.Context, tx pgx.Tx, key string) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `
+SELECT DISTINCT f.key, f.value
+FROM entity_definitions d
+JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id
+CROSS JOIN LATERAL jsonb_each_text(v.fixed_columns) f
+WHERE d.key = $1 AND f.value = ANY($2::text[])
+ORDER BY f.key, f.value`, key, []string{metadata.ColumnAssigneeID, metadata.ColumnAssignmentGroupID, metadata.ColumnRequesterID})
+	if err != nil {
+		return nil, fmt.Errorf("entitytypes: read person fields of %s: %w", key, err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var prop, col string
+		if err := rows.Scan(&prop, &col); err != nil {
+			return nil, fmt.Errorf("entitytypes: scan person fields of %s: %w", key, err)
+		}
+		if _, seen := out[prop]; !seen {
+			out[prop] = col
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("entitytypes: read person fields of %s: %w", key, err)
+	}
+	return out, nil
+}
+
 // GetCurrent returns the current version of the entity type.
 func (Store) GetCurrent(ctx context.Context, tx pgx.Tx, key string) (*Version, error) {
 	return scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.key = $1 AND v.version = d.current_version`, key))

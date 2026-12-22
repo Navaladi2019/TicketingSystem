@@ -247,6 +247,15 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 				if c, err = h.store.Version(ctx, tx, key, v.Version); err == nil {
 					fs, err = c.FormSchema()
 				}
+				if err != nil {
+					return err
+				}
+			}
+			if p.Kind == identity.PrincipalKindExternal {
+				// ADR-017-E1 E1-6: only the fields the caller may read or
+				// write, and no backfill job (staff work).
+				v, fs, err = h.outsideType(ctx, tx, p, key, v, fs)
+				bf = nil
 			}
 		} else if v, err = h.store.GetVersion(ctx, tx, key, version); err == nil {
 			err = exposedType(ctx, tx, p, key)
@@ -260,6 +269,21 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 		return nil, err
 	}
 	return &entityTypeResponse{status: http.StatusOK, v: v, backfill: bf, formSchema: fs}, nil
+}
+
+// outsideType is v and its form schema fs as an outside user sees them: only
+// the properties its bound policy lets it read or write (outsideVersion).
+func (h *handlers) outsideType(ctx context.Context, tx pgx.Tx, p identity.Principal, key string, v *entitytypes.Version, fs json.RawMessage) (*entitytypes.Version, json.RawMessage, error) {
+	pol, err := h.policy(ctx, tx, p, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := h.store.Version(ctx, tx, key, v.Version)
+	if err != nil {
+		return nil, nil, err
+	}
+	visible := func(f string) bool { return authz.Readable(pol, p, f) || authz.Writable(pol, p, f) }
+	return outsideVersion(v, fs, c.Selector(), visible)
 }
 
 // createRequest is the body of POST /api/v1/entity-types, field by field.
