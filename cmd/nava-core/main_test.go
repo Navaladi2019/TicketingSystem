@@ -336,3 +336,20 @@ func TestRunNotReadyUntilTheAllocatorPoolIsWarm(t *testing.T) {
 		}
 	}
 }
+
+// ADR-017 D16 (TICK-1515): nava-portal is reserved for outside users, so
+// nava-core does not start when NAVA_FIRST_PARTY_CLIENTS names it, and opens
+// no listener.
+func TestRunRefusesThePortalClientIDAsFirstParty(t *testing.T) {
+	for _, list := range []string{"nava-portal", "nava-web,nava-portal"} {
+		public, admin := freeAddr(t), freeAddr(t)
+		start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, "NAVA_FIRST_PARTY_CLIENTS": list})
+		var out syncBuffer
+		err := start(t.Context(), &out)
+		if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS") || !strings.Contains(err.Error(), "nava-portal") {
+			t.Fatalf("%q: run = %v, want the reserved-client config error", list, err)
+		}
+		assertClosed(t, "public", public)
+		assertClosed(t, "admin", admin)
+	}
+}

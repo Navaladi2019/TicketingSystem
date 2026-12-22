@@ -194,6 +194,10 @@ func registrationHash(operator, key string, requestHash []byte) string {
 // names a tenant, and a kind not served yet. Malformed input wins, so a body
 // with both reports the 400.
 func validateRegistration(b api.RegisterEmbeddingClientRequest) (bad, refused []problem.FieldError) {
+	// ADR-017 D16: the portal's id is reserved, for either kind.
+	if b.ClientId == identity.PortalClientID {
+		refused = append(refused, invalid("/client_id", "reserved"))
+	}
 	if b.DisplayName == "" {
 		bad = append(bad, invalid("/display_name", "required"))
 	} else if tenantNameLike.MatchString(b.DisplayName) {

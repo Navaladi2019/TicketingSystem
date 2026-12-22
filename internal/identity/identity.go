@@ -68,6 +68,14 @@ const (
 	PrincipalKindSystem      = "system"
 )
 
+// PortalClientID is the reserved client id of the outside-user portal
+// (ADR-017 D16). Only the portal's session check, internal/platform/portalsession,
+// may give a principal this ClientID (TestOnlyPortalsessionAssignsThePortalClientID).
+// No Keycloak token carries it as azp, no embedding client may use it, and it
+// is never a first-party client. The client gate passes it only for an
+// external principal.
+const PortalClientID = "nava-portal"
+
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
 //
