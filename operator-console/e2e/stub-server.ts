@@ -33,6 +33,8 @@ export interface Stub {
   /** The Idempotency-Key of each onboarding call, in order. */
   onboardKeys: string[]
   setOnboardFailures(n: number): void
+  /** While true every operator API call answers 401, whatever token it carries (a refresh does not help). */
+  setUnauthorized(on: boolean): void
 }
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url")
@@ -42,6 +44,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
   const requests: Stub["requests"] = []
   const onboardKeys: string[] = []
   let failures = opts.onboardFailures ?? 0
+  let unauthorized = false
   const codes = new Map<string, { challenge: string; nonce: string }>()
   const liveAccess = new Set<string>()
   let origin = ""
@@ -96,7 +99,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
     if (u.pathname.startsWith("/api/v1/operator/")) {
       requests.push({ method: req.method ?? "GET", path: u.pathname })
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "")
-      if (!liveAccess.has(token)) return problem(res, 401, "unauthorized")
+      if (unauthorized || !liveAccess.has(token)) return problem(res, 401, "unauthorized")
       const parts = u.pathname.split("/").slice(4) // after /api/v1/operator
       if (parts[0] !== "tenants") return problem(res, 404, "not_found")
       if (parts.length === 1 && req.method === "GET") {
@@ -150,5 +153,5 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
   const address = server.address()
   if (typeof address !== "object" || !address) throw new Error("no port")
   origin = `http://127.0.0.1:${address.port}`
-  return { url: origin, server, tenants, requests, onboardKeys, setOnboardFailures: (n) => (failures = n) }
+  return { url: origin, server, tenants, requests, onboardKeys, setOnboardFailures: (n) => (failures = n), setUnauthorized: (on) => (unauthorized = on) }
 }

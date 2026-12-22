@@ -42,6 +42,17 @@ test("CI-11: every request is the operator API, the config, the app's own files 
   await expect(page.getByText("Suspended").first()).toBeVisible()
   await page.getByRole("link", { name: "Onboard tenant" }).first().click()
   await expect(page.getByRole("heading", { name: "Onboard tenant", level: 1 })).toBeVisible()
+  // Submit the form too, so the POST is part of what is checked.
+  await page.getByLabel(/^Email domains/).fill("ci11.example")
+  await page.getByLabel(/^Admin email/).fill("admin@ci11.example")
+  await page.getByLabel(/^Client ID/).fill("c")
+  await page.getByLabel(/^Client secret/).fill("s3cr3t-ci11")
+  await page.getByLabel(/^Authorization URL/).fill("https://sso.ci11.example/auth")
+  await page.getByLabel(/^Token URL/).fill("https://sso.ci11.example/token")
+  await page.getByLabel(/^JWKS URL/).fill("https://sso.ci11.example/jwks")
+  await page.getByRole("button", { name: "Onboard tenant" }).last().click()
+  await expect(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+  expect(seen.some((s) => s.startsWith("POST /api/v1/operator/tenants"))).toBe(true)
 
   const allowed = [
     /^(GET|POST|PUT) \/api\/v1\/operator\/tenants(\/[0-9a-f-]{36}(\/(audit|state))?)?(\?.*)?$/,
@@ -59,11 +70,32 @@ test("CI-11: every request is the operator API, the config, the app's own files 
 test("storage holds no token: nothing in localStorage, and sessionStorage only has the PKCE record, gone after sign-in", async ({ page }) => {
   await open(page)
   await page.getByRole("link", { name: "Onboard tenant" }).first().click()
+  // A typed client secret must not reach storage or cookies, before or after it is sent.
+  await page.getByLabel(/^Client secret/).fill("s3cr3t-storage")
   const dump = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))
   expect(dump.local).toEqual({})
   expect(Object.keys(dump.session)).toEqual([])
   expect(dump.cookie).toBe("")
-  expect(JSON.stringify(dump)).not.toMatch(/acc-|ref-|eyJ/)
+  expect(JSON.stringify(dump)).not.toMatch(/acc-|ref-|eyJ|s3cr3t/)
+  await page.getByLabel(/^Email domains/).fill("storage.example")
+  await page.getByLabel(/^Admin email/).fill("admin@storage.example")
+  await page.getByLabel(/^Client ID/).fill("c")
+  await page.getByLabel(/^Authorization URL/).fill("https://sso.storage.example/auth")
+  await page.getByLabel(/^Token URL/).fill("https://sso.storage.example/token")
+  await page.getByLabel(/^JWKS URL/).fill("https://sso.storage.example/jwks")
+  await page.getByRole("button", { name: "Onboard tenant" }).last().click()
+  await expect(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+  const after = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))
+  expect(JSON.stringify(after)).not.toMatch(/acc-|ref-|eyJ|s3cr3t/)
+  expect(await page.content()).not.toContain("s3cr3t-storage")
+})
+
+test("a 401 that survives the refresh ends the session: the session-ended card, not a load error", async ({ page }) => {
+  await open(page)
+  stub.setUnauthorized(true)
+  await page.getByRole("link", { name: "Acme Logistics" }).click()
+  await expect(page.getByText("Your session has ended.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Sign in/ })).toBeVisible()
 })
 
 test("a name holding markup is shown as text", async ({ page }) => {

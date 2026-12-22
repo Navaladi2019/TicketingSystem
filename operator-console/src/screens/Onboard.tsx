@@ -75,6 +75,12 @@ export function buildRequest(f: Form): OnboardRequest {
   }
 }
 
+/** The request as it may be kept after it was sent: no client secret. */
+export function withoutSecret(body: OnboardRequest): OnboardRequest {
+  const { [SECRET]: _secret, ...config } = body.identity_provider.config
+  return { ...body, identity_provider: { ...body.identity_provider, config } }
+}
+
 export function validate(f: Form, t: ReturnType<typeof useT>): Errors {
   const e: Errors = {}
   const domains = parseDomains(f.domains)
@@ -138,7 +144,8 @@ export function Onboard() {
     mutationFn: async () => {
       const body = buildRequest(form)
       const result = await api.onboard(body, key)
-      return { result, body }
+      // What React Query keeps as the mutation result must not hold the client secret.
+      return { result, body: withoutSecret(body) }
     },
     onSuccess: async ({ result, body }) => {
       setForm((f) => ({ ...f, config: { ...f.config, [SECRET]: "" } })) // the secret is not kept

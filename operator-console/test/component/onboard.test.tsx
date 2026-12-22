@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { page } from "vitest/browser"
 
-import { L, expectNoAxeViolations, fakeApi, ID_A, mount, problem } from "./harness"
+import { L, expectNoAxeViolations, fakeApi, ID_A, lastQueryClient, mount, problem } from "./harness"
 
 async function fillOidc(opts: { domains?: string } = {}) {
   await L("Display name (optional)").fill("Acme Logistics")
@@ -319,5 +319,19 @@ describe("Onboard tenant", () => {
     await fillOidc()
     await submit()
     await expect.element(page.getByText("This request had already finished. Nothing new was created.")).toBeVisible()
+  })
+
+  it("does not keep the client secret in React Query after sending", async () => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    await fillOidc()
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    // The request did carry it ...
+    expect(JSON.stringify(fake.calls.find((c) => c.op === "onboard")!.args[0])).toContain("s3cr3t-value")
+    // ... but nothing the cache holds does.
+    const held = JSON.stringify([...lastQueryClient!.getMutationCache().getAll().map((m) => m.state.data), ...lastQueryClient!.getQueryCache().getAll().map((q) => q.state.data)])
+    expect(held).not.toContain("s3cr3t-value")
+    expect(held).not.toContain("clientSecret")
   })
 })

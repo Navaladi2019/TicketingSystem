@@ -67,9 +67,13 @@ export interface Mount {
 }
 
 /** What main.tsx does: a 403 from any query or mutation turns the flag on, and the whole app shows Not allowed. */
+/** The query client of the app that was mounted last, for tests that look at what the cache holds. */
+export let lastQueryClient: ReturnType<typeof createQueryClient> | undefined
+
 function Harness({ fake, session, actions, history, fixed }: { fake: Fake; session: { phase: "authenticated" | "error" | "starting"; name: string }; actions: { signOut: () => void; signInAgain: () => void }; history: ReturnType<typeof createMemoryHistory>; fixed: boolean | undefined }) {
   const [flag, setFlag] = React.useState(false)
   const queryClient = React.useMemo(() => createQueryClient(() => setFlag(true)), [])
+  lastQueryClient = queryClient
   return <App api={fake.api} queryClient={queryClient} locale="en" session={session} actions={actions} history={history} now={() => NOW} forbidden={fixed ?? flag} />
 }
 
