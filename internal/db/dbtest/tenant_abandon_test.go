@@ -192,6 +192,15 @@ func TestTick1522CI1GatePins(t *testing.T) {
 				" AND tenant_id IN (SELECT id FROM tenants WHERE state = 'provisioning'))"},
 		{"binding read of every tenant", "CI-1: policy binding_onboard_select = ",
 			"ALTER POLICY binding_onboard_select ON tenant_identity_binding USING (true)"},
+		// Fail closed: dropping tenants_state_check does not switch the pins off.
+		{"state check dropped, function changed", "CI-D3: function public.tenants_state_transition() text is ",
+			"ALTER TABLE tenants DROP CONSTRAINT tenants_state_check; " + replaceFn("\nBEGIN\n    RETURN NEW;\nEND\n")},
+		{"function SECURITY DEFINER", "CI-D3: function public.tenants_state_transition() runs as ",
+			"ALTER FUNCTION tenants_state_transition() SECURITY DEFINER"},
+		{"function search_path changed", "CI-D3: function public.tenants_state_transition() runs as ",
+			"ALTER FUNCTION tenants_state_transition() SET search_path = public, pg_catalog"},
+		{"function search_path reset", "CI-D3: function public.tenants_state_transition() runs as ",
+			"ALTER FUNCTION tenants_state_transition() RESET search_path"},
 	}
 	for policy, table := range map[string]string{
 		"tenants_abandon": "tenants", "email_domain_release": "tenant_email_domain",

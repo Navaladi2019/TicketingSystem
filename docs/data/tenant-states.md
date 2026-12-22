@@ -88,10 +88,14 @@ as INSERT, so a binding's delete commits only with a `platform_audit_log`
 entry for that tenant in the same transaction (`23514` otherwise), for every
 role, superusers included (amends ADR-004-A3 A3-11).
 
-Before the migration has run (`tenants_state_check` does not admit
+The gate also pins the function's `prosecdef` (`false`, SECURITY INVOKER)
+and `proconfig` (`search_path=pg_catalog, public`), so neither a definer's
+rights nor a changed search path alters what the pinned text does.
+
+Before the migration has run (`tenants_state_check` exists and does not admit
 `abandoned`), the gate expects the three new policies absent and
 `email_domain_release` in its provisioning form, and does not pin the
-function's text.
+function. It fails closed: a dropped `tenants_state_check` keeps every pin on.
 
 Cost: the same shape as TICK-1489's migration, minus the column: one scan of
 `tenants` by the new CHECK under `ACCESS EXCLUSIVE`, catalogue-only changes on

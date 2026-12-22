@@ -13,10 +13,18 @@ const (
 	tsTriggers = "pg_get_triggerdef(t.oid)"
 	tsAbandon  = "conname = 'tenants_state_check'"
 	tsSource   = "SELECT p.prosrc"
+	tsConfig   = "p.prosecdef"
+)
+
+// Deparsed tenants_state_check after and before 20261222020000.
+const (
+	stateCheckAbandoned = "CHECK ((state = ANY (ARRAY['provisioning'::text, 'active'::text, 'suspended'::text, 'abandoned'::text])))"
+	stateCheckBefore    = "CHECK ((state = ANY (ARRAY['provisioning'::text, 'active'::text, 'suspended'::text])))"
 )
 
 func tenantStateGood() map[string][][]any {
-	rows := map[string][][]any{tsDue: {{"state_version"}}, tsAbandon: {{"true"}}, tsSource: {{StateTransitionSource}}}
+	rows := map[string][][]any{tsDue: {{"state_version"}}, tsAbandon: {{stateCheckAbandoned}},
+		tsSource: {{StateTransitionSource}}, tsConfig: {{stateTransitionConfig}}}
 	for _, want := range tenantStateTriggers() {
 		rows[tsTriggers] = append(rows[tsTriggers], []any{want})
 	}
@@ -33,6 +41,7 @@ func TestCITenantState(t *testing.T) {
 	const transition = "CI-D3: trigger tenants_state_transition on public.tenants is "
 	const suspended = "CI-D3: trigger tenants_access_two_person_suspended_guard on public.tenants is "
 	const textChanged = "CI-D3: function public.tenants_state_transition() text is "
+	const configChanged = "CI-D3: function public.tenants_state_transition() runs as "
 	cases := []struct {
 		name string
 		edit func(map[string][][]any)
@@ -61,13 +70,24 @@ func TestCITenantState(t *testing.T) {
 		{"function returns NEW always", func(r map[string][][]any) { r[tsSource][0][0] = "\nBEGIN\n    RETURN NEW;\nEND\n" }, textChanged},
 		{"function missing", func(r map[string][][]any) { delete(r, tsSource) }, "CI-D3: function public.tenants_state_transition() is missing"},
 		{"before the abandon migration, any text", func(r map[string][][]any) {
-			r[tsAbandon][0][0] = "false"
+			r[tsAbandon][0][0] = stateCheckBefore
 			r[tsSource][0][0] = "anything"
+			r[tsConfig][0][0] = "true"
 		}, ""},
-		{"no answer on the abandon migration counts as run", func(r map[string][][]any) {
+		// Fail closed: only a CHECK that exists and lacks 'abandoned' turns
+		// the pins off; a dropped one keeps them on.
+		{"state check dropped keeps the pins", func(r map[string][][]any) {
 			delete(r, tsAbandon)
 			r[tsSource][0][0] = "anything"
 		}, textChanged},
+		{"function SECURITY DEFINER", func(r map[string][][]any) {
+			r[tsConfig][0][0] = strings.Replace(stateTransitionConfig, "false", "true", 1)
+		}, configChanged},
+		{"function search_path changed", func(r map[string][][]any) {
+			r[tsConfig][0][0] = "false search_path=public, pg_catalog"
+		}, configChanged},
+		{"function search_path reset", func(r map[string][][]any) { r[tsConfig][0][0] = "false" }, configChanged},
+		{"function config missing", func(r map[string][][]any) { delete(r, tsConfig) }, "CI-D3: function public.tenants_state_transition() is missing"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -94,7 +114,7 @@ func TestCITenantState(t *testing.T) {
 
 func TestCITenantStateFails(t *testing.T) {
 	t.Parallel()
-	for _, match := range []string{tsDue, tsTriggers, tsAbandon, tsSource} {
+	for _, match := range []string{tsDue, tsTriggers, tsAbandon, tsSource, tsConfig} {
 		q := newFakeQ(fault{match, "query"})
 		q.rows = tenantStateGood()
 		if _, err := Check(context.Background(), q, testManifest(), nil); !errors.Is(err, errInjected) {
