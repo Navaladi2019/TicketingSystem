@@ -441,13 +441,16 @@ func (e OnboardedTenantState) Valid() bool {
 
 // Defines values for PrincipalNameKind.
 const (
-	Group PrincipalNameKind = "group"
-	User  PrincipalNameKind = "user"
+	External PrincipalNameKind = "external"
+	Group    PrincipalNameKind = "group"
+	User     PrincipalNameKind = "user"
 )
 
 // Valid indicates whether the value is a known member of the PrincipalNameKind enum.
 func (e PrincipalNameKind) Valid() bool {
 	switch e {
+	case External:
+		return true
 	case Group:
 		return true
 	case User:
@@ -1485,10 +1488,12 @@ type PrincipalName struct {
 	// DisplayName For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root.
 	DisplayName *string            `json:"display_name"`
 	Id          openapi_types.UUID `json:"id"`
-	Kind        PrincipalNameKind  `json:"kind"`
+
+	// Kind `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
+	Kind PrincipalNameKind `json:"kind"`
 }
 
-// PrincipalNameKind defines model for PrincipalName.Kind.
+// PrincipalNameKind `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
 type PrincipalNameKind string
 
 // PrincipalNames defines model for PrincipalNames.

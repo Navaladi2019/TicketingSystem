@@ -16,6 +16,10 @@ codes:
     status: 403
     title: Organization suspended
     detail: Your organization's access is suspended. Contact your administrator.
+  - code: external_not_allowed
+    status: 403
+    title: Not available
+    detail: This operation is not available to outside users.
   - code: idempotency_key_reuse
     status: 409
     title: Idempotency key reused

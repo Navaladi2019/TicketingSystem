@@ -704,6 +704,13 @@ entry with subject type `external_access_settings` and the tenant id as
 subject, checked at commit. The primary key serves the only lookup, by
 `tenant_id`, so there is no other index.
 
+**Reader (TICK-1514):** `externalaccess.Load(ctx, tx)` in
+`internal/externalaccess/settings.go`, on every outside user's request, never
+cached. It returns the document as stored (`ParseSettings`, shared with the
+publish checks of TICK-1515): keys it does not read are ignored, a wrong type
+is an error. Outside users' requests ask `Settings.ExposedTypes()` or
+`Settings.Type()`, which expose nothing while `enabled` is false.
+
 ## Integration principals (TICK-821)
 
 ADR-007 D4: a host backend calls the API with `client_credentials` on a
