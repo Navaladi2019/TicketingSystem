@@ -41,12 +41,19 @@ func etReqPublish(t *testing.T, extra string) string {
 	return strings.Replace(body, `"fixed_columns": {"state": "state"}`, etRequesterTail, 1)
 }
 
-// etCreateWithRequester creates "incident" with a requester column.
-func etCreateWithRequester(t *testing.T, e *etEnv) {
+// etCreateBody is a create body for "incident" with a requester column and
+// these extra properties.
+func etCreateBody(extra string) string {
+	body := strings.Replace(etBody("incident", "INC"), `"note": {`, etRequesterProp+extra+`"note": {`, 1)
+	return strings.Replace(body, `"fixed_columns": {"state": "state"}`, etRequesterTail, 1)
+}
+
+// etCreateWithRequester creates "incident" with a requester column and these
+// extra properties. A unique property can only be added at create: adding one
+// later is Breaking.
+func etCreateWithRequester(t *testing.T, e *etEnv, extra string) {
 	t.Helper()
-	body := strings.Replace(etBody("incident", "INC"), `"note": {`, etRequesterProp+`"note": {`, 1)
-	body = strings.Replace(body, `"fixed_columns": {"state": "state"}`, etRequesterTail, 1)
-	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-create", body); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-create", etCreateBody(extra)); rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
 	}
 }
@@ -56,7 +63,7 @@ const etSerial = `"serial": {"type": "string", "x-nava-unique": true}, `
 // covers: publishEntityTypeVersion 422
 func TestPublishRefusesAnExposedWritableUniqueFieldEvenWhileAccessIsOff(t *testing.T) {
 	e := newETEnv(t)
-	etCreateWithRequester(t, e)
+	etCreateWithRequester(t, e, etSerial)
 	etSetSettings(t, e, e.a.id, `{"enabled":false,"types":{"incident":{"read":["serial"],"write":["serial","note"]}}}`)
 	rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-x13", etReqPublish(t, etSerial))
 	p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ExternalUniqueField)
@@ -77,15 +84,15 @@ func TestPublishRefusesAnExposedWritableUniqueFieldEvenWhileAccessIsOff(t *testi
 // covers: publishEntityTypeVersion 201
 func TestPublishAllowsUniqueFieldThatIsReadOnlyOrNotExposed(t *testing.T) {
 	e := newETEnv(t)
-	etCreateWithRequester(t, e)
+	etCreateWithRequester(t, e, etSerial)
 	// Listed with a requester column, the unique field only readable.
 	etSetSettings(t, e, e.a.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["note"]}}}`)
-	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-ro", etReqPublish(t, etSerial)); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-ro", etReqPublish(t, etSerial+`"extra": {"type": "string"}, `)); rec.Code != http.StatusCreated {
 		t.Fatalf("read-only unique = %d: %s", rec.Code, rec.Body)
 	}
 	// Tenant B's settings never affect A's publish.
 	etSetSettings(t, e, e.b.id, `{"enabled":true,"types":{"incident":{"read":[],"write":["serial"]}}}`)
-	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-b", etReqPublish(t, `"serial2": {"type": "string", "x-nava-unique": true}, `)); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-b", etReqPublish(t, etSerial+`"extra": {"type": "string"}, "extra2": {"type": "string"}, `)); rec.Code != http.StatusCreated {
 		t.Fatalf("other tenant's settings changed the publish = %d: %s", rec.Code, rec.Body)
 	}
 }
@@ -135,4 +142,44 @@ func TestPublishIgnoresAnotherTenantsExternalAccessSettings(t *testing.T) {
 	etSetSettings(t, e, e.a.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["serial","note"]}}}`)
 	rec = e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-iso-own", etPublishBody(t, `"note": {`, etSerial+`"extra2": {"type": "string"}, "note": {`))
 	wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ExternalUniqueField)
+}
+
+const etListedWritable = `{"enabled":false,"types":{"incident":{"read":["serial"],"write":["serial","note"]}}}`
+
+// covers: createEntityType 422
+// Create is checked like a publish (ADR-017 D17, E1-6): a unique field can only
+// be added at create, so a create that skipped the check would be a way round D17.
+func TestCreateRefusesAListedTypeWithAWritableUniqueField(t *testing.T) {
+	e := newETEnv(t)
+	etSetSettings(t, e, e.a.id, etListedWritable)
+	rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-cu", etCreateBody(etSerial))
+	p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ExternalUniqueField)
+	if got := pointers(p); len(got) != 1 || got[0] != "/definition/schema/properties/serial" {
+		t.Errorf("pointers = %v", got)
+	}
+	var n int
+	if err := e.super.QueryRow(t.Context(), "SELECT count(*) FROM entity_definitions WHERE tenant_id = $1", e.a.id).Scan(&n); err != nil || n != 0 {
+		t.Errorf("entity_definitions = %d (err %v), want nothing written", n, err)
+	}
+}
+
+// covers: createEntityType 422
+func TestCreateRefusesAListedTypeWithNoRequesterColumn(t *testing.T) {
+	e := newETEnv(t)
+	etSetSettings(t, e, e.a.id, `{"enabled":false,"types":{"incident":{"read":["note"],"write":["note"]}}}`)
+	rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-cr", etBody("incident", "INC"))
+	wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ExternalRequesterMissing)
+	var n int
+	if err := e.super.QueryRow(t.Context(), "SELECT count(*) FROM entity_definitions WHERE tenant_id = $1", e.a.id).Scan(&n); err != nil || n != 0 {
+		t.Errorf("entity_definitions = %d (err %v), want nothing written", n, err)
+	}
+}
+
+// covers: createEntityType 201
+func TestCreateAllowsUnlistedAndReadOnlyUniqueTypes(t *testing.T) {
+	e := newETEnv(t)
+	etSetSettings(t, e, e.a.id, `{"enabled":true,"types":{"incident":{"read":["serial"],"write":["note"]}}}`)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-ok", etCreateBody(etSerial)); rec.Code != http.StatusCreated {
+		t.Fatalf("read-only unique at create = %d: %s", rec.Code, rec.Body)
+	}
 }

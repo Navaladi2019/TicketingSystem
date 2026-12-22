@@ -281,6 +281,18 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in New
 	if err := metadata.CheckStorable(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
+	// Flags in version 1 get their registry and backfill rows and count against
+	// the quota like those of a publish (ADR-006 D8, D12). The definition is
+	// compiled before anything is written, for the external access check.
+	compiled, err := metadata.CompileNew(d)
+	if err != nil {
+		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
+	}
+	// ADR-017 D17, E1-6: a unique field can only be added when a type is
+	// created or published, so a create is checked like a publish.
+	if err := checkExternalAccess(ctx, tx, tenantID, d.Key, compiled); err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(d.Schema)
 	defID, err := uuid.NewV7()
 	if err != nil {
@@ -308,12 +320,6 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8, $9::js
 		tenantID, verID, defID, string(d.Schema), sum[:], string(fixed), string(states), in.PublishedBy,
 		categories, categoriesSum); err != nil {
 		return nil, fmt.Errorf("entitytypes: insert version: %w", err)
-	}
-	// Flags in version 1 get their registry and backfill rows and count against
-	// the quota like those of a publish (ADR-006 D8, D12).
-	compiled, err := metadata.CompileNew(d)
-	if err != nil {
-		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
 	}
 	if err := registerFilterable(ctx, tx, tenantID, defID, 1, nil, compiled); err != nil {
 		return nil, err

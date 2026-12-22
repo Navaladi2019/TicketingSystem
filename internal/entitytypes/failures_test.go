@@ -211,11 +211,11 @@ func TestCreateRefusals(t *testing.T) {
 		{"key check fails", []step{{}, fail(errDB)}, errDB, "check key"},
 		{"prefix taken", []step{{}, fail(pgx.ErrNoRows), found()}, ErrPrefixTaken, ""},
 		{"prefix check fails", []step{{}, fail(pgx.ErrNoRows), fail(errDB)}, errDB, "check prefix"},
-		{"race on key", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg(keyConstraint))}, ErrKeyExists, ""},
-		{"race on prefix", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg(prefixConstraint))}, ErrPrefixTaken, ""},
-		{"other unique violation", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg("other"))}, nil, "insert entity type"},
-		{"insert definition fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(errDB)}, errDB, "insert entity type"},
-		{"insert version fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, execFail(errDB)}, errDB, "insert version"},
+		{"race on key", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg(keyConstraint))}, ErrKeyExists, ""},
+		{"race on prefix", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg(prefixConstraint))}, ErrPrefixTaken, ""},
+		{"other unique violation", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg("other"))}, nil, "insert entity type"},
+		{"insert definition fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(errDB)}, errDB, "insert entity type"},
+		{"insert version fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), {}, execFail(errDB)}, errDB, "insert version"},
 		{"lock fails", []step{execFail(errDB)}, errDB, "serialise create"},
 	}
 	for _, tt := range tests {

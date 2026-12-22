@@ -287,6 +287,7 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 	var (
 		secret   *entitytypes.SecretInContentError
 		required *entitytypes.SecretRequiredError
+		external *entitytypes.ExternalAccessError
 		quota    *entitytypes.IndexQuotaError
 		invalidD *metadata.ErrInvalidDefinition
 		conflict *metadata.CategoryFieldConflictError
@@ -302,6 +303,8 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 			fields[i] = invalid("/definition"+path, "invalid")
 		}
 		return nil, unprocessable(fields...)
+	case errors.As(err, &external):
+		return nil, externalAccessProblem(external, err)
 	case errors.Is(err, entitytypes.ErrKeyExists):
 		return nil, &problemError{problem.EntityTypeExists, nil, err}
 	case errors.Is(err, entitytypes.ErrPrefixTaken):
