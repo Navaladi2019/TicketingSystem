@@ -411,11 +411,13 @@ func TestT21LockIsPerTenant(t *testing.T) {
 	r3()
 }
 
-// ReleaseDomains frees a stuck provisioning tenant's domains, frees them for
-// another tenant to claim, and touches neither an active tenant's rows nor
-// another provisioning tenant's.
+// ReleaseDomains frees a stuck tenant's domains once it is abandoned
+// (TICK-1522, ADR-018 D9), frees them for another tenant to claim, and
+// touches neither an active tenant's rows nor a provisioning tenant's, the
+// stuck one's included before it is abandoned.
 func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 	migratedPlatform(t)
+	super := superNava(t)
 	s := onboardStore(t, 4)
 	stuck, active, other := uuid.New(), uuid.New(), uuid.New()
 	for id, d := range map[uuid.UUID][]string{
@@ -435,6 +437,10 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if n, err := s.ReleaseDomains(t.Context(), stuck); err != nil || n != 0 {
+		t.Fatalf("ReleaseDomains(stuck) while provisioning = %d, %v, want 0, nil", n, err)
+	}
+	execTenant(t, super, platformtest.StateChange, stuck, setState, stuck, "abandoned")
 	n, err := s.ReleaseDomains(t.Context(), stuck)
 	if err != nil || n != 2 {
 		t.Fatalf("ReleaseDomains(stuck) = %d, %v, want 2, nil", n, err)

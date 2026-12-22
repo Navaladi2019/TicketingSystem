@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -79,7 +80,13 @@ func AllowList() map[string]Policy {
 // bound what these update policies add up to.
 // email_domain_onboard (T18a) lets nava_onboard claim email domains only for
 // its own tenant while it is provisioning, as binding_onboard binds one;
-// email_domain_release (TICK-280) frees them under the same guard.
+// email_domain_release (TICK-280) frees them, since TICK-1522 (ADR-018 D9)
+// only once the tenant is abandoned. tenants_abandon (TICK-1522) lets the
+// operator cancel its own provisioning tenant; binding_release deletes that
+// abandoned tenant's binding, and binding_onboard_select shows the DELETE
+// the binding's tenant_id, own tenant only. ciTenantState pins the trigger
+// function that keeps tenants_suspend's USING with tenants_abandon's CHECK
+// from cancelling a live tenant.
 // pending_invite_insert and pending_invite_reinvite (T252a) do the same for
 // the invites InviteUser writes (security finding 1 on PR #164).
 // entity_definitions_onboard and entity_definition_versions_onboard (P3-02,
@@ -155,6 +162,7 @@ func pinnedTenantPolicies() map[string]Policy {
 	and := func(state string) string { return "(" + own + " AND (state = '" + state + "'::text))" }
 	provisioning := "(tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text)))"
 	ownProvisioning := "(" + TenantPred("tenant_id") + " AND " + provisioning + ")"
+	ownAbandoned := "(" + TenantPred("tenant_id") + " AND (tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'abandoned'::text))))"
 	ownTombstoned := func(table string) string {
 		return "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM groups g\n  WHERE ((g.tenant_id = " + table +
 			".tenant_id) AND (g.id = " + table + ".group_id) AND (g.deleted_at IS NOT NULL)))))"
@@ -191,7 +199,10 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.tenants.tenants_suspend":                                       {"UPDATE", "nava_onboard", and("active"), and("suspended")},
 		"public.tenants.tenants_reactivate":                                    {"UPDATE", "nava_onboard", and("suspended"), and("active")},
 		"public.tenant_email_domain.email_domain_onboard":                      {"INSERT", "nava_onboard", "", ownProvisioning},
-		"public.tenant_email_domain.email_domain_release":                      {"DELETE", "nava_onboard", ownProvisioning, ""},
+		"public.tenants.tenants_abandon":                                       {"UPDATE", "nava_onboard", and("provisioning"), and("abandoned")},
+		"public.tenant_email_domain.email_domain_release":                      {"DELETE", "nava_onboard", ownAbandoned, ""},
+		"public.tenant_identity_binding.binding_release":                       {"DELETE", "nava_onboard", ownAbandoned, ""},
+		"public.tenant_identity_binding.binding_onboard_select":                {"SELECT", "nava_onboard", TenantPred("tenant_id"), ""},
 		"public.pending_invite.pending_invite_insert":                          {"INSERT", "nava_onboard", "", ownProvisioning},
 		"public.pending_invite.pending_invite_reinvite":                        {"UPDATE", "nava_onboard", ownProvisioning, ownProvisioning},
 		"public.groups.groups_insert_onboard":                                  {"INSERT", "nava_onboard", "", ownProvisioning},
@@ -208,6 +219,22 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.audit_chain_head.audit_chain_head_onboard_insert":              {"INSERT", "nava_onboard", "", ownProvisioning},
 		"public.outbox.outbox_onboard_seal_insert":                             {"INSERT", "nava_onboard", "", "(" + TenantPred("tenant_id") + " AND " + provisioning + " AND (kind = 'audit.seal'::text))"},
 	}
+}
+
+// beforeAbandon is pinned as it was before 20261222020000 (TICK-1522): the
+// three policies it creates are not listed, so one that exists anyway is
+// judged as any other policy, and email_domain_release frees a provisioning
+// tenant's domains. PolicyProblems uses it while abandonDue is false, so a
+// run that stops before that migration passes.
+func beforeAbandon(pinned map[string]Policy) map[string]Policy {
+	out := maps.Clone(pinned)
+	delete(out, "public.tenants.tenants_abandon")
+	delete(out, "public.tenant_identity_binding.binding_release")
+	delete(out, "public.tenant_identity_binding.binding_onboard_select")
+	release := out["public.tenant_email_domain.email_domain_release"]
+	release.Qual = "(" + TenantPred("tenant_id") + " AND (tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text))))"
+	out["public.tenant_email_domain.email_domain_release"] = release
+	return out
 }
 
 // testsTenant reports whether p scopes every clause its command uses by
@@ -252,6 +279,15 @@ func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string
 // RESTRICTIVE given, keyed as AllowList; the gate tests use it to check a
 // RESTRICTIVE policy that turns PERMISSIVE.
 func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[string]bool) (problems, untested []string, err error) {
+	// Asked before the policy query: one connection runs one query at a time.
+	due, err := abandonDue(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	allow, pinned := AllowList(), PinnedTenantPolicies()
+	if !due {
+		pinned = beforeAbandon(pinned)
+	}
 	rows, err := q.Query(ctx, `
 		SELECT schemaname::text, tablename::text, policyname::text, permissive, cmd, roles::text[], coalesce(qual, ''), coalesce(with_check, '')
 		FROM pg_catalog.pg_policies WHERE `+platformSchema("schemaname")+` ORDER BY policyname`)
@@ -259,7 +295,6 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 		return nil, nil, err
 	}
 	defer rows.Close()
-	allow, pinned := AllowList(), PinnedTenantPolicies()
 	seen := map[string]bool{}
 	tablesOf := map[string][]string{}
 	for rows.Next() {

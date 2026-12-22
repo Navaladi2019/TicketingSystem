@@ -80,6 +80,7 @@ func TestT13PurgeRoleCannotWidenItsReach(t *testing.T) {
 		"SELECT id FROM records",
 		"DELETE FROM records",
 		"DELETE FROM tenants",
+		// platform-entry: refused (42501)
 		"DELETE FROM tenant_identity_binding",
 		"SELECT org_id FROM tenant_identity_binding",
 		"TRUNCATE outbox",

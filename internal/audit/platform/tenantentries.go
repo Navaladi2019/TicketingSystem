@@ -106,7 +106,7 @@ type patchOp struct {
 // applyDetail fills the state and reason members from the stored detail, an
 // RFC 6902 patch from the state before to the state after. A patch keeps no
 // old value, so the state before is read from what a change can mean
-// (ADR-016 D3 allows three): after suspended it was active; after active it
+// (ADR-016 D3 and ADR-018 D1 allow four): after suspended it was active; after active it
 // was suspended when an operator gave a reason, else provisioning (the
 // onboarding flow's activation); after abandoned (ADR-018) it was
 // provisioning. Only a state_change has one. A detail that is not a patch of

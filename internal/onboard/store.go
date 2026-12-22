@@ -383,8 +383,9 @@ func (s *PGStore) Activate(ctx context.Context, tenantID uuid.UUID) error {
 
 // ReleaseDomains deletes the email domains the tenant claimed in Begin and
 // returns how many it freed. The email_domain_release policy limits the
-// DELETE to the tenant of the transaction while it is provisioning, so an
-// active tenant's rows, and another tenant's, are no rows and the count is 0.
+// DELETE to the tenant of the transaction once it is abandoned (TICK-1522,
+// ADR-018 D9), so a provisioning or active tenant's rows, and another
+// tenant's, are no rows and the count is 0.
 // It is not on Store: whether the abandon operation (AR-036) calls it is that
 // operation's design.
 func (s *PGStore) ReleaseDomains(ctx context.Context, tenantID uuid.UUID) (int64, error) {

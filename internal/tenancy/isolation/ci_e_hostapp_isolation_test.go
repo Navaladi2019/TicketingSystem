@@ -78,7 +78,10 @@ func newHostEnv(t *testing.T) *hostEnv {
 	t.Cleanup(func() {
 		hostReplicaExec(t, super, `DELETE FROM embedding_client WHERE client_id = $1`, hostOnlyA)
 		hostReplicaExec(t, super, `DELETE FROM embedding_client_registry WHERE client_id = $1`, hostOnlyA)
-		_, _ = super.Exec(context.Background(), "DELETE FROM tenant_identity_binding WHERE issuer = $1", realm.Issuer())
+		if _, err := platformtest.ExecTenants(context.Background(), super, platformtest.Update, []any{TenantA, TenantB},
+			"DELETE FROM tenant_identity_binding WHERE issuer = $1", realm.Issuer()); err != nil {
+			t.Errorf("remove the test realm's bindings: %v", err)
+		}
 	})
 
 	cfg, err := pgxpool.ParseConfig("")

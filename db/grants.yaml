@@ -479,9 +479,13 @@ roles:
       # TICK-1489 (ADR-016 D3): state_version is the ETag of a state change;
       # tenants_state_transition sets it, so no role may UPDATE it.
       tenants: { SELECT: [id, state, state_version, onboarding_request_hash, created_at, access_two_person], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state, access_two_person] }
-      tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
+      # TICK-1522 (ADR-018 D9): a cancel deletes its own abandoned tenant's
+      # binding (binding_release); the DELETE's WHERE reads tenant_id, through
+      # binding_onboard_select, own tenant only.
+      tenant_identity_binding: { SELECT: [tenant_id], INSERT: [tenant_id, issuer, org_id, idp_aliases], DELETE: [] }
       # T18a claims domains next to the binding; TICK-280 releases a
-      # provisioning tenant's (DELETE ... WHERE tenant_id = $1).
+      # tenant's (DELETE ... WHERE tenant_id = $1), once it is abandoned
+      # (TICK-1522, ADR-018 D9).
       # TICK-1489 (ADR-016 D8): domain, to check confirm_domain; own tenant only.
       tenant_email_domain: { SELECT: [tenant_id, domain], INSERT: [tenant_id, domain], DELETE: [] }
       # InviteUser's insert and re-invite upsert (T252a): SELECT for the
