@@ -37,6 +37,7 @@ const (
 	InvalidIdPConfig          Code = "invalid_idp_config"
 	OnboardingConflict        Code = "onboarding_conflict"
 	OnboardingTenantSuspended Code = "onboarding_tenant_suspended" // ADR-016, replayed onboarding
+	OnboardingAbandoned       Code = "onboarding_abandoned"        // ADR-018 D5, the old key of a cancelled setup
 	InvalidCursor             Code = "invalid_cursor"
 	RateLimited               Code = "rate_limited"
 	RetryLater                Code = "retry_later"
@@ -145,7 +146,7 @@ const (
 // Codes lists every Code constant.
 func Codes() []Code {
 	return []Code{
-		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, InvalidCursor,
+		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, OnboardingAbandoned, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,

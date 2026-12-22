@@ -65,11 +65,24 @@ func NewPGStore(pool *pgxpool.Pool, bindings BindingReader) (*PGStore, error) {
 	return &PGStore{pool: pool, sem: make(chan struct{}, n), bindings: bindings}, nil
 }
 
+// pgLock is the PGStore's TenantLock: the transaction that holds the advisory
+// lock.
+type pgLock struct {
+	tx      pgx.Tx
+	release func()
+}
+
+// Held implements TenantLock.
+func (l *pgLock) Held(ctx context.Context) error { return nil }
+
+// Release implements TenantLock.
+func (l *pgLock) Release() { l.release() }
+
 // Lock holds a transaction-scoped advisory lock keyed on the tenant until
-// release is called. The lock lives in a transaction that stays open, so it
-// is held on one backend even behind PgBouncer's transaction mode, and a
-// crashed process releases it with its connection.
-func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (func(), error) {
+// Release. The lock lives in a transaction that stays open, so it is held on
+// one backend even behind PgBouncer's transaction mode, and a crashed process
+// releases it with its connection.
+func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, error) {
 	select {
 	case s.sem <- struct{}{}:
 	case <-ctx.Done():
@@ -85,7 +98,7 @@ func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (func(), error) 
 		<-s.sem
 		return nil, fmt.Errorf("onboard: lock: %w", err)
 	}
-	return func() { _ = tx.Rollback(context.WithoutCancel(ctx)); <-s.sem }, nil
+	return &pgLock{tx: tx, release: func() { _ = tx.Rollback(context.WithoutCancel(ctx)); <-s.sem }}, nil
 }
 
 // Begin implements Store.

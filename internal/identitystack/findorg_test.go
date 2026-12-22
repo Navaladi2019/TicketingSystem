@@ -194,7 +194,9 @@ func (s *resumeStore) SeedEntityType(_ context.Context, _ uuid.UUID, in entityty
 	return true, nil
 }
 
-func (s *resumeStore) Lock(context.Context, uuid.UUID) (func(), error) { return func() {}, nil }
+func (s *resumeStore) Lock(context.Context, uuid.UUID) (onboard.TenantLock, error) {
+	return noopLock{}, nil
+}
 
 func (s *resumeStore) Begin(_ context.Context, id uuid.UUID, h []byte, domains []string, _ string) (onboard.State, error) {
 	s.mu.Lock()

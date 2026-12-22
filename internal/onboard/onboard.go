@@ -50,6 +50,9 @@ var (
 	ErrTenantSuspended = errors.New("onboard: tenant suspended")
 	// ErrInvalid wraps a *FieldError.
 	ErrInvalid = errors.New("onboard: invalid request")
+	// ErrAbandoned: the tenant of this request was cancelled (ADR-018 D5). The
+	// old Idempotency-Key never resumes it, whatever the body.
+	ErrAbandoned = errors.New("onboard: onboarding abandoned")
 )
 
 // FieldError names the failing request field by JSON pointer. It never carries
@@ -79,20 +82,33 @@ type Result struct {
 // State is what Begin found; the zero value is a provisioning tenant.
 type State struct{ Active, Suspended bool }
 
+// TenantLock is the per-tenant setup lock a Store holds (ADR-018 D6). It
+// lives in a transaction left open on its own connection, so losing that
+// connection loses the lock while the setup runs on.
+type TenantLock interface {
+	// Held is nil when a query on the lock's own transaction succeeded, so the
+	// lock is still held.
+	Held(ctx context.Context) error
+	// Release frees the lock. It is safe to call once the lock is lost.
+	Release()
+}
+
 // Store is the tenant database as nava_onboard.
 type Store interface {
-	// Lock holds the per-tenant lock until the returned func is called.
-	Lock(ctx context.Context, tenantID uuid.UUID) (release func(), err error)
+	// Lock holds the per-tenant lock until Release.
+	Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, error)
 	// Begin records the provisioning row with the request hash and claims the
-	// email domains, in one transaction, or reports the existing row. A
-	// different stored hash is ErrKeyReuse. A domain owned by another tenant is
+	// email domains, in one transaction, or reports the existing row. An
+	// abandoned row is ErrAbandoned, before the hash is compared (ADR-018 D5).
+	// A different stored hash is ErrKeyReuse. A domain owned by another tenant is
 	// ErrDomainClaimed and rolls the row back too, so nothing is left behind.
 	// An existing row already owns its domains: nothing is inserted. A
 	// displayName ("" for none, already validated and NFC) is written in the
 	// same INSERT; an existing row keeps what it has, so a replay never
 	// overwrites a later admin edit (ADR-013-E1 E1-6).
 	Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string, displayName string) (State, error)
-	// Bind writes the binding while the tenant is provisioning. It is
+	// Bind writes the binding while the tenant is provisioning; an abandoned
+	// tenant is ErrAbandoned, any other state ErrNotProvisioning. It is
 	// idempotent: if the tenant's binding row already exists (read as nava_app)
 	// it inserts nothing. An organization bound to another tenant is
 	// ErrConflict and rolls back. Onboard then reads domain ownership under the
@@ -125,7 +141,14 @@ type Store interface {
 
 // Directory is the part of identity.DirectoryAdmin onboarding uses.
 type Directory interface {
+	// CreateTenantOrg reads the organization back right after creating it, and
+	// is keycloak.ErrDomainLinked, with nothing left, when it lacks a domain.
 	CreateTenantOrg(ctx context.Context, tenantID uuid.UUID, alias string, domains []string) (string, error)
+	// DeleteTenantOrg deletes an organization this setup created, and the
+	// tenant's IdP if it is linked to that organization alone.
+	DeleteTenantOrg(ctx context.Context, tenantID uuid.UUID, orgID string) error
+	// OrgsByDomain lists the organizations Keycloak finds for an email domain.
+	OrgsByDomain(ctx context.Context, domain string) ([]keycloak.TenantOrg, error)
 	InviteUser(ctx context.Context, tenantID uuid.UUID, email string) error
 	EnsureAdminGroup(ctx context.Context, tenantID uuid.UUID) (keycloakGroupID string, err error)
 	EnsureAuditorGroup(ctx context.Context, tenantID uuid.UUID) (keycloakGroupID string, err error)
@@ -219,11 +242,11 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 		}
 	}
 
-	release, err := s.o.Store.Lock(ctx, tenantID)
+	lock, err := s.o.Store.Lock(ctx, tenantID)
 	if err != nil {
 		return Result{}, err
 	}
-	defer release()
+	defer lock.Release()
 
 	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains, displayName)
 	if err != nil {

@@ -374,7 +374,7 @@ func TestT21LockPoolDoesNotSelfDeadlock(t *testing.T) {
 				t.Errorf("Lock: %v", err)
 				return
 			}
-			defer release()
+			defer release.Release()
 			if _, err := s.Begin(ctx, id, []byte("h"), nil, ""); err != nil {
 				t.Errorf("Begin under the lock: %v", err)
 			}
@@ -395,20 +395,20 @@ func TestT21LockIsPerTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	if r2, err := s.Lock(ctx, id); err == nil {
-		r2()
+		r2.Release()
 		t.Fatal("second Lock for the same tenant succeeded while the first was held")
 	}
 	other, err := s.Lock(t.Context(), uuid.New())
 	if err != nil {
 		t.Fatalf("Lock of another tenant: %v", err)
 	}
-	other()
-	release()
+	other.Release()
+	release.Release()
 	r3, err := s.Lock(t.Context(), id)
 	if err != nil {
 		t.Fatalf("Lock after release: %v", err)
 	}
-	r3()
+	r3.Release()
 }
 
 // ReleaseDomains frees a stuck tenant's domains once it is abandoned

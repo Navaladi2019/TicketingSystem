@@ -23,6 +23,8 @@ type seqKC struct {
 	routes map[string][]kcAnswer
 	n      map[string]int
 	seen   []string
+	// queries holds "METHOD /path?query" of every request, in order.
+	queries []string
 }
 
 func (s *seqKC) saw(route string) bool {
@@ -42,6 +44,7 @@ func newSeqKC(t *testing.T, routes map[string][]kcAnswer) (*seqKC, string) {
 		key := r.Method + " " + strings.TrimPrefix(r.URL.Path, "/admin/realms/nava")
 		k.mu.Lock()
 		k.seen = append(k.seen, key)
+		k.queries = append(k.queries, key+"?"+r.URL.RawQuery)
 		list, found := k.routes[key]
 		var a kcAnswer
 		if found {

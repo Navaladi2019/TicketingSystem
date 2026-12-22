@@ -61,7 +61,7 @@ type errStore struct {
 	notOwner                                  bool
 }
 
-func (s *errStore) Lock(ctx context.Context, id uuid.UUID) (func(), error) {
+func (s *errStore) Lock(ctx context.Context, id uuid.UUID) (TenantLock, error) {
 	if s.lockErr != nil {
 		return nil, s.lockErr
 	}
