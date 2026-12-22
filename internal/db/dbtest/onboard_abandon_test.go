@@ -42,6 +42,7 @@ func cancelTenant(conn *pgx.Conn, tenant uuid.UUID, hold func()) error {
 		if hold != nil {
 			hold()
 		}
+		// platform-entry: entry above (the state_change entry of this transaction)
 		tag, err = tx.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE tenant_id = $1", tenant)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
