@@ -480,8 +480,9 @@ func (s *Service) checkDomains(ctx context.Context, tenantID uuid.UUID, orgID st
 
 // warnHolders logs a domain_claimed that came from Keycloak: one WARN line
 // with the new tenant's id and the alias of the organization holding it, per
-// requested domain another organization holds, or one line without an alias
-// when no search found a holder. found holds searches already made; any other
+// requested domain another organization holds, one line without an alias
+// per domain whose search failed, and one line without an alias when no
+// search found a holder and none failed. found holds searches already made; any other
 // domain is searched here. The domain itself is never logged: the alias names
 // the holder's tenant, which is what the runbook needs.
 func (s *Service) warnHolders(ctx context.Context, tenantID uuid.UUID, ownOrgID string, domains []string, found map[string][]keycloak.TenantOrg) {
@@ -492,6 +493,10 @@ func (s *Service) warnHolders(ctx context.Context, tenantID uuid.UUID, ownOrgID 
 		if !searched {
 			var err error
 			if orgs, err = s.o.Directory.OrgsByDomain(ctx, d); err != nil {
+				// A failed search always writes its own line, without the
+				// alias, whatever the other domains found.
+				s.o.Log.WarnContext(ctx, msg, slog.String("tenant_id", tenantID.String()))
+				logged = true
 				continue
 			}
 		}

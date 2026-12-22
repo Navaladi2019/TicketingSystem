@@ -337,6 +337,14 @@ func TestOnboardDomainLinkedLogsTheHolder(t *testing.T) {
 			return nil, errors.New("search down")
 		}, []string{""}},
 		{"no holder", validReq(), func(string) ([]keycloak.TenantOrg, error) { return nil, nil }, []string{""}},
+		// Build step 7: a failed search writes its own line, without the
+		// alias, even when another domain's holder was already logged.
+		{"one holder found, one search failed", two, func(d string) ([]keycloak.TenantOrg, error) {
+			if d == "acme2.test" {
+				return nil, errors.New("search down")
+			}
+			return []keycloak.TenantOrg{{ID: "org-x", Alias: "t-holder"}}, nil
+		}, []string{"t-holder", ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			svc, st, dir, logs := newSvcLog(t)
