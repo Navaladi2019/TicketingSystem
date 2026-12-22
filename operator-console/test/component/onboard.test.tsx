@@ -56,6 +56,7 @@ describe("Onboard tenant", () => {
     await mount({ fake, path: "/onboard" })
     await page.getByText("SAML", { exact: true }).click()
     expect(L("Client secret").query()).toBeNull()
+    expect(document.getElementById("onboard-idpDisplayName") as HTMLInputElement).toHaveProperty("placeholder", "e.g. Acme SAML")
     expect((L("Entity ID").element() as HTMLInputElement).placeholder).toBe("https://idp.acme.example/saml/metadata")
     expect((L("Signing certificate (PEM)").element() as HTMLTextAreaElement).placeholder).toBe("-----BEGIN CERTIFICATE-----")
     await L("Email domains").fill("acme.example")
@@ -174,8 +175,11 @@ describe("Onboard tenant", () => {
     const fake = fakeApi({ onboard: async () => { throw problem(422, "invalid_idp_config", [{ pointer: "/identity_provider/config/singleLogoutServiceUrl" }]) } })
     await mount({ fake, path: "/onboard" })
     await page.getByText("SAML", { exact: true }).click()
-    const details = document.querySelector("details") as HTMLDetailsElement
-    expect(details.open).toBe(false)
+    const toggle = () => document.getElementById("onboard-advanced-toggle")!
+    const isOpen = () => toggle().getAttribute("aria-expanded") === "true"
+    expect(isOpen()).toBe(false)
+    // The toggle is named by the heading alone: the note is not part of it.
+    await expect.element(page.getByRole("button", { name: "Additional SAML settings", exact: true })).toBeVisible()
     const note = page.getByTestId("advanced-note")
     await expect.element(note).toBeVisible()
     expect(note.element().textContent).toContain("SAML IdPs must emit email_verified=true.")
@@ -188,7 +192,7 @@ describe("Onboard tenant", () => {
     await L("Signing certificate (PEM)").fill("MIIC...")
     await submit()
     await expect.element(page.getByText("The identity provider settings were refused")).toBeVisible()
-    expect(details.open).toBe(true)
+    expect(isOpen()).toBe(true)
     await expect.element(L("Single logout URL")).toBeVisible()
     await expect.poll(() => document.activeElement?.id).toBe("onboard-singleLogoutServiceUrl")
     expect(L("Single logout URL").element().getAttribute("aria-invalid")).toBe("true")
@@ -277,7 +281,7 @@ describe("Onboard tenant", () => {
     await page.getByText("Additional SAML settings").click() // close it
     await submit()
     expect(fake.calls.filter((c) => c.op === "onboard")).toHaveLength(0)
-    expect((document.querySelector("details") as HTMLDetailsElement).open).toBe(true)
+    expect(document.getElementById("onboard-advanced-toggle")!.getAttribute("aria-expanded")).toBe("true")
     await expect.poll(() => document.activeElement?.id).toBe("onboard-principalAttribute")
     expect(L("Attribute name").element().getAttribute("aria-invalid")).toBe("true")
     await L("Attribute name").fill("email")
@@ -300,7 +304,7 @@ describe("Onboard tenant", () => {
     const from = ids.indexOf("onboard-signingCertificate")
     expect(ids.slice(from, from + 11)).toEqual([
       "onboard-signingCertificate",
-      "Additional SAML settingsPlatform enforces validateSignature=true and syncMode=IMPORT. SAML IdPs must emit email_verified=true.",
+      "onboard-advanced-toggle",
       "onboard-singleLogoutServiceUrl",
       "onboard-nameIDPolicyFormat",
       "onboard-principalType",

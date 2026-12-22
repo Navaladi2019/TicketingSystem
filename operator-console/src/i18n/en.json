@@ -195,6 +195,7 @@
   "onboard.provider.saml": "SAML",
   "onboard.idpDisplayName": "Provider display name (optional)",
   "onboard.idpDisplayNamePlaceholder": "e.g. Acme SSO",
+  "onboard.idpDisplayNamePlaceholderSaml": "e.g. Acme SAML",
   "onboard.required": "Required",
   "onboard.requiredMark": "required",
   "onboard.field.clientId": "Client ID",

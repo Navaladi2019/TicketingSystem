@@ -2,7 +2,7 @@ import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Button, buttonVariants, FieldError, Input, Textarea } from "@nava/ui"
-import { CircleCheckIcon, EyeIcon, EyeOffIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon, CircleCheckIcon, EyeIcon, EyeOffIcon } from "lucide-react"
 
 import { useApi } from "~/api/context"
 import { NetworkError, OperatorProblem, type OnboardedTenant, type OnboardRequest } from "~/api/operator"
@@ -311,7 +311,7 @@ export function Onboard() {
           ))}
         </div>
         <Field name="idpDisplayName" label={t("onboard.idpDisplayName")} error={errors.idpDisplayName}>
-          <Input {...fieldProps("idpDisplayName")} value={form.idpDisplayName} maxLength={128} placeholder={t("onboard.idpDisplayNamePlaceholder")} autoComplete="off" onChange={(e) => change({ idpDisplayName: e.target.value }, "idpDisplayName")} />
+          <Input {...fieldProps("idpDisplayName")} value={form.idpDisplayName} maxLength={128} placeholder={t(p === "saml" ? "onboard.idpDisplayNamePlaceholderSaml" : "onboard.idpDisplayNamePlaceholder")} autoComplete="off" onChange={(e) => change({ idpDisplayName: e.target.value }, "idpDisplayName")} />
         </Field>
         {p === "oidc" ? (
           <>
@@ -328,12 +328,15 @@ export function Onboard() {
           </>
         ) : null}
         {IDP_FIELDS[p].required.filter((k) => !(p === "oidc" && k === "clientId")).map((k) => configField(k))}
-        <details open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)} className="border-t border-[var(--nava-color-border)] pt-4">
-          {/* The note is part of the summary, so it stays visible while the section is closed: it holds a rule the operator must know before sending. */}
-          <summary className="cursor-pointer">
-            <span className="font-medium">{t(`onboard.advanced.${p}`)}</span>
-            <span data-testid="advanced-note" className="mt-1 block text-sm text-[var(--nava-color-text-2)]">{t(`onboard.advanced.${p}Note`)}</span>
-          </summary>
+        {/* A disclosure button, then the note, then the fields. The note is outside the button, so the button's name is only the heading, and it stays visible while the section is closed: it holds a rule the operator must know before sending. */}
+        <div className="space-y-1 border-t border-[var(--nava-color-border)] pt-4">
+          <button type="button" id="onboard-advanced-toggle" aria-expanded={advancedOpen} aria-controls="onboard-advanced" onClick={() => setAdvancedOpen((o) => !o)} className="flex items-center gap-1.5 rounded text-sm font-medium focus-visible:outline focus-visible:outline-2">
+            {advancedOpen ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
+            <span>{t(`onboard.advanced.${p}`)}</span>
+          </button>
+          <p data-testid="advanced-note" className="pl-5.5 text-sm text-[var(--nava-color-text-2)]">{t(`onboard.advanced.${p}Note`)}</p>
+        </div>
+        <div id="onboard-advanced" hidden={!advancedOpen}>
           <div className="mt-4 flex flex-col gap-5 pl-6">
             {p === "oidc" ? IDP_FIELDS.oidc.optional.map((k) => configField(k, true)) : (
               <>
@@ -348,7 +351,7 @@ export function Onboard() {
               </>
             )}
           </div>
-        </details>
+        </div>
       </fieldset>
 
       <div className="flex justify-end gap-3">
@@ -365,7 +368,7 @@ export function Onboard() {
   function selectField(k: string, options: Array<{ value: string; label: MessageId }>) {
     return (
       <Field key={k} name={k} label={t(`onboard.field.${k}` as MessageId)} help={HELP[k] ? t(HELP[k]) : undefined} error={errors[`config.${k}`]}>
-        <select id={`onboard-${k}`} disabled={sending} aria-describedby={describedBy(k)} value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50">
+        <select id={`onboard-${k}`} disabled={sending} aria-describedby={describedBy(k)} value={form.config[k] ?? ""} onChange={(e) => setConfig(k, e.target.value)} className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50">
           {options.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
         </select>
       </Field>
