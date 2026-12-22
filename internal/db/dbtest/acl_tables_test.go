@@ -253,6 +253,7 @@ const (
 // grants manifest alike. Otherwise m and a are returned unchanged. Tests that
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
+	m, a = beforeTenantAbandon(fsys, m, a)
 	m = beforeTenantState(fsys, m)
 	m, a = beforeEmbeddingClients(fsys, m, a)
 	m = beforeRegistrationHash(fsys, m)

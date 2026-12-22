@@ -29,8 +29,50 @@ func tenantStateTriggers() []string {
 	}
 }
 
+// stateTransitionFn is the function tenants_state_transition calls.
+const stateTransitionFn = "public.tenants_state_transition()"
+
+// StateTransitionSource is the body of tenants_state_transition() as
+// 20261222020000_tenant_abandon.sql writes it (TICK-1522, ADR-018 D1, D9):
+// the four legal state changes. ciTenantState pins it byte for byte, line
+// endings aside. Row-level security does not back it up: tenants_suspend's
+// USING (active) with tenants_abandon's CHECK (abandoned) would let
+// nava_onboard cancel a live tenant, and only this function refuses that.
+const StateTransitionSource = `
+BEGIN
+    IF (OLD.state = 'provisioning' AND NEW.state = 'active')
+       OR (OLD.state = 'active' AND NEW.state = 'suspended')
+       OR (OLD.state = 'suspended' AND NEW.state = 'active')
+       OR (OLD.state = 'provisioning' AND NEW.state = 'abandoned') THEN
+        NEW.state_version := OLD.state_version + 1;
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'tenants.state: % to % is not a legal change (ADR-016 D3, ADR-018 D1)', OLD.state, coalesce(NEW.state, 'null')
+        USING ERRCODE = 'insufficient_privilege',
+              HINT = 'Legal: provisioning to active, active to suspended, suspended to active, provisioning to abandoned. state_version is set by the database.';
+END
+`
+
+// abandonDueSQL is true once 20261222020000 (TICK-1522) has run:
+// tenants_state_check admits 'abandoned'.
+const abandonDueSQL = `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+	WHERE conrelid = pg_catalog.to_regclass('public.tenants') AND conname = 'tenants_state_check'
+	  AND pg_catalog.pg_get_constraintdef(oid) LIKE '%''abandoned''%')`
+
+// abandonDue reports whether ADR-018 D9's migration has run, so its policies
+// and StateTransitionSource are due. No answer counts as yes, so the pins
+// still apply.
+func abandonDue(ctx context.Context, q Querier) (bool, error) {
+	got, err := strs(ctx, q, `SELECT (`+abandonDueSQL+`)::text`)
+	if err != nil {
+		return false, err
+	}
+	return len(got) == 0 || got[0] == "true", nil
+}
+
 // ciTenantState is ADR-016 D3's pin: both triggers are present, enabled and
-// unchanged. The policies that let nava_onboard write tenants.state do not
+// unchanged; and, once ADR-018 D9's migration has run, the transition
+// function's text is StateTransitionSource. The policies that let nava_onboard write tenants.state do not
 // bound it alone, because permissive policies combine with OR. Due once
 // tenants has state_version, so a run that stops before that migration passes
 // and a run that lost a trigger and its function does not.
@@ -61,6 +103,20 @@ func ciTenantState(ctx context.Context, q Querier, _ *grants.Manifest, _ *Global
 			found = fmt.Sprintf("%q", got[i])
 		}
 		out = append(out, fmt.Sprintf("CI-D3: trigger %s on %s is %s, want %q", name, tenantsTable, found, want))
+	}
+	abandoned, err := abandonDue(ctx, q)
+	if err != nil || !abandoned {
+		return out, err
+	}
+	src, err := strs(ctx, q, `SELECT p.prosrc FROM pg_catalog.pg_proc p WHERE p.oid = pg_catalog.to_regprocedure($1)`, stateTransitionFn)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(src) == 0:
+		out = append(out, "CI-D3: function "+stateTransitionFn+" is missing")
+	case strings.ReplaceAll(src[0], "\r\n", "\n") != StateTransitionSource:
+		out = append(out, fmt.Sprintf("CI-D3: function %s text is %q, want StateTransitionSource (%q)", stateTransitionFn, src[0], StateTransitionSource))
 	}
 	return out, nil
 }

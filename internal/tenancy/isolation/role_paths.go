@@ -326,7 +326,8 @@ func withProvisioning(ctx context.Context, c Cluster, fn func(*pgxpool.Pool) err
 	}
 	defer func() {
 		ctx := context.WithoutCancel(ctx)
-		_, e1 := super.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE tenant_id = $1", TenantP)
+		_, e1 := platformtest.ExecTenant(ctx, super, platformtest.Update, TenantP,
+			"DELETE FROM tenant_identity_binding WHERE tenant_id = $1", TenantP)
 		_, e3 := super.Exec(ctx, "DELETE FROM pending_invite WHERE tenant_id = $1", TenantP)
 		_, e2 := super.Exec(ctx, "DELETE FROM tenants WHERE id = $1", TenantP)
 		err = errors.Join(err, e1, e3, e2)

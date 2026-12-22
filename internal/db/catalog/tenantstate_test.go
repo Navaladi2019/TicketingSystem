@@ -11,10 +11,12 @@ import (
 const (
 	tsDue      = "a.attname = 'state_version'"
 	tsTriggers = "pg_get_triggerdef(t.oid)"
+	tsAbandon  = "conname = 'tenants_state_check'"
+	tsSource   = "SELECT p.prosrc"
 )
 
 func tenantStateGood() map[string][][]any {
-	rows := map[string][][]any{tsDue: {{"state_version"}}}
+	rows := map[string][][]any{tsDue: {{"state_version"}}, tsAbandon: {{"true"}}, tsSource: {{StateTransitionSource}}}
 	for _, want := range tenantStateTriggers() {
 		rows[tsTriggers] = append(rows[tsTriggers], []any{want})
 	}
@@ -30,6 +32,7 @@ func TestCITenantState(t *testing.T) {
 	}
 	const transition = "CI-D3: trigger tenants_state_transition on public.tenants is "
 	const suspended = "CI-D3: trigger tenants_access_two_person_suspended_guard on public.tenants is "
+	const textChanged = "CI-D3: function public.tenants_state_transition() text is "
 	cases := []struct {
 		name string
 		edit func(map[string][][]any)
@@ -46,6 +49,25 @@ func TestCITenantState(t *testing.T) {
 		{"suspended guard dropped", func(r map[string][][]any) { r[tsTriggers] = r[tsTriggers][:1] }, suspended + "missing"},
 		{"suspended guard disabled", edit(1, " O 19", " D 19"), suspended + `"`},
 		{"suspended guard for another state", edit(1, "'suspended'", "'provisioning'"), suspended + `"`},
+		// TICK-1522 (ADR-018 D9): the function's text, with the trigger
+		// still enabled and unchanged.
+		{"function text from CRLF checkout", func(r map[string][][]any) {
+			r[tsSource][0][0] = strings.ReplaceAll(StateTransitionSource, "\n", "\r\n")
+		}, ""},
+		{"function admits active to abandoned", func(r map[string][][]any) {
+			r[tsSource][0][0] = strings.Replace(StateTransitionSource, "OLD.state = 'provisioning' AND NEW.state = 'abandoned'",
+				"OLD.state IN ('provisioning', 'active') AND NEW.state = 'abandoned'", 1)
+		}, textChanged},
+		{"function returns NEW always", func(r map[string][][]any) { r[tsSource][0][0] = "\nBEGIN\n    RETURN NEW;\nEND\n" }, textChanged},
+		{"function missing", func(r map[string][][]any) { delete(r, tsSource) }, "CI-D3: function public.tenants_state_transition() is missing"},
+		{"before the abandon migration, any text", func(r map[string][][]any) {
+			r[tsAbandon][0][0] = "false"
+			r[tsSource][0][0] = "anything"
+		}, ""},
+		{"no answer on the abandon migration counts as run", func(r map[string][][]any) {
+			delete(r, tsAbandon)
+			r[tsSource][0][0] = "anything"
+		}, textChanged},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -72,7 +94,7 @@ func TestCITenantState(t *testing.T) {
 
 func TestCITenantStateFails(t *testing.T) {
 	t.Parallel()
-	for _, match := range []string{tsDue, tsTriggers} {
+	for _, match := range []string{tsDue, tsTriggers, tsAbandon, tsSource} {
 		q := newFakeQ(fault{match, "query"})
 		q.rows = tenantStateGood()
 		if _, err := Check(context.Background(), q, testManifest(), nil); !errors.Is(err, errInjected) {
@@ -95,5 +117,43 @@ func TestTenantListPoliciesAllowListed(t *testing.T) {
 		if strings.Contains(p.Roles, "nava_tenant_list") && p != want {
 			t.Errorf("%s admits nava_tenant_list as %+v", key, p)
 		}
+	}
+}
+
+// TICK-1522 (ADR-018 D9): the four cancel policies are pinned TO nava_onboard,
+// own tenant; before the migration only email_domain_release is, in its
+// provisioning form.
+func TestAbandonPoliciesPinned(t *testing.T) {
+	t.Parallel()
+	own := func(col string) string { return TenantPred(col) }
+	abandoned := "(tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'abandoned'::text)))"
+	want := map[string]Policy{
+		"public.tenants.tenants_abandon": {"UPDATE", "nava_onboard",
+			"(" + own("id") + " AND (state = 'provisioning'::text))", "(" + own("id") + " AND (state = 'abandoned'::text))"},
+		"public.tenant_email_domain.email_domain_release":       {"DELETE", "nava_onboard", "(" + own("tenant_id") + " AND " + abandoned + ")", ""},
+		"public.tenant_identity_binding.binding_release":        {"DELETE", "nava_onboard", "(" + own("tenant_id") + " AND " + abandoned + ")", ""},
+		"public.tenant_identity_binding.binding_onboard_select": {"SELECT", "nava_onboard", own("tenant_id"), ""},
+	}
+	pinned := PinnedTenantPolicies()
+	for key, p := range want {
+		if pinned[key] != p {
+			t.Errorf("%s = %+v, want %+v", key, pinned[key], p)
+		}
+	}
+	before := beforeAbandon(pinned)
+	for key := range want {
+		_, ok := before[key]
+		if key == "public.tenant_email_domain.email_domain_release" {
+			if !ok || !strings.Contains(before[key].Qual, "'provisioning'::text") {
+				t.Errorf("before the migration %s = %+v, want the provisioning form", key, before[key])
+			}
+			continue
+		}
+		if ok {
+			t.Errorf("before the migration %s is pinned", key)
+		}
+	}
+	if !strings.Contains(pinned["public.tenant_email_domain.email_domain_release"].Qual, "'abandoned'::text") {
+		t.Error("beforeAbandon changed the pinned map it was given")
 	}
 }
