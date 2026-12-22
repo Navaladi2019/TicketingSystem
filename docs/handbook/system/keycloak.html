@@ -115,7 +115,8 @@ operator role, then the one-time code, every time: there is no silent
 sign-in from a customer's session. Refresh and session limits are
 <code>nava-web</code>'s; a refresh token works once and is never offline.
 <ul>
-<li>In development its redirect URI is <code>http://localhost:${NAVA_OPERATOR_PORT}/</code>,
+<li>In development its two redirect URIs are <code>http://localhost:${NAVA_OPERATOR_PORT}/</code>
+and <code>http://127.0.0.1:${NAVA_OPERATOR_PORT}/</code>, with matching web origins,
 filled in when the realm is imported.</li>
 <li>The production file ships it with <strong>no</strong> redirect URI: the installer
 sets the exact <code>https://&lt;operator host&gt;/</code>.</li>

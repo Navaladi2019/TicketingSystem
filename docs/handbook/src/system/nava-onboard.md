@@ -144,7 +144,7 @@ nor the operator routes.
   no-egress overlay (`deploy/compose/compose.internal.yaml`) makes
   `operator-edge` internal too.
 - **Production.** Expose it only to the operators' network, over TLS, and
-  restrict its outbound traffic (AR-TICK-1479-07). Steps:
+  restrict its outbound traffic (AR-TICK-1479-07, ADR-016 R7). Steps:
   [`docs/operator/operators-realm.md`](../../../operator/operators-realm.md#the-operator-web-app-in-production).
 
 ## Which accounts it trusts (S67)

@@ -139,7 +139,7 @@
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>A refused setup leaves a half-made customer</strong> (AR-036). If Keycloak itself refuses the login settings, the customer's row and domains are already saved, and the corrected retry gets <code>409 domain_claimed</code>. The form says so. S75 (TICK-1521, <a href="../adr/adr-018.html">ADR-018</a>) adds cancelling it; the state filter's "Abandoned" comes then too.</li>
-<li><strong>In development <code>nava-onboard</code> can reach the internet</strong> (AR-TICK-1479-07): the network that publishes its port cannot be internal-only. In production, restrict its outbound traffic.</li>
+<li><strong>In development <code>nava-onboard</code> can reach the internet</strong> (AR-TICK-1479-07, ADR-016 R7): the network that publishes its port cannot be internal-only. In production, restrict its outbound traffic.</li>
 <li><strong>While the Temporal screen's tunnel is open,</strong> <code>nava-onboard</code> could reach that screen through the host (AR-007). Close the tunnel when done.</li>
 <li><strong>An operator without a code can set one up at the web sign-in.</strong> Never leave a listed operator without a code (<a href="../../../docs/operator/operators-realm.md#adding-an-operator-later">operators-realm.md</a>).</li>
 </ul>
