@@ -3,20 +3,34 @@ package externalaccess
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// rowTx answers the one query Load makes.
+// txTenant is the tenant every rowTx runs as, unless noTenant is set.
+const txTenant = "6f1c1e0e-3a4b-4c5d-8e9f-0a1b2c3d4e5f"
+
+// rowTx answers Load's two queries: the transaction's tenant (tenancy.TenantOf)
+// and the settings row, which it answers only for that tenant's id.
 type rowTx struct {
 	pgx.Tx
-	doc []byte
-	err error
+	doc      []byte
+	err      error
+	noTenant bool
 }
 
-func (r rowTx) QueryRow(context.Context, string, ...any) pgx.Row { return r }
+func (r rowTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	if sql != loadSQL {
+		return tenantRow{none: r.noTenant}
+	}
+	if len(args) != 1 || fmt.Sprint(args[0]) != txTenant {
+		return rowTx{err: pgx.ErrNoRows}
+	}
+	return r
+}
 
 func (r rowTx) Scan(dest ...any) error {
 	if r.err != nil {
@@ -24,6 +38,31 @@ func (r rowTx) Scan(dest ...any) error {
 	}
 	*dest[0].(*[]byte) = r.doc
 	return nil
+}
+
+// tenantRow is the answer to the transaction's tenant query.
+type tenantRow struct{ none bool }
+
+func (t tenantRow) Scan(dest ...any) error {
+	if t.none {
+		*dest[0].(*string) = ""
+		return nil
+	}
+	*dest[0].(*string) = txTenant
+	return nil
+}
+
+// Load filters by the transaction's own tenant, and a transaction with no
+// tenant is an error, never "no settings".
+func TestLoadFiltersByTheTransactionsTenant(t *testing.T) {
+	t.Parallel()
+	s, err := Load(t.Context(), rowTx{doc: []byte(`{"enabled": true, "types": {"ticket": {}}}`)})
+	if err != nil || len(s.ExposedTypes()) != 1 {
+		t.Fatalf("Load = %+v, %v: the row of the transaction's tenant was not read", s, err)
+	}
+	if _, err := Load(t.Context(), rowTx{doc: []byte(`{"enabled": true}`), noTenant: true}); err == nil {
+		t.Error("Load with no tenant set returned settings")
+	}
 }
 
 // Access off with types listed: Load returns every type as stored, and

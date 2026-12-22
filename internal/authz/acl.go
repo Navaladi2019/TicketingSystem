@@ -143,6 +143,10 @@ type Policy struct {
 	// under is what ResolveUnder (or BindUnder) bound for one principal
 	// (under.go); nil until then. A policy as PolicyReader returns it has none.
 	under *underScope
+	// external is what BindExternal bound for an outside user (external.go);
+	// nil until then. An outside user under a policy without it reads and
+	// writes nothing.
+	external *externalFields
 }
 
 // Row is what a rule can see of one record: its fixed columns and its shares.

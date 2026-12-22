@@ -41,7 +41,7 @@ type linkView struct {
 // type exists, the record is of it, and the caller may read it. Every failure
 // is pipeline.ErrNotFound (entitytypes.ErrNotFound for the type).
 func (h *handlers) recordForRead(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, id uuid.UUID) (*pipeline.Record, authz.Row, error) {
-	if _, _, err := h.store.Current(ctx, tx, entity); err != nil {
+	if _, _, err := h.currentType(ctx, tx, p, entity); err != nil {
 		return nil, authz.Row{}, err
 	}
 	rec, err := pipeline.Get(ctx, tx, p.TenantID, id)
@@ -112,7 +112,7 @@ func (h *handlers) AddRecordComment(ctx context.Context, req api.AddRecordCommen
 	}
 	var resp api.AddRecordComment201JSONResponse
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		if _, _, err := h.store.Current(ctx, tx, req.Entity); err != nil {
+		if _, _, err := h.currentType(ctx, tx, p, req.Entity); err != nil {
 			return err
 		}
 		c, err := h.pipe.AddComment(ctx, tx, pipeline.CommentCommand{

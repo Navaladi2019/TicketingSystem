@@ -209,6 +209,19 @@ func (Store) List(ctx context.Context, tx pgx.Tx, after string, limit int) ([]Su
 	rows, err := tx.Query(ctx, `
 SELECT key, name, number_prefix, numbering_mode, current_version, updated_at
 FROM entity_definitions WHERE key > $1 ORDER BY key LIMIT $2`, after, limit)
+	return scanSummaries(rows, err)
+}
+
+// ListOnly is List limited to the types keys names (ADR-017 D9: what an
+// outside user may see). No keys lists nothing.
+func (Store) ListOnly(ctx context.Context, tx pgx.Tx, keys []string, after string, limit int) ([]Summary, error) {
+	rows, err := tx.Query(ctx, `
+SELECT key, name, number_prefix, numbering_mode, current_version, updated_at
+FROM entity_definitions WHERE key = ANY($3::text[]) AND key > $1 ORDER BY key LIMIT $2`, after, limit, keys)
+	return scanSummaries(rows, err)
+}
+
+func scanSummaries(rows pgx.Rows, err error) ([]Summary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: list: %w", err)
 	}

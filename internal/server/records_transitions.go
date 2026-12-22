@@ -75,7 +75,7 @@ func (h *handlers) ListRecordTransitions(ctx context.Context, req api.ListRecord
 	locales := acceptedLocales(req.Params.AcceptLanguage)
 	out := api.ListRecordTransitions200JSONResponse{}
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		cur, _, err := h.store.Current(ctx, tx, req.Entity)
+		cur, _, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
@@ -196,7 +196,7 @@ func (h *handlers) TransitionRecord(ctx context.Context, req api.TransitionRecor
 		resp      api.TransitionRecord200JSONResponse
 	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		cur, _, err := h.store.Current(ctx, tx, req.Entity)
+		cur, _, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
