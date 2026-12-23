@@ -30,6 +30,45 @@ describe("Tenants list", () => {
     await expect.element(disabled).toBeDisabled()
   })
 
+  it("shows a cancelled setup as Cancelled, with Suspend disabled and why, and clean-up only when it is pending", async () => {
+    const cancelled = [
+      tenant({ id: ID_B, display_name: "Contoso Retail", state: "abandoned", domains: ["contoso.example"], cleanup_pending: true }),
+      tenant({ id: ID_C, display_name: "Litware Energy", state: "abandoned", domains: [] }),
+    ]
+    await mount({ fake: fakeApi({ listTenants: async () => ({ tenants: cancelled }) }) })
+    await expect.element(page.getByText("Showing 2 customers")).toBeVisible()
+    const row = (name: string) => page.getByRole("row", { name: new RegExp(name) })
+    for (const name of ["Contoso Retail", "Litware Energy"]) {
+      await expect.element(row(name).getByText("Cancelled", { exact: true })).toBeVisible()
+      const suspend = row(name).getByRole("button", { name: "Suspend", exact: true })
+      await expect.element(suspend).toBeDisabled()
+      await expect.element(suspend).toHaveAccessibleDescription("Setup was cancelled")
+    }
+    await expect.element(row("Contoso Retail").getByText("Clean-up pending")).toBeVisible()
+    expect(row("Litware Energy").getByText("Clean-up pending").query()).toBeNull()
+    await expect.element(row("Litware Energy").getByText("No domains")).toBeVisible()
+    expect(page.getByText("Finish onboarding first").query()).toBeNull()
+    await expectNoAxeViolations()
+  })
+
+  it("filters by Cancelled, the last option, and keeps the filter on a reload", async () => {
+    const fake = fakeApi({ listTenants: async () => ({ tenants: rows }) })
+    const first = await mount({ fake })
+    await expect.element(page.getByText("Showing 4 customers")).toBeVisible()
+    const select = page.getByLabelText("State").element() as HTMLSelectElement
+    expect([...select.options].at(-1)).toMatchObject({ value: "abandoned", text: "Cancelled" })
+    await page.getByLabelText("State").selectOptions("Cancelled")
+    await page.getByRole("button", { name: "Filter" }).click()
+    await expect.poll(() => fake.calls.at(-1)?.args[0]).toEqual({ state: "abandoned" })
+    const { pathname, search } = first.history.location
+    await first.unmount()
+    // A reload: the app starts again from the same address.
+    const again = fakeApi({ listTenants: async () => ({ tenants: rows }) })
+    await mount({ fake: again, path: pathname + search })
+    await expect.poll(() => again.calls.at(-1)?.args[0]).toEqual({ state: "abandoned" })
+    expect((page.getByLabelText("State").element() as HTMLSelectElement).value).toBe("abandoned")
+  })
+
   it("shows a name holding markup as text", async () => {
     const hostile = '<img src=x onerror="window.__pwned=1"><b>bold</b>'
     const fake = fakeApi({ listTenants: async () => ({ tenants: [tenant({ display_name: hostile })]}) })
