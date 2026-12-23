@@ -1,0 +1,98 @@
+package catalog
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const membersInsert = "public.group_members.group_members_insert"
+
+// TICK-1534 (ADR-017 D3, ADR-017-E2 E2-1): the portal's cross-tenant policies
+// are these seven, and no other listed policy admits nava_portal.
+func TestPortalPoliciesAllowListed(t *testing.T) {
+	t.Parallel()
+	day, expired := "(created_at < (now() - '24:00:00'::interval))", "(expires_at < now())"
+	want := map[string]Policy{
+		"public.portal_address.portal_address_lookup":               {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
+		"public.external_challenge.external_challenge_purge":        {"DELETE", "nava_purge", day, ""},
+		"public.external_challenge.external_challenge_purge_select": {"SELECT", "nava_purge", day, ""},
+		"public.external_bot_proof.external_bot_proof_purge":        {"DELETE", "nava_purge", expired, ""},
+		"public.external_bot_proof.external_bot_proof_purge_select": {"SELECT", "nava_purge", expired, ""},
+		"public.external_session.external_session_purge":            {"DELETE", "nava_purge", expired, ""},
+		"public.external_session.external_session_purge_select":     {"SELECT", "nava_purge", expired, ""},
+	}
+	allow := AllowList()
+	for key, p := range want {
+		if allow[key] != p {
+			t.Errorf("%s = %+v, want %+v", key, allow[key], p)
+		}
+	}
+	for key, p := range allow {
+		_, listed := want[key]
+		if !listed && (strings.Contains(p.Roles, "nava_portal") || strings.HasPrefix(key, "public.external_") || strings.HasPrefix(key, "public.portal_")) {
+			t.Errorf("%s = %+v is allow-listed and not expected", key, p)
+		}
+	}
+}
+
+// The three policies on principals name outside users only, and are due once
+// the portal tables exist.
+func TestPortalPoliciesPinned(t *testing.T) {
+	t.Parallel()
+	external := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text))"
+	pinned := PinnedTenantPolicies()
+	for key, p := range map[string]Policy{
+		"public.principals.principals_external_select": {"SELECT", "nava_portal", external, ""},
+		"public.principals.principals_external_insert": {"INSERT", "nava_portal", "", external},
+		"public.principals.principals_external_update": {"UPDATE", "nava_app", external, external},
+	} {
+		if pinned[key] != p {
+			t.Errorf("%s = %+v, want %+v", key, pinned[key], p)
+		}
+		if pinnedRequires[key] != "public.external_identity" {
+			t.Errorf("%s is due with %q, want public.external_identity", key, pinnedRequires[key])
+		}
+	}
+	if p := pinned[membersInsert]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "<> 'external'::text") {
+		t.Errorf("%s = %+v, want group sync's insert, refusing external principals", membersInsert, p)
+	}
+}
+
+// group_members_insert keeps its older, plain tenant form only while the
+// portal tables are absent; any other form is drift at any time.
+func TestGroupMembersInsertIsDueWithThePortalTables(t *testing.T) {
+	t.Parallel()
+	pinned := PinnedTenantPolicies()[membersInsert]
+	older := Policy{Cmd: "INSERT", Roles: "nava_groupsync", Check: TenantPred("tenant_id")}
+	open := Policy{Cmd: "INSERT", Roles: "nava_groupsync", Check: "true"}
+	identity := policyRow("public.external_identity.external_identity_select",
+		Policy{Cmd: "SELECT", Qual: TenantPred("tenant_id")}, "nava_app")
+	for _, c := range []struct {
+		name   string
+		policy Policy
+		portal bool
+		bad    bool
+	}{
+		{"older form before the portal", older, false, false},
+		{"older form with the portal", older, true, true},
+		{"new form with the portal", pinned, true, false},
+		{"no tenant test before the portal", open, false, true},
+		{"no tenant test with the portal", open, true, true},
+	} {
+		rows := [][]any{policyRow(membersInsert, c.policy, "nava_groupsync")}
+		if c.portal {
+			rows = append(rows, identity)
+		}
+		q := newFakeQ(fault{})
+		q.rows = map[string][][]any{"pg_catalog.pg_policies": rows}
+		problems, _, err := PolicyProblems(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, "group_members_insert = ") }); got != c.bad {
+			t.Errorf("%s: reported %v, want %v: %q", c.name, got, c.bad, problems)
+		}
+	}
+}

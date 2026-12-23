@@ -136,7 +136,11 @@ func TestTICK1510OldPoliciesFailTheOldBuild(t *testing.T) {
 		t.Fatalf("down: %v", err)
 	}
 	pred := catalog.TenantPred("tenant_id")
-	want := "principals_insert INSERT nava_groupsync  " + pred + "\n" +
+	external := "(" + pred + " AND (kind = 'external'::text))" // TICK-1534's, which this Down leaves alone
+	want := "principals_external_insert INSERT nava_portal  " + external + "\n" +
+		"principals_external_select SELECT nava_portal " + external + " \n" +
+		"principals_external_update UPDATE nava_app " + external + " " + external + "\n" +
+		"principals_insert INSERT nava_groupsync  " + pred + "\n" +
 		"principals_select SELECT nava_app,nava_groupsync,nava_worker " + pred + " \n" +
 		"principals_update UPDATE nava_groupsync " + pred + " " + pred
 	if got := queryString(t, super, `SELECT string_agg(concat_ws(' ', policyname, cmd,

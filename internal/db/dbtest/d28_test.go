@@ -15,7 +15,7 @@ import (
 func d28Roles() []string {
 	return []string{
 		"keycloak", "nava_app", "nava_backup", "nava_erasure", "nava_groupsync", "nava_migrator", "nava_onboard",
-		"nava_purge", "nava_relay", "nava_tenant_list", "nava_worker", "pgbouncer_auth", "temporal",
+		"nava_portal", "nava_purge", "nava_relay", "nava_tenant_list", "nava_worker", "pgbouncer_auth", "temporal",
 	}
 }
 

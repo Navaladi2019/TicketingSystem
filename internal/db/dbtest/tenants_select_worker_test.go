@@ -21,7 +21,8 @@ const tenantsSelectWorkerBefore = 20261115090100
 // workerZoneSQL is records/store's scopeZoneSQL subquery with no format zone.
 const workerZoneSQL = `SELECT coalesce((SELECT t.time_zone FROM tenants t WHERE t.id = $1), '<none>')`
 
-// Acceptance: tenants_tenant is FOR SELECT TO nava_app, nava_worker with
+// Acceptance: tenants_tenant is FOR SELECT TO nava_app, nava_worker
+// and nava_portal (TICK-1534) with
 // the canonical predicate on id; nava_worker may SELECT id, state
 // (TICK-1489) and time_zone and nothing else on tenants.
 func TestTICK868PolicyAndGrants(t *testing.T) {
@@ -30,7 +31,7 @@ func TestTICK868PolicyAndGrants(t *testing.T) {
 	const canon = "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
 	got := queryString(t, super, `SELECT cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '')
 		FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenants' AND policyname = 'tenants_tenant'`)
-	if want := "SELECT|nava_app,nava_worker|" + canon + "|"; got != want {
+	if want := "SELECT|nava_app,nava_worker,nava_portal|" + canon + "|"; got != want {
 		t.Errorf("tenants_tenant = %q, want %q", got, want)
 	}
 	for priv, want := range map[string]string{"SELECT": "id,state,time_zone", "INSERT": "", "UPDATE": "", "REFERENCES": ""} {

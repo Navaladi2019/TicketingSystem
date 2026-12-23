@@ -25,10 +25,13 @@ const MaxBatch = 1000
 // Tables, in the order a run purges them. The names are the only attribute
 // value of the deleted-rows metric.
 const (
-	TableIdempotencyKeys = "idempotency_keys"
-	TableOutbox          = "outbox"
-	TableWorkflowRef     = "workflow_ref"
-	TableRecordCounters  = "record_counters"
+	TableIdempotencyKeys   = "idempotency_keys"
+	TableOutbox            = "outbox"
+	TableWorkflowRef       = "workflow_ref"
+	TableRecordCounters    = "record_counters"
+	TableExternalChallenge = "external_challenge"
+	TableExternalBotProof  = "external_bot_proof"
+	TableExternalSession   = "external_session"
 )
 
 // Beginner starts the transaction of one batch. *pgxpool.Pool and *pgx.Conn
