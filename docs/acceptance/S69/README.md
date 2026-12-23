@@ -46,6 +46,8 @@ The full `ci` run [51277376541](https://github.com/Navaladi2019/TicketingSystem/
 
 The S3 script's own seed step stopped working when S33 made tenant rows need an audit entry. It now uses the shared `seed.sh`, and it expects tenant A's admin to have the admin's own groups, which that seed creates, instead of none. Its other checks are unchanged.
 
+The first run ([51292349726](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51292349726)) failed on one S30 request, S30.9: it expected four default access rules and the stack has six. The two extra ones, `default_requester_reopen` and `default_requester_cancel`, have been on `main` since TICK-1405 (10 December), not from S69. S30.9 now expects the six by name.
+
 ### 3. No request can act as an outside user
 
 | Tried on the stack | Must happen |
