@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go, docs/embedding/widget-v2.md, widget/src/v2/base.ts, widget/src/v2/request.ts, widget/src/v2/my-requests.ts, widget/test/v2-security.test.ts, widget/test/v2-request-security.test.ts, internal/embedbundle/embedbundle.go]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
-adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001]
+adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001, ADR-017]
 invariants: [I1, I2]
-stories: [S23, S50, S51]
+stories: [S23, S50, S51, S69]
 tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
-tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn, TestPortalClientIDPairings, TestPortalHalfUsedUpStaffStillGetThrough, TestOnlyPortalsessionAssignsThePortalClientID, TestValidateRegistrationRefusesThePortalClientID, TestFirstPartyClientsRefusesThePortalClientID]
 ---
 
 Delivered by [S23](../stories/s23.md).
@@ -20,7 +20,7 @@ A token issued to a **host app** (a Keycloak client that is not one of the platf
 
 ## Enforcement point
 
-The request chain of a tenant route is `cors -> authn -> clientgate -> ratelimit -> idempotency` (`internal/server/api.go`).
+The request chain of a tenant route is `cors -> authn -> external gate -> clientgate -> ratelimit -> idempotency` (`internal/server/api.go`).
 
 - **`internal/platform/cors`** is outermost, so every answer, 401, 403 and 429 included, is readable by the browser. Echoing the `Origin` is not an access decision: a preflight carries no token and touches no database. `Access-Control-Allow-Credentials` is never set: the API uses bearer tokens, not cookies.
 - **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
@@ -81,6 +81,25 @@ Delivered by [S50](../stories/s50.md). The new routes sit behind the same reques
 | Save CSS as a theme value | `TestTenantThemeCorpusRefused`, over the S3 corpus |
 | Get CSS past the browser's own check (S52) | `console/test/unit/theme.test.ts`, over the same corpus |
 | Tenant A's theme stays on screen after a sign-out or tenant switch (S52) | `console/test/component/theme-isolation.test.tsx`; with a real sign-in as tenant B, `console/e2e/theme-stack.spec.ts` (**full CI only**) |
+
+## S69: the reserved client id `nava-portal`
+
+[S69](../stories/s69.md), [ADR-017](../adr/adr-017.md) D16. Outside users will
+come through a portal of our own (S70), under the client id `nava-portal`. The
+gate ties the id and the kind of caller together:
+
+| Caller | Client id | Answer |
+|---|---|---|
+| Outside user | `nava-portal` | Passes with no lookup, on **half** the tenant's request rate, so customers can't use up the staff's share |
+| Outside user | any other | 403 `client_not_enabled` |
+| Staff or integration | `nava-portal` | 403 `client_not_enabled` |
+
+Nobody else can take the id (`TestPortalClientIDPairings`,
+`TestPortalHalfUsedUpStaffStillGetThrough`):
+
+- a Keycloak token that carries it is 401 `invalid_token`;
+- registering a host app or backend with it is 422 `invalid_embedding_client` at `/client_id`;
+- `nava-core` and `nava-onboard` refuse to start when `NAVA_FIRST_PARTY_CLIENTS` contains it.
 
 ## S51: the requester screens on a host page
 

@@ -692,7 +692,7 @@ erDiagram
 ```
 
 At most one row per tenant; **no row means everything is off**. The part of
-`doc` read in S69 (S70 adds keys; an unknown key is an error):
+`doc` read in S69 (S70 adds keys; a key S69 does not read is ignored):
 
 ```json
 {"enabled": false, "types": {"<entity type key>": {"read": ["<field>"], "write": ["<field>"]}}}
