@@ -252,7 +252,10 @@ func TestCIE16IdPHintReadsNoBindingTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = e.super.Exec(context.Background(), `DELETE FROM tenant_identity_binding WHERE org_id = 'org-b-e16'`)
+		if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Update, TenantB,
+			`DELETE FROM tenant_identity_binding WHERE org_id = 'org-b-e16'`); err != nil {
+			t.Errorf("remove B's binding: %v", err)
+		}
 	})
 	rec := e.do(t, http.MethodPut, e16Client, "admin-b", "e16-f-put", "", e16Body)
 	e16Want(t, rec, TenantB)

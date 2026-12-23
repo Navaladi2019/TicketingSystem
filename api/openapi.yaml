@@ -37,6 +37,8 @@ paths:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1embedding-clients"
   /api/v1/operator/tenants/{tenant}/state:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1state"
+  /api/v1/operator/tenants/{tenant}/abandon:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1abandon"
   /api/v1/operator/tenants/{tenant}/audit:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1audit"
   /api/v1/operator/tenants/{tenant}/limits:

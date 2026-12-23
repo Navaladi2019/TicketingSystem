@@ -329,12 +329,14 @@ platform:
     mirror_exempt:
       - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name, access_two_person], reason: "time_zone, display_name and access_two_person are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393, TICK-1419). For access_two_person the database enforces that entry: tenants_access_two_person_audit_commit_check, and tenants_access_two_person_guard needs an approved request to turn it off (TICK-1420)" }
       - { role: nava_onboard, privilege: UPDATE, columns: [access_two_person], reason: "the operator override (nava-onboard two-person-off). The database enforces its platform entry with tenants_access_two_person_operator_audit_check, not platform_audit_commit_check, which would refuse nava_app's write of the column (TICK-1422)" }
+  # TICK-1522 (ADR-018 D9, amends A3-11, 20261222020000): a cancel deletes
+  # the binding, so its check also fires on DELETE.
   tenant_identity_binding:
     subject_type: tenant
     key_column: tenant_id
     attached: true
     triggers:
-      - events: [INSERT]
+      - events: [INSERT, DELETE]
   tenant_email_domain:
     subject_type: tenant
     key_column: tenant_id

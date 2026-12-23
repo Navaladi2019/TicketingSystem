@@ -50,7 +50,7 @@ Where to look first, by symptom. The acceptance guide's [troubleshooting page](.
 | A workflow did not start after a write | `nava-relay` logs and its admin `/metrics`; the workflow in the Temporal UI (namespace `nava`) |
 | Audit entries are not sealed | Prometheus Alerts: `AuditSealLag`, `AuditDeadLineage`, `AuditDeadLineageCheckDown` |
 | Users or groups changed in Keycloak do not show | Group sync runs every 5 minutes; run one cycle with `docker compose run --rm --no-deps nava-groupsync --once` |
-| A tenant is stuck in provisioning | [docs/operator/onboarding.md](../../../operator/onboarding.md), "Steps and recovery" |
+| A tenant is stuck in provisioning | [docs/operator/onboarding.md](../../../operator/onboarding.md), "Steps and recovery". If it cannot be finished: [cancel it](cancel-setup.md) (S75) |
 
 ## A lint or test check fails
 

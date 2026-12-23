@@ -31,10 +31,10 @@ func (s *recStore) touch(id uuid.UUID) {
 	s.mu.Unlock()
 }
 
-func (s *recStore) Lock(_ context.Context, id uuid.UUID) (func(), error) {
+func (s *recStore) Lock(_ context.Context, id uuid.UUID) (TenantLock, error) {
 	s.touch(id)
 	s.locks++
-	return func() {}, nil
+	return &fakeLock{unlock: func() {}}, nil
 }
 
 func (s *recStore) TenantState(_ context.Context, id uuid.UUID) (string, bool, error) {
@@ -163,7 +163,9 @@ func TestReconcileAuditorGroupLockError(t *testing.T) {
 
 type lockFails struct{ ReconcileStore }
 
-func (lockFails) Lock(context.Context, uuid.UUID) (func(), error) { return nil, errors.New("lock") }
+func (lockFails) Lock(context.Context, uuid.UUID) (TenantLock, error) {
+	return nil, errors.New("lock")
+}
 
 func TestPGStoreTenantStateAndHasAuditorGroup(t *testing.T) {
 	t.Parallel()

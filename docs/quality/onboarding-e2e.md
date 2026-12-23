@@ -19,6 +19,7 @@ Tests: `internal/identitystack/onboard_e2e_test.go` (build tag `identitystack`).
 | 3 | `nava-core` holds the onboarding secret (a `nava-core` compromise links an attacker IdP, TICK-81 S2). | `TestOnboardDeploymentSeparation`: separate containers; no `NAVA_ONBOARD_*` name, onboarding secret or `nava_onboard` URL in `nava-core`'s environment, with a control showing the same scan finds them in `nava-onboard`. | stack |
 | 4 | The operator API is reachable through the tenant ingress. | Same test: `nava-onboard` publishes no port and is on `internal` only; `POST /api/v1/operator/tenants` with a valid operator token on `nava-core`'s port is 501 (or 404) and writes no tenant row. | stack |
 | 5 | A crash between the Keycloak organization and the binding leaves duplicates or a half-bound tenant, or the dead process's advisory lock outlives it behind PgBouncer and blocks the retry. | `TestOnboardKillBeforeBindThenRetryLiveStack` (TICK-253): the test holds a `SHARE` lock on `tenant_identity_binding`, so `nava-onboard`'s binding INSERT waits after the organization exists; it is then killed with `docker kill`. Control first: the tenant's advisory lock is held, tried as `nava_onboard` through PgBouncer. After the kill: no response; the lock is acquired through PgBouncer within 30s with the table lock still held; once the table lock is released the dead INSERT ends without committing; one org, `provisioning`, no binding, one domain. Restarted, the same key gives 201, one org, one binding naming it, one domain, `active`, one IdP. | stack |
+| 6 | Something a failed setup left blocks the customer's next setup, or a cancel touches the corrected tenant (ADR-018). | `onboard_cancel_test.go` (TICK-1525): `TestCancelThenSetUpAgainLive` stops a setup before each write (a trigger on that table for that one tenant), cancels it and sets the same customer up again, admin sign-in and `/me` included; `TestCancelHolderOfTheDomainLive` (a cancelled tenant's late organization holds the domain); `TestCancelRepeatLeavesTheCorrectedTenantLive`. `TestCancelResumesAfterEachFailedKeycloakCallLive` fails each Keycloak call once and runs with the identity tests. | stack |
 
 ## Fixtures
 
@@ -26,7 +27,7 @@ Tests: `internal/identitystack/onboard_e2e_test.go` (build tag `identitystack`).
 - Per run: a fresh `Idempotency-Key`, so a fresh tenant id; domain `onb-<8 hex>.test`;
   an IdP realm `onb-<8 hex>` with client `nava-broker` and the admin user. Removed after
   the test, with the tenant's organization, IdP and `nava` user. Tenant rows stay
-  (there is no abandon operation yet, AR-036); every run's are distinct.
+  (a cancel, ADR-018, keeps the row too); every run's are distinct.
 - Tokens are fetched from the published port; their issuer is the pinned
   `KC_HOSTNAME` (`KEYCLOAK_PUBLIC_URL`, default `http://localhost:18081`), whatever
   Host the request used, and it is the one `nava-core` and `nava-onboard` accept

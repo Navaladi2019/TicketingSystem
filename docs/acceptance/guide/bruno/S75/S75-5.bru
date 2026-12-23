@@ -1,0 +1,28 @@
+meta {
+  name: S75.5 listTenants 200: the failed setup, found by its domain
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?domain={{s75_domain}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('one provisioning tenant, nothing to clean up yet', () => {
+    expect(b.tenants.length).to.eql(1);
+    expect(b.tenants[0].state).to.eql('provisioning');
+    expect(b.tenants[0].cleanup_pending).to.eql(false);
+  });
+  bru.setVar('s75_failed', b.tenants[0].id);
+  bru.setVar('s75_version', String(b.tenants[0].state_version));
+}

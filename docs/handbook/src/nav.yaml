@@ -533,6 +533,8 @@
             label: "Group sync ignores outside users"
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
+          - page: stories/s75.md
+            label: "Cancel a failed setup"
           - page: stories/s76.md
             label: "The No group queue"
           - page: stories/s77.md
@@ -575,6 +577,8 @@
       label: "Upgrade: outside users"
     - page: operations/suspend-tenant.md
       label: "Suspend a tenant"
+    - page: operations/cancel-setup.md
+      label: "Cancel a failed setup"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

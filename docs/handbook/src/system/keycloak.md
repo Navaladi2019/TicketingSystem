@@ -2,11 +2,11 @@
 title: "keycloak"
 section: system
 status: delivered
-sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md, deploy/compose/keycloak/import/realm-nava-operators.json, deploy/keycloak/realm-nava-operators.production.json, docs/operator/operators-realm.md, tools/realm-upgrade/realm-upgrade.mjs]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-016]
-stories: [S23, S67, S65]
+sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md, deploy/compose/keycloak/import/realm-nava-operators.json, deploy/keycloak/realm-nava-operators.production.json, docs/operator/operators-realm.md, tools/realm-upgrade/realm-upgrade.mjs, internal/identity/keycloak/removetenant.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-016, ADR-018, ADR-018-E1]
+stories: [S23, S67, S65, S75]
 invariants: [I2]
-tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape, TestOperatorSignInNeedsTheCode, TestOperatorWithoutRoleOrCodeAndLockout, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorRealmHasNoIdentityProvider, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestOperatorsRealmFiles, TestCustomersRealmHoldsNoOperatorAndProductionLocksBruteForce, TestOperatorWebClient, TestOperatorWebSignIn, TestOperatorWebSignInAsksEveryTime, TestOperatorWebRefreshIsSingleUseAndNeverOffline, TestOperatorsRealmSessionLimitsAreNavaWebs, TestRealmUpgradeAddsTheOperatorWebClient, TestRealmUpgradeRefusesAnUnsafeOperatorWebClient]
+tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape, TestOperatorSignInNeedsTheCode, TestOperatorWithoutRoleOrCodeAndLockout, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorRealmHasNoIdentityProvider, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestOperatorsRealmFiles, TestCustomersRealmHoldsNoOperatorAndProductionLocksBruteForce, TestOperatorWebClient, TestOperatorWebSignIn, TestOperatorWebSignInAsksEveryTime, TestOperatorWebRefreshIsSingleUseAndNeverOffline, TestOperatorsRealmSessionLimitsAreNavaWebs, TestRealmUpgradeAddsTheOperatorWebClient, TestRealmUpgradeRefusesAnUnsafeOperatorWebClient, TestRemoveTenantRemovesEverythingInOrder, TestRemoveTenantRemovesARenamedOrganization]
 ---
 
 The identity provider. It has two realms (separate sets of accounts): `nava` for customers and, since S67, `nava-operators` for our own operators. Both are imported at first boot from `deploy/compose/keycloak/import`.
@@ -24,7 +24,7 @@ The identity provider. It has two realms (separate sets of accounts): `nava` for
 
 - Browsers and API clients log in on the published port.
 - **nava-core**: discovery and JWKS on `keycloak:8080`, and its health check on `:9000` and the token endpoint.
-- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), and, since S23, the Keycloak client of a host app the operator registers.
+- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is [cancelled](#removing-a-failed-setup-s75) (S75), and, since S23, the Keycloak client of a host app the operator registers.
 - **Host apps** (S23): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
 - **nava-groupsync**: reads users, groups and memberships (Admin API), and the org-unit groups under `/t/<tenant_id>/ou/`.
 
@@ -69,6 +69,29 @@ company login skips the one-time code.
   - **Unlike the command, the web sign-in offers a user with no code to set
     one up.** Never list an operator in `NAVA_OPERATORS` before their code is
     registered.
+
+## Removing a failed setup (S75)
+
+[ADR-018](../adr/adr-018.md) D4 and [E1](../adr/adr-018-e1.md) (TICK-1523,
+`internal/identity/keycloak/removetenant.go`). When an operator
+[cancels a setup](nava-onboard.md#cancel-a-failed-setup-s75), `nava-onboard`
+removes from realm `nava` what the setup made, in this order:
+
+1. Find the organization: search for `t-<tenant id>`, then for each email
+   domain the tenant still owns. Keycloak matches a name or a domain, never an
+   alias, so the alias is compared afterwards and must be exactly
+   `t-<tenant id>`.
+2. Disable the IdP, so nobody new signs in. Check it is linked to no other
+   organization, and that every account passes the
+   [account rule](../security/07-identity-boundary.md#cancelling-a-setup-deletes-accounts-s75).
+3. Delete the accounts, then the organization, the IdP and the group.
+4. Wait one second, then look for accounts by the tenant's email domains, for
+   a sign-in that was under way.
+5. Confirm everything is gone. Only Keycloak's own "not found" counts, not a
+   proxy's 404.
+
+Something already missing is not an error, so a repeat finishes a removal that
+stopped. No new Keycloak permission was needed.
 
 ## The `nava_primary_org_unit` attribute (S31)
 

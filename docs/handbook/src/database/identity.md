@@ -77,7 +77,9 @@ only from these rows.
     ends that exemption ([ADR-013-A1](../adr/adr-013-a1.md)).
 - **Onboarding.** `tenant_email_domain`, `pending_invite`, `tenant_admin_group`
   and `tenant_auditor_group` are written by onboarding, under policies pinned
-  to the tenant while it is `provisioning`. The two group tables point at the
+  to the tenant while it is `provisioning`. A tenant's domains, and its
+  binding, can be deleted only once its setup is
+  [cancelled](tenancy.md#a-cancelled-setup-s75) (S75). The two group tables point at the
   tenant's admins and auditors groups. Group sync may delete a pointer only
   once the group it names is tombstoned.
 

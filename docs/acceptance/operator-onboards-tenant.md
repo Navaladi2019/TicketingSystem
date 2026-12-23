@@ -68,7 +68,7 @@ As a control, another user of C's IdP signs in, which shows the refusal is about
 ## Not included
 
 - **The invitation email.** The story's "How to try it" step 2 says to accept an invitation mailed to the dev mail catcher. The stack has no mail catcher and sends no email. Since TICK-252, the invite is a pending row, and the admin signs in through their company IdP with no password to set. The story text predates that change; the CTO confirmed on 2026-10-27 that TICK-252 supersedes it.
-- **Abandoning a half-onboarded tenant.** There is no operation for it (AR-036).
+- **Abandoning a half-onboarded tenant.** Not part of this story. S75 added it: [`docs/acceptance/S75`](S75/README.md).
 - **An operator UI.** Onboarding is API only.
 
 ## Known limits

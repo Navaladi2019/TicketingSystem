@@ -24,6 +24,7 @@ export const tenant = (over: Partial<TenantSummary> = {}): TenantSummary => ({
   state_version: 3,
   domains: ["acme.example", "acme-ops.example"],
   created_at: "2026-12-20T14:10:00Z",
+  cleanup_pending: false,
   ...over,
 })
 

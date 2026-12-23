@@ -126,12 +126,36 @@ describe("Onboard tenant", () => {
     await expect.poll(() => document.activeElement?.id).toBe("onboard-domains")
   })
 
+  it("says a cancelled setup needs a new request key, keeps the form, and a change makes that key", async () => {
+    let n = 0
+    const fake = fakeApi({ onboard: async () => { if (n++ === 0) throw problem(409, "onboarding_abandoned"); return { tenant_id: ID_A, state: "active" as const } } })
+    await mount({ fake, path: "/onboard" })
+    await fillOidc()
+    const key = keyText()
+    await submit()
+    const alert = page.getByRole("alert").filter({ hasText: "This setup was cancelled. Change a field or reload the page to get a new request key, then send it again." })
+    await expect.element(alert).toBeVisible()
+    await expect.poll(() => alert.element().contains(document.activeElement) || document.activeElement?.contains(alert.element())).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(page.getByText(/identity provider already holds a conflicting entry/).query()).toBeNull()
+    expect(page.getByRole("button", { name: "Retry onboarding" }).query()).toBeNull()
+    expect((L("Client ID").element() as HTMLInputElement).value).toBe("acme-client")
+    expect((L("Admin email").element() as HTMLInputElement).value).toBe("admin@acme.example")
+    await L("Client ID").fill("acme-client-2")
+    await expect.poll(() => page.getByText(/This setup was cancelled/).query()).toBeNull()
+    expect(keyText()).not.toBe(key)
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    expect(fake.calls.filter((c) => c.op === "onboard").map((c) => c.args[1])).toEqual([key, expect.not.stringMatching(key)])
+  })
+
   it("shows 422 invalid_idp_config at the settings and says nothing was saved wrongly", async () => {
     const fake = fakeApi({ onboard: async () => { throw problem(422, "invalid_idp_config", [{ pointer: "/identity_provider/config/tokenUrl" }]) } })
     await mount({ fake, path: "/onboard" })
     await fillOidc()
     await submit()
     await expect.element(page.getByText("The identity provider settings were refused")).toBeVisible()
+    await expect.element(page.getByText("Correct the highlighted settings and send again. A corrected form gets a new request key. If the next attempt says a domain is claimed, the failed setup may still hold it. Find that setup in Tenants by its domain and copy its tenant ID. Run nava-operator tenant abandon <tenant-id> --reason wrong_details, then send again.", { exact: true })).toBeVisible()
     expect(L("Token URL").element().getAttribute("aria-invalid")).toBe("true")
     // A filled-in value the platform refused is not "required".
     await expect.element(page.getByText("The platform refused this value. Check it and send again.")).toBeVisible()

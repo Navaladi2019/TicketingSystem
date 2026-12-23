@@ -31,6 +31,9 @@ const (
 	stateSuspended = "suspended"
 )
 
+// stateAbandoned is the final state of a cancelled setup (ADR-018 D1).
+const stateAbandoned = "abandoned"
+
 // StateChangesMetric counts the tenant state changes an operator made, by
 // `to` (ADR-016 D8, plan D-16-4). Prometheus:
 // operator_tenant_state_changes_total{to}. No tenant label.
@@ -196,6 +199,12 @@ func (h *handlers) SetTenantState(ctx context.Context, req api.SetTenantStateReq
 		var version int64
 		err := tx.QueryRow(ctx, `SELECT state, state_version FROM tenants WHERE id = $1 FOR UPDATE`, req.Tenant).Scan(&state, &version)
 		if errors.Is(err, pgx.ErrNoRows) {
+			// A locking read shows only rows an update policy covers, and none
+			// covers an abandoned tenant. That state is final (ADR-018 D1), so
+			// it needs no lock.
+			err = tx.QueryRow(ctx, `SELECT state, state_version FROM tenants WHERE id = $1 AND state = 'abandoned'`, req.Tenant).Scan(&state, &version)
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
 			return &problemError{problem.NotFound, nil, errors.New("unknown tenant")}
 		}
 		if err != nil {
@@ -207,6 +216,9 @@ func (h *handlers) SetTenantState(ctx context.Context, req api.SetTenantStateReq
 		var perr *problemError
 		if sc, perr = parseStateChange(raw); perr != nil {
 			return perr
+		}
+		if state == stateAbandoned {
+			return &problemError{problem.TenantAbandoned, nil, errors.New("the tenant's setup was cancelled")}
 		}
 		if state != stateActive && state != stateSuspended {
 			return &problemError{problem.TenantProvisioning, nil, errors.New("tenant is not active or suspended")}

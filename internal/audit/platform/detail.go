@@ -37,13 +37,16 @@ func (RegistryDetail) subjectType() subjects.PlatformType {
 // TenantDetail is a tenant's lifecycle state and identity binding as an entry
 // records it. EmailDomains are domain names (example.com), never addresses.
 type TenantDetail struct {
-	State          string     `json:"state,omitempty"`
-	Issuer         string     `json:"issuer,omitempty"`
-	OrgID          string     `json:"org_id,omitempty"`
-	IdPAliases     []string   `json:"idp_aliases,omitempty"`
-	EmailDomains   []string   `json:"email_domains,omitempty"`
-	AdminGroupID   *uuid.UUID `json:"admin_group_id,omitempty"`
-	AuditorGroupID *uuid.UUID `json:"auditor_group_id,omitempty"`
+	State        string   `json:"state,omitempty"`
+	Issuer       string   `json:"issuer,omitempty"`
+	OrgID        string   `json:"org_id,omitempty"`
+	IdPAliases   []string `json:"idp_aliases,omitempty"`
+	EmailDomains []string `json:"email_domains,omitempty"`
+	// FreedEmailDomains are the domains a cancelled setup gave up (ADR-018
+	// D8). They are on the After side: an entry keeps no removed value.
+	FreedEmailDomains []string   `json:"freed_email_domains,omitempty"`
+	AdminGroupID      *uuid.UUID `json:"admin_group_id,omitempty"`
+	AuditorGroupID    *uuid.UUID `json:"auditor_group_id,omitempty"`
 	// DisplayName is the tenant's optional display name (ADR-013-E1 E1-6),
 	// set at onboarding. A label an operator typed, never an address or secret.
 	DisplayName string `json:"display_name,omitempty"`
@@ -51,7 +54,7 @@ type TenantDetail struct {
 	// operator override (ADR-012-A1 A1-12, TICK-1422).
 	AccessTwoPerson *bool `json:"access_two_person,omitempty"`
 	// ReasonCode and Reference are the operator's reason code and ticket id of a
-	// suspend or reactivate (ADR-016 D4, D10); both come from a closed list or a
+	// suspend, a reactivate (ADR-016 D4, D10) or a cancel (ADR-018 D8); both come from a closed list or a
 	// strict pattern, and are checked for secret shapes like the rest.
 	ReasonCode string `json:"reason_code,omitempty"`
 	Reference  string `json:"reference,omitempty"`

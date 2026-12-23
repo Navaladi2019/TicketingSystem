@@ -52,6 +52,10 @@ codes:
     status: 409
     title: Tenant suspended
     detail: The tenant this request onboarded is suspended. Nothing was changed. Reactivate the tenant instead.
+  - code: onboarding_abandoned
+    status: 409
+    title: Onboarding was cancelled
+    detail: This request's setup was cancelled. Use a new Idempotency-Key.
   - code: idempotency_in_flight
     status: 409
     title: Request in progress
@@ -264,6 +268,30 @@ codes:
     status: 409
     title: Tenant still provisioning
     detail: The tenant is still being onboarded, so its state cannot be changed. Nothing was changed.
+  - code: tenant_abandoned
+    status: 409
+    title: Tenant setup was cancelled
+    detail: The tenant's setup was cancelled, so its state cannot be changed. Nothing was changed.
+  - code: invalid_abandon_request
+    status: 422
+    title: Invalid cancel request
+    detail: The request to cancel the setup is not accepted. Nothing was changed. See errors for the failing fields.
+  - code: tenant_not_abandonable
+    status: 409
+    title: Tenant is live
+    detail: The tenant's setup finished, so it cannot be cancelled. Nothing was changed.
+  - code: tenant_busy
+    status: 409
+    title: Tenant setup is running
+    detail: A setup or a cancel of this tenant is running. Nothing was changed. Try again when it has ended.
+  - code: abandon_conflict
+    status: 409
+    title: Cancel needs a manual step
+    detail: An account or the identity provider of this tenant is tied to something outside it, so it was not removed. Remove the tie in Keycloak, then repeat the cancel.
+  - code: abandon_incomplete
+    status: 503
+    title: Cancel not finished
+    detail: The setup is cancelled but its clean-up did not finish. The email domains stay reserved. Repeat the cancel.
   - code: invalid_field_index_change
     status: 422
     title: Invalid field index change

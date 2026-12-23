@@ -23,8 +23,12 @@
     "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
     "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestTenantListDatabaseDownIs500 covers it."
   },
+  "abandonTenant": {
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
+    "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestAbandonTenantTransactionLost covers it.",
+    "503": "Needs Keycloak down mid-request or every connection slot taken; not caused from outside a healthy stack. TestAbandonTenantKeycloakDownBeforeTheFirstWrite and TestAbandonTenantIncompleteThenRepeat cover it."
+  },
   "setTenantState": {
-    "409": "Needs a tenant still provisioning, which onboarding never leaves on a healthy stack. TestSetTenantStateProvisioning covers it.",
     "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
     "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestTenantStateDatabaseDownIs500 covers it."
   },

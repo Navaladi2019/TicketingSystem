@@ -13,10 +13,11 @@ import (
 
 // tenantWrite matches a statement that writes one of the five onboarding
 // tables in a way T-A3-4's commit checks see (A3-11): an INSERT into any of
-// them, a state UPDATE on tenants, a DELETE from tenant_email_domain.
+// them, a state UPDATE on tenants, a DELETE from tenant_email_domain or,
+// since TICK-1522 (ADR-018 D9), from tenant_identity_binding.
 var tenantWrite = regexp.MustCompile(`(?i)\binsert\s+into\s+(public\.)?(tenants|tenant_identity_binding|tenant_email_domain|tenant_admin_group|tenant_auditor_group)\b` +
 	`|\bupdate\s+(public\.)?tenants\b.*\bset\b.*\bstate\b` +
-	`|\bdelete\s+from\s+(public\.)?tenant_email_domain\b`)
+	`|\bdelete\s+from\s+(public\.)?(tenant_email_domain|tenant_identity_binding)\b`)
 
 // helperCall is a call that really writes the entry: one of this package's
 // tenant helpers. platformtest.Count, Entries or a comment naming the
@@ -364,6 +365,7 @@ func TestGuardCatchesDirectWrite(t *testing.T) {
 		{"direct pointer insert", one(`tx.Exec(ctx, "insert into tenant_admin_group (tenant_id, group_id) values ($1, $2)", a, g)`), 1},
 		{"direct state update", one(`exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", id)`), 1},
 		{"direct domain release", one(`exec(t, super, "DELETE FROM tenant_email_domain WHERE tenant_id = $1", id)`), 1},
+		{"direct binding delete", one(`_, _ = super.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE issuer = $1", iss)`), 1},
 		{"sql seed", []fixture{{"testdata/seed.sql", "INSERT INTO tenants (id, state) VALUES ('a', 'active');"}}, 1},
 		// Real cover.
 		{"through ExecTenant", one("if _, err := platformtest.ExecTenant(ctx, super, platformtest.Create, id,\n\t\"INSERT INTO tenants (id, state) VALUES ($1, 'active')\", id); err != nil {"), 0},

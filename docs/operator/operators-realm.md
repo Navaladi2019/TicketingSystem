@@ -10,7 +10,7 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
 2. **Create each operator.** In `nava-operators`: create the user with a **first and last name** (without them sign-in is refused with "Account is not fully set up"), give them the realm role `nava-operator`, set a password, and have them register their one-time code (authenticator app). **Set the code up before the operator's id goes into `NAVA_OPERATORS` (step 4).** Note each user's Keycloak id.
 3. **Finish stuck setups, on the previous release.**
    - Start no new onboarding from here until this release is deployed.
-   - List the tenants in `provisioning` (`nava-operator tenant list --state provisioning`). For each, replay `POST /api/v1/operator/tenants` with its original key and body until it is `active`. One that cannot finish stays stuck and its domains stay claimed (AR-036).
+   - List the tenants in `provisioning` (`nava-operator tenant list --state provisioning`). For each, replay `POST /api/v1/operator/tenants` with its original key and body until it is `active`. One that cannot finish stays stuck and its domains stay claimed until it is cancelled, once every `nava-onboard` runs a release that has it: [Cancel a failed setup](onboarding.md#cancel-a-failed-setup).
    - List `provisioning` tenants **again, just before deploying** step 4. A setup that got stuck in between cannot be finished after the move.
 4. **Deploy this release, with:**
    - `NAVA_OIDC_ISSUERS` on `nava-onboard` listing both issuers (`…/realms/nava` and `…/realms/nava-operators`);

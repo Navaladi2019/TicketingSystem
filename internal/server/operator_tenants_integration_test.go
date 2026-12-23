@@ -39,7 +39,9 @@ type listedTenant struct {
 	State        string   `json:"state"`
 	StateVersion int64    `json:"state_version"`
 	Domains      []string `json:"domains"`
-	CreatedAt    string   `json:"created_at"`
+	// CleanupPending is a pointer: it must be on every row.
+	CleanupPending *bool  `json:"cleanup_pending"`
+	CreatedAt      string `json:"created_at"`
 }
 
 type tenantsPage struct {
@@ -300,7 +302,7 @@ func TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"created_at", "display_name", "domains", "id", "state", "state_version"}
+	want := []string{"cleanup_pending", "created_at", "display_name", "domains", "id", "state", "state_version"}
 	for _, tn := range raw.Tenants {
 		keys := make([]string, 0, len(tn))
 		for k := range tn {

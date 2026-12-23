@@ -36,7 +36,7 @@ paths:
       operationId: listTenants
       summary: List tenants (operator token only)
       description: >
-        Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+        Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown, and so is one whose setup was cancelled (`abandoned`, ADR-018 D10). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
 
       parameters:
         - name: state
@@ -44,7 +44,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [provisioning, active, suspended]
+            enum: [provisioning, active, suspended, abandoned]
         - name: domain
           in: query
           required: false
@@ -99,7 +99,10 @@ paths:
         ignored. A retry with the same key and body resumes; the same key with
         a different body is 409 idempotency_key_reuse. If the tenant it
         onboarded is now suspended, the retry is 409
-        onboarding_tenant_suspended and nothing changes.
+        onboarding_tenant_suspended and nothing changes. If the operator
+        cancelled its setup, the key is 409 onboarding_abandoned, whatever
+        the body, and nothing changes: a corrected request uses a new
+        Idempotency-Key.
       parameters:
         - name: Idempotency-Key
           in: header

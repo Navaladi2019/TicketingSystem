@@ -51,6 +51,41 @@ describe("Tenant", () => {
     await expect.element(page.getByText("Finish onboarding first")).toBeVisible()
   })
 
+  it("offers no action on a cancelled setup, says it is final, and shows the cancel in its history", async () => {
+    const fake = fakeApi({
+      getTenant: async () => ({ tenant: tenant({ state: "abandoned", state_version: 2, domains: [] }), etag: '"2"' }),
+      listAudit: async () => ({
+        entries: (["wrong_details", "customer_withdrew", "duplicate"] as const).map((reason_code, i) =>
+          audit({ id: `c${i}`, before_state: "provisioning", after_state: "abandoned", reason_code, reference: `OPS-${i}` })),
+      }),
+    })
+    await mount({ fake, path })
+    const note = page.getByRole("status").filter({ hasText: "Setup was cancelled" })
+    await expect.element(note).toBeVisible()
+    await expect.element(note.getByText("This can't be undone. To set this customer up again, use Onboard tenant.", { exact: true })).toBeVisible()
+    expect(note.element().querySelector("svg.lucide-info")?.getAttribute("aria-hidden")).toBe("true")
+    expect(page.getByText("Clean-up pending").query()).toBeNull()
+    expect(page.getByRole("button", { name: /Suspend|Reactivate/ }).query()).toBeNull()
+    expect(page.getByText("Finish onboarding first").query()).toBeNull()
+    await expect.element(page.getByText("Provisioning → Cancelled").first()).toBeVisible()
+    // The heading's badge and one in each of the three history rows.
+    expect(page.getByText("Cancelled", { exact: true }).elements()).toHaveLength(4)
+    for (const reason of ["Wrong details", "Customer withdrew", "Duplicate"]) await expect.element(page.getByText(reason, { exact: true })).toBeVisible()
+    await expectNoAxeViolations()
+  })
+
+  it("names the command that finishes a cancel whose clean-up is pending", async () => {
+    const fake = fakeApi({ getTenant: async () => ({ tenant: tenant({ state: "abandoned", cleanup_pending: true }), etag: '"2"' }) })
+    await mount({ fake, path })
+    const note = page.getByRole("status").filter({ hasText: "Clean-up pending" })
+    await expect.element(note).toBeVisible()
+    await expect.element(note.getByText("Setup was cancelled, but its domains are still reserved. To finish, run the cancel command again:", { exact: true })).toBeVisible()
+    await expect.element(note.getByText(`nava-operator tenant abandon ${ID_A} --reason other`, { exact: true })).toBeVisible()
+    expect(page.getByText(/This can't be undone/).query()).toBeNull()
+    expect(page.getByRole("button", { name: /Suspend|Reactivate/ }).query()).toBeNull()
+    await expectNoAxeViolations()
+  })
+
   it("suspends: effects in words, domain to type shown, paste allowed, sends If-Match and confirm_domain", async () => {
     const fake = fakeApi()
     await mount({ fake, path })

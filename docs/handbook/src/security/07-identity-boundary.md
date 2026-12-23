@@ -2,14 +2,14 @@
 title: "7. Identity boundary and deprovisioning"
 section: security
 status: delivered
-sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/identity-ci5.md, internal/groupsync, internal/identity/keycloak/directory.go, internal/identity/keycloak/admin.go, internal/identity/pgstore, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
+sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/identity-ci5.md, internal/groupsync, internal/identity/keycloak/directory.go, internal/identity/keycloak/admin.go, internal/identity/pgstore, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md, internal/identity/keycloak/removetenant.go]
 evidence: [docs/security/deprovisioning-identity-boundary.md]
-adrs: [ADR-001, ADR-013-A1, ADR-017, ADR-016]
+adrs: [ADR-001, ADR-013-A1, ADR-017, ADR-016, ADR-018]
 invariants: [I2]
-stories: [S3, S4, S5, S58, S68, S67]
+stories: [S3, S4, S5, S58, S68, S67, S75]
 tables: [principals, principal_preferences, groups]
 packages: [internal/groupsync, internal/identitystack, internal/tenancy/isolation]
-tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestNavaTokenShapedLikeAnOperatorCannotChangeOrReadTenantState, TestSyncRemovesAUserOfASuspendedTenant]
+tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestNavaTokenShapedLikeAnOperatorCannotChangeOrReadTenantState, TestSyncRemovesAUserOfASuspendedTenant, TestAccountRule, TestRemoveTenantLeavesTheNeighbourAlone, TestRemoveTenantStopsAtAnAccountTiedElsewhere, TestCancelRepeatLeavesTheCorrectedTenantLive, TestAbandonTenantRefusesNonOperators]
 ---
 
 ## Boundary
@@ -68,6 +68,9 @@ inside one tenant.
   for a suspended tenant, so a person removed meanwhile has no access after the
   reactivation either.
 
+- **Cancelling a failed setup deletes accounts (S75),** under a strict rule:
+  [below](#cancelling-a-setup-deletes-accounts-s75).
+
 ```mermaid
 sequenceDiagram
     participant U as User (unexpired token)
@@ -85,6 +88,32 @@ sequenceDiagram
     API->>DB: principal + groups
     API-->>U: 200 without A1, or 401 tenant_unresolved
 ```
+
+## Cancelling a setup deletes accounts (S75)
+
+[ADR-018](../adr/adr-018.md) D7. When an operator cancels a setup
+that never finished, the people who had already signed in through it have
+accounts in Keycloak. They must go, or their email addresses would block them
+in the corrected setup. A mistake here would delete a live customer's user, so
+an account is deleted only with **one proof and no tie elsewhere**:
+
+| | Requires |
+|---|---|
+| Proof 1: signed in | It has a login link, and every link is to this tenant's own IdP |
+| Proof 2: stopped halfway | No login link; its email is in a domain the tenant **still owns**; it was created after the tenant's row |
+| No tie elsewhere | Not a service account; no credential; no role but the default; no group outside `/t/<tenant id>`; no other organization |
+
+- **If it fails,** an account linked to the IdP or in the organization stops
+  the cancel with 409 `abandon_conflict`, and a person decides. One found only
+  by its email domain is left alone and counted in the log.
+- **Read again before each delete.** A fact that cannot be read never counts
+  as a pass.
+- **"Still owns" protects the corrected customer.** Once the domain is freed it
+  can belong to the new tenant, so a repeated cancel no longer searches by it.
+- **Only the tenant's own organization** is deleted: its alias must be exactly
+  `t-<tenant id>`. One that holds the domain under another alias is left alone.
+- **Who can cancel:** operators only. The tenant id comes from the path, and is
+  parsed once, after the operator token is verified (D11).
 
 ## A person's own preferences (S58)
 
@@ -138,6 +167,16 @@ Outside users and group sync (real PostgreSQL):
 | In A's transaction, none of B's rows are visible; with no tenant set, 0 rows | `TestTICK1510TenantWall` |
 | Red proof: with the old policies, the old query fails on an outside user | `TestTICK1510OldPoliciesFailTheOldBuild` |
 
+Cancelling a failed setup:
+
+| Case | Test | Runs on |
+|---|---|---|
+| The account rule, case by case | `TestAccountRule` | Unit |
+| A live neighbour is untouched | `TestRemoveTenantLeavesTheNeighbourAlone` | Real Keycloak |
+| An account tied elsewhere stops the cancel | `TestRemoveTenantStopsAtAnAccountTiedElsewhere` | Real Keycloak |
+| A repeat never touches the corrected tenant's people | `TestCancelRepeatLeavesTheCorrectedTenantLive` | Real Keycloak |
+| Anyone but an operator is refused | `TestAbandonTenantRefusesNonOperators` | Real PostgreSQL |
+
 A person's own preferences:
 
 | Case | Test |
@@ -166,7 +205,7 @@ succeed), so a case that never had the access cannot pass.
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-022,AR-030,AR-036,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01,AR-TICK-1448-01,AR-TICK-1448-02,AR-TICK-1479-05 -->
+<!-- gen:accepted-risks ids=AR-022,AR-030,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01,AR-TICK-1448-01,AR-TICK-1448-02,AR-TICK-1479-05,AR-TICK-1486-01,AR-TICK-1486-03,AR-TICK-1486-05,AR-TICK-1632-01 -->
 
 ## Related
 

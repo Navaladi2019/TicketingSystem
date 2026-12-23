@@ -74,7 +74,10 @@ func newAPIRunnerAs(t *testing.T, actor Actor, opts ...server.Option) *apiRunner
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = super.Exec(context.Background(), "DELETE FROM tenant_identity_binding WHERE issuer = $1", realm.Issuer())
+		if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Update, TenantA,
+			"DELETE FROM tenant_identity_binding WHERE issuer = $1", realm.Issuer()); err != nil {
+			t.Errorf("remove the test realm's binding: %v", err)
+		}
 	})
 
 	cfg, err := pgxpool.ParseConfig("")

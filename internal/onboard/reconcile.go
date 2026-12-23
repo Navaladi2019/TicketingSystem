@@ -20,7 +20,7 @@ var ErrReconcileNotActive = errors.New("onboard: tenant is not active")
 // ReconcileStore is the part of PGStore the upgrade reconcile uses. It adds
 // no method to Store.
 type ReconcileStore interface {
-	Lock(ctx context.Context, tenantID uuid.UUID) (release func(), err error)
+	Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, error)
 	// TenantState is the tenant's state, found false when nava_onboard sees no
 	// row (unknown tenant).
 	TenantState(ctx context.Context, tenantID uuid.UUID) (state string, found bool, err error)
@@ -75,11 +75,11 @@ func (s *PGStore) HasAuditorGroup(ctx context.Context, tenantID uuid.UUID) (bool
 // statement runs in tenantID's own context, and only tenantID is touched.
 // It returns whether it created anything.
 func ReconcileAuditorGroup(ctx context.Context, store ReconcileStore, dir AuditorDirectory, tenantID uuid.UUID) (created bool, err error) {
-	release, err := store.Lock(ctx, tenantID)
+	lock, err := store.Lock(ctx, tenantID)
 	if err != nil {
 		return false, err
 	}
-	defer release()
+	defer lock.Release()
 	state, found, err := store.TenantState(ctx, tenantID)
 	if err != nil {
 		return false, err

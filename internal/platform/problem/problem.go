@@ -38,6 +38,7 @@ const (
 	InvalidIdPConfig          Code = "invalid_idp_config"
 	OnboardingConflict        Code = "onboarding_conflict"
 	OnboardingTenantSuspended Code = "onboarding_tenant_suspended" // ADR-016, replayed onboarding
+	OnboardingAbandoned       Code = "onboarding_abandoned"        // ADR-018 D5, the old key of a cancelled setup
 	InvalidCursor             Code = "invalid_cursor"
 	RateLimited               Code = "rate_limited"
 	RetryLater                Code = "retry_later"
@@ -104,6 +105,13 @@ const (
 	// ADR-016 D4 (TICK-1495): the operator's tenant state change.
 	InvalidTenantStateChange Code = "invalid_tenant_state_change"
 	TenantProvisioning       Code = "tenant_provisioning"
+	// The cancel of a failed setup (ADR-018).
+	TenantAbandoned       Code = "tenant_abandoned"
+	InvalidAbandonRequest Code = "invalid_abandon_request"
+	TenantNotAbandonable  Code = "tenant_not_abandonable"
+	TenantBusy            Code = "tenant_busy"
+	AbandonConflict       Code = "abandon_conflict"
+	AbandonIncomplete     Code = "abandon_incomplete"
 	// TICK-1218: the operator's promote or demote body is not strict JSON.
 	InvalidFieldIndexChange Code = "invalid_field_index_change"
 	NumberFormatOverlap     Code = "number_format_overlap"
@@ -151,7 +159,7 @@ const (
 // Codes lists every Code constant.
 func Codes() []Code {
 	return []Code{
-		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, InvalidCursor,
+		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, OnboardingAbandoned, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,
@@ -159,7 +167,8 @@ func Codes() []Code {
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable, CategoriesNotEnabled,
-		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidTenantStateChange, TenantProvisioning, InvalidFieldIndexChange,
+		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidTenantStateChange, TenantProvisioning,
+		TenantAbandoned, InvalidAbandonRequest, TenantNotAbandonable, TenantBusy, AbandonConflict, AbandonIncomplete, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,

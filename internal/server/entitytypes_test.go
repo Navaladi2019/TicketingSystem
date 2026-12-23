@@ -229,7 +229,7 @@ func TestResponseErrorWritesFieldsForEveryCode(t *testing.T) {
 func TestResponseErrorKnowsEveryCode(t *testing.T) {
 	t.Parallel()
 	noFields := map[problem.Code]bool{
-		problem.TenantUnresolved: true, problem.InvalidToken: true, problem.TenantSuspended: true, problem.OnboardingTenantSuspended: true, problem.IdempotencyKeyReuse: true,
+		problem.TenantUnresolved: true, problem.InvalidToken: true, problem.TenantSuspended: true, problem.OnboardingTenantSuspended: true, problem.OnboardingAbandoned: true, problem.IdempotencyKeyReuse: true,
 		problem.IdempotencyInFlight: true, problem.Forbidden: true, problem.DomainClaimed: true,
 		problem.OnboardingConflict: true, problem.InvalidCursor: true, problem.RateLimited: true, problem.RetryLater: true,
 		problem.NotFound: true, problem.MethodNotAllowed: true, problem.NotImplemented: true,
@@ -241,6 +241,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.RequesterNotUser: true, problem.RequestExpired: true, problem.RequestStale: true, problem.RequestDecided: true,
 		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
 		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true, problem.TenantProvisioning: true,
+		problem.TenantAbandoned: true, problem.TenantNotAbandonable: true, problem.TenantBusy: true, problem.AbandonConflict: true, problem.AbandonIncomplete: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

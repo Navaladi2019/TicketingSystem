@@ -67,9 +67,9 @@ func TestTenantDetailJSONCarriesReasonAndReference(t *testing.T) {
 }
 
 // The state before is derived, not stored (applyDetail), so it is right only
-// for the changes ADR-016 D3 allows. This reads the legal pairs from the
-// migration that defines tenants_state_transition and fails if D3 gains,
-// loses or changes one: the derivation must then be revisited.
+// for the changes ADR-016 D3 and ADR-018 D1 allow. This reads the legal pairs
+// from the migration that defines tenants_state_transition last and fails if
+// the set gains, loses or changes one: the derivation must then be revisited.
 func TestBeforeStateCoversEveryLegalTransition(t *testing.T) {
 	files, err := filepath.Glob("../../../db/migrations/*.sql")
 	if err != nil || len(files) == 0 {
@@ -96,17 +96,18 @@ func TestBeforeStateCoversEveryLegalTransition(t *testing.T) {
 	for _, p := range pairs {
 		got[p[1]+">"+p[2]] = true
 	}
-	want := map[string]bool{"provisioning>active": true, "active>suspended": true, "suspended>active": true}
+	want := map[string]bool{"provisioning>active": true, "active>suspended": true, "suspended>active": true, "provisioning>abandoned": true}
 	if !maps.Equal(got, want) {
-		t.Fatalf("D3's legal changes are %v, want %v: update applyDetail's derivation and this test together", got, want)
+		t.Fatalf("the legal changes are %v, want %v: update applyDetail's derivation and this test together", got, want)
 	}
 
-	// Every legal pair, as the writers record it: an operator's change carries
-	// a reason, the onboarding activation does not.
+	// Every legal pair, as the writers record it: an operator's change, a
+	// cancel included (ADR-018 D8), carries a reason; the onboarding
+	// activation does not.
 	for pair := range got {
 		from, to, _ := strings.Cut(pair, ">")
 		after := TenantDetail{State: to}
-		if from != "provisioning" {
+		if pair != "provisioning>active" {
 			after.ReasonCode = "other"
 		}
 		patch, err := Change{Before: TenantDetail{State: from}, After: after}.patch("tenant")

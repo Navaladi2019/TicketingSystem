@@ -4,7 +4,7 @@ section: operations
 status: delivered
 sources: [docs/adr/ADR-016-operator-tenant-management.md, docs/delivery/plan-adr-016.md, docs/operator/onboarding.md, internal/operatorcli/tenants.go, internal/workflow/interp/hold.go]
 adrs: [ADR-016, ADR-018]
-stories: [S63, S62, S67]
+stories: [S63, S62, S67, S75]
 operations: [listTenants, onboardTenant]
 ---
 
@@ -50,6 +50,6 @@ flowchart LR
 
 ## If one can't be finished
 
-It stays `provisioning`, and its email domains stay reserved. This happens when the original key or request is lost, or when Keycloak itself refused the sign-in settings. Nothing can cancel such a setup yet ([AR-036](../security/accepted-risks.md)); [ADR-018](../adr/adr-018.md) designs a way to. Note its id and go on: it does not block the upgrade.
+It stays `provisioning`, and its email domains stay reserved. This happens when the original key or request is lost, or when Keycloak itself refused the sign-in settings. Note its id and go on: it does not block the upgrade. Once every `nava-onboard` runs the S75 release, [cancel it](cancel-setup.md) and set the customer up again. Don't cancel earlier: an older `nava-onboard` would resume a cancelled setup.
 
 More on recovering a setup: [`docs/operator/onboarding.md`](../../../operator/onboarding.md#steps-and-recovery).

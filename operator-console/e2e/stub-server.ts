@@ -11,10 +11,11 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 export interface StubTenant {
   id: string
   display_name: string | null
-  state: "provisioning" | "active" | "suspended"
+  state: "provisioning" | "active" | "suspended" | "abandoned"
   state_version: number
   domains: string[]
   created_at: string
+  cleanup_pending: boolean
 }
 
 export interface StubOptions {
@@ -122,7 +123,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         }
         if (body.email_domains.some((d) => tenants.some((t) => t.domains.includes(d)))) return problem(res, 409, "domain_claimed", [{ pointer: "/email_domains/0" }])
         const id = randomUUID()
-        tenants.push({ id, display_name: body.display_name ?? null, state: "active", state_version: 1, domains: body.email_domains, created_at: new Date().toISOString() })
+        tenants.push({ id, display_name: body.display_name ?? null, state: "active", state_version: 1, domains: body.email_domains, created_at: new Date().toISOString(), cleanup_pending: false })
         return void json(res, 201, { tenant_id: id, state: "active" })
       }
       const t = tenants.find((x) => x.id === parts[1])

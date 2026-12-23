@@ -77,7 +77,7 @@ func sectionBlocks(t *testing.T, heading, end, tenant, kcGroup string, g pointer
 // missing" for group g.
 func runbookBlocks(t *testing.T, tenant, kcGroup string, g pointerGroup) []string {
 	t.Helper()
-	out := sectionBlocks(t, "## Retry fails with admin group missing", "## TODO: abandoning a provisioning tenant", tenant, kcGroup, g)
+	out := sectionBlocks(t, "## Retry fails with admin group missing", "## Cancel a failed setup", tenant, kcGroup, g)
 	if len(out) != runbookBlockCount {
 		t.Fatalf("runbook has %d sql blocks, want %d (confirm, A, B, commit, rollback, check)", len(out), runbookBlockCount)
 	}

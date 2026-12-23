@@ -183,6 +183,8 @@ func TestOperatorOnboardErrorMapping(t *testing.T) {
 		{onboard.ErrDomainClaimed, 409, "domain_claimed"},
 		{onboard.ErrConflict, 409, "onboarding_conflict"},
 		{onboard.ErrTenantSuspended, 409, "onboarding_tenant_suspended"},
+		{onboard.ErrAbandoned, 409, "onboarding_abandoned"},
+		{fmt.Errorf("onboard: bind: %w", onboard.ErrAbandoned), 409, "onboarding_abandoned"},
 		{&onboard.FieldError{Pointer: "/identity_provider/config"}, 422, "invalid_idp_config"},
 		{errors.New("boom secret"), 500, "internal_error"},
 	}

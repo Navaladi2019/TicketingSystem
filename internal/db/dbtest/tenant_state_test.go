@@ -91,20 +91,22 @@ CREATE TRIGGER tenants_onboard_state_guard
     EXECUTE FUNCTION tenants_onboard_state_guard();
 `
 
-// rollbackMigrations is the real migrations with tenantStateUndo as the Down
-// of the one migration that has none, for a goose provider that goes down to
-// an older version.
+// rollbackMigrations is the real migrations with tenantStateUndo and
+// tenantAbandonUndo as the Downs of the two migrations that refuse one, for
+// a goose provider that goes down to an older version.
 func rollbackMigrations(t *testing.T) fs.FS {
 	t.Helper()
 	out, ok := migrationsWhile(t, func(string) bool { return true }).(fstest.MapFS)
 	if !ok {
 		t.Fatal("migrationsWhile is not a MapFS")
 	}
-	up, _, found := strings.Cut(string(out[tenantStateMigration].Data), "-- +goose Down")
-	if !found {
-		t.Fatalf("%s has no Down section", tenantStateMigration)
+	for name, undo := range map[string]string{tenantStateMigration: tenantStateUndo, tenantAbandonMigration: tenantAbandonUndo} {
+		up, _, found := strings.Cut(string(out[name].Data), "-- +goose Down")
+		if !found {
+			t.Fatalf("%s has no Down section", name)
+		}
+		out[name] = &fstest.MapFile{Data: []byte(up + "-- +goose Down\n" + undo)}
 	}
-	out[tenantStateMigration] = &fstest.MapFile{Data: []byte(up + "-- +goose Down\n" + tenantStateUndo)}
 	return out
 }
 

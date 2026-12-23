@@ -1,0 +1,35 @@
+== setup: a live tenant A, and tenant B whose setup fails
+s75: A 00000000-0000-4000-8000-0000000000a1 (tenant-a.test); B's setup (s75-48a489c9ec98.test) was refused by Keycloak: invalid_idp_config
+== AC1: B again with the right settings and a new key
+PASS AC1 refused: the domain is taken by the failed setup
+PASS AC1: no password, one-time code, token or client secret in stdout or stderr
+== AC2: find B and cancel it
+PASS AC2 tenant list finds B: d7cfe1af-3c13-501c-bc84-1d35aded2acd, provisioning
+PASS AC2 tenant list --state provisioning shows it
+PASS AC2 A's domain typed for B is refused (exit 1, /confirm_domain)
+PASS AC2 nothing changed after the refusal, in B or in A
+PASS AC2 B's own domain cancels it, after the warning
+PASS AC2: no password, one-time code, token or client secret in stdout or stderr
+PASS AC2 the list shows B as abandoned, with no clean-up pending
+PASS AC2 no sign-in binding and no email domain is left
+PASS AC2 nothing of B is left in Keycloak
+PASS AC2 the history shows who cancelled it, when and why
+== AC3: the same cancel again
+PASS AC3 succeeds, and asks for nothing
+PASS AC3 nothing changed: same version, no new audit entry
+== AC4: set B up again
+PASS AC4 the same domain with the new key: active, a new tenant e0689895-dd33-59db-8b89-ccf85b40dd33
+PASS AC4: no password, one-time code, token or client secret in stdout or stderr
+PASS AC4 the old key with the right settings is refused: onboarding_abandoned
+PASS AC4 the old key with the old settings is refused: onboarding_abandoned
+PASS AC4 the cancelled setup is unchanged
+PASS AC4 repeating the old cancel does not touch the new tenant
+PASS AC4 the new tenant's admin signs in and /me names the new tenant (TestS75Acceptance)
+== AC5: a live tenant
+PASS AC5 the command refuses to cancel A
+PASS AC5 the API refuses it too: 409 tenant_not_abandonable
+PASS AC5 A is unchanged
+PASS AC5 A's user still signs in: 200
+== AC6: not an operator
+PASS AC6 a tenant admin's token is refused: 403
+s75: PASS

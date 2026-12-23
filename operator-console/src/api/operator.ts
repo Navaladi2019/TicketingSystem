@@ -2,7 +2,9 @@
 // The SDK has no operator client, so this module is the typed edge; it takes the transport and the token provider
 // as arguments and never reads a token from, or writes one to, any storage.
 
-export type TenantState = "provisioning" | "active" | "suspended"
+export type TenantState = "provisioning" | "active" | "suspended" | "abandoned"
+
+export const isTenantState = (v: unknown): v is TenantState => v === "active" || v === "suspended" || v === "provisioning" || v === "abandoned"
 
 export interface TenantSummary {
   id: string
@@ -11,6 +13,8 @@ export interface TenantSummary {
   state_version: number
   domains: string[]
   created_at: string
+  /** A cancelled setup whose identity-provider clean-up has not finished: its domains are still reserved (ADR-018). */
+  cleanup_pending: boolean
 }
 
 export interface TenantList {

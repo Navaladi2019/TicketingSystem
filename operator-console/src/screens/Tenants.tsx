@@ -18,7 +18,7 @@ export interface TenantsFilter {
   domain?: string
 }
 
-const STATES: Array<TenantState> = ["active", "suspended", "provisioning"]
+const STATES: Array<TenantState> = ["active", "suspended", "provisioning", "abandoned"]
 
 export function Tenants({ filter, onFilter, onSuspend, onReactivate, now = Date.now }: {
   filter: TenantsFilter
@@ -133,7 +133,7 @@ function TenantRow({ row, now, onSuspend, onReactivate }: { row: TenantSummary; 
   const t = useT()
   const name = nameOrNull(row.display_name)
   const label = name ?? t("tenants.unnamed")
-  const hintId = `finish-${row.id}`
+  const hintId = `no-suspend-${row.id}`
   return (
     <tr className="border-t border-[var(--nava-color-border)] align-top">
       <th scope="row" className="px-4 py-3 font-normal">
@@ -152,6 +152,7 @@ function TenantRow({ row, now, onSuspend, onReactivate }: { row: TenantSummary; 
       <td className="px-4 py-3">
         <StateBadge state={row.state} />
         {row.state === "provisioning" ? <div className="mt-1 text-sm text-[var(--nava-color-text-2)]">{t("tenants.age", { age: formatAge(row.created_at, now) })}</div> : null}
+        {row.cleanup_pending ? <div className="mt-1 text-sm text-[var(--nava-color-text-2)]">{t("tenants.cleanupPending")}</div> : null}
       </td>
       <td className="px-4 py-3 whitespace-nowrap">{formatUtc(row.created_at)}</td>
       <td className="px-4 py-3">
@@ -166,7 +167,7 @@ function TenantRow({ row, now, onSuspend, onReactivate }: { row: TenantSummary; 
         ) : (
           <div className="flex flex-col items-end gap-1">
             <Button type="button" variant="outline" disabled aria-disabled="true" aria-describedby={hintId}>{t("tenants.suspend")}</Button>
-            <span id={hintId} className="text-sm text-[var(--nava-color-text-2)]">{t("tenants.finishFirst")}</span>
+            <span id={hintId} className="text-sm text-[var(--nava-color-text-2)]">{t(row.state === "abandoned" ? "tenants.cancelled" : "tenants.finishFirst")}</span>
           </div>
         )}
       </td>
