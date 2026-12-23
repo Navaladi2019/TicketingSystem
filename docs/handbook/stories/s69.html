@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S69: Outside users are limited to their own tickets</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S69: Outside users are limited to their own tickets</h1>
-<p>Story TICK-1504 (PLAN-017, <a href="../adr/adr-017.html">ADR-017</a> D1, D8, D9, D16 and D17, with <a href="../adr/adr-017-e1.html">E1</a> E1-6 and E1-7). Status: <strong>in progress</strong>: every task is merged into the story branch <code>TICK-1504/s69-own-tickets-floor</code>; acceptance and the merge to <code>main</code> come next.</p>
+<p>Story TICK-1504 (PLAN-017, <a href="../adr/adr-017.html">ADR-017</a> D1, D8, D9, D16 and D17, with <a href="../adr/adr-017-e1.html">E1</a> E1-6 and E1-7). Status: <strong>delivered</strong>, accepted 2026-12-23 (story PR #1425). Tasks: TICK-1512 the database (#1409), TICK-1513 the floor (#1411), TICK-1515 the client id and publish checks (#1412), TICK-1514 operations, fields and staff identity (#1414, #1416, #1421), and this page TICK-1516 (#1424). The kit is #1426.</p>
 <p>An <strong>outside user</strong> is a customer, partner or guest of a tenant, not one of its staff.</p>
 <h2 id="what-changes">What changes</h2>
 <p>Nothing on screen, because no outside user can exist yet. The server now knows what one is, and holds these limits before <a href="../adr/adr-017.html">ADR-017</a> lets the first one sign in (S70):</p>
@@ -110,7 +109,7 @@
 </tbody>
 </table>
 <h2 id="how-to-try-it">How to try it</h2>
-<p>There is nothing to click. The tests act as an outside user against real PostgreSQL. Three walls stop one existing on a running stack:</p>
+<p>There is nothing to click. On a stack you throw away, <code>sh scripts/acceptance/s69.sh</code> runs the acceptance kit (<code>docs/acceptance/S69/README.md</code>): the staff kits, and every way we know to act as an outside user. The own-tickets limit itself is proven by tests that act as an outside user against real PostgreSQL. Three walls stop one existing on a running stack:</p>
 <ul>
 <li>no database role may insert an <code>external</code> principal (<code>TestTICK1512NobodyCreatesAnExternalPrincipal</code>);</li>
 <li>a tenant token gives a session only to staff and integrations;</li>
