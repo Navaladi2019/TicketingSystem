@@ -20,7 +20,10 @@ test.beforeEach(async () => {
   })
 })
 test.afterEach(async () => {
-  await new Promise((r) => stub.server.close(r))
+  // The browser can hold a connection open; close() alone would wait for it until the test times out.
+  const closed = new Promise((r) => stub.server.close(r))
+  stub.server.closeAllConnections()
+  await closed
 })
 
 /** Signs in through the stub provider and waits for the list. */
