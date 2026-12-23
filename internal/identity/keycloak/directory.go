@@ -162,9 +162,12 @@ type Directory struct {
 	idps       IdPSource
 	invites    InviteWriter
 	inviteTTL  time.Duration
-	devHosts   []string
-	now        func() time.Time
-	log        *slog.Logger
+	// settle is how long RemoveTenant waits before its domain search (ADR-018
+	// step 2f); tests shorten it.
+	settle   time.Duration
+	devHosts []string
+	now      func() time.Time
+	log      *slog.Logger
 
 	// afterOrgCreate is the test hook of SetAfterOrgCreateHook; nil in
 	// production.
@@ -216,7 +219,7 @@ func NewDirectory(cfg DirectoryConfig, out *telemetry.OutboundClient) (*Director
 		reg:     cfg.Registry,
 		idps:    cfg.IdPs,
 		invites: cfg.Invites, inviteTTL: cfg.InviteTTL, now: time.Now,
-		devHosts: cfg.DevIdPHosts,
+		devHosts: cfg.DevIdPHosts, settle: removalSettleTime,
 	}
 	if cfg.Onboarding != nil {
 		d.onboarding = &account{creds: *cfg.Onboarding, orgs: orgAll}
