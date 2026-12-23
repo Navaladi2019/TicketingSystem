@@ -644,6 +644,13 @@ stories:
       - docs/acceptance/S69/README.md
       - docs/acceptance/S69/fresh-stack-run.txt
       - docs/acceptance/S69/s69-tests-run.txt
+  - id: S75
+    issue: TICK-1521
+    title: Cancel a customer setup that failed halfway
+    status: in-progress
+    bruno: S75
+    evidence:
+      - docs/acceptance/S75/README.md
   - id: S76
     issue: TICK-1530
     title: See and hand out tickets that no team has

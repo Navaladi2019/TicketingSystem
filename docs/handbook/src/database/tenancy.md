@@ -3,10 +3,10 @@ title: "Tenancy"
 section: database
 status: delivered
 tables: [tenants, tenant_limits, tenant_theme]
-stories: [S22, S46, S50, S53, S63, S77, S67]
-operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listTenants, getTenant, setTenantState]
-adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1, ADR-016, ADR-019]
-sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md, db/migrations/20261220020000_tenant_suspension.sql, docs/data/tenant-states.md, internal/db/catalog/tenantstate.go, internal/server/operator_tenant_state.go]
+stories: [S22, S46, S50, S53, S63, S77, S67, S75]
+operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listTenants, getTenant, setTenantState, abandonTenant]
+adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2, ADR-012-A1, ADR-016, ADR-019, ADR-018]
+sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/tenantsettings/twoperson.go, internal/server/twopersonsetting.go, docs/data/access-change-request.md, db/migrations/20261220020000_tenant_suspension.sql, docs/data/tenant-states.md, internal/db/catalog/tenantstate.go, internal/server/operator_tenant_state.go, db/migrations/20261222020000_tenant_abandon.sql, internal/onboard/abandonstore.go]
 tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit, TestAccessTwoPerson, TestSetAccessTwoPersonRefusals, TestTick1420GuardRefusesTurningOff, TestTick1422TwoPersonSetting, TestTick1422OnboardRoleOnTenants, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTick1489CI3StatePairs, TestTick1489CI3GatePins, TestTick1489StateChangeStaysInTenant, TestTick1489TwoPersonOverrideOnActiveTenantsOnly, TestTick1489DownRefuses, TestSetTenantStateSuspendAndReactivate]
 ---
 
@@ -19,7 +19,8 @@ cannot point at another tenant's row.
 A tenant starts as `provisioning` and becomes `active`. Onboarding
 (`nava_onboard`) inserts the row and moves it to `active`. Its pinned policies
 (see [RLS](rls.md)) let it write only the tenant in `app.tenant_id`. Which
-change of state is legal is decided by a trigger, below.
+change of state is legal is decided by a trigger, below. A setup that failed can instead be
+[cancelled](#a-cancelled-setup-s75).
 `onboarding_request_hash` makes a repeated onboarding request idempotent.
 
 ## States and suspension (S63)
@@ -33,12 +34,14 @@ operator suspends and reactivates a tenant with
 stateDiagram-v2
     [*] --> provisioning
     provisioning --> active: onboarding finishes
+    provisioning --> abandoned: an operator cancels a failed setup (S75)
     active --> suspended: an operator suspends
     suspended --> active: an operator reactivates
+    abandoned --> [*]
 ```
 
-- **One trigger decides.** `tenants_state_transition` allows these three
-  changes and refuses every other one with `42501`, for every role, superusers
+- **One trigger decides.** `tenants_state_transition` allows these four
+  changes (three before S75) and refuses every other one with `42501`, for every role, superusers
   included. Writing the same state again is refused too.
 - **`state_version`** starts at 1. The trigger adds 1 on each change and
   ignores any value sent. `getTenant` returns it as the `ETag`.
@@ -59,6 +62,35 @@ nothing. Accepted risk: AR-TICK-1479-01.
 
 Design notes and migration timings:
 [`docs/data/tenant-states.md`](../../../data/tenant-states.md).
+
+## A cancelled setup (S75)
+
+[S75](../stories/s75.md), [ADR-018](../adr/adr-018.md) D1 and D9 (TICK-1522,
+migration `20261222020000`, story branch). `abandoned` is final. The tenant's
+row stays, so an old request, or one still running, cannot revive the setup.
+
+A cancel uses two transactions, with the clean-up in Keycloak between them:
+first the state and the binding, last the email domains. **A tenant that is
+`abandoned` and still has rows in `tenant_email_domain` is one whose clean-up
+has not finished;** `listTenants` and `getTenant` report it as
+`cleanup_pending`.
+
+| Policy, for `nava_onboard` on its transaction's tenant | Allows |
+|---|---|
+| `tenants_abandon` | UPDATE from `provisioning` to `abandoned` |
+| `binding_release` | DELETE of the binding once the tenant is `abandoned` |
+| `binding_onboard_select` | SELECT on the binding; `tenant_id` is the only column granted |
+| `email_domain_release` | DELETE of the domains once the tenant is `abandoned` (before S75: while `provisioning`) |
+
+- **Only the trigger protects a live tenant.** Policies combine with OR, so
+  `tenants_suspend` and `tenants_abandon` together would let an `active` tenant
+  be cancelled. The migration gate therefore pins the trigger function's
+  **text**, not only that the trigger is there (`TestTick1522CI1GatePins`).
+- **`read committed` is required.** The cancel's UPDATE can wait for a setup
+  that is just writing its binding. The DELETE after it sees that binding only
+  because each statement reads what is committed by then
+  (`TestTick1525CancelDeletesABindingCommittedWhileItWaited`).
+- **Roll forward only,** with `lock_timeout` 5 s.
 
 ## Display name and versioned settings (S46)
 

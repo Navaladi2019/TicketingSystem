@@ -2,10 +2,10 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind]
 ---
@@ -58,6 +58,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 |---|---|
 | `onboardTenant` | `invalid_idp_config` |
 | `setTenantState` (S67) | `invalid_tenant_state_change` |
+| `abandonTenant` (S75, story branch) | `invalid_abandon_request` |
 | `createEntityType`, `publishEntityTypeVersion` | `invalid_definition` |
 | `putEntityTypeAccess` | `invalid_access_policy` |
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
@@ -216,6 +217,24 @@ Added by [S67](../stories/s67.md) ([ADR-016](../adr/adr-016.md)).
 `setTenantState` also answers `428 if_match_required` and `412
 version_conflict`; `listTenantAudit` answers `400 invalid_cursor` for an
 `after` that is not an entry of that tenant.
+
+## Cancel codes (S75)
+
+Added by [S75](../stories/s75.md) ([ADR-018](../adr/adr-018.md), story branch).
+What an operator does about each: [Cancel a failed setup](../operations/cancel-setup.md#if-the-command-refuses).
+
+| Code | Status | When |
+|---|---|---|
+| `onboarding_abandoned` | 409 | `onboardTenant` with the request key of a cancelled setup, with any valid body, or a running setup that finds it was cancelled. Use a new `Idempotency-Key` |
+| `tenant_abandoned` | 409 | `setTenantState` on a cancelled tenant. Nothing changes |
+| `invalid_abandon_request` | 422 | `abandonTenant` with a bad body, reason or `reference`, or a `confirm_domain` that is not this tenant's. `errors[]` gives the pointer and rule, never the value |
+| `tenant_not_abandonable` | 409 | `abandonTenant` on an active or suspended tenant. Nothing changes |
+| `tenant_busy` | 409 | A setup or a cancel of this tenant is running. Nothing changes |
+| `abandon_conflict` | 409 | An account or the IdP is tied to something outside the tenant. The tenant is still `provisioning` if the tie was found first, else `abandoned` with its clean-up pending; the domains stay reserved. A person removes the tie in Keycloak, then repeats the cancel |
+| `abandon_incomplete` | 503 | The setup is cancelled but its clean-up stopped; the domains stay reserved. Repeat the cancel. There is no `Retry-After` |
+
+`abandonTenant` also answers `503 retry_later` when Keycloak cannot be checked
+or no connection is free. Nothing has changed then.
 
 ## Two-person codes (S53)
 

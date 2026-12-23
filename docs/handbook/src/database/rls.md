@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017]
-stories: [S63, S68]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018]
+stories: [S63, S68, S75]
 packages: [internal/db/catalog]
 ---
 
@@ -30,6 +30,12 @@ On `tenants`, S63 adds two pinned policies,
 `tenants_list` and `email_domain_list`, for `nava_tenant_list` only. Which
 change of state is legal is decided by a
 [trigger](tenancy.md#states-and-suspension-s63), not by policies.
+
+S75 (story branch) adds `tenants_abandon` on `tenants`, and `binding_release`
+and `binding_onboard_select` on `tenant_identity_binding`, all for
+`nava_onboard` on its own transaction's tenant. `email_domain_release` now
+needs the tenant to be `abandoned`, not `provisioning`
+([why](tenancy.md#a-cancelled-setup-s75)).
 
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They

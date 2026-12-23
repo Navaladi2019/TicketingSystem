@@ -76,8 +76,8 @@ With no tenant set, or an empty one, they match no row.
 
 | Table | Tenant policies | Allow-listed (do not test `app.tenant_id`) |
 | --- | --- | --- |
-| `tenants` | `tenants_tenant` (SELECT, app), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant), `tenants_suspend`, `tenants_reactivate` ([`tenant-states.md`](tenant-states.md)) (onboard) | `tenants_list` (SELECT TO nava_tenant_list, five columns) |
-| `tenant_identity_binding` | none | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
+| `tenants` | `tenants_tenant` (SELECT, app), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant), `tenants_suspend`, `tenants_reactivate`, `tenants_abandon` (UPDATE provisioning → abandoned, own tenant, TICK-1522) ([`tenant-states.md`](tenant-states.md)) (onboard) | `tenants_list` (SELECT TO nava_tenant_list, five columns) |
+| `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
 | `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker) | `workflow_ref_purge_select`, `workflow_ref_purge` |
@@ -86,8 +86,10 @@ With no tenant set, or an empty one, they match no row.
 
 Every policy is `FOR` one command and `TO` named roles, never `ALL` or
 `PUBLIC` (CI-1). Tenant policies exist only for the commands the grants
-allow. No runtime role has `DELETE` on these tables except `nava_purge`, so
-no tenant policy is `FOR DELETE`.
+allow. No runtime role has `DELETE` on these tables except `nava_purge`, and
+`nava_onboard` on `tenant_identity_binding`. So the only tenant policy that is
+`FOR DELETE` is `binding_release`, which lets a cancelled setup's binding go
+(ADR-018 D9).
 
 `TestT09PolicyAllowList` is the guard. It reads `pg_policies` and fails on
 any of these:

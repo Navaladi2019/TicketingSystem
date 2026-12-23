@@ -83,6 +83,9 @@ roles):
   or its group is tombstoned). For group sync on `principals` it adds
   `kind <> 'external'`, which hides outside users
   ([S68](../stories/s68.md)).
+  A cancel of a failed setup (S75, story branch) may delete only its own
+  tenant's binding and domains, and only once that tenant is `abandoned`
+  ([Tenancy](../database/tenancy.md#a-cancelled-setup-s75)).
   The policy gate also checks each policy's mode. Every platform policy must
   be PERMISSIVE unless it is listed in `catalog.RestrictivePolicies()` (empty
   today; CTO sign-off to change). A RESTRICTIVE policy that turns PERMISSIVE

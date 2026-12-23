@@ -3,8 +3,8 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016]
-stories: [S23, S33, S63]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018]
+stories: [S23, S33, S63, S75]
 tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore]
 ---
 
@@ -67,6 +67,12 @@ attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-
 | `nava_onboard` | `SELECT` on `tenants.state_version` and `tenant_email_domain.domain`, its transaction's tenant only |
 | `nava_worker` | `SELECT` on `tenants.state`, its own tenant only, to [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63) |
 
+**Cancelling a failed setup (S75, TICK-1522, ADR-018 D9, story branch).**
+`nava_onboard` gains `SELECT (tenant_id)` and `DELETE` on
+`tenant_identity_binding`. Its [policies](tenancy.md#a-cancelled-setup-s75)
+limit both to its transaction's tenant, and the delete to an `abandoned` one.
+It cannot read which organization the binding names.
+
 ## Roles
 
 <!-- gen:grants -->
@@ -93,8 +99,8 @@ migrated database alike.
 **`nava_onboard` is the platform writer.** It is the only role that may
 insert into `platform_audit_log`, and the only role allowed a write that a
 platform commit check sees: on `tenants` `INSERT (id, state,
-onboarding_request_hash)` and `UPDATE (state)`; `INSERT` on
-`tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
+onboarding_request_hash)` and `UPDATE (state)`; `INSERT` and,
+since S75 (story branch), `DELETE` on `tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
 `INSERT (tenant_id, group_id)` on both group pointer tables. Each such write
 needs its entry in the same transaction.
 
@@ -103,12 +109,15 @@ allowed only with a `mirror_exempt` entry `{role, privilege, reason, columns}`
 in the manifest. An `UPDATE` entry must list the columns it covers in
 `columns:` and covers only those. The manifest fails to load if the list is
 missing or empty, if a name is not a lower-case identifier, or if `columns:`
-appears on an `INSERT` or `DELETE` entry (TICK-1286). Today there are two:
+appears on an `INSERT` or `DELETE` entry (TICK-1286). Today they are:
 `nava_groupsync` `DELETE` on `tenant_admin_group` and `tenant_auditor_group`
 (Keycloak is the source, and the delete may also come through
-`REFERENCES groups ON DELETE CASCADE`), and `nava_app` `UPDATE` on `tenants`
-with `columns: [time_zone]` (audited as `tenant_setting` in the tenant's own
-log).
+`REFERENCES groups ON DELETE CASCADE`); `nava_app` `UPDATE` on `tenants`
+with `columns: [time_zone, display_name, access_two_person]` (audited as
+`tenant_setting` in the tenant's own log); and `nava_onboard` `UPDATE` on
+`tenants` with `columns: [access_two_person]`, the
+[two-person override](audit.md#the-two-person-override-s53), which has its own
+commit check.
 
 **CI-A3 (`internal/db/audited`, `checkPlatformWrites`)** reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,
