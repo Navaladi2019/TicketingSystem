@@ -1092,11 +1092,15 @@ type ChainReseed struct {
 
 // Comment defines model for Comment.
 type Comment struct {
-	AuthorId  openapi_types.UUID `json:"author_id"`
-	Body      string             `json:"body"`
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
-	RecordId  openapi_types.UUID `json:"record_id"`
+	// AuthorId Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is null on every comment but their own: no staff id is shown.
+	AuthorId *openapi_types.UUID `json:"author_id"`
+
+	// AuthorLabel Null for staff callers, and for an outside user on their own comments. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a comment names no person (ADR-017-E1 E1-7).
+	AuthorLabel *string            `json:"author_label"`
+	Body        string             `json:"body"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Id          openapi_types.UUID `json:"id"`
+	RecordId    openapi_types.UUID `json:"record_id"`
 
 	// Visibility `public` or `internal` (a work note).
 	Visibility string `json:"visibility"`
@@ -1608,10 +1612,13 @@ type RecordAssignmentGroup struct {
 type RecordChange struct {
 	Action RecordChangeAction `json:"action"`
 
-	// ActorId Absent when a system writer made the change.
-	ActorId *openapi_types.UUID    `json:"actor_id,omitempty"`
-	After   map[string]interface{} `json:"after"`
-	At      time.Time              `json:"at"`
+	// ActorId Who made the change; null when a system writer made it. For an outside user (ADR-017-E1 E1-7) it is null on every change but their own: no staff id is shown.
+	ActorId *openapi_types.UUID `json:"actor_id"`
+
+	// ActorLabel Null for staff callers, and for an outside user on their own and on system changes. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a change names no person (ADR-017-E1 E1-7).
+	ActorLabel *string                `json:"actor_label"`
+	After      map[string]interface{} `json:"after"`
+	At         time.Time              `json:"at"`
 
 	// Before Absent on a create.
 	Before  *map[string]interface{} `json:"before,omitempty"`

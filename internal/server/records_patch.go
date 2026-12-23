@@ -357,8 +357,26 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	if err != nil {
 		return nil, err
 	}
-	out := api.RecordHistory{Items: make([]api.RecordChange, 0, min(len(changes), limit))}
-	for _, c := range changes[:min(len(changes), limit)] {
+	page := changes[:min(len(changes), limit)]
+	labels := &personLabels{caller: p}
+	if outside {
+		// E1-7: no staff id; each other person is shown by a label.
+		actors := make([]uuid.UUID, 0, len(page))
+		for _, c := range page {
+			if c.Entry.ActorPrincipalID != nil {
+				actors = append(actors, *c.Entry.ActorPrincipalID)
+			}
+		}
+		if err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+			labels, err = personLabelsFor(ctx, tx, p, actors)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	out := api.RecordHistory{Items: make([]api.RecordChange, 0, len(page))}
+	for _, c := range page {
+		actor, actorLabel := labels.show(c.Entry.ActorPrincipalID)
 		if st := c.Entry.SubjectType; st == "comment" || st == "record_link" {
 			// A comment or link entry: the object it created, as the log has
 			// it. It carries no record data, so no field mask applies.
@@ -369,7 +387,7 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 			}
 			out.Items = append(out.Items, api.RecordChange{
 				At: c.Entry.OccurredAt.UTC(), Source: c.Entry.Source, Action: api.Create, Subject: &sub,
-				ActorId: historyActor(c.Entry.ActorPrincipalID, p), Changed: []string{}, After: after,
+				ActorId: actor, ActorLabel: actorLabel, Changed: []string{}, After: after,
 			})
 			continue
 		}
@@ -390,7 +408,7 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 		}
 		item := api.RecordChange{
 			At: c.Entry.OccurredAt.UTC(), Source: c.Entry.Source, Action: api.RecordChangeAction(action),
-			ActorId: historyActor(c.Entry.ActorPrincipalID, p), Changed: []string{}, After: after,
+			ActorId: actor, ActorLabel: actorLabel, Changed: []string{}, After: after,
 		}
 		if c.Known {
 			item.Changed = ChangedPaths(before, after)

@@ -1,8 +1,6 @@
 package server
 
 import (
-	"github.com/google/uuid"
-
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -81,14 +79,4 @@ func outsidePayload(m map[string]any, p identity.Principal, people map[string]st
 		}
 	}
 	return m
-}
-
-// historyActor is the actor id a history entry shows p: the entry's own for
-// staff; for an outside user, only the caller's own id, never a staff
-// member's or another person's (E1-7), so a staff change shows no actor.
-func historyActor(actor *uuid.UUID, p identity.Principal) *uuid.UUID {
-	if p.Kind != identity.PrincipalKindExternal || actor == nil || *actor == p.PrincipalID {
-		return actor
-	}
-	return nil
 }

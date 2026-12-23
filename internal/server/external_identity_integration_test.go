@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // getEntityType names no field the outside user may neither read nor write:
@@ -44,10 +46,11 @@ func TestExternalEntityTypeNamesNoHiddenField(t *testing.T) {
 
 type historyAnswer struct {
 	Items []struct {
-		ActorID *string        `json:"actor_id"`
-		Changed []string       `json:"changed"`
-		Before  map[string]any `json:"before"`
-		After   map[string]any `json:"after"`
+		ActorID    *string        `json:"actor_id"`
+		ActorLabel *string        `json:"actor_label"`
+		Changed    []string       `json:"changed"`
+		Before     map[string]any `json:"before"`
+		After      map[string]any `json:"after"`
 	} `json:"items"`
 	NextCursor *string `json:"next_cursor"`
 }
@@ -94,8 +97,14 @@ func TestExternalHistoryDropsInvisibleEntriesBeforePaging(t *testing.T) {
 	if all.Items[0].ActorID != nil {
 		t.Errorf("staff edit shows actor %s, want none", *all.Items[0].ActorID)
 	}
+	if l := all.Items[0].ActorLabel; l == nil || *l != "Support" {
+		t.Errorf("staff edit actor_label = %v, want the support name", l)
+	}
 	if a := all.Items[1].ActorID; a == nil || *a != x.String() {
 		t.Errorf("own create actor = %v, want the caller %s", a, x)
+	}
+	if l := all.Items[1].ActorLabel; l != nil {
+		t.Errorf("own create actor_label = %q, want null", *l)
 	}
 	page := read("?limit=2")
 	if len(page.Items) != 2 || page.NextCursor != nil {
@@ -113,5 +122,77 @@ func TestExternalHistoryDropsInvisibleEntriesBeforePaging(t *testing.T) {
 	_ = json.Unmarshal(staff.Body.Bytes(), &sh)
 	if len(sh.Items) != 4 || !strings.Contains(staff.Body.String(), staffID) {
 		t.Errorf("staff history = %d entries: staff must still see every entry and actor", len(sh.Items))
+	}
+}
+
+type commentAnswer struct {
+	AuthorID    *string `json:"author_id"`
+	AuthorLabel *string `json:"author_label"`
+	Body        string  `json:"body"`
+}
+
+// E1-7: an outside user sees a staff reply with no author id, labelled with
+// the tenant's display name (or "Support" when it has none), and their own
+// reply with their id and no label; staff see every id and no label.
+//
+// covers: listRecordComments 200
+// covers: addRecordComment 201
+func TestExternalCommentsHideStaffIdentity(t *testing.T) {
+	e, x := newPortalEnv(t)
+	own := e.mustCreateRec(t, "outside-a", "portal", "xc-own", `{"short_description": "mine"}`)
+	staffID := e.a.user.PrincipalID.String()
+	path := "/api/v1/records/portal/" + own.ID + "/comments"
+	if rec := e.do(t, http.MethodPost, path, "user-a", "xc-staff", `{"visibility": "public", "body": "from support"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("staff comment = %d %s", rec.Code, rec.Body)
+	}
+	mine := e.do(t, http.MethodPost, path, "outside-a", "xc-mine", `{"visibility": "public", "body": "from me"}`)
+	if mine.Code != http.StatusCreated {
+		t.Fatalf("outside comment = %d %s", mine.Code, mine.Body)
+	}
+	var created commentAnswer
+	if err := json.Unmarshal(mine.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.AuthorID == nil || *created.AuthorID != x.String() || created.AuthorLabel != nil {
+		t.Errorf("own new comment = id %v label %v, want the caller and no label", created.AuthorID, created.AuthorLabel)
+	}
+	list := func(token string) (map[string]commentAnswer, string) {
+		t.Helper()
+		rec := e.do(t, http.MethodGet, path, token, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s comments = %d %s", token, rec.Code, rec.Body)
+		}
+		var page struct {
+			Items []commentAnswer `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		by := map[string]commentAnswer{}
+		for _, c := range page.Items {
+			by[c.Body] = c
+		}
+		return by, rec.Body.String()
+	}
+	name := "Acme Help"
+	for _, tc := range []struct {
+		display *string
+		want    string
+	}{{nil, "Support"}, {&name, name}} {
+		execTenant(t, e.super, platformtest.Update, e.a.id, "UPDATE tenants SET display_name = $2 WHERE id = $1", e.a.id, tc.display)
+		by, body := list("outside-a")
+		if strings.Contains(body, staffID) {
+			t.Errorf("outside comments show a staff id: %s", body)
+		}
+		if s := by["from support"]; s.AuthorID != nil || s.AuthorLabel == nil || *s.AuthorLabel != tc.want {
+			t.Errorf("display %v: staff reply = id %v label %v, want no id and %q", tc.display, s.AuthorID, s.AuthorLabel, tc.want)
+		}
+		if m := by["from me"]; m.AuthorID == nil || *m.AuthorID != x.String() || m.AuthorLabel != nil {
+			t.Errorf("own reply = id %v label %v, want the caller and no label", m.AuthorID, m.AuthorLabel)
+		}
+	}
+	by, _ := list("user-a")
+	if s := by["from support"]; s.AuthorID == nil || *s.AuthorID != staffID || s.AuthorLabel != nil {
+		t.Errorf("staff view of its reply = id %v label %v, want the id and no label", s.AuthorID, s.AuthorLabel)
 	}
 }

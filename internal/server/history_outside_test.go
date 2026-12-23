@@ -63,15 +63,25 @@ func TestOutsideHistoryKeepsOnlyVisibleFieldsAndEntries(t *testing.T) {
 		t.Error("outsideHistory changed the replayed payload")
 	}
 
+	// E1-7 labels: an outside user sees no other person's id, and a label
+	// instead; their own id with no label; nothing for a system writer.
+	// Staff see every id and no label.
 	staffP := identity.Principal{TenantID: me.TenantID, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
-	actor := uuid.New()
-	if historyActor(&actor, me) != nil {
-		t.Error("an outside user sees a staff actor id")
+	actor, robot, stranger := uuid.New(), uuid.New(), uuid.New()
+	labels := &personLabels{caller: me, support: "Acme Support", kinds: map[uuid.UUID]string{actor: identity.PrincipalKindUser, robot: identity.PrincipalKindIntegration}}
+	for name, person := range map[string]uuid.UUID{"staff": actor, "integration": robot, "unknown kind": stranger} {
+		if id, label := labels.show(&person); id != nil || label == nil || *label != "Acme Support" {
+			t.Errorf("%s: outside user sees id %v, label %v; want no id and the support name", name, id, label)
+		}
 	}
-	if a := historyActor(&me.PrincipalID, me); a == nil || *a != me.PrincipalID {
-		t.Error("an outside user does not see their own actor id")
+	if id, label := labels.show(&me.PrincipalID); id == nil || *id != me.PrincipalID || label != nil {
+		t.Errorf("own entry: id %v, label %v; want the caller's id and no label", id, label)
 	}
-	if a := historyActor(&actor, staffP); a == nil || *a != actor {
-		t.Error("staff no longer see the actor id")
+	if id, label := labels.show(nil); id != nil || label != nil {
+		t.Errorf("system entry: id %v, label %v; want neither", id, label)
+	}
+	staffLabels := &personLabels{caller: staffP}
+	if id, label := staffLabels.show(&actor); id == nil || *id != actor || label != nil {
+		t.Errorf("staff see id %v, label %v; want the id and no label", id, label)
 	}
 }

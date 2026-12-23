@@ -159,7 +159,8 @@ listed in `external_access_settings` (ADR-017 D9), read on every request:
 | The settings row is read with an explicit tenant filter (`tenancy.TenantOf`), held by row-level security too; no tenant set is an error | `externalaccess.Load` |
 | The external gate lets `user` and `integration` through, checks `external` against the marked operations, and refuses any other kind (empty, `system`, unknown) with 403 `forbidden` | `server.externalGate` |
 | `getEntityType` names only the properties the caller may read or write: in the schema (allow-listed top-level keywords only; `schema_sha256` hashes the bytes returned), `fixed_columns`, the layout (an emptied section and its step go), the categories and `form_schema` (both dropped when the selector is hidden); no `backfill` | `server.outsideVersion` (E1-6) |
-| History: each entry keeps only readable fields, minus every field any version of the type mapped to the assignee or group; a requester field is null unless it is the caller's own id; an entry with nothing visible is dropped **before** paging; a staff `actor_id` is absent | `server.outsideHistory`, `historyActor`, `entitytypes.Store.PersonFields` (E1-7) |
+| History: each entry keeps only readable fields, minus every field any version of the type mapped to the assignee or group; a requester field is null unless it is the caller's own id; an entry with nothing visible is dropped **before** paging | `server.outsideHistory`, `entitytypes.Store.PersonFields` (E1-7) |
+| Person ids: an outside caller sees `actor_id`/`author_id` only for their own entries; anyone else's is null with a label (`actor_label`/`author_label`): the tenant's display name, else `Support`. Staff get every id and a null label. An outside user never holds `internal` | `server.personLabels`, `authz.ACL.CanInternal` (E1-6, E1-7) |
 
 ```mermaid
 flowchart LR
