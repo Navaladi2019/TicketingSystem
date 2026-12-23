@@ -120,7 +120,7 @@ only, in the request's tenant transaction.
 - `getEntityType` carries a `backfill` object from the type's newest job (the
   highest `target_version`): `state`, `target_version`, `rewritten`,
   `skipped`, `failed`, `remaining`, `started_at`, `finished_at` (UTC). It is
-  absent when the type has no job. `remaining` is the job's queued plus failed
+  absent when the type has no job, and always for an outside user (S69). `remaining` is the job's queued plus failed
   records, counted up to 1,001, where 1,001 means "more than 1,000".
 - `GET /api/v1/entity-types/{key}/backfill/failures`
   (`listEntityTypeBackfillFailures`) lists the newest job's failed records as
@@ -318,9 +318,9 @@ A refusal is `422 invalid_definition` with pointers under `/definition/categorie
 
 **The cache key (D10).** `entitytypes.compileKey` hashes `categories`. The compile cache is shared by every tenant and keyed by content, so without it one tenant's tickets could be checked, and its fields hidden, by another tenant's rules. `TestCompileKeyCoversEveryDefinitionField` fails when a `metadata.Definition` field is missing from the key; `TestTwoTenantsOtherCategoriesBothLoadOrders` proves it through HTTP in both load orders.
 
-**What `getEntityType` returns (D11).** `schema` is unchanged, byte for byte. A type with categories also returns `categories` as stored and a generated `form_schema` (`Compiled.FormSchema`, `formschema.go`): every shared field, then every category field in written order, each with an `x-nava-rule` that shows it only for the categories that have it. Clients read "required" from `categories`, not from `form_schema`; the forms that do are [S60](../stories/s60.md). A type without categories returns neither member, so its body is the same as before S59. `getEntityTypeVersion` returns `categories` with the version.
+**What `getEntityType` returns (D11).** `schema` is unchanged, byte for byte, except for an outside user (S69, below). A type with categories also returns `categories` as stored and a generated `form_schema` (`Compiled.FormSchema`, `formschema.go`): every shared field, then every category field in written order, each with an `x-nava-rule` that shows it only for the categories that have it. Clients read "required" from `categories`, not from `form_schema`; the forms that do are [S60](../stories/s60.md). A type without categories returns neither member, so its body is the same as before S59. `getEntityTypeVersion` returns `categories` with the version.
 
-**Who can read them.** `getEntityType` returns `categories` and `form_schema` to every member of the tenant, including a user who may not read the selector. That user learns the category field names and their definitions, never a value. `schema` already shows masked fields the same way. This is by design (ADR-015 D11, TICK-1465 security review), not a leak: masks hide values, not the type's shape. `capabilities` does leave category fields out for that user.
+**Who can read them.** `getEntityType` returns `categories` and `form_schema` to all staff and integrations of the tenant, including a user who may not read the selector. That user learns the category field names and their definitions, never a value. `schema` already shows masked fields the same way. This is by design (ADR-015 D11, TICK-1465 security review), not a leak: masks hide values, not the type's shape. `capabilities` does leave category fields out for that user. **An outside user gets only the fields they may read or write;** see [Types and fields](core-acl.md#types-and-fields).
 
 ## Types outside users can reach (S69)
 

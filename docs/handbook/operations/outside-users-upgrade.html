@@ -28,12 +28,12 @@
 <ol>
 <li><strong>Deploy <a href="../stories/s68.html">S68</a></strong> to every installation. Without it, one outside user stops a tenant's group sync, and staff who leave keep their access.</li>
 <li><strong>Check <code>NAVA_FIRST_PARTY_CLIENTS</code>.</strong> <code>nava-core</code> and <code>nava-onboard</code> now refuse to start if it contains <code>nava-portal</code>, an id reserved for the coming portal.</li>
-<li><strong>Deploy <a href="../stories/s69.html">S69</a> to every server and every worker.</strong> Its two migrations only change the catalogue and check existing rows, so nothing is rewritten.</li>
+<li><strong>Run S69's <code>nava-db migrate</code>, then deploy <a href="../stories/s69.html">S69</a> to every server and every worker.</strong> The new programs need the new table and grant. The two migrations only change the catalogue and check existing rows, so nothing is rewritten.</li>
 <li><strong>Confirm that no older <code>nava-core</code> or <code>nava-worker</code> is still running.</strong></li>
 <li>Only then deploy S70, which is not built yet.</li>
 </ol>
 <h2 id="why-every-server-and-worker">Why every server and worker</h2>
-<p>An older program does not know the kind <code>external</code>. So it does not apply the limit to their own tickets. Nothing goes wrong while no outside user exists, and none can before S70.</p>
+<p>An older program does not know the kind <code>external</code>. It would not limit an outside user to their own tickets. Nothing goes wrong while no outside user exists, and none can before S70.</p>
 <h2 id="going-back">Going back</h2>
 <table>
 <thead>
@@ -45,11 +45,11 @@
 <tbody>
 <tr>
 <td>Before the first outside user</td>
-<td>Yes. The Down migration also refuses if the audit log has an entry about the outside-access settings.</td>
+<td>Yes. Redeploy the programs of the release you came from and leave the schema as it is; S69 only adds to it.</td>
 </tr>
 <tr>
 <td>After the first outside user</td>
-<td><strong>No.</strong> The older schema needs a Keycloak id on every person, so the Down migration refuses. Switch outside access off for the tenant and fix forward.</td>
+<td><strong>No.</strong> An older program does not limit outside users to their own tickets. Switch outside access off for the tenant and fix forward.</td>
 </tr>
 </tbody>
 </table>

@@ -453,11 +453,20 @@ another's tickets. An outside user passes these checks in order:
 | Find an old assignee through a renamed field | Hidden | `TestExternalHistoryHidesAnOldVersionsAssignee`, `TestOutsideOldVersionRecordDropsItsOwnPersonFields` |
 | Follow a link to a ticket of a closed type | The link is dropped | `TestExternalHistoryHidesALinkToAHiddenType` |
 | Gain rights through a group | An outside user has no groups | `TestPrincipalOfCarriesKindAndNoExternalGroups` |
-| Reach the API as a kind the code does not know | `403 forbidden`, and the planner grants nothing | `TestExternalGateRefusesEveryOtherKind`, `TestUnknownKindPlansNothing` |
+| Reach the API as a kind the code does not know | 401 at sign-in; if it got past that, `403 forbidden`, and the planner grants nothing | `TestExternalGateRefusesEveryOtherKind`, `TestUnknownKindPlansNothing` |
 
 **Turned red by** taking the floor out, or adding it after the "all rows" check:
-`TestFloorMutantsAreCaught` does both. One residual, RR10 (Low): a ticket's
-version and time of change still move when staff change something hidden.
+`TestFloorMutantsAreCaught` does both.
+
+**Two residuals:**
+
+- **RR10 (Low):** a ticket's version and time of change still move when staff
+  change something hidden.
+- **Another outside user's reply reads as support's.** On a ticket moved from one
+  outside user to another, the first one's replies carry the tenant's name. Nobody
+  can hit this before S70, which must fix it before anyone signs in.
+
+<!-- gen:accepted-risks ids=AR-TICK-176-11 -->
 
 ## Fixture that turns it red
 

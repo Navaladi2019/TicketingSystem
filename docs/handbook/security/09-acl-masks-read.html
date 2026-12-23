@@ -813,14 +813,45 @@ another's tickets. An outside user passes these checks in order:</p>
 </tr>
 <tr>
 <td>Reach the API as a kind the code does not know</td>
-<td><code>403 forbidden</code>, and the planner grants nothing</td>
+<td>401 at sign-in; if it got past that, <code>403 forbidden</code>, and the planner grants nothing</td>
 <td><code>TestExternalGateRefusesEveryOtherKind</code>, <code>TestUnknownKindPlansNothing</code></td>
 </tr>
 </tbody>
 </table>
 <p><strong>Turned red by</strong> taking the floor out, or adding it after the "all rows" check:
-<code>TestFloorMutantsAreCaught</code> does both. One residual, RR10 (Low): a ticket's
-version and time of change still move when staff change something hidden.</p>
+<code>TestFloorMutantsAreCaught</code> does both.</p>
+<p><strong>Two residuals:</strong></p>
+<ul>
+<li><strong>RR10 (Low):</strong> a ticket's version and time of change still move when staff
+change something hidden.</li>
+<li><strong>Another outside user's reply reads as support's.</strong> On a ticket moved from one
+outside user to another, the first one's replies carry the tenant's name. Nobody
+can hit this before S70, which must fix it before anyone signs in.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Sev</th>
+<th>Risk</th>
+<th>Status</th>
+<th>Owner</th>
+<th>Revisit trigger / proposed fix</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AR-TICK-176-11 (outside users can tell that staff changed something hidden on their ticket)</td>
+<td>🟡 Low†</td>
+<td>ADR-017-E1 RR10. The ticket's <code>version</code> and <code>updated_at</code> move; what changed and who did it stay hidden.</td>
+<td>Accepted (ADR-017-E1, 2026-12-11)</td>
+<td>Technical Lead</td>
+<td>A tenant objects</td>
+<td><a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md#risks-accepted">ADR-017-E1 Risks accepted</a></td>
+</tr>
+</tbody>
+</table>
 <h2 id="fixture-that-turns-it-red">Fixture that turns it red</h2>
 <p>Each S10 row was shown red by a named mutation: <code>checkPlan</code> returning nil
 gives 200 on a masked filter; <code>canRead</code> answering 403 fails the oracle check;
