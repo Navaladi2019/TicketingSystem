@@ -434,6 +434,79 @@ func TestRemoveTenantResumesWithoutTheOrganization(t *testing.T) {
 	}
 }
 
+// An organization renamed in Keycloak, whose IdP is already gone, is still
+// found by the tenant's domain and removed with its members.
+func TestRemoveTenantRemovesARenamedOrganization(t *testing.T) {
+	reg := newRegistry()
+	d := newDirectory(t, reg, true, removalSpec)
+	rt := setUpTenant(t, d, removalDomain(), "ann")
+	reg.domain[rt.id] = []string{rt.domain}
+	ann := rt.signIn(t, "ann")
+	org := "/organizations/" + rt.org
+	t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, org, nil) })
+	_, b := adminRealm(t, "nava", http.MethodGet, org, nil)
+	var rep map[string]any
+	if err := json.Unmarshal(b, &rep); err != nil || rep["alias"] != onboard.Alias(rt.id) {
+		t.Fatalf("read organization: %v %s", err, b)
+	}
+	rep["name"] = "Renamed " + rt.realm
+	if code, b := adminRealm(t, "nava", http.MethodPut, org, rep); code != http.StatusNoContent {
+		t.Fatalf("rename organization: %d %s", code, b)
+	}
+	if code, b := adminRealm(t, "nava", http.MethodDelete, "/identity-provider/instances/"+rt.idp, nil); code != http.StatusNoContent {
+		t.Fatalf("delete idp: %d %s", code, b)
+	}
+
+	if err := d.CheckTenantRemoval(t.Context(), rt.in); err != nil {
+		t.Errorf("CheckTenantRemoval = %v", err)
+	}
+	if got, err := d.RemoveTenant(t.Context(), rt.in); err != nil || got != (keycloak.RemovalReport{AccountsDeleted: 1}) {
+		t.Errorf("RemoveTenant = %+v, %v, want 1 deleted", got, err)
+	}
+	if code, _ := adminRealm(t, "nava", http.MethodGet, org, nil); code != http.StatusNotFound {
+		t.Errorf("the renamed organization: status %d, want 404", code)
+	}
+	if userExists(t, ann) {
+		t.Error("the account is left")
+	}
+}
+
+// The tenant's domain now belongs to an organization with another alias: the
+// removal succeeds and leaves that organization as it was.
+func TestRemoveTenantLeavesTheDomainsOtherOrganization(t *testing.T) {
+	reg := newRegistry()
+	d := newDirectory(t, reg, true, removalSpec)
+	rt := setUpTenant(t, d, removalDomain(), "ann")
+	reg.domain[rt.id] = []string{rt.domain}
+	if code, b := adminRealm(t, "nava", http.MethodDelete, "/organizations/"+rt.org, nil); code != http.StatusNoContent {
+		t.Fatalf("delete organization: %d %s", code, b)
+	}
+	other := "other-" + uuid.NewString()[:8]
+	if code, b := adminRealm(t, "nava", http.MethodPost, "/organizations", map[string]any{
+		"name": other, "alias": other, "enabled": true, "domains": []map[string]any{{"name": rt.domain, "verified": false}},
+	}); code != http.StatusCreated {
+		t.Fatalf("create the other organization: %d %s", code, b)
+	}
+	_, b := adminRealm(t, "nava", http.MethodGet, "/organizations?exact=true&search="+rt.domain, nil)
+	var found []struct{ ID, Alias string }
+	if err := json.Unmarshal(b, &found); err != nil || len(found) != 1 || found[0].Alias != other {
+		t.Fatalf("search by the domain = %s, want the other organization", b)
+	}
+	org := "/organizations/" + found[0].ID
+	t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, org, nil) })
+	_, before := adminRealm(t, "nava", http.MethodGet, org, nil)
+
+	if err := d.CheckTenantRemoval(t.Context(), rt.in); err != nil {
+		t.Errorf("CheckTenantRemoval = %v", err)
+	}
+	if rep, err := d.RemoveTenant(t.Context(), rt.in); err != nil || rep != (keycloak.RemovalReport{}) {
+		t.Errorf("RemoveTenant = %+v, %v, want nothing deleted or left", rep, err)
+	}
+	if code, after := adminRealm(t, "nava", http.MethodGet, org, nil); code != http.StatusOK || string(after) != string(before) {
+		t.Errorf("the other organization changed: %d\nbefore %s\nafter  %s", code, before, after)
+	}
+}
+
 // The onboarding account reads what the account rule needs (RFC-040 V4 left
 // the last two untested): a denied read would stop every removal.
 func TestOnboardingAccountReadsAccountFacts(t *testing.T) {

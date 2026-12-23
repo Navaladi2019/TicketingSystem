@@ -60,7 +60,7 @@ type removalFx struct {
 func newRemoval(t *testing.T, opts ...func(*DirectoryConfig)) removalFx {
 	t.Helper()
 	kc, url := newRemovalKC(t)
-	kc.orgs[rmOrg] = &fakeOrg{alias: "t-" + rmTenant.String()}
+	kc.orgs[rmOrg] = &fakeOrg{alias: "t-" + rmTenant.String(), domains: []string{rmDomain}}
 	kc.idps[rmIdP] = &fakeIdPObj{enabled: true, orgs: []string{rmOrg}, secret: "**********"}
 	kc.groups[rootPath(rmTenant)] = rmGroup
 	kc.groups[rootPath(rmTenant)+"/admins"] = "g-admins"
@@ -317,6 +317,66 @@ func TestRemoveTenantDeletesOnlyTheOrganizationWithItsAlias(t *testing.T) {
 		if f.kc.orgs["org-b"] == nil || f.kc.orgs[rmOrg] != nil {
 			t.Errorf("own organization %v: organizations left = %v, want only the neighbour's", own, f.kc.orgs)
 		}
+	}
+}
+
+// An organization renamed in Keycloak is found by the tenant's domain, whether
+// or not its IdP is still there.
+func TestRemoveTenantFindsARenamedOrganization(t *testing.T) {
+	t.Parallel()
+	for _, idp := range []bool{true, false} {
+		f := newRemoval(t)
+		f.kc.orgs[rmOrg].name = "Renamed"
+		f.signedIn("u1")
+		if !idp {
+			delete(f.kc.idps, rmIdP)
+			f.kc.users["u1"].links = nil
+		}
+		in := rmInput
+		in.Domains = []string{"other.test", strings.ToUpper(rmDomain)}
+		if err := f.d.CheckTenantRemoval(t.Context(), in); err != nil {
+			t.Errorf("idp %v: CheckTenantRemoval = %v", idp, err)
+		}
+		if rep, err := f.d.RemoveTenant(t.Context(), in); err != nil || rep != (RemovalReport{AccountsDeleted: 1}) {
+			t.Errorf("idp %v: RemoveTenant = %+v, %v, want 1 deleted", idp, rep, err)
+		}
+		f.requireGone(t)
+	}
+}
+
+// Step 2g searches by domain too: an organization renamed after step 2a found
+// it, and whose delete did nothing, is still there.
+func TestRemoveTenantConfirmsARenamedOrganizationIsGone(t *testing.T) {
+	t.Parallel()
+	f := newRemoval(t)
+	f.kc.before = func(_ int, call string) (*kcAnswer, bool) {
+		if call != "DELETE /organizations/"+rmOrg {
+			return nil, false
+		}
+		f.kc.orgs[rmOrg].name = "Renamed"
+		a := st(204)
+		return &a, false
+	}
+	_, err := f.d.RemoveTenant(t.Context(), rmInput)
+	plainError(t, err)
+	if !strings.Contains(err.Error(), "organization is still there") {
+		t.Errorf("err = %v, want the organization still there", err)
+	}
+}
+
+// An organization that holds the tenant's domain under another alias is not
+// the tenant's: it stays, and it does not count as "still there".
+func TestRemoveTenantLeavesTheDomainsOtherOrganization(t *testing.T) {
+	t.Parallel()
+	f := newRemoval(t)
+	delete(f.kc.orgs, rmOrg)
+	f.kc.idps[rmIdP].orgs = nil
+	f.kc.orgs["org-b"] = &fakeOrg{alias: "t-neighbour", domains: []string{rmDomain}}
+	if _, err := f.d.RemoveTenant(t.Context(), rmInput); err != nil {
+		t.Errorf("RemoveTenant = %v", err)
+	}
+	if f.kc.orgs["org-b"] == nil {
+		t.Error("another tenant's organization was deleted")
 	}
 }
 

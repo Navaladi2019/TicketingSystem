@@ -1,6 +1,7 @@
 package keycloak
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,7 +36,15 @@ type removalKC struct {
 
 type fakeOrg struct {
 	alias   string
+	name    string // "" means the same as the alias, as setup creates it
+	domains []string
 	members []string
+}
+
+// found reports whether Keycloak's exact search finds the organization: by its
+// name or a domain, never by its alias.
+func (o *fakeOrg) found(search string) bool {
+	return cmp.Or(o.name, o.alias) == search || slices.Contains(o.domains, search)
 }
 
 type fakeIdPObj struct {
@@ -122,7 +131,7 @@ func (k *removalKC) answer(r *http.Request, path string, body []byte) kcAnswer {
 	case path == "/organizations":
 		var out []map[string]any
 		for id, o := range k.orgs {
-			if q.Get("exact") == "true" && o.alias == q.Get("search") {
+			if q.Get("exact") == "true" && o.found(q.Get("search")) {
 				out = append(out, map[string]any{"id": id, "alias": o.alias})
 			}
 		}
