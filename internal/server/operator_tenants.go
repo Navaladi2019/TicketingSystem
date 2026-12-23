@@ -70,7 +70,7 @@ func (h *handlers) ListTenants(ctx context.Context, req api.ListTenantsRequestOb
 	var state *string
 	if req.Params.State != nil {
 		switch s := string(*req.Params.State); s {
-		case "provisioning", "active", "suspended":
+		case "provisioning", stateActive, stateSuspended, stateAbandoned:
 			state = &s
 		default:
 			return nil, listInvalid("/query/state", "enum")
@@ -196,6 +196,8 @@ func scanTenantSummary(rows pgx.Rows) (api.TenantSummary, error) {
 	if t.Domains == nil {
 		t.Domains = []string{}
 	}
+	// ADR-018 D10: a cancel frees the domains last.
+	t.CleanupPending = state == stateAbandoned && len(t.Domains) > 0
 	return t, nil
 }
 

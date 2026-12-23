@@ -97,7 +97,7 @@ export interface paths {
         };
         /**
          * List tenants (operator token only)
-         * @description Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+         * @description Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown, and so is one whose setup was cancelled (`abandoned`, ADR-018 D10). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
          */
         get: operations["listTenants"];
         put?: never;
@@ -162,10 +162,30 @@ export interface paths {
         get?: never;
         /**
          * Suspend or reactivate a tenant (operator token only)
-         * @description Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
+         * @description Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`, or `tenant_abandoned` for a cancelled setup; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
          */
         put: operations["setTenantState"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a tenant's failed setup (operator token only)
+         * @description Cancels a setup that failed halfway (ADR-018): the tenant becomes `abandoned` for good, its Keycloak organization, identity provider, group and accounts are removed, and then its email domains are free for a corrected setup with a new `Idempotency-Key`. Only a tenant that never became `active`. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. It takes no `If-Match` and no `Idempotency-Key`: repeating the call is safe, finishes a cancel that stopped halfway, and writes nothing once it is finished. Checks, in order: 400 `validation_failed` (the id is not a UUID); 422 `invalid_abandon_request` (the body); 503 `retry_later` (no free slot); 409 `tenant_busy` (a setup or another cancel of this tenant is running); 404; 409 `tenant_not_abandonable` (`active` or `suspended`); while the tenant is `provisioning`, 422 `invalid_abandon_request` at `/confirm_domain` when it is not one of the tenant's email domains (compared in lower case), then 409 `abandon_conflict` or 503 `retry_later` from a check of Keycloak that changes nothing. Up to here a refused request writes nothing, the audit log included. After it the tenant is `abandoned`; if the removal cannot finish the answer is 409 `abandon_conflict` (a person must clear a tie in Keycloak, then repeat) or 503 `abandon_incomplete` (repeat), and the domains stay claimed. On an `abandoned` tenant `confirm_domain` is required but not compared.
+         */
+        post: operations["abandonTenant"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1646,11 +1666,13 @@ export interface components {
             /** @description The name the tenant's admin set, or null. */
             display_name: string | null;
             /** @enum {string} */
-            state: "provisioning" | "active" | "suspended";
+            state: "provisioning" | "active" | "suspended" | "abandoned";
             /** Format: int64 */
             state_version: number;
             /** @description The tenant's email domains, sorted. */
             domains: string[];
+            /** @description The setup was cancelled (`abandoned`) but its clean-up did not finish, so the tenant still holds its email domains. Repeat the cancel. */
+            cleanup_pending: boolean;
             /** Format: date-time */
             created_at: string;
         };
@@ -1666,6 +1688,23 @@ export interface components {
             id: string;
             /** @enum {string} */
             state: "provisioning" | "active" | "suspended";
+            /** Format: int64 */
+            state_version: number;
+        };
+        /** @description An object `{confirm_domain, reason_code, reference?}`, all strings. Kept as the request bytes (`json.RawMessage`) and declared here with no types, so a value of the wrong type, a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        AbandonTenantRequest: {
+            /** @description One of the tenant's email domains. */
+            confirm_domain?: unknown;
+            /** @description Why the setup is cancelled. */
+            reason_code?: unknown;
+            /** @description A ticket id. */
+            reference?: unknown;
+        };
+        AbandonedTenant: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "abandoned";
             /** Format: int64 */
             state_version: number;
         };
@@ -2286,7 +2325,7 @@ export interface operations {
     listTenants: {
         parameters: {
             query?: {
-                state?: "provisioning" | "active" | "suspended";
+                state?: "provisioning" | "active" | "suspended" | "abandoned";
                 /** @description An email domain, matched exactly after lower-casing. */
                 domain?: string;
                 limit?: number;
@@ -2464,6 +2503,42 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+        };
+    };
+    abandonTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbandonTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description The setup is cancelled and cleaned up, now or already. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbandonedTenant"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listTenantAudit: {

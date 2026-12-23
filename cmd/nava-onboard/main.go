@@ -274,7 +274,12 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		b.close()
 		return nil, nil, nil, err
 	}
-	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.WithOperatorEmbeddingClients(b.onboardPool, b.dir), server.WithOperatorFieldIndex(b.appPool), server.WithOperatorTenantList(b.tenantListPool), server.WithOperatorTenantState(b.onboardPool), server.WithFirstPartyClients(cfg.FirstPartyClients), server.OperatorOnly())
+	abandoner, err := onboard.NewAbandoner(b.store, b.dir, log)
+	if err != nil {
+		b.close()
+		return nil, nil, nil, err
+	}
+	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.WithOperatorEmbeddingClients(b.onboardPool, b.dir), server.WithOperatorFieldIndex(b.appPool), server.WithOperatorTenantList(b.tenantListPool), server.WithOperatorTenantState(b.onboardPool), server.WithOperatorAbandon(abandoner), server.WithFirstPartyClients(cfg.FirstPartyClients), server.OperatorOnly())
 	if err != nil {
 		b.close()
 		return nil, nil, nil, err

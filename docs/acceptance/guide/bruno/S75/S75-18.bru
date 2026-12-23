@@ -1,0 +1,20 @@
+meta {
+  name: S75.18 A's user notices nothing
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

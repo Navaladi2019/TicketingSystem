@@ -23,8 +23,9 @@ type stateFake struct {
 	ifMatch []string
 	auth    []string
 	audit   []map[string]any
-	putCode int    // when set, PUT answers this as a problem
-	putProb string // its code
+	putCode int      // when set, PUT answers this as a problem
+	putProb string   // its code
+	posts   []string // bodies of POST abandon; putCode and putProb refuse it too
 	queries []string
 }
 
@@ -60,6 +61,17 @@ func newStateFake(t *testing.T, state string, domains []string) *stateFake {
 		_ = json.Unmarshal(b, &in)
 		w.Header().Set("ETag", `"3"`)
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": tenantA, "state": in.State, "state_version": 3})
+	})
+	mux.HandleFunc("POST /api/v1/operator/tenants/{id}/abandon", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		b, _ := io.ReadAll(r.Body)
+		f.posts = append(f.posts, string(b))
+		if f.putCode != 0 {
+			problemJSON(w, f.putCode, f.putProb, "refused", "/confirm_domain")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": tenantA, "state": "abandoned", "state_version": 2})
 	})
 	mux.HandleFunc("GET /api/v1/operator/tenants/{id}/audit", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()

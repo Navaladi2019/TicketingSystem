@@ -1,0 +1,24 @@
+meta {
+  name: S75.22 abandonTenant 401: no token
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{s75_domain}}","reason_code":"wrong_details","reference":"S75/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

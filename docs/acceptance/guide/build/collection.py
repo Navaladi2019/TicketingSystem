@@ -1718,7 +1718,7 @@ def s63():
 });"""),
             token("S63.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
             req("S63.3 listTenants 200: every tenant, newest first", "GET", ops, auth="operator_token",
-                desc="Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted) and `created_at`, and nothing else. Newest first.",
+                desc="Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted), `cleanup_pending` and `created_at`, and nothing else. Newest first.",
                 tests="""N.status(200);
 const b = N.json();
 test('tenants is an array that holds tenant A', () => {
@@ -1726,12 +1726,12 @@ test('tenants is an array that holds tenant A', () => {
   expect(b.tenants.map(t => t.id)).to.include('%s');
 });
 test('only the listed fields', () => b.tenants.forEach(t =>
-  expect(Object.keys(t).sort()).to.eql(['created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
+  expect(Object.keys(t).sort()).to.eql(['cleanup_pending', 'created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
 test('newest first', () => {
   for (let i = 1; i < b.tenants.length; i++) expect(b.tenants[i - 1].created_at >= b.tenants[i].created_at).to.eql(true);
 });
 test('a valid state and sorted domains', () => b.tenants.forEach(t => {
-  expect(['provisioning', 'active', 'suspended']).to.include(t.state);
+  expect(['provisioning', 'active', 'suspended', 'abandoned']).to.include(t.state);
   expect(t.domains).to.eql([...t.domains].sort());
 }));
 bru.setVar('s63_count', String(b.tenants.length));""" % A),
@@ -1946,6 +1946,120 @@ test('one entry and a next_after', () => {
                         desc="nava-core never serves the operator routes."),
             problem_req("S67.27 listTenantAudit 501: the history on the tenant ingress (nava-core)", "GET",
                         "{{core_url}}/api/v1/operator/tenants/%s/audit" % A, "not_implemented", 501, auth="operator_token"),
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- S75
+def s75():
+    ops = "{{onboard_url}}/api/v1/operator/tenants"
+    failed = ops + "/{{s75_failed}}"
+    cancel = '{"confirm_domain":"{{s75_domain}}","reason_code":"wrong_details","reference":"S75/bruno"}'
+    unknown = "/00000000-0000-4000-8000-0000000000ff/abandon"
+    # Keycloak itself refuses PKCE switched on with no method; the platform's own checks let it through.
+    wrong = onboard_body("s75_domain", config={"pkceEnabled": "true"})
+    right = onboard_body("s75_domain")
+    return {
+        "dir": "S75", "name": "S75 cancel a failed setup",
+        "desc": "Story S75, TICK-1521 (ADR-018; kit TICK-1525): an operator cancels a setup that failed halfway through `POST /api/v1/operator/tenants/{tenant}/abandon` on nava-onboard, then sets the same customer up again. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Each pass uses a fresh domain, so it can run again on the same stack.",
+        "items": [
+            token("S75.1 Sign in as the operator", "operator_username", "operator_password", "operator_token",
+                  client="nava-operator-cli",
+                  extra="""test('aud nava-operator-api, realm role nava-operator', () => {
+  expect([].concat(c.aud)).to.include('nava-operator-api');
+  expect((c.realm_access || {}).roles || []).to.include('nava-operator');
+});"""),
+            token("S75.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
+            problem_req("S75.3 A setup whose settings Keycloak refuses", "POST", ops, "invalid_idp_config", 422, auth="operator_token",
+                        pre=fresh_run_ids("s75"), headers={"Idempotency-Key": "{{s75_key}}"}, body=wrong,
+                        desc="PKCE is switched on with no method. The platform's checks pass it, Keycloak refuses it, and by then the tenant row and its domain are saved."),
+            problem_req("S75.4 The corrected request with a new key: 409 domain_claimed", "POST", ops, "domain_claimed", 409, auth="operator_token",
+                        headers={"Idempotency-Key": "{{s75_key}}-2"}, body=right,
+                        desc="The failed setup still holds the domain."),
+            req("S75.5 listTenants 200: the failed setup, found by its domain", "GET", ops + "?domain={{s75_domain}}", auth="operator_token",
+                tests="""N.status(200);
+const b = N.json();
+test('one provisioning tenant, nothing to clean up yet', () => {
+  expect(b.tenants.length).to.eql(1);
+  expect(b.tenants[0].state).to.eql('provisioning');
+  expect(b.tenants[0].cleanup_pending).to.eql(false);
+});
+bru.setVar('s75_failed', b.tenants[0].id);
+bru.setVar('s75_version', String(b.tenants[0].state_version));"""),
+            problem_req("S75.6 abandonTenant 422: tenant A's domain typed", "POST", failed + "/abandon", "invalid_abandon_request", 422, auth="operator_token",
+                        body='{"confirm_domain":"{{seed_domain_a}}","reason_code":"wrong_details"}',
+                        desc="Another tenant's domain is refused, and nothing changes.",
+                        extra="test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/confirm_domain'));"),
+            problem_req("S75.7 abandonTenant 422: a reason that does not exist", "POST", failed + "/abandon", "invalid_abandon_request", 422, auth="operator_token",
+                        body='{"confirm_domain":"{{s75_domain}}","reason_code":"nonpayment"}',
+                        extra="test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/reason_code'));"),
+            req("S75.8 getTenant 200: the refusals changed nothing", "GET", failed, auth="operator_token",
+                tests="""N.status(200);
+test('still provisioning, same version', () => {
+  expect(N.json().state).to.eql('provisioning');
+  expect(String(N.json().state_version)).to.eql(bru.getVar('s75_version'));
+});"""),
+            req("S75.9 abandonTenant 200: cancel it", "POST", failed + "/abandon", auth="operator_token", body=cancel,
+                desc="Its own domain, typed. The tenant is `abandoned`, one version up.",
+                tests="""N.status(200);
+const b = N.json();
+test('abandoned, one version up', () => {
+  expect(b.id).to.eql(bru.getVar('s75_failed'));
+  expect(b.state).to.eql('abandoned');
+  expect(b.state_version).to.eql(Number(bru.getVar('s75_version')) + 1);
+});"""),
+            req("S75.10 abandonTenant 200: the same cancel again", "POST", failed + "/abandon", auth="operator_token", body=cancel,
+                desc="Repeating is safe: 200, the same version, nothing written.",
+                tests="""N.status(200);
+test('the same version', () => expect(N.json().state_version).to.eql(Number(bru.getVar('s75_version')) + 1));"""),
+            req("S75.11 listTenantAudit 200: the cancel is two entries by the operator", "GET", failed + "/audit", auth="operator_token",
+                desc="The state change, with the reason, then the freed domains. The repeat added none.",
+                tests="""N.status(200);
+const mine = N.json().entries.filter(e => /^operator:/.test(e.actor));
+test('two entries, newest first', () => expect(mine.map(e => e.action)).to.eql(['update', 'state_change']));
+test('the state change says why', () => {
+  expect(mine[1].before_state).to.eql('provisioning');
+  expect(mine[1].after_state).to.eql('abandoned');
+  expect(mine[1].reason_code).to.eql('wrong_details');
+  expect(mine[1].reference).to.eql('S75/bruno');
+});"""),
+            req("S75.12 listTenants 200: --state abandoned", "GET", ops + "?state=abandoned&limit=200", auth="operator_token",
+                tests="""N.status(200);
+const t = N.json().tenants;
+test('only abandoned tenants', () => t.forEach(x => expect(x.state).to.eql('abandoned')));
+test('the cancelled one, clean, with no domain', () => {
+  const x = t.find(x => x.id === bru.getVar('s75_failed'));
+  expect(x).to.be.an('object');
+  expect(x.cleanup_pending).to.eql(false);
+  expect(x.domains).to.eql([]);
+});"""),
+            problem_req("S75.13 setTenantState 409: a cancelled tenant", "PUT", failed + "/state", "tenant_abandoned", 409, auth="operator_token",
+                        headers={"If-Match": '"2"'}, body='{"state":"active","reason_code":"other"}',
+                        desc="A cancelled setup can be neither suspended nor reactivated."),
+            problem_req("S75.14 onboardTenant 409: the old key", "POST", ops, "onboarding_abandoned", 409, auth="operator_token",
+                        headers={"Idempotency-Key": "{{s75_key}}"}, body=right,
+                        desc="The cancelled setup's key never works again, with the same request or a corrected one."),
+            req("S75.15 onboardTenant 201: the same domain with a new key", "POST", ops, auth="operator_token",
+                headers={"Idempotency-Key": "{{s75_key}}-2"}, body=right,
+                desc="The key S75.4 was refused with: nothing was kept of that refusal.",
+                tests="""N.status(201);
+const b = N.json();
+test('a new tenant, active', () => {
+  expect(b.state).to.eql('active');
+  expect(b.tenant_id).to.not.eql(bru.getVar('s75_failed'));
+});
+bru.setVar('s75_new', b.tenant_id);"""),
+            problem_req("S75.16 abandonTenant 409: the new tenant is live", "POST", ops + "/{{s75_new}}/abandon", "tenant_not_abandonable", 409, auth="operator_token", body=cancel),
+            problem_req("S75.17 abandonTenant 409: tenant A is live", "POST", ops + "/%s/abandon" % A, "tenant_not_abandonable", 409, auth="operator_token",
+                        body='{"confirm_domain":"{{seed_domain_a}}","reason_code":"other"}'),
+            req("S75.18 A's user notices nothing", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token", tests="N.status(200);"),
+            problem_req("S75.19 abandonTenant 400: tenant is not a UUID", "POST", ops + "/not-a-uuid/abandon", "validation_failed", 400, auth="operator_token", body=cancel),
+            problem_req("S75.20 abandonTenant 404: an unknown tenant", "POST", ops + unknown, "not_found", 404, auth="operator_token", body=cancel),
+            problem_req("S75.21 abandonTenant 403: a tenant admin's token", "POST", failed + "/abandon", "forbidden", 403, auth="admin_a_token", body=cancel),
+            problem_req("S75.22 abandonTenant 401: no token", "POST", failed + "/abandon", "invalid_token", 401, body=cancel),
+            problem_req("S75.23 abandonTenant 501: the route on the tenant ingress (nava-core)", "POST",
+                        "{{core_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon", "not_implemented", 501, auth="operator_token", body=cancel,
+                        desc="nava-core never serves the operator routes."),
         ],
     }
 
@@ -7192,7 +7306,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s75, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

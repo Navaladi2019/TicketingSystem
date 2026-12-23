@@ -3,12 +3,17 @@
 // tenant_identity_binding and tenant_email_domain rows, invites the first
 // admin, and marks the tenant active.
 //
-// The tenant id is derived on the server, UUIDv5(namespace, operator principal
-// + Idempotency-Key), and is never read from the request: nava_onboard reads
-// "its own row" (ADR-001-E3) only while the caller cannot choose
-// app.tenant_id. The provisioning row, with its request hash, is the
-// idempotency record. A failure part way leaves the tenant provisioning, and a
-// retry with the same key and body resumes where it stopped.
+// A setup's tenant id is derived on the server, UUIDv5(namespace, operator
+// principal + Idempotency-Key), and is never read from the request. The
+// provisioning row, with its request hash, is the idempotency record. A failure
+// part way leaves the tenant provisioning, and a retry with the same key and
+// body resumes where it stopped. Abandoner cancels such a setup (ADR-018).
+//
+// nava_onboard reads "its own row" (ADR-001-E3): the row app.tenant_id names.
+// The condition on who may name it is ADR-018 D11: only an operator route may
+// take the tenant id from its request, after the operator token is verified. It
+// parses the id once and uses that value for the database and for Keycloak
+// names. No route reachable by a tenant may do this.
 package onboard
 
 import (

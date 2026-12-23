@@ -1,0 +1,25 @@
+meta {
+  name: S75.21 abandonTenant 403: a tenant admin's token
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{s75_domain}}","reason_code":"wrong_details","reference":"S75/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

@@ -182,6 +182,7 @@ export function Onboard() {
           setOutcome({ kind: "message", text: "onboard.refused" })
         } else if (e.status === 409 && e.code === "onboarding_tenant_suspended") setOutcome({ kind: "message", text: "onboard.suspended" })
         else if (e.status === 409 && e.code === "idempotency_key_reuse") setOutcome({ kind: "message", text: "onboard.keyReuse" })
+        else if (e.status === 409 && e.code === "onboarding_abandoned") setOutcome({ kind: "message", text: "onboard.abandoned" })
         else if (e.status === 409) setOutcome({ kind: "message", text: "onboard.conflict" })
         else if (e.status === 429) setOutcome({ kind: "message", text: "onboard.rateLimited" })
         else if (e.status >= 500 || e.status === 400) setOutcome({ kind: e.status >= 500 ? "retry" : "message", text: "onboard.refused" } as Outcome)

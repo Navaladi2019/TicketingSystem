@@ -326,7 +326,8 @@ erDiagram
   an active tenant.
   `email_domain_release` (TICK-280, `00007_email_domain_release.sql`):
   `nava_onboard` `DELETE`, the same guard on `USING`, also pinned, so a
-  stuck provisioning tenant can free its domains (AR-036) and an active
+  stuck provisioning tenant could free its domains (since TICK-1522 only an
+  `abandoned` one, ADR-018 D9) and an active
   tenant's never move. `email_domain_onboard_select`: `nava_onboard`
   `SELECT` on `tenant_id` and, since TICK-1489, `domain` (to check
   `confirm_domain`, ADR-016 D8), canonical tenant predicate. The release

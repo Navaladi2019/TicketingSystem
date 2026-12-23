@@ -11,7 +11,7 @@ import { Shell } from "~/shell/Shell"
 import { Onboard } from "~/screens/Onboard"
 import { Tenant } from "~/screens/Tenant"
 import { Tenants, type TenantsFilter } from "~/screens/Tenants"
-import type { TenantState } from "~/api/operator"
+import { isTenantState } from "~/api/operator"
 
 /** What the app needs of the session: main.tsx passes the real one, a test a stand-in. */
 export interface SessionView {
@@ -22,8 +22,6 @@ export interface SessionActions {
   signInAgain: () => void
   signOut: () => void
 }
-
-const isState = (v: unknown): v is TenantState => v === "active" || v === "suspended" || v === "provisioning"
 
 export function createAppRouter(opts: { history?: RouterHistory; onSignOut: () => void; name: () => string; now?: () => number }) {
   const root = createRootRoute({
@@ -36,7 +34,7 @@ export function createAppRouter(opts: { history?: RouterHistory; onSignOut: () =
     getParentRoute: () => root,
     path: "/tenants",
     validateSearch: (s: Record<string, unknown>): TenantsFilter => ({
-      ...(isState(s.state) ? { state: s.state } : {}),
+      ...(isTenantState(s.state) ? { state: s.state } : {}),
       ...(typeof s.domain === "string" && s.domain ? { domain: s.domain } : {}),
     }),
     component: function TenantsRoute() {

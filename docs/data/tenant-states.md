@@ -70,6 +70,14 @@ rows and reported no error. The refusal is now an error.
 `abandoned` is final: nothing leaves it, and the row is kept so that an old
 request, or one still running, cannot revive the setup (ADR-018 D1).
 
+`internal/onboard` (`Abandoner`, TICK-1525) cancels in this order, under the
+tenant's setup lock: the state and the binding in one transaction, then
+Keycloak, then the domains in a second transaction. A cancelled tenant that
+still has `tenant_email_domain` rows is one whose clean-up has not finished;
+the tenant list shows that as `cleanup_pending`. Each transaction writes its
+own platform audit entry; the second one's `freed_email_domains` names what it
+freed.
+
 The same OR as above would let `tenants_suspend`'s `USING` (`active`) with
 `tenants_abandon`'s `WITH CHECK` (`abandoned`) cancel a live tenant. Only the
 transition function refuses that, so the catalogue gate pins **its text**

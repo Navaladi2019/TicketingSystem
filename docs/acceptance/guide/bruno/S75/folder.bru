@@ -1,0 +1,8 @@
+meta {
+  name: S75 cancel a failed setup
+  seq: 46
+}
+
+docs {
+  Story S75, TICK-1521 (ADR-018; kit TICK-1525): an operator cancels a setup that failed halfway through `POST /api/v1/operator/tenants/{tenant}/abandon` on nava-onboard, then sets the same customer up again. Needs `tools/seed.sh` and `tools/tunnels.sh up`. Each pass uses a fresh domain, so it can run again on the same stack.
+}

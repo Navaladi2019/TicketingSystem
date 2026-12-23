@@ -1,0 +1,28 @@
+meta {
+  name: S75.12 listTenants 200: --state abandoned
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?state=abandoned&limit=200
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const t = N.json().tenants;
+  test('only abandoned tenants', () => t.forEach(x => expect(x.state).to.eql('abandoned')));
+  test('the cancelled one, clean, with no domain', () => {
+    const x = t.find(x => x.id === bru.getVar('s75_failed'));
+    expect(x).to.be.an('object');
+    expect(x.cleanup_pending).to.eql(false);
+    expect(x.domains).to.eql([]);
+  });
+}

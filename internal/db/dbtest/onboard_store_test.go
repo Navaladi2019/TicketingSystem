@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -437,13 +439,14 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n, err := s.ReleaseDomains(t.Context(), stuck); err != nil || n != 0 {
-		t.Fatalf("ReleaseDomains(stuck) while provisioning = %d, %v, want 0, nil", n, err)
+	op := identity.Operator{PrincipalID: "op-1"}
+	if freed, err := s.ReleaseDomains(t.Context(), stuck, op); err != nil || len(freed) != 0 {
+		t.Fatalf("ReleaseDomains(stuck) while provisioning = %v, %v, want none, nil", freed, err)
 	}
 	execTenant(t, super, platformtest.StateChange, stuck, setState, stuck, "abandoned")
-	n, err := s.ReleaseDomains(t.Context(), stuck)
-	if err != nil || n != 2 {
-		t.Fatalf("ReleaseDomains(stuck) = %d, %v, want 2, nil", n, err)
+	freed, err := s.ReleaseDomains(t.Context(), stuck, op)
+	if err != nil || !slices.Equal(freed, []string{"stuck1.test", "stuck2.test"}) {
+		t.Fatalf("ReleaseDomains(stuck) = %v, %v, want both domains, sorted, nil", freed, err)
 	}
 	if c := countRows(t, "SELECT count(*) FROM tenant_email_domain WHERE tenant_id = $1", stuck); c != 0 {
 		t.Errorf("stuck tenant still holds %d domains", c)
@@ -457,14 +460,14 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 	}
 
 	// An active tenant is out of reach, and a second release is a no-op.
-	if n, err := s.ReleaseDomains(t.Context(), active); err != nil || n != 0 {
-		t.Errorf("ReleaseDomains(active) = %d, %v, want 0, nil", n, err)
+	if freed, err := s.ReleaseDomains(t.Context(), active, op); err != nil || len(freed) != 0 {
+		t.Errorf("ReleaseDomains(active) = %v, %v, want none, nil", freed, err)
 	}
 	if c := countRows(t, "SELECT count(*) FROM tenant_email_domain WHERE tenant_id = $1", active); c != 1 {
 		t.Errorf("active tenant holds %d domains, want 1", c)
 	}
-	if n, err := s.ReleaseDomains(t.Context(), stuck); err != nil || n != 0 {
-		t.Errorf("second ReleaseDomains(stuck) = %d, %v, want 0, nil", n, err)
+	if freed, err := s.ReleaseDomains(t.Context(), stuck, op); err != nil || len(freed) != 0 {
+		t.Errorf("second ReleaseDomains(stuck) = %v, %v, want none, nil", freed, err)
 	}
 }
 

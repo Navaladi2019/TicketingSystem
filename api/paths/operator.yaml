@@ -7,7 +7,8 @@ paths:
       summary: List tenants (operator token only)
       description: >
         Lists every tenant, newest first (`created_at DESC, id DESC`), with its
-        email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown.
+        email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown,
+        and so is one whose setup was cancelled (`abandoned`, ADR-018 D10).
         Requires an operator token (realm role nava-operator, audience
         nava-operator-api); a tenant token is 403. Reads only: it writes
         nothing. Pass the last `id` of a page as `after` for the next one;
@@ -21,7 +22,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [provisioning, active, suspended]
+            enum: [provisioning, active, suspended, abandoned]
         - name: domain
           in: query
           required: false
@@ -250,7 +251,8 @@ paths:
         read from `getTenant`. Checks, in order, with the tenant row locked:
         404 unknown tenant; 428 `if_match_required`; 422
         `invalid_tenant_state_change` (a bad body, an unknown member too); 409
-        `tenant_provisioning`; the version and state; then `confirm_domain`.
+        `tenant_provisioning`, or `tenant_abandoned` for a cancelled setup; the
+        version and state; then `confirm_domain`.
         An `If-Match` equal to the current version, for a tenant not yet in
         the target state, changes it; one lower than the current version, for
         a tenant already in the target state, is a retry: 200 and nothing is
@@ -309,6 +311,68 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/abandon:
+    post:
+      operationId: abandonTenant
+      summary: Cancel a tenant's failed setup (operator token only)
+      description: >
+        Cancels a setup that failed halfway (ADR-018): the tenant becomes
+        `abandoned` for good, its Keycloak organization, identity provider,
+        group and accounts are removed, and then its email domains are free
+        for a corrected setup with a new `Idempotency-Key`. Only a tenant that
+        never became `active`. Requires an operator token (realm role
+        nava-operator, audience nava-operator-api); a tenant token is 403. It
+        takes no `If-Match` and no `Idempotency-Key`: repeating the call is
+        safe, finishes a cancel that stopped halfway, and writes nothing once
+        it is finished. Checks, in order: 400 `validation_failed` (the id is
+        not a UUID); 422 `invalid_abandon_request` (the body); 503
+        `retry_later` (no free slot); 409 `tenant_busy` (a setup or another
+        cancel of this tenant is running); 404; 409 `tenant_not_abandonable`
+        (`active` or `suspended`); while the tenant is `provisioning`, 422
+        `invalid_abandon_request` at `/confirm_domain` when it is not one of
+        the tenant's email domains (compared in lower case), then 409
+        `abandon_conflict` or 503 `retry_later` from a check of Keycloak that
+        changes nothing. Up to here a refused request writes nothing, the
+        audit log included. After it the tenant is `abandoned`; if the removal
+        cannot finish the answer is 409 `abandon_conflict` (a person must
+        clear a tie in Keycloak, then repeat) or 503 `abandon_incomplete`
+        (repeat), and the domains stay claimed. On an `abandoned` tenant
+        `confirm_domain` is required but not compared.
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AbandonTenantRequest"
+      responses:
+        "200":
+          description: The setup is cancelled and cleaned up, now or already.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbandonedTenant"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/operator/tenants/{tenant}/audit:
     get:
@@ -600,7 +664,7 @@ components:
   schemas:
     TenantSummary:
       type: object
-      required: [id, display_name, state, state_version, domains, created_at]
+      required: [id, display_name, state, state_version, domains, cleanup_pending, created_at]
       properties:
         id:
           type: string
@@ -610,7 +674,7 @@ components:
           description: The name the tenant's admin set, or null.
         state:
           type: string
-          enum: [provisioning, active, suspended]
+          enum: [provisioning, active, suspended, abandoned]
         state_version:
           type: integer
           format: int64
@@ -620,6 +684,12 @@ components:
           description: The tenant's email domains, sorted.
           items:
             type: string
+        cleanup_pending:
+          type: boolean
+          description: >
+            The setup was cancelled (`abandoned`) but its clean-up did not
+            finish, so the tenant still holds its email domains. Repeat the
+            cancel.
         created_at:
           type: string
           format: date-time
@@ -656,6 +726,38 @@ components:
         state:
           type: string
           enum: [provisioning, active, suspended]
+        state_version:
+          type: integer
+          format: int64
+          minimum: 1
+    AbandonTenantRequest:
+      description: >
+        An object `{confirm_domain, reason_code, reference?}`, all strings.
+        Kept as the request bytes (`json.RawMessage`) and declared here with
+        no types, so a value of the wrong type, a bad value, an unknown
+        member, a duplicate member name or invalid UTF-8 is 422
+        `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253
+        characters. `reason_code` is wrong_details, customer_withdrew,
+        duplicate or other. `reference` is a ticket id of 1 to 64 of
+        `[A-Za-z0-9._/-]`.
+      x-go-type: json.RawMessage
+      properties:
+        confirm_domain:
+          description: One of the tenant's email domains.
+        reason_code:
+          description: Why the setup is cancelled.
+        reference:
+          description: A ticket id.
+    AbandonedTenant:
+      type: object
+      required: [id, state, state_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [abandoned]
         state_version:
           type: integer
           format: int64

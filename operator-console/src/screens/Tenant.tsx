@@ -2,10 +2,10 @@ import * as React from "react"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Button, Skeleton } from "@nava/ui"
-import { BanIcon } from "lucide-react"
+import { BanIcon, TriangleAlertIcon } from "lucide-react"
 
 import { useApi } from "~/api/context"
-import type { AuditEntry } from "~/api/operator"
+import { isTenantState, type AuditEntry } from "~/api/operator"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { actorHasId, formatAge, formatUtc, nameOrNull } from "~/lib/format"
 import { CopyButton } from "~/shared/CopyButton"
@@ -79,7 +79,7 @@ export function Tenant({ id, initialAction, now = Date.now }: { id: string; init
           </Button>
         ) : tenant.state === "suspended" ? (
           <Button type="button" variant="outline" size="lg" onClick={() => setDialog("reactivate")}>{t("tenant.reactivate")}</Button>
-        ) : (
+        ) : tenant.state === "abandoned" ? null : (
           <div className="flex flex-col items-end gap-1">
             <Button type="button" variant="outline" size="lg" disabled aria-describedby="finish-first">{t("tenant.suspend")}</Button>
             <span id="finish-first" className="text-sm text-[var(--nava-color-text-2)]">{t("tenant.finishFirst")}</span>
@@ -91,6 +91,8 @@ export function Tenant({ id, initialAction, now = Date.now }: { id: string; init
         <p role="status" className="rounded-lg border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] p-3 text-[var(--nava-color-warning)]">
           {t("tenants.age", { age: formatAge(tenant.created_at, now()) })}. {t("tenant.provisioningNote")}
         </p>
+      ) : tenant.state === "abandoned" ? (
+        <CancelledNote id={tenant.id} cleanupPending={tenant.cleanup_pending} />
       ) : null}
 
       <dl className="grid gap-6 rounded-xl border border-[var(--nava-color-border)] p-6 sm:grid-cols-3">
@@ -120,8 +122,31 @@ export function Tenant({ id, initialAction, now = Date.now }: { id: string; init
   )
 }
 
+/** A cancelled setup is final. While its clean-up is pending the note names the command that finishes it; this page never runs it. */
+function CancelledNote({ id, cleanupPending }: { id: string; cleanupPending: boolean }) {
+  const t = useT()
+  if (!cleanupPending) {
+    return (
+      <div role="status" className="rounded-lg border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] p-3 text-[var(--nava-color-text-2)]">
+        <p className="font-semibold">{t("tenant.cancelled.title")}</p>
+        <p>{t("tenant.cancelled.body")}</p>
+      </div>
+    )
+  }
+  return (
+    <div role="status" className="flex gap-3 rounded-lg border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] p-3 text-[var(--nava-color-warning)]">
+      <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="font-semibold">{t("tenant.cleanup.title")}</p>
+        <p>{t("tenant.cleanup.body")}</p>
+        <code className="mt-2 inline-block max-w-full rounded border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-surface)] px-3 py-2 font-mono text-sm break-words">{`nava-operator tenant abandon ${id} --reason other`}</code>
+      </div>
+    </div>
+  )
+}
+
 function change(t: ReturnType<typeof useT>, e: AuditEntry): string {
-  const states = (s: string | undefined) => (s === "active" || s === "suspended" || s === "provisioning" ? t(`state.${s}`) : (s ?? ""))
+  const states = (s: string | undefined) => (isTenantState(s) ? t(`state.${s}`) : (s ?? ""))
   if (e.before_state && e.after_state) return t("tenant.history.arrow", { from: states(e.before_state), to: states(e.after_state) })
   if (e.after_state) return t("tenant.history.arrow", { from: t(`tenant.history.${e.action === "create" ? "created" : "updated"}`), to: states(e.after_state) })
   return t(`tenant.history.${e.action === "create" ? "created" : e.action === "delete" ? "deleted" : "updated"}`)
@@ -167,7 +192,7 @@ function History({ id }: { id: string }) {
                   <td className="px-6 py-3 whitespace-nowrap">{formatUtc(e.occurred_at)}</td>
                   <td className="px-6 py-3">
                     <span className="mr-2">{change(t, e)}</span>
-                    {e.after_state === "active" || e.after_state === "suspended" || e.after_state === "provisioning" ? <StateBadge state={e.after_state} /> : null}
+                    {isTenantState(e.after_state) ? <StateBadge state={e.after_state} /> : null}
                   </td>
                   <td className="px-6 py-3">
                     {/* The stored actor as it is: the audit log holds no names (ADR-004-A3, A3-13). */}
@@ -191,7 +216,7 @@ function History({ id }: { id: string }) {
   )
 }
 
-const KNOWN_REASONS = ["nonpayment", "security", "customer_request", "other", "payment_received", "incident_resolved", "onboarded"]
+const KNOWN_REASONS = ["nonpayment", "security", "customer_request", "other", "payment_received", "incident_resolved", "onboarded", "wrong_details", "customer_withdrew", "duplicate"]
 
 /** A known reason code in words; an unknown one as the stored text. */
 export function reasonText(t: ReturnType<typeof useT>, code: string): string {

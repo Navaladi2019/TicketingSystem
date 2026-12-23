@@ -23,9 +23,10 @@ import (
 )
 
 // PGStore is the Store on PostgreSQL. Its pool must log in as nava_onboard.
-// Every statement runs inside tenancy.InTenantTx(tenantID), with the tenant id
-// the service derived on the server, so nava_onboard reads and writes only
-// that tenant's rows (ADR-001-E3).
+// Every statement runs inside tenancy.InTenantTx(tenantID), so nava_onboard
+// reads and writes only that tenant's rows (ADR-001-E3). The id is the one the
+// service derived on the server or, for a cancel, the one an operator route
+// parsed from its path after verifying the operator token (ADR-018 D11).
 type PGStore struct {
 	pool *pgxpool.Pool
 	// sem bounds concurrent onboardings. It is per process, like the pool it
@@ -84,6 +85,9 @@ func (l *pgLock) Held(ctx context.Context) error {
 // Release implements TenantLock.
 func (l *pgLock) Release() { l.release() }
 
+// lockKey is the text both Lock and TryLock hash into the tenant's lock.
+func lockKey(tenantID uuid.UUID) string { return "nava-onboard:" + tenantID.String() }
+
 // Lock holds a transaction-scoped advisory lock keyed on the tenant until
 // Release. The lock lives in a transaction that stays open, so it is held on
 // one backend even behind PgBouncer's transaction mode, and a crashed process
@@ -99,7 +103,7 @@ func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, err
 		<-s.sem
 		return nil, fmt.Errorf("onboard: lock: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "nava-onboard:"+tenantID.String()); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey(tenantID)); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		<-s.sem
 		return nil, fmt.Errorf("onboard: lock: %w", err)
@@ -206,7 +210,7 @@ func notProvisioning(state string) error {
 func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, idpAlias string) error {
 	// Only a provisioning tenant is bound, whether or not a binding row exists:
 	// this refusal comes before the retry decision. nava_onboard reads its own
-	// tenant's row in either state (ADR-001-E3).
+	// tenant's row in any state (ADR-001-E3, ADR-018 D11).
 	var state string
 	if err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, "SELECT state FROM tenants WHERE id = $1", tenantID).Scan(&state)
@@ -443,33 +447,6 @@ func (s *PGStore) Activate(ctx context.Context, tenantID uuid.UUID) error {
 		return fmt.Errorf("onboard: activate: %w", err)
 	}
 	return nil
-}
-
-// ReleaseDomains deletes the email domains the tenant claimed in Begin and
-// returns how many it freed. The email_domain_release policy limits the
-// DELETE to the tenant of the transaction once it is abandoned (TICK-1522,
-// ADR-018 D9), so a provisioning or active tenant's rows, and another
-// tenant's, are no rows and the count is 0.
-// It is not on Store: whether the abandon operation (AR-036) calls it is that
-// operation's design.
-func (s *PGStore) ReleaseDomains(ctx context.Context, tenantID uuid.UUID) (int64, error) {
-	var n int64
-	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "DELETE FROM tenant_email_domain WHERE tenant_id = $1", tenantID)
-		if err != nil {
-			return err
-		}
-		n = tag.RowsAffected()
-		if n == 0 {
-			return nil
-		}
-		// No detail: the create entry already recorded the domains.
-		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate, nil, nil)
-	})
-	if err != nil {
-		return 0, fmt.Errorf("onboard: release domains: %w", err)
-	}
-	return n, nil
 }
 
 // RecordInvite implements keycloak.InviteWriter: it writes the tenant's

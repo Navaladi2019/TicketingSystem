@@ -1,0 +1,25 @@
+meta {
+  name: S75.17 abandonTenant 409: tenant A is live
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{seed_domain_a}}","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_not_abandonable', 409);
+}

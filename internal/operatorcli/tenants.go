@@ -30,7 +30,9 @@ type tenantSummary struct {
 	State        string   `json:"state"`
 	StateVersion int64    `json:"state_version"`
 	Domains      []string `json:"domains"`
-	CreatedAt    string   `json:"created_at"`
+	// CleanupPending: the setup was cancelled and the cancel must be repeated.
+	CleanupPending bool   `json:"cleanup_pending"`
+	CreatedAt      string `json:"created_at"`
 }
 
 type tenantPage struct {
@@ -118,9 +120,9 @@ func (c *cmd) tenantList(ctx context.Context, args []string) int {
 		return c.fail(usagef("unexpected argument (flags look like --name value)"))
 	}
 	switch *state {
-	case "", "provisioning", "active", "suspended":
+	case "", "provisioning", "active", "suspended", "abandoned":
 	default:
-		return c.fail(usagef("--state must be provisioning, active or suspended"))
+		return c.fail(usagef("--state must be provisioning, active, suspended or abandoned"))
 	}
 	limitSet := false
 	fs.Visit(func(fl *flag.Flag) { limitSet = limitSet || fl.Name == "limit" })
@@ -366,9 +368,13 @@ func (c *cmd) date(s string) string {
 	return c.text(s)
 }
 
-// stateCell is the state, with the age of a tenant whose setup is not finished.
+// stateCell is the state, with the age of a tenant whose setup is not finished
+// and a note on a cancelled one whose clean-up is not.
 func (c *cmd) stateCell(t tenantSummary) string {
 	st := c.text(t.State)
+	if t.State == "abandoned" && t.CleanupPending {
+		return st + " (clean-up pending)"
+	}
 	if t.State != "provisioning" {
 		return st
 	}

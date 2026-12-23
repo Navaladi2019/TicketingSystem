@@ -19,6 +19,21 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AbandonedTenantState.
+const (
+	AbandonedTenantStateAbandoned AbandonedTenantState = "abandoned"
+)
+
+// Valid indicates whether the value is a known member of the AbandonedTenantState enum.
+func (e AbandonedTenantState) Valid() bool {
+	switch e {
+	case AbandonedTenantStateAbandoned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccessChangeRequestKind.
 const (
 	Acl     AccessChangeRequestKind = "acl"
@@ -588,6 +603,7 @@ func (e TenantStateState) Valid() bool {
 
 // Defines values for TenantSummaryState.
 const (
+	TenantSummaryStateAbandoned    TenantSummaryState = "abandoned"
 	TenantSummaryStateActive       TenantSummaryState = "active"
 	TenantSummaryStateProvisioning TenantSummaryState = "provisioning"
 	TenantSummaryStateSuspended    TenantSummaryState = "suspended"
@@ -596,6 +612,8 @@ const (
 // Valid indicates whether the value is a known member of the TenantSummaryState enum.
 func (e TenantSummaryState) Valid() bool {
 	switch e {
+	case TenantSummaryStateAbandoned:
+		return true
 	case TenantSummaryStateActive:
 		return true
 	case TenantSummaryStateProvisioning:
@@ -756,6 +774,7 @@ func (e ExportAuditEntriesParamsFormat) Valid() bool {
 
 // Defines values for ListTenantsParamsState.
 const (
+	ListTenantsParamsStateAbandoned    ListTenantsParamsState = "abandoned"
 	ListTenantsParamsStateActive       ListTenantsParamsState = "active"
 	ListTenantsParamsStateProvisioning ListTenantsParamsState = "provisioning"
 	ListTenantsParamsStateSuspended    ListTenantsParamsState = "suspended"
@@ -764,6 +783,8 @@ const (
 // Valid indicates whether the value is a known member of the ListTenantsParamsState enum.
 func (e ListTenantsParamsState) Valid() bool {
 	switch e {
+	case ListTenantsParamsStateAbandoned:
+		return true
 	case ListTenantsParamsStateActive:
 		return true
 	case ListTenantsParamsStateProvisioning:
@@ -774,6 +795,19 @@ func (e ListTenantsParamsState) Valid() bool {
 		return false
 	}
 }
+
+// AbandonTenantRequest An object `{confirm_domain, reason_code, reference?}`, all strings. Kept as the request bytes (`json.RawMessage`) and declared here with no types, so a value of the wrong type, a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`.
+type AbandonTenantRequest = json.RawMessage
+
+// AbandonedTenant defines model for AbandonedTenant.
+type AbandonedTenant struct {
+	Id           openapi_types.UUID   `json:"id"`
+	State        AbandonedTenantState `json:"state"`
+	StateVersion int64                `json:"state_version"`
+}
+
+// AbandonedTenantState defines model for AbandonedTenant.State.
+type AbandonedTenantState string
 
 // AccessChangeReason defines model for AccessChangeReason.
 type AccessChangeReason struct {
@@ -1834,7 +1868,9 @@ type TenantStateState string
 
 // TenantSummary defines model for TenantSummary.
 type TenantSummary struct {
-	CreatedAt time.Time `json:"created_at"`
+	// CleanupPending The setup was cancelled (`abandoned`) but its clean-up did not finish, so the tenant still holds its email domains. Repeat the cancel.
+	CleanupPending bool      `json:"cleanup_pending"`
+	CreatedAt      time.Time `json:"created_at"`
 
 	// DisplayName The name the tenant's admin set, or null.
 	DisplayName *string `json:"display_name"`
@@ -2306,6 +2342,9 @@ type RegisterEmbeddingClientJSONRequestBody = RegisterEmbeddingClientRequest
 // OnboardTenantJSONRequestBody defines body for OnboardTenant for application/json ContentType.
 type OnboardTenantJSONRequestBody = OnboardTenantRequest
 
+// AbandonTenantJSONRequestBody defines body for AbandonTenant for application/json ContentType.
+type AbandonTenantJSONRequestBody = AbandonTenantRequest
+
 // DemoteFieldJSONRequestBody defines body for DemoteField for application/json ContentType.
 type DemoteFieldJSONRequestBody = FieldIndexChangeRequest
 
@@ -2458,6 +2497,9 @@ type ServerInterface interface {
 	// GetTenant Read one tenant (operator token only)
 	// (GET /api/v1/operator/tenants/{tenant})
 	GetTenant(w http.ResponseWriter, r *http.Request, tenant OperatorTenant)
+	// AbandonTenant Cancel a tenant's failed setup (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/abandon)
+	AbandonTenant(w http.ResponseWriter, r *http.Request, tenant OperatorTenant)
 	// ListTenantAudit Read a tenant's state history (operator token only)
 	// (GET /api/v1/operator/tenants/{tenant}/audit)
 	ListTenantAudit(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, params ListTenantAuditParams)
@@ -4407,6 +4449,32 @@ func (siw *ServerInterfaceWrapper) GetTenant(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// AbandonTenant operation middleware
+func (siw *ServerInterfaceWrapper) AbandonTenant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenant" -------------
+	var tenant OperatorTenant
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenant", r.PathValue("tenant"), &tenant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AbandonTenant(w, r, tenant)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTenantAudit operation middleware
 func (siw *ServerInterfaceWrapper) ListTenantAudit(w http.ResponseWriter, r *http.Request) {
 
@@ -6049,6 +6117,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}", wrapper.GetTenant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/embedding-clients", wrapper.RegisterEmbeddingClient)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/state", wrapper.SetTenantState)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/abandon", wrapper.AbandonTenant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/audit", wrapper.ListTenantAudit)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/limits", wrapper.SetTenantLimits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}", wrapper.GetFieldIndex)
@@ -11033,6 +11102,171 @@ func (response GetTenant501ApplicationProblemPlusJSONResponse) VisitGetTenantRes
 	return err
 }
 
+type AbandonTenantRequestObject struct {
+	Tenant OperatorTenant `json:"tenant"`
+	Body   *AbandonTenantJSONRequestBody
+}
+
+type AbandonTenantResponseObject interface {
+	VisitAbandonTenantResponse(w http.ResponseWriter) error
+}
+
+type AbandonTenant200JSONResponse AbandonedTenant
+
+func (response AbandonTenant200JSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AbandonTenant400ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant401ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant401ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant403ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant403ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant404ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant404ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant409ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant409ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant422ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant422ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant429ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant429ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant500ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant500ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant501ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant501ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbandonTenant503ApplicationProblemPlusJSONResponse Problem
+
+func (response AbandonTenant503ApplicationProblemPlusJSONResponse) VisitAbandonTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTenantAuditRequestObject struct {
 	Tenant OperatorTenant `json:"tenant"`
 	Params ListTenantAuditParams
@@ -15346,6 +15580,9 @@ type StrictServerInterface interface {
 	// GetTenant Read one tenant (operator token only)
 	// (GET /api/v1/operator/tenants/{tenant})
 	GetTenant(ctx context.Context, request GetTenantRequestObject) (GetTenantResponseObject, error)
+	// AbandonTenant Cancel a tenant's failed setup (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/abandon)
+	AbandonTenant(ctx context.Context, request AbandonTenantRequestObject) (AbandonTenantResponseObject, error)
 	// ListTenantAudit Read a tenant's state history (operator token only)
 	// (GET /api/v1/operator/tenants/{tenant}/audit)
 	ListTenantAudit(ctx context.Context, request ListTenantAuditRequestObject) (ListTenantAuditResponseObject, error)
@@ -16503,6 +16740,39 @@ func (sh *strictHandler) GetTenant(w http.ResponseWriter, r *http.Request, tenan
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetTenantResponseObject); ok {
 		if err := validResponse.VisitGetTenantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AbandonTenant operation middleware
+func (sh *strictHandler) AbandonTenant(w http.ResponseWriter, r *http.Request, tenant OperatorTenant) {
+	var request AbandonTenantRequestObject
+
+	request.Tenant = tenant
+
+	var body AbandonTenantJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AbandonTenant(ctx, request.(AbandonTenantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AbandonTenant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AbandonTenantResponseObject); ok {
+		if err := validResponse.VisitAbandonTenantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

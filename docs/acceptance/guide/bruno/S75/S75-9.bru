@@ -1,0 +1,35 @@
+meta {
+  name: S75.9 abandonTenant 200: cancel it
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{s75_domain}}","reason_code":"wrong_details","reference":"S75/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('abandoned, one version up', () => {
+    expect(b.id).to.eql(bru.getVar('s75_failed'));
+    expect(b.state).to.eql('abandoned');
+    expect(b.state_version).to.eql(Number(bru.getVar('s75_version')) + 1);
+  });
+}
+
+docs {
+  Its own domain, typed. The tenant is `abandoned`, one version up.
+}
