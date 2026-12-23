@@ -189,7 +189,7 @@ through one fixed chain (<code>internal/server/api.go</code>):</p>
 <td>3</td>
 <td><code>clientgate</code> (<code>internal/platform/clientgate</code>)</td>
 <td>403 <code>client_not_enabled</code>, 403 <code>origin_not_allowed</code></td>
-<td>First-party clients (<code>NAVA_FIRST_PARTY_CLIENTS</code>) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. Operator routes and the operator-only process skip it. See <a href="../security/11-host-apps.html">host apps</a>.</td>
+<td>First-party clients (<code>NAVA_FIRST_PARTY_CLIENTS</code>) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. <code>nava-portal</code> passes only for an outside user, with no lookup; an outside user with any other id is refused (S69). Operator routes and the operator-only process skip it. See <a href="../security/11-host-apps.html">host apps</a>.</td>
 </tr>
 <tr>
 <td>4</td>
@@ -449,6 +449,8 @@ code; its answers are on <a href="../system/core-write-pipeline.html#transitions
 </tr>
 </tbody>
 </table>
+<p>A type that breaks both rules answers <code>external_unique_field</code>, with both pointers
+in <code>errors</code>.</p>
 <p>An operation is opened by the extension <code>x-nava-external: true</code> in the OpenAPI
 files. <code>TestExternalMarkedOperationsAreExactlyE16</code> pins the list to the 13 that
 <a href="../adr/adr-017-e1.html">ADR-017-E1</a> names, so opening another one takes a decision,

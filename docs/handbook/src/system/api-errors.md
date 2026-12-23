@@ -86,7 +86,7 @@ through one fixed chain (`internal/server/api.go`):
 | 1 | `cors` (`internal/platform/cors`) | 204 to a preflight | Outermost. With an `Origin`, every response, 401, 403 and 429 included, echoes it in `Access-Control-Allow-Origin` with `Vary: Origin` and exposes `ETag, Location, Retry-After`. A preflight answers `GET, POST, PUT, PATCH, DELETE`, `Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK` and `Max-Age: 7200` with no lookup. Never `Allow-Credentials`. No `Origin`: no CORS headers. The echo is not an access decision. |
 | 2 | `authn` (`internal/platform/auth`) | 401 | Resolves the tenant and sets `Principal.ClientID` from the token's `azp`. |
 | 2a | external gate (`internal/server/external_gate.go`, S69) | 403 `external_not_allowed`, 403 `forbidden` | Staff and integrations pass. An outside user passes only on operations marked `x-nava-external: true`. Any other kind is refused. |
-| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
+| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. `nava-portal` passes only for an outside user, with no lookup; an outside user with any other id is refused (S69). Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
 | 4 | `ratelimit` | 429 `rate_limited` with `Retry-After` | Tenant bucket, plus the host app's `(tenant, client)` sub-bucket of `rate_limit_share`; both tokens or neither. |
 | 5 | `idempotency`, then `StrictBody` | 400, 409, 422 | As below. |
 
@@ -193,6 +193,9 @@ Added by [S69](../stories/s69.md) ([ADR-017](../adr/adr-017.md) D9 and D17).
 | `external_not_allowed` | 403 | An outside user calls an operation that is not open to them. It is answered right after sign-in is checked: no rate-limit token is used, no idempotency row is written and the body is not read. An unknown path or method keeps its 404 or 405 |
 | `external_unique_field` | 422 | A create or publish of a type on the tenant's outside-access list has a unique field that outside users may write. Pointer `/definition/schema/properties/<field>`. Nothing is written |
 | `external_requester_missing` | 422 | The same, and the type has no requester field, so its tickets would have no owner. Pointer `/definition/fixed_columns`. Nothing is written |
+
+A type that breaks both rules answers `external_unique_field`, with both pointers
+in `errors`.
 
 An operation is opened by the extension `x-nava-external: true` in the OpenAPI
 files. `TestExternalMarkedOperationsAreExactlyE16` pins the list to the 13 that
