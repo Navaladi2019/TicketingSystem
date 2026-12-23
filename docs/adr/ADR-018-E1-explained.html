@@ -38,14 +38,14 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 @media print{table{display:table}}
 </style></head>
 <body><main>
-<div class="banner"><span class="pill" id="status">PROPOSED &middot; 2026-12-23</span>
+<div class="banner"><span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED &middot; 2026-12-23</span>
 <span class="src">Explains <code>docs/adr/ADR-018-E1-organization-search-by-name-and-domain.md</code>. If this page and the erratum disagree, the erratum wins. Issue TICK-1632.</span></div>
 <h1>Finding a customer's entry in the login system, even if someone renamed it</h1>
 <table class="front"><tbody>
 <tr><th>Question</th><td>When staff cancel a failed customer setup, how does the cleanup find what the setup left in our login system, and how does it know it is gone?</td></tr>
 <tr><th>Decision</th><td>It searches by the name we gave the entry <b>and</b> by each of the customer's email domains, and accepts only the entry with this customer's fixed identifier.</td></tr>
-<tr><th>Changes</th><td>The written decision now matches the code in PR #1422. The later design for deleting a live customer (ADR-022) is corrected the same way.</td></tr>
-<tr><th>Status</th><td id="status-text"><b>PROPOSED</b> on 2026-12-23, awaiting the Technical Architect's critique.</td></tr>
+<tr><th>Changes</th><td>The written decision now matches the code in PR #1422. The later design for deleting a live customer (ADR-022) is corrected too, and also looks the entry up by the id we saved.</td></tr>
+<tr><th>Status</th><td id="status-text"><b>ACCEPTED</b> on 2026-12-23 (Solution Architect verdict; the Technical Architect approved).</td></tr>
 </tbody></table>
 
 <h2>1. The problem in plain words</h2>
@@ -65,7 +65,7 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <tr><td>Keep searching by name only</td><td>Rejected. It can report success when the job is not done.</td></tr>
 <tr><td>Treat any organization holding the domain as this customer's</td><td>Rejected. It could delete another customer's organization.</td></tr>
 <tr><td>Read every organization and compare aliases</td><td>Rejected. It misses nothing, but reads every customer's entry each time and slows down as we grow.</td></tr>
-<tr><td>Use the organization id saved in our database</td><td>Rejected here, because a setup that failed early never saved one. It would work when deleting a live customer, and is the fix to add if the remaining gap in section 4 is ever seen.</td></tr></table>
+<tr><td>Use the organization id saved in our database</td><td><b>Chosen for deleting a live customer only.</b> That report tells the customer their data is erased, so it must be right. It can't work for a failed setup, which may never have saved an id.</td></tr></table>
 
 <h2>3. The decision</h2>
 <figure class="diagram"><svg viewBox="0 0 720 170" role="img" aria-label="Search by name, then by each domain. If a result has this customer's alias, it is the customer's organization. Any other result is left alone.">
@@ -82,18 +82,18 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <li><b>Only the alias decides.</b> An organization that holds the domain under another alias belongs to someone else. It is never changed. If it blocks the customer's next setup, that setup is refused and the log names the alias of the organization holding the domain.</li>
 <li><b>A search that fails is an error,</b> never "it is gone". Staff run the command again.</li>
 <li><b>Domains are released last,</b> after a cleanup that searched by them has succeeded.</li>
-<li><b>Deleting a live customer</b> (ADR-022) reuses these steps, so it gets the same correction. That part is not built yet.</li>
+<li><b>Deleting a live customer</b> (ADR-022) first looks the organization up by the id we saved at setup, then falls back to these searches. The alias is checked either way. That part is not built yet.</li>
 </ul>
 
 <h2>4. What is being accepted</h2>
-<p>A renamed organization can still be missed in two cases:</p>
+<p>When a failed setup is cancelled, a renamed organization can still be missed in two cases. Deleting a live customer is not affected.</p>
 <table><tr><th>Case</th><th>Why we accept it</th></tr>
 <tr><td>The command is repeated after the domains were released, so there is no domain to search by</td><td>They are released only after a cleanup that searched by them succeeded.</td></tr>
-<tr><td>An administrator renamed it, removed its company login <b>and</b> took its domains away</td><td>That is three changes by hand. The next setup still works, because the domain is free. But the organization and its members stay in Keycloak, although our report says they are gone.</td></tr></table>
+<tr><td>An administrator renamed it, removed its company login <b>and</b> took its domains away</td><td>That is three changes by hand. The next setup still works, because the domain is free. But the organization and its members stay in Keycloak, although the cancel says they are gone.</td></tr></table>
 <p>Both are in the accepted-risks register as <code>AR-TICK-1632-01</code> (low). We look again if either is seen once.</p>
 
 <h2>5. How it ships</h2>
-<p>No migration, and no code beyond PR #1422, which was not yet merged when this was written. The task that builds the deletion of live customers (TICK-1610) carries the same rules and a test with a renamed organization.</p>
+<p>No migration, and no code beyond PR #1422, which was not yet merged when this was written. The task that builds the deletion of live customers (TICK-1610) carries the same rules and tests with a renamed organization.</p>
 
 <h2>6. Evidence</h2>
 <p>Reported in PR #1422 (TICK-1523). "Live" means on a real Keycloak 26.8.1.</p>

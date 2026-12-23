@@ -14,7 +14,7 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 
 **Status: ACCEPTED, 2026-12-11**, by the Solution Architect. Round 1: the Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist each returned CHANGES, four blocking items in all. All were accepted. Re-check: the Technical Architect and Postgres approved; Security still objected to one check (D6, check 4), and the **CTO ruled it resolved** on the Technical Architect's [spike](ADR-018/spikes/keycloak/rfc040-recheck-spikes.txt.md).
 
-> **Corrected by [erratum E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (PROPOSED, 2026-12-23). Steps 0, 2a and 2g: Keycloak's search matches an organization's name or domain, never its alias. Adds R7.
+> **Corrected by [erratum E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (ACCEPTED, 2026-12-23). Steps 0, 2a and 2g: Keycloak's search matches an organization's name or domain, never its alias. Adds R7.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I2 (D11), I3 (D9) and I7 (D4). The others are unchanged.
 

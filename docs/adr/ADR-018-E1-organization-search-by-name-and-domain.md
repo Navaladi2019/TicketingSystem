@@ -2,12 +2,14 @@
 type: adr-erratum
 id: ADR-018-E1
 title: "Erratum E1 to ADR-018: Keycloak's organization search matches name and domain, never the alias (steps 0, 2a, 2g)"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-23 (Solution Architect verdict, TICK-1632, PR #1423)
 date: 2026-12-23
 issue: TICK-1632
 rfc: none (corrects how two steps search; source is the Security & Multi-Tenancy Reviewer's finding on TICK-1523, PR #1422)
 supersedes: none
-amends: "[[ADR-018-abandon-failed-onboarding]] D4 steps 0, 2a and 2g, and its risks (adds R7); [[ADR-022-tenant-offboarding]] D9 step 3 and D11 (which reuse those steps), and its risks (adds R11)"
+amends: "[[ADR-018-abandon-failed-onboarding]] D4 steps 0, 2a and 2g, and its risks (adds R7); [[ADR-022-tenant-offboarding]] D9 step 3 and D11 (which reuse those steps, and now also look the organization up by its saved id)"
+deciders: "Solution Architect (author, verdict); Technical Architect (round 1 APPROVE)"
 ---
 
 # ADR-018 erratum E1: finding a tenant's Keycloak organization
@@ -20,7 +22,9 @@ amends: "[[ADR-018-abandon-failed-onboarding]] D4 steps 0, 2a and 2g, and its ri
 - **[ADR-018](ADR-018-abandon-failed-onboarding.md)** = how staff cancel a failed setup. Its steps: **0** = check, changing nothing; **1** = mark the setup cancelled in our database; **2a** = find and check; **2b–2f** = delete; **2g** = confirm all is gone; **3** = **free the domains**, that is, delete the tenant's rows in our table `tenant_email_domain`, so a new setup may use them. **[ADR-022](ADR-022-tenant-offboarding.md)** = how a live tenant is deleted. Its **D9** lists the delete job's steps, of which step 3 is Keycloak, and **D11** is the Keycloak rule, which reuses 2a–2g.
 - **R…** = rows in an ADR's risk table; **AR-…** = rows in the [accepted-risks register](../security/accepted-risks.md). **I1** = tenants are kept apart, **I7** = nothing happens twice ([ADR-001](ADR-001-platform-blueprint.md)). **PR #1422** (task TICK-1523) = the code for steps 0 and 2a–2g.
 
-> **Status: PROPOSED** (2026-12-23), awaiting the Technical Architect's critique.
+> **Status: ACCEPTED**, rev 1 (2026-12-23), by the Solution Architect. The Technical Architect approved in round 1.
+>
+> **Rev 1, from that critique.** Taken: deleting a live tenant also looks the organization up by its saved id (E1-5), and ADR-022 D9 says which step deletes which table. Not taken: a third known limit, for a domain re-added in other letter case (see "Evidence").
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9: I1 holds because only an exact alias match is ever changed (E1-2), and I7 because a repeat runs the same searches and treats "already gone" as success. The others are unchanged.
 
@@ -45,18 +49,20 @@ No other tenant's data could be reached in either case, because the alias was al
 | **E1-2 · match** | Only an organization whose **alias is exactly `t-<tenant id>`** is the tenant's. One that holds the domain under another alias is not: it is never changed or deleted, and does not count as "still there". The clean-up then finishes, and the next setup for that domain gets ADR-018's 409 `domain_claimed`, whose log names the alias of the organization holding it. |
 | **E1-3 · gone** | In 2g, the organization is gone when none of these searches returns one with that alias. A failed search is an error, never "gone": the cancel answers 503 `abandon_incomplete`, the domains stay reserved, and the operator runs it again. The IdP and group checks are unchanged. |
 | **E1-4 · domains last** | Domains are freed only after 2a–2g, searching by those domains, have succeeded. ADR-018 step 3 already says so; E1-1 now depends on it. |
-| **E1-5 · deleting a live tenant** | ADR-022 D11 uses the same search. Its job passes every domain in `tenant_email_domain`, and deletes no row of that table until its Keycloak step has succeeded. |
+| **E1-5 · deleting a live tenant** | ADR-022's job **first reads the organization by its saved id**: `GET /organizations/{id}`, with the `org_id` setup stored in `tenant_identity_binding` (the row that ties a tenant to its organization) for our Keycloak. If its alias is the tenant's, that is the organization. If the alias is another one, the job stops and names the id: our record is wrong, and a person must look. If there is no saved id, or Keycloak says "not found", it runs E1-1's searches with every domain in `tenant_email_domain`. Step 2g repeats both. The job deletes no row of either table until its Keycloak step has succeeded. |
 
-This is what `findTenantOrgID` in `internal/identity/keycloak/removetenant.go` does (PR #1422, not merged when this was written). ADR-022's job is not built yet; TICK-1610 builds it.
+E1-1 to E1-4 are what `findTenantOrgID` in `internal/identity/keycloak/removetenant.go` and its callers do (PR #1422, not merged when this was written). ADR-022's job (E1-5) is not built yet; TICK-1610 builds it.
 
 ## Known limits
 
+Both apply to cancelling a failed setup only. Deleting a live tenant finds a renamed organization by its saved id.
+
 | # | A renamed organization is still missed when | Why that is accepted |
 |---|---|---|
-| L1 | A cancel or delete is repeated after the domains were freed: there is no domain left to search by | They are freed only after a removal that searched by them succeeded (E1-4) |
-| L2 | Its IdP is gone **and** someone also took the tenant's domains off the organization | It needs three manual changes by a Keycloak administrator: rename, remove the IdP, remove the domains. The organization no longer holds the domain, so the next setup works. The organization and its members stay in Keycloak, although the cancel or the deletion report says they are gone |
+| L1 | A cancel is repeated after the domains were freed: there is no domain left to search by | They are freed only after a removal that searched by them succeeded (E1-4) |
+| L2 | Its IdP is gone **and** someone also took the tenant's domains off the organization | It needs three manual changes by a Keycloak administrator: rename, remove the IdP, remove the domains. The organization no longer holds the domain, so the next setup works. The organization and its members stay in Keycloak, although the cancel says they are gone |
 
-Recorded as ADR-018 R7 and ADR-022 R11 (`AR-TICK-1632-01`).
+Recorded as ADR-018 R7 (`AR-TICK-1632-01`).
 
 ## Other code that searches this way
 
@@ -70,7 +76,7 @@ Recorded as ADR-018 R7 and ADR-022 R11 (`AR-TICK-1632-01`).
 | Search by name only, as before | Rejected. Reports success with the domain still held. |
 | Treat any organization holding the domain as the tenant's | Rejected. It could delete another tenant's organization (I1). |
 | List every organization and compare aliases | Rejected. It closes L1 and L2, but reads every tenant's organization on each cancel, and the cost grows with the number of customers. |
-| Look up the organization id saved in our database | Rejected for ADR-018: a setup that failed early never saved it, and step 1 deletes it. Possible for ADR-022, where it would close L2. Not taken, to keep one shared procedure for a case that needs three manual changes; it is the fix if L2 is ever seen. |
+| Look up the organization id saved in our database | **Chosen for ADR-022 only** (Technical Architect's proposal). Its report tells a customer their data was erased, so it must not be wrong about the organization's members. One more read. Not possible for ADR-018: a setup that failed early never saved the id, and step 1 deletes it. |
 
 ## Evidence
 
@@ -87,12 +93,16 @@ The unit tests' stand-in for Keycloak used to match on alias, which the real one
 
 That the alias is fixed was read in Keycloak 26.8.1's source, not tested: `OrganizationAdapter.setAlias` refuses any change with "Cannot change the alias". E1-2 rests on this.
 
+**Letter case is not a gap.** Keycloak's exact search does match case, but the same source trims and lowercases every domain before storing it (`OrganizationDomainModel`'s constructor), and our table allows lowercase only. A domain re-added as `Example.com` is stored as `example.com`, and the search finds it.
+
 ## Consequences
 
 - **No new code** beyond PR #1422. No API, database or permission change.
-- **TICK-1610** (ADR-022's delete job) carries E1-1 to E1-5 and a test with a renamed organization.
+- **TICK-1610** (ADR-022's delete job) carries E1-1 to E1-5 and tests with a renamed organization.
 - **Handbook:** the ADR-018 and ADR-022 pages need a line on this erratum (Technical Lead).
 
 ## Competitive Gate (ADR-008)
 
-The check that a decision does not leave us behind competitors ([ADR-008](ADR-008-competitive-gate.md)). **Result:** N/A. It corrects an internal clean-up step; nothing a customer can compare changes.
+The check that a decision does not leave us behind competitors ([ADR-008](ADR-008-competitive-gate.md)).
+
+**Result:** N/A. It corrects an internal clean-up step; nothing a customer can compare changes.
