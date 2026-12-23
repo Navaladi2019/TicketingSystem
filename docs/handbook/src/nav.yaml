@@ -391,6 +391,9 @@
             label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
+        children:
+          - page: adr/adr-018-e1.md
+            label: "E1: find the organization by name and domain"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
         children:

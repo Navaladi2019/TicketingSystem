@@ -65,7 +65,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ol>
 <li>Delete the customer's queued automation starts, so none can start again.</li>
 <li>End every running automation (a <em>workflow run</em> in Temporal, our automation engine), repeating until two checks a few seconds apart both find none.</li>
-<li>Remove its sign-in setup in Keycloak, our sign-in server: its organization, its company-login link, its groups, and accounts that belong to nobody else.</li>
+<li>Remove its sign-in setup in Keycloak, our sign-in server: its organization, its company-login link, its groups, and accounts that belong to nobody else. It finds the organization by the id we saved for it, or else by the name we gave it and the customer's email domains. It accepts only the one with this customer's fixed identifier, so one renamed by hand is still found (<a href="ADR-018-E1-explained.html">ADR-018 erratum E1</a>).</li>
 <li>Delete its rows, child tables before parent tables, in batches of at most 5,000. Every batch writes a line in our staff audit log in the same database transaction.</li>
 <li>Blank the kept customer row and retire its addresses.</li>
 <li>Release its email domains.</li>
