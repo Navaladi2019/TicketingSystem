@@ -391,6 +391,9 @@
             label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
+        children:
+          - page: adr/adr-018-e1.md
+            label: "E1: find the organization by name and domain"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
         children:
@@ -522,6 +525,8 @@
             label: "Onboard a tenant with one command"
           - page: stories/s63.md
             label: "List all customers"
+          - page: stories/s65.md
+            label: "Operators' web app"
           - page: stories/s67.md
             label: "Suspend a customer"
           - page: stories/s68.md

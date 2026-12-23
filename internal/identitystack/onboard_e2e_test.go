@@ -760,17 +760,28 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ports, nets, _ := strings.Cut(strings.TrimSpace(out), "|")
-	var bindings map[string][]struct{ HostPort string }
+	var bindings map[string][]struct{ HostIp, HostPort string }
 	if err := json.Unmarshal([]byte(ports), &bindings); err != nil {
 		t.Fatalf("nava-onboard ports %q: %v", ports, err)
 	}
+	// ADR-016 D11: the operator web app's port, on the host's loopback only,
+	// and the one network that lets it be published.
+	published := 0
 	for p, bs := range bindings {
-		if len(bs) != 0 {
-			t.Errorf("nava-onboard publishes %s on the host: %+v", p, bs)
+		for _, b := range bs {
+			published++
+			if p != "8081/tcp" || b.HostIp != "127.0.0.1" {
+				t.Errorf("nava-onboard publishes %s on %s:%s, want 8081/tcp on 127.0.0.1 only", p, b.HostIp, b.HostPort)
+			}
 		}
 	}
-	if ns := strings.Fields(nets); len(ns) != 1 || !strings.HasSuffix(ns[0], "_internal") {
-		t.Errorf("nava-onboard networks = %v, want the internal network only", ns)
+	if published != 1 {
+		t.Errorf("nava-onboard publishes %d ports, want one: %s", published, ports)
+	}
+	ns := strings.Fields(nets)
+	slices.Sort(ns)
+	if len(ns) != 2 || !strings.HasSuffix(ns[0], "_internal") || !strings.HasSuffix(ns[1], "_operator-edge") {
+		t.Errorf("nava-onboard networks = %v, want the internal network and operator-edge", ns)
 	}
 
 	// The tenant ingress: a valid operator token and a well-formed request
