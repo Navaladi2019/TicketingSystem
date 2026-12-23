@@ -350,8 +350,30 @@ func TestPGStoreDatabaseErrorsAreWrappedNotAbsence(t *testing.T) {
 	if err == nil || errors.Is(err, ErrNotProvisioning) || errors.Is(err, ErrNoTenantAdmin) {
 		t.Errorf("Activate on a dead database = %v", err)
 	}
-	if n, err := s.ReleaseDomains(ctx, tenant); err == nil || n != 0 {
-		t.Errorf("ReleaseDomains = %d, %v", n, err)
+	op := identity.Operator{PrincipalID: "op-1"}
+	freed, err := s.ReleaseDomains(ctx, tenant, op)
+	check("ReleaseDomains", err)
+	if len(freed) != 0 {
+		t.Errorf("ReleaseDomains freed %v", freed)
+	}
+	_, err = s.TryLock(ctx, tenant)
+	check("TryLock", err)
+	if errors.Is(err, ErrNoSlot) || errors.Is(err, ErrLockBusy) {
+		t.Errorf("TryLock on a dead database must not read as a refusal: %v", err)
+	}
+	// The slot of the failed TryLock is free again.
+	if len(s.sem) != 0 {
+		t.Errorf("%d slots taken after a failed TryLock", len(s.sem))
+	}
+	_, err = s.AbandonTarget(ctx, tenant)
+	check("AbandonTarget", err)
+	if errors.Is(err, ErrUnknownTenant) {
+		t.Errorf("AbandonTarget on a dead database = %v", err)
+	}
+	_, err = s.MarkAbandoned(ctx, AbandonRequest{TenantID: tenant, Operator: op, ReasonCode: "other"})
+	check("MarkAbandoned", err)
+	if errors.Is(err, ErrNotAbandonable) || errors.Is(err, ErrUnknownTenant) {
+		t.Errorf("MarkAbandoned on a dead database = %v", err)
 	}
 	err = s.RecordInvite(ctx, tenant, "a@a.test", time.Now().Add(time.Hour))
 	if err == nil || errors.Is(err, keycloak.ErrInviteConsumed) {

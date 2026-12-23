@@ -67,6 +67,9 @@ type options struct {
 	// stateChangePool is the nava_onboard pool of the operator's tenant state
 	// change and history routes (WithOperatorTenantState).
 	stateChangePool *pgxpool.Pool
+	// abandoner serves the operator's cancel of a failed setup
+	// (WithOperatorAbandon).
+	abandoner Abandoner
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool

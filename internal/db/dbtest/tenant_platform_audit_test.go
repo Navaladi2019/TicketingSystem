@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -201,9 +202,9 @@ func TestTick1270PA7OnboardingWritesOneEntryPerChangingStep(t *testing.T) {
 	// TICK-1522 (ADR-018 D9): only an abandoned tenant's domains are freed.
 	execTenant(t, super, platformtest.StateChange, stuck, setState, stuck, "abandoned")
 	n := count(stuck)
-	for i, want := range []int64{1, 0} {
-		if got, err := s.ReleaseDomains(ctx, stuck); err != nil || got != want {
-			t.Fatalf("ReleaseDomains #%d = %d, %v; want %d", i+1, got, err, want)
+	for i, want := range []int{1, 0} {
+		if got, err := s.ReleaseDomains(ctx, stuck, identity.Operator{PrincipalID: "op-1"}); err != nil || len(got) != want {
+			t.Fatalf("ReleaseDomains #%d = %v, %v; want %d", i+1, got, err, want)
 		}
 		if i == 0 {
 			n++
