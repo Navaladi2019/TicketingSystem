@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-004-A3: a platform audit log tenants can never read</h1>
-<p>Status on <code>main</code>: <strong>ACCEPTED</strong>, 2026-12-04, by the Solution Architect after all three reviewers approved. Delivery (<code>docs/delivery/plan-adr-004-a3.md</code>): <strong>Task A</strong>, the table, its guards and the registry entries, shipped with <a href="../stories/s23.html">S23</a> (TICK-1266, TICK-1267, on <code>main</code>). <strong>Task B</strong>, the onboarding entries, the lifecycle commit checks and CI-A3 rules (i) and (ii), is <a href="../stories/s33.html">S33</a> (TICK-1268, story branch). <strong>Task C</strong>, an operator read API, is in the backlog; <a href="../stories/s67.html">S67</a> built the part that reads one tenant's entries. Amendment to <a href="../adr/adr-004.html">ADR-004</a>: amends decisions 1 and 2, R2 and CI-A3, and the meaning of "audited" for the ADR-007 D13 operator POST. Normative text: <a href="../../../docs/adr/ADR-004-A3-platform-audit-sink.md">the A3 record</a>. Explainer: <a href="../../../docs/adr/ADR-004-A3-explained.html">A3-explained.html</a>. Corrected by <a href="../adr/adr-004-e11.html">E11</a>: PA-6 is 403 for a resolved tenant token, and the A3-8 lint allows <code>platformtest</code> and the <code>_test.go</code> files of <code>internal/db/dbtest</code>.</p>
+<p>Status on <code>main</code>: <strong>ACCEPTED</strong>, 2026-12-04, by the Solution Architect after all three reviewers approved. Delivery (<code>docs/delivery/plan-adr-004-a3.md</code>): <strong>Task A</strong>, the table, its guards and the registry entries, shipped with <a href="../stories/s23.html">S23</a> (TICK-1266, TICK-1267, on <code>main</code>). <strong>Task B</strong>, the onboarding entries, the lifecycle commit checks and CI-A3 rules (i) and (ii), is <a href="../stories/s33.html">S33</a> (TICK-1268). <strong>Task C</strong>, an operator read API, is in the backlog; <a href="../stories/s67.html">S67</a> built the part that reads one tenant's entries. Amendment to <a href="../adr/adr-004.html">ADR-004</a>: amends decisions 1 and 2, R2 and CI-A3, and the meaning of "audited" for the ADR-007 D13 operator POST. Normative text: <a href="../../../docs/adr/ADR-004-A3-platform-audit-sink.md">the A3 record</a>. Explainer: <a href="../../../docs/adr/ADR-004-A3-explained.html">A3-explained.html</a>. Corrected by <a href="../adr/adr-004-e11.html">E11</a>: PA-6 is 403 for a resolved tenant token, and the A3-8 lint allows <code>platformtest</code> and the <code>_test.go</code> files of <code>internal/db/dbtest</code>.</p>
 <p><em>This page paraphrases the record's "Context", "Decision", "Rejected options" and "Accepted risks".</em></p>
 <h2 id="problem">Problem</h2>
 <p><code>audit_log</code> files every entry under one tenant: <code>tenant_id</code> is NOT NULL, has an FK and sits under forced RLS. Two kinds of change have no tenant to file under:</p>
@@ -54,7 +54,7 @@
 <h2 id="as-built-s33-story-branch">As built (S33 story branch)</h2>
 <p>Task B landed as decided, with no change to the record. Two details the record leaves open:</p>
 <ul>
-<li><code>ReleaseDomains</code> wrote its <code>update</code> entry with no detail. Since S75 (story branch) only a cancel calls it, and the entry lists the freed domains.</li>
+<li><code>ReleaseDomains</code> wrote its <code>update</code> entry with no detail. Since S75 only a cancel calls it, and the entry lists the freed domains.</li>
 <li>CI-A3 also refuses <code>TRUNCATE</code> on a platform table for every runtime role, and judges <code>UPDATE</code> per column against the triggers' <code>UPDATE OF</code> lists (TICK-1284). Both close gaps the rules imply; neither changes a grant.</li>
 </ul>
 <p>See <a href="../database/audit.html#onboarding-entries-s33-story-branch">Audit: onboarding entries</a> and <a href="../database/roles-and-grants.html#platform-tables-and-ci-a3-s33-story-branch">Roles and grants</a>.</p>
@@ -91,7 +91,7 @@
 </tbody>
 </table>
 <h2 id="changed-by-adr-018">Changed by ADR-018</h2>
-<p><a href="../adr/adr-018.html">ADR-018</a> D8 and D9, built by <a href="../stories/s75.html">S75</a> (story branch):</p>
+<p><a href="../adr/adr-018.html">ADR-018</a> D8 and D9, built by <a href="../stories/s75.html">S75</a>:</p>
 <table>
 <thead>
 <tr>

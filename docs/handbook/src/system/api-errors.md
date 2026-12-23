@@ -58,7 +58,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 |---|---|
 | `onboardTenant` | `invalid_idp_config` |
 | `setTenantState` (S67) | `invalid_tenant_state_change` |
-| `abandonTenant` (S75, story branch) | `invalid_abandon_request` |
+| `abandonTenant` (S75) | `invalid_abandon_request` |
 | `createEntityType`, `publishEntityTypeVersion` | `invalid_definition` |
 | `putEntityTypeAccess` | `invalid_access_policy` |
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
@@ -220,7 +220,7 @@ version_conflict`; `listTenantAudit` answers `400 invalid_cursor` for an
 
 ## Cancel codes (S75)
 
-Added by [S75](../stories/s75.md) ([ADR-018](../adr/adr-018.md), story branch).
+Added by [S75](../stories/s75.md) ([ADR-018](../adr/adr-018.md)).
 What an operator does about each: [Cancel a failed setup](../operations/cancel-setup.md#if-the-command-refuses).
 
 | Code | Status | When |

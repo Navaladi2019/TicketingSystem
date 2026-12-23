@@ -12,17 +12,17 @@ packages: [internal/onboard, internal/operatorcli]
 
 ## In plain words
 
-A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one command or one form in the operators' web app, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Repeating the request with the same key is safe: nothing is created twice. Each step that created or changed something also leaves a permanent record in a platform audit log that only the operator can read, never the customer ([S33](../stories/s33.md), story branch).
+A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one command or one form in the operators' web app, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Repeating the request with the same key is safe: nothing is created twice. Each step that created or changed something also leaves a permanent record in a platform audit log that only the operator can read, never the customer ([S33](../stories/s33.md)).
 
 ## What you do
 
-Open the operators' web app and fill in **Onboard tenant** ([S65](../stories/s65.md), story branch), or run `nava-operator tenant create` once per customer and answer its questions ([S62](../stories/s62.md)). Both sign you in and call the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.
+Open the operators' web app and fill in **Onboard tenant** ([S65](../stories/s65.md)), or run `nava-operator tenant create` once per customer and answer its questions ([S62](../stories/s62.md)). Both sign you in and call the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.
 
 ## Try it
 
 Do one of these, not more: each claims the domain `acme-tour.test`. Both use the setup from [the tour overview](index.md#before-you-start).
 
-**With the web app** (S65, story branch). Open `http://localhost:18082` and sign in as `operator@nava.test` with the password `dev-only-operator` and the one-time code (`node scripts/acceptance/operator-totp.mjs` prints it). Press **Onboard tenant** and fill in the admin email `admin@acme-tour.test`, the domain `acme-tour.test`, the provider `oidc` and the four settings used below. The form shows its request key with a copy button; a retry after a server error sends the same key, and changing any field makes a new one. The client secret is a password field, never stored.
+**With the web app** (S65). Open `http://localhost:18082` and sign in as `operator@nava.test` with the password `dev-only-operator` and the one-time code (`node scripts/acceptance/operator-totp.mjs` prints it). Press **Onboard tenant** and fill in the admin email `admin@acme-tour.test`, the domain `acme-tour.test`, the provider `oidc` and the four settings used below. The form shows its request key with a copy button; a retry after a server error sends the same key, and changing any field makes a new one. The client secret is a password field, never stored.
 
 **With the command.** It asks for the customer's sign-in secret (any text will do here), your password (`dev-only-operator`) and your one-time code (`node scripts/acceptance/operator-totp.mjs` prints it); none is shown as you type:
 
@@ -132,7 +132,7 @@ bin/nava-operator tenant list --state provisioning --api-url $ONBOARD --issuer-u
 bin/nava-operator tenant abandon <id> --reason wrong_details --api-url $ONBOARD --issuer-url $KC/realms/nava-operators
 ```
 
-The second command asks for one of the customer's email domains. Cancelling is final, frees the email domain and works only on a setup that never finished ([S75](../stories/s75.md), story branch). The steps and every refusal: [Cancel a failed setup](../operations/cancel-setup.md).
+The second command asks for one of the customer's email domains. Cancelling is final, frees the email domain and works only on a setup that never finished ([S75](../stories/s75.md)). The steps and every refusal: [Cancel a failed setup](../operations/cancel-setup.md).
 
 ## Not built yet
 

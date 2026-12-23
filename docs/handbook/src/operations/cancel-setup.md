@@ -1,7 +1,7 @@
 ---
 title: "Cancel a failed setup"
 section: operations
-status: in-progress
+status: delivered
 sources: [docs/operator/onboarding.md, docs/adr/ADR-018-abandon-failed-onboarding.md, internal/operatorcli/tenantabandon.go, internal/server/operator_abandon.go, internal/onboard/abandon.go, internal/onboard/abandonstore.go, internal/identity/keycloak/removetenant.go]
 adrs: [ADR-018]
 stories: [S75, S62, S63]
@@ -9,7 +9,7 @@ operations: [abandonTenant, onboardTenant, listTenants]
 tests: [TestAbandonWithTerminalShowsAndAsks, TestAbandonWithNoTerminalNeedsConfirmDomain, TestAbandonRepeatAsksNothing, TestAbandonErrors, TestAbandonTenantConflict, TestAbandonTenantIncompleteThenRepeat]
 ---
 
-For an operator whose customer setup stopped halfway and cannot be finished ([S75](../stories/s75.md), [ADR-018](../adr/adr-018.md), story branch). Cancelling removes what the setup made and frees the customer's email domains.
+For an operator whose customer setup stopped halfway and cannot be finished ([S75](../stories/s75.md), [ADR-018](../adr/adr-018.md)). Cancelling removes what the setup made and frees the customer's email domains.
 
 **First ask: were the settings right?** If yes, and you still have the key, don't cancel. Repeat `tenant create` with the same key and the same answers, and the setup carries on. Cancel when the details were wrong, the key is lost, or the customer withdrew.
 

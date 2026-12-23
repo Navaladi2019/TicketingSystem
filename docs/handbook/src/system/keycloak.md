@@ -24,7 +24,7 @@ The identity provider. It has two realms (separate sets of accounts): `nava` for
 
 - Browsers and API clients log in on the published port.
 - **nava-core**: discovery and JWKS on `keycloak:8080`, and its health check on `:9000` and the token endpoint.
-- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is [cancelled](#removing-a-failed-setup-s75) (S75, story branch), and, since S23, the Keycloak client of a host app the operator registers.
+- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is [cancelled](#removing-a-failed-setup-s75) (S75), and, since S23, the Keycloak client of a host app the operator registers.
 - **Host apps** (S23): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
 - **nava-groupsync**: reads users, groups and memberships (Admin API), and the org-unit groups under `/t/<tenant_id>/ou/`.
 
@@ -73,7 +73,7 @@ company login skips the one-time code.
 ## Removing a failed setup (S75)
 
 [ADR-018](../adr/adr-018.md) D4 and [E1](../adr/adr-018-e1.md) (TICK-1523,
-`internal/identity/keycloak/removetenant.go`, story branch). When an operator
+`internal/identity/keycloak/removetenant.go`). When an operator
 [cancels a setup](nava-onboard.md#cancel-a-failed-setup-s75), `nava-onboard`
 removes from realm `nava` what the setup made, in this order:
 

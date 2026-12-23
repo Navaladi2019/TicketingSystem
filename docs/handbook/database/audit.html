@@ -65,7 +65,7 @@ subject as the admin's access publishes), <code>actor_system: workflow</code>,
 the worker's tenant transaction of the test, which reads <code>principals</code> and
 <code>group_members</code> through TICK-1025's grants. The CHECK was widened <code>NOT VALID</code>
 (<code>20261120160100</code>), then validated (<code>20261120160200</code>).</p>
-<p><strong>Subject types <code>comment</code> and <code>record_link</code> (S12, story branch).</strong> On
+<p><strong>Subject types <code>comment</code> and <code>record_link</code> (S12).</strong> On
 <code>TICK-338/comments-notes-links</code>, not yet on <code>main</code>, each comment, work note
 and record link is one entry: domain <code>record</code>, action <code>create</code>, <code>source: user</code>, subject (<code>comment</code> or <code>record_link</code>, the row's id), and the
 <code>entity_definition_id</code> of the (source) record. The diff holds the object
@@ -406,7 +406,7 @@ onboarding's included, newest first.</p>
 from another tenant's history is <code>400 invalid_cursor</code> (<code>TestListTenantAuditBadInput</code>).</li>
 <li><strong><code>before_state</code> is worked out,</strong> because the entry stores only new values.
 Suspended means it was <code>active</code>. Active means it was <code>suspended</code> if there is
-a reason code, else <code>provisioning</code>. <code>abandoned</code> (S75, story branch) means it
+a reason code, else <code>provisioning</code>. <code>abandoned</code> (S75) means it
 was <code>provisioning</code> (<code>TestBeforeStateCoversEveryLegalTransition</code>).</li>
 <li><strong>No index serves this read yet.</strong> It is deferred until the route's p95
 passes 500 ms or the table passes 100,000 rows

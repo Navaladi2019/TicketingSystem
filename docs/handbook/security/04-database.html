@@ -87,7 +87,7 @@ onboarding and group-sync policies (for example the tenant is <code>provisioning
 or its group is tombstoned). For group sync on <code>principals</code> it adds
 <code>kind &lt;&gt; &#x27;external&#x27;</code>, which hides outside users
 (<a href="../stories/s68.html">S68</a>).
-A cancel of a failed setup (S75, story branch) may delete only its own
+A cancel of a failed setup (S75) may delete only its own
 tenant's binding and domains, and only once that tenant is <code>abandoned</code>
 (<a href="../database/tenancy.html#a-cancelled-setup-s75">Tenancy</a>).
 The policy gate also checks each policy's mode. Every platform policy must
@@ -116,7 +116,7 @@ and every role's grants are on <a href="../database/roles-and-grants.html">Roles
     R-&gt;&gt;P: ALTER TABLE ... DISABLE ROW LEVEL SECURITY
     P--&gt;&gt;R: 42501 (not the owner)
 </pre></div></figure>
-<h3 id="field-index-tables-s21-story-branch">Field-index tables (S21, story branch)</h3>
+<h3 id="field-index-tables-s21">Field-index tables (S21)</h3>
 <p>On the <code>TICK-739/filterable-fields</code> branch, not yet on <code>main</code>, the five
 field-index tables (<code>record_index_fields</code> and the four <code>rfv_*</code> side tables)
 follow the same rules: <code>ENABLE</code> and <code>FORCE</code> RLS, one policy per command and

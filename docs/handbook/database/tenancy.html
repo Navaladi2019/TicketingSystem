@@ -67,7 +67,7 @@ nothing. Accepted risk: AR-TICK-1479-01.</p>
 <a href="../../../docs/data/tenant-states.md"><code>docs/data/tenant-states.md</code></a>.</p>
 <h2 id="a-cancelled-setup-s75">A cancelled setup (S75)</h2>
 <p><a href="../stories/s75.html">S75</a>, <a href="../adr/adr-018.html">ADR-018</a> D1 and D9 (TICK-1522,
-migration <code>20261222020000</code>, story branch). <code>abandoned</code> is final. The tenant's
+migration <code>20261222020000</code>). <code>abandoned</code> is final. The tenant's
 row stays, so an old request, or one still running, cannot revive the setup.</p>
 <p>A cancel uses two transactions, with the clean-up in Keycloak between them:
 first the state and the binding, last the email domains. **A tenant that is

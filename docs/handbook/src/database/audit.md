@@ -58,7 +58,7 @@ the worker's tenant transaction of the test, which reads `principals` and
 `group_members` through TICK-1025's grants. The CHECK was widened `NOT VALID`
 (`20261120160100`), then validated (`20261120160200`).
 
-**Subject types `comment` and `record_link` (S12, story branch).** On
+**Subject types `comment` and `record_link` (S12).** On
 `TICK-338/comments-notes-links`, not yet on `main`, each comment, work note
 and record link is one entry: domain `record`, action `create`, `source:
 user`, subject (`comment` or `record_link`, the row's id), and the
@@ -343,7 +343,7 @@ onboarding's included, newest first.
   from another tenant's history is `400 invalid_cursor` (`TestListTenantAuditBadInput`).
 - **`before_state` is worked out,** because the entry stores only new values.
   Suspended means it was `active`. Active means it was `suspended` if there is
-  a reason code, else `provisioning`. `abandoned` (S75, story branch) means it
+  a reason code, else `provisioning`. `abandoned` (S75) means it
   was `provisioning` (`TestBeforeStateCoversEveryLegalTransition`).
 - **No index serves this read yet.** It is deferred until the route's p95
   passes 500 ms or the table passes 100,000 rows

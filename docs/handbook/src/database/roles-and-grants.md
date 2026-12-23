@@ -67,7 +67,7 @@ attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-
 | `nava_onboard` | `SELECT` on `tenants.state_version` and `tenant_email_domain.domain`, its transaction's tenant only |
 | `nava_worker` | `SELECT` on `tenants.state`, its own tenant only, to [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63) |
 
-**Cancelling a failed setup (S75, TICK-1522, ADR-018 D9, story branch).**
+**Cancelling a failed setup (S75, TICK-1522, ADR-018 D9).**
 `nava_onboard` gains `SELECT (tenant_id)` and `DELETE` on
 `tenant_identity_binding`. Its [policies](tenancy.md#a-cancelled-setup-s75)
 limit both to its transaction's tenant, and the delete to an `abandoned` one.
@@ -100,7 +100,7 @@ migrated database alike.
 insert into `platform_audit_log`, and the only role allowed a write that a
 platform commit check sees: on `tenants` `INSERT (id, state,
 onboarding_request_hash)` and `UPDATE (state)`; `INSERT` and,
-since S75 (story branch), `DELETE` on `tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
+since S75, `DELETE` on `tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
 `INSERT (tenant_id, group_id)` on both group pointer tables. Each such write
 needs its entry in the same transaction.
 

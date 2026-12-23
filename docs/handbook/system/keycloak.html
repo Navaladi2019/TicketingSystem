@@ -58,7 +58,7 @@
 <ul>
 <li>Browsers and API clients log in on the published port.</li>
 <li><strong>nava-core</strong>: discovery and JWKS on <code>keycloak:8080</code>, and its health check on <code>:9000</code> and the token endpoint.</li>
-<li><strong>nava-onboard</strong>: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is <a href="#removing-a-failed-setup-s75">cancelled</a> (S75, story branch), and, since S23, the Keycloak client of a host app the operator registers.</li>
+<li><strong>nava-onboard</strong>: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is <a href="#removing-a-failed-setup-s75">cancelled</a> (S75), and, since S23, the Keycloak client of a host app the operator registers.</li>
 <li><strong>Host apps</strong> (S23): browsers sign users in through a host app's own public client, asking for <code>organization:&lt;alias&gt;</code>.</li>
 <li><strong>nava-groupsync</strong>: reads users, groups and memberships (Admin API), and the org-unit groups under <code>/t/&lt;tenant_id&gt;/ou/</code>.</li>
 </ul>
@@ -132,7 +132,7 @@ registered.</li>
 </ul>
 <h2 id="removing-a-failed-setup-s75">Removing a failed setup (S75)</h2>
 <p><a href="../adr/adr-018.html">ADR-018</a> D4 and <a href="../adr/adr-018-e1.html">E1</a> (TICK-1523,
-<code>internal/identity/keycloak/removetenant.go</code>, story branch). When an operator
+<code>internal/identity/keycloak/removetenant.go</code>). When an operator
 <a href="../system/nava-onboard.html#cancel-a-failed-setup-s75">cancels a setup</a>, <code>nava-onboard</code>
 removes from realm <code>nava</code> what the setup made, in this order:</p>
 <ol>

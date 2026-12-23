@@ -2,7 +2,7 @@
 
 Story TICK-1521 · task TICK-1525 · design [ADR-018](../../adr/ADR-018-abandon-failed-onboarding.md). Builds on S62 (the command), S63 (the list) and S67 (reasons and history). Operator reference: [Cancel a failed setup](../../operator/onboarding.md#cancel-a-failed-setup).
 
-**Result:** the workflow `acceptance-s75` runs the kit on a fresh stack in GitHub Actions for pull requests that touch the paths listed in `.github/workflows/acceptance-s75.yml`, and keeps the transcript as the artifact `s75-acceptance-transcript`. The run that counts for the story is linked on TICK-1521.
+**Result: PASS**, 23 December 2026, on a fresh stack in GitHub Actions ([run 51399391044](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51399391044), workflow `acceptance-s75`, PR #1429 at `76e9e4884`). All six criteria pass. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt), ending in `s75: PASS`.
 
 ## What you can now do
 

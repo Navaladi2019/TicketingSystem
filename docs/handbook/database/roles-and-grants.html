@@ -85,7 +85,7 @@ attack row pin both. See <a href="../database/field-index.html#promoted-slots-s2
 </tr>
 </tbody>
 </table>
-<p><strong>Cancelling a failed setup (S75, TICK-1522, ADR-018 D9, story branch).</strong>
+<p><strong>Cancelling a failed setup (S75, TICK-1522, ADR-018 D9).</strong>
 <code>nava_onboard</code> gains <code>SELECT (tenant_id)</code> and <code>DELETE</code> on
 <code>tenant_identity_binding</code>. Its <a href="../database/tenancy.html#a-cancelled-setup-s75">policies</a>
 limit both to its transaction's tenant, and the delete to an <code>abandoned</code> one.
@@ -1772,7 +1772,7 @@ migrated database alike.</p>
 <p><strong><code>nava_onboard</code> is the platform writer.</strong> It is the only role that may
 insert into <code>platform_audit_log</code>, and the only role allowed a write that a
 platform commit check sees: on <code>tenants</code> <code>INSERT (id, state, onboarding_request_hash)</code> and <code>UPDATE (state)</code>; <code>INSERT</code> and,
-since S75 (story branch), <code>DELETE</code> on <code>tenant_identity_binding</code>; <code>INSERT</code> and <code>DELETE</code> on <code>tenant_email_domain</code>;
+since S75, <code>DELETE</code> on <code>tenant_identity_binding</code>; <code>INSERT</code> and <code>DELETE</code> on <code>tenant_email_domain</code>;
 <code>INSERT (tenant_id, group_id)</code> on both group pointer tables. Each such write
 needs its entry in the same transaction.</p>
 <p><strong><code>mirror_exempt</code>.</strong> A write privilege that no platform trigger checks is

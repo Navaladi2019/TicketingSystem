@@ -32,7 +32,7 @@
 <p>Text now matches code. A test pins that the role sees only its own tenant, in both states, and nothing with no tenant set.</p>
 <h2 id="accepted-risks">Accepted risks</h2>
 <p>RS8: the onboarding role bound to tenant A can read A's active row (id, state, request hash, created time), nothing else. Severity Info. It holds only while the caller cannot choose the tenant id, which the server derives itself.</p>
-<p><strong>Condition changed by <a href="../adr/adr-018.html">ADR-018</a> D11</strong> (<a href="../stories/s75.html">S75</a>, story branch): only an operator route may take the tenant id from its request, after the operator token is verified. It parses the id once and uses that value for the database and for Keycloak names. No route a tenant can reach may do this.</p>
+<p><strong>Condition changed by <a href="../adr/adr-018.html">ADR-018</a> D11</strong> (<a href="../stories/s75.html">S75</a>): only an operator route may take the tenant id from its request, after the operator token is verified. It parses the id once and uses that value for the database and for Keycloak names. No route a tenant can reach may do this.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-001-e1.html">&larr; ADR-001-E1: command inspection for continue-as-new</a><a class="next" href="../adr/adr-001-e4.html">ADR-001-E4: when the vulnerability scan runs, and what a failure blocks &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>

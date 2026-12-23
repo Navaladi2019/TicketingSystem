@@ -92,7 +92,7 @@ reactivation either.</li>
     API--&gt;&gt;U: 200 without A1, or 401 tenant_unresolved
 </pre></div></figure>
 <h2 id="cancelling-a-setup-deletes-accounts-s75">Cancelling a setup deletes accounts (S75)</h2>
-<p><a href="../adr/adr-018.html">ADR-018</a> D7, story branch. When an operator cancels a setup
+<p><a href="../adr/adr-018.html">ADR-018</a> D7. When an operator cancels a setup
 that never finished, the people who had already signed in through it have
 accounts in Keycloak. They must go, or their email addresses would block them
 in the corrected setup. A mistake here would delete a live customer's user, so
@@ -239,7 +239,7 @@ and <code>TestSyncRemovesAUserOfASuspendedTenant</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>Cancelling a failed setup (story branch):</p>
+<p>Cancelling a failed setup:</p>
 <table>
 <thead>
 <tr>

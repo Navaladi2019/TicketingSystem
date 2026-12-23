@@ -19,7 +19,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../system/index.html">system</a> / <span>nava-onboard</span></nav>
 <article>
 <h1 class="page-title">nava-onboard</h1>
-<p>The operator onboarding API, <code>POST /api/v1/operator/tenants</code>, in its own process. It also lists, suspends and reactivates tenants, cancels failed setups (S75, story branch), and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the <code>nava_onboard</code> and <code>nava_tenant_list</code> database URLs.</p>
+<p>The operator onboarding API, <code>POST /api/v1/operator/tenants</code>, in its own process. It also lists, suspends and reactivates tenants, cancels failed setups (S75), and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the <code>nava_onboard</code> and <code>nava_tenant_list</code> database URLs.</p>
 <table>
 <thead>
 <tr>
@@ -98,7 +98,7 @@ the body's.</p>
 <td><code>abandonTenant</code></td>
 <td><code>POST /api/v1/operator/tenants/{tenant}/abandon</code></td>
 <td>cancels a setup that never finished</td>
-<td>S75, story branch</td>
+<td>S75</td>
 </tr>
 <tr>
 <td><code>listTenantAudit</code></td>
@@ -246,7 +246,7 @@ refusal writes nothing. The checks run in this order:</p>
 <td><code>422 invalid_tenant_state_change</code></td>
 </tr>
 <tr>
-<td>The tenant is not <code>abandoned</code> (S75, story branch)</td>
+<td>The tenant is not <code>abandoned</code> (S75)</td>
 <td><code>409 tenant_abandoned</code></td>
 </tr>
 <tr>
@@ -283,7 +283,7 @@ changes.</li>
 </ul>
 <h2 id="cancel-a-failed-setup-s75">Cancel a failed setup (S75)</h2>
 <p><a href="../stories/s75.html">S75</a>, <a href="../adr/adr-018.html">ADR-018</a> (TICK-1524, TICK-1525,
-<code>internal/onboard/abandon.go</code>, story branch). What an operator does:
+<code>internal/onboard/abandon.go</code>). What an operator does:
 <a href="../operations/cancel-setup.html">Cancel a failed setup</a>.</p>
 <table>
 <thead>
@@ -474,13 +474,13 @@ nothing is saved.</p>
 <p>Keycloak can still refuse settings that pass this check. That is also <code>422 invalid_idp_config</code>, but the tenant row and its email domains are already
 saved. A corrected request then gets <code>409 idempotency_key_reuse</code> (same key) or
 <code>409 domain_claimed</code> (new key) until the failed setup is
-<a href="#cancel-a-failed-setup-s75">cancelled</a> (S75, story branch).</p>
+<a href="#cancel-a-failed-setup-s75">cancelled</a> (S75).</p>
 <h2 id="the-operators-command-nava-operator-s62">The operator's command: <code>nava-operator</code> (S62)</h2>
 <p><code>nava-operator tenant create</code> (<a href="../stories/s62.html">S62</a>) is the main way to call
 <code>onboardTenant</code>. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client <code>nava-operator-cli</code>)
 and the operator API. <code>tenant list</code> and <code>tenant show</code> (S63), and <code>tenant suspend</code>, <code>tenant reactivate</code> and <code>tenant history</code> (S67), and <code>tenant abandon</code>
-(S75, story branch), call the routes above. It opens no database and no Keycloak admin API, and no other operator
+(S75), call the routes above. It opens no database and no Keycloak admin API, and no other operator
 route has a command yet. It is not part of <code>nava</code>,
 which is offline by contract.</p>
 <ul>
@@ -510,7 +510,7 @@ tenant id, actor <code>onboarding</code> (ADR-004-A3 A3-15, TICK-1270): <code>Be
 <code>create</code>; <code>Bind</code> <code>update</code>; the admins and auditors pointers (and the
 <code>reconcile-auditors</code> P5-23 run) <code>update</code>; <code>Activate</code> <code>state_change</code>.
 A <a href="../database/audit.html#cancel-entries-s75">cancel</a> writes its own entries, as
-the operator (S75, story branch). A step whose guarded statement changed no row, as
+the operator (S75). A step whose guarded statement changed no row, as
 on a replay of <code>onboardTenant</code>, writes nothing (A3-14). A COMMIT that changes
 a lifecycle row without its entry fails with <code>23514 platform_audit_missing</code>.
 Operators read one tenant's entries with

@@ -140,7 +140,7 @@ bin/nava-operator tenant create \
 <ul>
 <li><strong>No email is sent.</strong> The invitation is a pending record; the customer's admin signs in with their company login, and group sync then lets them in (5 minutes by default).</li>
 <li><strong>The admin cannot sign in through a made-up login system.</strong> The kit points the new tenant at a test one before that step.</li>
-<li><strong>A setup that fails halfway keeps the customer's email domain reserved</strong> until the same key finishes it. If Keycloak itself refused the sign-in settings, the same key cannot finish it. <a href="../stories/s75.html">S75</a> (story branch) adds cancelling it.</li>
+<li><strong>A setup that fails halfway keeps the customer's email domain reserved</strong> until the same key finishes it. If Keycloak itself refused the sign-in settings, the same key cannot finish it. <a href="../stories/s75.html">S75</a> adds cancelling it.</li>
 <li><strong>Only creating a tenant has a command in this story.</strong> <a href="../stories/s63.html">S63</a> adds <code>tenant list</code> and <code>tenant show</code>. The other operator routes are API only.</li>
 </ul>
 </article>

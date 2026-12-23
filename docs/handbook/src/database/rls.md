@@ -31,7 +31,7 @@ On `tenants`, S63 adds two pinned policies,
 change of state is legal is decided by a
 [trigger](tenancy.md#states-and-suspension-s63), not by policies.
 
-S75 (story branch) adds `tenants_abandon` on `tenants`, and `binding_release`
+S75 adds `tenants_abandon` on `tenants`, and `binding_release`
 and `binding_onboard_select` on `tenant_identity_binding`, all for
 `nava_onboard` on its own transaction's tenant. `email_domain_release` now
 needs the tenant to be `abandoned`, not `provisioning`

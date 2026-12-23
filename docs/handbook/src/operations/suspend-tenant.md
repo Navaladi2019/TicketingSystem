@@ -62,7 +62,7 @@ Open the [tunnel](listeners.md#tunnels) and sign in as an operator, with your on
 | "Someone else changed this tenant" | Read `tenant history`, then run it again if it is still needed |
 | Already suspended, or already active | Nothing: no change request was sent |
 | The tenant is `provisioning` | It can't be suspended until its setup is finished |
-| The tenant is `abandoned` | Its setup was [cancelled](cancel-setup.md) (S75, story branch). It can be neither suspended nor reactivated |
+| The tenant is `abandoned` | Its setup was [cancelled](cancel-setup.md) (S75). It can be neither suspended nor reactivated |
 | Exit `3`: network or server error | The change may have been made. Read `tenant history` before repeating it |
 
 ## Who gets told

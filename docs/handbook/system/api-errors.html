@@ -118,7 +118,7 @@
 <td><code>invalid_tenant_state_change</code></td>
 </tr>
 <tr>
-<td><code>abandonTenant</code> (S75, story branch)</td>
+<td><code>abandonTenant</code> (S75)</td>
 <td><code>invalid_abandon_request</code></td>
 </tr>
 <tr>
@@ -495,7 +495,7 @@ not only an edit. Refusals are counted by <code>nava.external.refused</code>, by
 <p><code>setTenantState</code> also answers <code>428 if_match_required</code> and <code>412 version_conflict</code>; <code>listTenantAudit</code> answers <code>400 invalid_cursor</code> for an
 <code>after</code> that is not an entry of that tenant.</p>
 <h2 id="cancel-codes-s75">Cancel codes (S75)</h2>
-<p>Added by <a href="../stories/s75.html">S75</a> (<a href="../adr/adr-018.html">ADR-018</a>, story branch).
+<p>Added by <a href="../stories/s75.html">S75</a> (<a href="../adr/adr-018.html">ADR-018</a>).
 What an operator does about each: <a href="../operations/cancel-setup.html#if-the-command-refuses">Cancel a failed setup</a>.</p>
 <table>
 <thead>

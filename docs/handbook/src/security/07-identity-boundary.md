@@ -91,7 +91,7 @@ sequenceDiagram
 
 ## Cancelling a setup deletes accounts (S75)
 
-[ADR-018](../adr/adr-018.md) D7, story branch. When an operator cancels a setup
+[ADR-018](../adr/adr-018.md) D7. When an operator cancels a setup
 that never finished, the people who had already signed in through it have
 accounts in Keycloak. They must go, or their email addresses would block them
 in the corrected setup. A mistake here would delete a live customer's user, so
@@ -167,7 +167,7 @@ Outside users and group sync (real PostgreSQL):
 | In A's transaction, none of B's rows are visible; with no tenant set, 0 rows | `TestTICK1510TenantWall` |
 | Red proof: with the old policies, the old query fails on an outside user | `TestTICK1510OldPoliciesFailTheOldBuild` |
 
-Cancelling a failed setup (story branch):
+Cancelling a failed setup:
 
 | Case | Test | Runs on |
 |---|---|---|

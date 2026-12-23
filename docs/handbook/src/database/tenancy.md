@@ -66,7 +66,7 @@ Design notes and migration timings:
 ## A cancelled setup (S75)
 
 [S75](../stories/s75.md), [ADR-018](../adr/adr-018.md) D1 and D9 (TICK-1522,
-migration `20261222020000`, story branch). `abandoned` is final. The tenant's
+migration `20261222020000`). `abandoned` is final. The tenant's
 row stays, so an old request, or one still running, cannot revive the setup.
 
 A cancel uses two transactions, with the clean-up in Keycloak between them:

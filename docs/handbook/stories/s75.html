@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S75: Cancel a customer setup that failed halfway</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S75: Cancel a customer setup that failed halfway</h1>
-<p>Story TICK-1521 (PLAN-018, <a href="../adr/adr-018.html">ADR-018</a> and its erratum <a href="../adr/adr-018-e1.html">E1</a>). Status: <strong>in progress</strong>, on the story branch <code>TICK-1521/s75-cancel-setup</code>. Tasks: TICK-1522 the database (#1415), TICK-1523 the removal from Keycloak (#1422), TICK-1524 the checks in setup (#1420), TICK-1525 the route, command, console and kit (#1427, #1428), and this page TICK-1526.</p>
+<p>Story TICK-1521 (PLAN-018, <a href="../adr/adr-018.html">ADR-018</a> and its erratum <a href="../adr/adr-018-e1.html">E1</a>). Status: <strong>delivered</strong>, accepted 2026-12-23 (story PR #1430). Tasks: TICK-1522 the database (#1415), TICK-1523 the removal from Keycloak (#1422), TICK-1524 the checks in setup (#1420), TICK-1525 the route, command, console and kit (#1427, #1428), and this page TICK-1526 (#1429).</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>The user here is our own <strong>operator</strong>, who runs the platform. A <strong>tenant</strong> is one customer.</p>
 <p>A setup that stops halfway keeps the customer's email domain reserved. If its details were wrong, a corrected setup was refused, and only a manual database edit helped. Now the operator:</p>
@@ -119,7 +118,7 @@
 <h2 id="how-to-try-it">How to try it</h2>
 <p>The kit makes a setup that Keycloak refuses, then cancels it: <a href="../../../docs/acceptance/S75/README.md"><code>docs/acceptance/S75/README.md</code></a>. <code>scripts/acceptance/s75.sh</code> runs all five story steps on a fresh stack. The Bruno folder <code>S75</code> calls the route directly, with its refusals.</p>
 <h2 id="evidence">Evidence</h2>
-<p>The kit passed on a fresh stack in GitHub Actions at <code>4589ee8f2</code>, with S69 merged in (<a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/51365571373">run 51365571373</a>). Full CI passed on the same commit (<a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/51365571369">run 51365571369</a>), including the cancel tests against a real Keycloak. The verdict is added here when the story is accepted.</p>
+<p>The kit passed on a fresh stack in GitHub Actions at <code>76e9e4884</code> (<a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/51399391044">run 51399391044</a>; <a href="../../../docs/acceptance/S75/fresh-stack-run.txt">transcript</a>, ending in <code>s75: PASS</code>). Full CI, with all the cancel tests against a real Keycloak, runs on the story PR #1430, which merges only when it is green. Verdict: <strong>ACCEPTED</strong> on TICK-1521, 2026-12-23.</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>Upgrade every <code>nava-onboard</code> before the first cancel.</strong> An older one would resume a cancelled setup.</li>

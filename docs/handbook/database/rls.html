@@ -38,7 +38,7 @@ an outside user
 <code>tenants_list</code> and <code>email_domain_list</code>, for <code>nava_tenant_list</code> only. Which
 change of state is legal is decided by a
 <a href="../database/tenancy.html#states-and-suspension-s63">trigger</a>, not by policies.</p>
-<p>S75 (story branch) adds <code>tenants_abandon</code> on <code>tenants</code>, and <code>binding_release</code>
+<p>S75 adds <code>tenants_abandon</code> on <code>tenants</code>, and <code>binding_release</code>
 and <code>binding_onboard_select</code> on <code>tenant_identity_binding</code>, all for
 <code>nava_onboard</code> on its own transaction's tenant. <code>email_domain_release</code> now
 needs the tenant to be <code>abandoned</code>, not <code>provisioning</code>

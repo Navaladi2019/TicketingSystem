@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../operations/index.html">operations</a> / <span>Cancel a failed setup</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">Cancel a failed setup</h1>
-<p>For an operator whose customer setup stopped halfway and cannot be finished (<a href="../stories/s75.html">S75</a>, <a href="../adr/adr-018.html">ADR-018</a>, story branch). Cancelling removes what the setup made and frees the customer's email domains.</p>
+<p>For an operator whose customer setup stopped halfway and cannot be finished (<a href="../stories/s75.html">S75</a>, <a href="../adr/adr-018.html">ADR-018</a>). Cancelling removes what the setup made and frees the customer's email domains.</p>
 <p><strong>First ask: were the settings right?</strong> If yes, and you still have the key, don't cancel. Repeat <code>tenant create</code> with the same key and the same answers, and the setup carries on. Cancel when the details were wrong, the key is lost, or the customer withdrew.</p>
 <h2 id="before-the-first-cancel">Before the first cancel</h2>
 <p><strong>Upgrade every <code>nava-onboard</code>.</strong> An older one does not know the state <code>abandoned</code> and would resume a cancelled setup.</p>

@@ -647,10 +647,14 @@ stories:
   - id: S75
     issue: TICK-1521
     title: Cancel a customer setup that failed halfway
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-23
+    verdict_comment: "TICK-1521 VERDICT: ACCEPTED; fresh-stack run 51399391044"
     bruno: S75
     evidence:
       - docs/acceptance/S75/README.md
+      - docs/acceptance/S75/fresh-stack-run.txt
   - id: S76
     issue: TICK-1530
     title: See and hand out tickets that no team has

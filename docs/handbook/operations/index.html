@@ -74,7 +74,7 @@
 </tr>
 <tr>
 <td><a href="../operations/cancel-setup.html">Cancel a failed setup</a></td>
-<td>Remove a customer setup that stopped halfway and free its email domains, what each refusal means, and the upgrade rule before the first cancel (S75, story branch)</td>
+<td>Remove a customer setup that stopped halfway and free its email domains, what each refusal means, and the upgrade rule before the first cancel (S75)</td>
 </tr>
 <tr>
 <td><a href="../operations/troubleshooting.html">Troubleshooting</a></td>
@@ -107,7 +107,7 @@
 <li><strong>Tenant onboarding</strong> is <code>nava-operator tenant create</code> (<a href="../stories/s62.html">S62</a>). It calls <code>nava-onboard</code>, an internal API that is never published, so open the <a href="../operations/listeners.html#tunnels">tunnel</a> first. Its flags and exit codes, the request, its validation and how to recover a half-provisioned tenant are in <a href="../../../docs/operator/onboarding.md">docs/operator/onboarding.md</a>. The cursor keyring is in <a href="../../../docs/operator/cursor-keyring.md">docs/operator/cursor-keyring.md</a>.</li>
 <li><strong>Looking tenants up</strong> is <code>nava-operator tenant list</code> and <code>tenant show &lt;id&gt;</code> (<a href="../stories/s63.html">S63</a>), through the same tunnel. They only read.</li>
 <li><strong>Suspending and reactivating a tenant</strong> is <code>nava-operator tenant suspend</code> and <code>tenant reactivate</code>; <code>tenant history</code> shows who did it (<a href="../stories/s67.html">S67</a>, <a href="../operations/suspend-tenant.html">steps</a>). Every operator command needs a one-time code.</li>
-<li><strong>Cancelling a setup that failed halfway</strong> is <code>nava-operator tenant abandon &lt;id&gt;</code> (<a href="../stories/s75.html">S75</a>, story branch, <a href="../operations/cancel-setup.html">steps</a>).</li>
+<li><strong>Cancelling a setup that failed halfway</strong> is <code>nava-operator tenant abandon &lt;id&gt;</code> (<a href="../stories/s75.html">S75</a>, <a href="../operations/cancel-setup.html">steps</a>).</li>
 <li><strong><code>nava audit verify &lt;file&gt;</code></strong> checks an audit export (<code>nava.audit.export/v1</code>, JSONL or CSV) with no database and no network. <code>task build</code> writes it to <code>bin/nava</code>. Its exit codes are a contract: 0 every line verified, 1 tampered (the first failing line is reported), 2 usage error, 3 an erasure entry is not sealed yet, 4 unverifiable, 5 nothing sealed in the window. The audit chain itself is on the <a href="../adr/adr-004.html">ADR-004 page</a>.</li>
 </ul>
 <h2 id="commands-at-a-glance">Commands at a glance</h2>

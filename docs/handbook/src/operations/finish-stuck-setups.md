@@ -50,6 +50,6 @@ flowchart LR
 
 ## If one can't be finished
 
-It stays `provisioning`, and its email domains stay reserved. This happens when the original key or request is lost, or when Keycloak itself refused the sign-in settings. Note its id and go on: it does not block the upgrade. Once every `nava-onboard` runs the S75 release (story branch), [cancel it](cancel-setup.md) and set the customer up again. Don't cancel earlier: an older `nava-onboard` would resume a cancelled setup.
+It stays `provisioning`, and its email domains stay reserved. This happens when the original key or request is lost, or when Keycloak itself refused the sign-in settings. Note its id and go on: it does not block the upgrade. Once every `nava-onboard` runs the S75 release, [cancel it](cancel-setup.md) and set the customer up again. Don't cancel earlier: an older `nava-onboard` would resume a cancelled setup.
 
 More on recovering a setup: [`docs/operator/onboarding.md`](../../../operator/onboarding.md#steps-and-recovery).
