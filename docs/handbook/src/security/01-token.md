@@ -4,9 +4,9 @@ section: security
 status: delivered
 sources: [internal/identity/keycloak/keycloak.go, docs/security/identity-ci5.md, docs/architecture/tenant-resolution.md]
 evidence: [docs/security/identity-ci5.md]
-adrs: [ADR-001, ADR-016]
+adrs: [ADR-001, ADR-016, ADR-017]
 invariants: [I2]
-stories: [S3, S67]
+stories: [S3, S67, S69]
 packages: [internal/identity/keycloak, internal/identitystack]
 tests: [TestVerifyMatrix, TestIDTokenRejected, TestRealmKeyCannotSignForAnotherIssuer, TestUnknownIssuerMakesNoRequest, TestUnknownKidsFetchAtMostOncePer30s, TestConcurrentUnknownKidsShareOneFetch, TestRotatedKeyAcceptedWithoutRestart, TestDiscoveryDocumentChecked, TestJWKSURIUnderIssuer, TestDiscoveryJWKSOnOtherHostNotFetched, TestErrorsCarryNoTokenValues, TestOperatorAllowList, TestTenantCannotRequestOperatorAudience, TestTenantCannotExchangeForOperatorAudience, TestForgedIssuerTokenRejectedByAPI, TestCI5, TestKC2612FixtureOrgPickerTamperSucceeds, TestTwoPinnedIssuersLoadKeysThroughOneFetchBase, TestEachRealmsTokenIsRefusedAtTheOtherService, TestNavaTokenShapedLikeAnOperatorIsRefusedByOnboard]
 ---
@@ -34,6 +34,9 @@ applies:
   signing key for RS256 (no `none`, no HS256 signed with the public key).
 - `exp` is required; `exp` and `nbf` allow 30 s of clock skew.
 - `typ` must be `Bearer` and `azp` set, so an ID token is refused.
+- `azp` must not be `nava-portal` (S69, [ADR-017](../adr/adr-017.md) D16). That
+  client id is [reserved](11-host-apps.md#s69-the-reserved-client-id-nava-portal);
+  Keycloak never issues it.
 - One audience per resolver: `nava-api` for tenants, `nava-operator-api` for
   operators. An operator must also be on `Config.Operators`, so a role
   mapping alone never makes anyone an operator.

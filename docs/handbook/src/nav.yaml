@@ -528,6 +528,8 @@
             label: "Suspend a customer"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
+          - page: stories/s69.md
+            label: "Outside users see only their own tickets"
           - page: stories/s76.md
             label: "The No group queue"
           - page: stories/s77.md
@@ -566,6 +568,8 @@
       label: "Upgrade: finish stuck setups"
     - page: operations/move-operators.md
       label: "Upgrade: move operators"
+    - page: operations/outside-users-upgrade.md
+      label: "Upgrade: outside users"
     - page: operations/suspend-tenant.md
       label: "Suspend a tenant"
     - page: operations/troubleshooting.md

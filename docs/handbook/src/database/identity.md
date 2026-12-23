@@ -2,10 +2,10 @@
 title: "Identity and directory"
 section: database
 status: delivered
-tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
-adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1]
-stories: [S24, S46, S58, S68, S53]
-sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go]
+tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1]
+stories: [S24, S46, S58, S68, S53, S69]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -40,8 +40,8 @@ only from these rows.
   recorded with `federated_links = []` and no email only when its client is
   an active `integration` client in `embedding_client_registry` and the
   account is in exactly one tenant. `nava_groupsync` writes `kind` on INSERT
-  only (no UPDATE grant), `principals_kind_check` admits the two values, and a
-  row of the other kind is tombstoned, never rewritten. Rules and runbook:
+  only (no UPDATE grant), its INSERT policy refuses a third kind, `external`
+  ([below](#outside-users-s69)), and a row of the other kind is tombstoned, never rewritten. Rules and runbook:
   [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821),
   boundary: [integration principals](../security/12-integration-principals.md).
 - **Display names (S46).** `principals.display_name` (`text`, nullable,
@@ -83,10 +83,10 @@ only from these rows.
 
 ## Outside users and group sync (S68)
 
-[ADR-017](../adr/adr-017.md) will add a third `kind`, `external`: an outside
-user, such as a tenant's customer, who has no Keycloak id. The schema still
-refuses that kind (S69 allows it), but its protection is already in place:
-**group sync cannot see, change or create an outside user.** A row with no
+[ADR-017](../adr/adr-017.md) adds a third `kind`, `external`: an outside
+user, such as a tenant's customer, who has no Keycloak id
+([below](#outside-users-s69)). **Group sync cannot see, change or create an
+outside user.** A row with no
 Keycloak id would stop its tenant's sync, and staff who leave would keep
 their access.
 
@@ -108,6 +108,47 @@ Migration `20261210205000` (TICK-1510) splits the policies on `principals`.
 - The API and the workers see every row of their own tenant, as before.
 - Group sync's own query also skips rows with no Keycloak id, so the new
   program works before the migration runs, and the old one works after it.
+
+## Outside users (S69)
+
+Built by [S69](../stories/s69.md) (TICK-1512, ADR-017 D1 and D14), migrations
+`20261221170000` and `20261221170100`. The schema now accepts outside users,
+but **no role can create one yet**: `principals_insert` is the only INSERT
+policy and refuses the kind (`TestTICK1512NobodyCreatesAnExternalPrincipal`).
+S70 adds the role that can.
+
+| Rule | Enforced by |
+|---|---|
+| An outside user has no Keycloak id; everyone else has one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
+| `kind` is `user`, `integration` or `external`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
+| A tenant can hold any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
+| They have no groups, even if a `group_members` row exists | `pgstore.Principal`, `authz.PrincipalOf` |
+| They are never an assignee | The record pipeline answers as for an unknown user (`TestExternalAssigneeAnswersAsAnUnknownUser`) |
+
+`nava_worker` may now read `principals.kind`, so a caller it builds carries the
+right kind.
+
+**`external_access_settings`** holds what a tenant opens to its outside users:
+at most one row per tenant, and **no row means everything is off**. S69 reads
+this part of `doc`:
+
+```json
+{"enabled": false, "types": {"<entity type key>": {"read": ["<field>"], "write": ["<field>"]}}}
+```
+
+- **Read on every outside user's request, never cached** (`externalaccess.Load`).
+  While `enabled` is false, no type is open. The two publish checks still apply
+  ([metadata engine](../system/core-metadata.md#types-outside-users-can-reach-s69)).
+- A key the code does not read is ignored; a value of the wrong type is an error.
+- Only `nava_app` has a grant: `SELECT`, `INSERT`, and `UPDATE` of `version`
+  and `doc`. No role may `DELETE`: access is switched off in `doc`. RLS is
+  forced. No API writes it until S70.
+- Every write needs an [audit entry](audit.md) with subject type
+  `external_access_settings`, checked at commit
+  (`TestTICK1512SettingsIsolationAndAudit`).
+
+**No rollback after the first outside user:** see
+[Upgrade: outside users](../operations/outside-users-upgrade.md#going-back).
 
 ## Diagram
 

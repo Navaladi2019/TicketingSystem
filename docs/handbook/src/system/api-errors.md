@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -34,7 +34,7 @@ Every error is RFC 9457 `application/problem+json`. Its `code` comes from one re
 |---|---|---|
 | 400 | `validation_failed`, `invalid_cursor`, `masked_field` | The request does not match the OpenAPI contract, including JSON that does not parse, or a bad cursor or masked field |
 | 401 | `invalid_token`, `tenant_unresolved` | No valid token, or the token maps to no tenant |
-| 403 | `forbidden`, `tenant_suspended` | The token does not allow the operation, or the caller's whole organization is suspended |
+| 403 | `forbidden`, `tenant_suspended`, `external_not_allowed` | The token does not allow the operation, the caller's whole organization is suspended, or the operation is closed to outside users |
 | 409 | `idempotency_key_reuse`, `domain_claimed` and others | Conflict with stored state |
 | 422 | `record_invalid`, `invalid_definition`, … | The body parses but is not accepted |
 | 429 | `rate_limited` | Retry after `Retry-After`; other tenants are not affected |
@@ -68,7 +68,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 
 ```mermaid
 flowchart LR
-  A["cors, authn, client gate, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
+  A["cors, authn, external gate, client gate, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
   S -- "duplicate / invalid_utf8" --> R["422, the route's code"]
   S -- "clean, bytes unchanged" --> V["OpenAPI validator"]
   V --> H["handler parser (strictjson.Unmarshal, encoding/json/v2)"]
@@ -85,7 +85,8 @@ through one fixed chain (`internal/server/api.go`):
 |---|---|---|---|
 | 1 | `cors` (`internal/platform/cors`) | 204 to a preflight | Outermost. With an `Origin`, every response, 401, 403 and 429 included, echoes it in `Access-Control-Allow-Origin` with `Vary: Origin` and exposes `ETag, Location, Retry-After`. A preflight answers `GET, POST, PUT, PATCH, DELETE`, `Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK` and `Max-Age: 7200` with no lookup. Never `Allow-Credentials`. No `Origin`: no CORS headers. The echo is not an access decision. |
 | 2 | `authn` (`internal/platform/auth`) | 401 | Resolves the tenant and sets `Principal.ClientID` from the token's `azp`. |
-| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
+| 2a | external gate (`internal/server/external_gate.go`, S69) | 403 `external_not_allowed`, 403 `forbidden` | Staff and integrations pass. An outside user passes only on operations marked `x-nava-external: true`. Any other kind is refused. |
+| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. `nava-portal` passes only for an outside user, with no lookup; an outside user with any other id is refused (S69). Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
 | 4 | `ratelimit` | 429 `rate_limited` with `Retry-After` | Tenant bucket, plus the host app's `(tenant, client)` sub-bucket of `rate_limit_share`; both tokens or neither. |
 | 5 | `idempotency`, then `StrictBody` | 400, 409, 422 | As below. |
 
@@ -182,6 +183,24 @@ Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; 
 | `masked_field` | 400 | the same caller filters on one | none |
 
 A record error's pointer is `/data/<field>`; a definition error's is under `/definition/categories`.
+
+## Outside user codes (S69)
+
+Added by [S69](../stories/s69.md) ([ADR-017](../adr/adr-017.md) D9 and D17).
+
+| Code | Status | When |
+|---|---|---|
+| `external_not_allowed` | 403 | An outside user calls an operation that is not open to them. It is answered right after sign-in is checked: no rate-limit token is used, no idempotency row is written and the body is not read. An unknown path or method keeps its 404 or 405 |
+| `external_unique_field` | 422 | A create or publish of a type on the tenant's outside-access list has a unique field that outside users may write. Pointer `/definition/schema/properties/<field>`. Nothing is written |
+| `external_requester_missing` | 422 | The same, and the type has no requester field, so its tickets would have no owner. Pointer `/definition/fixed_columns`. Nothing is written |
+
+A type that breaks both rules answers `external_unique_field`, with both pointers
+in `errors`.
+
+An operation is opened by the extension `x-nava-external: true` in the OpenAPI
+files. `TestExternalMarkedOperationsAreExactlyE16` pins the list to the 13 that
+[ADR-017-E1](../adr/adr-017-e1.md) names, so opening another one takes a decision,
+not only an edit. Refusals are counted by `nava.external.refused`, by route.
 
 ## Suspension codes (S67)
 

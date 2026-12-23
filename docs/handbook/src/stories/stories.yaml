@@ -630,6 +630,10 @@ stories:
     evidence:
       - docs/acceptance/S68/README.md
       - docs/acceptance/S68/fresh-stack-run.txt
+  - id: S69
+    issue: TICK-1504
+    title: Outside users are limited to their own tickets
+    status: in-progress
   - id: S76
     issue: TICK-1530
     title: See and hand out tickets that no team has

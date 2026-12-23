@@ -4,7 +4,7 @@ section: database
 status: in-progress
 tables: [comments, record_links]
 adrs: [ADR-001, ADR-004]
-stories: [S12]
+stories: [S12, S69]
 sources: [docs/data/comments-links.md, db/migrations/20261201120200_comments_record_links.sql, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, db/migrations/20261201120100_audit_log_subject_comment_record_link_validate.sql, db/grants.yaml, db/audited-tables.yaml, internal/records/store/comments.go]
 tests: [TestTick902Grants, TestTick902TenantIsolation, TestTick902InsertOnly, TestTick902AuditCommitCheck, TestTick902Checks, TestTick902IndexSet, TestTick902SubjectTypes]
 ---
@@ -16,7 +16,9 @@ tests: [TestTick902Grants, TestTick902TenantIsolation, TestTick902InsertOnly, Te
   who reads the record sees it) or `internal` (a **work note**: only a caller
   holding the ACL op `internal` sees or adds one, see [Access control and
   masks](acl.md#the-op-internal-s12)). `body` is 1 to 65,536 characters.
-  `author_id` names the principal who wrote it.
+  `author_id` names the principal who wrote it. The API hides it from an
+  outside user, except on their own comments
+  ([person ids and labels](../system/core-write-pipeline.md#person-ids-and-labels-s69)).
 - **`record_links`**: one row per link between two records of the same
   tenant. `link_type` is `relates_to`, the only type so far. The link is
   stored once, from `source_record_id` to `target_record_id`, and shows on
