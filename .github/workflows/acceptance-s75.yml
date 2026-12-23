@@ -1,0 +1,72 @@
+# Story S75 acceptance kit (TICK-1521, TICK-1525): cancel a failed setup with
+# `nava-operator tenant abandon`, on a fresh stack in GitHub Actions. Runs
+# scripts/acceptance/s75.sh, which a human runs the same way on a laptop
+# (docs/acceptance/S75/README.md). Not part of the ci workflow.
+#
+# Triggers: a pull request into the S75 story branch that touches the command,
+# the route, the kit or this file, and a manual run (workflow_dispatch).
+name: acceptance-s75
+
+on:
+  pull_request:
+    branches: ['TICK-1521/s75-cancel-setup']
+    paths:
+      - 'cmd/nava-operator/**'
+      - 'cmd/nava-onboard/**'
+      - 'internal/onboard/**'
+      - 'internal/identity/keycloak/**'
+      - 'internal/server/operator_*.go'
+      - 'internal/audit/platform/**'
+      - 'internal/operatorcli/**'
+      - 'internal/identitystack/s75_acceptance_test.go'
+      - 'api/paths/operator.yaml'
+      - 'compose.yaml'
+      - 'scripts/acceptance/s75.sh'
+      - 'docs/acceptance/S75/**'
+      - '.github/workflows/acceptance-s75.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-s75-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s75-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: nava-s75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Image tag
+        run: echo "NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)" >> "$GITHUB_ENV"
+      - name: Fresh stack
+        run: sh scripts/acceptance/fresh-stack.sh
+      - name: S75 kit
+        shell: bash
+        run: sh scripts/acceptance/s75.sh | tee docs/acceptance/S75/fresh-stack-run.txt
+      - name: Stack state on failure
+        if: failure()
+        run: docker compose ps -a || true
+      - name: S75 transcript
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s75-acceptance-transcript
+          path: docs/acceptance/S75/fresh-stack-run.txt
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v || true

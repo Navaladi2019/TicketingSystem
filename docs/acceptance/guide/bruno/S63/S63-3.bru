@@ -23,17 +23,17 @@ tests {
     expect(b.tenants.map(t => t.id)).to.include('00000000-0000-4000-8000-0000000000a1');
   });
   test('only the listed fields', () => b.tenants.forEach(t =>
-    expect(Object.keys(t).sort()).to.eql(['created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
+    expect(Object.keys(t).sort()).to.eql(['cleanup_pending', 'created_at', 'display_name', 'domains', 'id', 'state', 'state_version'])));
   test('newest first', () => {
     for (let i = 1; i < b.tenants.length; i++) expect(b.tenants[i - 1].created_at >= b.tenants[i].created_at).to.eql(true);
   });
   test('a valid state and sorted domains', () => b.tenants.forEach(t => {
-    expect(['provisioning', 'active', 'suspended']).to.include(t.state);
+    expect(['provisioning', 'active', 'suspended', 'abandoned']).to.include(t.state);
     expect(t.domains).to.eql([...t.domains].sort());
   }));
   bru.setVar('s63_count', String(b.tenants.length));
 }
 
 docs {
-  Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted) and `created_at`, and nothing else. Newest first.
+  Each entry has `id`, `display_name` (null when unset), `state`, `state_version`, `domains` (sorted), `cleanup_pending` and `created_at`, and nothing else. Newest first.
 }

@@ -1,0 +1,30 @@
+meta {
+  name: S75.6 abandonTenant 422: tenant A's domain typed
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{seed_domain_a}}","reason_code":"wrong_details"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_abandon_request', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/confirm_domain'));
+}
+
+docs {
+  Another tenant's domain is refused, and nothing changes.
+}

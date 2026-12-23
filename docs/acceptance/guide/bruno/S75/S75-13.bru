@@ -1,0 +1,30 @@
+meta {
+  name: S75.13 setTenantState 409: a cancelled tenant
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: "2"
+  Content-Type: application/json
+}
+
+body:json {
+  {"state":"active","reason_code":"other"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_abandoned', 409);
+}
+
+docs {
+  A cancelled setup can be neither suspended nor reactivated.
+}
