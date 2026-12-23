@@ -509,7 +509,7 @@ What an operator does about each: <a href="../operations/cancel-setup.html#if-th
 <tr>
 <td><code>onboarding_abandoned</code></td>
 <td>409</td>
-<td><code>onboardTenant</code> with the request key of a cancelled setup, whatever the body, or a running setup that finds it was cancelled. Use a new <code>Idempotency-Key</code></td>
+<td><code>onboardTenant</code> with the request key of a cancelled setup, with any valid body, or a running setup that finds it was cancelled. Use a new <code>Idempotency-Key</code></td>
 </tr>
 <tr>
 <td><code>tenant_abandoned</code></td>
@@ -534,7 +534,7 @@ What an operator does about each: <a href="../operations/cancel-setup.html#if-th
 <tr>
 <td><code>abandon_conflict</code></td>
 <td>409</td>
-<td>An account or the IdP is tied to something outside the tenant. A person removes the tie in Keycloak, then repeats the cancel</td>
+<td>An account or the IdP is tied to something outside the tenant. The tenant is still <code>provisioning</code> if the tie was found first, else <code>abandoned</code> with its clean-up pending; the domains stay reserved. A person removes the tie in Keycloak, then repeats the cancel</td>
 </tr>
 <tr>
 <td><code>abandon_incomplete</code></td>

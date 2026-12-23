@@ -96,8 +96,13 @@
 </tr>
 <tr>
 <td>409 <code>abandon_conflict</code></td>
-<td>Something outside the tenant is tied to it in Keycloak</td>
+<td>Something outside the tenant is tied to it in Keycloak. The tenant is still <code>provisioning</code> if the tie was found first, else <code>abandoned</code> with its clean-up pending. Its domains stay reserved either way</td>
 <td>See the next section</td>
+</tr>
+<tr>
+<td>404 <code>not_found</code></td>
+<td>No tenant has this id</td>
+<td>Check the id</td>
 </tr>
 </tbody>
 </table>
@@ -130,7 +135,7 @@
 </tr>
 </tbody>
 </table>
-<p>With no such warning, look the domain up with <code>nava-operator tenant list --domain &lt;domain&gt;</code>: an earlier setup may still hold it.</p>
+<p>With no such warning, or one without a <code>holder_alias</code> (Keycloak's search failed or found no holder), look the domain up with <code>nava-operator tenant list --domain &lt;domain&gt;</code>: an earlier setup may still hold it.</p>
 <h2 id="what-is-recorded">What is recorded</h2>
 <p><code>nava-operator tenant history &lt;id&gt;</code> shows who cancelled, when and why. <code>nava-onboard</code> also logs one warning line, "tenant setup cancelled", with counts of accounts deleted and left alone, and no email address or domain.</p>
 </article>

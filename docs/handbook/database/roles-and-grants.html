@@ -1780,12 +1780,15 @@ allowed only with a <code>mirror_exempt</code> entry <code>{role, privilege, rea
 in the manifest. An <code>UPDATE</code> entry must list the columns it covers in
 <code>columns:</code> and covers only those. The manifest fails to load if the list is
 missing or empty, if a name is not a lower-case identifier, or if <code>columns:</code>
-appears on an <code>INSERT</code> or <code>DELETE</code> entry (TICK-1286). Today there are two:
+appears on an <code>INSERT</code> or <code>DELETE</code> entry (TICK-1286). Today they are:
 <code>nava_groupsync</code> <code>DELETE</code> on <code>tenant_admin_group</code> and <code>tenant_auditor_group</code>
 (Keycloak is the source, and the delete may also come through
-<code>REFERENCES groups ON DELETE CASCADE</code>), and <code>nava_app</code> <code>UPDATE</code> on <code>tenants</code>
-with <code>columns: [time_zone]</code> (audited as <code>tenant_setting</code> in the tenant's own
-log).</p>
+<code>REFERENCES groups ON DELETE CASCADE</code>); <code>nava_app</code> <code>UPDATE</code> on <code>tenants</code>
+with <code>columns: [time_zone, display_name, access_two_person]</code> (audited as
+<code>tenant_setting</code> in the tenant's own log); and <code>nava_onboard</code> <code>UPDATE</code> on
+<code>tenants</code> with <code>columns: [access_two_person]</code>, the
+<a href="../database/audit.html#the-two-person-override-s53">two-person override</a>, which has its own
+commit check.</p>
 <p><strong>CI-A3 (<code>internal/db/audited</code>, <code>checkPlatformWrites</code>)</strong> reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,
 membership and <code>PUBLIC</code> included, and fails when:</p>

@@ -55,7 +55,8 @@ Reasons: `wrong_details`, `customer_withdrew`, `duplicate`, `other`. `--referenc
 | 409 `tenant_busy` | A setup or a cancel of this tenant is running. Nothing changed | Wait, then repeat |
 | 503 `retry_later` | Keycloak could not be checked, or no connection was free. Nothing changed | Repeat |
 | 503 `abandon_incomplete` | Cancelled, but the clean-up stopped. The domains are still reserved | Repeat until it succeeds. The list says `(clean-up pending)` until then |
-| 409 `abandon_conflict` | Something outside the tenant is tied to it in Keycloak | See the next section |
+| 409 `abandon_conflict` | Something outside the tenant is tied to it in Keycloak. The tenant is still `provisioning` if the tie was found first, else `abandoned` with its clean-up pending. Its domains stay reserved either way | See the next section |
+| 404 `not_found` | No tenant has this id | Check the id |
 
 ## Clearing a conflict
 
@@ -77,7 +78,7 @@ When Keycloak causes a `domain_claimed`, the `nava-onboard` log has a warning, "
 | `holder_alias` names a cancelled tenant | Cancel that tenant again, then repeat the setup with the **same** key |
 | It comes back after that | Cancel the new tenant too, then set up with a **new** key |
 
-With no such warning, look the domain up with `nava-operator tenant list --domain <domain>`: an earlier setup may still hold it.
+With no such warning, or one without a `holder_alias` (Keycloak's search failed or found no holder), look the domain up with `nava-operator tenant list --domain <domain>`: an earlier setup may still hold it.
 
 ## What is recorded
 

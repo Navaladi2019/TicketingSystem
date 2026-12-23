@@ -225,12 +225,12 @@ What an operator does about each: [Cancel a failed setup](../operations/cancel-s
 
 | Code | Status | When |
 |---|---|---|
-| `onboarding_abandoned` | 409 | `onboardTenant` with the request key of a cancelled setup, whatever the body, or a running setup that finds it was cancelled. Use a new `Idempotency-Key` |
+| `onboarding_abandoned` | 409 | `onboardTenant` with the request key of a cancelled setup, with any valid body, or a running setup that finds it was cancelled. Use a new `Idempotency-Key` |
 | `tenant_abandoned` | 409 | `setTenantState` on a cancelled tenant. Nothing changes |
 | `invalid_abandon_request` | 422 | `abandonTenant` with a bad body, reason or `reference`, or a `confirm_domain` that is not this tenant's. `errors[]` gives the pointer and rule, never the value |
 | `tenant_not_abandonable` | 409 | `abandonTenant` on an active or suspended tenant. Nothing changes |
 | `tenant_busy` | 409 | A setup or a cancel of this tenant is running. Nothing changes |
-| `abandon_conflict` | 409 | An account or the IdP is tied to something outside the tenant. A person removes the tie in Keycloak, then repeats the cancel |
+| `abandon_conflict` | 409 | An account or the IdP is tied to something outside the tenant. The tenant is still `provisioning` if the tie was found first, else `abandoned` with its clean-up pending; the domains stay reserved. A person removes the tie in Keycloak, then repeats the cancel |
 | `abandon_incomplete` | 503 | The setup is cancelled but its clean-up stopped; the domains stay reserved. Repeat the cancel. There is no `Retry-After` |
 
 `abandonTenant` also answers `503 retry_later` when Keycloak cannot be checked

@@ -109,12 +109,15 @@ allowed only with a `mirror_exempt` entry `{role, privilege, reason, columns}`
 in the manifest. An `UPDATE` entry must list the columns it covers in
 `columns:` and covers only those. The manifest fails to load if the list is
 missing or empty, if a name is not a lower-case identifier, or if `columns:`
-appears on an `INSERT` or `DELETE` entry (TICK-1286). Today there are two:
+appears on an `INSERT` or `DELETE` entry (TICK-1286). Today they are:
 `nava_groupsync` `DELETE` on `tenant_admin_group` and `tenant_auditor_group`
 (Keycloak is the source, and the delete may also come through
-`REFERENCES groups ON DELETE CASCADE`), and `nava_app` `UPDATE` on `tenants`
-with `columns: [time_zone]` (audited as `tenant_setting` in the tenant's own
-log).
+`REFERENCES groups ON DELETE CASCADE`); `nava_app` `UPDATE` on `tenants`
+with `columns: [time_zone, display_name, access_two_person]` (audited as
+`tenant_setting` in the tenant's own log); and `nava_onboard` `UPDATE` on
+`tenants` with `columns: [access_two_person]`, the
+[two-person override](audit.md#the-two-person-override-s53), which has its own
+commit check.
 
 **CI-A3 (`internal/db/audited`, `checkPlatformWrites`)** reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,

@@ -343,7 +343,8 @@ onboarding's included, newest first.
   from another tenant's history is `400 invalid_cursor` (`TestListTenantAuditBadInput`).
 - **`before_state` is worked out,** because the entry stores only new values.
   Suspended means it was `active`. Active means it was `suspended` if there is
-  a reason code, else `provisioning` (`TestBeforeStateCoversEveryLegalTransition`).
+  a reason code, else `provisioning`. `abandoned` (S75, story branch) means it
+  was `provisioning` (`TestBeforeStateCoversEveryLegalTransition`).
 - **No index serves this read yet.** It is deferred until the route's p95
   passes 500 ms or the table passes 100,000 rows
   ([decision](../../../delivery/decisions/2026-12-21-s67-history-index-deferred.md)).
@@ -357,9 +358,11 @@ branch). A cancel of a failed setup writes its entries as the operator
 | Transaction | Entry | Detail |
 |---|---|---|
 | The tenant becomes `abandoned` and its binding is deleted | `state_change` | the new state, `reason_code`, `reference` |
-| A repeat finds a binding a late setup left, and deletes it | `update` | the state |
-| The email domains are freed | `update` | the state and `freed_email_domains` |
+| A repeat finds a binding a late setup left, and deletes it | `update` | `idp_aliases` removed, without its value |
+| The email domains are freed | `update` | `freed_email_domains` |
 
+- **An entry holds only what changed.** The two `update` entries do not name the
+  state, because it is `abandoned` before and after.
 - **A repeat that changes nothing writes nothing** (`TestAbandonTenantRepeatWritesNothing`).
 - **The binding's delete is checked too.** The commit check on
   `tenant_identity_binding` also fires on DELETE (amends A3-11), for every

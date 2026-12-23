@@ -2,7 +2,7 @@
 
 Story TICK-1521 · task TICK-1525 · design [ADR-018](../../adr/ADR-018-abandon-failed-onboarding.md). Builds on S62 (the command), S63 (the list) and S67 (reasons and history). Operator reference: [Cancel a failed setup](../../operator/onboarding.md#cancel-a-failed-setup).
 
-**Result:** the workflow `acceptance-s75` runs the kit on a fresh stack in GitHub Actions for every pull request into the story branch, and keeps the transcript as the artifact `s75-acceptance-transcript`. The run that counts for the story is linked on TICK-1521.
+**Result:** the workflow `acceptance-s75` runs the kit on a fresh stack in GitHub Actions for pull requests that touch the paths listed in `.github/workflows/acceptance-s75.yml`, and keeps the transcript as the artifact `s75-acceptance-transcript`. The run that counts for the story is linked on TICK-1521.
 
 ## What you can now do
 

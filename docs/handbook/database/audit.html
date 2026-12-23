@@ -406,7 +406,8 @@ onboarding's included, newest first.</p>
 from another tenant's history is <code>400 invalid_cursor</code> (<code>TestListTenantAuditBadInput</code>).</li>
 <li><strong><code>before_state</code> is worked out,</strong> because the entry stores only new values.
 Suspended means it was <code>active</code>. Active means it was <code>suspended</code> if there is
-a reason code, else <code>provisioning</code> (<code>TestBeforeStateCoversEveryLegalTransition</code>).</li>
+a reason code, else <code>provisioning</code>. <code>abandoned</code> (S75, story branch) means it
+was <code>provisioning</code> (<code>TestBeforeStateCoversEveryLegalTransition</code>).</li>
 <li><strong>No index serves this read yet.</strong> It is deferred until the route's p95
 passes 500 ms or the table passes 100,000 rows
 (<a href="../../../docs/delivery/decisions/2026-12-21-s67-history-index-deferred.md">decision</a>).</li>
@@ -432,16 +433,18 @@ branch). A cancel of a failed setup writes its entries as the operator
 <tr>
 <td>A repeat finds a binding a late setup left, and deletes it</td>
 <td><code>update</code></td>
-<td>the state</td>
+<td><code>idp_aliases</code> removed, without its value</td>
 </tr>
 <tr>
 <td>The email domains are freed</td>
 <td><code>update</code></td>
-<td>the state and <code>freed_email_domains</code></td>
+<td><code>freed_email_domains</code></td>
 </tr>
 </tbody>
 </table>
 <ul>
+<li><strong>An entry holds only what changed.</strong> The two <code>update</code> entries do not name the
+state, because it is <code>abandoned</code> before and after.</li>
 <li><strong>A repeat that changes nothing writes nothing</strong> (<code>TestAbandonTenantRepeatWritesNothing</code>).</li>
 <li><strong>The binding's delete is checked too.</strong> The commit check on
 <code>tenant_identity_binding</code> also fires on DELETE (amends A3-11), for every
