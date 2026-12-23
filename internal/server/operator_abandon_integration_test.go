@@ -634,6 +634,7 @@ func TestAbandonTenantTransactionLost(t *testing.T) {
 		t.Fatal("Keycloak was changed although step 1 never committed")
 	}
 
+	// platform-entry: none (a row lock and a pg_stat_activity filter, not a write)
 	rec = v.killWaiting(t, "SELECT 1 FROM tenant_email_domain WHERE tenant_id = $1 FOR UPDATE", id, "%DELETE FROM tenant_email_domain%", call)
 	wantStatus(t, rec, http.StatusServiceUnavailable, problem.AbandonIncomplete)
 	v.halfCancelled(t, id, n, 1)

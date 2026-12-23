@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -47,10 +48,17 @@ func TestTick1525TryLockNeverWaits(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4) // two slots
 	a, b := uuid.New(), uuid.New()
+	// A lock left open would hang the pool's Close after a failure.
+	releaseOnce := func(l onboard.TenantLock) func() {
+		f := sync.OnceFunc(l.Release)
+		t.Cleanup(f)
+		return f
+	}
 	setup, err := s.Lock(t.Context(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
+	endSetup := releaseOnce(setup)
 	// Twice: a busy lock must give its slot back.
 	for range 2 {
 		if _, err := s.TryLock(t.Context(), a); !errors.Is(err, onboard.ErrLockBusy) {
@@ -61,19 +69,20 @@ func TestTick1525TryLockNeverWaits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryLock of another tenant = %v", err)
 	}
+	endOther := releaseOnce(other)
 	if err := other.Held(t.Context()); err != nil {
 		t.Errorf("Held = %v", err)
 	}
 	if _, err := s.TryLock(t.Context(), uuid.New()); !errors.Is(err, onboard.ErrNoSlot) {
 		t.Fatalf("TryLock with both slots taken = %v, want ErrNoSlot", err)
 	}
-	setup.Release()
+	endSetup()
 	again, err := s.TryLock(t.Context(), a)
 	if err != nil {
 		t.Fatalf("TryLock after the setup ended = %v", err)
 	}
 	again.Release()
-	other.Release()
+	endOther()
 }
 
 func TestTick1525AbandonTarget(t *testing.T) {

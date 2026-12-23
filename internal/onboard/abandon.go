@@ -3,7 +3,10 @@ package onboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -88,7 +91,71 @@ func NewAbandoner(store AbandonStore, dir TenantRemover, log *slog.Logger) (*Aba
 	return &Abandoner{store: store, dir: dir, log: log}, nil
 }
 
-var errStub = errors.New("onboard: cancel: not written yet")
+// Abandon runs the cancel (ADR-018 D4), every step every time, and returns the
+// tenant's state_version. It holds the tenant's setup lock throughout, taken
+// without waiting. Until MarkAbandoned commits nothing is changed, in the
+// database or in Keycloak; the domains are freed last, and only after
+// RemoveTenant succeeded, so a domain is never offered while Keycloak still
+// holds it. Repeating is safe and finishes a cancel that stopped.
+func (a *Abandoner) Abandon(ctx context.Context, r AbandonRequest) (int64, error) {
+	lock, err := a.store.TryLock(ctx, r.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	defer lock.Release()
+	target, err := a.store.AbandonTarget(ctx, r.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	// Every domain the tenant still owns, so that Keycloak is searched for all
+	// of them.
+	removal := keycloak.TenantRemoval{TenantID: r.TenantID, CreatedAt: target.CreatedAt, Domains: target.Domains}
+	switch target.State {
+	case stateProvisioning:
+		typed := strings.ToLower(r.ConfirmDomain)
+		if !slices.ContainsFunc(target.Domains, func(d string) bool { return strings.ToLower(d) == typed }) {
+			return 0, &FieldError{Pointer: "/confirm_domain"}
+		}
+		// Step 0: step 2a's checks, changing nothing. A conflict found here
+		// leaves the setup resumable.
+		if err := a.dir.CheckTenantRemoval(ctx, removal); err != nil {
+			if errors.Is(err, keycloak.ErrRemovalConflict) {
+				return 0, fmt.Errorf("%w: %w", ErrAbandonConflict, err)
+			}
+			return 0, fmt.Errorf("%w: %w", ErrAbandonCheck, err)
+		}
+	case stateAbandoned:
+		// A repeat: nothing is left to confirm.
+	default:
+		return 0, ErrNotAbandonable
+	}
 
-// Abandon cancels the setup.
-func (a *Abandoner) Abandon(context.Context, AbandonRequest) (int64, error) { return 0, errStub }
+	version, err := a.store.MarkAbandoned(ctx, r) // step 1
+	if err != nil {
+		return 0, err
+	}
+	report, err := a.dir.RemoveTenant(ctx, removal) // step 2
+	if err != nil {
+		a.logOutcome(ctx, r, report, 0, false)
+		if errors.Is(err, keycloak.ErrRemovalConflict) {
+			return 0, fmt.Errorf("%w: %w", ErrAbandonConflict, err)
+		}
+		return 0, fmt.Errorf("%w: %w", ErrAbandonIncomplete, err)
+	}
+	freed, err := a.store.ReleaseDomains(ctx, r.TenantID, r.Operator) // step 3
+	a.logOutcome(ctx, r, report, len(freed), err == nil)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrAbandonIncomplete, err)
+	}
+	return version, nil
+}
+
+// logOutcome writes the one line of a cancel that passed step 1: ids and
+// counts, never a domain, an email address or the reference.
+func (a *Abandoner) logOutcome(ctx context.Context, r AbandonRequest, rep keycloak.RemovalReport, freed int, finished bool) {
+	a.log.WarnContext(ctx, "tenant setup cancelled",
+		slog.String("tenant_id", r.TenantID.String()), slog.Bool("finished", finished),
+		slog.String("operator", r.Operator.PrincipalID), slog.String("reason_code", r.ReasonCode),
+		slog.Int("accounts_deleted", rep.AccountsDeleted), slog.Int("accounts_left", rep.AccountsLeft),
+		slog.Int("domains_freed", freed))
+}

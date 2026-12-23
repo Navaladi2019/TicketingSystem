@@ -84,6 +84,9 @@ func (l *pgLock) Held(ctx context.Context) error {
 // Release implements TenantLock.
 func (l *pgLock) Release() { l.release() }
 
+// lockKey is the text both Lock and TryLock hash into the tenant's lock.
+func lockKey(tenantID uuid.UUID) string { return "nava-onboard:" + tenantID.String() }
+
 // Lock holds a transaction-scoped advisory lock keyed on the tenant until
 // Release. The lock lives in a transaction that stays open, so it is held on
 // one backend even behind PgBouncer's transaction mode, and a crashed process
@@ -99,7 +102,7 @@ func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (TenantLock, err
 		<-s.sem
 		return nil, fmt.Errorf("onboard: lock: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "nava-onboard:"+tenantID.String()); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey(tenantID)); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		<-s.sem
 		return nil, fmt.Errorf("onboard: lock: %w", err)

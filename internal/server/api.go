@@ -97,7 +97,7 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/state": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTenantStateChange, fe)
 		},
-		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/abandon": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		abandonPattern: func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidAbandonRequest, fe)
 		},
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
@@ -670,11 +670,11 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 
 // retryAfter is the Retry-After a write on r's route advises with 503
 // retry_later: idempotency.ClaimRetryAfter for record create, the one route
-// that claims its key in its write transaction (TICK-688), and
-// idempotency.Lease for every other route (TICK-690). The idempotency
+// that claims its key in its write transaction (TICK-688), and for the cancel
+// of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
 // middleware advises the same on 409 idempotency_in_flight.
 func retryAfter(r *http.Request) time.Duration {
-	if r.Pattern == createRecordPattern {
+	if r.Pattern == createRecordPattern || r.Pattern == abandonPattern {
 		return idempotency.ClaimRetryAfter
 	}
 	return idempotency.Lease

@@ -1691,11 +1691,14 @@ export interface components {
             /** Format: int64 */
             state_version: number;
         };
-        /** @description `{confirm_domain, reason_code, reference?}`. Kept as the request bytes (`json.RawMessage`), so a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        /** @description An object `{confirm_domain, reason_code, reference?}`, all strings. Kept as the request bytes (`json.RawMessage`) and declared here with no types, so a value of the wrong type, a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
         AbandonTenantRequest: {
-            confirm_domain?: string;
-            reason_code?: string;
-            reference?: string;
+            /** @description One of the tenant's email domains. */
+            confirm_domain?: unknown;
+            /** @description Why the setup is cancelled. */
+            reason_code?: unknown;
+            /** @description A ticket id. */
+            reference?: unknown;
         };
         AbandonedTenant: {
             /** Format: uuid */
