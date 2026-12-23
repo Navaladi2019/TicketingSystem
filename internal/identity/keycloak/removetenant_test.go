@@ -368,6 +368,21 @@ func TestRemovalConflicts(t *testing.T) {
 	})
 }
 
+// An IdP linked elsewhere between 2a and its delete is kept.
+func TestRemoveTenantChecksTheIdPLinksAgain(t *testing.T) {
+	t.Parallel()
+	f := newRemoval(t)
+	f.kc.before = func(_ int, call string) (*kcAnswer, bool) {
+		if call == "DELETE /organizations/"+rmOrg {
+			f.kc.idps[rmIdP].orgs = append(f.kc.idps[rmIdP].orgs, "org-b")
+		}
+		return nil, false
+	}
+	if _, err := f.d.RemoveTenant(t.Context(), rmInput); !errors.Is(err, ErrRemovalConflict) || f.kc.idps[rmIdP] == nil {
+		t.Errorf("err = %v, idp kept = %v", err, f.kc.idps[rmIdP] != nil)
+	}
+}
+
 func TestCheckTenantRemovalPasses(t *testing.T) {
 	t.Parallel()
 	f := newRemoval(t)

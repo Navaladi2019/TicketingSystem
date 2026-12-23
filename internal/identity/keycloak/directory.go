@@ -342,8 +342,13 @@ func (d *Directory) tenantGroup(ctx context.Context, tenantID uuid.UUID, kcGroup
 
 // rootGroup finds /t/<tenant_id>.
 func (d *Directory) rootGroup(ctx context.Context, tenantID uuid.UUID) (kcGroup, error) {
+	return d.rootGroupAs(ctx, d.runtime, tenantID)
+}
+
+// rootGroupAs is rootGroup with the account that reads.
+func (d *Directory) rootGroupAs(ctx context.Context, acct *account, tenantID uuid.UUID) (kcGroup, error) {
 	var g kcGroup
-	err := d.api.getJSON(ctx, d.runtime, "/group-by-path/t/{tenant}", "/group-by-path/t/"+tenantID.String(), nil, &g)
+	err := d.api.getJSON(ctx, acct, "/group-by-path/t/{tenant}", "/group-by-path/t/"+tenantID.String(), nil, &g)
 	if err != nil {
 		return kcGroup{}, err
 	}
