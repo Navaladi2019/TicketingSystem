@@ -1,0 +1,70 @@
+# Story S65 acceptance kit (TICK-1482, TICK-1499): the operator web app on a fresh stack in GitHub Actions: sign-in with the one-time
+# code, onboarding, suspend, reactivate and history, in Chromium. Runs scripts/acceptance/s65.sh, which a human runs the same way on a
+# laptop (docs/acceptance/S65/README.md). Not part of the ci workflow.
+#
+# Triggers: a pull request into the S65 story branch that touches the app, the kit or this file, and a manual run (workflow_dispatch).
+name: acceptance-s65
+
+on:
+  pull_request:
+    branches: ['TICK-1482/s65-operator-console']
+    paths:
+      - 'operator-console/**'
+      - 'internal/consolebundle/operatorbundle/**'
+      - 'api/paths/operator.yaml'
+      - 'internal/server/operator_*'
+      - 'scripts/acceptance/s65.sh'
+      - 'docs/acceptance/S65/**'
+      - 'deploy/compose/nava-onboard/**'
+      - '.github/workflows/acceptance-s65.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-s65-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s65-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_PROJECT_NAME: nava-s65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Image tag
+        run: echo "NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)" >> "$GITHUB_ENV"
+      - name: Fresh stack
+        run: sh scripts/acceptance/fresh-stack.sh
+      - name: Console dependencies and Chromium
+        run: make console-browsers CONSOLE_BROWSERS=chromium
+      - name: S65 kit
+        shell: bash
+        run: sh scripts/acceptance/s65.sh | tee docs/acceptance/S65/fresh-stack-run.txt
+      - name: Stack state on failure
+        if: failure()
+        run: docker compose ps -a || true
+      - name: S65 transcript and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s65-acceptance-transcript
+          path: |
+            docs/acceptance/S65/fresh-stack-run.txt
+            docs/acceptance/S65/evidence/
+            operator-console/test-results/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v || true

@@ -138,6 +138,12 @@ func TestProductionOperatorsRealmFollowsTheDevRealm(t *testing.T) {
 	for _, c := range dev.Clients {
 		c["name"] = strings.Replace(c["name"].(string), " (dev and tests)", "", 1)
 	}
+	// nava-operator-web's addresses are each environment's own (ADR-016 D11);
+	// deploy/compose/operator_web_test.go pins both files' values.
+	for _, clients := range []map[string]map[string]any{dev.Clients, prod.Clients} {
+		delete(clients["nava-operator-web"], "redirectUris")
+		delete(clients["nava-operator-web"], "webOrigins")
+	}
 	if !reflect.DeepEqual(dev.Clients, prod.Clients) {
 		t.Errorf("clients differ:\ndev  %v\nprod %v", dev.Clients, prod.Clients)
 	}

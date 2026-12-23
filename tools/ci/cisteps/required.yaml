@@ -175,6 +175,13 @@ steps:
     run: make console-hashed
     why: a Vite upgrade that changes the asset hash shape turns every asset no-cache with nothing going red (TICK-1377 PR #1180 review)
 
+  - job: console
+    run: make operator-console-airgap
+    why: the operator web app's bundle can load from a CDN or evaluate strings, which breaks air-gapped installs and the D4 CSP (ADR-016 D11)
+  - job: console
+    run: make operator-console-embed
+    why: the operator web app stops being built and copied into the directory nava-onboard embeds, checked as at start-up, so a build nava-onboard refuses to serve passes CI (ADR-016 D11)
+
   # The stages step that decides every job condition, the full output among
   # them (TICK-1031).
   - job: changes

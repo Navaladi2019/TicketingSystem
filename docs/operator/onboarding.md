@@ -30,7 +30,7 @@ nava-operator tenant create
 - **Errors.** The title, the code and the field pointer, in words, for `domain_claimed`, `onboarding_conflict`, `idempotency_key_reuse`, `invalid_idp_config`, 401, 403 and 429. `--output json` prints one JSON object on standard output for scripts.
 - **Exit codes.** `0` success; `1` refused by the server or the sign-in, any other 4xx, or any redirect (never followed); `2` usage; `3` network error, 5xx or 429 (shows `Retry-After`), safe to retry with the same key; the command never retries by itself. `nava-operator --help` lists them.
 
-`nava-onboard` publishes no port. On the compose stack, forward it with `sh docs/acceptance/guide/tools/tunnels.sh up` and use `--api-url http://127.0.0.1:18082`; the tunnel binds `127.0.0.1` only, so `http` is allowed. Stop it with `tunnels.sh down`. Elsewhere, reach `nava-onboard` through your own tunnel or private network; do not publish it.
+On the compose stack `nava-onboard` publishes its listener on `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`), for the operator web app (ADR-016 D11): use `--api-url http://127.0.0.1:18082`. It is bound to loopback only, so `http` is allowed. Elsewhere, reach `nava-onboard` through your own tunnel or private network over TLS; never expose it to the customers' network ([operators-realm.md](operators-realm.md)).
 
 Acceptance kit: [`docs/acceptance/S62/`](../acceptance/S62/README.md).
 
@@ -99,6 +99,14 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
   the domain is released by hand (AR-036).
 - `validateSignature=true`, `syncMode=IMPORT` and, for OIDC, `useJwksUrl=true` are set by the platform whatever
   the request says. The IdP alias is derived from the tenant id.
+- Optional SAML settings the operator web form offers, in a section that is closed by default (a note under its
+  heading stays visible: the platform enforces `validateSignature=true` and `syncMode=IMPORT`, and a SAML IdP must emit
+  `email_verified=true`). All are keys the server allows (`samlConfigKeys`). A 422 on one of them opens the section.
+  `singleLogoutServiceUrl` (https URL); `nameIDPolicyFormat` (the form sends no key for "IdP default"; otherwise the
+  `urn:oasis:names:tc:SAML:...:nameid-format:` value for email address, persistent, transient or unspecified);
+  `principalType` (no key for "Subject NameID"; otherwise `ATTRIBUTE` or `FRIENDLY_ATTRIBUTE`); `principalAttribute`
+  (required, and sent, only for those two); `wantAssertionsSigned`, `postBindingAuthnRequest`, `postBindingResponse`
+  (check boxes: checked sends `"true"`, unchecked sends no key).
 
 ## Steps and recovery
 
@@ -215,8 +223,8 @@ password. The accepted squatting risk is AR-037.
 
 ## Configuration (nava-onboard)
 
-The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service on the `internal` network,
-with no published port: the tenant ingress (nava-core's port) answers the operator
+The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service, published on the host's loopback only:
+the tenant ingress (nava-core's port) answers the operator
 route 501. From the host, call it inside its container, as `make stack-test-onboard`
 does, with the operator token in the environment, not on the command line:
 

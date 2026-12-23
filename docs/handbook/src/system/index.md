@@ -23,7 +23,6 @@ flowchart LR
   subgraph internal["internal (no egress)"]
     core["nava-core<br/>:8080 public, :9090 admin"]
     kc["keycloak<br/>:8080, :9000 mgmt"]
-    onboard["nava-onboard<br/>:8081, :9090"]
     gs["nava-groupsync<br/>:9090"]
     relay["nava-relay<br/>:9090"]
     worker["nava-worker<br/>:9090"]
@@ -36,6 +35,9 @@ flowchart LR
     tproxy["temporal (gateway)<br/>:7233"]
     pg[("postgres<br/>:5432")]
   end
+  subgraph edge["operator-edge"]
+    onboard["nava-onboard<br/>:8081 web app + API, :9090"]
+  end
   subgraph backplane["temporal-backplane"]
     tserver["temporal-server<br/>:7233 mTLS"]
     tschema["temporal-schema (one-shot)"]
@@ -47,7 +49,7 @@ flowchart LR
 
   client -->|"127.0.0.1:18080"| core
   client -->|"OIDC login 127.0.0.1:18081"| kc
-  op -. "tunnels" .-> onboard
+  op -->|"operator web app 127.0.0.1:18082"| onboard
   op -. "tunnel 18233" .-> ui
   core -->|"discovery, JWKS, health"| kc
   onboard -->|"org + admin API"| kc
@@ -81,16 +83,17 @@ Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `ote
 |---|---|---|
 | `default` | publishes ports to the host (loopback only) | nava-core, keycloak |
 | `internal` | `internal: true`, no egress | every backing service and every `nava-*` service |
+| `operator-edge` | not internal, so it can publish on 127.0.0.1 (S65) | nava-onboard only |
 | `operator` | not internal, so the UIs can publish on 127.0.0.1 | temporal-ui, temporal (gateway), openobserve, prometheus |
 | `temporal-backplane` | `internal: true` | postgres, temporal-schema, temporal-server, temporal (gateway) |
 
-No platform process joins `temporal-backplane`, so the server's internode and membership ports have no route from `internal`. `db-roles` has no network (`network_mode: none`); it reaches PostgreSQL only over the Unix socket on the `pgsocket` volume, which only `postgres` and `db-roles` mount. `deploy/compose/compose.internal.yaml` makes `default` and `operator` internal as well.
+No platform process joins `temporal-backplane`, so the server's internode and membership ports have no route from `internal`. `db-roles` has no network (`network_mode: none`); it reaches PostgreSQL only over the Unix socket on the `pgsocket` volume, which only `postgres` and `db-roles` mount. `nava-onboard` is on both `internal` and `operator-edge`, and never on `operator`, whose Temporal UI asks for no login. `deploy/compose/compose.internal.yaml` makes `default`, `operator` and `operator-edge` internal as well.
 
 ## Rules every edge follows
 
 - Every `nava-*` service reaches PostgreSQL only through PgBouncer. The direct connections are `migrate` (as `nava_migrator`, which PgBouncer refuses), `db-roles` (the superuser, over the socket), Temporal's persistence (`temporal-schema`, `temporal-server`) and Keycloak's own database.
 - Clients reach Temporal only through the `temporal` gateway at `temporal:7233`, which forwards to `temporal-server`. The workflow edges are `nava-relay` (start and signal) and `nava-worker` (poll `nava-tq`). `nava-core` dials the gateway only for its readiness probe. `nava-onboard`, `nava-groupsync` and `nava-purge` have no Temporal edge.
-- Among the `nava-*` services, only `nava-core` publishes a port (`127.0.0.1:18080`). No `:9090` admin listener is published. The other published ports are Keycloak (`127.0.0.1:18081`) and, with the `operator` profile, OpenObserve (`127.0.0.1:5080`) and Prometheus (`127.0.0.1:9091`), all on loopback.
+- Among the `nava-*` services, only `nava-core` (`127.0.0.1:18080`, the tenant ingress) and `nava-onboard` (`127.0.0.1:18082`, the operators' web app and API, S65) publish a port. No `:9090` admin listener is published. The other published ports are Keycloak (`127.0.0.1:18081`) and, with the `operator` profile, OpenObserve (`127.0.0.1:5080`) and Prometheus (`127.0.0.1:9091`), all on loopback.
 - Everything else is reached from the host through `docs/acceptance/guide/tools/tunnels.sh` (local forwards on 127.0.0.1) or `docker compose exec`.
 
 ## Components
@@ -112,7 +115,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [nava-worker](nava-worker.md) | platform | `:9090` admin | none | `nava_worker` | PLAN-001 T31b (TICK-159) |
 | [nava-relay](nava-relay.md) | platform | `:9090` admin | none | `nava_relay` | PLAN-001 T30b (TICK-85) |
 | [nava-purge](nava-purge.md) | platform | `:9090` admin | none | `nava_purge` | PLAN-001 T13 (TICK-143) |
-| [nava-onboard](nava-onboard.md) | platform | `:8081` operator API, `:9090` admin | none | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
+| [nava-onboard](nava-onboard.md) | platform | `:8081` operator web app and API, `:9090` admin | `127.0.0.1:18082` | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
 | [nava-groupsync](nava-groupsync.md) | platform | `:9090` admin | none | `nava_groupsync` | PLAN-001 T21b (TICK-234) |
 
 "Introduced by" names the work that first added the service to the compose file. The story manifest does not list these yet, so they are named in prose here, not linked.
