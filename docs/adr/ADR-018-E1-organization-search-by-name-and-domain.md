@@ -51,7 +51,7 @@ No other tenant's data could be reached in either case, because the alias was al
 | **E1-4 · domains last** | Domains are freed only after 2a–2g, searching by those domains, have succeeded. ADR-018 step 3 already says so; E1-1 now depends on it. |
 | **E1-5 · deleting a live tenant** | ADR-022's job **first reads the organization by its saved id**: `GET /organizations/{id}`, with the `org_id` setup stored in `tenant_identity_binding` (the row that ties a tenant to its organization) for our Keycloak. If its alias is the tenant's, that is the organization. If the alias is another one, the job stops and names the id: our record is wrong, and a person must look. If there is no saved id, or Keycloak says "not found", it runs E1-1's searches with every domain in `tenant_email_domain`. Step 2g repeats both. The job deletes no row of either table until its Keycloak step has succeeded. |
 
-E1-1 to E1-4 are what `findTenantOrgID` in `internal/identity/keycloak/removetenant.go` and its callers do (PR #1422, not merged when this was written). ADR-022's job (E1-5) is not built yet; TICK-1610 builds it.
+E1-1 to E1-3 are what `findTenantOrgID` and its callers in `internal/identity/keycloak/removetenant.go` do (PR #1422, merged into story S75's branch). Two parts are not built yet: the cancel itself, which frees the domains (E1-4, the rest of S75), and ADR-022's job (E1-5, TICK-1610).
 
 ## Known limits
 
