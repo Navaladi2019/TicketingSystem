@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-018 erratum E1 explained: finding a customer's entry in the login system</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--accbg:#ddf4ff;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--accbg:#0c2d6b;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pill{font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left;overflow-wrap:break-word}
+th{background:var(--soft)}
+table.front th{width:120px}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px;margin-top:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:44px}
+h3{font-size:18px;margin-top:28px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--bd);border-radius:6px;padding:10px 12px;overflow-x:auto}
+pre code{background:none;padding:0}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure.diagram{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure.diagram svg{width:100%;min-width:600px;height:auto;display:block;margin:0 auto;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.tag.red{color:var(--bad);background:var(--badbg);border:1px solid var(--bad)}
+.tag.green{color:var(--good);background:var(--goodbg);border:1px solid var(--good)}
+.tag.amber{color:var(--warn);background:var(--warnbg);border:1px solid var(--warn)}
+.verbatim{border:1px solid var(--acc);border-left:5px solid var(--acc);background:var(--accbg);border-radius:6px;padding:8px 14px;margin:12px 0}
+.vlabel{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.callout{border:1px solid var(--warn);background:var(--warnbg);border-radius:8px;padding:10px 14px;margin:14px 0}
+dl.gloss{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:6px 18px}
+dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
+@media (max-width:640px){dl.gloss{grid-template-columns:minmax(0,1fr)} dl.gloss dd{margin-bottom:8px}}
+@media print{table{display:table}}
+</style></head>
+<body><main>
+<div class="banner"><span class="pill" id="status">PROPOSED &middot; 2026-12-23</span>
+<span class="src">Explains <code>docs/adr/ADR-018-E1-organization-search-by-name-and-domain.md</code>. If this page and the erratum disagree, the erratum wins. Issue TICK-1632.</span></div>
+<h1>Finding a customer's entry in the login system, even if someone renamed it</h1>
+<table class="front"><tbody>
+<tr><th>Question</th><td>When staff cancel a failed customer setup, how does the cleanup find what the setup left in our login system, and how does it know it is gone?</td></tr>
+<tr><th>Decision</th><td>It searches by the name we gave the entry <b>and</b> by each of the customer's email domains, and accepts only the entry with this customer's fixed identifier.</td></tr>
+<tr><th>Changes</th><td>The written decision now matches the code in PR #1422. The later design for deleting a live customer (ADR-022) is corrected the same way.</td></tr>
+<tr><th>Status</th><td id="status-text"><b>PROPOSED</b> on 2026-12-23, awaiting the Technical Architect's critique.</td></tr>
+</tbody></table>
+
+<h2>1. The problem in plain words</h2>
+<dl class="gloss">
+<dt>Login system</dt><dd>Keycloak, the server that signs people in.</dd>
+<dt>Organization</dt><dd>One customer's entry in Keycloak. It has a name, an alias, email domains and members.</dd>
+<dt>Alias</dt><dd>The organization's fixed identifier. Ours is built from the customer's id, so it says whose organization it is. Keycloak refuses to change it.</dd>
+<dt>Company login</dt><dd>The link from Keycloak to the customer's own sign-in.</dd>
+<dt>Domain</dt><dd>The part of an email address after the @. Keycloak refuses a new organization for a domain that another one already holds.</dd>
+</dl>
+<p>Our decision on cancelling a failed setup (ADR-018) said: find the organization by its alias, and if that search is empty, it is gone. But Keycloak's search never looks at the alias. It looks at the name and the domains. It worked only because we use the same text for the name and the alias.</p>
+<p>If someone with administrator access renamed the organization, the search came back empty. If the company login was also gone, the cancel reported success and released the domain while the hidden organization still held it. The customer's next setup would then be refused. No other customer's data could be reached.</p>
+
+<h2>2. Options considered</h2>
+<table><tr><th>Option</th><th>Verdict</th></tr>
+<tr><td><b>Search by name, then by each of the customer's domains, and check the alias</b></td><td><b>Chosen.</b> It costs one more read per domain, and looks for exactly what would block the next setup.</td></tr>
+<tr><td>Keep searching by name only</td><td>Rejected. It can report success when the job is not done.</td></tr>
+<tr><td>Treat any organization holding the domain as this customer's</td><td>Rejected. It could delete another customer's organization.</td></tr>
+<tr><td>Read every organization and compare aliases</td><td>Rejected. It misses nothing, but reads every customer's entry each time and slows down as we grow.</td></tr>
+<tr><td>Use the organization id saved in our database</td><td>Rejected here, because a setup that failed early never saved one. It would work when deleting a live customer, and is the fix to add if the remaining gap in section 4 is ever seen.</td></tr></table>
+
+<h2>3. The decision</h2>
+<figure class="diagram"><svg viewBox="0 0 720 170" role="img" aria-label="Search by name, then by each domain. If a result has this customer's alias, it is the customer's organization. Any other result is left alone.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#57606a"/></marker></defs>
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="55" width="190" height="56" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="105" y="78">Search by name, then</text><text x="105" y="95">by each email domain</text>
+<rect x="265" y="55" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#57606a"/><text x="355" y="78">Does a result have this</text><text x="355" y="95">customer's alias?</text>
+<rect x="520" y="10" width="190" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="615" y="33">It is this customer's:</text><text x="615" y="50">check it, then remove it</text>
+<rect x="520" y="104" width="190" height="56" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="615" y="127">Not found, or not theirs:</text><text x="615" y="144">nothing is touched</text>
+<text x="480" y="48">yes</text><text x="480" y="128">no</text></g>
+<g stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"><line x1="200" y1="83" x2="263" y2="83"/><line x1="445" y1="75" x2="518" y2="42"/><line x1="445" y1="91" x2="518" y2="128"/></g>
+</svg><figcaption>The same searches run before the cleanup, at its start, and at its end to confirm the organization is gone.</figcaption></figure>
+<ul>
+<li><b>Only the alias decides.</b> An organization that holds the domain under another alias belongs to someone else. It is never changed. If it blocks the customer's next setup, that setup is refused and the log names the alias of the organization holding the domain.</li>
+<li><b>A search that fails is an error,</b> never "it is gone". Staff run the command again.</li>
+<li><b>Domains are released last,</b> after a cleanup that searched by them has succeeded.</li>
+<li><b>Deleting a live customer</b> (ADR-022) reuses these steps, so it gets the same correction. That part is not built yet.</li>
+</ul>
+
+<h2>4. What is being accepted</h2>
+<p>A renamed organization can still be missed in two cases:</p>
+<table><tr><th>Case</th><th>Why we accept it</th></tr>
+<tr><td>The command is repeated after the domains were released, so there is no domain to search by</td><td>They are released only after a cleanup that searched by them succeeded.</td></tr>
+<tr><td>An administrator renamed it, removed its company login <b>and</b> took its domains away</td><td>That is three changes by hand. The next setup still works, because the domain is free. But the organization and its members stay in Keycloak, although our report says they are gone.</td></tr></table>
+<p>Both are in the accepted-risks register as <code>AR-TICK-1632-01</code> (low). We look again if either is seen once.</p>
+
+<h2>5. How it ships</h2>
+<p>No migration, and no code beyond PR #1422, which was not yet merged when this was written. The task that builds the deletion of live customers (TICK-1610) carries the same rules and a test with a renamed organization.</p>
+
+<h2>6. Evidence</h2>
+<p>Reported in PR #1422 (TICK-1523). "Live" means on a real Keycloak 26.8.1.</p>
+<table><tr><th>Test</th><th>Before</th><th>After</th></tr>
+<tr><td>Live: renamed, company login already gone</td><td><span class="tag red">Reported success, left it behind</span></td><td><span class="tag green">Removed</span></td></tr>
+<tr><td>Unit: renamed, still there at the final check</td><td><span class="tag red">Reported success</span></td><td><span class="tag green">Error</span></td></tr>
+<tr><td>Live and unit: another alias holds the domain</td><td><span class="tag green">Left unchanged</span></td><td><span class="tag green">Left unchanged</span></td></tr></table>
+<p>The Security &amp; Multi-Tenancy Reviewer found the problem and reproduced it live. Our unit tests had missed it because their stand-in for Keycloak searched by alias, which the real one never does. That is fixed too.</p>
+
+<h2>7. Competitive Gate</h2>
+<p>The <b>Competitive Gate</b> (ADR-008) checks that a decision does not leave the product behind its competitors. <b>Result: N/A.</b> This corrects an internal cleanup step; customers see no change.</p>
+</main></body></html>

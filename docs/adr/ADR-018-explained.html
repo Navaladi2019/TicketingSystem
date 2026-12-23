@@ -26,6 +26,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h1>Cancelling a customer setup that failed</h1>
 <blockquote><strong>The decision.</strong> Our own team gets one command that cancels a customer setup that failed halfway, and frees the customer's email domain so they can be set up again. It never works on a customer who is already live, meaning their setup finished and they can use the product.</blockquote>
 
+<blockquote><strong>Corrected on 2026-12-23 (erratum E1, PROPOSED).</strong> The cleanup now finds the customer's entry in the login system by its name and by its email domains. See <a href="ADR-018-E1-explained.html">the explainer</a>.</blockquote>
+
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
@@ -78,6 +80,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li><strong>Naming the customer:</strong> by its id, plus typing one of its email domains to confirm.</li>
 <li><strong>Which logins are deleted:</strong> only one whose sole tie is to this setup. If a login that signed in through it also belongs somewhere else, the cancel stops and a person looks. A login found only because its email matches, and not proven to be from this setup, is left alone.</li>
+<li><strong>How the cleanup finds the customer's entry</strong> (its "organization") in the login system: it searches for the name setup gave it, then for each email domain the customer still has. It accepts only the entry whose fixed identifier (its "alias") is this customer's. An entry that holds the domain under another identifier is left alone. The same searches confirm at the end that the entry is gone.</li>
 <li><strong>If a setup and a cancel still meet</strong> (for example, the setup lost its database connection), the first to finish wins. The setup now checks for this, so it cannot go live with a login that does not work.</li>
 <li><strong>Repeating an old setup request</strong> for a cancelled customer is refused. The corrected setup is a new request.</li>
 <li><strong>Every cancel is recorded:</strong> who, when, why, and which domains were freed.</li>
@@ -102,6 +105,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>A crash at the wrong moment can hold the domain until the cancel is repeated</td><td>The next setup is refused with a clear message, and the instructions cover it.</td><td>It is seen once</td></tr>
 <tr><td>Someone signing in at the exact moment of a cancel could keep a login that blocks them</td><td>It did not happen in 160 tries, though they cannot rule it out. Staff can delete it by hand.</td><td>It is seen once</td></tr>
 <tr><td>A login that another customer's company created for an address in this domain still blocks the administrator</td><td>This risk was already accepted (AR-037).</td><td>That decision changes</td></tr>
+<tr><td>An entry that someone renamed by hand in the login system can still be missed, if the cancel is repeated after the domain was freed, or if its company login and its domains were also removed by hand</td><td>The domain is freed only after a cleanup that searched by it succeeded. The other case takes three changes by hand, and does not block the next setup.</td><td>It is seen once</td></tr>
 </table>
 
 <h2>7. Evidence</h2>

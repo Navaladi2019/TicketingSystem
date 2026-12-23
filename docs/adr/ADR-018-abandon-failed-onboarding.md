@@ -14,6 +14,8 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 
 **Status: ACCEPTED, 2026-12-11**, by the Solution Architect. Round 1: the Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist each returned CHANGES, four blocking items in all. All were accepted. Re-check: the Technical Architect and Postgres approved; Security still objected to one check (D6, check 4), and the **CTO ruled it resolved** on the Technical Architect's [spike](ADR-018/spikes/keycloak/rfc040-recheck-spikes.txt.md).
 
+> **Corrected by [erratum E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (PROPOSED, 2026-12-23). Steps 0, 2a and 2g: Keycloak's search matches an organization's name or domain, never its alias. Adds R7.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I2 (D11), I3 (D9) and I7 (D4). The others are unchanged.
 
 **What changes:** our own staff get one command that cancels a customer setup that failed halfway.
@@ -51,11 +53,11 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 |---|---|
 | **0** | While `provisioning`: 2a's checks, changing nothing. A conflict here leaves the setup resumable. |
 | **1** | Database: mark `abandoned` and delete the binding. A repeat deletes any late binding. Keycloak is changed only after this commits. |
-| **2a** | Keycloak: find the organization by exact alias `t-<tenant id>`. Disable the IdP, then check it is linked to no other organization, and that every account linked to it, and every organization member, passes D7. |
+| **2a** | Keycloak: find the organization: search for the exact text `t-<tenant id>`, then for each email domain the tenant still owns. Only one whose **alias** is exactly `t-<tenant id>` is the tenant's; one holding the domain under another alias is left alone ([E1](ADR-018-E1-organization-search-by-name-and-domain.md)). Disable the IdP, then check it is linked to no other organization, and that every account linked to it, and every organization member, passes D7. |
 | **2b** | Delete those accounts until none are listed. Read every page first; Keycloak returns 100 by default. |
 | **2c–2e** | Delete the organization, then the IdP, then the group. |
 | **2f** | Wait 1 second. Search accounts by each email domain the tenant **still owns**, and delete those that pass D7. |
-| **2g** | Confirm all are gone: an empty alias search, and Keycloak's own "not found" for the IdP and group. A proxy's 404 does not count. |
+| **2g** | Confirm all are gone: 2a's searches return no organization with the tenant's alias, and Keycloak's own "not found" for the IdP and group. A proxy's 404 does not count. |
 | **3** | Database: free the domains. Last, so a domain is never offered while Keycloak still holds it. |
 
 Something already missing is not an error. A failure before step 1 changes nothing. After it, the answer is 503 `abandon_incomplete`, or 409 `abandon_conflict` from 2a.
@@ -126,6 +128,7 @@ All paths start `/api/v1/operator`. Every row also tests 401 with no token, 403 
 | R4 (`AR-TICK-1486-04`) | A setup that lost its lock, then crashed, can leave an organization holding the domain. The next setup is refused until the cancel is repeated. | Technical Lead | It is seen once |
 | R5 (`AR-TICK-1486-05`) | A sign-in stopped halfway may still leave an account (none in 160 tries), which blocks that person. A repeat can't find it once the domain is freed; staff delete it in Keycloak. | Technical Lead | It is seen once |
 | R6 (AR-037) | An account another tenant's IdP created in this domain still blocks the admin. | Security & Multi-Tenancy Reviewer | AR-037 changes |
+| R7 (`AR-TICK-1632-01`) | A renamed organization is missed on a repeat after the domains were freed, or if its IdP is gone and its domains were also removed in Keycloak ([E1](ADR-018-E1-organization-search-by-name-and-domain.md#known-limits)). | Solution Architect | It is seen once |
 
 ## Rejected options
 
