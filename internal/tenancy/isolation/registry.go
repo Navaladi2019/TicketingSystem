@@ -303,6 +303,9 @@ func Exemptions() []Exemption {
 		// version, display name, creation time, and email domains only.
 		{"nava_tenant_list", "public.tenants", "SELECT", "tenants_list"},
 		{"nava_tenant_list", "public.tenant_email_domain", "SELECT", "email_domain_list"},
+		// TICK-1534 (ADR-017 D3): the sign-in service turns a live host into its
+		// tenant; host and tenant_id only.
+		{"nava_portal", "public.portal_address", "SELECT", "portal_address_lookup"},
 	}
 }
 
@@ -516,6 +519,54 @@ func Paths() []Path {
 			"INSERT INTO external_access_settings (tenant_id, doc) VALUES ($1, '{}')", TenantB),
 		sql("external_access_settings: the worker reads tenant B's settings", "nava_worker", Denied,
 			"SELECT doc FROM external_access_settings WHERE tenant_id = $1", TenantB),
+		// TICK-1534 (ADR-017 D3, ADR-017-E2): the portal tables. Writes are
+		// Denied probes, always rolled back: 0 rows, or 42501.
+		sql("principals: the portal reads tenant B's outside user", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM principals WHERE email = 'pat@outside.example.test'"),
+		sql("principals: the portal reads its own tenant's staff", "nava_portal", Denied,
+			"SELECT id FROM principals WHERE kind <> 'external'"),
+		sql("principals: the portal creates a member of staff", "nava_portal", Denied,
+			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'user', true, now())", TenantA, NewID),
+		sql("principals: the portal creates tenant B's outside user", "nava_portal", Denied,
+			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())", TenantB, NewID),
+		sql("principals: tenant A disables tenant B's outside user", "nava_app", Denied,
+			"UPDATE principals SET enabled = false WHERE tenant_id = $1", TenantB),
+		sql("principals: an administrator route disables staff", "nava_app", Denied,
+			"UPDATE principals SET enabled = false WHERE id = $1", PrincipalA1),
+		sql("records: the portal reads its own tenant's records", "nava_portal", Denied,
+			"SELECT id FROM records WHERE tenant_id = $1", TenantA),
+		sql("external_identity: an address both tenants know signs in at tenant A only", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM external_identity WHERE method = 'email' AND subject = 'pat@outside.example.test'"),
+		sql("external_identity: tenant A approves tenant B's identity", "nava_app", Denied,
+			"UPDATE external_identity SET state = 'active' WHERE tenant_id = $1", TenantB),
+		sql("external_session: a token hash both tenants hold is tenant A's session only", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_session WHERE token_hash = sha256('token')"),
+		sql("external_session: tenant A ends tenant B's sessions", "nava_app", Denied,
+			"DELETE FROM external_session WHERE tenant_id = $1", TenantB),
+		sql("external_session: the portal signs tenant B's session out", "nava_portal", Denied,
+			"DELETE FROM external_session WHERE tenant_id = $1 AND token_hash = sha256('token')", TenantB),
+		sql("external_challenge: tenant A spends tenant B's attempts", "nava_portal", Denied,
+			"UPDATE external_challenge SET attempts = attempts + 1 WHERE tenant_id = $1", TenantB),
+		sql("external_code_day: tenant A uses up tenant B's daily codes", "nava_portal", Denied,
+			"UPDATE external_code_day SET new_codes = 1000 WHERE tenant_id = $1", TenantB),
+		sql("external_bot_proof: tenant A burns a proof of tenant B", "nava_portal", Denied,
+			"INSERT INTO external_bot_proof (tenant_id, proof_hash, expires_at) VALUES ($1, sha256('other'), now())", TenantB),
+		sql("external_consent: tenant A reads tenant B's consents", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_consent WHERE tenant_id = $1", TenantB),
+		sql("external_invitation: tenant A withdraws tenant B's invitation", "nava_app", Denied,
+			"UPDATE external_invitation SET withdrawn_at = now() WHERE tenant_id = $1", TenantB),
+		sql("external_customer: tenant A disables tenant B's customer", "nava_app", Denied,
+			"UPDATE external_customer SET enabled = false, version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("external_customer_domain: tenant A stops accepting tenant B's domain", "nava_app", Denied,
+			"DELETE FROM external_customer_domain WHERE tenant_id = $1", TenantB),
+		sql("portal_address: read tenant B's address", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM portal_address WHERE tenant_id = $1", TenantB),
+		// platform-entry: refused (0 rows; Denied probe, always rolled back)
+		sql("portal_address: onboarding retires tenant B's address", "nava_onboard", Denied,
+			"UPDATE portal_address SET retired_at = now() WHERE tenant_id = $1", TenantB),
+		// platform-entry: refused (42501; Denied probe, always rolled back)
+		sql("portal_address: onboarding gives tenant B an address", "nava_onboard", Denied,
+			"INSERT INTO portal_address (host, tenant_id) VALUES ('taken.portal.example.test', $1)", TenantB),
 		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
 		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),

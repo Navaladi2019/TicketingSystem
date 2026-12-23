@@ -30,6 +30,9 @@ const (
 	SubjectAccessChangeRequest    = subjects.AccessChangeRequest
 	SubjectDateSweep              = subjects.DateSweep
 	SubjectExternalAccessSettings = subjects.ExternalAccessSettings
+	SubjectExternalCustomer       = subjects.ExternalCustomer
+	SubjectExternalUser           = subjects.ExternalUser
+	SubjectExternalInvitation     = subjects.ExternalInvitation
 )
 
 // SubjectTypes returns every registered subject type, sorted.

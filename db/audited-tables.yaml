@@ -210,6 +210,21 @@ audited:
     subject_type: access_change_request
     subject_id_column: id
     attached: true
+  # TICK-1534 (20261224100000, ADR-017-E2 E2-2): a customer company and the
+  # mail domains accepted for it. One config entry per write under
+  # external_customer; a domain's entry is its customer's.
+  external_customer:
+    writer_roles: [nava_app]
+    audited_columns: [name, enabled, version]
+    subject_type: external_customer
+    subject_id_column: id
+    attached: true
+  external_customer_domain:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: external_customer
+    subject_id_column: customer_id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -281,7 +296,7 @@ exempt:
   pending_invite:
     reason: "Onboarding invites. R2 has no subject type for them (I8)."
   principals:
-    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8)."
+    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in and by nava-core's audited administrator routes (subject external_user)."
   groups:
     reason: "Mirror of the identity provider written by group sync (T16). R2 has no subject type for it (I8)."
   group_members:
@@ -294,8 +309,33 @@ exempt:
     reason: "Derived from org_units by group sync's rebuild (TICK-1032, ADR-010-A2); holds no fact of its own. R2 has no subject type for it (I8)."
   entity_record_estimates:
     reason: "Derived data: the refresh job's count of each entity type's records (TICK-1070, ADR-010-A2 A2-9); holds no fact of its own and is not configuration. R2 has no subject type for it (I8)."
+  # The portal tables (TICK-1534, ADR-017-E2 E2-2). nava_app's writable columns
+  # on them are pinned by TestTICK1534PinnedWritesOnExemptTables.
+  external_identity:
+    reason: "Written by nava_portal at sign-in; nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2)."
+  external_invitation:
+    reason: "nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2)."
+  external_consent:
+    reason: "The outside user's own acceptance, insert-only; the row is the record of it (ADR-017-E2 E2-2)."
+  external_session:
+    reason: "Sign-in state, purged at expiry; a route that ends another person's sessions writes its own entry (ADR-017-E2 E2-2)."
+  external_challenge:
+    reason: "Sign-in state, purged after a day (ADR-017-E2 E2-1, E2-2)."
+  external_bot_proof:
+    reason: "Used bot-proof hashes, purged at expiry (ADR-017-E2 E2-1, E2-2)."
+  external_code_day:
+    reason: "Daily count of codes sent per tenant; holds no address (ADR-017-E2 E2-2)."
 
 platform:
+  # TICK-1534 (20261224100000, ADR-017-E2 E2-2): giving a tenant its address and
+  # retiring it. The table has no DELETE grant.
+  portal_address:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT, UPDATE]
+        update_of: [retired_at]
   # TICK-1266 (ADR-004-A3 A3-11, 20261204120000): every registry write needs a
   # platform_audit_log entry in its transaction (ADR-007 D13 "audited"). The
   # operator route (TICK-814) writes it; nava_onboard is the only writer.

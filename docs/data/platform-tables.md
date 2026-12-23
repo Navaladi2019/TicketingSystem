@@ -76,7 +76,7 @@ With no tenant set, or an empty one, they match no row.
 
 | Table | Tenant policies | Allow-listed (do not test `app.tenant_id`) |
 | --- | --- | --- |
-| `tenants` | `tenants_tenant` (SELECT, app), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant), `tenants_suspend`, `tenants_reactivate`, `tenants_abandon` (UPDATE provisioning → abandoned, own tenant, TICK-1522) ([`tenant-states.md`](tenant-states.md)) (onboard) | `tenants_list` (SELECT TO nava_tenant_list, five columns) |
+| `tenants` | `tenants_tenant` (SELECT, app, worker, portal), `tenants_onboard_select`, `tenants_onboard_insert` (provisioning only), `tenants_activate` (UPDATE provisioning → active, own tenant), `tenants_suspend`, `tenants_reactivate`, `tenants_abandon` (UPDATE provisioning → abandoned, own tenant, TICK-1522) ([`tenant-states.md`](tenant-states.md)) (onboard) | `tenants_list` (SELECT TO nava_tenant_list, five columns) |
 | `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |

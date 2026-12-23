@@ -40,6 +40,7 @@ func AllowList() map[string]Policy {
 	outboxExpired := "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))"
 	refExpired := "(closed_at < (now() - '30 days'::interval))"
 	keyExpired := "(expires_at < now())"
+	challengeExpired := "(created_at < (now() - '24:00:00'::interval))"
 	periodExpired := "(period_end < (now() - '2 days'::interval))"
 	return map[string]Policy{
 		"public.outbox.outbox_relay_select":                {"SELECT", "nava_relay", "true", ""},
@@ -60,6 +61,17 @@ func AllowList() map[string]Policy {
 		// P6-10 (TICK-675, ADR-005 §4.3): period counters past the 2-day grace.
 		"public.record_counters.record_counters_purge":        {"DELETE", "nava_purge", periodExpired, ""},
 		"public.record_counters.record_counters_purge_select": {"SELECT", "nava_purge", periodExpired, ""},
+		// TICK-1534 (ADR-017-E2 E2-1): sign-in challenges a day old, and expired
+		// bot proofs and sessions, of every tenant; keys and expiry columns only.
+		"public.external_challenge.external_challenge_purge":        {"DELETE", "nava_purge", challengeExpired, ""},
+		"public.external_challenge.external_challenge_purge_select": {"SELECT", "nava_purge", challengeExpired, ""},
+		"public.external_bot_proof.external_bot_proof_purge":        {"DELETE", "nava_purge", keyExpired, ""},
+		"public.external_bot_proof.external_bot_proof_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
+		"public.external_session.external_session_purge":            {"DELETE", "nava_purge", keyExpired, ""},
+		"public.external_session.external_session_purge_select":     {"SELECT", "nava_purge", keyExpired, ""},
+		// TICK-1534 (ADR-017 D3): nava_portal finds the tenant of a live host,
+		// before any tenant is set; host and tenant_id only (db/grants.yaml).
+		"public.portal_address.portal_address_lookup": {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
 		// TICK-1489 (ADR-016 D1): the operator's tenant list. Only
 		// nava_tenant_list, in the columns db/grants.yaml lists.
 		"public.tenants.tenants_list":                  {"SELECT", "nava_tenant_list", "true", ""},
@@ -116,7 +128,10 @@ func AllowList() map[string]Policy {
 // pending row: no counts, never started or finished.
 // principals_groupsync_select, principals_insert and principals_update
 // (ADR-017 D2, TICK-1510) keep outside users (kind external) out of group
-// sync's reach.
+// sync's reach. principals_external_select, principals_external_insert and
+// principals_external_update (ADR-017 D3, TICK-1534) are the reverse: they let
+// nava_portal read and create, and nava_app update, outside users only.
+// group_members_insert (TICK-1534) refuses an outside user as a group member.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -130,6 +145,22 @@ func PinnedTenantPolicies() map[string]Policy {
 var pinnedRequires = map[string]string{
 	"public.audit_log.audit_log_limits_onboard_insert": "public.tenant_limits",
 	"public.audit_log.audit_log_limits_onboard_select": "public.tenant_limits",
+	"public.principals.principals_external_select":     portalDueTable,
+	"public.principals.principals_external_insert":     portalDueTable,
+	"public.principals.principals_external_update":     portalDueTable,
+}
+
+// portalDueTable is the table whose policies show that the portal tables'
+// migration (20261224100000, TICK-1534) has run.
+const portalDueTable = "public.external_identity"
+
+// pinnedNarrows names, for a pinned policy that a later table's migration
+// narrowed from the plain tenant predicate, that later table: the plain form
+// passes only until the later table has policies.
+//
+//nolint:gochecknoglobals // read-only, set once
+var pinnedNarrows = map[string]string{
+	"public.group_members.group_members_insert": portalDueTable,
 }
 
 // pinnedRequiresFunction is pinnedRequires for a migration that creates no
@@ -173,6 +204,10 @@ func pinnedTenantPolicies() map[string]Policy {
 	auditorsPath := " AND (path = (('/t/'::text || (tenant_id)::text) || '/auditors'::text))"
 	// ADR-017 D2 (TICK-1510): a tenant's principals but its outside users.
 	notExternal := "(" + TenantPred("tenant_id") + " AND (kind <> 'external'::text))"
+	// ADR-017 D3 (TICK-1534): a tenant's outside users only.
+	external := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text))"
+	memberNotExternal := "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = group_members.tenant_id)" +
+		" AND (p.id = group_members.principal_id) AND (p.kind <> 'external'::text)))))"
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
@@ -189,6 +224,10 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
 		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
 		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
+		"public.principals.principals_external_select":  {"SELECT", "nava_portal", external, ""},
+		"public.principals.principals_external_insert":  {"INSERT", "nava_portal", "", external},
+		"public.principals.principals_external_update":  {"UPDATE", "nava_app", external, external},
+		"public.group_members.group_members_insert":     {"INSERT", "nava_groupsync", "", memberNotExternal},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +
@@ -297,6 +336,7 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	defer rows.Close()
 	seen := map[string]bool{}
 	tablesOf := map[string][]string{}
+	plain := map[string]string{} // a pinnedNarrows policy in its plain form -> the problem once it is due
 	for rows.Next() {
 		var schema, table, name, mode string
 		var roles []string
@@ -327,7 +367,12 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 		}
 		if want, ok := pinned[key]; ok {
 			if p != want {
-				problems = append(problems, fmt.Sprintf("%s = %q, want %q", name, p, want))
+				problem := fmt.Sprintf("%s = %q, want %q", name, p, want)
+				if pinnedNarrows[key] != "" && p.Roles == want.Roles && p.Cmd == want.Cmd && testsTenant(p, tenantKey(schema, table)) {
+					plain[key] = problem
+				} else {
+					problems = append(problems, problem)
+				}
 			}
 			continue
 		}
@@ -355,6 +400,11 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	for _, tables := range tablesOf {
 		for _, tbl := range tables {
 			withPolicies[tbl] = true
+		}
+	}
+	for key, problem := range plain {
+		if withPolicies[pinnedNarrows[key]] {
+			problems = append(problems, problem)
 		}
 	}
 	// An expected RESTRICTIVE policy that is dropped removes the AND it put

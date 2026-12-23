@@ -565,3 +565,51 @@ INSERT INTO date_sweep_state (tenant_id, definition_id, sweep_from, swept_throug
 INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started');
+
+-- TICK-1534 (ADR-017 D3, ADR-017-E2): the portal tables. Each tenant has a live
+-- address and one outside user, whose email address, domain, customer name,
+-- token, bot proof and challenge address repeat across tenants on purpose: a
+-- lookup by one alone would find both tenants' rows. Nothing is expired, so the
+-- purge policies show none. The commit checks are off for these bare fixture
+-- rows, in their own transaction.
+BEGIN;
+ALTER TABLE portal_address DISABLE TRIGGER portal_address_platform_audit_commit_check;
+ALTER TABLE external_customer DISABLE TRIGGER external_customer_audit_commit_check;
+ALTER TABLE external_customer_domain DISABLE TRIGGER external_customer_domain_audit_commit_check;
+INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000022a1', 'external', 'pat@outside.example.test', true, now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000022b1', 'external', 'pat@outside.example.test', true, now());
+INSERT INTO portal_address (host, tenant_id) VALUES
+    ('tenant-a.portal.example.test', '0a000000-0000-4000-8000-00000000000a'),
+    ('tenant-b.portal.example.test', '0b000000-0000-4000-8000-00000000000b');
+INSERT INTO external_customer (tenant_id, id, name) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000023a1', 'Shared Customer'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000023b1', 'Shared Customer');
+INSERT INTO external_customer_domain (tenant_id, domain, customer_id) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'outside.example.test', '0a000000-0000-4000-8000-0000000023a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'outside.example.test', '0b000000-0000-4000-8000-0000000023b1');
+INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '0a000000-0000-4000-8000-0000000022a1', 'email', 'pat@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '0b000000-0000-4000-8000-0000000022b1', 'email', 'pat@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
+INSERT INTO external_invitation (tenant_id, id, email, customer_id, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000025a1', 'new@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', now() + interval '7 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000025b1', 'new@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', now() + interval '7 days');
+INSERT INTO external_challenge (tenant_id, id, address_key, code_hmac, browser_hash, over_limit, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000026a1', 'pat@outside.example.test', sha256('code'), sha256('browser'), false, now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000026b1', 'pat@outside.example.test', sha256('code'), sha256('browser'), false, now() + interval '1 day');
+INSERT INTO external_code_day (tenant_id, day, new_codes, all_codes) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '2026-12-24', 1, 2),
+    ('0b000000-0000-4000-8000-00000000000b', '2026-12-24', 1, 2);
+INSERT INTO external_bot_proof (tenant_id, proof_hash, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('proof'), now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('proof'), now() + interval '1 day');
+INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('token'), '0a000000-0000-4000-8000-0000000024a1', now() + interval '7 days', now()),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('token'), '0b000000-0000-4000-8000-0000000024b1', now() + interval '7 days', now());
+INSERT INTO external_consent (tenant_id, identity_id, version) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '1');
+ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_check;
+ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
+ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
+COMMIT;
