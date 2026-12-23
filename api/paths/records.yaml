@@ -1064,15 +1064,25 @@ components:
           type: string
     RecordChange:
       type: object
-      required: [at, source, action, changed, after]
+      required: [at, actor_id, actor_label, source, action, changed, after]
       properties:
         at:
           type: string
           format: date-time
         actor_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          description: Absent when a system writer made the change.
+          description: >
+            Who made the change; null when a system writer made it. For an
+            outside user (ADR-017-E1 E1-7) it is null on every change but
+            their own: no staff id is shown.
+        actor_label:
+          type: [string, "null"]
+          description: >
+            Null for staff callers, and for an outside user on their own and
+            on system changes. Otherwise, for an outside user, the tenant's
+            display name for staff (`Support` when none is set), so a change
+            names no person (ADR-017-E1 E1-7).
         source:
           type: string
         action:
@@ -1110,7 +1120,7 @@ components:
           description: 1 to 65,536 characters; any other length is 422 `record_invalid`.
     Comment:
       type: object
-      required: [id, record_id, visibility, body, author_id, created_at]
+      required: [id, record_id, visibility, body, author_id, author_label, created_at]
       properties:
         id:
           type: string
@@ -1124,8 +1134,18 @@ components:
         body:
           type: string
         author_id:
-          type: string
+          type: [string, "null"]
           format: uuid
+          description: >
+            Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is
+            null on every comment but their own: no staff id is shown.
+        author_label:
+          type: [string, "null"]
+          description: >
+            Null for staff callers, and for an outside user on their own
+            comments. Otherwise, for an outside user, the tenant's display name
+            for staff (`Support` when none is set), so a comment names no
+            person (ADR-017-E1 E1-7).
         created_at:
           type: string
           format: date-time

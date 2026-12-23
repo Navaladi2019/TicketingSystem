@@ -24,7 +24,7 @@ function failing(first: unknown, second: unknown = first) {
   return (_body: string, _key?: string) => {
     const e = queue.shift()
     if (e) throw e
-    return { id: "c-new", record_id: "r", visibility: "public", body: "x", author_id: "a", created_at: "2026-12-01T11:00:00Z" } as never
+    return { id: "c-new", record_id: "r", visibility: "public", body: "x", author_id: "a", author_label: null, created_at: "2026-12-01T11:00:00Z" } as never
   }
 }
 
