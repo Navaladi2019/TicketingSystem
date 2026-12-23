@@ -23,9 +23,10 @@ import (
 )
 
 // PGStore is the Store on PostgreSQL. Its pool must log in as nava_onboard.
-// Every statement runs inside tenancy.InTenantTx(tenantID), with the tenant id
-// the service derived on the server, so nava_onboard reads and writes only
-// that tenant's rows (ADR-001-E3).
+// Every statement runs inside tenancy.InTenantTx(tenantID), so nava_onboard
+// reads and writes only that tenant's rows (ADR-001-E3). The id is the one the
+// service derived on the server or, for a cancel, the one an operator route
+// parsed from its path after verifying the operator token (ADR-018 D11).
 type PGStore struct {
 	pool *pgxpool.Pool
 	// sem bounds concurrent onboardings. It is per process, like the pool it
@@ -209,7 +210,7 @@ func notProvisioning(state string) error {
 func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, idpAlias string) error {
 	// Only a provisioning tenant is bound, whether or not a binding row exists:
 	// this refusal comes before the retry decision. nava_onboard reads its own
-	// tenant's row in either state (ADR-001-E3).
+	// tenant's row in any state (ADR-001-E3, ADR-018 D11).
 	var state string
 	if err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, "SELECT state FROM tenants WHERE id = $1", tenantID).Scan(&state)

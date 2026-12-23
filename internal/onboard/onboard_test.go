@@ -442,7 +442,8 @@ func TestOnboardResumesAfterFailureBetweenOrgAndBinding(t *testing.T) {
 	}
 }
 
-// ADR-001-E3: operator 2 replaying operator 1's key gets another tenant id and
+// A setup's tenant id is derived on the server (ADR-001-E3, ADR-018 D11):
+// operator 2 replaying operator 1's key gets another tenant id and
 // never touches operator 1's tenant.
 func TestOnboardOperatorsDoNotShareTenants(t *testing.T) {
 	svc, st, _ := newSvc(t)
