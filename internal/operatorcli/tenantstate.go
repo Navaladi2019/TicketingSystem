@@ -165,6 +165,8 @@ func (c *cmd) tenantSuspend(ctx context.Context, args []string) int {
 		}
 		return c.result(ExitOK, map[string]any{"result": "already_suspended", "tenant_id": id, "state": t.State, "state_version": t.StateVersion})
 	case "active":
+	case "abandoned":
+		return c.refuseAbandoned()
 	default:
 		fmt.Fprintf(c.env.Stderr, "nava-operator: the tenant is %s, not active: it cannot be suspended until it is set up.\n", c.text(t.State))
 		return c.result(ExitRefused, map[string]any{"result": "refused", "code": "tenant_provisioning"})
@@ -224,6 +226,8 @@ func (c *cmd) tenantReactivate(ctx context.Context, args []string) int {
 		}
 		return c.result(ExitOK, map[string]any{"result": "already_active", "tenant_id": id, "state": t.State, "state_version": t.StateVersion})
 	case "suspended":
+	case "abandoned":
+		return c.refuseAbandoned()
 	default:
 		fmt.Fprintf(c.env.Stderr, "nava-operator: the tenant is %s, not suspended.\n", c.text(t.State))
 		return c.result(ExitRefused, map[string]any{"result": "refused", "code": "tenant_provisioning"})
@@ -258,6 +262,14 @@ func (c *cmd) putState(ctx context.Context, apiBase, token, id, etag string, req
 	}
 	hr.Header.Set("Authorization", "Bearer "+token)
 	hr.Header.Set("If-Match", etag)
+	return c.sendChange(hr, id, word, "The change may or may not have been applied. Check it with: nava-operator tenant history "+id, c.explainState)
+}
+
+// sendChange sends a request that changes tenant id and reports the answer,
+// a tenantState: word names the change in the result, unsure is what to do
+// when it is not known whether the change happened, and explain words a
+// refusal.
+func (c *cmd) sendChange(hr *http.Request, id, word, unsure string, explain func(status int, p *problem, jsonBody bool, id string) string) int {
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("Accept", "application/json, application/problem+json")
 	status, _, rb, err := c.do(hr)
@@ -266,13 +278,13 @@ func (c *cmd) putState(ctx context.Context, apiBase, token, id, etag string, req
 		return c.result(ExitRefused, map[string]any{"result": "redirect_refused"})
 	}
 	if err != nil {
-		fmt.Fprintf(c.env.Stderr, "nava-operator: cannot reach the operator API: %s\nThe change may or may not have been applied. Check it with: nava-operator tenant history %s\n", err, id)
+		fmt.Fprintf(c.env.Stderr, "nava-operator: cannot reach the operator API: %s\n%s\n", err, unsure)
 		return c.result(ExitRetry, map[string]any{"result": "network_error"})
 	}
 	if status == http.StatusOK {
 		var s tenantState
 		if json.Unmarshal(rb, &s) != nil || uuid.Validate(s.ID) != nil {
-			fmt.Fprintf(c.env.Stderr, "nava-operator: the API answered 200 with an unreadable body. Check it with: nava-operator tenant history %s\n", id)
+			fmt.Fprintf(c.env.Stderr, "nava-operator: the API answered 200 with an unreadable body.\n%s\n", unsure)
 			return c.result(ExitRetry, map[string]any{"result": "unreadable_response"})
 		}
 		s.ID, s.State = c.clean(s.ID), c.clean(s.State)
@@ -291,10 +303,10 @@ func (c *cmd) putState(ctx context.Context, apiBase, token, id, etag string, req
 	if (status >= 500 && status != http.StatusNotImplemented) || status == http.StatusTooManyRequests {
 		exit = ExitRetry
 	}
-	msg := c.explainState(status, &p, jsonBody, id)
+	msg := explain(status, &p, jsonBody, id)
 	fmt.Fprintf(c.env.Stderr, "nava-operator: %s\n", msg)
 	if exit == ExitRetry {
-		fmt.Fprintf(c.env.Stderr, "The change may or may not have been applied. Check it with: nava-operator tenant history %s\n", id)
+		fmt.Fprintln(c.env.Stderr, unsure)
 	}
 	out := map[string]any{"result": "refused", "http_status": status, "code": c.clean(p.Code), "title": c.clean(p.Title)}
 	if exit == ExitRetry {
@@ -311,6 +323,8 @@ func (c *cmd) explainState(status int, p *problem, jsonBody bool, id string) str
 		s += "\n  Someone else changed this tenant since it was read. Look at it with: nava-operator tenant show " + id + ", then decide again."
 	case "tenant_provisioning":
 		s += "\n  The tenant is still being set up (state provisioning); its state cannot be changed yet."
+	case "tenant_abandoned":
+		s += "\n  " + abandonedHint
 	case "invalid_tenant_state_change":
 		for _, e := range p.Errors {
 			if e.Pointer == "/confirm_domain" {

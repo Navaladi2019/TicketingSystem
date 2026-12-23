@@ -102,6 +102,7 @@ Usage:
   nava-operator tenant show <tenant-id> [flags]
   nava-operator tenant suspend <tenant-id> --reason CODE [--reference REF] [--confirm-domain D] [flags]
   nava-operator tenant reactivate <tenant-id> --reason CODE [--reference REF] [--yes] [flags]
+  nava-operator tenant abandon <tenant-id> --reason CODE [--reference REF] [--confirm-domain D] [flags]
   nava-operator tenant history <tenant-id> [--limit N] [--all] [flags]
 
 Flags:
@@ -119,14 +120,15 @@ Flags:
   --file PATH            read the request body as JSON from PATH ("-" is standard input)
   --idempotency-key K    reuse a key to resume a failed run; generated and printed if absent
   --output text|json     json prints one object on standard output
-  --state S              (tenant list) provisioning, active or suspended
+  --state S              (tenant list) provisioning, active, suspended or abandoned
   --domain D             (tenant list) the tenant that owns this email domain
   --limit N              (tenant list) page size, 1 to 200 (default 50)
   --all                  (tenant list) follow every page
   --reason CODE          (suspend) nonpayment, security, customer_request or other;
-                         (reactivate) payment_received, incident_resolved, customer_request or other
-  --reference REF        (suspend, reactivate) a ticket id: 1 to 64 of A-Z a-z 0-9 . _ / -
-  --confirm-domain D     (suspend) one of the tenant's email domains (its id if it has none);
+                         (reactivate) payment_received, incident_resolved, customer_request or other;
+                         (abandon) wrong_details, customer_withdrew, duplicate or other
+  --reference REF        (suspend, reactivate, abandon) a ticket id: 1 to 64 of A-Z a-z 0-9 . _ / -
+  --confirm-domain D     (suspend, abandon) one of the tenant's email domains (suspend: its id if it has none);
                          asked for on a terminal, required without one
   --yes                  (reactivate) answer the question; required without a terminal
   --limit N              (tenant history) page size, 1 to 200; --all follows every page
@@ -171,11 +173,13 @@ func Run(ctx context.Context, args []string, env Env) int {
 			return c.tenantSuspend(ctx, args[2:])
 		case "reactivate":
 			return c.tenantReactivate(ctx, args[2:])
+		case "abandon":
+			return c.tenantAbandon(ctx, args[2:])
 		case "history":
 			return c.tenantHistory(ctx, args[2:])
 		}
 	}
-	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show|suspend|reactivate|history)\n\n%s", usageText)
+	fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create|list|show|suspend|reactivate|abandon|history)\n\n%s", usageText)
 	return ExitUsage
 }
 
