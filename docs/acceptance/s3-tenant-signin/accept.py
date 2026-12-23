@@ -124,32 +124,12 @@ def psql(sql):
 
 
 def seed():
-    """Tenants A and B active, each bound to its organization, and the
-    seeded users synced as principals with their Keycloak groups. This is
-    what onboarding (T15) and group sync (T25) write; neither runs as a
-    compose service yet, so the fixture writes it as the bootstrap superuser."""
-    # Predates ADR-004-A3 (S33): since migration 20261205120000 these direct writes fail at COMMIT with 23514 (no platform entry); this kit no longer runs as written. Seed with docs/acceptance/guide/tools/seed.sh instead.
-    rows = []
-    for t in (TENANT_A, TENANT_B):
-        rows.append("INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;" % t)
-        rows.append("INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ('%s', '%s', '%s') ON CONFLICT DO NOTHING;"
-                    % (t, ISSUER, t))
-    for username, (_, tenant) in USERS.items():
-        uid = user_id(username)
-        rows.append("INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) "
-                    "VALUES ('%s', gen_random_uuid(), '%s', '%s', true, '[]', now()) ON CONFLICT DO NOTHING;"
-                    % (tenant, uid, username))
-        _, _, groups = kc_admin("GET", "/users/%s/groups?briefRepresentation=false" % uid)
-        for g in groups:
-            if not g["path"].startswith("/t/%s/" % tenant):
-                continue
-            rows.append("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ('%s', gen_random_uuid(), '%s', '%s') ON CONFLICT DO NOTHING;"
-                        % (tenant, g["id"], g["path"]))
-            rows.append("INSERT INTO group_members (tenant_id, group_id, principal_id) "
-                        "SELECT '%s', g.id, p.id FROM groups g, principals p WHERE g.tenant_id = '%s' AND p.tenant_id = '%s' "
-                        "AND g.keycloak_group_id = '%s' AND p.keycloak_user_id = '%s' ON CONFLICT DO NOTHING;"
-                        % (tenant, tenant, tenant, g["id"], uid))
-    psql("\n".join(rows))
+    """Tenants A and B, their identity binding, group sync and entity types,
+    from the shared seed script. This script's own direct writes stopped working
+    with ADR-004-A3 (S33): they had no platform audit entry (TICK-1504)."""
+    r = subprocess.run(["sh", "docs/acceptance/guide/tools/seed.sh"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("seed.sh: " + r.stdout[-2000:] + r.stderr[-2000:])
     out("seeded:")
     out(psql("SELECT 'tenant ' || id || ' ' || state FROM tenants ORDER BY id;"))
     out(psql("SELECT 'binding ' || tenant_id || ' ' || issuer || ' org=' || org_id FROM tenant_identity_binding ORDER BY tenant_id;"))
@@ -230,7 +210,8 @@ def main():
     out("\n## Criterion 1: GET /api/v1/me as Alice shows tenant A and her groups")
     out("  alice access token claims: " + show_claims(alice["access_token"]))
     expect_me("alice -> tenant A, her one group", alice["access_token"], TENANT_A, alice_groups)
-    expect_me("admin@tenant-a -> tenant A, no groups", admin_a["access_token"], TENANT_A, [])
+    expect_me("admin@tenant-a -> tenant A, own groups only", admin_a["access_token"], TENANT_A,
+              groups_of(TENANT_A, "admin@tenant-a.test"))
 
     out("\n## Story step 3: tenant B's id in a header, the query string or the body still returns tenant A")
     a = alice["access_token"]
