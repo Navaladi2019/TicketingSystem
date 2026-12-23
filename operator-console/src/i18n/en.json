@@ -255,7 +255,7 @@
   "onboard.advanced.oidcNote": "Platform enforces useJwksUrl=true, validateSignature=true, and syncMode=IMPORT.",
   "onboard.advanced.samlNote": "Platform enforces validateSignature=true and syncMode=IMPORT. SAML IdPs must emit email_verified=true.",
   "onboard.settingsRefused.title": "The identity provider settings were refused",
-  "onboard.settingsRefused.body": "Correct the highlighted settings and send again. A corrected form gets a new request key. If the platform already saved the customer's email domains, the next attempt says a domain is claimed. To free it, cancel the failed setup first with nava-operator tenant abandon, then send again.",
+  "onboard.settingsRefused.body": "Correct the highlighted settings and send again. A corrected form gets a new request key. If the next attempt says a domain is claimed, the failed setup may still hold it. Find that setup in Tenants by its domain and copy its tenant ID. Run nava-operator tenant abandon '<tenant-id>' --reason wrong_details, then send again.",
   "onboard.serverError.title": "Onboarding did not finish",
   "onboard.serverError.body": "The platform failed part-way, or did not answer. It is safe to retry: send the form again with the same request key. Do not change any field.",
   "onboard.serverError.keep": "Same key kept: {key}",
