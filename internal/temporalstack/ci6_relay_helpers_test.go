@@ -140,9 +140,12 @@ func relayProbe(ctx workflow.Context, in workerguard.RunInput) (any, error) {
 		var next string
 		sel := workflow.NewSelector(ctx)
 		sel.AddReceive(notes, func(c workflow.ReceiveChannel, _ bool) { apply(c) })
-		for _, name := range []string{sigRollover, sigDone, sigCI7Activity, sigCI7Child, sigCI7Rollover,
+		// Select takes the first ready case, so done comes last: it must not end
+		// the run while a signal sent with it still waits.
+		for _, name := range []string{sigRollover, sigCI7Activity, sigCI7Child, sigCI7Rollover,
 			sigCI7SignalExternal, sigCI7SignalChild, sigCI7ChildMemo, sigCI7UpsertMemo,
-			sigCI7ActivityResult, sigCI7ActivityFailure, sigCI7SideEffect, sigCI7Result, sigCI7Failure, sigCI7Canceled} {
+			sigCI7ActivityResult, sigCI7ActivityFailure, sigCI7SideEffect, sigCI7Result, sigCI7Failure, sigCI7Canceled,
+			sigDone} {
 			sel.AddReceive(workflow.GetSignalChannel(ctx, name), func(c workflow.ReceiveChannel, _ bool) {
 				c.Receive(ctx, nil)
 				next = name

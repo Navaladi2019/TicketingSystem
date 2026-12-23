@@ -45,8 +45,10 @@ t_logs() {
     compose exec -T nava-core wget -q -O /dev/null \
         --header 'Content-Type: application/json' --post-file /tmp/redact-log.json \
         http://otel-collector:4318/v1/logs || fail "the Collector rejected the log record"
+    # Its own 60 s: on a slow runner the first record can use up most of the first.
+    deadline=$(( $(date +%s) + 60 ))
     until [ -n "$(log_records_for "$ptid")" ]; do
-        [ "$(date +%s)" -lt "$deadline" ] || fail "log record $ptid did not reach the Collector's debug output"
+        [ "$(date +%s)" -lt "$deadline" ] || fail "log record $ptid did not reach the Collector's debug output within 60s"
         sleep 2
     done
     leaks=$(compose logs --no-log-prefix otel-collector | grep -o 'LEAKY-[A-Z]*' | sort -u | tr '\n' ' ')
