@@ -262,6 +262,22 @@ func TestRemoveTenantStopsAtAnAccountTiedElsewhere(t *testing.T) {
 			}
 			return u
 		},
+		"a client role": func(t *testing.T) string {
+			u := person(t)
+			cs := hostClientByID(t, "realm-management")
+			if len(cs) != 1 {
+				t.Fatal("client realm-management not found")
+			}
+			_, b := adminRealm(t, "nava", http.MethodGet, "/clients/"+cs[0].ID+"/roles/view-events", nil)
+			var clientRole map[string]any
+			if err := json.Unmarshal(b, &clientRole); err != nil {
+				t.Fatal(err)
+			}
+			if code, b := adminRealm(t, "nava", http.MethodPost, "/users/"+u+"/role-mappings/clients/"+cs[0].ID, []any{clientRole}); code != http.StatusNoContent {
+				t.Fatalf("add client role: %d %s", code, b)
+			}
+			return u
+		},
 		"a service account": removalServiceAccount,
 	}
 	requireConflict := func(t *testing.T, tied string) {
@@ -376,6 +392,46 @@ func TestRemoveTenantRepeatSparesTheCorrectedTenant(t *testing.T) {
 		}
 	}
 	brokeredSignIn(t, corrected.idp, "ann@"+corrected.domain, removalPass)
+}
+
+// A removal that stopped after the organization was deleted is finished by a
+// repeat: the IdP's link to the deleted organization is no conflict. An
+// organization of someone else that only has the tenant's alias as its name,
+// which Keycloak's search also finds, is not the tenant's.
+func TestRemoveTenantResumesWithoutTheOrganization(t *testing.T) {
+	reg := newRegistry()
+	d := newDirectory(t, reg, true, removalSpec)
+	rt := setUpTenant(t, d, removalDomain(), "ann")
+	reg.domain[rt.id] = []string{rt.domain}
+	ann := rt.signIn(t, "ann")
+	if code, b := adminRealm(t, "nava", http.MethodDelete, "/organizations/"+rt.org, nil); code != http.StatusNoContent {
+		t.Fatalf("delete organization: %d %s", code, b)
+	}
+	decoy := "decoy-" + uuid.NewString()[:8]
+	if code, b := adminRealm(t, "nava", http.MethodPost, "/organizations", map[string]any{
+		"name": onboard.Alias(rt.id), "alias": decoy, "enabled": true, "domains": []map[string]any{{"name": decoy + ".invalid", "verified": false}},
+	}); code != http.StatusCreated {
+		t.Fatalf("create decoy organization: %d %s", code, b)
+	}
+	// The search matches names and domains, never an alias.
+	_, b := adminRealm(t, "nava", http.MethodGet, "/organizations?exact=true&search="+onboard.Alias(rt.id), nil)
+	var found []struct{ ID, Alias string }
+	if err := json.Unmarshal(b, &found); err != nil || len(found) != 1 || found[0].Alias != decoy {
+		t.Fatalf("search by the tenant's alias = %s, want the decoy, found by its name", b)
+	}
+	decoyID := found[0].ID
+	t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, "/organizations/"+decoyID, nil) })
+
+	rep, err := d.RemoveTenant(t.Context(), rt.in)
+	if err != nil || rep != (keycloak.RemovalReport{AccountsDeleted: 1}) {
+		t.Fatalf("RemoveTenant = %+v, %v, want 1 deleted", rep, err)
+	}
+	if userExists(t, ann) || idpExists(t, rt.id) {
+		t.Error("the account or the IdP is left")
+	}
+	if code, _ := adminRealm(t, "nava", http.MethodGet, "/organizations/"+decoyID, nil); code != http.StatusOK {
+		t.Errorf("the other organization: status %d, want it untouched", code)
+	}
 }
 
 // The onboarding account reads what the account rule needs (RFC-040 V4 left

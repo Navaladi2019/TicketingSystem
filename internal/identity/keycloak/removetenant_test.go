@@ -288,6 +288,38 @@ func TestRemoveTenantRemovesEverythingInOrder(t *testing.T) {
 	}
 }
 
+// Keycloak's organization search matches a name or a domain, not the alias. Another
+// tenant's organization in the answer is neither read as this tenant's nor
+// deleted, whether or not the tenant's own is still there.
+func TestRemoveTenantDeletesOnlyTheOrganizationWithItsAlias(t *testing.T) {
+	t.Parallel()
+	for _, own := range []bool{true, false} {
+		f := newRemoval(t)
+		f.kc.orgs["org-b"] = &fakeOrg{alias: "t-neighbour"}
+		if !own {
+			delete(f.kc.orgs, rmOrg)
+			f.kc.idps[rmIdP].orgs = nil
+		}
+		f.kc.before = func(_ int, call string) (*kcAnswer, bool) {
+			if call != "GET /organizations" {
+				return nil, false
+			}
+			found := []map[string]any{{"id": "org-b", "alias": "t-neighbour", "name": "t-" + rmTenant.String()}}
+			if f.kc.orgs[rmOrg] != nil {
+				found = append(found, map[string]any{"id": rmOrg, "alias": "t-" + rmTenant.String()})
+			}
+			a := jsonAnswer(found)
+			return &a, false
+		}
+		if _, err := f.d.RemoveTenant(t.Context(), rmInput); err != nil {
+			t.Errorf("own organization %v: RemoveTenant = %v", own, err)
+		}
+		if f.kc.orgs["org-b"] == nil || f.kc.orgs[rmOrg] != nil {
+			t.Errorf("own organization %v: organizations left = %v, want only the neighbour's", own, f.kc.orgs)
+		}
+	}
+}
+
 // The IdP goes back as it was read, but for enabled.
 func TestRemoveTenantDisablesTheIdPFirst(t *testing.T) {
 	t.Parallel()
