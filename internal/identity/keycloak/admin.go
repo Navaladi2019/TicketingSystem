@@ -138,7 +138,8 @@ type statusError struct {
 	method, route string
 	status        int
 	// message is Keycloak's errorMessage, bounded. Error never prints it; it
-	// exists so a caller can match one precise refusal.
+	// exists so a caller can match one precise refusal, and so Is can match an
+	// organization's 404.
 	message string
 	// kcError is the "error" string of a 404 body, bounded, "" when the body
 	// has none. Error never prints it; Is compares it with notFoundErrors.
@@ -153,37 +154,50 @@ func (e *statusError) Error() string {
 // TestKeycloakNotFoundBodies pins them) puts in the 404 body of a route below
 // /admin/realms/{realm}, or "" for a route that has none. A route belongs to a
 // row when its template equals the row's prefix or continues with "/".
-func notFoundError(rest string) string {
-	rows := [...][2]string{
-		{"/users/{id}", "User not found"},
-		{"/group-by-path", "Group path does not exist"},
-		{"/groups/{id}", "Could not find group by id"},
-		{"/identity-provider/instances/{alias}", "HTTP 404 Not Found"},
+// An organization's text is in "errorMessage" instead (inMessage).
+func notFoundError(rest string) (text string, inMessage bool) {
+	rows := [...]struct {
+		prefix, text string
+		inMessage    bool
+	}{
+		{"/users/{id}", "User not found", false},
+		{"/group-by-path", "Group path does not exist", false},
+		{"/groups/{id}", "Could not find group by id", false},
+		{"/identity-provider/instances/{alias}", "HTTP 404 Not Found", false},
+		{"/organizations/{id}", "Organization not found.", true},
 	}
 	for _, r := range rows {
-		if rest == r[0] || strings.HasPrefix(rest, r[0]+"/") {
-			return r[1]
+		if rest == r.prefix || strings.HasPrefix(rest, r.prefix+"/") {
+			return r.text, r.inMessage
 		}
 	}
-	return ""
+	return "", false
 }
 
-// keycloakNotFound reports whether a 404 on route carries the error string
-// Keycloak uses for that route.
-func keycloakNotFound(route, kcError string) bool {
-	rest, ok := strings.CutPrefix(route, "/admin/realms/{realm}")
-	return ok && kcError != "" && kcError == notFoundError(rest)
+// keycloakNotFound reports whether a 404 carries the text Keycloak uses for
+// its route, in the field Keycloak puts it in.
+func (e *statusError) keycloakNotFound() bool {
+	rest, ok := strings.CutPrefix(e.route, "/admin/realms/{realm}")
+	if !ok {
+		return false
+	}
+	want, inMessage := notFoundError(rest)
+	got := e.kcError
+	if inMessage {
+		got = e.message
+	}
+	return got != "" && got == want
 }
 
 // Is maps the statuses the directory acts on to the port's sentinels. A 404
-// is identity.ErrNotFound only when its JSON body has the "error" string
-// Keycloak uses for the route (notFoundErrors): a 404 of a proxy, or of the
+// is identity.ErrNotFound only when its JSON body has the text Keycloak uses
+// for the route (notFoundError): a 404 of a proxy, or of the
 // token endpoint, says nothing about an object, and a caller would read it as
 // "gone" (TICK-1113, TICK-1141). Any other 404 is an ordinary error.
 func (e *statusError) Is(target error) bool {
 	switch target {
 	case identity.ErrNotFound:
-		return e.status == http.StatusNotFound && keycloakNotFound(e.route, e.kcError)
+		return e.status == http.StatusNotFound && e.keycloakNotFound()
 	case identity.ErrAlreadyExists:
 		return e.status == http.StatusConflict
 	}
@@ -332,13 +346,15 @@ func errorField(body []byte) string {
 	return s
 }
 
-// getJSON GETs path and decodes the 200 body into v.
+// getJSON GETs path and decodes the 200 body into v. A null body is malformed:
+// it would decode as an empty list, and "nothing there" is an answer callers
+// act on.
 func (a *admin) getJSON(ctx context.Context, acct *account, route, path string, query url.Values, v any) error {
 	r, err := a.do(ctx, acct, http.MethodGet, route, path, query, nil)
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(r.body, v); err != nil {
+	if err := json.Unmarshal(r.body, v); err != nil || string(bytes.TrimSpace(r.body)) == "null" {
 		return fmt.Errorf("keycloak admin: GET %s: malformed response", route)
 	}
 	return nil

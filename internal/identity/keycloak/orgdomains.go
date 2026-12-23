@@ -69,7 +69,7 @@ func (d *Directory) DeleteTenantOrg(ctx context.Context, tenantID uuid.UUID, org
 	if d.onboarding == nil {
 		return ErrOnboardingDisabled
 	}
-	if orgID == "" || orgID == "." || orgID == ".." || strings.ContainsAny(orgID, "/?#%\\") {
+	if unsafeID(orgID) {
 		return fmt.Errorf("%w: organization id", identity.ErrInvalidInput)
 	}
 	rb, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)

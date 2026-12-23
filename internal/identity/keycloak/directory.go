@@ -162,9 +162,12 @@ type Directory struct {
 	idps       IdPSource
 	invites    InviteWriter
 	inviteTTL  time.Duration
-	devHosts   []string
-	now        func() time.Time
-	log        *slog.Logger
+	// settle is how long RemoveTenant waits before its domain search (ADR-018
+	// step 2f); tests shorten it.
+	settle   time.Duration
+	devHosts []string
+	now      func() time.Time
+	log      *slog.Logger
 
 	// afterOrgCreate is the test hook of SetAfterOrgCreateHook; nil in
 	// production.
@@ -216,7 +219,7 @@ func NewDirectory(cfg DirectoryConfig, out *telemetry.OutboundClient) (*Director
 		reg:     cfg.Registry,
 		idps:    cfg.IdPs,
 		invites: cfg.Invites, inviteTTL: cfg.InviteTTL, now: time.Now,
-		devHosts: cfg.DevIdPHosts,
+		devHosts: cfg.DevIdPHosts, settle: removalSettleTime,
 	}
 	if cfg.Onboarding != nil {
 		d.onboarding = &account{creds: *cfg.Onboarding, orgs: orgAll}
@@ -339,8 +342,13 @@ func (d *Directory) tenantGroup(ctx context.Context, tenantID uuid.UUID, kcGroup
 
 // rootGroup finds /t/<tenant_id>.
 func (d *Directory) rootGroup(ctx context.Context, tenantID uuid.UUID) (kcGroup, error) {
+	return d.rootGroupAs(ctx, d.runtime, tenantID)
+}
+
+// rootGroupAs is rootGroup with the account that reads.
+func (d *Directory) rootGroupAs(ctx context.Context, acct *account, tenantID uuid.UUID) (kcGroup, error) {
 	var g kcGroup
-	err := d.api.getJSON(ctx, d.runtime, "/group-by-path/t/{tenant}", "/group-by-path/t/"+tenantID.String(), nil, &g)
+	err := d.api.getJSON(ctx, acct, "/group-by-path/t/{tenant}", "/group-by-path/t/"+tenantID.String(), nil, &g)
 	if err != nil {
 		return kcGroup{}, err
 	}

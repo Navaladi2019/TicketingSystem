@@ -692,8 +692,9 @@ func errorField(t *testing.T, body []byte) string {
 	return e.Error
 }
 
-// TestKeycloakNotFoundBodies pins the "error" string of Keycloak's own 404 for
-// the other three routes that statusError.Is matches (TICK-1141). If a
+// TestKeycloakNotFoundBodies pins the text of Keycloak's own 404 for the other
+// routes that statusError.Is matches (TICK-1141). An organization's is in
+// "errorMessage", with no "error" at all (TICK-1523). If a
 // Keycloak upgrade changes one, the directory reads a real "not found" as an
 // ordinary error and this test says which string moved.
 func TestKeycloakNotFoundBodies(t *testing.T) {
@@ -705,6 +706,8 @@ func TestKeycloakNotFoundBodies(t *testing.T) {
 		{"group by path", "/group-by-path/t/" + uuid.NewString(), "Group path does not exist", gs},
 		{"group by id", "/groups/" + uuid.NewString(), "Could not find group by id", gs},
 		{"identity provider", "/identity-provider/instances/nope-" + uuid.NewString()[:8], "HTTP 404 Not Found", ob},
+		{"organization", "/organizations/" + uuid.NewString(), "", ob},
+		{"organization members", "/organizations/" + uuid.NewString() + "/members", "", ob},
 	} {
 		code, b := admin(t, c.tok, http.MethodGet, c.path, nil)
 		if code != http.StatusNotFound {
@@ -713,6 +716,9 @@ func TestKeycloakNotFoundBodies(t *testing.T) {
 		}
 		if got := errorField(t, b); got != c.want {
 			t.Errorf("%s: error = %q, want %q", c.name, got, c.want)
+		}
+		if strings.HasPrefix(c.path, "/organizations/") && string(b) != `{"errorMessage":"Organization not found."}` {
+			t.Errorf("%s: body = %s, want the organization text in errorMessage", c.name, b)
 		}
 	}
 }

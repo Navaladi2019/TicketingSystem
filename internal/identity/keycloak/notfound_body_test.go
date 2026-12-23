@@ -89,6 +89,30 @@ func TestStatusErrorNotFoundNeedsKeycloakBody(t *testing.T) {
 			}
 		}
 	}
+	// An organization's own 404 has its text in "errorMessage", not "error"
+	// (TICK-1523). It matches on organization routes alone.
+	orgBody := `{"errorMessage":"Organization not found."}`
+	for _, route := range []string{"/organizations/{id}", "/organizations/{id}/members"} {
+		if err := call(route, 404, orgBody); !errors.Is(err, identity.ErrNotFound) {
+			t.Errorf("%s: own text: %v, want ErrNotFound", route, err)
+		}
+		for name, b := range map[string]string{
+			"error field": js("Organization not found."), "{}": `{}`, "empty": "", "html": `<html>not found</html>`,
+			"other text": `{"errorMessage":"Organization not found"}`,
+		} {
+			if err := call(route, 404, b); err == nil || errors.Is(err, identity.ErrNotFound) {
+				t.Errorf("%s with %s: %v, want a plain error", route, name, err)
+			}
+		}
+		if err := call(route, 400, orgBody); errors.Is(err, identity.ErrNotFound) {
+			t.Errorf("%s: status 400 matched", route)
+		}
+	}
+	for _, route := range []string{"/users/{id}", "/organizations", "/organizations/members/{id}/organizations", "/groups/{id}"} {
+		if err := call(route, 404, orgBody); errors.Is(err, identity.ErrNotFound) {
+			t.Errorf("%s matched the organization text", route)
+		}
+	}
 	// Error() never carries the body's string.
 	err := call("/users/{id}", 404, js("User not found"))
 	if err == nil || strings.Contains(err.Error(), "User not found") {
@@ -228,4 +252,21 @@ func TestForeign404WritesNothing(t *testing.T) {
 		plain(t, d.DisableUser(t.Context(), tA, pUser))
 		noWrites(t, kc)
 	})
+}
+
+// A list or object answered as null is malformed: it never reads as empty.
+func TestNullBodyIsMalformed(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/token") {
+			fmt.Fprint(w, `{"access_token":"tok","expires_in":300}`)
+			return
+		}
+		fmt.Fprint(w, " null\n")
+	}))
+	t.Cleanup(srv.Close)
+	a, acct := adminFor(t, srv.URL)
+	if got, err := pages[kcUser](t.Context(), a, acct, "/users", "/users", nil); err == nil {
+		t.Errorf("pages of null = %v, want an error", got)
+	}
 }
