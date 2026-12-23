@@ -1115,11 +1115,14 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		return Result{}, fmt.Errorf("pipeline: %w", err)
 	}
 	prev := &prior{payload: beforeJSON, version: rec.Version, state: rec.State, secretProps: stored.SecretProperties()}
-	storedGroup := rec.AssignmentGroupID
+	storedGroup, storedAssignee := rec.AssignmentGroupID, rec.AssigneeID
 	if err := rec.Split(after, fixed); err != nil {
 		return Result{}, fmt.Errorf("pipeline: %w", err)
 	}
 	if err := w.checkGroup(ctx, storedGroup, rec.AssignmentGroupID); err != nil {
+		return Result{}, err
+	}
+	if err := w.checkAssignee(ctx, storedAssignee, rec.AssigneeID); err != nil {
 		return Result{}, err
 	}
 	rec.SchemaVersion = w.defVersion
@@ -1183,11 +1186,14 @@ func (w *write) materialize(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("pipeline: %w", err)
 	}
 	prev := &prior{payload: beforeJSON, version: rec.Version, state: rec.State, secretProps: stored.SecretProperties()}
-	storedGroup, read := rec.AssignmentGroupID, rec.Version
+	storedGroup, storedAssignee, read := rec.AssignmentGroupID, rec.AssigneeID, rec.Version
 	if err := rec.Split(after, fixed); err != nil {
 		return Result{}, fmt.Errorf("pipeline: %w", err)
 	}
 	if err := w.checkGroup(ctx, storedGroup, rec.AssignmentGroupID); err != nil {
+		return Result{}, err
+	}
+	if err := w.checkAssignee(ctx, storedAssignee, rec.AssigneeID); err != nil {
 		return Result{}, err
 	}
 	rec.SchemaVersion = w.defVersion
@@ -1312,6 +1318,19 @@ func (w *write) checkGroup(ctx context.Context, stored, next *uuid.UUID) error {
 	}
 	if !live {
 		return ErrAssignmentGroupRemoved
+	}
+	return nil
+}
+
+// checkAssignee refuses a write, by any caller, that makes an external user
+// the assignee, as records_assignee_fkey refuses an unknown user id
+// (ADR-017 D8). An unchanged value passes, as in checkGroup.
+func (w *write) checkAssignee(ctx context.Context, stored, next *uuid.UUID) error {
+	if next == nil || (stored != nil && *stored == *next) {
+		return nil
+	}
+	if err := store.RefuseExternalAssignee(ctx, w.tx, w.tenant, *next); err != nil {
+		return fmt.Errorf("pipeline: %w", err)
 	}
 	return nil
 }

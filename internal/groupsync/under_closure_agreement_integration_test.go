@@ -72,7 +72,7 @@ func ucaPrincipal(t *testing.T, super *pgx.Conn, tid uuid.UUID, kc string) ident
 	if err := super.QueryRow(context.Background(), "SELECT id FROM principals WHERE tenant_id = $1 AND keycloak_user_id = $2", tid, kc).Scan(&id); err != nil {
 		t.Fatalf("principal %s: %v", kc, err)
 	}
-	return identity.Principal{TenantID: tid, PrincipalID: id}
+	return identity.Principal{TenantID: tid, PrincipalID: id, Kind: identity.PrincipalKindUser}
 }
 
 // ucaRegion is a format-2 document whose one read policy is when; with

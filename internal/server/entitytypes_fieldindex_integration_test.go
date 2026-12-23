@@ -483,7 +483,7 @@ func (failingRow) Scan(...any) error { return errors.New("injected failure") }
 // row or outbox row behind.
 func TestPublishFieldIndexWriteFailuresLeaveNothingBehind(t *testing.T) {
 	for _, tc := range []struct{ name, failOn, want string }{
-		{"quota lock", "pg_advisory_xact_lock", "lock field index quota"},
+		{"quota lock", "field_index.quota:", "lock field index quota"},
 		{"registry insert", "INSERT INTO record_index_fields", "insert field index registry row"},
 		{"registry read", "SELECT field_key, state FROM record_index_fields", "read field index registry"},
 		{"registry count", "SELECT count(*) FROM record_index_fields", "count field index registry"},

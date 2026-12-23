@@ -37,7 +37,7 @@ func newAPIEnv(t *testing.T) apiEnv {
 		tn etTenant
 		id uuid.UUID
 	}{"bob-a": {e.a, e.bob}, "bob-b": {e.b, e.bobB}} {
-		e.tokens[token] = identity.Principal{TenantID: who.tn.id, PrincipalID: who.id, Groups: []uuid.UUID{who.tn.adminGroup}}
+		e.tokens[token] = identity.Principal{TenantID: who.tn.id, PrincipalID: who.id, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{who.tn.adminGroup}}
 	}
 	return apiEnv{e}
 }

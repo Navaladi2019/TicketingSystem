@@ -21,8 +21,8 @@ type maskFixture struct {
 // "notes" is readable by everyone but writable only by one named user.
 func newMaskFixture() maskFixture {
 	f := maskFixture{tenant: uuid.New(), desk: uuid.New(), admins: uuid.New()}
-	f.agent = identity.Principal{TenantID: f.tenant, PrincipalID: uuid.New(), Groups: []uuid.UUID{f.desk}}
-	f.requester = identity.Principal{TenantID: f.tenant, PrincipalID: uuid.New()}
+	f.agent = identity.Principal{TenantID: f.tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{f.desk}}
+	f.requester = identity.Principal{TenantID: f.tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	f.pol = &authz.Policy{Masks: []authz.Mask{
 		{Field: "cost", Read: authz.Subject{Groups: []uuid.UUID{f.desk}}, Write: authz.Subject{Groups: []uuid.UUID{f.desk}}},
 		{Field: "notes", Read: authz.Subject{Groups: []uuid.UUID{f.desk}, Users: []uuid.UUID{f.requester.PrincipalID}}, Write: authz.Subject{Users: []uuid.UUID{f.agent.PrincipalID}}},

@@ -73,7 +73,7 @@ func (s store) Principal(_ context.Context, tenant uuid.UUID, sub string) (ident
 	if !ok {
 		return identity.PrincipalRecord{}, identity.ErrNoPrincipal
 	}
-	return identity.PrincipalRecord{ID: id, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"upstream"}}, nil
+	return identity.PrincipalRecord{ID: id, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"upstream"}}, nil
 }
 
 type captured struct {

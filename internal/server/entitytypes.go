@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
@@ -79,6 +80,16 @@ func (h *handlers) ListEntityTypes(ctx context.Context, req api.ListEntityTypesR
 	}
 	var rows []entitytypes.Summary
 	if err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		if p.Kind == identity.PrincipalKindExternal {
+			// ADR-017 D9: an outside user lists only the exposed types, none
+			// while access is off; pages stay full (the filter is in the query).
+			s, err := externalaccess.Load(ctx, tx)
+			if err != nil {
+				return err
+			}
+			rows, err = h.store.ListOnly(ctx, tx, s.ExposedTypes(), after, limit+1)
+			return err
+		}
 		rows, err = h.store.List(ctx, tx, after, limit+1)
 		return err
 	}); err != nil {
@@ -221,6 +232,11 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 			if v, err = h.store.GetCurrent(ctx, tx, key); err != nil {
 				return err
 			}
+			// ADR-017 D9: an outside user asking for a type the tenant does
+			// not expose gets the unknown type's 404.
+			if err = exposedType(ctx, tx, p, key); err != nil {
+				return err
+			}
 			// ADR-009 D10: the current version's read carries the newest job.
 			if bf, err = h.store.NewestBackfill(ctx, tx, p.TenantID, key); err != nil {
 				return err
@@ -231,9 +247,23 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 				if c, err = h.store.Version(ctx, tx, key, v.Version); err == nil {
 					fs, err = c.FormSchema()
 				}
+				if err != nil {
+					return err
+				}
 			}
 		} else {
-			v, err = h.store.GetVersion(ctx, tx, key, version)
+			if v, err = h.store.GetVersion(ctx, tx, key, version); err != nil {
+				return err
+			}
+			if err = exposedType(ctx, tx, p, key); err != nil {
+				return err
+			}
+		}
+		if p.Kind == identity.PrincipalKindExternal {
+			// ADR-017-E1 E1-6: only the fields the caller may read or write,
+			// in any version, and no backfill job (staff work).
+			v, fs, err = h.outsideType(ctx, tx, p, key, v, fs)
+			bf = nil
 		}
 		return err
 	})
@@ -244,6 +274,21 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 		return nil, err
 	}
 	return &entityTypeResponse{status: http.StatusOK, v: v, backfill: bf, formSchema: fs}, nil
+}
+
+// outsideType is v and its form schema fs as an outside user sees them: only
+// the properties its bound policy lets it read or write (outsideVersion).
+func (h *handlers) outsideType(ctx context.Context, tx pgx.Tx, p identity.Principal, key string, v *entitytypes.Version, fs json.RawMessage) (*entitytypes.Version, json.RawMessage, error) {
+	pol, err := h.policy(ctx, tx, p, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := h.store.Version(ctx, tx, key, v.Version)
+	if err != nil {
+		return nil, nil, err
+	}
+	visible := func(f string) bool { return authz.Readable(pol, p, f) || authz.Writable(pol, p, f) }
+	return outsideVersion(v, fs, c.Selector(), visible)
 }
 
 // createRequest is the body of POST /api/v1/entity-types, field by field.
@@ -286,6 +331,7 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 	var (
 		secret   *entitytypes.SecretInContentError
 		required *entitytypes.SecretRequiredError
+		external *entitytypes.ExternalAccessError
 		quota    *entitytypes.IndexQuotaError
 		invalidD *metadata.ErrInvalidDefinition
 		conflict *metadata.CategoryFieldConflictError
@@ -301,6 +347,8 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 			fields[i] = invalid("/definition"+path, "invalid")
 		}
 		return nil, unprocessable(fields...)
+	case errors.As(err, &external):
+		return nil, externalAccessProblem(external, err)
 	case errors.Is(err, entitytypes.ErrKeyExists):
 		return nil, &problemError{problem.EntityTypeExists, nil, err}
 	case errors.Is(err, entitytypes.ErrPrefixTaken):
@@ -431,6 +479,7 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		quota    *entitytypes.IndexQuotaError
 		busy     *entitytypes.FieldIndexBusyError
 		trigger  *entitytypes.TriggerReferenceError
+		external *entitytypes.ExternalAccessError
 	)
 	var conflict *metadata.CategoryFieldConflictError
 	switch {
@@ -460,6 +509,8 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 			}
 		}
 		return &problemError{problem.TriggerReference, fields, err}
+	case errors.As(err, &external):
+		return externalAccessProblem(external, err)
 	case errors.As(err, &breaking):
 		fields := make([]problem.FieldError, len(breaking.Paths))
 		for i, path := range breaking.Paths {
@@ -1008,4 +1059,23 @@ func pointerErrors(paths []string, code string) []problem.FieldError {
 		out[i] = invalid("/definition"+p, code)
 	}
 	return out
+}
+
+// externalAccessProblem is the 422 of a publish the tenant's external access
+// settings refuse (ADR-017 D17, E1-6). external_unique_field points at the
+// property; the first violation decides the code, and a requester gap
+// points at the fixed columns.
+func externalAccessProblem(e *entitytypes.ExternalAccessError, err error) *problemError {
+	code := problem.ExternalRequesterMissing
+	fields := make([]problem.FieldError, 0, len(e.Violations))
+	for _, v := range e.Violations {
+		switch v.Code {
+		case externalaccess.CodeUniqueField:
+			code = problem.ExternalUniqueField
+			fields = append(fields, invalid("/definition/schema/properties/"+strings.NewReplacer("~", "~0", "/", "~1").Replace(v.Field), "external_unique_field"))
+		default:
+			fields = append(fields, invalid("/definition/fixed_columns", "external_requester_missing"))
+		}
+	}
+	return &problemError{code, fields, err}
 }

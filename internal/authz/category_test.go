@@ -95,7 +95,7 @@ func TestUnreadableFieldsHidesTheCategoryOfAHiddenSelector(t *testing.T) {
 	}
 
 	// The desk reads the selector, so every category field.
-	desk := identity.Principal{TenantID: tenant(), PrincipalID: other(), Groups: []uuid.UUID{g3()}}
+	desk := identity.Principal{TenantID: tenant(), PrincipalID: other(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g3()}}
 	if got, err := a.UnreadableFields(ctx, tx, desk, "ticket", allCatFields); err != nil || len(got) != 0 {
 		t.Fatalf("desk: %v %v, want none", got, err)
 	}
@@ -197,7 +197,7 @@ func TestHiddenCategoryFailsClosedWithoutTheDefinition(t *testing.T) {
 func TestCategoryMasksForTheExplainer(t *testing.T) {
 	ctx, tx := context.Background(), tenantTx{tenant: tenant().String()}
 	adminGroup := uuid.New()
-	admin := identity.Principal{TenantID: tenant(), PrincipalID: uuid.New(), Groups: []uuid.UUID{adminGroup}}
+	admin := identity.Principal{TenantID: tenant(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{adminGroup}}
 	both := authz.Subject{Groups: []uuid.UUID{g3(), adminGroup}}
 	shared := maskedPol(authz.Mask{Field: "category", Read: both, Write: both})
 	got, err := authz.CategoryMasks(ctx, tx, fakeDefs{def: catDef(t)}, shared, "ticket")
@@ -211,7 +211,7 @@ func TestCategoryMasksForTheExplainer(t *testing.T) {
 	if ex := authz.Explain(got, admin, me(), row); !slices.Equal(ex.MaskedFields, []string{"category", "model", "release", "vendor"}) {
 		t.Fatalf("admin reading the selector: masked %v, want the selector and every category field", ex.MaskedFields)
 	}
-	blind := identity.Principal{TenantID: tenant(), PrincipalID: uuid.New()}
+	blind := identity.Principal{TenantID: tenant(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	if ex := authz.Explain(got, blind, me(), row); len(ex.MaskedFields) != 0 {
 		t.Fatalf("admin not reading the selector: masked %v, want none listed", ex.MaskedFields)
 	}

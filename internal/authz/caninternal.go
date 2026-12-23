@@ -21,6 +21,11 @@ var _ InternalChecker = ACL{}
 
 // CanInternal implements InternalChecker.
 func (a ACL) CanInternal(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, r Row) error {
+	// ADR-017-E1 E1-6: an outside user reads and writes public comments
+	// only, whatever a policy grants.
+	if p.Kind == identity.PrincipalKindExternal {
+		return ErrForbidden
+	}
 	pol, err := a.policy(ctx, tx, p, entity)
 	if errors.Is(err, errOtherTenant) {
 		return ErrForbidden

@@ -329,7 +329,7 @@ type fixture struct {
 
 func newFixture() fixture {
 	tenant := uuid.New()
-	return fixture{tenant: tenant, defID: uuid.New(), actor: identity.Principal{TenantID: tenant, PrincipalID: uuid.New()}}
+	return fixture{tenant: tenant, defID: uuid.New(), actor: identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}}
 }
 
 func (f fixture) tx(t *testing.T, stmts ...stmt) *scriptTx {

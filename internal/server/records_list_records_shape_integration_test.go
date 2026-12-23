@@ -112,7 +112,7 @@ func TestListRecordsChosenByTheSelector(t *testing.T) {
 		}
 	}
 	// chosen reports whether the route's selector picks R for user-a now.
-	user := identity.Principal{TenantID: e.a.id, PrincipalID: e.a.user.PrincipalID}
+	user := identity.Principal{TenantID: e.a.id, PrincipalID: e.a.user.PrincipalID, Kind: identity.PrincipalKindUser}
 	chosen := func() (records bool) {
 		t.Helper()
 		if err := tenancy.InTenantTx(ctx, e.pool, e.a.id, func(tx pgx.Tx) error {

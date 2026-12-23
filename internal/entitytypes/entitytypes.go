@@ -199,6 +199,43 @@ func (Store) GetVersion(ctx context.Context, tx pgx.Tx, key string, version int)
 	return scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.key = $1 AND v.version = $2`, key, version))
 }
 
+// PersonFields maps every property that any version of the entity type key
+// mapped to requester_id, assignee_id or assignment_group_id to that column.
+// An outside user's history is shaped with it (ADR-017-E1 E1-7): an audit
+// entry stores its payload under the names of the version it was written
+// under, and a later version may have renamed those fields or reused a name.
+// A name two versions mapped to different person columns maps to the one
+// sorted first (assignee_id, assignment_group_id, then requester_id), so a
+// name ever used for the assignee or the group is never shown. No row (an
+// unknown type) is an empty map.
+func (Store) PersonFields(ctx context.Context, tx pgx.Tx, key string) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `
+SELECT DISTINCT f.key, f.value
+FROM entity_definitions d
+JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id
+CROSS JOIN LATERAL jsonb_each_text(v.fixed_columns) f
+WHERE d.key = $1 AND f.value = ANY($2::text[])
+ORDER BY f.key, f.value`, key, []string{metadata.ColumnAssigneeID, metadata.ColumnAssignmentGroupID, metadata.ColumnRequesterID})
+	if err != nil {
+		return nil, fmt.Errorf("entitytypes: read person fields of %s: %w", key, err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var prop, col string
+		if err := rows.Scan(&prop, &col); err != nil {
+			return nil, fmt.Errorf("entitytypes: scan person fields of %s: %w", key, err)
+		}
+		if _, seen := out[prop]; !seen {
+			out[prop] = col
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("entitytypes: read person fields of %s: %w", key, err)
+	}
+	return out, nil
+}
+
 // GetCurrent returns the current version of the entity type.
 func (Store) GetCurrent(ctx context.Context, tx pgx.Tx, key string) (*Version, error) {
 	return scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.key = $1 AND v.version = d.current_version`, key))
@@ -209,6 +246,19 @@ func (Store) List(ctx context.Context, tx pgx.Tx, after string, limit int) ([]Su
 	rows, err := tx.Query(ctx, `
 SELECT key, name, number_prefix, numbering_mode, current_version, updated_at
 FROM entity_definitions WHERE key > $1 ORDER BY key LIMIT $2`, after, limit)
+	return scanSummaries(rows, err)
+}
+
+// ListOnly is List limited to the types keys names (ADR-017 D9: what an
+// outside user may see). No keys lists nothing.
+func (Store) ListOnly(ctx context.Context, tx pgx.Tx, keys []string, after string, limit int) ([]Summary, error) {
+	rows, err := tx.Query(ctx, `
+SELECT key, name, number_prefix, numbering_mode, current_version, updated_at
+FROM entity_definitions WHERE key = ANY($3::text[]) AND key > $1 ORDER BY key LIMIT $2`, after, limit, keys)
+	return scanSummaries(rows, err)
+}
+
+func scanSummaries(rows pgx.Rows, err error) ([]Summary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: list: %w", err)
 	}
@@ -281,6 +331,18 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in New
 	if err := metadata.CheckStorable(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
+	// Flags in version 1 get their registry and backfill rows and count against
+	// the quota like those of a publish (ADR-006 D8, D12). The definition is
+	// compiled before anything is written, for the external access check.
+	compiled, err := metadata.CompileNew(d)
+	if err != nil {
+		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
+	}
+	// ADR-017 D17, E1-6: a unique field can only be added when a type is
+	// created or published, so a create is checked like a publish.
+	if err := checkExternalAccess(ctx, tx, tenantID, d.Key, compiled); err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(d.Schema)
 	defID, err := uuid.NewV7()
 	if err != nil {
@@ -308,12 +370,6 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8, $9::js
 		tenantID, verID, defID, string(d.Schema), sum[:], string(fixed), string(states), in.PublishedBy,
 		categories, categoriesSum); err != nil {
 		return nil, fmt.Errorf("entitytypes: insert version: %w", err)
-	}
-	// Flags in version 1 get their registry and backfill rows and count against
-	// the quota like those of a publish (ADR-006 D8, D12).
-	compiled, err := metadata.CompileNew(d)
-	if err != nil {
-		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
 	}
 	if err := registerFilterable(ctx, tx, tenantID, defID, 1, nil, compiled); err != nil {
 		return nil, err
@@ -548,6 +604,9 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	// is locked FOR UPDATE above, and workflowdefs.Publish reads it FOR SHARE
 	// before it checks a date.due trigger, so the two cannot pass each other.
 	if err := checkTriggerReferences(ctx, tx, tenantID, defID, next); err != nil {
+		return nil, err
+	}
+	if err := checkExternalAccess(ctx, tx, tenantID, in.Key, next); err != nil {
 		return nil, err
 	}
 	class, paths, err := metadata.Classify(prev, next)

@@ -234,7 +234,7 @@ func (e *perfEnv) regionActors(t *testing.T) {
 	regional := uuid.NewMD5(uuid.NameSpaceOID, []byte("regional/0"))
 	e.exec(t, "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
 		e.large.id, regional, "perf-regional-0", "/t/"+e.large.id.String()+"/regional")
-	only := identity.Principal{TenantID: e.large.id, PrincipalID: uuid.NewMD5(uuid.NameSpaceOID, []byte("region-only/0")), Groups: []uuid.UUID{regional}}
+	only := identity.Principal{TenantID: e.large.id, PrincipalID: uuid.NewMD5(uuid.NameSpaceOID, []byte("region-only/0")), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{regional}}
 	e.exec(t, `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
 		VALUES ($1, $2, 'perf-region-only', 'region-only@large.test', true, '[]', now()) ON CONFLICT DO NOTHING`, only.TenantID, only.PrincipalID)
 	e.exec(t, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
@@ -243,7 +243,7 @@ func (e *perfEnv) regionActors(t *testing.T) {
 	for _, tok := range e.agents {
 		p := e.tokens[tok]
 		g := append(append([]uuid.UUID{}, p.Groups...), regional)
-		e.tokens["r"+tok] = identity.Principal{TenantID: p.TenantID, PrincipalID: p.PrincipalID, Groups: g}
+		e.tokens["r"+tok] = identity.Principal{TenantID: p.TenantID, PrincipalID: p.PrincipalID, Kind: identity.PrincipalKindUser, Groups: g}
 		e.agentGroups["r"+tok] = e.agentGroups[tok]
 		e.pairBase[tok] = true
 	}

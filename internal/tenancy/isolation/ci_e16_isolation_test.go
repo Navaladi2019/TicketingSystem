@@ -47,7 +47,7 @@ const (
 // B's admins group (04b2).
 func e16Resolver() e16Tokens {
 	p := func(tenant, principal, group string) identity.Principal {
-		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), ClientID: e16FirstParty, Groups: []uuid.UUID{uuid.MustParse(group)}}
+		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), Kind: identity.PrincipalKindUser, ClientID: e16FirstParty, Groups: []uuid.UUID{uuid.MustParse(group)}}
 	}
 	return e16Tokens{
 		"admin-a": p(TenantA, PrincipalA1, "0a000000-0000-4000-8000-0000000004a1"),

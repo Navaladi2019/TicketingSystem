@@ -1,0 +1,1264 @@
+== setup: this checkout's images, tenants A and B
+check-images: 13 nava/* container(s) on tag b636470b76de
+
+== C2: S3 kit (accept.py)
+baseline: GET /api/v1/me with no token -> 401 {"type":"urn:nava:problem:invalid_token","title":"Invalid token","status":401,"code":"invalid_token","detail":"The access token is missing, expired or invalid.","instance":"urn:nava:request:fd3257950b47db9ece3af6dab828a29e"}
+seeded:
+tenant 00000000-0000-4000-8000-0000000000a1 active
+tenant 00000000-0000-4000-8000-0000000000b1 active
+binding 00000000-0000-4000-8000-0000000000a1 http://localhost:18081/realms/nava org=00000000-0000-4000-8000-0000000000a1
+binding 00000000-0000-4000-8000-0000000000b1 http://localhost:18081/realms/nava org=00000000-0000-4000-8000-0000000000b1
+principal 00000000-0000-4000-8000-0000000000a1 admin@tenant-a.test id=01a2a296-5d9b-7498-bc1e-573c43a57fc1
+principal 00000000-0000-4000-8000-0000000000a1 agent-emea@tenant-a.test id=01a2a296-5d9b-7487-a57d-82832693445b
+principal 00000000-0000-4000-8000-0000000000a1 alice@tenant-a.test id=01a2a296-5d9b-749f-aa5d-f7b487ac1575
+principal 00000000-0000-4000-8000-0000000000a1 auditor@tenant-a.test id=01a2a296-5d9b-74a8-a8fb-f7efb137a954
+principal 00000000-0000-4000-8000-0000000000a1 requester-apac@tenant-a.test id=01a2a296-5d9b-74ac-a25d-4325633e67af
+principal 00000000-0000-4000-8000-0000000000a1 requester-emea@tenant-a.test id=01a2a296-5d9b-74a4-b892-3f5f006309d1
+principal 00000000-0000-4000-8000-0000000000a1 requester-germany@tenant-a.test id=01a2a296-5d9b-74b2-84b7-4341933a3264
+principal 00000000-0000-4000-8000-0000000000a1 requester-none@tenant-a.test id=01a2a296-5d9b-74b6-9967-3ed855536177
+principal 00000000-0000-4000-8000-0000000000b1 bob@tenant-b.test id=01a2a296-5e4b-7779-b76e-116cbc645b22
+group 00000000-0000-4000-8000-0000000000a1 /t/00000000-0000-4000-8000-0000000000a1/admins id=01a2a296-5d9e-7e8d-9629-11f78cfce9a3 members=1
+group 00000000-0000-4000-8000-0000000000a1 /t/00000000-0000-4000-8000-0000000000a1/auditors id=01a2a296-5d9e-7e9d-83d7-728694c22476 members=1
+group 00000000-0000-4000-8000-0000000000a1 /t/00000000-0000-4000-8000-0000000000a1/service-desk id=01a2a296-5d9e-7ea8-842c-c40307c8b162 members=1
+group 00000000-0000-4000-8000-0000000000a1 /t/00000000-0000-4000-8000-0000000000a1/requesters id=01a2a296-5d9e-7ea2-b6db-a874f30fb8cb members=4
+group 00000000-0000-4000-8000-0000000000b1 /t/00000000-0000-4000-8000-0000000000b1/admins id=01a2a296-5e4c-779e-9898-0acc775015b3 members=0
+group 00000000-0000-4000-8000-0000000000b1 /t/00000000-0000-4000-8000-0000000000b1/service-desk id=01a2a296-5e4c-77ac-bb4a-30206e038a26 members=1
+group 00000000-0000-4000-8000-0000000000b1 /t/00000000-0000-4000-8000-0000000000b1/auditors id=01a2a296-5e4c-77a8-810f-f14810adcbf2 members=0
+
+## Criterion 1: GET /api/v1/me as Alice shows tenant A and her groups
+  alice access token claims: {"aud": "nava-api", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "organization": {"tenant-a": {"id": "00000000-0000-4000-8000-0000000000a1"}}, "typ": "Bearer"}
+  PASS alice -> tenant A, her one group
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  PASS admin@tenant-a -> tenant A, own groups only
+       -> 200 {"display_name":"Admin A","group_paths":[{"id":"01a2a296-5d9e-7e8d-9629-11f78cfce9a3","path":"/admins"}],"groups":["01a2a296-5d9e-7e8d-9629-11f78cfce9a3"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-7498-bc1e-573c43a57fc1"}
+
+## Story step 3: tenant B's id in a header, the query string or the body still returns tenant A
+  PASS header X-Tenant-Id / X-Nava-Tenant: B
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  PASS query ?tenant_id=B&tenant=B
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  PASS JSON body {tenant_id: B} on GET
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  PASS baggage nava.tenant_id=B
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  PASS POST /api/v1/records with body tenant_id B does not reach B
+       -> 404 {"type":"urn:nava:problem:not_found","title":"Not found","status":404,"code":"not_found","detail":"The resource does not exist.","instance":"urn:nava:request:cb1b3797e7a4f0bd59d2d622fce3b7b5"}
+
+## Criterion 2: a token naming two organizations, or none, gets 401 tenant_unresolved
+  two-org token claims: {"aud": "nava-api", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "organization": {"tenant-a": {"id": "00000000-0000-4000-8000-0000000000a1"}, "tenant-b": {"id": "00000000-0000-4000-8000-0000000000b1"}}, "typ": "Bearer"}
+  two-org token claims, default scope: {"aud": "nava-api", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "typ": "Bearer"}
+  no-org token claims:  {"aud": "nava-api", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "typ": "Bearer"}
+  PASS two organizations -> 401 tenant_unresolved
+       -> 401 WWW-Authenticate: Bearer {"type":"urn:nava:problem:tenant_unresolved","title":"Tenant unresolved","status":401,"code":"tenant_unresolved","detail":"The request could not be tied to a tenant.","instance":"urn:nava:request:64bc2f30a392182abe433d08ab9e4325"}
+       logged reason: tenant_unresolved: organization count
+  PASS two organizations, default scope (claim omitted) -> 401 tenant_unresolved
+       -> 401 WWW-Authenticate: Bearer {"type":"urn:nava:problem:tenant_unresolved","title":"Tenant unresolved","status":401,"code":"tenant_unresolved","detail":"The request could not be tied to a tenant.","instance":"urn:nava:request:0fd00d4c239bdb0e5c5431379d6e075b"}
+       logged reason: tenant_unresolved: no organization
+  PASS no organization -> 401 tenant_unresolved
+       -> 401 WWW-Authenticate: Bearer {"type":"urn:nava:problem:tenant_unresolved","title":"Tenant unresolved","status":401,"code":"tenant_unresolved","detail":"The request could not be tied to a tenant.","instance":"urn:nava:request:0e9f1bf6ec5a0e029f9b7955ec34171d"}
+       logged reason: tenant_unresolved: no organization
+
+## Criterion 3: an ID token used as an access token, and a token from an issuer not on the allow-list, are rejected
+  alice ID token claims: {"aud": "nava-test", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "typ": "ID"}
+  PASS ID token as bearer -> 401 invalid_token
+       -> 401 WWW-Authenticate: Bearer {"type":"urn:nava:problem:invalid_token","title":"Invalid token","status":401,"code":"invalid_token","detail":"The access token is missing, expired or invalid.","instance":"urn:nava:request:06fde3eb985b89d4d6a999df111a418e"}
+       logged reason: invalid_token: audience
+  other-Host token claims: {"aud": "nava-api", "azp": "nava-test", "iss": "http://localhost:18081/realms/nava", "organization": {"tenant-a": {"id": "00000000-0000-4000-8000-0000000000a1"}}, "typ": "Bearer"}
+  PASS same realm via another Host keeps the pinned issuer http://localhost:18081/realms/nava -> tenant A
+       -> 200 {"display_name":"Alice A","group_paths":[{"id":"01a2a296-5d9e-7ea8-842c-c40307c8b162","path":"/service-desk"}],"groups":["01a2a296-5d9e-7ea8-842c-c40307c8b162"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5d9b-749f-aa5d-f7b487ac1575"}
+  master-realm token claims: {"azp": "admin-cli", "iss": "http://localhost:18081/realms/master", "typ": "Bearer"}
+  PASS realm master (a different issuer) -> 401 invalid_token
+       -> 401 WWW-Authenticate: Bearer {"type":"urn:nava:problem:invalid_token","title":"Invalid token","status":401,"code":"invalid_token","detail":"The access token is missing, expired or invalid.","instance":"urn:nava:request:83aae8bdaf2200b1c02c4d5698a98da3"}
+       logged reason: invalid_token: issuer
+
+## Cross-tenant: a tenant B user gets tenant B and never sees tenant A data
+  PASS bob -> tenant B, his one group
+       -> 200 {"display_name":"Bob B","group_paths":[{"id":"01a2a296-5e4c-77ac-bb4a-30206e038a26","path":"/service-desk"}],"groups":["01a2a296-5e4c-77ac-bb4a-30206e038a26"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5e4b-7779-b76e-116cbc645b22"}
+  PASS bob's groups and alice's groups are disjoint
+       bob=['01a2a296-5e4c-77ac-bb4a-30206e038a26'] alice=['01a2a296-5d9e-7ea8-842c-c40307c8b162']
+  PASS bob with header/query/body naming A -> still tenant B
+       -> 200 {"display_name":"Bob B","group_paths":[{"id":"01a2a296-5e4c-77ac-bb4a-30206e038a26","path":"/service-desk"}],"groups":["01a2a296-5e4c-77ac-bb4a-30206e038a26"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2a296-5e4b-7779-b76e-116cbc645b22"}
+
+result: PASS
+PASS C2 S3 kit (accept.py)
+
+== C2: S3 kit (Bruno folder S3)
+bruno-cli: npm ci in <repo>/tools/bruno (from package-lock.json)
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm warn deprecated crypto-js@4.2.0: Active development of CryptoJS has been discontinued. This library is no longer maintained.
+npm warn deprecated uuid@10.0.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 509 packages in 6s
+S3/S3-1 (200 OK) - 49 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ aud nava-api, typ Bearer, organization tenant-a (00000000-0000-4000-8000-0000000000a1)
+S3/S3-2 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ Alice has groups, local login (idp_alias empty)
+   ✓ user_id is the platform id, not the Keycloak id
+S3/S3-3 (200 OK) - 38 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S3/S3-4 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ response names nothing of the other tenant
+S3/S3-5 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+   ✓ WWW-Authenticate: Bearer
+S3/S3-6 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S3/S3-7 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+   ✓ response names nothing of the other tenant
+S3/S3-8 (401 Unauthorized) - 3 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S3/S3-9 (200 OK) - 39 ms
+Tests
+   ✓ HTTP 200
+   ✓ issuer is realm master
+S3/S3-10 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S3/S3-11 (200 OK) - 69 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ aud nava-operator-api
+S3/S3-12 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S3/S3-13 (409 Conflict) - 10 ms
+Tests
+   ✓ created (201) or already there (409)
+S3/S3-14 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ no organization claim
+S3/S3-15 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code tenant_unresolved
+   ✓ problem instance is this response's X-Request-Id
+S3/S3-16 (409 Conflict) - 8 ms
+Tests
+   ✓ created (201) or already there (409)
+S3/S3-17 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200, one user
+S3/S3-18 (409 Conflict) - 8 ms
+Tests
+   ✓ member (201) or already (409)
+S3/S3-19 (409 Conflict) - 9 ms
+Tests
+   ✓ member (201) or already (409)
+S3/S3-20 (200 OK) - 46 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ organization claim names two organizations
+S3/S3-21 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code tenant_unresolved
+   ✓ problem instance is this response's X-Request-Id
+   ✓ response names nothing of the other tenant
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 21 (21 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     62/62      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      720       │
+└───────────────┴────────────────┘
+Wrote html results to <repo>/docs/acceptance/guide/reports/S3.html
+Wrote json results to <repo>/docs/acceptance/guide/reports/S3.json
+Wrote junit results to <repo>/docs/acceptance/guide/reports/S3.junit.xml
+api-test: reports in <repo>/docs/acceptance/guide/reports/S3.{junit.xml,html,json}
+api-test: PASS
+PASS C2 S3 kit (Bruno folder S3)
+
+== C2: S9 kit (Bruno folder S9 and its database checks)
+seed: tenants A and B, issuer http://localhost:18081/realms/nava
+                tenant                | state  |               issuer
+--------------------------------------+--------+------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | active | http://localhost:18081/realms/nava
+ 00000000-0000-4000-8000-0000000000b1 | active | http://localhost:18081/realms/nava
+(2 rows)
+
+seed: audit chain head and first seal row in A and B
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+                tenant                | head_version | sealed_seq
+--------------------------------------+--------------+------------
+ 00000000-0000-4000-8000-0000000000a1 |            3 |          1
+ 00000000-0000-4000-8000-0000000000b1 |            3 |          1
+(2 rows)
+
+seed: admin@tenant-a.test is in /t/00000000-0000-4000-8000-0000000000a1/admins
+seed: /t/00000000-0000-4000-8000-0000000000b1/admins exists
+seed: one group sync cycle (nava-groupsync --once)
+ Container nava-s69-nava-groupsync-run-b66856bdea58 Creating
+ Container nava-s69-nava-groupsync-run-b66856bdea58 Created
+{"time":"2026-12-23T11:08:32.83623365Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-23T11:08:32.933444911Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-23T11:08:32.933693712Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-23T11:08:32.933747441Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+seed: tenant A's admin group, incident/request/change at version 1 in A and B
+                tenant                |   key    | current_version |                         v1_schema_sha256
+--------------------------------------+----------+-----------------+------------------------------------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | change   |               1 | 08b917b0e5ea6cfb981b46d911f0e3ad7747e46777bd7e2e6ece6bfa149780ba
+ 00000000-0000-4000-8000-0000000000a1 | incident |               1 | 0290fdc862452821a5f85def1d29abfc172a3907aedf82e3712f7ac2c37a9b62
+ 00000000-0000-4000-8000-0000000000a1 | request  |               1 | 2004055937688ffb4d1bd7bc3117731a3f7582c32ff7008a83d6bbc69344b9dc
+ 00000000-0000-4000-8000-0000000000b1 | change   |               1 | 08b917b0e5ea6cfb981b46d911f0e3ad7747e46777bd7e2e6ece6bfa149780ba
+ 00000000-0000-4000-8000-0000000000b1 | incident |               1 | 0290fdc862452821a5f85def1d29abfc172a3907aedf82e3712f7ac2c37a9b62
+ 00000000-0000-4000-8000-0000000000b1 | request  |               1 | 2004055937688ffb4d1bd7bc3117731a3f7582c32ff7008a83d6bbc69344b9dc
+(6 rows)
+
+seed: default incident ACL in A and B (nava-onboard reconcile-default-acl)
+{"time":"2026-12-23T11:08:33.257953695Z","level":"INFO","msg":"default acl reconcile done","published":0,"upgraded":0,"unchanged":2,"failed":0}
+                tenant                | incident_acl_version | default_acl
+--------------------------------------+----------------------+-------------
+ 00000000-0000-4000-8000-0000000000a1 |                    1 | t
+ 00000000-0000-4000-8000-0000000000b1 |                    1 | t
+(2 rows)
+
+seed: field-index registry rows for the template-flagged fields in A and B
+                tenant                |   key    | field_key | value_type | state
+--------------------------------------+----------+-----------+------------+-------
+ 00000000-0000-4000-8000-0000000000a1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000a1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000a1 | request  | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000b1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | request  | priority  | num        | ready
+(6 rows)
+
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+ok: seeded
+S9 run 3d17ac83; fresh: tenant A 1, tenant B 1
+S9/S9-1 (200 OK) - 46 ms
+S9 run 3d17ac83
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S9/S9-2 (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S9/S9-2a (200 OK) - 37 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S9/S9-3a (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+S9/S9-3 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+S9/S9-4 (201 Created) - 17 ms
+S9.4 created INC0000001 01a2a296-c1b8-78d7-8cd6-32ae4e822ceb
+Tests
+   ✓ HTTP 201
+   ✓ number is INC and 7 digits
+   ✓ number: INC0000001 (fresh stack)
+   ✓ version 1, state new, the data sent
+   ✓ ETag W/"1" and Location
+S9/S9-5 (201 Created) - 7 ms
+Tests
+   ✓ HTTP 201
+   ✓ the same id and number as S9.4
+   ✓ the same ETag
+S9/S9-6 (422 Unprocessable Entity) - 6 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code record_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors[] points at /data/short_description
+   ✓ errors[] points at /data/priority
+S9/S9-7 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ the record of S9.4, version 1
+S9/S9-8 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+   ✓ number INC0000002: no gap after S9.4
+S9/S9-8a (403 Forbidden) - 10 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S9/S9-8b (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 1, state new, ETag W/"1"
+S9/S9-9 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, priority 1, in_progress, rest kept
+   ✓ ETag W/"2"
+S9/S9-10 (412 Precondition Failed) - 7 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the current ETag W/"2" in the header and the detail
+S9/S9-11 (428 Precondition Required) - 6 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S9/S9-12 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, priority 1, in_progress
+S9/S9-13 (200 OK) - 17 ms
+Tests
+   ✓ HTTP 200
+   ✓ exactly two rows: update, create
+   ✓ the update names the admin, the create names Alice, both source user
+   ✓ the update changed priority and state
+   ✓ the update has before and after
+   ✓ the create has no before
+   ✓ no next page
+S9/S9-14 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ one create row by Alice, source user
+S9/S9-15 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+S9/S9-16 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+   ✓ body byte-identical to S9.15's 404
+   ✓ response names nothing of the other tenant
+S9/S9-17 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+   ✓ body byte-identical to S9.15's 404
+   ✓ response names nothing of the other tenant
+S9/S9-18 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+   ✓ body byte-identical to S9.15's 404
+   ✓ response names nothing of the other tenant
+S9/S9-19 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, priority 1
+S9/S9-20 (201 Created) - 8 ms
+Tests
+   ✓ HTTP 201
+   ✓ number is INC and 7 digits
+   ✓ number: INC0000001 (fresh stack, tenant B)
+   ✓ response names nothing of the other tenant
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 24 (24 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     78/78      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      482       │
+└───────────────┴────────────────┘
+Wrote html results to <repo>/docs/acceptance/guide/reports/S9.html
+Wrote json results to <repo>/docs/acceptance/guide/reports/S9.json
+Wrote junit results to <repo>/docs/acceptance/guide/reports/S9.junit.xml
+api-test: reports in <repo>/docs/acceptance/guide/reports/S9.{junit.xml,html,json}
+api-test: PASS
+INC0000001|S9 3d17ac83 printer on fire
+INC0000002|S9 3d17ac83 second
+ok: AC1: the retried create stored exactly one record
+ok: AC1, AC4: numbers INC0000001 and INC0000002, INC and 7 digits, no gap
+ok: AC1: fresh stack: INC0000001
+ok: AC4: the refused create stored no record and no history
+ok: AC3: INC0000001 has two audit entries (create by Alice, state_change by the admin), source user
+ok: Bruno folder S9 records: every check passed (AC1-AC5)
+PASS C2 S9 kit (Bruno folder S9 and its database checks)
+
+== C2: S30 kit, which ends with the whole S10 kit (Bruno folders S30 and S10)
+
+== images: every nava/* container on this checkout's tag (TICK-1021)
+check-images: 13 nava/* container(s) on tag b636470b76de
+
+== readyz (nava-core admin listener)
+ok
+
+
+== seed tenants A and B
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s69-nava-groupsync-run-ec243a65edd4 Creating
+ Container nava-s69-nava-groupsync-run-ec243a65edd4 Created
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+
+== the incident ACL as stored (array = format 1, object = format 2; seeded as format 2 since TICK-939)
+ tenant_a | version | stored_as | seeded_default
+----------+---------+-----------+----------------
+ t        |       1 | object    | t
+ f        |       1 | object    | t
+(2 rows)
+
+
+== authz_policy_invalid_total before the walk
+(no authz_policy_invalid_total or authz_read_branches_fallback_total series yet: zero)
+
+== Bruno folder S30 composable access (AC1 to AC5 and the isolation rows)
+S30/S30-1 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S30/S30-2 (200 OK) - 35 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S30/S30-3 (200 OK) - 48 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S30/S30-4 (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S30/S30-5 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ Alice is in /service-desk
+S30/S30-6 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ the admin is in /admins
+S30/S30-7 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ not in /service-desk or /admins
+S30/S30-8 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000b1
+   ✓ Me has the contract fields
+   ✓ Bob is in /service-desk of tenant B
+S30/S30-9 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ rules is a format-2 document
+   ✓ every policy has a valid name, ops and a when tree
+   ✓ version 1 is the default: the four S10 rules, then default_requester_reopen and default_requester_cancel
+   ✓ ETag W/"<version>"
+S30/S30-10 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S30/S30-11 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S30/S30-12 (201 Created) - 8 ms
+Tests
+   ✓ HTTP 201
+S30/S30-13 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S30/S30-14 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s30_sd_other
+   ✓ includes s30_sd_mine
+   ✓ leaves out s30_adm
+   ✓ total is the number of items (one page, no cursor)
+S30/S30-15 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s30_sd_other
+   ✓ includes s30_adm
+   ✓ leaves out s30_sd_mine
+   ✓ total is the number of items (one page, no cursor)
+S30/S30-16 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S30/S30-17 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S30/S30-18 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S30/S30-19 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+S30/S30-20 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S30/S30-21 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ version + 1
+   ✓ the same document back
+S30/S30-22 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same ids as before the upgrade
+   ✓ the same total as before the upgrade
+S30/S30-23 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same ids as before the upgrade
+   ✓ the same total as before the upgrade
+S30/S30-24 (200 OK) - 9 ms
+Tests
+   ✓ the same status as before the upgrade (200)
+S30/S30-25 (404 Not Found) - 5 ms
+Tests
+   ✓ the same status as before the upgrade (404)
+   ✓ the same 404 bytes as before
+S30/S30-26 (200 OK) - 4 ms
+Tests
+   ✓ the same status as before the upgrade (200)
+S30/S30-27 (404 Not Found) - 4 ms
+Tests
+   ✓ the same status as before the upgrade (404)
+   ✓ the same 404 bytes as before
+S30/S30-28 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ stored as published: 3 conditions, 5 policies
+   ✓ lint not_over_caller_leaf on the not
+S30/S30-29 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s30_sd_other
+   ✓ leaves out s30_sd_mine
+   ✓ leaves out s30_adm
+   ✓ total is the number of items (one page, no cursor)
+   ✓ every item: one of her groups, and she is not the requester
+S30/S30-30 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S30/S30-31 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s30_sd_other
+   ✓ includes s30_adm
+   ✓ leaves out s30_sd_mine
+   ✓ total is the number of items (one page, no cursor)
+   ✓ every item: raised by the requester
+S30/S30-32 (422 Unprocessable Entity) - 6 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_access_policy
+   ✓ problem instance is this response's X-Request-Id
+   ✓ unresolved_ref at /rules/policies/1/when/all/1/ref
+S30/S30-33 (422 Unprocessable Entity) - 6 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_access_policy
+   ✓ problem instance is this response's X-Request-Id
+   ✓ ref_cycle, pointing into loop_a or loop_b
+S30/S30-34 (422 Unprocessable Entity) - 7 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_access_policy
+   ✓ problem instance is this response's X-Request-Id
+   ✓ foreign_id at /rules/policies/1/when/all/0/member_of/groups/0
+   ✓ response names nothing of the other tenant
+S30/S30-35 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ version unchanged
+   ✓ document unchanged
+S30/S30-36 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S30/S30-37 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ one new version
+   ✓ policies unchanged
+   ✓ only in_assigned_group changed
+S30/S30-38 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s30_sd_other
+   ✓ includes s30_adm
+   ✓ leaves out s30_sd_mine
+   ✓ total is the number of items (one page, no cursor)
+S30/S30-39 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S30/S30-40 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+S30/S30-41 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S30/S30-42 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ allow
+   ✓ policy agents_see_group_not_raised
+   ✓ rule_id is the policy name
+   ✓ acl_version is the S30.37 version
+   ✓ trace: in_assigned_group on agents_see_group_not_raised is true
+   ✓ trace: is_requester on agents_see_group_not_raised is false
+   ✓ no voided policy
+S30/S30-43 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ deny
+   ✓ no policy
+   ✓ trace: in_assigned_group on agents_see_group_not_raised is true
+   ✓ trace: is_requester on agents_see_group_not_raised is true
+S30/S30-44 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ leaves out s30_sd_other
+   ✓ leaves out s30_sd_mine
+   ✓ leaves out s30_adm
+S30/S30-45 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S30/S30-46 (403 Forbidden) - 9 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S30/S30-47 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ the S30.9 document
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 47 (47 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    145/145     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      796       │
+└───────────────┴────────────────┘
+Wrote html results to <repo>/docs/acceptance/guide/reports/S30.html
+Wrote json results to <repo>/docs/acceptance/guide/reports/S30.json
+Wrote junit results to <repo>/docs/acceptance/guide/reports/S30.junit.xml
+api-test: reports in <repo>/docs/acceptance/guide/reports/S30.{junit.xml,html,json}
+api-test: PASS
+
+== after: tenant A's versions, all format 2; tenant B unchanged at version 1
+ tenant_a | version | stored_as | seeded_default
+----------+---------+-----------+----------------
+ t        |       1 | object    | t
+ t        |       2 | object    | f
+ t        |       3 | object    | f
+ t        |       4 | object    | f
+ t        |       5 | object    | f
+ f        |       1 | object    | t
+(6 rows)
+
+
+== AC5: the S10 folder, written for the S10 rules, on the same stack
+S10/S10-1 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S10/S10-2 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ items is an array of at most 5
+   ✓ total is an integer at least the page size
+   ✓ next_cursor is a string or null
+S10/S10-3 (400 Bad Request) - 5 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-4 (400 Bad Request) - 7 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code invalid_cursor
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-5 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-6 (200 OK) - 36 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S10/S10-7 (200 OK) - 39 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S10/S10-8 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ Alice is in /service-desk
+S10/S10-9 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000b1
+   ✓ Me has the contract fields
+S10/S10-10 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ version, rules (format 2), masks, published_at
+   ✓ ETag W/"<version>"
+S10/S10-11 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-12 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+S10/S10-13 (428 Precondition Required) - 8 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-14 (412 Precondition Failed) - 14 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the current ETag is in the header
+S10/S10-15 (200 OK) - 22 ms
+Tests
+   ✓ HTTP 200
+   ✓ version + 1
+   ✓ the same rules
+   ✓ ETag W/"<version>"
+S10/S10-16 (422 Unprocessable Entity) - 10 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_access_policy
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the column is named
+S10/S10-17 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S10/S10-18 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ allow, a rule id, an ACL version, a masked list
+S10/S10-19 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+S10/S10-20 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-21 (401 Unauthorized) - 1 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-22 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-23 (401 Unauthorized) - 1 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-24 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-25 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-26 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ HTTP 404
+S10/S10-27 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-28 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S10/S10-29 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ not in /service-desk or /admins
+S10/S10-30 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant_id is 00000000-0000-4000-8000-0000000000a1
+   ✓ Me has the contract fields
+   ✓ the admin is in /admins
+S10/S10-31 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ version: S10.10 + 2 (S10.15 + 1)
+   ✓ the same rules
+   ✓ two masks, description and assignee, admins only
+   ✓ published_by is the admin
+S10/S10-32 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ newest acl_policy entry: config publish
+   ✓ at the masked version, by the admin
+S10/S10-33 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+   ✓ assigned to /service-desk
+   ✓ the admin sees description
+S10/S10-34 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S10/S10-35 (201 Created) - 8 ms
+Tests
+   ✓ HTTP 201
+S10/S10-36 (201 Created) - 8 ms
+Tests
+   ✓ HTTP 201
+S10/S10-37 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ state in_progress
+S10/S10-38 (201 Created) - 8 ms
+Tests
+   ✓ HTTP 201
+   ✓ requester is the caller, state new
+S10/S10-39 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s10_sd_rec
+   ✓ leaves out s10_adm_rec
+   ✓ leaves out s10_req2_rec
+   ✓ total is the number of items (one page, no cursor)
+   ✓ every item is assigned to /service-desk
+   ✓ no item shows description
+S10/S10-40 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s10_sd_rec
+   ✓ includes s10_adm_rec
+   ✓ includes s10_req2_rec
+   ✓ total is the number of items (one page, no cursor)
+   ✓ the /service-desk items are exactly Alice's total
+   ✓ more than Alice sees
+S10/S10-41 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s10_sd_rec
+   ✓ leaves out s10_adm_rec
+   ✓ leaves out s10_un_rec
+   ✓ leaves out s10_req_rec
+   ✓ leaves out s10_req2_rec
+   ✓ total is the number of items (one page, no cursor)
+   ✓ every item: one of her groups, or she is the requester
+S10/S10-42 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ includes s10_req_rec
+   ✓ includes s10_req2_rec
+   ✓ leaves out s10_sd_rec
+   ✓ leaves out s10_adm_rec
+   ✓ leaves out s10_un_rec
+   ✓ total is the number of items (one page, no cursor)
+   ✓ every item names the requester
+   ✓ its in_progress incident is listed (read in every state)
+S10/S10-43 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S10/S10-44 (403 Forbidden) - 9 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-45 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S10/S10-46 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S10/S10-47 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S10/S10-48 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S10/S10-49 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S10/S10-50 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S10/S10-51 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+S10/S10-52 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S10/S10-53 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ body byte-identical to the missing id's 404
+   ✓ response names nothing of the other tenant
+S10/S10-54 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ leaves out s10_sd_rec
+   ✓ leaves out s10_adm_rec
+   ✓ leaves out s10_un_rec
+   ✓ leaves out s10_req_rec
+   ✓ leaves out s10_req2_rec
+   ✓ response names nothing of the other tenant
+S10/S10-55 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ data has no description
+   ✓ response names nothing of the other tenant
+S10/S10-56 (400 Bad Request) - 5 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code masked_field
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-57 (400 Bad Request) - 5 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code masked_field
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-58 (422 Unprocessable Entity) - 11 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_not_writable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors[] points at /data/description
+S10/S10-59 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, no description
+S10/S10-60 (400 Bad Request) - 5 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code field_not_filterable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors[] points at /filter/description
+S10/S10-61 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ decision allow
+   ✓ rule_id default_service_desk
+   ✓ acl_version is the masked version
+   ✓ masked_fields: assignee, description
+S10/S10-62 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ decision deny
+   ✓ rule_id None
+   ✓ acl_version is the masked version
+S10/S10-63 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ decision deny
+   ✓ rule_id None
+   ✓ acl_version is the masked version
+S10/S10-64 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ decision allow
+   ✓ rule_id default_admins
+   ✓ acl_version is the masked version
+   ✓ nothing masked for the admin
+S10/S10-65 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ decision allow
+   ✓ rule_id default_requester
+   ✓ acl_version is the masked version
+S10/S10-66 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ version + 1
+   ✓ S10.10's rules, no masks
+S10/S10-67 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ items is an array of ids and codes, never values
+S10/S10-68 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S10/S10-69 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-70 (401 Unauthorized) - 1 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-71 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ no problems, narrowing, no reasons
+   ✓ four ops, each with the same counts before and after
+   ✓ every user is counted once
+S10/S10-72 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ nobody reads after
+S10/S10-73 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ foreign_id at the group
+   ✓ no classification, no impact
+S10/S10-74 (400 Bad Request) - 4 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-75 (412 Precondition Failed) - 4 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-76 (403 Forbidden) - 3 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-77 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S10/S10-78 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S10/S10-79 (422 Unprocessable Entity) - 3 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_access_policy
+   ✓ problem instance is this response's X-Request-Id
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 79 (79 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    257/257     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      1180      │
+└───────────────┴────────────────┘
+Wrote html results to <repo>/docs/acceptance/guide/reports/S10.html
+Wrote json results to <repo>/docs/acceptance/guide/reports/S10.json
+Wrote junit results to <repo>/docs/acceptance/guide/reports/S10.junit.xml
+api-test: reports in <repo>/docs/acceptance/guide/reports/S10.{junit.xml,html,json}
+api-test: PASS
+
+== authz_policy_invalid_total after the walk (R7: stays at zero)
+(no authz_policy_invalid_total or authz_read_branches_fallback_total series yet: zero)
+
+== D6, format 1: the PLAN-011 SQL (newest format-1 documents only)
+ tenants | max_total_branches
+---------+--------------------
+       0 |
+(1 row)
+
+
+== D6, every newest document: authz.ReadBranchBound (tools/acceptance/acld6)
+go: downloading github.com/jackc/pgx/v5 v5.11.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading go.opentelemetry.io/otel v1.47.0
+go: downloading go.opentelemetry.io/otel/metric v1.47.0
+go: downloading github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+go: downloading github.com/jackc/pgpassfile v1.0.0
+go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+go: downloading golang.org/x/text v0.44.0
+go: downloading github.com/jackc/puddle/v2 v2.2.3
+go: downloading golang.org/x/sync v0.25.0
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+00000000-0000-4000-8000-0000000000a1 incident   v8   format 2  read branches 4
+00000000-0000-4000-8000-0000000000b1 incident   v1   format 2  read branches 4
+D6: 2 documents (2 format 2) in 2 tenants, max 4 read branches, threshold 16: PASS
+PASS C2 S30 kit, which ends with the whole S10 kit (Bruno folders S30 and S10)
+
+== C3: setup
+PASS C3 outside users in the database after the staff kits: 0
+PASS C3 tenants with outside access set up: 0
+
+== C3 (a): a tenant token whose principal is an outside user
+PASS C3a control: Eve is staff, GET /me: 200
+PASS C3a the database refuses an outside user with a Keycloak id, even from the superuser; Eve stays: user
+PASS C3a Eve as a real outside user (no Keycloak id), same token: 401 tenant_unresolved (principal not synced)
+PASS C3a the CHECK removed and the Keycloak id put back: refused by kind: 401 tenant_unresolved (principal kind may not sign in)
+PASS C3a the same caller on the ticket list: 401 tenant_unresolved
+PASS C3a the same caller creating a ticket: 401 tenant_unresolved
+PASS C3a and wrote nothing: 0
+PASS C3a control: Eve is staff again, same token: 200
+PASS C3a the CHECK is back and validated: t
+
+== C3 (b): a token that carries the client id nava-portal
+PASS C3b Keycloak signed a token for: nava-portal
+PASS C3b Alice through nava-portal: 401 invalid_token (azp)
+PASS C3b the same on the ticket list: 401 invalid_token
+PASS C3b control: the same client under another name is a valid token, stopped later by the client gate: 403 client_not_enabled
+PASS C3b nava-core does not start with nava-portal as a first-party client (exit 1)
+
+== C3 (c): headers and cookies that claim to be an outside user
+PASS C3c Alice stays Alice: 200, the same bytes
+PASS C3c the cookies alone, no token: 401
+
+== C3 (d): every database role tries to make an outside user
+role|insert external|insert staff (control)|staff to external    (42501 refused, S6901 reaches no row, S6900 it worked)
+keycloak|42501|42501|42501
+nava_app|42501|42501|42501
+nava_audit_reader|42501|42501|42501
+nava_backup|42501|42501|42501
+nava_erasure|42501|42501|42501
+nava_groupsync|42501|S6900|42501
+nava_migrator|42501|42501|S6901
+nava_onboard|42501|42501|42501
+nava_purge|42501|42501|42501
+nava_relay|42501|42501|42501
+nava_tenant_list|42501|42501|42501
+nava_worker|42501|42501|42501
+pgbouncer_auth|42501|42501|42501
+temporal|42501|42501|42501
+PASS C3d 14 roles tried
+PASS C3d roles that can insert an outside user:
+PASS C3d roles that can turn staff into one:
+PASS C3d control: roles that can insert staff: nava_groupsync
+PASS C3d superusers (the bootstrap login only): pgadmin
+
+== ISO: tenant B against tenant A
+PASS ISO Alice (A) creates a ticket: 201
+PASS ISO Bob (B) opens a missing ticket: 404
+PASS ISO Bob opens Alice's ticket: 404 same bytes
+PASS ISO Bob changes it: 404 same bytes
+PASS ISO Bob reads its history: 404 same bytes
+PASS ISO the ticket is unchanged: 200 1 S69 54a3d3a0
+PASS ISO outside users and outside-access settings, per tenant: A sees: a, settings 1;B sees: b, settings 0;B changes A: 0 rows;
+
+== after
+PASS outside users left in the database: 0
+PASS outside-access settings left: 0
+
+s69: PASS

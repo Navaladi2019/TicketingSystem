@@ -169,15 +169,15 @@ func newETIso(ctx context.Context, c Cluster, opts ...server.Option) (*etIso, er
 		return nil, err
 	}
 	tokens := etCallers{
-		etCallerA:      {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA1), Groups: []uuid.UUID{uuid.MustParse(adminGroupA)}},
-		etCallerB:      {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1)},
-		etCallerBAdmin: {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB2), Groups: []uuid.UUID{uuid.MustParse(adminGroupB)}},
+		etCallerA:      {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA1), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(adminGroupA)}},
+		etCallerB:      {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Kind: identity.PrincipalKindUser},
+		etCallerBAdmin: {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB2), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(adminGroupB)}},
 		// The audit readers (P5-19, TICK-436): each tenant's auditor (a member
 		// of its auditors group) and an agent (in a group that is neither).
-		auditCallerAAuditor: {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA2), Groups: []uuid.UUID{uuid.MustParse(auditorGroupA)}},
-		auditCallerAAgent:   {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA2)},
-		auditCallerBAuditor: {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Groups: []uuid.UUID{uuid.MustParse(auditorGroupB)}},
-		auditCallerBAgent:   {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Groups: []uuid.UUID{uuid.MustParse(GroupB1)}},
+		auditCallerAAuditor: {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA2), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(auditorGroupA)}},
+		auditCallerAAgent:   {TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA2), Kind: identity.PrincipalKindUser},
+		auditCallerBAuditor: {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(auditorGroupB)}},
+		auditCallerBAgent:   {TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(GroupB1)}},
 	}
 	// The audit routes read on the reader's own pool, as nava-core does
 	// (ADR-004-A1 A1-5).

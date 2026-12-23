@@ -157,7 +157,7 @@ func (e *etEnv) seedSystemRecord(t *testing.T, entity string) string {
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
 		var err error
 		res, err = p.Write(t.Context(), tx, pipeline.Command{Op: pipeline.OpCreate, EntityKey: entity,
-			Data: map[string]any{"short_description": "by the system"}, Actor: identity.Principal{TenantID: e.a.id}, Source: pipeline.SourceSystem})
+			Data: map[string]any{"short_description": "by the system"}, Actor: identity.Principal{TenantID: e.a.id, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem})
 		return err
 	}); err != nil {
 		t.Fatal(err)

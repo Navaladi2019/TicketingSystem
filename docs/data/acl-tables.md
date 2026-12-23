@@ -105,3 +105,68 @@ so the total time does not improve. B-tree deduplication collapses the
 two-column index's repeated `(tenant, principal)` keys, which is why it is a
 seventh the size. Kept: the two-column index, as PLAN-003 states it. Revisit
 in P3-36 if the list query's shape changes.
+
+## The own-tickets floor
+
+An outside user (`principals.kind = 'external'`, ADR-017 D1 and D8) sees only
+the tickets it requested, whatever the access document says. The floor is in
+the planner (`internal/authz/plan.go`), not in the document, so no admin can
+switch it off and a policy written for staff opens nothing to an outsider.
+
+| Caller's kind | What `plan()` returns |
+| --- | --- |
+| `user`, `integration` | the document's policies, as before |
+| `system` (a workflow or tool, in memory only, never stored) | the same |
+| `external` | `requester_id = me AND` each policy; nothing for `internal`, or with no id |
+| unset or anything else | nothing |
+
+```mermaid
+flowchart LR
+  D[policy document] --> P["plan(): fold each policy for the caller"]
+  P --> K{kind}
+  K -->|staff, system| R[renderings]
+  K -->|external| F["floor: requester_id = me AND policy"] --> R
+  K -->|unset, unknown| N[no policy]
+  R --> A["Allows, explainer, workflow policy test"]
+  R --> L["list: one branch, requester_id = me AND (P1 OR P2 …)"]
+```
+
+The floor goes on before anything looks for a policy that is always true, so
+`AllRows` is never set for an outside user. A list merges the policies into one
+term and walks `records_list_requester`; it has no branches and no org-unit
+driver.
+
+Two rules follow from the kind elsewhere: an outside user carries no groups
+wherever a caller is built (`pgstore.Principal`, `authz.PrincipalOf`), and the
+record pipeline refuses one as an `assignee_id` with the same error as an
+unknown user id.
+
+## Outside users' fields and types (TICK-1514)
+
+On top of the floor, an outside user reads and writes only what the tenant
+listed in `external_access_settings` (ADR-017 D9), read on every request:
+
+| Rule | Where |
+| --- | --- |
+| A field is readable (writable) only when it is on the type's `read` (`write`) list **and** every mask admits the caller | `authz.Readable`, `authz.Writable`; the lists are bound by `BindExternal` in `ACL.published`, so reads, filters, sorts, writes, capabilities and the history masks all follow |
+| The fields mapped to `assignee_id` and `assignment_group_id` are never readable or writable; the one mapped to `requester_id` is never writable (a create defaults it to the caller) | `BindExternal` |
+| A category field is hidden when its selector is not on the read list | `BindExternal` |
+| An outside user whose policy has no lists bound reads and writes nothing | `externalAdmits` (fail closed) |
+| A type not listed, or any type while `enabled` is false, answers as an unknown type (404) and is left out of `GET /entity-types` | `server.currentType`, `exposedType`, `Store.ListOnly` |
+| The record columns that name no person (`created_at`, `updated_at`, `number`) are always readable, so a list can sort and page by `created_at` and `updated_at`; masks on them still apply | `authz.SystemColumns`, `BindExternal` |
+| A linked record of a hidden type reads like a missing record: dropped from links and history, never a 500 | `ACL.CanRead` (`ErrNotVisible`), `CanWrite`/`CanTransition` (`ErrForbidden`) |
+| A record is shaped by its own version's mapping: the old assignee and group fields are removed, the old requester field stays only with the caller's own id, and the assignment group is never shown | `server.dropPeopleFields` |
+| The settings row is read with an explicit tenant filter (`tenancy.TenantOf`), held by row-level security too; no tenant set is an error | `externalaccess.Load` |
+| The external gate lets `user` and `integration` through, checks `external` against the marked operations, and refuses any other kind (empty, `system`, unknown) with 403 `forbidden` | `server.externalGate` |
+| `getEntityType` names only the properties the caller may read or write: in the schema (allow-listed top-level keywords only; `schema_sha256` hashes the bytes returned), inside each kept property (known keywords only; an `x-nava-rule` on a hidden field is dropped; a `$ref` is replaced by a pruned copy of its target, or dropped when that is a hidden property), `fixed_columns`, the layout (an emptied section and its step go), the categories and `form_schema` (both dropped when the selector is hidden); no `backfill`. `states` stays whole: it names states and transitions, not fields | `server.outsideVersion`, `metadata.VisibleSchema` (E1-6) |
+| History: each entry keeps only readable fields, minus every field any version of the type mapped to the assignee or group; a requester field is null unless it is the caller's own id; an entry with nothing visible is dropped **before** paging | `server.outsideHistory`, `entitytypes.Store.PersonFields` (E1-7) |
+| Person ids: an outside caller sees `actor_id`/`author_id` only for their own entries; anyone else's is null with a label (`actor_label`/`author_label`): the tenant's display name, else `Support` (another outside person too, until S70 gives them their own label). Staff get every id and a null label. An outside user never holds `internal` | `server.personLabels`, `authz.ACL.CanInternal` (E1-6, E1-7) |
+
+```mermaid
+flowchart LR
+  R[request] --> T{type exposed?<br/>Settings.Type}
+  T -- no --> U[404 as unknown type]
+  T -- yes --> P[ACL.published]
+  P --> B["BindExternal: lists minus assignee, group;<br/>requester read-only"]
+  B --> M[Readable / Writable = list AND masks]
+```

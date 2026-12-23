@@ -71,7 +71,7 @@ func TestOrgUnitRemovalEndsUnderAccessAndSyncSucceeds(t *testing.T) {
 			tid, ids[name], u)
 	}
 
-	p := identity.Principal{TenantID: tid, PrincipalID: agent}
+	p := identity.Principal{TenantID: tid, PrincipalID: agent, Kind: identity.PrincipalKindUser}
 	caller := underPolicy(authz.Under{Caller: true})
 	listed := underPolicy(authz.Under{Units: []uuid.UUID{deID}})
 	check := func(when string, pol *authz.Policy, want ...string) {

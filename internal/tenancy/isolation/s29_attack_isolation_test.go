@@ -138,7 +138,7 @@ func s29Materialize4(ctx context.Context, cl Cluster, e *etIso, fx *s29Fixture) 
 		}
 	}
 	base := pipeline.Command{Op: pipeline.OpMaterialize, EntityKey: s29Key, RecordID: uuid.MustParse(fx.a1),
-		Actor: identity.Principal{TenantID: a}, Source: pipeline.SourceSystem, ActorSystem: pipeline.ActorSchemaBackfill}
+		Actor: identity.Principal{TenantID: a, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem, ActorSystem: pipeline.ActorSchemaBackfill}
 	for _, f := range []struct {
 		what  string
 		forge func(*pipeline.Command)

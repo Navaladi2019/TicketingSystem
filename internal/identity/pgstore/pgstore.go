@@ -40,7 +40,7 @@ WHERE issuer = $1 AND org_id = $2`
 const tenantStateSQL = `SELECT state FROM tenants WHERE id = $1`
 
 // principalSQL is the statement measured in docs/data/identity.md (R1).
-const principalSQL = `SELECT p.id, p.enabled, p.federated_links,
+const principalSQL = `SELECT p.id, p.kind, p.enabled, p.federated_links,
        ARRAY(SELECT gm.group_id FROM group_members gm
              WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
              ORDER BY gm.group_id) AS groups
@@ -140,7 +140,7 @@ func (s *Store) Principal(ctx context.Context, tenantID uuid.UUID, subject strin
 		links []byte
 	)
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		return queryRowInFirstBatch(ctx, tx, principalSQL, []any{tenantID, subject}, &rec.ID, &rec.Enabled, &links, &rec.Groups)
+		return queryRowInFirstBatch(ctx, tx, principalSQL, []any{tenantID, subject}, &rec.ID, &rec.Kind, &rec.Enabled, &links, &rec.Groups)
 	}, tenancy.BeginInFirstBatch())
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -160,7 +160,8 @@ func (s *Store) Principal(ctx context.Context, tenantID uuid.UUID, subject strin
 			rec.FederatedIdPs[i] = l.IdentityProvider
 		}
 	}
-	if rec.Groups == nil {
+	// An external user is in no group, whatever group_members holds (ADR-017 D8).
+	if rec.Groups == nil || rec.Kind == identity.PrincipalKindExternal {
 		rec.Groups = []uuid.UUID{}
 	}
 	return rec, nil

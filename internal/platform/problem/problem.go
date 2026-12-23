@@ -29,7 +29,8 @@ type Code string
 const (
 	TenantUnresolved          Code = "tenant_unresolved"
 	InvalidToken              Code = "invalid_token"
-	TenantSuspended           Code = "tenant_suspended" // ADR-016 D5
+	TenantSuspended           Code = "tenant_suspended"     // ADR-016 D5
+	ExternalNotAllowed        Code = "external_not_allowed" // ADR-017 D9, E1-6
 	IdempotencyKeyReuse       Code = "idempotency_key_reuse"
 	IdempotencyInFlight       Code = "idempotency_in_flight"
 	Forbidden                 Code = "forbidden"
@@ -140,6 +141,11 @@ const (
 	RequestExpired         Code = "request_expired"
 	RequestStale           Code = "request_stale"
 	RequestDecided         Code = "request_decided"
+	// ADR-017 D17, ADR-017-E1 E1-6 (TICK-1515): a publish that would expose a
+	// unique field to outside users, or leave an exposed type with no
+	// requester column.
+	ExternalUniqueField      Code = "external_unique_field"
+	ExternalRequesterMissing Code = "external_requester_missing"
 )
 
 // Codes lists every Code constant.
@@ -157,6 +163,7 @@ func Codes() []Code {
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
+		ExternalUniqueField, ExternalRequesterMissing,
 	}
 }
 

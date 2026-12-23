@@ -1797,8 +1797,11 @@ export interface components {
         PrincipalName: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "user" | "group";
+            /**
+             * @description `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
+             * @enum {string}
+             */
+            kind: "user" | "group" | "external";
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
         };
@@ -1890,9 +1893,11 @@ export interface components {
             at: string;
             /**
              * Format: uuid
-             * @description Absent when a system writer made the change.
+             * @description Who made the change; null when a system writer made it. For an outside user (ADR-017-E1 E1-7) it is null on every change but their own: no staff id is shown.
              */
-            actor_id?: string;
+            actor_id: string | null;
+            /** @description Null for staff callers, and for an outside user on their own and on system changes. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a change names no person (ADR-017-E1 E1-7). */
+            actor_label: string | null;
             source: string;
             /** @enum {string} */
             action: "create" | "update";
@@ -1924,8 +1929,13 @@ export interface components {
             /** @description `public` or `internal` (a work note). */
             visibility: string;
             body: string;
-            /** Format: uuid */
-            author_id: string;
+            /**
+             * Format: uuid
+             * @description Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is null on every comment but their own: no staff id is shown.
+             */
+            author_id: string | null;
+            /** @description Null for staff callers, and for an outside user on their own comments. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a comment names no person (ADR-017-E1 E1-7). */
+            author_label: string | null;
             /** Format: date-time */
             created_at: string;
         };

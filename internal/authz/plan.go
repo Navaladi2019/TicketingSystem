@@ -100,6 +100,9 @@ type pnode struct {
 	tenant    uuid.UUID
 	ancestors map[uuid.UUID][]uuid.UUID
 	leaf      *Under
+	// floored marks a policy's tree that starts with the own-tickets floor
+	// (floor): it is never split into branches, and no region drives it.
+	floored bool
 }
 
 func constant(b bool) pnode {
@@ -150,9 +153,15 @@ type namedTree struct {
 // plan returns the planned policies of pol that grant op to p, in declared
 // order, voided ones included (with err set). A policy whose tree folds to
 // false is dropped: it grants no row. A nil policy or an unknown op plans
-// nothing.
+// nothing, and neither does a caller whose kind is unset or unknown.
+//
+// An external caller gets the own-tickets floor (ADR-017 D1, D8): internal
+// plans nothing, and every other policy admits only records the caller
+// requested. The floor is on each tree here, before any rendering looks for a
+// constant true, so Allows, the lists, the explainer and a policy tested by
+// name all have it.
 func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
-	if pol == nil || !ValidOp(op) {
+	if pol == nil || !ValidOp(op) || !mayPlan(p, op) {
 		return nil
 	}
 	pl := newPlanner(pol.Document, p)
@@ -166,9 +175,63 @@ func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
 		if pp.err == nil && pp.tree.op == pFalse {
 			continue
 		}
+		if pp.err == nil && p.Kind == identity.PrincipalKindExternal {
+			pp.tree = floor(pp.tree, p.PrincipalID)
+		}
 		out = append(out, pp)
 	}
 	return out
+}
+
+// mayPlan reports whether any policy can grant op to a caller of p's kind.
+func mayPlan(p identity.Principal, op string) bool {
+	switch p.Kind {
+	case identity.PrincipalKindUser, identity.PrincipalKindIntegration, identity.PrincipalKindSystem:
+		return true
+	case identity.PrincipalKindExternal:
+		return op != OpInternal && p.PrincipalID != uuid.Nil
+	}
+	return false
+}
+
+// floor is requester_id = caller AND t.
+func floor(t pnode, caller uuid.UUID) pnode {
+	own := pnode{op: pCmp, cond: plannedCond{column: metadata.ColumnRequesterID, ids: []uuid.UUID{caller}, scalar: true}, floored: true}
+	if t.op == pTrue {
+		return own
+	}
+	return pnode{op: pAll, kids: []pnode{own, t}, floored: true}
+}
+
+// oneBranch is planned as a list reads it: an external caller's policies
+// become one, requester_id = me AND (P1 OR P2 …), so the list walks the
+// requester index once however many policies there are (ADR-017 D8). Any other
+// plan is returned as it is.
+func oneBranch(planned []plannedPolicy) []plannedPolicy {
+	var own pnode
+	var rest []pnode
+	bare := false
+	for _, pp := range planned {
+		switch {
+		case pp.err != nil:
+			continue
+		case !pp.tree.floored:
+			return planned
+		case pp.tree.op == pAll:
+			own, rest = pp.tree.kids[0], append(rest, pp.tree.kids[1])
+		default:
+			own, bare = pp.tree, true
+		}
+	}
+	switch {
+	case bare:
+		return []plannedPolicy{{tree: own}}
+	case len(rest) == 0:
+		return planned
+	case len(rest) == 1:
+		return []plannedPolicy{{tree: pnode{op: pAll, kids: []pnode{own, rest[0]}, floored: true}}}
+	}
+	return []plannedPolicy{{tree: pnode{op: pAll, kids: []pnode{own, {op: pAny, kids: rest}}, floored: true}}}
 }
 
 // planner expands one document for one principal. Conditions are expanded

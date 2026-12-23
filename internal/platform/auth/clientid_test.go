@@ -32,7 +32,7 @@ func (oneTenantStore) Principal(_ context.Context, tenant uuid.UUID, subject str
 	if tenant != tenantA || subject != "kc-a" {
 		return identity.PrincipalRecord{}, identity.ErrNoPrincipal
 	}
-	return identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true}, nil
+	return identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true}, nil
 }
 
 // TestClientIDComesFromVerifiedAzp is TICK-811's acceptance criterion

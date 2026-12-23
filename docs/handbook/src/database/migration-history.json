@@ -1966,6 +1966,22 @@
     },
     {
       "file": "20261220020000_tenant_suspension.sql",
+      "on_main": true,
+      "commit": "a93ce3f44",
+      "date": "2026-12-20",
+      "pr": "1394",
+      "story": "",
+      "tickets": [
+        "TICK-1480",
+        "TICK-1489"
+      ]
+    },
+    {
+      "file": "20261221170000_external_principals.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261221170100_external_principals_validate.sql",
       "on_main": false
     }
   ]

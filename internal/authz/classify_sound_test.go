@@ -25,7 +25,7 @@ func TestClassifyIsSound(t *testing.T) {
 	units := []uuid.UUID{utUnit(1), utUnit(2), utUnit(3)}
 	groups := []uuid.UUID{ptGA(), ptGB(), ptGC()}
 	var people []identity.Principal
-	for _, p := range []identity.Principal{utMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Groups: groups[2:]}, {PrincipalID: ptOther(), Groups: groups}} {
+	for _, p := range []identity.Principal{utMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Kind: identity.PrincipalKindUser, Groups: groups[2:]}, {PrincipalID: ptOther(), Kind: identity.PrincipalKindUser, Groups: groups}} {
 		p.TenantID = utTenant()
 		people = append(people, p)
 	}

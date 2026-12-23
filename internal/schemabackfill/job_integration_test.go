@@ -543,7 +543,7 @@ func TestBackfillWithLiveWriters(t *testing.T) {
 						}
 						_, err := p.Write(context.Background(), tx, pipeline.Command{Op: pipeline.OpUpdate, EntityKey: entityKey,
 							RecordID: id, ExpectedVersion: version, Data: map[string]any{"summary": val},
-							Actor: identity.Principal{TenantID: f.tenant}, Source: pipeline.SourceSystem})
+							Actor: identity.Principal{TenantID: f.tenant, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem})
 						return err
 					})
 					if errors.Is(err, pipeline.ErrVersionConflict) || errors.Is(err, pipeline.ErrRetryable) {

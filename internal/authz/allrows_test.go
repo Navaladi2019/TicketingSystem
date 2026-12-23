@@ -33,7 +33,7 @@ func seededDefault(t *testing.T) *authz.Policy {
 // narrowed; the service desk and a requester are.
 func TestReadListAllRows(t *testing.T) {
 	who := func(groups ...uuid.UUID) identity.Principal {
-		return identity.Principal{TenantID: tenant(), PrincipalID: caller(), Groups: groups}
+		return identity.Principal{TenantID: tenant(), PrincipalID: caller(), Kind: identity.PrincipalKindUser, Groups: groups}
 	}
 	seeded := seededDefault(t)
 	for _, tc := range []struct {
@@ -46,7 +46,7 @@ func TestReadListAllRows(t *testing.T) {
 		{"seeded, admin and service desk", seeded, who(g1(), g2()), true},
 		{"seeded, service desk", seeded, who(g2()), false},
 		{"seeded, requester only", seeded, who(), false},
-		{"seeded, a principal with no id", seeded, identity.Principal{TenantID: tenant()}, false},
+		{"seeded, a principal with no id", seeded, identity.Principal{TenantID: tenant(), Kind: identity.PrincipalKindUser}, false},
 		{"everyone rule beside a requester rule", pol(rw("all", everyone()), rw("mine", authz.Subject{Requester: true})), me(), true},
 		{"write-only everyone rule", pol(authz.Rule{ID: "w", Ops: []string{authz.OpWrite}, Who: everyone()}), me(), false},
 		{"no rule can match", pol(), me(), false},

@@ -66,7 +66,7 @@ func TestDecideTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	boom := errors.New("boom")
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	row := func(state string) authz.Row { return authz.Row{ID: uuid.New(), State: state} }
 	for _, tc := range []struct {
 		name      string

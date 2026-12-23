@@ -3,6 +3,7 @@ paths:
   /api/v1/entity-types:
     get:
       operationId: listEntityTypes
+      x-nava-external: true
       summary: List the tenant's entity types
       description: >
         Any user of the tenant. Ordered by key, cursor-paged. `limit` defaults
@@ -118,6 +119,7 @@ paths:
   /api/v1/entity-types/{key}:
     get:
       operationId: getEntityType
+      x-nava-external: true
       summary: The current version of an entity type
       description: >
         Any user of the tenant. An unknown key and another tenant's key give
@@ -372,6 +374,7 @@ paths:
   /api/v1/entity-types/{key}/capabilities:
     get:
       operationId: getEntityTypeCapabilities
+      x-nava-external: true
       summary: What the caller can do with records of this type
       description: >
         Answers for the caller only: a `user` or `group` parameter is 400.

@@ -90,7 +90,7 @@ func forgedUnderWorld(t *testing.T, e env) (underWorld, uuid.UUID) {
 	}
 	w.unit["Y"], w.unit["Z"] = uuid.New(), uuid.New()
 	ctx := context.Background()
-	sys := identity.Principal{TenantID: w.f.id}
+	sys := identity.Principal{TenantID: w.f.id, Kind: identity.PrincipalKindSystem}
 	for _, name := range []string{"X", "Y", "Z"} {
 		res, err := write(ctx, e, w.p, w.f.id, pipelineCreate(sys, map[string]any{"title": "forged-" + name}))
 		if err != nil {
@@ -130,7 +130,7 @@ func TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows(t *testing.T) {
 		return s + `]}}`
 	}
 	caller := `{"under":{"of":"caller"}}`
-	u1 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
+	u1 := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
 	requester := `{"cmp":{"column":"requester_id","op":"eq","caller":"self"}}`
 	for _, tc := range []struct {
 		name, when string
@@ -178,7 +178,7 @@ func TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows(t *testing.T) {
 func TestUnderSetBoundInOneTenantGrantsNothingToAnother(t *testing.T) {
 	e := migrated(t)
 	w, other := forgedUnderWorld(t, e)
-	intruder := identity.Principal{TenantID: other, PrincipalID: w.u1}
+	intruder := identity.Principal{TenantID: other, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
 	for _, when := range []string{
 		`{"under":{"of":"caller"}}`,
 		`{"not":{"under":{"of":"caller"}}}`,
@@ -224,7 +224,7 @@ func TestRecordNeverGetsAnotherTenantsOrgUnit(t *testing.T) {
 	for name, cmd := range map[string]pipeline.Command{
 		"user update": updateCmd(f, res.RecordID, version, map[string]any{"org_unit_id": foreign.String()}),
 		"workflow update_record": {Op: pipeline.OpUpdate, EntityKey: entityKey, RecordID: res.RecordID, ExpectedVersion: version,
-			Data: map[string]any{"org_unit_id": foreign.String()}, Actor: identity.Principal{TenantID: f.id},
+			Data: map[string]any{"org_unit_id": foreign.String()}, Actor: identity.Principal{TenantID: f.id, Kind: identity.PrincipalKindSystem},
 			Source: pipeline.SourceWorkflow, Causation: workflowCausation()},
 	} {
 		_, err := write(ctx, e, p, f.id, cmd)

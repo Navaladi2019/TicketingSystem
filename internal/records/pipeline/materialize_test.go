@@ -18,7 +18,7 @@ import (
 // materializeCmd is a valid OpMaterialize of record id in tenant.
 func materializeCmd(tenant, id uuid.UUID) pipeline.Command {
 	return pipeline.Command{Op: pipeline.OpMaterialize, EntityKey: "incident", RecordID: id,
-		Actor: identity.Principal{TenantID: tenant}, Source: pipeline.SourceSystem, ActorSystem: pipeline.ActorSchemaBackfill}
+		Actor: identity.Principal{TenantID: tenant, Kind: identity.PrincipalKindSystem}, Source: pipeline.SourceSystem, ActorSystem: pipeline.ActorSchemaBackfill}
 }
 
 // CI-3 (4), ADR-009 D3: OpMaterialize is refused, before the first statement,

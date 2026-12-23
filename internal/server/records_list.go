@@ -517,7 +517,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				return fmt.Errorf("list records: serial plans: %w", err)
 			}
 		}
-		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		def, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}

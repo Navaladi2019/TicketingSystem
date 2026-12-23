@@ -390,7 +390,7 @@ func TestPolicyTest_UnderResolvesAsARecordReadDoes(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
+			p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser}
 			err = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}.CanRead(context.Background(), tx, p, aclKey, row)
 			ok = err == nil
 			if err != nil && !errors.Is(err, authz.ErrNotVisible) {

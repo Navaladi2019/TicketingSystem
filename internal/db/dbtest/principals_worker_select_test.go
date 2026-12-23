@@ -17,7 +17,7 @@ import (
 
 // workerPrincipalOf is authz.PrincipalOf's targetSQL (internal/authz,
 // explain.go), copied because dbtest does not import authz.
-const workerPrincipalOf = `SELECT p.id::text,
+const workerPrincipalOf = `SELECT p.id::text, p.kind,
        ARRAY(SELECT gm.group_id::text FROM group_members gm
              JOIN groups g ON g.tenant_id = gm.tenant_id AND g.id = gm.group_id
              WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id AND g.deleted_at IS NULL
@@ -36,14 +36,18 @@ func TestTICK1025WorkerResolvesPrincipal(t *testing.T) {
 	worker := asRole(t, "nava_worker")
 	resolve := func(ctxTenant, tenant, principal string) (id string, groups []string, found bool) {
 		t.Helper()
+		var kind string
 		err := inTenantTx(worker, ctxTenant, func(tx pgx.Tx) error {
-			return tx.QueryRow(context.Background(), workerPrincipalOf, tenant, principal).Scan(&id, &groups)
+			return tx.QueryRow(context.Background(), workerPrincipalOf, tenant, principal).Scan(&id, &kind, &groups)
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil, false
 		}
 		if err != nil {
 			t.Fatalf("nava_worker PrincipalOf(%s) from tenant '%s': %v", principal, ctxTenant, err)
+		}
+		if kind != "user" {
+			t.Errorf("kind = %q, want user", kind)
 		}
 		return id, groups, true
 	}
