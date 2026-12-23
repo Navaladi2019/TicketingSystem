@@ -31,6 +31,9 @@ func TestVisibleSchemaProperty(t *testing.T) {
 		{"recursion stops", `{"$ref":"#/$defs/tree"}`, `{"properties":{"kids":{"items":{},"type":"array"}},"type":"object"}`},
 		{"nested rule on a sibling stays", `{"properties":{"a":{"type":"string"},"b":{"x-nava-rule":{"effect":"HIDE","when":{"field":"a","enum":["1"]},"note":"hidden"}}}}`,
 			`{"properties":{"a":{"type":"string"},"b":{"x-nava-rule":{"effect":"HIDE","when":{"enum":["1"],"field":"a"}}}}}`},
+		{"boolean subschema", `{"type":"object","additionalProperties":false}`, `{"additionalProperties":false,"type":"object"}`},
+		{"reference that does not decode", `{"title":"T","$ref":"#/%zz"}`, `{"title":"T"}`},
+		{"reference to nothing", `{"title":"T","$ref":"#/$defs/none"}`, `{"title":"T"}`},
 		{"rule with no field", `{"x-nava-rule":{"effect":"SHOW","if":"hidden"}}`, `{}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -71,6 +74,37 @@ func TestNewVisibleSchemaRefusesANonObject(t *testing.T) {
 	for _, in := range []string{`[`, `true`} {
 		if _, err := metadata.NewVisibleSchema(json.RawMessage(in), nil); err == nil {
 			t.Errorf("NewVisibleSchema(%s) gave no error", in)
+		}
+	}
+}
+
+// Which references the budget leaves out must not change between calls: the
+// answer's schema_sha256 is a hash of the result.
+func TestVisibleSchemaOverBudgetIsStable(t *testing.T) {
+	t.Parallel()
+	var members []string
+	for i := range 12 {
+		members = append(members, fmt.Sprintf(`"m%02d":{"$ref":"#/$defs/big"}`, i))
+	}
+	root := fmt.Sprintf(`{"$defs":{"big":{"type":"string","description":%q}},"properties":{}}`, strings.Repeat("x", 9<<10))
+	in := json.RawMessage(`{"type":"object","properties":{` + strings.Join(members, ",") + `}}`)
+	var first string
+	for i := range 50 {
+		s, err := metadata.NewVisibleSchema(json.RawMessage(root), func(string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Property(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = string(got)
+			if n := strings.Count(first, `"description"`); n == 0 || n == len(members) {
+				t.Fatalf("%d of %d references copied: the definition must be over budget", n, len(members))
+			}
+		} else if string(got) != first {
+			t.Fatalf("call %d gave another answer than call 0", i)
 		}
 	}
 }

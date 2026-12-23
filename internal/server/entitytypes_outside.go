@@ -191,8 +191,8 @@ func pruneCategories(raw, root json.RawMessage, visible func(string) bool) (json
 		if err := json.Unmarshal(itemsRaw, &items); err != nil {
 			return nil, fmt.Errorf("outside categories items: %w", err)
 		}
-		for _, item := range items {
-			if err := pruneMembers(item, view, visible); err != nil {
+		for _, key := range slices.Sorted(maps.Keys(items)) { // in order: they share the view's budget
+			if err := pruneMembers(items[key], view, visible); err != nil {
 				return nil, err
 			}
 		}

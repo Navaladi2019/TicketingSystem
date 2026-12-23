@@ -12,8 +12,13 @@ import (
 // VisibleSchema rewrites the subschemas of one compiled schema so that they
 // name none of its hidden top-level properties (ADR-017-E1 E1-6). It keeps an
 // allow-list of keywords, so one the platform does not know, which could name
-// a field, never passes. What it leaves out only loosens the copy a form
-// renders: the server still checks every write against the whole schema.
+// a field, never passes.
+//
+// The copy is for rendering a form, not for deciding whether a value is
+// valid. Without what is left out it is usually looser than the schema, but it
+// can be stricter where a dropped reference sat under "not", "oneOf" or "if"
+// ("not": {} refuses every value). The server checks every write against the
+// whole schema. The same schema and visible names always give the same copy.
 type VisibleSchema struct {
 	root    map[string]any
 	anchors map[string]string // anchor name -> pointer of its subschema
@@ -108,8 +113,8 @@ func (s *VisibleSchema) pruneApplicator(kw string, v any, named func(string) boo
 			named = func(name string) bool { _, ok := members[name]; return ok }
 		}
 		out := make(map[string]any, len(v))
-		for name, sub := range v {
-			out[name] = s.prune(sub, named, open)
+		for _, name := range slices.Sorted(maps.Keys(v)) { // in order: they share the budget
+			out[name] = s.prune(v[name], named, open)
 		}
 		return out
 	default:

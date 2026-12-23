@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -113,5 +114,65 @@ func TestOutsideVersionNamesNoHiddenField(t *testing.T) {
 	}
 	if _, _, err := outsideVersion(&entitytypes.Version{Schema: json.RawMessage(`[`)}, nil, "", visible); err == nil {
 		t.Error("a schema that does not decode was shaped")
+	}
+}
+
+// The categories share one budget for copied references, so which ones it
+// leaves out must not change between requests.
+func TestOutsideCategoriesOverBudgetAreStable(t *testing.T) {
+	t.Parallel()
+	schema := fmt.Sprintf(`{"$defs":{"big":{"type":"string","description":%q}},"properties":{"category":{"type":"string"}}}`, strings.Repeat("x", 9<<10))
+	var items []string
+	for i := range 12 {
+		items = append(items, fmt.Sprintf(`"c%02d":{"properties":{"f%02d":{"$ref":"#/$defs/big"}}}`, i, i))
+	}
+	v := &entitytypes.Version{Key: "portal", Schema: json.RawMessage(schema),
+		Categories: json.RawMessage(`{"format":1,"field":"category","items":{` + strings.Join(items, ",") + `}}`)}
+	var first string
+	for i := range 50 {
+		out, _, err := outsideVersion(v, nil, "category", func(string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = string(out.Categories)
+			if n := strings.Count(first, `"description"`); n == 0 || n == len(items) {
+				t.Fatalf("%d of %d references copied: the definition must be over budget", n, len(items))
+			}
+		} else if string(out.Categories) != first {
+			t.Fatalf("call %d gave another answer than call 0", i)
+		}
+	}
+}
+
+// A stored part that cannot be read is an error, never an answer with that
+// part left unpruned.
+func TestOutsideVersionRefusesAnUnreadablePart(t *testing.T) {
+	t.Parallel()
+	const schema = `{"properties":{"category":{"type":"string"}}}`
+	for _, c := range []struct{ name, schema, layout, cats, fs string }{
+		{name: "schema not an object", schema: `true`},
+		{name: "properties not an object", schema: `{"properties":["hidden"]}`},
+		{name: "required not a list", schema: `{"required":"hidden"}`},
+		{name: "layout", schema: schema, layout: `["hidden"]`},
+		{name: "categories", schema: schema, cats: `["hidden"]`},
+		{name: "category items", schema: schema, cats: `{"items":["hidden"]}`},
+		{name: "category required", schema: schema, cats: `{"items":{"a":{"required":"hidden"}}}`},
+		{name: "form schema", schema: schema, cats: `{"items":{}}`, fs: `{"required":"hidden"}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			raw := func(s string) json.RawMessage {
+				if s == "" {
+					return nil
+				}
+				return json.RawMessage(s)
+			}
+			v := &entitytypes.Version{Schema: raw(c.schema), Layout: raw(c.layout), Categories: raw(c.cats)}
+			out, fs, err := outsideVersion(v, raw(c.fs), "category", func(f string) bool { return f != "hidden" })
+			if err == nil || out != nil || fs != nil {
+				t.Errorf("outsideVersion = %+v, %s, %v, want only an error", out, fs, err)
+			}
+		})
 	}
 }
