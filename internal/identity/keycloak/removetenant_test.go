@@ -368,6 +368,34 @@ func TestRemovalConflicts(t *testing.T) {
 	})
 }
 
+// AR-030: the adapter never maps a role or touches a credential. The account
+// rule reads both (ADR-018 D7) and sends nothing but GET to those routes.
+func TestRemoveTenantOnlyReadsRolesAndCredentials(t *testing.T) {
+	t.Parallel()
+	f := newRemoval(t)
+	f.signedIn("u1")
+	f.halfway("u2")
+	f.halfway("u3").realmRoles = []string{"tenant-admin"}
+	if err := f.d.CheckTenantRemoval(t.Context(), rmInput); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.d.RemoveTenant(t.Context(), rmInput); err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	for _, c := range f.kc.calls {
+		if strings.Contains(c, "role") || strings.Contains(c, "credential") {
+			reads++
+			if !strings.HasPrefix(c, "GET ") {
+				t.Errorf("sent %s", c)
+			}
+		}
+	}
+	if reads == 0 {
+		t.Error("no role or credential was read: nothing was checked")
+	}
+}
+
 // An IdP linked elsewhere between 2a and its delete is kept.
 func TestRemoveTenantChecksTheIdPLinksAgain(t *testing.T) {
 	t.Parallel()

@@ -112,7 +112,10 @@ func TestRuntimeRealmReadIsPublicDocumentOnly(t *testing.T) {
 // The runtime account's manage-users, and since TICK-822 the onboarding
 // account's, can map nava-operator (AR-030). The adapter must never be the
 // code that does it: no role-mapping or credential route in it, for either
-// account.
+// account. The one exception is two reads in removetenant.go: ADR-018 D7 keeps
+// an account that holds a role or a credential, so it must read both
+// (TICK-1523). They are allowed as these exact calls, once each; get is always
+// a GET, and TestRemoveTenantOnlyReadsRolesAndCredentials pins what is sent.
 func TestAdapterNeverMapsRoles(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "identity", "keycloak", "*.go"))
 	if err != nil || len(files) == 0 {
@@ -126,8 +129,17 @@ func TestAdapterNeverMapsRoles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		src := string(b)
+		if filepath.Base(f) == "removetenant.go" {
+			for _, read := range []string{`get("/credentials", &creds)`, `get("/role-mappings", &roles)`} {
+				if n := strings.Count(src, read); n != 1 {
+					t.Errorf("removetenant.go has %s %d times, want once: update this exception", read, n)
+				}
+				src = strings.Replace(src, read, "", 1)
+			}
+		}
 		for _, route := range []string{"role-mappings", "/roles", "impersonation", "/credentials", "reset-password", "execute-actions-email"} {
-			if strings.Contains(string(b), route) {
+			if strings.Contains(src, route) {
 				t.Errorf("%s calls %s: the adapter must not map roles or touch credentials", filepath.Base(f), route)
 			}
 		}
