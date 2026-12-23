@@ -50,7 +50,7 @@ func TestInternalOp(t *testing.T) {
 		}
 	}
 	// A caller the internal rule does not name is denied.
-	stranger := identity.Principal{TenantID: tenant(), PrincipalID: other()}
+	stranger := identity.Principal{TenantID: tenant(), PrincipalID: other(), Kind: identity.PrincipalKindUser}
 	if _, _, ok := authz.Allows(only(authz.OpInternal), stranger, authz.OpInternal, row); ok {
 		t.Error("Allows(internal) for a principal the rule does not name = true")
 	}

@@ -63,6 +63,7 @@ describe("Tenant", () => {
     const note = page.getByRole("status").filter({ hasText: "Setup was cancelled" })
     await expect.element(note).toBeVisible()
     await expect.element(note.getByText("This can't be undone. To set this customer up again, use Onboard tenant.", { exact: true })).toBeVisible()
+    expect(note.element().querySelector("svg.lucide-info")?.getAttribute("aria-hidden")).toBe("true")
     expect(page.getByText("Clean-up pending").query()).toBeNull()
     expect(page.getByRole("button", { name: /Suspend|Reactivate/ }).query()).toBeNull()
     expect(page.getByText("Finish onboarding first").query()).toBeNull()

@@ -43,8 +43,8 @@ func s12Forged4(ctx context.Context, cl Cluster, e *etIso, fx *s12Fixture) error
 	}
 	defer pool.Close()
 	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{}, pipeline.SystemClock{})
-	agent := identity.Principal{TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA1), Groups: s10UUIDs(adminGroupA)}
-	forged := identity.Principal{TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Groups: s10UUIDs(GroupB1)}
+	agent := identity.Principal{TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(principalA1), Kind: identity.PrincipalKindUser, Groups: s10UUIDs(adminGroupA)}
+	forged := identity.Principal{TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse(principalB1), Kind: identity.PrincipalKindUser, Groups: s10UUIDs(GroupB1)}
 	id := uuid.MustParse
 	comment := func(actor identity.Principal, record string, vis pipeline.Visibility) pipeline.CommentCommand {
 		return pipeline.CommentCommand{EntityKey: s12Key, RecordID: id(record), Visibility: vis, Body: "forged", Actor: actor, Source: pipeline.SourceUser}

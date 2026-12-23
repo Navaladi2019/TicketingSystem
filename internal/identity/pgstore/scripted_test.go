@@ -86,7 +86,7 @@ func principalHandler(row []*string, errMsg string) func(string) result {
 			if row != nil {
 				rows = [][]*string{row}
 			}
-			return result{cols: []uint32{oidUUID, oidBool, oidJSONB, oidUUIDs}, rows: rows}
+			return result{cols: []uint32{oidUUID, oidText, oidBool, oidJSONB, oidUUIDs}, rows: rows}
 		}
 		return result{err: "unexpected statement: " + sql}
 	}
@@ -108,24 +108,31 @@ func TestPrincipalDefensiveBranches(t *testing.T) {
 	})
 	t.Run("links that are not an array of links", func(t *testing.T) {
 		t.Parallel()
-		_, err := run(t, principalHandler([]*string{new(id), new("t"), new("[1]"), new("{}")}, ""))
+		_, err := run(t, principalHandler([]*string{new(id), new("user"), new("t"), new("[1]"), new("{}")}, ""))
 		if err == nil || !strings.Contains(err.Error(), "federated_links") {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("NULL links stay unknown and the groups are an empty list", func(t *testing.T) {
 		t.Parallel()
-		rec, err := run(t, principalHandler([]*string{new(id), new("t"), nil, new("{}")}, ""))
-		if err != nil || rec.LinksKnown || rec.FederatedIdPs != nil || rec.Groups == nil || len(rec.Groups) != 0 || !rec.Enabled {
+		rec, err := run(t, principalHandler([]*string{new(id), new("user"), new("t"), nil, new("{}")}, ""))
+		if err != nil || rec.LinksKnown || rec.FederatedIdPs != nil || rec.Groups == nil || len(rec.Groups) != 0 || !rec.Enabled || rec.Kind != identity.PrincipalKindUser {
 			t.Fatalf("rec = %+v, %v", rec, err)
 		}
 	})
 	t.Run("links and groups are read", func(t *testing.T) {
 		t.Parallel()
 		g := groupG.String()
-		rec, err := run(t, principalHandler([]*string{new(id), new("f"), new(`[{"identityProvider":"idp-a"},{"identityProvider":"idp-b"}]`), new("{" + g + "}")}, ""))
+		rec, err := run(t, principalHandler([]*string{new(id), new("integration"), new("f"), new(`[{"identityProvider":"idp-a"},{"identityProvider":"idp-b"}]`), new("{" + g + "}")}, ""))
 		if err != nil || !rec.LinksKnown || rec.Enabled || len(rec.FederatedIdPs) != 2 || rec.FederatedIdPs[1] != "idp-b" ||
-			len(rec.Groups) != 1 || rec.Groups[0] != groupG {
+			len(rec.Groups) != 1 || rec.Groups[0] != groupG || rec.Kind != identity.PrincipalKindIntegration {
+			t.Fatalf("rec = %+v, %v", rec, err)
+		}
+	})
+	t.Run("an external principal carries no groups, even with a membership row", func(t *testing.T) {
+		t.Parallel()
+		rec, err := run(t, principalHandler([]*string{new(id), new("external"), new("t"), new("[]"), new("{" + groupG.String() + "}")}, ""))
+		if err != nil || rec.Kind != identity.PrincipalKindExternal || rec.Groups == nil || len(rec.Groups) != 0 {
 			t.Fatalf("rec = %+v, %v", rec, err)
 		}
 	})
@@ -204,7 +211,7 @@ func TestRoundTripsPerSignIn(t *testing.T) {
 	f := startFakePG(t, func(sql string) result {
 		switch {
 		case strings.Contains(sql, "FROM principals"):
-			return principalHandler([]*string{new(pid), new("t"), nil, new("{}")}, "")(sql)
+			return principalHandler([]*string{new(pid), new("user"), new("t"), nil, new("{}")}, "")(sql)
 		default:
 			return bindingHandler([][]*string{bindingRow(tenantX.String())}, [][]*string{{new("active")}}, "")(sql)
 		}

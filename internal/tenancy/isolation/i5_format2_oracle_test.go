@@ -37,9 +37,20 @@ type i5RefEval struct {
 }
 
 // i5Reference is the reference answer: does some policy of pol granting op
-// hold on row for p, and is it valid. A nil policy grants nothing.
+// hold on row for p, and is it valid. A nil policy grants nothing. An external
+// caller gets no internal and only the records it requested, and a caller of
+// no known kind gets nothing (ADR-017 D1, D8).
 func i5Reference(pol *authz.Policy, p identity.Principal, op string, row authz.Row) bool {
 	if pol == nil {
+		return false
+	}
+	switch p.Kind {
+	case identity.PrincipalKindUser, identity.PrincipalKindIntegration, identity.PrincipalKindSystem:
+	case identity.PrincipalKindExternal:
+		if op == authz.OpInternal || p.PrincipalID == uuid.Nil || row.RequesterID == nil || *row.RequesterID != p.PrincipalID {
+			return false
+		}
+	default:
 		return false
 	}
 	for _, np := range pol.Document.Policies {

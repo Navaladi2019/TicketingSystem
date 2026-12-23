@@ -59,7 +59,7 @@ func TestMineListBench(t *testing.T) {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		p := identity.Principal{TenantID: tenant, PrincipalID: actors[n]}
+		p := identity.Principal{TenantID: tenant, PrincipalID: actors[n], Kind: identity.PrincipalKindUser}
 		cursor := minePage20(ctx, pool, tenant, def, pol, p)
 		for _, page := range []int{1, 20} {
 			for _, form := range []string{"before (single OR)", "after (UNION ALL)"} {

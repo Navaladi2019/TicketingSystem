@@ -211,11 +211,11 @@ func TestCreateRefusals(t *testing.T) {
 		{"key check fails", []step{{}, fail(errDB)}, errDB, "check key"},
 		{"prefix taken", []step{{}, fail(pgx.ErrNoRows), found()}, ErrPrefixTaken, ""},
 		{"prefix check fails", []step{{}, fail(pgx.ErrNoRows), fail(errDB)}, errDB, "check prefix"},
-		{"race on key", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg(keyConstraint))}, ErrKeyExists, ""},
-		{"race on prefix", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg(prefixConstraint))}, ErrPrefixTaken, ""},
-		{"other unique violation", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(pg("other"))}, nil, "insert entity type"},
-		{"insert definition fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), execFail(errDB)}, errDB, "insert entity type"},
-		{"insert version fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, execFail(errDB)}, errDB, "insert version"},
+		{"race on key", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg(keyConstraint))}, ErrKeyExists, ""},
+		{"race on prefix", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg(prefixConstraint))}, ErrPrefixTaken, ""},
+		{"other unique violation", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(pg("other"))}, nil, "insert entity type"},
+		{"insert definition fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), execFail(errDB)}, errDB, "insert entity type"},
+		{"insert version fails", []step{{}, fail(pgx.ErrNoRows), fail(pgx.ErrNoRows), {}, fail(pgx.ErrNoRows), {}, execFail(errDB)}, errDB, "insert version"},
 		{"lock fails", []step{execFail(errDB)}, errDB, "serialise create"},
 	}
 	for _, tt := range tests {
@@ -292,12 +292,14 @@ func TestPublishRefusalsAndFailures(t *testing.T) {
 		{"stored version does not compile", in, []step{lock, versionRow(broken, 1, 1, false)}, nil, "does not compile"},
 		{"new definition invalid", invalid, []step{lock, cur}, nil, ""},
 		{"stored layout unreadable", in, []step{lock, badLayout}, nil, "decode stored layout"},
-		{"stored layout unreadable, removed", cleared, []step{lock, badLayout, none, fail(errDB)}, errDB, "next version"},
-		{"layout names no property", unplaced, []step{lock, cur, none}, nil, "invalid layout at /layout/pinned/0"},
-		{"next number fails", in, []step{lock, cur, none, fail(errDB)}, errDB, "next version"},
-		{"pinned format unreadable", in, []step{lock, cur, none, found(), fail(errDB)}, errDB, "read pinned format"},
-		{"insert fails", in, []step{lock, cur, none, found(), found(), execFail(errDB)}, errDB, "insert version"},
-		{"set current fails", in, []step{lock, cur, none, found(), found(), {}, execFail(errDB)}, errDB, "set current version"},
+		{"stored layout unreadable, removed", cleared, []step{lock, badLayout, none, {}, fail(pgx.ErrNoRows), fail(errDB)}, errDB, "next version"},
+		{"layout names no property", unplaced, []step{lock, cur, none, {}, fail(pgx.ErrNoRows)}, nil, "invalid layout at /layout/pinned/0"},
+		{"settings lock fails", in, []step{lock, cur, none, execFail(errDB)}, errDB, "lock external access settings"},
+		{"settings unreadable", in, []step{lock, cur, none, {}, fail(errDB)}, errDB, "read external access settings"},
+		{"next number fails", in, []step{lock, cur, none, {}, fail(pgx.ErrNoRows), fail(errDB)}, errDB, "next version"},
+		{"pinned format unreadable", in, []step{lock, cur, none, {}, fail(pgx.ErrNoRows), found(), fail(errDB)}, errDB, "read pinned format"},
+		{"insert fails", in, []step{lock, cur, none, {}, fail(pgx.ErrNoRows), found(), found(), execFail(errDB)}, errDB, "insert version"},
+		{"set current fails", in, []step{lock, cur, none, {}, fail(pgx.ErrNoRows), found(), found(), {}, execFail(errDB)}, errDB, "set current version"},
 	}
 	for _, tt := range tests {
 		_, err := Store{}.Publish(ctx, &fakeTx{t: t, steps: tt.steps}, uuid.New(), tt.in)
@@ -329,7 +331,7 @@ func TestEncodeFailuresWriteNothing(t *testing.T) {
 		*dest[3].(*int) = 1
 		return nil
 	}}
-	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}}}, uuid.New(),
+	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}, {}, fail(pgx.ErrNoRows)}}, uuid.New(),
 		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: d})
 	if err == nil || !strings.Contains(err.Error(), "encode fixed columns") {
 		t.Errorf("Publish: %v", err)
@@ -353,7 +355,7 @@ func TestEncodeFailuresWriteNothing(t *testing.T) {
 		t.Errorf("Seed states: %v", err)
 	}
 	n = 0
-	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}}}, uuid.New(),
+	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}, {}, fail(pgx.ErrNoRows)}}, uuid.New(),
 		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: d})
 	if err == nil || !strings.Contains(err.Error(), "encode states") {
 		t.Errorf("Publish states: %v", err)
@@ -366,7 +368,7 @@ func TestEncodeFailuresWriteNothing(t *testing.T) {
 		}
 		return orig(v)
 	}
-	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}}}, uuid.New(),
+	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false), {query: &fakeRows{}}, {}, fail(pgx.ErrNoRows)}}, uuid.New(),
 		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: withLayout(d)})
 	if err == nil || !strings.Contains(err.Error(), "encode layout") {
 		t.Errorf("Publish layout: %v", err)
@@ -402,7 +404,7 @@ func TestPublishReportsABreakingChangeBeforeAKeptLayout(t *testing.T) {
 		*dest[15].(**string) = &layout
 		return versionRow(stored, 1, 1, false).scan(dest)
 	}}
-	_, err := Store{}.Publish(t.Context(), &fakeTx{t: t, steps: []step{lock, cur, {query: &fakeRows{}}}}, uuid.New(),
+	_, err := Store{}.Publish(t.Context(), &fakeTx{t: t, steps: []step{lock, cur, {query: &fakeRows{}}, {}, fail(pgx.ErrNoRows)}}, uuid.New(),
 		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: d})
 	var breaking *BreakingError
 	if !errors.As(err, &breaking) || len(breaking.Paths) != 1 || breaking.Paths[0] != "/schema/properties/gone" {

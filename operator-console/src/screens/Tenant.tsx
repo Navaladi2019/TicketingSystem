@@ -2,7 +2,7 @@ import * as React from "react"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Button, Skeleton } from "@nava/ui"
-import { BanIcon, TriangleAlertIcon } from "lucide-react"
+import { BanIcon, InfoIcon, TriangleAlertIcon } from "lucide-react"
 
 import { useApi } from "~/api/context"
 import { isTenantState, type AuditEntry } from "~/api/operator"
@@ -127,9 +127,12 @@ function CancelledNote({ id, cleanupPending }: { id: string; cleanupPending: boo
   const t = useT()
   if (!cleanupPending) {
     return (
-      <div role="status" className="rounded-lg border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] p-3 text-[var(--nava-color-text-2)]">
-        <p className="font-semibold">{t("tenant.cancelled.title")}</p>
-        <p>{t("tenant.cancelled.body")}</p>
+      <div role="status" className="flex gap-3 rounded-lg border border-[var(--nava-color-border)] bg-[var(--nava-color-surface-sunken)] p-3 text-[var(--nava-color-text-2)]">
+        <InfoIcon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="font-semibold">{t("tenant.cancelled.title")}</p>
+          <p>{t("tenant.cancelled.body")}</p>
+        </div>
       </div>
     )
   }

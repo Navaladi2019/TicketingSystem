@@ -606,5 +606,5 @@ func (s *anyTenantStore) Binding(context.Context, string, string) (identity.Bind
 }
 
 func (s *anyTenantStore) Principal(context.Context, uuid.UUID, string) (identity.PrincipalRecord, error) {
-	return identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: true}, nil
+	return identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true}, nil
 }

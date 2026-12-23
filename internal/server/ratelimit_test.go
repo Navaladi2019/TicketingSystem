@@ -21,9 +21,9 @@ type twoTenants struct{}
 func (twoTenants) Resolve(_ context.Context, raw string) (identity.Principal, error) {
 	switch raw {
 	case "token-a":
-		return identity.Principal{TenantID: tenantA, PrincipalID: principalA}, nil
+		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser}, nil
 	case "token-b":
-		return identity.Principal{TenantID: tenantB, PrincipalID: uuid.New()}, nil
+		return identity.Principal{TenantID: tenantB, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}, nil
 	}
 	return identity.Principal{}, fmt.Errorf("%w: signature", identity.ErrInvalidToken)
 }

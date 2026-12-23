@@ -18,6 +18,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |
 | [Upgrade: finish stuck setups](finish-stuck-setups.md) | What to do between the S63 release and the next one, and why the order matters (S63) |
 | [Upgrade: move operators to their own accounts](move-operators.md) | The second half, for the S67 release: a separate realm and one-time codes for operators |
+| [Upgrade: outside users](outside-users-upgrade.md) | The release order before a tenant's customers can sign in, and why there is no way back afterwards (S68, S69) |
 | [Suspend a tenant](suspend-tenant.md) | Switch one customer off and on again, and what keeps running meanwhile (S67) |
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |

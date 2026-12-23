@@ -497,6 +497,8 @@ The route is `POST /api/v1/operator/tenants/{tenant}/abandon`; `nava-onboard` se
 
 **Do not set PostgreSQL's `idle_in_transaction_session_timeout` for `nava_onboard`** (on the role, the database or the server). A setup and a cancel hold the tenant's lock in a transaction that sits idle while Keycloak is called; the timeout would end it, and the lock with it, halfway.
 
+**Do not change `default_transaction_isolation` for `nava_onboard`** (on the role, the database or the server) from PostgreSQL's default, `read committed`. A cancel deletes the sign-in binding of a setup that was still running only because each statement sees what was committed just before it; at a stricter level the binding would be left behind. Repeating the cancel removes it.
+
 ### Clearing an abandon_conflict
 
 The cancel refuses to delete an account, or an identity provider, that is tied to something outside the tenant. It may belong to someone else, so a person decides. If the conflict was found before anything changed, the tenant is still `provisioning`; otherwise it is `abandoned` with its clean-up pending. Its domains stay reserved either way.

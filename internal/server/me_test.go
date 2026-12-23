@@ -35,7 +35,7 @@ type stubResolver struct{}
 func (stubResolver) Resolve(_ context.Context, raw string) (identity.Principal, error) {
 	switch raw {
 	case "token-a":
-		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, IdPAlias: "idp-a"}, nil
+		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{groupA}, IdPAlias: "idp-a"}, nil
 	case "token-unresolved":
 		return identity.Principal{}, fmt.Errorf("%w: no tenant binding", identity.ErrTenantUnresolved)
 	case "token-suspended":
@@ -235,11 +235,11 @@ func (s *fixedStore) Principal(_ context.Context, tenant uuid.UUID, subject stri
 	}
 	switch subject {
 	case "kc-a":
-		return identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true, Groups: []uuid.UUID{}}, nil
+		return identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, Groups: []uuid.UUID{}}, nil
 	case "kc-links-null":
-		return identity.PrincipalRecord{ID: uuid.New(), Enabled: true}, nil
+		return identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true}, nil
 	case "kc-foreign-link":
-		return identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}}, nil
+		return identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}}, nil
 	}
 	return identity.PrincipalRecord{}, identity.ErrNoPrincipal
 }

@@ -13,22 +13,23 @@ type SubjectType = subjects.Type
 
 // The registered subject types (subjects.All).
 const (
-	SubjectRecord              = subjects.Record
-	SubjectCascadeKey          = subjects.CascadeKey
-	SubjectEntityDefinition    = subjects.EntityDefinition
-	SubjectACLPolicy           = subjects.ACLPolicy
-	SubjectWorkflowDefinition  = subjects.WorkflowDefinition
-	SubjectNumberFormat        = subjects.NumberFormat
-	SubjectTenantSetting       = subjects.TenantSetting
-	SubjectTenantLimits        = subjects.TenantLimits
-	SubjectComment             = subjects.Comment
-	SubjectRecordLink          = subjects.RecordLink
-	SubjectEmbeddingClient     = subjects.EmbeddingClient
-	SubjectAuditExport         = subjects.AuditExport
-	SubjectAuditChain          = subjects.AuditChain
-	SubjectErasureRequest      = subjects.ErasureRequest
-	SubjectAccessChangeRequest = subjects.AccessChangeRequest
-	SubjectDateSweep           = subjects.DateSweep
+	SubjectRecord                 = subjects.Record
+	SubjectCascadeKey             = subjects.CascadeKey
+	SubjectEntityDefinition       = subjects.EntityDefinition
+	SubjectACLPolicy              = subjects.ACLPolicy
+	SubjectWorkflowDefinition     = subjects.WorkflowDefinition
+	SubjectNumberFormat           = subjects.NumberFormat
+	SubjectTenantSetting          = subjects.TenantSetting
+	SubjectTenantLimits           = subjects.TenantLimits
+	SubjectComment                = subjects.Comment
+	SubjectRecordLink             = subjects.RecordLink
+	SubjectEmbeddingClient        = subjects.EmbeddingClient
+	SubjectAuditExport            = subjects.AuditExport
+	SubjectAuditChain             = subjects.AuditChain
+	SubjectErasureRequest         = subjects.ErasureRequest
+	SubjectAccessChangeRequest    = subjects.AccessChangeRequest
+	SubjectDateSweep              = subjects.DateSweep
+	SubjectExternalAccessSettings = subjects.ExternalAccessSettings
 )
 
 // SubjectTypes returns every registered subject type, sorted.

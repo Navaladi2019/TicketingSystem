@@ -1977,6 +1977,30 @@
       ]
     },
     {
+      "file": "20261221170000_external_principals.sql",
+      "on_main": true,
+      "commit": "37f105858",
+      "date": "2026-12-23",
+      "pr": "1425",
+      "story": "",
+      "tickets": [
+        "TICK-1504",
+        "TICK-1512"
+      ]
+    },
+    {
+      "file": "20261221170100_external_principals_validate.sql",
+      "on_main": true,
+      "commit": "37f105858",
+      "date": "2026-12-23",
+      "pr": "1425",
+      "story": "",
+      "tickets": [
+        "TICK-1504",
+        "TICK-1512"
+      ]
+    },
+    {
       "file": "20261222020000_tenant_abandon.sql",
       "on_main": false
     }

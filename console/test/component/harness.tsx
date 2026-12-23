@@ -241,7 +241,7 @@ export function fakeApi(over: FakeOver = {}) {
         add: async (_t, _i, body, o) => {
           calls.comments.push({ body, key: o?.idempotencyKey, visibility: o?.visibility })
           if (over.addComment) return over.addComment(body, o?.idempotencyKey)
-          return { id: "c-new", record_id: "r", visibility: "public", body, author_id: ME.user_id, created_at: "2026-12-01T11:00:00Z" }
+          return { id: "c-new", record_id: "r", visibility: "public", body, author_id: ME.user_id, author_label: null, created_at: "2026-12-01T11:00:00Z" }
         },
       },
     },

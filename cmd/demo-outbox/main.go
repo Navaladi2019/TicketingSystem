@@ -243,7 +243,7 @@ func demoWrites() []demoWrite {
 func writeAll(ctx context.Context, tx pgx.Tx, p *pipeline.Pipeline, sink *demoSink, tenant uuid.UUID, key string) (uuid.UUID, []uuid.UUID, error) {
 	// A system writer of the tenant: the demo is no person, and its writes
 	// carry idempotency keys (D-3-13), which only a system writer may.
-	actor := identity.Principal{TenantID: tenant}
+	actor := identity.Principal{TenantID: tenant, Kind: identity.PrincipalKindSystem}
 	writes := demoWrites()
 	var (
 		record  uuid.UUID

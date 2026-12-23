@@ -2,12 +2,12 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md, docs/data/access-change-request.md, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/onboard/twoperson.go]
+sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md, docs/data/access-change-request.md, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/onboard/twoperson.go, internal/authz/external.go, internal/server/external_gate.go, internal/server/history_outside.go, internal/server/person_labels.go, docs/data/acl-tables.md]
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
-adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7, ADR-012-A1]
+adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7, ADR-012-A1, ADR-017, ADR-017-E1]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55]
-tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding, access_change_request]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55, S69]
+tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding, access_change_request, external_access_settings]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead, TestAccessVersionsAreInsertedBehindTheGate, TestClassifyIsSound, TestApproveChangeRequestRefusals, TestSharedEmail, TestSharedLink, TestMissingEmailIsNotSeparate, TestIntegrationRequesterIsNotASecondPerson, TestStoredRequestOfAnIntegrationIsNotApproved, TestApproveAndWithdrawRace, TestEvaluateAccessReadsNoRecordAndWritesNothing, TestImpactCountsOnlyTheTransactionsTenant, TestReadsMaskedFieldCoversTheTrace]
 ---
@@ -426,6 +426,47 @@ own claim; the command does not authenticate it, and it runs only where the
 `nava_onboard` database URL is.
 
 <!-- gen:accepted-risks ids=AR-TICK-1421-01,AR-TICK-1422-01 -->
+
+## Outside users (S69)
+
+[S69](../stories/s69.md), [ADR-017](../adr/adr-017.md) D8 and D9. A tenant's
+rules were written for staff, so on their own they would show one customer
+another's tickets. An outside user passes these checks in order:
+
+1. **Operations.** Only the 13 marked `x-nava-external: true`
+   ([API errors](../system/api-errors.md#outside-user-codes-s69)).
+2. **Types.** Only types the tenant listed, while access is on.
+3. **Rows.** Only tickets they requested: [the floor](../system/core-acl.md#outside-users-the-own-tickets-floor-s69).
+4. **Fields.** Only listed fields that the masks also admit.
+5. **People.** No staff id ([labels](../system/core-write-pipeline.md#person-ids-and-labels-s69)).
+
+| Attack | Result | Test |
+|---|---|---|
+| Read another person's ticket under a rule that lets everyone read | The missing-record 404; absent from lists and totals | `TestExternalReadsOwnTicketOnly`, `TestExternalCallerSeesOnlyItsOwnRecords`, `TestI5FloorAgreement` |
+| Read another tenant's tickets | Nothing | `TestExternalCallerStaysInItsTenant` |
+| Call any operation that is not marked | `403 external_not_allowed`, body not read, nothing written | `TestExternalCallerIsRefusedEveryUnmarkedOperation`, `TestExternalUnmarkedWritesWriteNothing` |
+| Filter or sort on a hidden field | `400 masked_field` | `TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields` |
+| Write a field that is not listed | `422 field_not_writable` | `TestExternalUnlistedFieldsAreHiddenAndRefused` |
+| Find out that a type exists but is closed | The same answer as an unknown type | `TestExternalUnlistedTypeAnswersAsUnknown` |
+| Learn a hidden field's name from the type's definition | Not named anywhere in it | `TestExternalEntityTypeNamesNoHiddenField` |
+| Learn who the staff are from comments or history | No id; a label instead | `TestExternalCommentsHideStaffIdentity`, `TestExternalHistoryDropsInvisibleEntriesBeforePaging` |
+| Find an old assignee through a renamed field | Hidden | `TestExternalHistoryHidesAnOldVersionsAssignee`, `TestOutsideOldVersionRecordDropsItsOwnPersonFields` |
+| Follow a link to a ticket of a closed type | The link is dropped | `TestExternalHistoryHidesALinkToAHiddenType` |
+| Gain rights through a group | An outside user has no groups | `TestPrincipalOfCarriesKindAndNoExternalGroups` |
+| Reach the API as a kind the code does not know | 401 at sign-in; if it got past that, `403 forbidden`, and the planner grants nothing | `TestExternalGateRefusesEveryOtherKind`, `TestUnknownKindPlansNothing` |
+
+**Turned red by** taking the floor out, or adding it after the "all rows" check:
+`TestFloorMutantsAreCaught` does both.
+
+**Two residuals:**
+
+- **RR10 (Low):** a ticket's version and time of change still move when staff
+  change something hidden.
+- **Another outside user's reply reads as support's.** On a ticket moved from one
+  outside user to another, the first one's replies carry the tenant's name. Nobody
+  can hit this before S70, which must fix it before anyone signs in.
+
+<!-- gen:accepted-risks ids=AR-TICK-176-11 -->
 
 ## Fixture that turns it red
 

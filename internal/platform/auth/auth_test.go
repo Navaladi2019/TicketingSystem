@@ -45,7 +45,7 @@ type resolver struct{}
 
 func (resolver) Resolve(_ context.Context, raw string) (identity.Principal, error) {
 	if raw == secretToken {
-		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{}}, nil
+		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{}}, nil
 	}
 	if raw == suspendedToken {
 		return identity.Principal{}, fmt.Errorf("%w: tenant suspended", identity.ErrTenantSuspended)

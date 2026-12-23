@@ -22,14 +22,14 @@ const people = [
 ]
 const at = "2026-12-01T10:00:00Z"
 const comments = [
-  { id: "c1", record_id: "r", visibility: "public" as const, body: "Public hello", author_id: GRACE, created_at: at },
-  { id: "c2", record_id: "r", visibility: "internal" as const, body: "Secret plan", author_id: DANA, created_at: at },
+  { id: "c1", record_id: "r", visibility: "public" as const, body: "Public hello", author_id: GRACE, author_label: null, created_at: at },
+  { id: "c2", record_id: "r", visibility: "internal" as const, body: "Secret plan", author_id: DANA, author_label: null, created_at: at },
 ]
 const history = [
-  { at: "2026-12-01T12:00:00Z", source: "workflow", action: "update" as const, changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } },
-  { at: "2026-12-01T11:00:00Z", actor_id: ME.user_id, source: "api", action: "update" as const, changed: ["/data/assignee"], before: {}, after: { assignee: ASSIGNEE } },
-  { at: "2026-12-01T10:30:00Z", actor_id: DANA, source: "api", action: "create" as const, subject: "comment" as const, changed: [], after: { visibility: "internal" } },
-  { at: "2026-12-01T09:00:00Z", actor_id: GRACE, source: "api", action: "create" as const, changed: [], after: {} },
+  { at: "2026-12-01T12:00:00Z", actor_id: null, actor_label: null, source: "workflow", action: "update" as const, changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } },
+  { at: "2026-12-01T11:00:00Z", actor_id: ME.user_id, actor_label: null, source: "api", action: "update" as const, changed: ["/data/assignee"], before: {}, after: { assignee: ASSIGNEE } },
+  { at: "2026-12-01T10:30:00Z", actor_id: DANA, actor_label: null, source: "api", action: "create" as const, subject: "comment" as const, changed: [], after: { visibility: "internal" } },
+  { at: "2026-12-01T09:00:00Z", actor_id: GRACE, actor_label: null, source: "api", action: "create" as const, changed: [], after: {} },
 ]
 const ticket = { ...rec(1, { short_description: "Printer on fire" }), assignment_group: { id: G1, removed: false } }
 

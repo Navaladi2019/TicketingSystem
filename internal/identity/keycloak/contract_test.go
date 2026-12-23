@@ -23,12 +23,12 @@ func TestContract(t *testing.T) {
 	h := newHarness(t, []string{realmNava, "x"}, "evil")
 	bindDefault(h)
 	// Subjects for the TICK-69 carry-forward cases.
-	h.store.addPrincipal(tenantA, "kc-links-null", identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: false})
-	h.store.addPrincipal(tenantA, "kc-foreign-link", identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}})
+	h.store.addPrincipal(tenantA, "kc-links-null", identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: false})
+	h.store.addPrincipal(tenantA, "kc-foreign-link", identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}})
 	// A suspended tenant (ADR-016 D5): one good member, one disabled.
 	h.store.bind(h.idp.issuer(realmNava), "org-suspended", identity.Binding{TenantID: tenantB, IdPAliases: []string{"idp-b"}, TenantState: "suspended"})
-	h.store.addPrincipal(tenantB, defaultSub, identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: true})
-	h.store.addPrincipal(tenantB, "kc-disabled", identity.PrincipalRecord{ID: uuid.New(), Enabled: false, LinksKnown: true})
+	h.store.addPrincipal(tenantB, defaultSub, identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true})
+	h.store.addPrincipal(tenantB, "kc-disabled", identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: false, LinksKnown: true})
 	suspendedOrg := map[string]any{"b": map[string]any{"id": "org-suspended"}}
 	s := h.idp.signer(realmNava)
 	now := h.clock.now()
@@ -48,7 +48,7 @@ func TestContract(t *testing.T) {
 		Resolver: h.a,
 		ResolverCases: []contracttest.ResolverCase{
 			{Name: "bound tenant", Token: tenant(func(claims) {}),
-				Want: &identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}},
+				Want: &identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}},
 			{Name: "no organization", Case: contracttest.CI5ZeroOrganizations,
 				Token: tenant(func(c claims) { delete(c, "organization") }), WantErr: identity.ErrTenantUnresolved},
 			{Name: "two organizations", Case: contracttest.CI5TwoOrganizations, Token: tenant(func(c claims) {

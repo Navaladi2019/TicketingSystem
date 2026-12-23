@@ -265,7 +265,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 func TestPublishWithANilPrincipalIDIsErrNoPrincipal(t *testing.T) {
 	t.Parallel()
 	h := &handlers{reg: loadTestRegistry(t), log: slog.New(slog.DiscardHandler)} // no pool: nothing can be written
-	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser})
 	body := json.RawMessage(`{}`)
 	resp, err := h.PublishEntityTypeVersion(ctx, api.PublishEntityTypeVersionRequestObject{Key: "incident", Body: &body})
 	if !errors.Is(err, errNoPrincipal) || resp != nil {

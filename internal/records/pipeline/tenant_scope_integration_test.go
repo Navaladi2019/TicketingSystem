@@ -129,8 +129,8 @@ func TestIdempotencyKeyIsScopedByPrincipal(t *testing.T) {
 	ctx := context.Background()
 	f := seedTenant(t, e)
 	p := newPipeline(e, nil)
-	memberA := identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
-	memberB := identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
+	memberA := identity.Principal{TenantID: f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
+	memberB := identity.Principal{TenantID: f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	for _, m := range []identity.Principal{memberA, memberB} {
 		mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 			VALUES ($1, $2, $3, true, now())`, f.id, m.PrincipalID, "kc-"+m.PrincipalID.String())

@@ -85,7 +85,7 @@ func TestDeletedAdminGroupCascadesAndSyncStillCommits(t *testing.T) {
 	}
 
 	// Fail closed: a principal still carrying the old group id is refused.
-	p := identity.Principal{TenantID: tid, Groups: []uuid.UUID{adminID}}
+	p := identity.Principal{TenantID: tid, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{adminID}}
 	var got error
 	if err := tenancy.InTenantTx(context.Background(), pool, tid, func(tx pgx.Tx) error {
 		got = authz.RequireTenantAdminTx(context.Background(), tx, p)

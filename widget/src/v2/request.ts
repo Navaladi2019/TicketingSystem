@@ -168,7 +168,7 @@ export class NavaRequest extends V2Element {
       state = rec.state ?? "";
       const schema = formSchemaOf(type);
       const me = await whoAmI();
-      await nameAuthors((comments.items as Comment[]).filter((c) => c.visibility === "public" && c.author_id !== me).map((c) => c.author_id));
+      await nameAuthors((comments.items as Comment[]).flatMap((c) => (c.visibility === "public" && c.author_id && c.author_id !== me ? [c.author_id] : [])));
       if (!current()) return false;
       const label = (key: string): string => titleIn(schema, key);
 
@@ -181,7 +181,7 @@ export class NavaRequest extends V2Element {
       for (const c of comments.items as Comment[]) {
         if (c.visibility !== "public") continue; // a work note is never shown here
         const li = el("li", "entry comment");
-        li.append(el("span", "entry-author", me && c.author_id === me ? "You" : names.get(c.author_id) ?? "User"), timeEl(c.created_at), el("p", undefined, c.body));
+        li.append(el("span", "entry-author", me && c.author_id === me ? "You" : (c.author_id && names.get(c.author_id)) || "User"), timeEl(c.created_at), el("p", undefined, c.body));
         entries.push({ at: c.created_at, node: li });
       }
       for (const ch of history.items as RecordChange[]) {

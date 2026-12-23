@@ -59,7 +59,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
   const blocked = isBlocking(q.error, q.data !== undefined)
   // A caller without `internal` is shown public replies only, whatever the response carries.
   const items = blocked ? [] : (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public" || (canInternal && c.visibility === "internal"))
-  const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
+  const names = usePrincipalNames(items.flatMap((c) => (c.author_id ? [c.author_id] : [])), tenantId)
   React.useEffect(() => onDirty(body.trim() !== ""), [body, onDirty])
   React.useEffect(() => () => onDirty(false), [onDirty])
   const add = useMutation({
@@ -99,8 +99,8 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
         {items.map((c) => (
           <li key={c.id} data-visibility={c.visibility} className={c.visibility === "internal" ? `rounded-lg border p-3 ${NOTE_BOX}` : "rounded-lg border bg-card p-3"}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">{names.nameOf(c.author_id)}</span>
-              <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} surface={c.visibility === "internal" ? "warning" : "default"} />
+              <span className="font-medium">{c.author_id ? names.nameOf(c.author_id) : t("principal.unnamed", { shortId: "system" })}</span>
+              {c.author_id ? <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} surface={c.visibility === "internal" ? "warning" : "default"} /> : null}
               {c.visibility === "internal" ? (
                 <span className="flex items-center gap-1 rounded bg-[var(--nava-color-warning-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--nava-color-warning)]">
                   <LockIcon className="size-3.5" aria-hidden="true" />
@@ -228,7 +228,7 @@ export function History({ type, id, tenantId, schema, groups }: Scope & { schema
             <TimelineItem key={`${c.at}-${i}`}>
               <TimelineMarker />
               <TimelineTitle>
-                <ActorSentence text={title} name={name} id={c.actor_id} />
+                <ActorSentence text={title} name={name} id={c.actor_id ?? undefined} />
               </TimelineTitle>
               <TimelineDescription>
                 <TenantDateTime value={c.at} />

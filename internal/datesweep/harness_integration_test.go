@@ -228,7 +228,7 @@ func newTenant(t *testing.T, e itEnv, zone string) tenantFx {
 	t.Helper()
 	ctx := context.Background()
 	f := tenantFx{id: uuid.New()}
-	f.principal = identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
+	f.principal = identity.Principal{TenantID: f.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	if _, err := platformtest.ExecTenant(ctx, e.super, platformtest.Create, f.id,
 		"INSERT INTO tenants (id, state, time_zone) VALUES ($1, 'active', $2)", f.id, zone); err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func update(t *testing.T, e itEnv, f tenantFx, id uuid.UUID, patch map[string]an
 	cmd := pipeline.Command{Op: pipeline.OpUpdate, EntityKey: entityKey, RecordID: id, ExpectedVersion: recordVersion(t, e, id),
 		Data: patch, Actor: f.principal, Source: source}
 	if source == pipeline.SourceWorkflow {
-		cmd.Actor = identity.Principal{TenantID: f.id}
+		cmd.Actor = identity.Principal{TenantID: f.id, Kind: identity.PrincipalKindSystem}
 		cmd.Causation = outbox.Causation{OriginID: uuid.New(), Depth: 1}
 		cmd.IdempotencyKey = "wf:" + uuid.NewString()
 	}

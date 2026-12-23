@@ -22,7 +22,7 @@ func TestListBackfillFailuresRefusesBadLimitAndCursorBeforeTheDatabase(t *testin
 		t.Fatal(err)
 	}
 	h := &handlers{pool: &pgxpool.Pool{}, cursors: kr}
-	ctx := identity.NewContext(context.Background(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	ctx := identity.NewContext(context.Background(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	for _, limit := range []int{0, -1, 101} {
 		_, err := h.ListEntityTypeBackfillFailures(ctx, api.ListEntityTypeBackfillFailuresRequestObject{Key: "incident", Params: api.ListEntityTypeBackfillFailuresParams{Limit: &limit}})
 		wantProblemCode(t, err, problem.ValidationFailed)

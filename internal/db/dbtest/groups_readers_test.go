@@ -70,7 +70,7 @@ func TestE5FormerAdminForbidden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := identity.Principal{TenantID: tid, PrincipalID: rec.ID, Groups: rec.Groups}
+		p := identity.Principal{TenantID: tid, PrincipalID: rec.ID, Kind: identity.PrincipalKindUser, Groups: rec.Groups}
 		return tenancy.InTenantTx(t.Context(), pool, tid, func(tx pgx.Tx) error {
 			return authz.RequireTenantAdminTx(t.Context(), tx, p)
 		})

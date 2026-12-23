@@ -9,7 +9,7 @@ package pipeline
 //     ACL policy. The caller may queue these in a batch of its own first
 //     (QueuePrefetch); Write then sends nothing here.
 //  2. checks: for each unique property, its advisory lock then its lookup,
-//     in property order; the assignment group lookup; and PostgreSQL's
+//     in property order; the assignment group and assignee lookups; and PostgreSQL's
 //     jsonb text of the payload about to be stored (the audit diff's after).
 //  3. write: the INSERT of the record with its number, the write key and
 //     the audit entry. The number was taken just before, in a transaction of
@@ -174,12 +174,14 @@ type createChecks struct {
 	// fields are the unique properties checked, in order.
 	fields    []string
 	groupLive bool
+	// assignee is the refusal of an external assignee, or nil.
+	assignee error
 }
 
 // checkCreate sends the checks batch of a create of rec (after: its payload
 // with defaults) and returns the first refusal in the order the unbatched
-// write made them: a taken unique value, then a removed assignment group.
-// It returns the payload preview, the audit diff's after.
+// write made them: a taken unique value, then a removed assignment group, then
+// an external assignee. It returns the payload preview, the audit diff's after.
 func (w *write) checkCreate(ctx context.Context, rec *store.Record, after map[string]any, fixed map[string]string) ([]byte, error) {
 	b := &pgx.Batch{}
 	// taken is never appended past its capacity, so the pointers the
@@ -208,6 +210,9 @@ func (w *write) checkCreate(ctx context.Context, rec *store.Record, after map[st
 	if rec.AssignmentGroupID != nil {
 		store.QueueGroupLive(b, w.tenant, *rec.AssignmentGroupID, &c.groupLive)
 	}
+	if rec.AssigneeID != nil {
+		store.QueueRefuseExternalAssignee(b, w.tenant, *rec.AssigneeID, &c.assignee)
+	}
 	var preview json.RawMessage
 	if err := store.QueuePayloadPreview(b, rec, fixed, w.unitResolved, &preview); err != nil {
 		return nil, fmt.Errorf("pipeline: %w", err)
@@ -222,6 +227,9 @@ func (w *write) checkCreate(ctx context.Context, rec *store.Record, after map[st
 	}
 	if rec.AssignmentGroupID != nil && !c.groupLive {
 		return nil, ErrAssignmentGroupRemoved
+	}
+	if c.assignee != nil {
+		return nil, fmt.Errorf("pipeline: %w", c.assignee)
 	}
 	return preview, nil
 }

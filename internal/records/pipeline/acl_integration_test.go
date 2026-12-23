@@ -91,7 +91,7 @@ func seedACLWorld(t *testing.T, e env) aclWorld {
 		mustExec(t, e.super, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)`,
 			w.f.id, g, fmt.Sprintf("kc-g%d-%s", i, g), fmt.Sprintf("/t/%s/g%d", w.f.id, i))
 	}
-	sys := identity.Principal{TenantID: w.f.id}
+	sys := identity.Principal{TenantID: w.f.id, Kind: identity.PrincipalKindSystem}
 	create := func(data map[string]any) uuid.UUID {
 		t.Helper()
 		data["title"] = "t"
@@ -234,10 +234,10 @@ func TestCompileReadAgreesWithAllows(t *testing.T) {
 		"invalid ignored": {Document: authz.ConvertFormat1([]authz.Rule{rule("bad", authz.Subject{Users: []uuid.UUID{w.u1}}, in("data", "x")), rule("ok", authz.Subject{Assignee: true, Shared: true}, in("state", "closed"))})},
 	}
 	principals := map[string]identity.Principal{
-		"u1 in g1":       {TenantID: w.f.id, PrincipalID: w.u1, Groups: []uuid.UUID{w.g1}},
-		"u1 in no group": {TenantID: w.f.id, PrincipalID: w.u1},
-		"u2 in g2, g3":   {TenantID: w.f.id, PrincipalID: w.u2, Groups: []uuid.UUID{w.g2, w.g3}},
-		"no principal":   {TenantID: w.f.id, Groups: []uuid.UUID{w.g1}},
+		"u1 in g1":       {TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}},
+		"u1 in no group": {TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser},
+		"u2 in g2, g3":   {TenantID: w.f.id, PrincipalID: w.u2, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g2, w.g3}},
+		"no principal":   {TenantID: w.f.id, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}},
 	}
 	nonEmpty := 0
 	for pn, pol := range policies {
@@ -265,7 +265,7 @@ func TestSharesMatchOnKindAndID(t *testing.T) {
 	e := migrated(t)
 	w := seedACLWorld(t, e)
 	shared := &authz.Policy{Document: authz.ConvertFormat1([]authz.Rule{{ID: "s", Ops: []string{authz.OpRead}, Who: authz.Subject{Shared: true}}})}
-	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Groups: []uuid.UUID{w.g1}}
+	p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}}
 	bySQL, byGo := w.visible(t, e, shared, p)
 	want := []uuid.UUID{w.sameUUIDGroupShare, w.userShare}
 	slices.SortFunc(want, compareUUID)
@@ -280,8 +280,8 @@ func TestWriteScopeIsEnforcedBeforeAndAfter(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
 	w := seedACLWorld(t, e)
-	agent := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Groups: []uuid.UUID{w.g1}}
-	lead := identity.Principal{TenantID: w.f.id, PrincipalID: w.u2, Groups: []uuid.UUID{w.g1, w.g2}}
+	agent := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}}
+	lead := identity.Principal{TenantID: w.f.id, PrincipalID: w.u2, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1, w.g2}}
 	desk := authz.Rule{ID: "desk", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Groups: []uuid.UUID{w.g1, w.g2}},
 		Where: []authz.Cond{{Column: "assignment_group_id", Op: authz.CondIn, Caller: authz.CallerMyGroups}}}
 	inTx(t, e, w.f.id, func(tx pgx.Tx) error { _, err := acltest.Publish(ctx, tx, aclKey, desk); return err })

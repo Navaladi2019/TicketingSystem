@@ -92,7 +92,7 @@ func TestRepublishRefusalMapsEachFailureToItsCode(t *testing.T) {
 	t.Parallel()
 	var logs strings.Builder
 	h := &handlers{log: slog.New(slog.NewTextHandler(&logs, nil))}
-	p := identity.Principal{TenantID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser}
 	for _, tc := range []struct {
 		name string
 		err  error

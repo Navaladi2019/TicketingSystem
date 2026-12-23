@@ -118,6 +118,9 @@ roles:
       # TICK-1406 (ADR-007-A2 A2-5): a tenant admin's brand theme. UPDATE leaves out tenant_id and
       # created_at. No DELETE: a theme is cleared by writing an empty one.
       tenant_theme: { SELECT: [], INSERT: [], UPDATE: [body, version, updated_at] }
+      # TICK-1512 (ADR-017 D14): the tenant's outside-access settings. No DELETE:
+      # access is switched off in doc.
+      external_access_settings: { SELECT: [], INSERT: [], UPDATE: [version, doc] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
@@ -398,7 +401,9 @@ roles:
       # groups (authz.PrincipalOf, targetSQL) in the run's tenant tx;
       # principals_select and group_members_select scope the rows. Never
       # keycloak_user_id, email, enabled, federated_links or synced_at.
-      principals: { SELECT: [tenant_id, id, deleted_at] }
+      # TICK-1512 (ADR-017 D1): kind, so a caller built here is known to be
+      # staff, an integration or an outside user.
+      principals: { SELECT: [tenant_id, id, deleted_at, kind] }
       group_members: { SELECT: [tenant_id, group_id, principal_id] }
     # No acl% function (ADR-010-A1 A1-3 c): it no longer inserts acl_versions.
     functions:
