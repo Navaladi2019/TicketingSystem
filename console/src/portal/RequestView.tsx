@@ -92,7 +92,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
   const blocked = isBlocking(q.error, q.data !== undefined)
   // A 401, 403 or 404 on this call alone: the old entries go, as the record's do.
   const items = blocked ? [] : (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public")
-  const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
+  const names = usePrincipalNames(items.flatMap((c) => (c.author_id ? [c.author_id] : [])), tenantId)
   const add = useMutation({
     mutationFn: async (text: string) => {
       try {
@@ -126,7 +126,8 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
         {items.map((c) => (
           <li key={c.id} className="rounded-lg border p-3">
             <p className="text-sm text-muted-foreground">
-              {names.nameOf(c.author_id)} <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} /> · <TenantDateTime value={c.created_at} />
+              {c.author_id ? names.nameOf(c.author_id) : t("principal.unnamed", { shortId: "system" })}{" "}
+              {c.author_id ? <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} /> : null} · <TenantDateTime value={c.created_at} />
             </p>
             <p className="whitespace-pre-wrap break-words">{c.body}</p>
           </li>
@@ -205,7 +206,7 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
               <ActorSentence
                 text={c.action === "create" ? t("portal.request.history.created", { name: ACTOR }) : fields ? t("portal.request.history.updated", { name: ACTOR, fields }) : t("portal.request.history.changedNothing", { name: ACTOR })}
                 name={name}
-                id={c.actor_id}
+                id={c.actor_id ?? undefined}
               />
               {" · "}
               <TenantDateTime value={c.at} />

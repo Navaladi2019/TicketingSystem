@@ -16,6 +16,10 @@ codes:
     status: 403
     title: Organization suspended
     detail: Your organization's access is suspended. Contact your administrator.
+  - code: external_not_allowed
+    status: 403
+    title: Not available
+    detail: This operation is not available to outside users.
   - code: idempotency_key_reuse
     status: 409
     title: Idempotency key reused
@@ -324,6 +328,14 @@ codes:
     status: 422
     title: Invalid embedding client request
     detail: The request body is not strict JSON, or names a tenant in display_name, or asks for a kind not served yet. See errors for the failing pointer. Nothing was created.
+  - code: external_unique_field
+    status: 422
+    title: Unique field exposed to outside users
+    detail: The new version has a property marked x-nava-unique that outside users may write for this type in the tenant's external access settings. Nothing was published. Remove the property from the type's write list, or from the schema.
+  - code: external_requester_missing
+    status: 422
+    title: No requester column for a type outside users can reach
+    detail: The type is listed in the tenant's external access settings, and the new version does not map a property to the requester column, so its tickets would have no owner. Nothing was published.
   - code: embedding_client_not_registered
     status: 404
     title: Host app not registered

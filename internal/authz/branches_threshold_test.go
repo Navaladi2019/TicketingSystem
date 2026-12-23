@@ -117,7 +117,7 @@ func TestReadBranchesThreshold(t *testing.T) {
 func TestReadBranchesOnRandomTrees(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(938, 6))
-	principals := []identity.Principal{ptMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Groups: []uuid.UUID{ptGC()}}, {}}
+	principals := []identity.Principal{ptMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGC()}}, {}}
 	rows := ptRandomRows(r, 20)
 	placeholder := regexp.MustCompile(`\$\d+`)
 	norm := func(s string) string { return placeholder.ReplaceAllString(s, "$?") }

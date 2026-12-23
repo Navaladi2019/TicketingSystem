@@ -57,7 +57,7 @@ func TestPassTrialsStoresNoKey(t *testing.T) {
 		if key != "" {
 			req.Header.Set(idempotency.Header, key)
 		}
-		req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}))
+		req = req.WithContext(identity.NewContext(req.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}))
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		return rec.Code

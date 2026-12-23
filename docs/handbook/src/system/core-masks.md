@@ -103,7 +103,7 @@ flowchart LR
 - **Fails closed.** If the definition cannot be read, the request fails with 500 and returns no data (`TestHiddenCategoryFailsClosedWithoutTheDefinition`).
 - **Never stored.** `PolicyStore.Current` and `PolicyStore.Newest` leave the computed masks out, so an admin who reads the access rules and PUTs them back stores none (`TestHiddenCategoryInExplainAndAccessRoundTrip`).
 - **Sort.** A list sorts on fixed columns only, and neither the selector nor a category field can be one.
-- **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)).
+- **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)). An outside user is the exception: they get [only the fields they may read or write](core-acl.md#types-and-fields) (S69).
 
 Proving tests: `TestUnreadableFieldsHidesTheCategoryOfAHiddenSelector`, `TestComputedMasksAddToRealOnes`, `TestCanWriteFieldsRefusesTheHiddenCategory`, `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestHiddenCategoryIsOnNoRecordRead`.
 

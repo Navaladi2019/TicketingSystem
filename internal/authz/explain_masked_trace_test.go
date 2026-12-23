@@ -12,8 +12,8 @@ import (
 // trace, so it must count as read (ADR-012-A1 A1-10).
 func TestReadsMaskedFieldCoversTheTrace(t *testing.T) {
 	t.Parallel()
-	admin := identity.Principal{PrincipalID: uuid.New()}
-	target := identity.Principal{PrincipalID: uuid.New()}
+	admin := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
+	target := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	hr := Subject{Groups: []uuid.UUID{uuid.New()}}
 	pol := &Policy{Version: 2, Masks: []Mask{{Field: "status", Read: hr, Write: hr}}, Document: Document{
 		Format:     FormatV2,

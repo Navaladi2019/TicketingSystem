@@ -19,7 +19,7 @@ import (
 )
 
 func principal(tenant, user uuid.UUID) context.Context {
-	return identity.NewContext(context.Background(), identity.Principal{TenantID: tenant, PrincipalID: user})
+	return identity.NewContext(context.Background(), identity.Principal{TenantID: tenant, PrincipalID: user, Kind: identity.PrincipalKindUser})
 }
 
 func mustClaims(ctx context.Context, t *testing.T, route string, q url.Values) cursor.Claims {

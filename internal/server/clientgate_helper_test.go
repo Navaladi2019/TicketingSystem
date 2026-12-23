@@ -16,13 +16,18 @@ import (
 // server.NewHandler directly.
 const testFirstParty = "nava-web"
 
-// withClient wraps a resolver and makes its principals first-party.
+// withClient wraps a resolver and makes its principals first-party, except an
+// outside user's, which carries the portal's reserved id as the real resolver
+// gives it (ADR-017 D16): the client gate refuses any other id for them.
 type withClient struct{ identity.IdentityResolver }
 
 func (w withClient) Resolve(ctx context.Context, raw string) (identity.Principal, error) {
 	p, err := w.IdentityResolver.Resolve(ctx, raw)
 	if err == nil {
 		p.ClientID = testFirstParty
+		if p.Kind == identity.PrincipalKindExternal {
+			p.ClientID = identity.PortalClientID
+		}
 	}
 	return p, err
 }

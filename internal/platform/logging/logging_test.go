@@ -165,7 +165,7 @@ func TestNewTextFormat(t *testing.T) {
 
 func TestPrincipalIDsAreAddedWhenAuthenticated(t *testing.T) {
 	t.Parallel()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	ctx := identity.NewContext(t.Context(), p)
 
 	m := record(ctx, t)

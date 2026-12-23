@@ -146,7 +146,7 @@ func withTenant(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(identity.NewContext(r.Context(), identity.Principal{TenantID: id})))
+		next.ServeHTTP(w, r.WithContext(identity.NewContext(r.Context(), identity.Principal{TenantID: id, Kind: identity.PrincipalKindUser})))
 	})
 }
 

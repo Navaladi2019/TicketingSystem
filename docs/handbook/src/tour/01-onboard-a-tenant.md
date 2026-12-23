@@ -124,4 +124,3 @@ The tenant stays `provisioning` until the last step, so a failure halfway is fin
 
 - `nava-operator tenant list --state provisioning` shows which setups are unfinished ([S63](../stories/s63.md)), but no operation abandons a half-onboarded tenant (AR-036).
 - A refused invite is answered like a sent one, so an operator is not told when the admin cannot sign in.
-- The operators' web app is on the S65 story branch, not yet on `main`.

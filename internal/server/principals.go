@@ -20,11 +20,13 @@ import (
 const maxPrincipalIDs = 100
 
 // principalNamesSQL resolves ids ($2) to names in the tenant ($1), on top of
-// row-level security. A disabled principal is absent; a removed one (which
+// row-level security. An outside user (kind external, ADR-017) is labelled
+// external, never user, so a screen never shows one as staff. A disabled
+// principal is absent; a removed one (which
 // group sync also disables) still resolves, as a removed group does, because
 // records keep naming them.
 const principalNamesSQL = `
-SELECT id, 'user', display_name FROM principals
+SELECT id, CASE WHEN kind = 'external' THEN 'external' ELSE 'user' END, display_name FROM principals
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND (enabled OR deleted_at IS NOT NULL)
 UNION ALL
 SELECT id, 'group', path FROM groups

@@ -31,10 +31,14 @@ func ptGC() uuid.UUID     { return uuid.MustParse("0b000000-0000-4000-8000-00000
 // The principals: the caller in ga and gb, the caller in no group, and a
 // principal with no id (a system writer) that still carries ga.
 func ptMe() identity.Principal {
-	return identity.Principal{PrincipalID: ptCaller(), Groups: []uuid.UUID{ptGA(), ptGB()}}
+	return identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA(), ptGB()}}
 }
-func ptLonely() identity.Principal { return identity.Principal{PrincipalID: ptCaller()} }
-func ptNoID() identity.Principal   { return identity.Principal{Groups: []uuid.UUID{ptGA()}} }
+func ptLonely() identity.Principal {
+	return identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser}
+}
+func ptNoID() identity.Principal {
+	return identity.Principal{Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA()}}
+}
 
 func ptRef(id uuid.UUID) *uuid.UUID { return &id }
 
@@ -316,7 +320,7 @@ func TestPlanOrderIndependence(t *testing.T) {
 			{"name":"a","ops":["read"],"when":{"all":[{"ref":"visible"},{"not":{"ref":"desk"}}]}},
 			{"name":"b","ops":["read","write"],"when":{"any":[`+memberCaller()+`,{"ref":"desk"}]}},
 			{"name":"c","ops":["read"],"when":{"all":[`+stateOpen()+`,{"not":{"ref":"mine"}}]}}]}`)
-	principals := []identity.Principal{ptMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Groups: []uuid.UUID{ptGA()}}}
+	principals := []identity.Principal{ptMe(), ptLonely(), ptNoID(), {PrincipalID: ptOther(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA()}}}
 	decide := func(pol *Policy) []bool {
 		var out []bool
 		for _, p := range principals {
@@ -624,7 +628,7 @@ func TestCompileReadMyGroupsScalarOnlyForOneGroup(t *testing.T) {
 		{"zero groups", nil, "false", nil},
 	}
 	for _, c := range cases {
-		p := identity.Principal{PrincipalID: ptCaller(), Groups: c.groups}
+		p := identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser, Groups: c.groups}
 		sql, args := CompileRead(pol, p, "r", 2)
 		if sql != c.wantSQL {
 			t.Errorf("%s: CompileRead = %s, want %s", c.name, sql, c.wantSQL)
@@ -647,14 +651,14 @@ func TestCompileReadMyGroupsScalarOnlyForOneGroup(t *testing.T) {
 
 	// A literal one-value list is not a caller: my_groups condition.
 	lit := ptWhen(t, fmt.Sprintf(`{"cmp":{"column":"assignment_group_id","op":"in","values":[%q]}}`, ptGA()))
-	if sql, _ := CompileRead(lit, identity.Principal{PrincipalID: ptCaller(), Groups: []uuid.UUID{ptGA()}}, "r", 2); sql != array {
+	if sql, _ := CompileRead(lit, identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA()}}, "r", 2); sql != array {
 		t.Errorf("literal one-value list: CompileRead = %s, want %s", sql, array)
 	}
 
 	// The one-group scalar is referenced, not re-bound, from a later branch's
 	// NOT: one argument for every occurrence.
 	two := ptWhen(t, `{"any":[`+inMyGroup()+`,`+isRequester()+`]}`)
-	branches, args := ReadBranches(two, identity.Principal{PrincipalID: ptCaller(), Groups: []uuid.UUID{ptGA()}}, "r", 2)
+	branches, args := ReadBranches(two, identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA()}}, "r", 2)
 	joined := strings.Join(branches, "\n")
 	if strings.Contains(joined, "ANY(") && !strings.Contains(joined, "acl_share") {
 		t.Errorf("one-group branches still use = ANY: %v", branches)
@@ -670,7 +674,7 @@ func TestCompileReadMyGroupsScalarOnlyForOneGroup(t *testing.T) {
 
 	// The group-share test keeps = ANY for a one-group caller.
 	sh := ptWhen(t, `{"shared":true}`)
-	if sql, _ := CompileRead(sh, identity.Principal{PrincipalID: ptCaller(), Groups: []uuid.UUID{ptGA()}}, "r", 2); !strings.Contains(sql, "acl_share.principal_id = ANY(") {
+	if sql, _ := CompileRead(sh, identity.Principal{PrincipalID: ptCaller(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ptGA()}}, "r", 2); !strings.Contains(sql, "acl_share.principal_id = ANY(") {
 		t.Errorf("shared: CompileRead = %s, want the group share as = ANY", sql)
 	}
 }

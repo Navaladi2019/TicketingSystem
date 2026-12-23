@@ -419,7 +419,7 @@ type i5rPage struct {
 
 // principal draws a caller: a user of the pool in any subset of its groups.
 func (w *i5rWorld) principal(r *rand.Rand) identity.Principal {
-	p := identity.Principal{TenantID: w.acl.Tenant, PrincipalID: i5Pick(r, w.acl.Users)}
+	p := identity.Principal{TenantID: w.acl.Tenant, PrincipalID: i5Pick(r, w.acl.Users), Kind: identity.PrincipalKindUser}
 	for _, g := range w.acl.Groups {
 		if i5Chance(r, 35) {
 			p.Groups = append(p.Groups, g)
@@ -518,7 +518,7 @@ func i5rMaskCase(w *i5rWorld) i5rCase {
 		Masks: []authz.Mask{{Field: "cost", Read: only, Write: only}},
 	}
 	for _, u := range w.acl.Users {
-		c.Principals = append(c.Principals, identity.Principal{TenantID: w.acl.Tenant, PrincipalID: u})
+		c.Principals = append(c.Principals, identity.Principal{TenantID: w.acl.Tenant, PrincipalID: u, Kind: identity.PrincipalKindUser})
 	}
 	return c
 }
@@ -687,11 +687,11 @@ func TestI5RouteQueryEncodes(t *testing.T) {
 func TestI5RouteRowIsPairMatched(t *testing.T) {
 	u, g := uuid.MustParse("0e000000-0000-4000-8000-0000000000e1"), uuid.MustParse("0e000000-0000-4000-8000-0000000000e2")
 	rec := i5rRecord{ID: u, State: "open", Shares: []i5Share{{"group", u}, {"user", u}, {"group", g}}}
-	row := rec.row(identity.Principal{PrincipalID: u, Groups: []uuid.UUID{g}})
+	row := rec.row(identity.Principal{PrincipalID: u, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g}})
 	if row.ID != u || row.State != "open" || !slices.Equal(row.SharedWith, []uuid.UUID{u, g}) {
 		t.Fatalf("row = %+v, want the user share of u and the group share of g", row)
 	}
-	if got := rec.row(identity.Principal{PrincipalID: g}).SharedWith; len(got) != 0 {
+	if got := rec.row(identity.Principal{PrincipalID: g, Kind: identity.PrincipalKindUser}).SharedWith; len(got) != 0 {
 		t.Fatalf("a caller no share names gets SharedWith %v", got)
 	}
 }

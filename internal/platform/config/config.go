@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
 // Config is the full nava-core configuration.
@@ -381,6 +382,10 @@ func (r *reader) clientIDList(key string) []string {
 	var out []string
 	for s := range strings.SplitSeq(v, ",") {
 		s = strings.TrimSpace(s)
+		if s == identity.PortalClientID {
+			r.errs = append(r.errs, fmt.Errorf("%s: %q is reserved for the outside-user portal", key, s))
+			return nil
+		}
 		if s == "" || len(s) > 255 || slices.Contains(out, s) {
 			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated, unique, non-empty client ids", key))
 			return nil

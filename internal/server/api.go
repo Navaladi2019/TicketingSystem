@@ -174,6 +174,12 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	if err != nil {
 		return nil, err
 	}
+	// ADR-017 D9: an outside user reaches only the operations marked
+	// x-nava-external, checked right after authentication.
+	external, err := newExternalGate(spec, reg, log, tel.MeterProvider)
+	if err != nil {
+		return nil, err
+	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
 	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
@@ -297,15 +303,15 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// markAuthed ends the edge's auth phase (TICK-1306).
 		if opts.operatorOnly {
 			// Every tenant route answers 404 here: no tenant data, no client.
-			return authn.Middleware(markAuthed(limit.Handler(gated)))
+			return authn.Middleware(external.Handler(markAuthed(limit.Handler(gated))))
 		}
-		return authn.Middleware(gate.Handler(markAuthed(limit.Handler(gated))))
+		return authn.Middleware(external.Handler(gate.Handler(markAuthed(limit.Handler(gated)))))
 	}
 	// The edge times a data-filter list from here, before authentication, to
 	// its body written (TICK-1306); other requests only carry it.
 	authed := h.withListEdge(routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served))
 	// CORS is the outermost middleware (ADR-007 D3, contract C2): cors ->
-	// routeAuth -> (tenant: authn -> clientgate -> ratelimit -> idempotency) |
+	// routeAuth -> (tenant: authn -> external -> clientgate -> ratelimit -> idempotency) |
 	// (operator: operatorAuth). Every response, 401/403/429 included, then
 	// carries the headers, and a preflight is answered before any lookup.
 	return cors.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -476,6 +482,11 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	if groups == nil {
 		groups = []uuid.UUID{}
 	}
+	if p.Kind == identity.PrincipalKindExternal {
+		// ADR-017-E1 E1-6: an outside user's /me names no group and no
+		// sign-in provider, whatever group_members or the resolver holds.
+		return h.externalMe(ctx, p)
+	}
 	raw, err := h.paths.GroupPaths(ctx, p.TenantID, p.PrincipalID) //nolint:forbidigo // ADR-002: GetMe is the one allowed GroupPaths caller
 	if err != nil {
 		return nil, err
@@ -501,6 +512,20 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		return nil, err
 	}
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
+}
+
+// externalMe is GET /me for an outside user (ADR-017-E1 E1-6): its own id and
+// name, and the tenant's name and time zone. It never reads group paths, and
+// names no group and no sign-in provider.
+func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.GetMeResponseObject, error) {
+	name, tenantName, timeZone, userZone, err := h.callerNames(ctx, p)
+	if err != nil {
+		if errors.Is(err, errTenantTimeZoneMissing) {
+			h.log.ErrorContext(ctx, "tenant time zone not visible", slog.String("tenant_id", p.TenantID.String()))
+		}
+		return nil, err
+	}
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and
@@ -637,6 +662,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.FieldNotPromotable:
 					h.reg.Write(w, r, problem.FieldNotPromotable, pe.fields...)
+					return
+				case problem.ExternalUniqueField:
+					h.reg.Write(w, r, problem.ExternalUniqueField, pe.fields...)
+					return
+				case problem.ExternalRequesterMissing:
+					h.reg.Write(w, r, problem.ExternalRequesterMissing, pe.fields...)
 					return
 				case problem.TriggerReference:
 					h.reg.Write(w, r, problem.TriggerReference, pe.fields...)

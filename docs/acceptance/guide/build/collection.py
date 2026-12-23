@@ -6352,7 +6352,7 @@ const sd = N.json().group_paths.find(g => g.path === '/service-desk');
 test('Bob is in /service-desk of tenant B', () => expect(sd).to.be.an('object'));
 bru.setVar('s30_b_sd', sd ? sd.id : '');"""),
             req("S30.9 AC5: the admin reads the incident policy: the S10 rules come out as format 2", "GET", et, auth="admin_a_token",
-                desc="On a fresh stack this is version 1, the default incident ACL: the four S10 rules (`onboard.DefaultIncidentRules`) that `tools/seed.sh` publishes through `nava-onboard reconcile-default-acl`. Since TICK-939 that path stores them as format 2 (`run.sh` shows `jsonb_typeof` `object`), as policies named after the rule ids with `-` turned into `_`. A row stored as format 1 before TICK-939 reads back the same way, converted, with the rule id kept as `legacy_id`. Kept for S30.21 and S30.47.",
+                desc="On a fresh stack this is version 1, the default incident ACL (`onboard.DefaultIncidentRules`): the four S10 rules, and since TICK-1405 the requester's Reopen and Cancel, that `tools/seed.sh` publishes through `nava-onboard reconcile-default-acl`. Since TICK-939 that path stores them as format 2 (`run.sh` shows `jsonb_typeof` `object`), as policies named after the rule ids with `-` turned into `_`. A row stored as format 1 before TICK-939 reads back the same way, converted, with the rule id kept as `legacy_id`. Kept for S30.21 and S30.47.",
                 tests="""N.status(200);
 const b = N.json();
 test('rules is a format-2 document', () => {
@@ -6365,11 +6365,11 @@ test('every policy has a valid name, ops and a when tree', () => b.rules.policie
   expect(p.ops).to.be.an('array');
   expect(p.when).to.be.an('object');
 }));
-if (b.version === 1) test('version 1 is the S10 default: default_admins, default_service_desk, default_requester, default_requester_new', () => {
-  expect(b.rules.policies.map(p => p.name)).to.eql(['default_admins', 'default_service_desk', 'default_requester', 'default_requester_new']);
-  const legacy = b.rules.policies.map(p => p.legacy_id);
-  // Seeded since TICK-939 as format 2 (no legacy_id); a row stored as format 1 before it reads back converted, keeping the rule id.
-  expect([JSON.stringify([undefined, undefined, undefined, undefined]), JSON.stringify(['default-admins', 'default-service-desk', 'default-requester', 'default-requester-new'])]).to.include(JSON.stringify(legacy));
+if (b.version === 1) test('version 1 is the default: the four S10 rules, then default_requester_reopen and default_requester_cancel', () => {
+  const names = ['default_admins', 'default_service_desk', 'default_requester', 'default_requester_new', 'default_requester_reopen', 'default_requester_cancel'];
+  expect(b.rules.policies.map(p => p.name)).to.eql(names);
+  // Seeded since TICK-939 as format 2, so with no legacy_id.
+  expect(b.rules.policies.map(p => p.legacy_id)).to.eql(names.map(() => undefined));
 });
 test('ETag W/"<version>"', () => expect(N.header('ETag')).to.eql('W/"' + b.version + '"'));
 bru.setVar('s30_policy', JSON.stringify(b));

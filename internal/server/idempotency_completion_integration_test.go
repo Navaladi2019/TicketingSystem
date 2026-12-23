@@ -61,7 +61,7 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 	// only for their own request: the other drivers publish alone.
 	tp := apiEnv{&tpEnv{etEnv: e}}
 	tp.bob = tp.addAdmin(t, e.a, "bob")
-	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Groups: []uuid.UUID{e.a.adminGroup}}
+	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{e.a.adminGroup}}
 	withTwoPerson := func(send func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 		tp.setTwoPerson(t, e.a.id, true)
 		defer tp.setTwoPerson(t, e.a.id, false)

@@ -39,6 +39,23 @@ The bundler (`tools/openapibundle`) fails on a path in the wrong group file, a
 component name defined twice, a group file the root does not reference, or a
 bundle kin-openapi rejects.
 
+## Outside users (`x-nava-external`)
+
+An operation marked `x-nava-external: true` is open to outside users
+(ADR-017 D9). The marked set is exactly ADR-017-E1 E1-6's table, less what is
+not built yet; `TestExternalMarkedOperationsAreExactlyE16` fails on any other
+marker. Every unmarked tenant route answers an outside user 403
+`external_not_allowed`, right after authentication (`internal/server/external_gate.go`):
+
+```mermaid
+flowchart LR
+    A[authn] --> X{outside user and<br/>operation not marked?}
+    X -- yes --> R[403 external_not_allowed<br/>no body read, no limiter token]
+    X -- no --> G[client gate] --> L[rate limit] --> I[idempotency] --> V[validator] --> H[handler]
+```
+
+Do not mark a new operation without an ADR amendment to E1-6.
+
 ## Gates
 
 - `make check-generate` (in `ci-lint`) runs `scripts/ci/openapi-generated.sh`: regenerate

@@ -42,13 +42,13 @@ func TestRequireTenantAdmin(t *testing.T) {
 		p     identity.Principal
 		want  error
 	}{
-		{"member passes", st, identity.Principal{TenantID: ta, Groups: []uuid.UUID{uuid.New(), ga}}, nil},
-		{"non-member", st, identity.Principal{TenantID: ta, Groups: []uuid.UUID{uuid.New()}}, ErrForbidden},
-		{"no groups", st, identity.Principal{TenantID: ta}, ErrForbidden},
-		{"other tenant's admin group", st, identity.Principal{TenantID: ta, Groups: []uuid.UUID{gb}}, ErrForbidden},
-		{"tenant without a row", fakeStore{}, identity.Principal{TenantID: ta, Groups: []uuid.UUID{ga}}, ErrForbidden},
-		{"nil group id never matches", fakeStore{rows: map[uuid.UUID]uuid.UUID{ta: uuid.Nil}}, identity.Principal{TenantID: ta, Groups: []uuid.UUID{uuid.Nil}}, ErrForbidden},
-		{"store error is not a 403", fakeStore{err: boom}, identity.Principal{TenantID: ta, Groups: []uuid.UUID{ga}}, boom},
+		{"member passes", st, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.New(), ga}}, nil},
+		{"non-member", st, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.New()}}, ErrForbidden},
+		{"no groups", st, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser}, ErrForbidden},
+		{"other tenant's admin group", st, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{gb}}, ErrForbidden},
+		{"tenant without a row", fakeStore{}, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ga}}, ErrForbidden},
+		{"nil group id never matches", fakeStore{rows: map[uuid.UUID]uuid.UUID{ta: uuid.Nil}}, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.Nil}}, ErrForbidden},
+		{"store error is not a 403", fakeStore{err: boom}, identity.Principal{TenantID: ta, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{ga}}, boom},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,11 +106,11 @@ func (r rowOf) Scan(dest ...any) error {
 func TestRequireTenantAdminTxNeverReadsGroupsOrPaths(t *testing.T) {
 	g := uuid.New()
 	tx := &pathFreeTx{t: t, group: g}
-	p := identity.Principal{TenantID: uuid.New(), Groups: []uuid.UUID{g}}
+	p := identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g}}
 	if err := RequireTenantAdminTx(t.Context(), tx, p); err != nil {
 		t.Fatal(err)
 	}
-	if err := RequireTenantAdminTx(t.Context(), tx, identity.Principal{TenantID: p.TenantID}); !errors.Is(err, ErrForbidden) {
+	if err := RequireTenantAdminTx(t.Context(), tx, identity.Principal{TenantID: p.TenantID, Kind: identity.PrincipalKindUser}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("non-member: %v", err)
 	}
 	if len(tx.sql) != 2 || !strings.Contains(tx.sql[0], "tenant_admin_group") {

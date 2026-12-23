@@ -348,6 +348,7 @@ paths:
   /api/v1/tenant/settings/theme:
     get:
       operationId: getTenantTheme
+      x-nava-external: true
       summary: Read the tenant's brand theme (any signed-in user)
       description: >
         Any signed-in user of the tenant may read it (the hosted portal applies

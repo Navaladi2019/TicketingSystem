@@ -51,7 +51,7 @@ describe("S48 story security", () => {
     expect(bad(calls)).toEqual([])
   })
   it("history: free text in a person field is never put in the /principals URL", async () => {
-    const { api, calls } = fakeApi({ types: [type], records: [rec(1)], history: [{ at: "2026-12-01T10:00:00Z", source: "api", action: "update", changed: ["/data/assignee"], before: { assignee: TEXT }, after: {} }] })
+    const { api, calls } = fakeApi({ types: [type], records: [rec(1)], history: [{ at: "2026-12-01T10:00:00Z", actor_id: null, actor_label: null, source: "api", action: "update", changed: ["/data/assignee"], before: { assignee: TEXT }, after: {} }] })
     await renderApp(api, URL1)
     await page.getByRole("tab", { name: "History" }).click()
     await settle()

@@ -26,7 +26,7 @@ var _ TransitionChecker = ACL{}
 // CanWrite does.
 func (a ACL) CanTransition(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before Row, to string) error {
 	pol, err := a.policy(ctx, tx, p, entity)
-	if errors.Is(err, errOtherTenant) {
+	if errors.Is(err, errOtherTenant) || errors.Is(err, errTypeHidden) {
 		return ErrForbidden
 	}
 	if err != nil {

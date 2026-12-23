@@ -411,7 +411,7 @@ func i5SubtreeIgnoresTombstone(tenant, root uuid.UUID) []uuid.UUID {
 // decoy principal (whose id is a group's), sometimes no id at all (a system
 // writer); in any subset of Groups, sometimes the decoy group too.
 func (w *i5World) principal(r *rand.Rand) identity.Principal {
-	p := identity.Principal{TenantID: w.Tenant}
+	p := identity.Principal{TenantID: w.Tenant, Kind: identity.PrincipalKindUser}
 	switch n := r.IntN(100); {
 	case n < 85:
 		p.PrincipalID = i5Pick(r, w.Users)
@@ -747,15 +747,15 @@ func TestI5GeneratorCoversTheRiskyShapes(t *testing.T) {
 func TestI5SharedWithIsPairMatched(t *testing.T) {
 	u, g := uuid.MustParse("0e000000-0000-4000-8000-0000000000e1"), uuid.MustParse("0e000000-0000-4000-8000-0000000000e2")
 	rec := i5Record{Shares: []i5Share{{"user", g}, {"group", u}, {"user", u}, {"group", g}}}
-	p := identity.Principal{PrincipalID: u, Groups: []uuid.UUID{g}}
+	p := identity.Principal{PrincipalID: u, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{g}}
 	got := rec.row(p).SharedWith
 	if want := []uuid.UUID{u, g}; !slices.Equal(got, want) {
 		t.Fatalf("SharedWith = %v, want only the user share of u and the group share of g", got)
 	}
-	if got := rec.sharedWith(identity.Principal{PrincipalID: g, Groups: []uuid.UUID{u}}); !slices.Equal(got, []uuid.UUID{g, u}) && !slices.Equal(got, []uuid.UUID{u, g}) {
+	if got := rec.sharedWith(identity.Principal{PrincipalID: g, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{u}}); !slices.Equal(got, []uuid.UUID{g, u}) && !slices.Equal(got, []uuid.UUID{u, g}) {
 		t.Fatalf("SharedWith for caller g in group u = %v, want the user share of g and the group share of u", got)
 	}
-	if got := rec.sharedWith(identity.Principal{Groups: []uuid.UUID{u, g}}); len(got) != 0 {
+	if got := rec.sharedWith(identity.Principal{Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{u, g}}); len(got) != 0 {
 		t.Fatalf("SharedWith for a caller with no id = %v, want none (SharesFor's contract)", got)
 	}
 }

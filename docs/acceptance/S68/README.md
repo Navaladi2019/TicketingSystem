@@ -9,7 +9,7 @@ An *outside user* is a person in our database who does not sign in through Keycl
 - **(a)** Group changes still take effect within 10 minutes (the S5 kit).
 - **(b)** With an outside user in the tenant, a member of staff added in Keycloak gets access at the next sync, one removed loses it, and the outside user's row does not change.
 
-**Use a stack you throw away.** [`add-outside-user.sql`](add-outside-user.sql) loosens the `principals` table, because the product does not accept outside users yet (story S69 does that).
+**Use a stack you throw away.** [`add-outside-user.sql`](add-outside-user.sql) writes outside users as the database superuser, because no part of the product can create one yet (story S70 does that). It needs the schema of TICK-1512 (S69).
 
 ## Setup
 

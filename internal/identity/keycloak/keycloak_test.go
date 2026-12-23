@@ -73,6 +73,7 @@ func TestVerifyMatrix(t *testing.T) {
 		{"typ Refresh", with("typ", "Refresh"), false},
 		{"no typ", without("typ"), false},
 		{"no azp", without("azp"), false},
+		{"azp is the portal's reserved client id", with("azp", identity.PortalClientID), false},
 		{"no sub", without("sub"), false},
 		{"tampered body", strings.Replace(sign(t, s, valid()), ".", "."+b64(map[string]any{"iss": "x"})[:4], 1), false},
 		{"JSON serialisation", `{"payload":"` + body + `"}`, false},

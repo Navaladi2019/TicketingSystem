@@ -37,7 +37,7 @@ func newCRMaskEnv(t *testing.T) crMaskEnv {
 	}
 	tp.setTwoPerson(t, e.a.id, true)
 	tp.bob = tp.addAdmin(t, e.a, "bob")
-	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Groups: []uuid.UUID{e.a.adminGroup}}
+	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{e.a.adminGroup}}
 	return crMaskEnv{e, tp}
 }
 

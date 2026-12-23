@@ -55,7 +55,7 @@ func TestListRecordsEarlyRefusals(t *testing.T) {
 	if _, err := h.ListRecords(t.Context(), api.ListRecordsRequestObject{Entity: "asset"}); !errors.Is(err, errNoPrincipal) {
 		t.Errorf("no principal: %v, want errNoPrincipal", err)
 	}
-	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	if _, err := h.ListRecords(ctx, api.ListRecordsRequestObject{Entity: "asset"}); err == nil {
 		t.Error("handlers without a pool served a list")
 	}

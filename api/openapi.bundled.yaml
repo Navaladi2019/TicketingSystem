@@ -14,6 +14,10 @@ info:
     it; signing in again does not help. An operator route answers a tenant
     token, a suspended tenant's included, with 403 `forbidden`.
 
+    An outside user (ADR-017) may call only the operations marked
+    `x-nava-external: true`. Every other tenant route answers an outside user
+    403 `external_not_allowed`, before its handler runs or its body is read.
+
     This is the root of the source tree: each path is a $ref to its group file
     in api/paths/. `go generate ./api` bundles the tree into
     openapi.bundled.yaml, which the server embeds and oapi-codegen reads.
@@ -21,6 +25,7 @@ paths:
   /api/v1/me:
     get:
       operationId: getMe
+      x-nava-external: true
       summary: The calling user and tenant
       description: The caller as the access token resolved it (T17). The tenant comes only from the token's organization binding; a tenant named in a header, the query or the body is ignored.
       responses:
@@ -724,6 +729,7 @@ paths:
   /api/v1/entity-types:
     get:
       operationId: listEntityTypes
+      x-nava-external: true
       summary: List the tenant's entity types
       description: >
         Any user of the tenant. Ordered by key, cursor-paged. `limit` defaults to 50 and is at most 200.
@@ -808,6 +814,7 @@ paths:
   /api/v1/entity-types/{key}:
     get:
       operationId: getEntityType
+      x-nava-external: true
       summary: The current version of an entity type
       description: >
         Any user of the tenant. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. When the type has categories (ADR-015), the body also carries `categories` and `form_schema`, the schema a form renders (the shared schema, with every category's fields marked for the form); both are absent, not null, on a type without categories. When the type has a schema backfill job (ADR-009 D10), the body carries `backfill`, read from the type's newest job (the highest `target_version`); a type that never had a job has no `backfill` member.
@@ -1486,6 +1493,7 @@ paths:
   /api/v1/entity-types/{key}/capabilities:
     get:
       operationId: getEntityTypeCapabilities
+      x-nava-external: true
       summary: What the caller can do with records of this type
       description: >
         Answers for the caller only: a `user` or `group` parameter is 400. `ops` holds each of `read`, `create`, `write` and `internal` (work notes) the caller has on at least one record; `readable` is the schema properties the field masks leave open to the caller, and `writable` those the field masks leave open and some `write` policy that can hold for the caller lets them write (its `fields`, or every property when it has none; ADR-010-A7). `writable` is empty when no `write` policy can. A hint for a screen: every record request is still authorized on its own, and which fields a write may set can depend on the record. An unknown key and another tenant's key give the same 404.
@@ -2176,6 +2184,7 @@ paths:
   /api/v1/tenant/settings/theme:
     get:
       operationId: getTenantTheme
+      x-nava-external: true
       summary: Read the tenant's brand theme (any signed-in user)
       description: >
         Any signed-in user of the tenant may read it (the hosted portal applies it for a requester); only `PUT` is for tenant admins. The tenant is the token's; nothing in the request names another one. A tenant that set no theme gets `{"light": {}}`; `dark` is present only when the tenant set dark values (dark mode is then on the `@nava/tokens` defaults). The `ETag` is the one `PUT` takes in `If-Match`.
@@ -2672,6 +2681,7 @@ paths:
   /api/v1/records/{entity}:
     get:
       operationId: listRecords
+      x-nava-external: true
       summary: List the records of an entity type the caller may read
       description: >
         Returns only the records the entity type's published ACL lets the caller read (no ACL: none), with a `total` counted under the same predicate, so a record the caller cannot read is in neither the page nor `total`. Each item is shaped by the caller's field masks as getRecord's body is. Filters: `filter[<property>]=v` (equal) and `filter[<property>][in]=a,b` on a property mapped to a fixed column or a top-level scalar `data` property. `sort=<property>` or `sort=-<property>` on a property mapped to a fixed column, or on `created_at` or `updated_at`; the default is `-updated_at`; ties break on `id`. There is no sort on `data`. Only sorts on `created_at`, `updated_at` and `state` are index-ordered (answered by an index scan, no `Sort`) and inside the list p95 target. A sort on `assignee`, `requester` or `assignment_group` is allowed but is outside that target and may pay for a `Sort`; filtering on those columns stays index-ordered through the access-path indexes. `filter[<property>][empty]=true` lists the records whose column is empty (`IS NULL`), on a property mapped to the assignment group, the assignee or the requester, and on nothing else (ADR-013-A2): `state`, a `data` property or an unknown property is 400 `validation_failed` (pointer `/filter/<property>`, rule `operator`, or `unknown`), and so is any value but `true` (rule `type`). A masked property is 400 `masked_field` as for any filter, whether or not a record matches. It is ANDed with the ACL and the other filters; with `[eq]` or `[in]` on the same property it matches nothing. The sort order is unchanged. A `cursor` of the unfiltered list is 400 `invalid_cursor`. A filter on a `data` property is checked in this order (ADR-006 D6): masked is 400 `masked_field`; not flagged `x-nava-filterable` in the entity type is 400 `field_not_filterable`; flagged but still being indexed is 422 `field_not_ready`, whose body carries `index_progress` (a whole percentage, 0 to 100) and nothing else about the field; ready is answered from the field's typed side table inside the same statement as the page and `total`. Operators on a ready field: `filter[f]=v` (`eq`) and `filter[f][in]=a,b` (at most 100 values) for every type, and `filter[f][lt]`, `[lte]`, `[gt]`, `[gte]` for number and timestamp fields. A value is parsed as the index stores it (a finite number, `true` or `false`, an RFC 3339 date-time with an offset or a `YYYY-MM-DD` day, a text of at most 2,000 bytes); a value of the wrong type, an operator the type does not take or more than 100 `in` values is 400 `validation_failed`. Text compares bytewise (`COLLATE "C"`). Several filters on one field (a range such as `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3` matches nothing); the same filter key twice is 400. An unknown property, an unsortable property, a value that does not fit the fixed column's type or an unknown `filter[...]` form answers 400 `validation_failed`. A property the ACL's field masks hide from the caller, in a filter or a sort, answers 400 `masked_field` before any query runs. A `cursor` that is malformed, tampered, from another caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most 1,000 rows under the same predicate as the page. An unknown entity type gives the 404 of getRecord, byte for byte.
@@ -2758,6 +2768,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createRecord
+      x-nava-external: true
       summary: Create a record of an entity type
       description: >
         Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
@@ -2827,6 +2838,7 @@ paths:
   /api/v1/records/{entity}/{id}:
     get:
       operationId: getRecord
+      x-nava-external: true
       summary: Read a record
       description: >
         The caller must be allowed to read the record by the entity type's published ACL (no ACL: nobody is); a record the caller cannot read is the missing record's 404. `data` has the defaults of the current schema version applied for properties an older version never wrote. `assignment_group` shows the record's group with `removed: true` once it has been removed from the directory. A missing record, a record the caller cannot read, another tenant's record, a record of another entity type, an id that is not a UUID and an unknown entity type key give the same 404, byte for byte, with no `instance`. Field masks (P3-33): a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
@@ -2958,6 +2970,7 @@ paths:
   /api/v1/records/{entity}/{id}/history:
     get:
       operationId: getRecordHistory
+      x-nava-external: true
       summary: A record's change history
       description: >
         A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404. The record's `create` and `update` audit rows, and the entries of its comments and links (`subject`), newest first, cursor-paged. The cursor is bound to the tenant, the principal and the route. `before` and `after` are the record's `data` before and after the write (merge-patch semantics: an absent key is a removed key; `before` is absent on a create). `changed` lists the JSON pointers, under `/data`, of the properties that differ; arrays count as one value. A property the ACL's field masks hide from the caller is absent from `before`, `after` and `changed`; an entry that changed only such properties is still listed, with an empty `changed`. Secret properties read `{"redacted":"mask"}`. The 404 is that of getRecord, byte for byte, with no `instance`. A record with more than 500 audit entries is a 422 `history_too_long`: one page replays the whole history, so the history is capped (docs/budgets.md).
@@ -3010,6 +3023,7 @@ paths:
   /api/v1/records/{entity}/{id}/comments:
     post:
       operationId: addRecordComment
+      x-nava-external: true
       summary: Add a public comment or a work note to a record
       description: >
         Check order: authentication, then the entity type, then the record, then read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`), then the op, then the body. A `public` comment needs `read` on the record, so a requester can reply on their own ticket. An `internal` comment (a work note) needs the ACL op `internal`; a caller who reads the record but does not hold it gets 403 `forbidden`, and with no rule granting `internal` nobody may (fail closed). An empty body, a body over 65,536 characters and an unknown `visibility` are 422 `record_invalid`, with `errors[].pointer` `/body` or `/visibility`. A comment does not change the record: no version bump, no `If-Match`, no `record.changed` event. It writes one audit entry (domain `record`, action `create`, subject type `comment`). `Idempotency-Key` is required: a retry with the same key returns the stored response and adds one comment. There is no edit and no delete (D-3-25).
@@ -3073,6 +3087,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
     get:
       operationId: listRecordComments
+      x-nava-external: true
       summary: List a record's comments, oldest first
       description: >
         A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Public comments, and work notes only for a caller who holds the ACL op `internal`: a requester's list has no work note, and nothing says one exists. Oldest first by creation time and id, cursor-paged; the cursor is bound to the tenant, the principal and the route.
@@ -3123,6 +3138,7 @@ paths:
   /api/v1/records/{entity}/{id}/transitions:
     get:
       operationId: listRecordTransitions
+      x-nava-external: true
       summary: The state changes the caller may make on a record
       description: >
         The target states the caller may move the record to now, each with a label, in the order of the entity type's state model. Check order: authentication, entity type, record, read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`). A target is listed when `POST` would take it: the same function decides both (ADR-007-A2), so the list never offers a move that answers 403. The answer holds target states and labels only: no rule id, group id or `who`. `label` is the transition's label in the locale of `Accept-Language`: the exact locale, then its language only (`fr-CA` gives `fr`), then `en`, then the target state's name. It is returned as JSON text and never as markup; a client renders it as text.
@@ -3164,6 +3180,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: transitionRecord
+      x-nava-external: true
       summary: Move a record to another state
       description: >
         Body `{to, comment?}` and nothing else: any other member is 400 `unknown_field` and nothing is written. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404 of getRecord), `If-Match` missing (428), stale (412), the body (400 `unknown_field`, 422 `record_invalid`), then the decision (403 `forbidden`): the edge from the record's state to `to` must be published in the state model, and the caller must hold `write` on the record before and after, or a `transition` rule that lets them move it to `to` (ADR-010-A6). `requester` in a rule is the record's stored requester. `patchRecord` is unchanged: changing `state` there still needs `write`. The write is the record write pipeline's update with the patch `{state}`: version bump, audit entry, `on_updated` through the outbox and cycle suppression are those of a `PATCH`. The optional `comment` is added as a public comment in the same transaction; it is never a work note, and a failure of either leaves neither. The 200 body is `{record_id, state, version}` and never the record: the caller may no longer read the record in its new state. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included.
@@ -4768,7 +4785,10 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [user, group]
+          enum: [user, group, external]
+          description: >
+            `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
+
         display_name:
           type: [string, "null"]
           description: >
@@ -4913,15 +4933,22 @@ components:
           type: string
     RecordChange:
       type: object
-      required: [at, source, action, changed, after]
+      required: [at, actor_id, actor_label, source, action, changed, after]
       properties:
         at:
           type: string
           format: date-time
         actor_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          description: Absent when a system writer made the change.
+          description: >
+            Who made the change; null when a system writer made it. For an outside user (ADR-017-E1 E1-7) it is null on every change but their own: no staff id is shown.
+
+        actor_label:
+          type: [string, "null"]
+          description: >
+            Null for staff callers, and for an outside user on their own and on system changes. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a change names no person (ADR-017-E1 E1-7).
+
         source:
           type: string
         action:
@@ -4957,7 +4984,7 @@ components:
           description: 1 to 65,536 characters; any other length is 422 `record_invalid`.
     Comment:
       type: object
-      required: [id, record_id, visibility, body, author_id, created_at]
+      required: [id, record_id, visibility, body, author_id, author_label, created_at]
       properties:
         id:
           type: string
@@ -4971,8 +4998,16 @@ components:
         body:
           type: string
         author_id:
-          type: string
+          type: [string, "null"]
           format: uuid
+          description: >
+            Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is null on every comment but their own: no staff id is shown.
+
+        author_label:
+          type: [string, "null"]
+          description: >
+            Null for staff callers, and for an outside user on their own comments. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a comment names no person (ADR-017-E1 E1-7).
+
         created_at:
           type: string
           format: date-time

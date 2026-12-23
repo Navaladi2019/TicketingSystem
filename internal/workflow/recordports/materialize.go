@@ -45,7 +45,7 @@ func (m Materializer) Materialize(ctx context.Context, tx pgx.Tx, t schemabackfi
 		Op:          pipeline.OpMaterialize,
 		EntityKey:   t.EntityKey,
 		RecordID:    t.RecordID,
-		Actor:       identity.Principal{TenantID: t.Tenant},
+		Actor:       identity.Principal{TenantID: t.Tenant, Kind: identity.PrincipalKindSystem},
 		Source:      pipeline.SourceSystem,
 		ActorSystem: pipeline.ActorSchemaBackfill,
 		Causation:   t.Causation,

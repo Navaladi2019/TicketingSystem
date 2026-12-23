@@ -191,6 +191,15 @@ audited:
     subject_type: tenant_setting
     subject_id_column: tenant_id
     attached: true
+  # TICK-1512 (20261221170000, ADR-017 D14): a tenant admin's change of the
+  # outside-access settings, one config entry per write; the versions are the
+  # row's version.
+  external_access_settings:
+    writer_roles: [nava_app]
+    audited_columns: [version, doc]
+    subject_type: external_access_settings
+    subject_id_column: tenant_id
+    attached: true
   # TICK-1419 (20261214103000, ADR-012-A1 A1-8): a two-person change request.
   # Its creation and each decision (approve, reject, withdraw) is one entry
   # under access_change_request (subject_id the request id) in the write

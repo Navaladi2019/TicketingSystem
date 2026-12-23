@@ -140,7 +140,7 @@ func TestSamePrincipalAndKeyInTwoTenantsAreIndependent(t *testing.T) {
 	e := newETEnv(t)
 	tokens := e.tokens
 	both := e.a.admin
-	inB := identity.Principal{TenantID: e.b.id, PrincipalID: both.PrincipalID, Groups: []uuid.UUID{e.b.adminGroup}}
+	inB := identity.Principal{TenantID: e.b.id, PrincipalID: both.PrincipalID, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{e.b.adminGroup}}
 	if _, err := e.super.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) VALUES ($1, $2, 'dual', 'dual@b.test', true, '[]', now())", e.b.id, inB.PrincipalID); err != nil {
 		t.Fatal(err)
 	}

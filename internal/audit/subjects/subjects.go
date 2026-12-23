@@ -82,6 +82,11 @@ const (
 	// D11, annex 2; TICK-1575), the subject of the restart route: subject_id
 	// is the tenant's id.
 	DateSweep Type = "date_sweep"
+	// ExternalAccessSettings is a tenant's outside-access settings,
+	// external_access_settings (S69, TICK-1512, ADR-017 D14; domain config):
+	// subject_id is the tenant id, version_before and version_after are the
+	// row's version.
+	ExternalAccessSettings Type = "external_access_settings"
 )
 
 // All returns every registered subject type, sorted.
@@ -103,6 +108,7 @@ func All() []Type {
 		ErasureRequest,
 		AccessChangeRequest,
 		DateSweep,
+		ExternalAccessSettings,
 	}
 	slices.Sort(out)
 	return out

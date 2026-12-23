@@ -13,6 +13,10 @@ info:
     it; signing in again does not help. An operator route answers a tenant
     token, a suspended tenant's included, with 403 `forbidden`.
 
+    An outside user (ADR-017) may call only the operations marked
+    `x-nava-external: true`. Every other tenant route answers an outside user
+    403 `external_not_allowed`, before its handler runs or its body is read.
+
     This is the root of the source tree: each path is a $ref to its group file
     in api/paths/. `go generate ./api` bundles the tree into
     openapi.bundled.yaml, which the server embeds and oapi-codegen reads.

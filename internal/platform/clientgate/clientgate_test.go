@@ -95,7 +95,7 @@ func run(t *testing.T, st *fakeStore, p *identity.Principal, origin string) resu
 }
 
 func principal(client string) *identity.Principal {
-	return &identity.Principal{TenantID: tenantID(), PrincipalID: uuid.New(), ClientID: client}
+	return &identity.Principal{TenantID: tenantID(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, ClientID: client}
 }
 
 func TestFirstPartyPassesWithNoLookupAndNoClient(t *testing.T) {
@@ -318,5 +318,115 @@ func TestRefusalLogsTruncatedClientIDAndMetricHasOutcome(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no refused-outcome datapoint: %+v", rm)
+	}
+}
+
+// ADR-017 D16 (TICK-1515, CI-X15 client id part): nava-portal passes only for
+// an external caller, with no lookup and half the tenant's rate; every other
+// pairing of kind and client id is 403 client_not_enabled.
+func TestPortalClientIDPairings(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		kind   string
+		client string
+		pass   bool
+	}{
+		{"external with the portal id", identity.PrincipalKindExternal, identity.PortalClientID, true},
+		{"external with a first-party id", identity.PrincipalKindExternal, "nava-web", false},
+		{"external with a registered id", identity.PrincipalKindExternal, "host-x", false},
+		{"external with no id", identity.PrincipalKindExternal, "", false},
+		{"user with the portal id", identity.PrincipalKindUser, identity.PortalClientID, false},
+		{"integration with the portal id", identity.PrincipalKindIntegration, identity.PortalClientID, false},
+		{"user with a first-party id", identity.PrincipalKindUser, "nava-web", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			st := &fakeStore{found: true, row: enabled()} // even an enabled row must not let a wrong pairing through
+			p := principal(c.client)
+			p.Kind = c.kind
+			r := run(t, st, p, "")
+			if c.pass {
+				if r.code != 200 || !r.ran {
+					t.Fatalf("code %d ran=%v, want pass: %s", r.code, r.ran, r.body)
+				}
+				if c.client == identity.PortalClientID && (len(st.calls) != 0 || !r.hasCl || r.client.Share != clientgate.PortalShare || r.client.ClientID != identity.PortalClientID) {
+					t.Fatalf("portal: lookups=%v client=%+v has=%v, want no lookup and share %v", st.calls, r.client, r.hasCl, clientgate.PortalShare)
+				}
+				return
+			}
+			if r.code != 403 || r.ran || !strings.Contains(r.body, "client_not_enabled") {
+				t.Fatalf("code %d ran=%v body=%s, want 403 client_not_enabled", r.code, r.ran, r.body)
+			}
+		})
+	}
+	if clientgate.PortalShare != 0.5 {
+		t.Fatalf("PortalShare = %v, want 0.5", clientgate.PortalShare)
+	}
+}
+
+// Only internal/platform/portalsession may give a principal the portal client
+// id. S70 creates that package; until then nothing does. A principal's
+// ClientID is assigned by a composite literal or an assignment, so both are
+// walked, with the constant or its literal as the value.
+func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "..")
+	var offenders []string
+	isPortal := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			return x.Sel.Name == "PortalClientID"
+		case *ast.BasicLit:
+			return x.Kind == token.STRING && x.Value == strconv.Quote(identity.PortalClientID)
+		}
+		return false
+	}
+	isClientID := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x.Name == "ClientID"
+		case *ast.SelectorExpr:
+			return x.Sel.Name == "ClientID"
+		}
+		return false
+	}
+	for _, dir := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			slash := filepath.ToSlash(path)
+			if strings.Contains(slash, "/platform/portalsession/") {
+				return nil
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.KeyValueExpr:
+					if isClientID(x.Key) && isPortal(x.Value) {
+						offenders = append(offenders, slash)
+					}
+				case *ast.AssignStmt:
+					for i, l := range x.Lhs {
+						if i < len(x.Rhs) && isClientID(l) && isPortal(x.Rhs[i]) {
+							offenders = append(offenders, slash)
+						}
+					}
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(offenders) > 0 {
+		t.Errorf("a principal is given the portal client id outside internal/platform/portalsession: %v", offenders)
 	}
 }

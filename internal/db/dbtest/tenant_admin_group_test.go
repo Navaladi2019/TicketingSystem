@@ -142,23 +142,23 @@ func TestP304RequireTenantAdminTx(t *testing.T) {
 		return got
 	}
 
-	if err := check(tenantA, identity.Principal{TenantID: a, Groups: []uuid.UUID{a}}); err != nil {
+	if err := check(tenantA, identity.Principal{TenantID: a, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{a}}); err != nil {
 		t.Errorf("member of A's admin group: %v", err)
 	}
-	if err := check(tenantA, identity.Principal{TenantID: a, Groups: []uuid.UUID{uuid.New()}}); !errors.Is(err, authz.ErrForbidden) {
+	if err := check(tenantA, identity.Principal{TenantID: a, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.New()}}); !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("non-member: %v", err)
 	}
 	// Tenant B's admin principal calling inside tenant A's transaction: RLS
 	// shows only A's rows, so the row for B is absent and it is refused.
-	if err := check(tenantA, identity.Principal{TenantID: b, Groups: []uuid.UUID{a, b}}); !errors.Is(err, authz.ErrForbidden) {
+	if err := check(tenantA, identity.Principal{TenantID: b, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{a, b}}); !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("tenant B principal in A's transaction: %v", err)
 	}
 	// Tenant B has no row: everyone is refused.
-	if err := check(tenantB, identity.Principal{TenantID: b, Groups: []uuid.UUID{b}}); !errors.Is(err, authz.ErrForbidden) {
+	if err := check(tenantB, identity.Principal{TenantID: b, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{b}}); !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("tenant without a row: %v", err)
 	}
 	// No tenant set in the transaction: nothing is visible, so refused.
-	if err := check("", identity.Principal{TenantID: a, Groups: []uuid.UUID{a}}); !errors.Is(err, authz.ErrForbidden) {
+	if err := check("", identity.Principal{TenantID: a, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{a}}); !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("no app.tenant_id: %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func TestP304RenamedGroupGrantsNothing(t *testing.T) {
 			if err := rows.Err(); err != nil {
 				return err
 			}
-			got = authz.RequireTenantAdminTx(context.Background(), tx, identity.Principal{TenantID: a, Groups: groups})
+			got = authz.RequireTenantAdminTx(context.Background(), tx, identity.Principal{TenantID: a, Kind: identity.PrincipalKindUser, Groups: groups})
 			return nil
 		})
 		if err != nil {

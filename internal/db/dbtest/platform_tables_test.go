@@ -127,7 +127,7 @@ func TestT09EveryTableForcesRLS(t *testing.T) {
 		"audit_log", "audit_log_default", "audit_chain_head", "record_write_keys", "acl_versions", "record_shares",
 		"number_formats", "number_format_versions", "numbering_epochs",
 		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme", "access_change_request",
-		"date_sweep_head", "date_sweep_state", "date_trigger_fired"), append(append(append(slices.Clone(fieldIndexTables), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
+		"date_sweep_head", "date_sweep_state", "date_trigger_fired", "external_access_settings"), append(append(append(slices.Clone(fieldIndexTables), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
 	if got != want {
 		t.Fatalf("tables with ENABLE + FORCE RLS = %s, want %s", got, want)
 	}
