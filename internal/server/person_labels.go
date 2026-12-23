@@ -81,13 +81,15 @@ func (l *personLabels) show(person *uuid.UUID) (*uuid.UUID, *string) {
 	return nil, &label
 }
 
-// labelFor is the label of another person, by their principal kind. Staff,
-// integrations and any other kind read as the tenant's support name, so no
-// person is ever named. S70's guest identity adds its own case here
-// ("Guest", ADR-017-E1 E1-7), keyed off that identity's state.
+// labelFor is the label of another person, by their principal kind. Every
+// kind reads as the tenant's support name, so no person is ever named. That
+// includes another outside person, whose comment on a ticket since moved to
+// the caller would read as support's: S70 must change this before outside
+// users can sign in, giving kind external its own neutral label together with
+// its guest identity's "Guest" (ADR-017-E1 E1-7).
 func (l *personLabels) labelFor(kind string) string {
 	if kind == identity.PrincipalKindUser || kind == identity.PrincipalKindIntegration {
 		return l.support
 	}
-	return l.support // fail closed: an unknown or missing kind names no person either
+	return l.support // external (until S70), unknown or missing: names no person either
 }

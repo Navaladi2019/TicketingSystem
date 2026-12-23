@@ -13,7 +13,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 )
 
 // getEntityType names no field the outside user may neither read nor write:
@@ -122,6 +126,61 @@ func TestExternalHistoryDropsInvisibleEntriesBeforePaging(t *testing.T) {
 	_ = json.Unmarshal(staff.Body.Bytes(), &sh)
 	if len(sh.Items) != 4 || !strings.Contains(staff.Body.String(), staffID) {
 		t.Errorf("staff history = %d entries: staff must still see every entry and actor", len(sh.Items))
+	}
+}
+
+// E1-7: an entry keeps the names of the version it was written under, so a
+// field an old version mapped to the assignee stays hidden from an outside
+// user after a later version renames it and reuses the name for an ordinary
+// listed field (entitytypes.Store.PersonFields reads every version). A publish
+// refuses that change as breaking, so version 2 is written as a stored row.
+//
+// covers: getRecordHistory 200
+func TestExternalHistoryHidesAnOldVersionsAssignee(t *testing.T) {
+	e, _ := newPortalEnv(t)
+	// Version 1 of type "renamed" is "portal" with its assignee named owner.
+	v1 := strings.NewReplacer(`"key": "portal"`, `"key": "renamed"`, `"PRT"`, `"RNM"`, `"assignee":`, `"owner":`).Replace(portalTypeBody())
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "xo-type", v1); rec.Code != http.StatusCreated {
+		t.Fatalf("type = %d %s", rec.Code, rec.Body)
+	}
+	e.publishACL(t, e.a.id, "renamed", acltest.AllowUsers(e.a.admin.PrincipalID, e.a.user.PrincipalID),
+		authz.Rule{ID: "outside", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Users: []uuid.UUID{e.tokens["outside-a"].PrincipalID}}})
+	e.setExternalAccess(t, `{"enabled": true, "types": {"renamed": {"read": ["short_description", "state", "owner"], "write": ["short_description"]}}}`)
+	own := e.mustCreateRec(t, "outside-a", "renamed", "xo-own", `{"short_description": "mine"}`)
+	staffID := e.a.user.PrincipalID.String()
+	if rec := e.patch(t, "user-a", "renamed", own.ID, `W/"1"`, fmt.Sprintf(`{"data": {"short_description": "taken", "owner": %q}}`, staffID)); rec.Code != http.StatusOK {
+		t.Fatalf("staff patch = %d %s", rec.Code, rec.Body)
+	}
+
+	// Version 2: the assignee is "handler", and "owner" is an ordinary field.
+	e.superExec(t, "SET session_replication_role = replica")
+	e.superExec(t, `INSERT INTO entity_definition_versions
+		SELECT (jsonb_populate_record(v, jsonb_build_object('id', gen_random_uuid(), 'version', 2, 'compat', 'compatible',
+			'fixed_columns', v.fixed_columns - 'owner' || '{"handler": "assignee_id"}'::jsonb))).*
+		FROM entity_definition_versions v JOIN entity_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
+		WHERE d.tenant_id = $1 AND d.key = 'renamed'`, e.a.id)
+	e.superExec(t, `UPDATE entity_definition_versions v SET
+			schema = replace(v.schema::text, '"owner":', '"handler": {"type": "string", "format": "uuid"}, "owner":')::json,
+			schema_sha256 = sha256(convert_to(replace(v.schema::text, '"owner":', '"handler": {"type": "string", "format": "uuid"}, "owner":'), 'UTF8'))
+		FROM entity_definitions d WHERE d.tenant_id = $1 AND d.key = 'renamed' AND v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = 2`, e.a.id)
+	e.superExec(t, "UPDATE entity_definitions SET current_version = 2 WHERE tenant_id = $1 AND key = 'renamed'", e.a.id)
+	e.superExec(t, "RESET session_replication_role")
+
+	path := "/api/v1/records/renamed/" + own.ID + "/history"
+	if staff := e.do(t, http.MethodGet, path, "user-a", "", ""); staff.Code != http.StatusOK || !strings.Contains(staff.Body.String(), `"owner":"`+staffID) {
+		t.Fatalf("staff history = %d %s: the old entry must hold the assignee as owner", staff.Code, staff.Body)
+	}
+	outside := e.do(t, http.MethodGet, path, "outside-a", "", "")
+	if outside.Code != http.StatusOK || !strings.Contains(outside.Body.String(), `"taken"`) {
+		t.Fatalf("outside history = %d %s: the staff edit must show its visible field", outside.Code, outside.Body)
+	}
+	if strings.Contains(outside.Body.String(), staffID) || strings.Contains(outside.Body.String(), `owner`) {
+		t.Errorf("outside history shows the old version's assignee: %s", outside.Body)
+	}
+	// The type itself is version 2 now, where owner is a listed field.
+	typ := e.do(t, http.MethodGet, "/api/v1/entity-types/renamed", "outside-a", "", "")
+	if b := typ.Body.String(); typ.Code != http.StatusOK || !strings.Contains(b, `"owner"`) || strings.Contains(b, `"handler"`) {
+		t.Errorf("outside getEntityType = %d %s, want version 2 with owner and without handler", typ.Code, b)
 	}
 }
 

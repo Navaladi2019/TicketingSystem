@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
 // Outside users' view of an entity type (ADR-017-E1 E1-6: "only fields they
@@ -25,7 +26,8 @@ func outsideSchemaKeys() []string {
 }
 
 // outsideVersion returns a copy of v, and of its form schema fs, holding only
-// the visible properties: in the schema (whose schema_sha256 is then the hash
+// the visible properties, each naming no hidden one (metadata.VisibleSchema):
+// in the schema (whose schema_sha256 is then the hash
 // of the bytes returned), the fixed-column mapping, the layout and the
 // categories. The categories and the form schema are dropped whole when the
 // category selector is not visible. v itself is not changed.
@@ -47,7 +49,13 @@ func outsideVersion(v *entitytypes.Version, fs json.RawMessage, selector string,
 		out.Categories = nil
 		return &out, nil, nil
 	}
-	if out.Categories, err = pruneCategories(v.Categories, visible); err != nil {
+	// A category field refers into the shared schema and its sibling fields,
+	// which the form schema holds together.
+	root := v.Schema
+	if fs != nil {
+		root = fs
+	}
+	if out.Categories, err = pruneCategories(v.Categories, root, visible); err != nil {
 		return nil, nil, err
 	}
 	if fs != nil {
@@ -71,7 +79,11 @@ func pruneSchema(raw json.RawMessage, visible func(string) bool) (json.RawMessag
 			out[k] = v
 		}
 	}
-	if err := pruneMembers(out, visible); err != nil {
+	view, err := metadata.NewVisibleSchema(raw, visible)
+	if err != nil {
+		return nil, err
+	}
+	if err := pruneMembers(out, view, visible); err != nil {
 		return nil, err
 	}
 	if ap, ok := out["additionalProperties"]; ok && string(ap) != "true" && string(ap) != "false" {
@@ -81,14 +93,21 @@ func pruneSchema(raw json.RawMessage, visible func(string) bool) (json.RawMessag
 }
 
 // pruneMembers filters the "properties" object and the "required" list of m
-// to the visible names, in place.
-func pruneMembers(m map[string]json.RawMessage, visible func(string) bool) error {
+// to the visible names, in place, and each property kept to what view shows.
+func pruneMembers(m map[string]json.RawMessage, view *metadata.VisibleSchema, visible func(string) bool) error {
 	if raw, ok := m["properties"]; ok {
 		var props map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &props); err != nil {
 			return fmt.Errorf("outside schema properties: %w", err)
 		}
 		maps.DeleteFunc(props, func(k string, _ json.RawMessage) bool { return !visible(k) })
+		for _, k := range slices.Sorted(maps.Keys(props)) {
+			p, err := view.Property(props[k])
+			if err != nil {
+				return err
+			}
+			props[k] = p
+		}
 		b, err := json.Marshal(props)
 		if err != nil {
 			return err
@@ -157,10 +176,15 @@ func pruneLayout(raw json.RawMessage, visible func(string) bool) (json.RawMessag
 
 // pruneCategories keeps, in each category, only the visible properties and
 // required names; the categories themselves (the selector's values) stay.
-func pruneCategories(raw json.RawMessage, visible func(string) bool) (json.RawMessage, error) {
+// root is the schema the fields' references resolve in.
+func pruneCategories(raw, root json.RawMessage, visible func(string) bool) (json.RawMessage, error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("outside categories: %w", err)
+	}
+	view, err := metadata.NewVisibleSchema(root, visible)
+	if err != nil {
+		return nil, err
 	}
 	if itemsRaw, ok := doc["items"]; ok {
 		var items map[string]map[string]json.RawMessage
@@ -168,7 +192,7 @@ func pruneCategories(raw json.RawMessage, visible func(string) bool) (json.RawMe
 			return nil, fmt.Errorf("outside categories items: %w", err)
 		}
 		for _, item := range items {
-			if err := pruneMembers(item, visible); err != nil {
+			if err := pruneMembers(item, view, visible); err != nil {
 				return nil, err
 			}
 		}

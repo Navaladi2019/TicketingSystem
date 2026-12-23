@@ -8,7 +8,50 @@ import (
 	"testing"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
+
+// E1-6: a visible field's own subschema names no hidden field either, in the
+// schema, the categories or the form schema: a rule on a hidden field and a
+// $ref to one go, at any depth, and a $defs reference resolves in the answer.
+func TestOutsideVersionPrunesInsideVisibleFields(t *testing.T) {
+	t.Parallel()
+	schema := `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,
+"$defs":{"t":{"type":"string","maxLength":40,"$comment":"see fraud_score"},"viaHidden":{"$ref":"#/properties/fraud_score"}},
+"required":["state"],"properties":{"state":{"type":"string","enum":["new"]},"fraud_score":{"type":"string","title":"Fraud score"},"category":{"type":"string","enum":["hw"]},
+"ruled":{"type":"string","x-nava-rule":{"effect":"SHOW","when":{"field":"fraud_score","const":"high"}}},
+"kept":{"type":"string","x-nava-rule":{"effect":"SHOW","when":{"field":"category","const":"hw"}}},
+"direct":{"$ref":"#/properties/fraud_score"},"defs":{"$ref":"#/$defs/t"},"chain":{"$ref":"#/$defs/viaHidden"},
+"nested":{"type":"object","properties":{"in":{"type":"array","items":{"$ref":"#/properties/fraud_score"}},"r":{"type":"string","x-nava-rule":{"effect":"SHOW","when":{"field":"fraud_score","const":"high"}}}}}}}`
+	cats := `{"format":1,"field":"category","items":{"hw":{"properties":{"model":{"$ref":"#/$defs/t"},"grade":{"$ref":"#/properties/fraud_score"}}}}}`
+	c, err := metadata.CompileNew(metadata.Definition{Key: "portal", NumberPrefix: "PRT", Schema: json.RawMessage(schema), Categories: json.RawMessage(cats),
+		FixedColumns: map[string]string{"state": "state"}, States: metadata.StateModel{Initial: "new", States: []string{"new"}}})
+	if err != nil {
+		t.Fatalf("the definition must be one a tenant can publish: %v", err)
+	}
+	fs, err := c.FormSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &entitytypes.Version{Key: "portal", Schema: json.RawMessage(schema), Categories: json.RawMessage(cats)}
+	out, outFS, err := outsideVersion(v, fs, "category", func(f string) bool { return f != "fraud_score" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string]string{"schema": string(out.Schema), "categories": string(out.Categories), "form schema": string(outFS)} {
+		for _, hidden := range []string{"fraud_score", "Fraud score", `"high"`, "$ref", "$defs", "$comment"} {
+			if strings.Contains(b, hidden) {
+				t.Errorf("%s holds %s: %s", name, hidden, b)
+			}
+		}
+		if !strings.Contains(b, `"maxLength":40`) {
+			t.Errorf("%s lost the $defs target: %s", name, b)
+		}
+	}
+	if want := `"kept":{"type":"string","x-nava-rule":{"effect":"SHOW","when":{"const":"hw","field":"category"}}}`; !strings.Contains(string(out.Schema), want) {
+		t.Errorf("schema %s lost a rule on a visible field, want %s", out.Schema, want)
+	}
+}
 
 // E1-6 / CI-X19: getEntityType names no hidden field to an outside user, in
 // the schema, the fixed columns, the layout, the categories or the form

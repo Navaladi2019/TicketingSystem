@@ -251,14 +251,19 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 					return err
 				}
 			}
-			if p.Kind == identity.PrincipalKindExternal {
-				// ADR-017-E1 E1-6: only the fields the caller may read or
-				// write, and no backfill job (staff work).
-				v, fs, err = h.outsideType(ctx, tx, p, key, v, fs)
-				bf = nil
+		} else {
+			if v, err = h.store.GetVersion(ctx, tx, key, version); err != nil {
+				return err
 			}
-		} else if v, err = h.store.GetVersion(ctx, tx, key, version); err == nil {
-			err = exposedType(ctx, tx, p, key)
+			if err = exposedType(ctx, tx, p, key); err != nil {
+				return err
+			}
+		}
+		if p.Kind == identity.PrincipalKindExternal {
+			// ADR-017-E1 E1-6: only the fields the caller may read or write,
+			// in any version, and no backfill job (staff work).
+			v, fs, err = h.outsideType(ctx, tx, p, key, v, fs)
+			bf = nil
 		}
 		return err
 	})
