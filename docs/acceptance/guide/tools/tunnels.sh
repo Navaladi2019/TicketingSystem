@@ -2,7 +2,9 @@
 # Acceptance guide (TICK-287): local-only port forwards for the parts of the
 # stack that publish no port, so Bruno can reach them from the host.
 #
-#   127.0.0.1:18082  -> nava-onboard:8081   operator onboarding API (S4, X2)
+#   127.0.0.1:18082  -> nava-onboard:8081   operator onboarding API (S4, X2); no
+#                      forward when nava-onboard itself publishes that port
+#                      (NAVA_OPERATOR_PORT, ADR-016 D11)
 #   127.0.0.1:19090  -> nava-core:9090      admin listener: /healthz /readyz /metrics (S1, X3)
 #   127.0.0.1:19091  -> nava-onboard:9090   admin listener (X3)
 #   127.0.0.1:19092  -> nava-groupsync:9090 admin listener (X3)
@@ -55,7 +57,13 @@ forward() {
 
 case "${1:-}" in
 up)
-  forward onboard "$ONBOARD_PORT" internal nava-onboard:8081
+  # nava-onboard publishes the operator web app's port, which serves the same
+  # listener: a forward on it could not start.
+  if [ "$ONBOARD_PORT" = "${NAVA_OPERATOR_PORT:-18082}" ]; then
+    echo "tunnels: 127.0.0.1:$ONBOARD_PORT is published by nava-onboard itself; no forward"
+  else
+    forward onboard "$ONBOARD_PORT" internal nava-onboard:8081
+  fi
   forward admin "$ADMIN_PORT" internal nava-core:9090
   port=$ADMIN_PORT
   for svc in $ADMINS; do

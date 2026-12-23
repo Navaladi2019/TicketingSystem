@@ -1447,7 +1447,7 @@ checkout at a time (the dev certificates and `ci6-report.md` live in it).
 | --- | --- | --- |
 | compose project `nava` (containers, networks, volumes) | `nava-<ID>` | `COMPOSE_PROJECT_NAME` |
 | image tags `nava/*:dev` | `nava/*:<ID>` | `NAVA_IMAGE_TAG` (compose.yaml, `TEMPORAL_SERVER_IMAGE`, the stack tests) |
-| host ports 18080, 18081, 17233, 18233 | four ports in 20000-21999 from a checksum of ID, skipping ports a running container publishes; printed at the start | `NAVA_CORE_PORT`, `KEYCLOAK_PORT`, `TEMPORAL_TEST_PORT`, `UI_PORT` |
+| host ports 18080, 18081, 17233, 18233, 18082 | five ports in 20000-21999 from a checksum of ID, skipping ports a running container publishes; printed at the start | `NAVA_CORE_PORT`, `KEYCLOAK_PORT`, `TEMPORAL_TEST_PORT`, `UI_PORT`, `NAVA_OPERATOR_PORT` |
 
 The ID is lowercased; characters other than `a-z 0-9 _ -` become `-`; `dev`
 is refused. On exit, pass or fail, the run removes its project

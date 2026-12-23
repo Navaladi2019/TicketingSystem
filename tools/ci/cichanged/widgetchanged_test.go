@@ -93,6 +93,8 @@ func TestWidgetChanged(t *testing.T) {
 		{"the console's session module", appendTo("console/src/auth/session.ts"), pr(yes)},
 		{"internal/consolebundle", appendTo("internal/consolebundle/consolebundle.go"), pr(yes)},
 		{"tools/ci/consoleembed", appendTo("tools/ci/consoleembed/main.go"), pr(yes)},
+		// TICK-1498 (ADR-016 D11): the console job builds and embeds the operator web app too.
+		{"the operator web app", appendTo("operator-console/index.html"), pr(yes)},
 		{"another make fragment", appendTo("make/sdk.mk"), pr(no)},
 		{"documentation", appendTo("docs/pins.md"), pr(no)},
 	} {
