@@ -228,14 +228,19 @@ func onboardPost(t *testing.T, token, key string, body []byte) (int, []byte) {
 // onboardPostRaw is onboardPost that reports no response (code 0, and wget's
 // output) instead of failing the test, so it may run on another goroutine.
 func onboardPostRaw(t *testing.T, token, key string, body []byte) (code int, resp []byte, stderrText string) {
+	return operatorPostRaw(t, token, key, "/api/v1/operator/tenants", body)
+}
+
+// operatorPostRaw is onboardPostRaw for any operator route of nava-onboard.
+func operatorPostRaw(t *testing.T, token, key, path string, body []byte) (code int, resp []byte, stderrText string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 3*time.Minute)
 	defer cancel()
 	// The token goes through the environment, never argv, as
 	// docs/operator/onboarding.md tells the operator to call it.
 	cmd := exec.CommandContext(ctx, "docker", "compose", "exec", "-T", "-e", "NAVA_OPERATOR_TOKEN", "nava-onboard", "sh", "-c",
 		`exec wget -S -T 120 -O - --header "Authorization: Bearer $NAVA_OPERATOR_TOKEN" --header "Idempotency-Key: $1" `+
-			`--header "Content-Type: application/json" --post-data "$2" http://127.0.0.1:8081/api/v1/operator/tenants`,
-		"sh", key, string(body))
+			`--header "Content-Type: application/json" --post-data "$2" "http://127.0.0.1:8081$3"`,
+		"sh", key, string(body), path)
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "NAVA_OPERATOR_TOKEN="+token)
 	var stdout, stderr bytes.Buffer
