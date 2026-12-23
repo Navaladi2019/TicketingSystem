@@ -49,8 +49,9 @@ type TenantRemoval struct {
 	// must be younger (proof 2 of ADR-018 D7).
 	CreatedAt time.Time
 	// Domains are the email domains the tenant still owns, empty on a late
-	// repeat. They only say which domains step 2f searches: whether the tenant
-	// owns a domain is asked of the Registry each time the rule runs.
+	// repeat. They only say what to search for: the organization (steps 0, 2a
+	// and 2g) and leftover accounts (step 2f). Whether the tenant owns a domain
+	// is asked of the Registry each time the rule runs.
 	Domains []string
 }
 
@@ -62,10 +63,11 @@ type RemovalReport struct{ AccountsDeleted, AccountsLeft int }
 // CheckTenantRemoval is step 0 of ADR-018 D4: the checks RemoveTenant starts
 // with, changing nothing. nil means RemoveTenant would start deleting.
 func (d *Directory) CheckTenantRemoval(ctx context.Context, r TenantRemoval) error {
-	if _, err := d.removalDomains(r); err != nil {
+	domains, err := d.removalDomains(r)
+	if err != nil {
 		return err
 	}
-	_, err := d.checkRemoval(ctx, r, false)
+	_, err = d.checkRemoval(ctx, r, domains, false)
 	return err
 }
 
@@ -88,7 +90,7 @@ func (d *Directory) RemoveTenant(ctx context.Context, r TenantRemoval) (RemovalR
 }
 
 func (d *Directory) removeTenant(ctx context.Context, r TenantRemoval, domains []string, rep *RemovalReport) error {
-	scope, err := d.checkRemoval(ctx, r, true) // 2a
+	scope, err := d.checkRemoval(ctx, r, domains, true) // 2a
 	if err != nil {
 		return err
 	}
@@ -117,11 +119,11 @@ func (d *Directory) removeTenant(ctx context.Context, r TenantRemoval, domains [
 	if err := d.sweepDomains(ctx, scope, domains, rep); err != nil { // 2f
 		return err
 	}
-	return d.confirmRemoved(ctx, r.TenantID) // 2g
+	return d.confirmRemoved(ctx, r.TenantID, domains) // 2g
 }
 
 // removalDomains checks the input before any call and returns the domains in
-// lower case. A malformed domain is refused: step 2f would search for it.
+// lower case. A malformed domain is refused: the steps would search for it.
 func (d *Directory) removalDomains(r TenantRemoval) ([]string, error) {
 	if err := requireTenant(r.TenantID); err != nil {
 		return nil, err
@@ -308,13 +310,13 @@ func (d *Directory) readKeycloakFacts(ctx context.Context, id string, f *account
 // organization, disable the IdP so nobody starts a new sign-in, then check that
 // the IdP is linked to no other organization and that every account linked to
 // it, and every member, passes the account rule.
-func (d *Directory) checkRemoval(ctx context.Context, r TenantRemoval, disable bool) (removalScope, error) {
+func (d *Directory) checkRemoval(ctx context.Context, r TenantRemoval, domains []string, disable bool) (removalScope, error) {
 	s := removalScope{
 		tenantID: r.TenantID, createdAt: r.CreatedAt,
 		defaultRole: "default-roles-" + strings.ToLower(d.api.realm),
 	}
 	var err error
-	if s.orgID, err = d.findTenantOrgID(ctx, r.TenantID); err != nil {
+	if s.orgID, err = d.findTenantOrgID(ctx, r.TenantID, domains); err != nil {
 		return s, err
 	}
 	if disable {
@@ -473,8 +475,8 @@ func (d *Directory) deleteAccount(ctx context.Context, s removalScope, id string
 
 // confirmRemoved is step 2g. "Gone" is Keycloak's own answer: no organization
 // with the alias, and its "not found" for the IdP and the group.
-func (d *Directory) confirmRemoved(ctx context.Context, tenantID uuid.UUID) error {
-	orgID, err := d.findTenantOrgID(ctx, tenantID)
+func (d *Directory) confirmRemoved(ctx context.Context, tenantID uuid.UUID, domains []string) error {
+	orgID, err := d.findTenantOrgID(ctx, tenantID, domains)
 	if err != nil {
 		return err
 	}
@@ -511,23 +513,32 @@ func unsafeID(id string) bool {
 }
 
 // findTenantOrgID finds the organization with exactly the alias t-<tenant id>,
-// or "". Keycloak's search also matches names and domains, so the alias is
-// compared again here.
-func (d *Directory) findTenantOrgID(ctx context.Context, tenantID uuid.UUID) (string, error) {
+// or "". Keycloak's exact search matches names and domains, never the alias.
+// Setup gives the organization its alias as its name, so the first search finds
+// it unless someone renamed it; the searches by domain then do. Only the alias
+// says whose an organization is: one that holds a domain under another alias is
+// not the tenant's.
+//
+// Known limit: with no domains, a renamed organization is not found. That is
+// acceptable, because the tenant's domains are freed only after a removal that
+// searched by them has succeeded.
+func (d *Directory) findTenantOrgID(ctx context.Context, tenantID uuid.UUID, domains []string) (string, error) {
 	alias := "t-" + tenantID.String()
-	orgs, err := pages[kcOrg](ctx, d.api, d.onboarding, "/organizations", "/organizations",
-		url.Values{"search": {alias}, "exact": {"true"}})
-	if err != nil {
-		return "", err
-	}
-	for _, o := range orgs {
-		if o.Alias != alias {
-			continue
+	for _, search := range append([]string{alias}, domains...) {
+		orgs, err := pages[kcOrg](ctx, d.api, d.onboarding, "/organizations", "/organizations",
+			url.Values{"search": {search}, "exact": {"true"}})
+		if err != nil {
+			return "", err
 		}
-		if unsafeID(o.ID) {
-			return "", errors.New("keycloak: tenant removal: malformed organization id")
+		for _, o := range orgs {
+			if o.Alias != alias {
+				continue
+			}
+			if unsafeID(o.ID) {
+				return "", errors.New("keycloak: tenant removal: malformed organization id")
+			}
+			return o.ID, nil
 		}
-		return o.ID, nil
 	}
 	return "", nil
 }
