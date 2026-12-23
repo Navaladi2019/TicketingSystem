@@ -31,7 +31,7 @@ func TestTICK868PolicyAndGrants(t *testing.T) {
 	const canon = "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
 	got := queryString(t, super, `SELECT cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '')
 		FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenants' AND policyname = 'tenants_tenant'`)
-	if want := "SELECT|nava_app,nava_worker,nava_portal|" + canon + "|"; got != want {
+	if want := "SELECT|nava_app,nava_portal,nava_worker|" + canon + "|"; got != want {
 		t.Errorf("tenants_tenant = %q, want %q", got, want)
 	}
 	for priv, want := range map[string]string{"SELECT": "id,state,time_zone", "INSERT": "", "UPDATE": "", "REFERENCES": ""} {

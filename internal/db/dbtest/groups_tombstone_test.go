@@ -85,8 +85,10 @@ func TestE5MembersOfTombstonedGroupRefused(t *testing.T) {
 		t.Run(who, func(t *testing.T) {
 			wantSQLState(t, "insert a member into a tombstoned group", run(t, insertMember, tenantA, gone, tenantA), "23503")
 			wantSQLState(t, "tombstone a group with a member", run(t, tombstoneGroup, tenantA, tenantA), "23503")
+			// The seeded member of staff: group_members_insert (TICK-1534) refuses
+			// an unknown principal before the CHECK is reached.
 			wantSQLState(t, "insert a member with live = false", run(t,
-				"INSERT INTO group_members (tenant_id, group_id, principal_id, live) VALUES ($1, $2, $3, false)", tenantA, tenantA, uuid.NewString()), "23514")
+				"INSERT INTO group_members (tenant_id, group_id, principal_id, live) VALUES ($1, $1, $1, false)", tenantA), "23514")
 		})
 	}
 

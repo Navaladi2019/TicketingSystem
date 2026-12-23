@@ -318,7 +318,8 @@ func TestTICK1534IdentityNeverPointsAtStaff(t *testing.T) {
 func TestTICK1534OutsideUsersJoinNoGroup(t *testing.T) {
 	super := portalFixture(t)
 	outside := outsideOf(t, super, tenantA)
-	const ins = "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $1, $2)"
+	// Qualified: a role without USAGE on public must be refused, not lost.
+	const ins = "INSERT INTO public.group_members (tenant_id, group_id, principal_id) VALUES ($1, $1, $2)"
 	writers := 0
 	for _, role := range manifest(t).RoleNames() {
 		if role != "nava_migrator" && queryBool(t, super, "SELECT has_any_column_privilege($1, 'group_members', 'INSERT')", role) {
@@ -326,7 +327,7 @@ func TestTICK1534OutsideUsersJoinNoGroup(t *testing.T) {
 		}
 		_, err := asRoleIn(t, super, role, tenantA, ins, tenantA, outside)
 		wantSQLState(t, role+" adds an outside user to a group", err, "42501")
-		n, err := asRoleIn(t, super, role, tenantA, "UPDATE group_members SET principal_id = $1", outside)
+		n, err := asRoleIn(t, super, role, tenantA, "UPDATE public.group_members SET principal_id = $1", outside)
 		if role == "nava_migrator" { // the owner's UPDATE has no policy: it reaches no row
 			if err != nil || n != 0 {
 				t.Errorf("%s turns a membership into an outside user's: %d rows, %v; want 0, nil", role, n, err)
