@@ -3,10 +3,10 @@ title: "1. Onboard a tenant"
 section: tour
 status: delivered
 sources: [docs/operator/onboarding.md, docs/acceptance/S65/README.md, operator-console/src/screens/Onboard.tsx, docs/acceptance/operator-onboards-tenant.md, docs/acceptance/guide/bruno/S4/S4-8.bru, internal/onboard/store.go, internal/operatorcli/run.go]
-adrs: [ADR-001, ADR-010-A7]
-operations: [onboardTenant]
+adrs: [ADR-001, ADR-010-A7, ADR-018]
+operations: [onboardTenant, abandonTenant]
 tables: [tenants, tenant_email_domain, tenant_identity_binding, pending_invite, tenant_admin_group, audit_chain_head]
-stories: [S62, S63, S67, S65]
+stories: [S62, S63, S67, S65, S75]
 packages: [internal/onboard, internal/operatorcli]
 ---
 
@@ -118,9 +118,22 @@ sequenceDiagram
   B-->>O: 201 tenant_id
 ```
 
-The tenant stays `provisioning` until the last step, so a failure halfway is finished by repeating the call with the same key. The exception is when Keycloak itself refuses the settings (also `422 invalid_idp_config`): the email domain stays reserved, and a corrected request is refused until someone releases it by hand (AR-036). The first administrator has no local account and no password: they sign in through the tenant's company login, and the next group sync (step 4) places them in the tenant and uses up the invite. No email is sent. Details: [`nava-onboard`](../system/nava-onboard.md), [tenants](../database/tenancy.md), and the operator reference `docs/operator/onboarding.md`.
+The tenant stays `provisioning` until the last step, so a failure halfway is finished by repeating the call with the same key. The exception is when Keycloak itself refuses the settings (also `422 invalid_idp_config`): the email domain stays reserved, and a corrected request is refused until you cancel the failed setup ([below](#if-a-setup-fails)). The first administrator has no local account and no password: they sign in through the tenant's company login, and the next group sync (step 4) places them in the tenant and uses up the invite. No email is sent. Details: [`nava-onboard`](../system/nava-onboard.md), [tenants](../database/tenancy.md), and the operator reference `docs/operator/onboarding.md`.
+
+## If a setup fails
+
+| Why it stopped | Do this |
+|---|---|
+| A network or server error, and the details were right | Send the same request again with the same key. It carries on where it stopped |
+| Keycloak refused the sign-in settings, or other details were wrong | Cancel the setup, then onboard the customer again with a new key |
+
+```sh
+bin/nava-operator tenant list --state provisioning --api-url $ONBOARD --issuer-url $KC/realms/nava-operators
+bin/nava-operator tenant abandon <id> --reason wrong_details --api-url $ONBOARD --issuer-url $KC/realms/nava-operators
+```
+
+The second command asks for one of the customer's email domains. Cancelling is final, frees the email domain and works only on a setup that never finished ([S75](../stories/s75.md), story branch). The steps and every refusal: [Cancel a failed setup](../operations/cancel-setup.md).
 
 ## Not built yet
 
-- `nava-operator tenant list --state provisioning` shows which setups are unfinished ([S63](../stories/s63.md)), but no operation abandons a half-onboarded tenant (AR-036).
 - A refused invite is answered like a sent one, so an operator is not told when the admin cannot sign in.

@@ -7677,7 +7677,7 @@
             "nava_onboard"
           ],
           "permissive": true,
-          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text))))",
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'abandoned'::text))))",
           "check": ""
         },
         {
@@ -7799,6 +7799,26 @@
           "permissive": true,
           "using": "",
           "check": "(tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text)))"
+        },
+        {
+          "name": "binding_onboard_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "binding_release",
+          "command": "DELETE",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'abandoned'::text))))",
+          "check": ""
         }
       ]
     },
@@ -8089,6 +8109,16 @@
         }
       ],
       "policies": [
+        {
+          "name": "tenants_abandon",
+          "command": "UPDATE",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "((id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (state = 'provisioning'::text))",
+          "check": "((id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (state = 'abandoned'::text))"
+        },
         {
           "name": "tenants_activate",
           "command": "UPDATE",

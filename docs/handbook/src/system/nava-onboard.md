@@ -2,16 +2,16 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md, internal/consolebundle/consolebundle.go, internal/consolebundle/operatorbundle/operatorbundle.go, operator-console/src]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-013, ADR-016]
-stories: [S62, S63, S53, S67, S65]
-operations: [listTenants, getTenant, setTenantState, listTenantAudit]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md, internal/consolebundle/consolebundle.go, internal/consolebundle/operatorbundle/operatorbundle.go, operator-console/src, internal/server/operator_abandon.go, internal/onboard/abandon.go, internal/onboard/onboard.go, internal/operatorcli/tenantabandon.go]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-013, ADR-016, ADR-018, ADR-018-E1]
+stories: [S62, S63, S53, S67, S65, S75]
+operations: [listTenants, getTenant, setTenantState, listTenantAudit, abandonTenant]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli, internal/consolebundle]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorWebSharesTheListenerWithTheAPI, TestOperatorWebNeedsOneIssuer, TestOnlyNavaOnboardEmbedsTheOperatorWeb, TestServesThePlaceholderWithTheExactCSP, TestOperatorEdgeNetwork]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorWebSharesTheListenerWithTheAPI, TestOperatorWebNeedsOneIssuer, TestOnlyNavaOnboardEmbedsTheOperatorWeb, TestServesThePlaceholderWithTheExactCSP, TestOperatorEdgeNetwork, TestAbandonTenantOrderOfRefusals, TestAbandonTenantRepeatWritesNothing, TestAbandonTenantIncompleteThenRepeat, TestOnboardOldKeyOfAbandonedTenantIs409, TestSetTenantStateAbandoned, TestTick1524LostLockStopsTheSetup, TestTick1524CancelOverlappingBindLeavesNoBinding, TestCI8OrganizationWithoutItsDomainLive, TestOnboardCheck4, TestOnboardDomainLinkedLogsTheHolder]
 ---
 
-The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists, suspends and reactivates tenants, and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
+The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists, suspends and reactivates tenants, cancels failed setups (S75, story branch), and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
 
 | | |
 |---|---|
@@ -37,6 +37,7 @@ the body's.
 | `listTenants` | `GET /api/v1/operator/tenants` | lists every tenant, newest first | S63 |
 | `getTenant` | `GET /api/v1/operator/tenants/{tenant}` | one tenant, with its version as `ETag` | S63 |
 | `setTenantState` | `PUT /api/v1/operator/tenants/{tenant}/state` | suspends or reactivates a tenant | S67 |
+| `abandonTenant` | `POST /api/v1/operator/tenants/{tenant}/abandon` | cancels a setup that never finished | S75, story branch |
 | `listTenantAudit` | `GET /api/v1/operator/tenants/{tenant}/audit` | who changed a tenant, when and why, newest first | S67 |
 | `setTenantLimits` | `PUT /api/v1/operator/tenants/{tenant}/limits` | raises the per-type limit of flagged fields, 5 to 10, with a reason; one audited `tenant_limits` row | S22 |
 | `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d |
@@ -101,6 +102,7 @@ refusal writes nothing. The checks run in this order:
 | The tenant exists | `404 not_found` |
 | `If-Match` is sent | `428 if_match_required` |
 | The body: state, reason code, `reference`; `confirm_domain` only on a suspend | `422 invalid_tenant_state_change` |
+| The tenant is not `abandoned` (S75, story branch) | `409 tenant_abandoned` |
 | The tenant is not `provisioning` | `409 tenant_provisioning` |
 | `If-Match` is the current version and the tenant is not yet in the target state, or it is a retry (below) | `412 version_conflict`, with the current `ETag` |
 | On a suspend, `confirm_domain` is one of this tenant's domains (its id, if it has none) | `422 invalid_tenant_state_change` at `/confirm_domain` |
@@ -118,6 +120,58 @@ refusal writes nothing. The checks run in this order:
   is `409 onboarding_tenant_suspended`. Keycloak is not called and nothing
   changes.
 - **`nava-core` answers `501`** on both routes.
+
+## Cancel a failed setup (S75)
+
+[S75](../stories/s75.md), [ADR-018](../adr/adr-018.md) (TICK-1524, TICK-1525,
+`internal/onboard/abandon.go`, story branch). What an operator does:
+[Cancel a failed setup](../operations/cancel-setup.md).
+
+<!-- gen:operations ids=abandonTenant -->
+
+The checks run in this order, and none of these refusals changes anything:
+
+| Check | Refusal |
+|---|---|
+| The body: `confirm_domain`, `reason_code`, optional `reference` | `422 invalid_abandon_request` |
+| A connection slot is free | `503 retry_later` |
+| No setup or cancel of this tenant is running (its lock, taken without waiting) | `409 tenant_busy` |
+| The tenant exists | `404 not_found` |
+| It is `provisioning`, or already `abandoned` (a repeat) | `409 tenant_not_abandonable` |
+| While `provisioning`: `confirm_domain` is one of its domains | `422 invalid_abandon_request` at `/confirm_domain` |
+| While `provisioning`: Keycloak can be read, and nothing is tied to something outside the tenant | `503 retry_later`, `409 abandon_conflict` |
+
+Then it marks the tenant `abandoned` and deletes its binding,
+[cleans up Keycloak](keycloak.md#removing-a-failed-setup-s75), and frees the
+email domains, in that order. A failure on the way is `503 abandon_incomplete`,
+or `409 abandon_conflict` for a tie found late. The domains then stay reserved
+until a repeat finishes. There is no `Idempotency-Key` and no `If-Match`,
+because repeating is safe.
+
+- **In the list.** `listTenants` and `getTenant` show `abandoned`, and
+  `cleanup_pending` while such a tenant still has domains.
+- **The old request key is refused** with `409 onboarding_abandoned`, with the
+  same body or a corrected one. Keycloak is not called.
+- **`nava-core` answers `501`.** A tenant token is `403`.
+
+**Checks added to setup.** A setup may still be running when its cancel
+arrives, so `onboardTenant` now also checks:
+
+| When | Check | If it fails |
+|---|---|---|
+| Before it looks for the organization, and again before it creates one | The setup's lock is still held | It stops with a `500`; the same key resumes |
+| Right after it creates the organization | Read it back: it holds every domain asked for | Rolled back, `409 domain_claimed` |
+| While it writes the binding | The tenant is still `provisioning`; its row is locked, so a cancel waits | If cancelled: `409 onboarding_abandoned`, and the organization and IdP this run created are deleted |
+| Before it invites the admin ("check 4") | Keycloak finds this tenant's organization, and no other, for each domain | `409 domain_claimed` |
+
+The read-back and check 4 are needed because Keycloak, asked for two
+organizations with one domain at the same instant, accepts both but creates one
+**without the domain**.
+
+When Keycloak causes a `domain_claimed`, a WARN line "onboard: email domain held
+by another organization" gives the `tenant_id` and, when a holder was found, the
+`holder_alias`, which contains the holder's tenant id. It never gives the
+domain. [What to do then](../operations/cancel-setup.md#if-the-new-setup-is-refused).
 
 ## The operator web app (S65)
 
@@ -177,8 +231,8 @@ The platform itself sets `validateSignature=true`, `syncMode=IMPORT` and, for
 Keycloak can still refuse settings that pass this check. That is also `422
 invalid_idp_config`, but the tenant row and its email domains are already
 saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
-`409 domain_claimed` (new key) until the domain is released by hand
-([AR-036](../security/accepted-risks.md)).
+`409 domain_claimed` (new key) until the failed setup is
+[cancelled](#cancel-a-failed-setup-s75) (S75, story branch).
 
 ## The operator's command: `nava-operator` (S62)
 
@@ -186,8 +240,8 @@ saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
 `onboardTenant`. It runs on the operator's machine, not in the stack, and is
 only a client: it calls Keycloak's token endpoint (client `nava-operator-cli`)
 and the operator API. `tenant list` and `tenant show` (S63), and `tenant
-suspend`, `tenant reactivate` and `tenant history` (S67), call the routes
-above. It opens no database and no Keycloak admin API, and no other operator
+suspend`, `tenant reactivate` and `tenant history` (S67), and `tenant abandon`
+(S75, story branch), call the routes above. It opens no database and no Keycloak admin API, and no other operator
 route has a command yet. It is not part of `nava`,
 which is offline by contract.
 
@@ -217,8 +271,9 @@ Every onboarding step that changes a row writes one
 entry in its own transaction, as `nava_onboard`, subject `tenant`, key the
 tenant id, actor `onboarding` (ADR-004-A3 A3-15, TICK-1270): `Begin`
 `create`; `Bind` `update`; the admins and auditors pointers (and the
-`reconcile-auditors` P5-23 run) `update`; `Activate` `state_change`;
-`ReleaseDomains` `update`. A step whose guarded statement changed no row, as
+`reconcile-auditors` P5-23 run) `update`; `Activate` `state_change`.
+A [cancel](../database/audit.md#cancel-entries-s75) writes its own entries, as
+the operator (S75, story branch). A step whose guarded statement changed no row, as
 on a replay of `onboardTenant`, writes nothing (A3-14). A COMMIT that changes
 a lifecycle row without its entry fails with `23514 platform_audit_missing`.
 Operators read one tenant's entries with

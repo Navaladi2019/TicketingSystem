@@ -139,9 +139,10 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
    organization back: one without every requested domain is rolled back and
    answered `domain_claimed` (ADR-018 D6; see "domain_claimed from Keycloak").
 4. Binding, in one transaction as `nava_onboard`, while the tenant is still
-   `provisioning`. `nava_onboard` has no SELECT on this table (its grants are the
-   isolation control), so the retry decision is made without `ON CONFLICT`, which
-   needs SELECT privilege and fails with 42501 under those grants. Under the
+   `provisioning`. Of this table `nava_onboard` may read only `tenant_id`, for its
+   own tenant (ADR-018 D9), never the issuer or the organization, so the retry
+   decision is made without `ON CONFLICT`, which needs SELECT on those columns
+   and fails with 42501 under these grants. Under the
    per-tenant lock the service first reads, as `nava_app` with `WHERE tenant_id`
    (the clause scopes the read; no RLS policy does), the `(issuer, org id)` the
    tenant's binding row names. If it exists, an earlier call committed it. The
@@ -481,6 +482,7 @@ nava-operator tenant create                                                  # s
 - The command shows the tenant's name, state and domains, warns that a cancel cannot be undone, and asks you to type one of its email domains. With no terminal, `--confirm-domain` is required. Reasons: `wrong_details`, `customer_withdrew`, `duplicate`, `other`. `--reference` is a ticket id, as for `suspend`.
 - It deletes the tenant's organization, identity provider and group in Keycloak, and the accounts of people who signed in through it. An account that could belong to someone else is never deleted. Then it frees the domains. The `tenants` row stays, as `abandoned`, so the old `Idempotency-Key` never works again (409 `onboarding_abandoned`).
 - **Repeating is safe.** It asks nothing, changes nothing on a finished cancel, and finishes one that stopped.
+- **An empty group can stay behind.** If a setup lost its lock just before the cancel finished, an empty `/t/<tenant id>` group can stay in Keycloak. It has no members and blocks nothing; repeating the cancel removes it. (Found by reading the code, not reproduced.)
 - Each step that changes something writes one entry to the platform audit log, with the operator as actor: `nava-operator tenant history <tenant-id>`. `nava-onboard` logs one WARN line, "tenant setup cancelled", with `tenant_id`, `finished`, `operator`, `reason_code`, `accounts_deleted`, `accounts_left` and `domains_freed`. `accounts_left` counts accounts with an address in one of the domains that could belong to someone else; they are left alone.
 
 | Answer | What it means | Do |

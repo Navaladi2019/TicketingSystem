@@ -169,8 +169,9 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 
 // BindingReader returns the (issuer, org id) the tenant is already bound to,
 // found false when it has no binding row. It reads as nava_app, scoped by
-// WHERE tenant_id (not by an RLS policy): nava_onboard has no SELECT on
-// tenant_identity_binding, and its grants are the isolation control.
+// WHERE tenant_id (not by an RLS policy): of tenant_identity_binding,
+// nava_onboard may SELECT only tenant_id, of its own tenant (ADR-018 D9),
+// never the issuer or the organization.
 type BindingReader interface {
 	Binding(ctx context.Context, tenantID uuid.UUID) (issuer, orgID string, found bool, err error)
 }
