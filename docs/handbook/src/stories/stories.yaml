@@ -606,7 +606,10 @@ stories:
   - id: S65
     issue: TICK-1482
     title: Operators manage customers from their own web app
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-22
+    verdict_comment: "TICK-1482 VERDICT: ACCEPTED; fresh-stack run 51048254079"
     evidence:
       - docs/acceptance/S65/README.md
   - id: S67

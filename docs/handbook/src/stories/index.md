@@ -70,7 +70,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S61: Set up ticket categories in the admin console](s61.md)
 - [S62: Onboard a tenant with one command](s62.md)
 - [S63: List tenants](s63.md)
-- [S65: Operators manage customers from their own web app](s65.md) (in progress)
+- [S65: Operators manage customers from their own web app](s65.md)
 - [S67: Suspend a tenant](s67.md)
 - [S68: Group sync ignores outside users](s68.md)
 - [S69: Outside users are limited to their own tickets](s69.md) (in progress)
