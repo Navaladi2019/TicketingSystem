@@ -2,7 +2,7 @@
 
 Story TICK-1504 · design [ADR-017](../../adr/ADR-017-outside-users.md) D1, D8, D9, D16, D17 · plan [PLAN-017](../../delivery/plan-adr-017.md).
 
-**Result: not run yet.** The workflow `acceptance-s69` runs this kit on a fresh stack; its result and transcript go here.
+**Result: PASS**, 23 December 2026, on a fresh stack in GitHub Actions ([run 51315333729](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51315333729), workflow `acceptance-s69`, PR #1426 at `9ddcafcfb`). All three criteria and the tenant check pass. Transcripts: [`fresh-stack-run.txt`](fresh-stack-run.txt), ending in `s69: PASS`, and [`s69-tests-run.txt`](s69-tests-run.txt), the 32 unit tests by name.
 
 *Outside user* = a customer, partner or guest. *Staff* = everyone who signs in today.
 
@@ -44,20 +44,27 @@ The full `ci` run [51277376541](https://github.com/Navaladi2019/TicketingSystem/
 
 `s69.sh` runs the four kits on the fresh stack, in this order: S3 (its script and its Bruno folder), S9 (Bruno folder and database checks), then the S30 kit, which ends with the whole S10 folder.
 
+| Kit | Result |
+|---|---|
+| S3 | Script passes; Bruno 21 of 21 requests, 62 of 62 tests |
+| S9 | Bruno 24 of 24 requests, 78 of 78 tests; all database checks pass |
+| S30 | Bruno 47 of 47 requests, 145 of 145 tests; its last check (D6) passes |
+| S10 | Bruno 79 of 79 requests, 257 of 257 tests |
+
 The S3 script's own seed step stopped working when S33 made tenant rows need an audit entry. It now uses the shared `seed.sh`, and it expects tenant A's admin to have the admin's own groups, which that seed creates, instead of none. Its other checks are unchanged.
 
 The first run ([51292349726](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51292349726)) failed on one S30 request, S30.9: it expected four default access rules and the stack has six. The two extra ones, `default_requester_reopen` and `default_requester_cancel`, have been on `main` since TICK-1405 (10 December), not from S69. S30.9 now expects the six by name.
 
 ### 3. No request can act as an outside user
 
-| Tried on the stack | Must happen |
+| Tried on the stack | Result, as required |
 |---|---|
 | A valid tenant token whose person is turned into an outside user | `401 tenant_unresolved`: an outside user has no Keycloak id, so nobody is found |
 | The same, with the database rule that forbids the Keycloak id removed for the test | `401 tenant_unresolved`, logged reason `principal kind may not sign in`; also on the ticket list and on creating a ticket, which writes nothing |
 | A token Keycloak signed for a client named `nava-portal` | `401 invalid_token`, logged reason `azp`. The same client under another name gets as far as `403 client_not_enabled` |
 | Starting `nava-core` with `nava-portal` as one of our own clients | It does not start |
 | Headers, query and cookies that claim to be an outside user | Alice's answer does not change by a byte; the cookies alone get 401 |
-| Every database role inserts an outside user, or turns staff into one | All refused. Control: `nava_groupsync`, and only it, can insert staff |
+| Every database role inserts an outside user, or turns staff into one | All 14 roles refused. Control: `nava_groupsync`, and only it, can insert staff |
 
 ## Isolation check
 

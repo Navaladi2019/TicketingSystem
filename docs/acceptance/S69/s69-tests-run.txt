@@ -1,0 +1,41 @@
+PASS CI-X2 TestUnknownKindPlansNothing (./internal/authz)
+PASS CI-X2 TestResolveRefusals (./internal/identity/keycloak)
+PASS CI-X2 TestResolveCarriesTheKind (./internal/identity/keycloak)
+PASS CI-X3 TestFloorHoldsForEveryPolicy (./internal/authz)
+PASS CI-X3 TestFloorMutantsAreCaught (./internal/authz)
+PASS CI-X3 TestFloorRendersOneBranch (./internal/authz)
+PASS CI-X3 TestFloorOnEveryOp (./internal/authz)
+PASS CI-X3 TestUnderBindingIsPerKind (./internal/authz)
+PASS CI-X3 TestStaffSQLGolden (./internal/authz)
+PASS CI-X3 TestI5FloorAllowsMatchesTheReference (./internal/tenancy/isolation)
+PASS CI-X3 TestI5FloorListIsOneTerm (./internal/tenancy/isolation)
+PASS CI-X3 TestI5ReferenceKnowsTheFloor (./internal/tenancy/isolation)
+PASS CI-X4 TestExternalFieldsNeedTheListAndTheMasks (./internal/authz)
+PASS CI-X4 TestExternalUnboundSeesNothingAndStaffIsUnchanged (./internal/authz)
+PASS CI-X4 TestExternalShapeQueryAndWriteFollowTheLists (./internal/authz)
+PASS CI-X4 TestExternalSystemColumnsAreReadable (./internal/authz)
+PASS CI-X4 TestExternalReadMasksHideEveryUnlistedProperty (./internal/authz)
+PASS CI-X4 TestExternalReadMasksFailClosed (./internal/authz)
+PASS CI-X4 TestExternalHiddenTypeIsNotVisible (./internal/authz)
+PASS CI-X4 TestExternalMarkedOperationsAreExactlyE16 (./internal/server)
+PASS CI-X4 TestExternalCallerIsRefusedEveryUnmarkedOperation (./internal/server)
+PASS CI-X4 TestExternalGateRefusesEveryOtherKind (./internal/server)
+PASS CI-X13 TestUniqueAndWritableIsRefused (./internal/externalaccess)
+PASS CI-X13 TestUniqueReadableOnlyOrNotExposedIsAllowed (./internal/externalaccess)
+PASS CI-X13 TestAppliesWhileAccessIsOff (./internal/externalaccess)
+PASS CI-X13 TestListedTypeNeedsARequesterColumn (./internal/externalaccess)
+PASS CI-X15 TestVerifyMatrix (./internal/identity/keycloak)
+PASS CI-X15 TestPortalClientIDPairings (./internal/platform/clientgate)
+PASS CI-X15 TestOnlyPortalsessionAssignsThePortalClientID (./internal/platform/clientgate)
+PASS CI-X15 TestFirstPartyClientsRefusesThePortalClientID (./internal/platform/config)
+PASS CI-X15 TestValidateRegistrationRefusesThePortalClientID (./internal/server)
+PASS CI-X15 TestRunRefusesThePortalClientIDAsFirstParty (./cmd/nava-core)
+ok  	github.com/Navaladi2019/TicketingSystem/cmd/nava-core	0.028s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/authz	0.108s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/externalaccess	0.029s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak	1.630s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate	0.561s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/platform/config	0.018s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/server	0.294s
+ok  	github.com/Navaladi2019/TicketingSystem/internal/tenancy/isolation	2.216s
+s69-tests: PASS
