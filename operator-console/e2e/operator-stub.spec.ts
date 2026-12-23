@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { startStub, type Stub, type StubTenant } from "./stub-server.ts"
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
-const T = (over: Partial<StubTenant>): StubTenant => ({ id: "9f4a8c12-4b3e-4c9a-91d2-7a08b1c4e301", display_name: "Acme Logistics", state: "active", state_version: 3, domains: ["acme.example"], created_at: "2026-12-20T14:10:00Z", ...over })
+const T = (over: Partial<StubTenant>): StubTenant => ({ id: "9f4a8c12-4b3e-4c9a-91d2-7a08b1c4e301", display_name: "Acme Logistics", state: "active", state_version: 3, domains: ["acme.example"], created_at: "2026-12-20T14:10:00Z", cleanup_pending: false, ...over })
 const HOSTILE = '<img src=x onerror="window.__pwned=1"><b>x</b>'
 
 let stub: Stub
