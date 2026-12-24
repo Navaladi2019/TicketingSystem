@@ -120,14 +120,14 @@ predicate above.
 | `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
 | `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
 | `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
-
 | `principals_external_select` | SELECT, `nava_portal` | `T AND kind = 'external'` |
 | `principals_external_insert` | INSERT, `nava_portal` | check `T AND kind = 'external'` |
 | `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`), `nava_app` | using and check `T AND kind = 'external'` |
 
 All but the first are pinned in `internal/db/catalog/policy.go`. The
 `principals_external_*` policies came with the [portal tables](#portal-tables-tick-1534).
-`group_members_insert` also requires a principal that is not external.
+`group_members_insert` and `org_unit_members_insert` also require a principal
+that is not external.
 
 `group_members` has no UPDATE grant or policy. `UPDATE` never covers a key
 column: sync re-keys a row by deleting and inserting it, so a bug cannot
@@ -680,7 +680,7 @@ ADR-017 D1: a customer, partner, citizen or guest is a `principals` row with
 | A tenant holds any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
 | Group sync never sees, changes or creates one | the policies under "Policies and grants" (TICK-1510) |
 | **Only `nava_portal` can create one** | `principals_insert` refuses the kind; `principals_external_insert` allows nothing else (`TestTICK1512NobodyCreatesAnExternalPrincipal`, every role in `db/grants.yaml`) |
-| None is ever in a group | `group_members_insert` refuses the kind; no role may UPDATE `group_members` (`TestTICK1534OutsideUsersJoinNoGroup`) |
+| None is ever in a group or an org unit | `group_members_insert` and `org_unit_members_insert` refuse the kind; no role may UPDATE a membership's principal (`TestTICK1534OutsideUsersJoinNoGroup`) |
 
 `nava_worker` may read `kind`, beside `tenant_id`, `id` and `deleted_at`.
 

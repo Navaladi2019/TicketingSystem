@@ -131,7 +131,8 @@ func AllowList() map[string]Policy {
 // sync's reach. principals_external_select, principals_external_insert and
 // principals_external_update (ADR-017 D3, TICK-1534) are the reverse: they let
 // nava_portal read and create, and nava_app update, outside users only.
-// group_members_insert (TICK-1534) refuses an outside user as a group member.
+// group_members_insert and org_unit_members_insert (TICK-1534) refuse an
+// outside user as a member.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -160,7 +161,8 @@ const portalDueTable = "public.external_identity"
 //
 //nolint:gochecknoglobals // read-only, set once
 var pinnedNarrows = map[string]string{
-	"public.group_members.group_members_insert": portalDueTable,
+	"public.group_members.group_members_insert":       portalDueTable,
+	"public.org_unit_members.org_unit_members_insert": portalDueTable,
 }
 
 // pinnedRequiresFunction is pinnedRequires for a migration that creates no
@@ -206,8 +208,10 @@ func pinnedTenantPolicies() map[string]Policy {
 	notExternal := "(" + TenantPred("tenant_id") + " AND (kind <> 'external'::text))"
 	// ADR-017 D3 (TICK-1534): a tenant's outside users only.
 	external := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text))"
-	memberNotExternal := "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = group_members.tenant_id)" +
-		" AND (p.id = group_members.principal_id) AND (p.kind <> 'external'::text)))))"
+	memberNotExternal := func(table string) string {
+		return "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = " + table +
+			".tenant_id) AND (p.id = " + table + ".principal_id) AND (p.kind <> 'external'::text)))))"
+	}
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
@@ -221,13 +225,14 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'tenant_limits'::text))"},
 		"public.audit_log.audit_log_limits_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'tenant_limits'::text))", ""},
-		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
-		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
-		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
-		"public.principals.principals_external_select":  {"SELECT", "nava_portal", external, ""},
-		"public.principals.principals_external_insert":  {"INSERT", "nava_portal", "", external},
-		"public.principals.principals_external_update":  {"UPDATE", "nava_app", external, external},
-		"public.group_members.group_members_insert":     {"INSERT", "nava_groupsync", "", memberNotExternal},
+		"public.principals.principals_groupsync_select":   {"SELECT", "nava_groupsync", notExternal, ""},
+		"public.principals.principals_insert":             {"INSERT", "nava_groupsync", "", notExternal},
+		"public.principals.principals_update":             {"UPDATE", "nava_groupsync", notExternal, notExternal},
+		"public.principals.principals_external_select":    {"SELECT", "nava_portal", external, ""},
+		"public.principals.principals_external_insert":    {"INSERT", "nava_portal", "", external},
+		"public.principals.principals_external_update":    {"UPDATE", "nava_app", external, external},
+		"public.group_members.group_members_insert":       {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
+		"public.org_unit_members.org_unit_members_insert": {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +

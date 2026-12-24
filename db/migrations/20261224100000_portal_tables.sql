@@ -9,9 +9,10 @@
 --     live host before any tenant is known. Two columns by grant.
 --   * principals_external_*: nava_portal reads and creates outside users only;
 --     nava_app updates outside users only.
---   * group_members_insert also requires a principal that is not external, for
---     every role. No role may UPDATE group_members. Group sync writes its
---     principals in an earlier statement than its memberships.
+--   * group_members_insert and org_unit_members_insert also require a principal
+--     that is not external, for every role. No role may UPDATE a membership's
+--     principal. Group sync writes its principals in an earlier statement than
+--     its memberships.
 --   * tenants_tenant and external_access_settings_select also admit nava_portal.
 --   * external_identity_principal_fkey carries the kind, so an identity can
 --     never point at a member of staff.
@@ -23,8 +24,8 @@
 --     audit_log_subject_type_check mirrors internal/audit/subjects.
 --
 -- Locks: short ACCESS EXCLUSIVE locks on tenants, principals, group_members,
--- external_access_settings and audit_log for catalogue changes, bounded by
--- lock_timeout; no scan and no rewrite of an existing table. The indexes are on
+-- org_unit_members, external_access_settings and audit_log for catalogue
+-- changes, bounded by lock_timeout; no scan and no rewrite of an existing table. The indexes are on
 -- new, empty tables. The CHECK on audit_log is NOT VALID here and validated by
 -- the next migration.
 --
@@ -59,6 +60,11 @@ ALTER POLICY group_members_insert ON group_members
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
                 AND EXISTS (SELECT 1 FROM principals p
                             WHERE p.tenant_id = group_members.tenant_id AND p.id = group_members.principal_id
+                              AND p.kind <> 'external'));
+ALTER POLICY org_unit_members_insert ON org_unit_members
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+                AND EXISTS (SELECT 1 FROM principals p
+                            WHERE p.tenant_id = org_unit_members.tenant_id AND p.id = org_unit_members.principal_id
                               AND p.kind <> 'external'));
 
 CREATE TABLE portal_address (
@@ -360,6 +366,8 @@ ALTER TABLE principals FORCE ROW LEVEL SECURITY;
 DROP TABLE external_consent, external_session, external_bot_proof, external_code_day, external_challenge,
     external_invitation, external_identity, external_customer_domain, external_customer, portal_address;
 
+ALTER POLICY org_unit_members_insert ON org_unit_members
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 ALTER POLICY group_members_insert ON group_members
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 DROP POLICY principals_external_update ON principals;
