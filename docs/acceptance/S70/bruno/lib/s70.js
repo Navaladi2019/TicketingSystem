@@ -94,8 +94,10 @@ module.exports = ({ test, expect, bru, req, res }) => {
         support: { name: 'Support', contact: 'help@tenant.example' },
       };
     },
-    // No answer to an outside user names a member of staff.
+    // No answer to an outside user names a member of staff or carries priority, which every incident has and
+    // settings() does not open.
     noStaff() {
+      test('no hidden field in the answer', () => expect(K.body()).to.not.include('"priority"'));
       test('no staff name or id in the answer', () => {
         const text = K.body();
         for (const needle of [bru.getVar('staff_id'), bru.getVar('staff_label'), 'admin@tenant-a.test']) {

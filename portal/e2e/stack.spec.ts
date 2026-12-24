@@ -124,12 +124,27 @@ test("S70: an invited customer signs in, raises a ticket and follows it; nobody 
     json(`${CORE}/api/v1/records/incident/${ticketID}/comments`, { token: admin, method: "POST", headers: { "Idempotency-Key": `${visibility}-${run}` }, data: { visibility, body } })
   const staff = (await comment("public", "We are looking at it.")).data
   await comment("internal", "S70 INTERNAL: do not show this.")
+  // Staff set a field that isn't open to customers.
+  const recordURL = `${CORE}/api/v1/records/incident/${ticketID}`
+  const stored = await json(recordURL, { token: admin })
+  await json(recordURL, {
+    token: admin,
+    method: "PATCH",
+    headers: { "If-Match": stored.etag, "Idempotency-Key": `priority-${run}`, "Content-Type": "application/merge-patch+json" },
+    data: { data: { priority: 1 } },
+  })
+  expect((await json(recordURL, { token: admin })).data.data.priority).toBe(1)
   await page.reload()
   await expect(page.getByText("We are looking at it.")).toBeVisible()
   await expect(page.locator("body")).not.toContainText("S70 INTERNAL")
   await page.screenshot({ path: `${SHOTS}/2-pat-ticket.png`, fullPage: true })
   await page.getByRole("link", { name: "Back to my tickets" }).click()
-  await expect(page.getByRole("link", { name: new RegExp(`S70 ${run}`) })).toHaveCount(1)
+  // Only this ticket: the header row and one more. Its link is the ticket number.
+  const ticketLink = page.getByRole("link", { name: stored.data.number, exact: true })
+  await expect(ticketLink).toBeVisible()
+  await expect(page.getByRole("row")).toHaveCount(2)
+  // Soft: a blank summary fails the kit, but the steps after it still run.
+  await expect.soft(page.getByRole("cell", { name: `S70 ${run}: my invoice is wrong` })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/2-pat-tickets.png`, fullPage: true })
 
   // 3. A stranger sees the same screen and gets no mail.
@@ -163,7 +178,7 @@ test("S70: an invited customer signs in, raises a ticket and follows it; nobody 
   const users = (await json(`${CORE}/api/v1/external-users?limit=200`, { token: admin })).data.items as { id: string; email: string }[]
   const patID = users.find((u) => u.email === PAT)!.id
   await json(`${CORE}/api/v1/external-users/${patID}:disable`, { token: admin, method: "POST", headers: { "Idempotency-Key": `disable-${run}` } })
-  await page.getByRole("link", { name: new RegExp(`S70 ${run}`) }).click()
+  await ticketLink.click()
   await expect(page.getByText("Your session has ended. Sign in again to continue.")).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/4-disabled.png`, fullPage: true })
 
@@ -172,8 +187,10 @@ test("S70: an invited customer signs in, raises a ticket and follows it; nobody 
   await page.goto(ticketURL)
   await heading(page, "This page isn't available")
 
-  // Nothing Pat's browser received names a member of staff.
+  // Nothing Pat's browser received names a member of staff or carries a hidden field.
   const received = answers.join("\n")
+  expect(received).toContain("We are looking at it.")
+  expect(received).not.toContain('"priority"')
   expect(received).not.toContain(staff.author_id)
   expect(received).not.toContain("admin@tenant-a.test")
   expect(received).not.toContain("S70 INTERNAL")
