@@ -32,6 +32,22 @@ codes:
     status: 403
     title: Origin not allowed
     detail: The Origin of the request is not on the allowed origins of this client.
+  - code: bot_proof_refused
+    status: 403
+    title: Check not passed
+    detail: The puzzle was not solved, has expired or was already used. Get a new one and try again.
+  - code: code_refused
+    status: 401
+    title: Code not accepted
+    detail: The code is wrong, has expired or was already used. Ask for a new one.
+  - code: consent_required
+    status: 422
+    title: Consent required
+    detail: Accept the current consent text to sign in. No try was used.
+  - code: invalid_email
+    status: 422
+    title: Not an email address
+    detail: The email address is not one a code can be sent to.
   - code: forbidden
     status: 403
     title: Forbidden
