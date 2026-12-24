@@ -20,6 +20,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 > **Corrected by [[ADR-017-E1-product-review-fixes]]** (ACCEPTED 2026-12-11): D5, D6, D9, D11, D12, D17, D18 and the claim route.
 >
 > **Corrected by [[ADR-017-E2-cleanup-audit-admin]]** (ACCEPTED 2026-12-11): D4, D12, D14, the Annex and RFC-039 §3 and S15.
+>
+> **Corrected by [[ADR-017-E3-company-sign-in-steps]]** (ACCEPTED 2026-12-24): D5, D10, D11 and the API test scenarios for `POST /portal/code`, `GET /portal/config` and `/portal/sso/*`.
 
 ## In plain words
 
@@ -84,7 +86,7 @@ Every operation: each documented status; invalid input writes nothing; a replay 
 | `GET /portal/config` | 200 named fields only, never accepted domains. Unknown, retired, suspended and switched-off hosts: one identical 404. |
 | `POST /portal/code` | 202, byte-identical for known, unknown, blocked, uninvited, and past the cap. 403 wrong or missing `Origin`. 429. Replayed bot proof refused. |
 | `POST /portal/code/verify` | 200 sets the cookie. Wrong, expired, sixth try, another browser, another tenant's code: one identical 401, nothing written. Two at once: one principal. Pending: no cookie. |
-| `GET /portal/sso/start`, `/callback` | 302. Wrong state, nonce or issuer, replay, started at B and finished at A, email outside accepted domains: refused, nothing written. |
+| `GET /portal/sso/start`, `/callback/{connection_id}` (one per connection: E3-5) | 302. Wrong state, nonce or issuer, replay, started at B and finished at A, email outside accepted domains: refused, nothing written. |
 | `POST /portal/guest`, `/guest/lookup` | 201, 200. Wrong, revoked and other-tenant codes: one identical 401. 429. |
 | `POST /portal/logout` | 204; the cookie then gets 401. |
 | `GET/PUT …/settings/external-access` | 200; 403 non-admin; 412 stale; 422 for D17 or an unknown field. Each switch off ends live sessions. |
