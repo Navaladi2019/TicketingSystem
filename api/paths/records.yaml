@@ -139,6 +139,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: createRecord
       x-nava-external: true
@@ -169,6 +171,8 @@ paths:
         with the pointer of the group property, one body for every case,
         and writes nothing. An unknown entity type gives the 404 of
         getRecord, byte for byte, with no `instance`.
+        An outside user may create 10 records in any hour; the next is 429
+        `rate_limited` with `Retry-After`, and writes nothing.
         Sending a property the ACL's field masks do not let the caller write,
         or one no `write` rule that matches the new record lists in its
         `fields` (the caller's own id as requester and the initial state
@@ -301,6 +305,8 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
     patch:
       operationId: patchRecord
@@ -496,6 +502,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/records/{entity}/{id}/comments:
     post:
       operationId: addRecordComment
@@ -629,6 +637,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/records/{entity}/{id}/transitions:
     get:
       operationId: listRecordTransitions
@@ -681,6 +691,8 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: transitionRecord

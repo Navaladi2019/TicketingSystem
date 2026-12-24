@@ -944,7 +944,7 @@ export interface paths {
         put?: never;
         /**
          * Create a record of an entity type
-         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
+         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. An outside user may create 10 records in any hour; the next is 429 `rate_limited` with `Retry-After`, and writes nothing. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
          */
         post: operations["createRecord"];
         delete?: never;
@@ -2196,6 +2196,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getMyTimeZone: {
@@ -2761,6 +2762,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createEntityType: {
@@ -2824,6 +2826,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listEntityTypeBackfillFailures: {
@@ -3352,6 +3355,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listNumberFormats: {
@@ -3879,6 +3883,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     putTenantTheme: {
@@ -4235,6 +4240,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createRecord: {
@@ -4321,6 +4327,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     patchRecord: {
@@ -4424,6 +4431,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listRecordComments: {
@@ -4459,6 +4467,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     addRecordComment: {
@@ -4544,6 +4553,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     transitionRecord: {

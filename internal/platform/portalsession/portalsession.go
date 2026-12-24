@@ -106,7 +106,8 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 		network, trusted := c.cfg.Rules.Client(r)
 		if !trusted {
 			c.log.WarnContext(r.Context(), "portal address named by a peer outside NAVA_TRUSTED_PROXIES")
-			c.refuse(w, r, problem.NotFound)
+			c.count(r.Context(), string(problem.NotFound))
+			c.reg.Write(w, r, problem.NotFound)
 			return
 		}
 		if d := c.networks.Allow(network); !d.Allowed {
@@ -123,7 +124,8 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 		case strings.HasPrefix(p, "/api/v1/") && p != "/api/v1/operator" && !strings.HasPrefix(p, "/api/v1/operator/"):
 			api.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), hostKey{}, host)))
 		default:
-			c.refuse(w, r, problem.NotFound)
+			c.count(r.Context(), string(problem.NotFound))
+			c.reg.Write(w, r, problem.NotFound)
 		}
 	})
 }
@@ -138,23 +140,27 @@ func (c *Checker) Middleware(next http.Handler) http.Handler {
 		cookies := r.CookiesNamed(portalcookie.Name)
 		if len(cookies) > 0 && len(r.Header.Values("Authorization")) > 0 {
 			c.unauthenticated(ctx, "cookie and Authorization header")
-			c.refuse(w, r, problem.Forbidden)
+			c.count(r.Context(), string(problem.Forbidden))
+			c.reg.Write(w, r, problem.Forbidden)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !c.cfg.Rules.SameOrigin(r, host) {
 			c.unauthenticated(ctx, "Origin is not this address")
-			c.refuse(w, r, problem.OriginNotAllowed)
+			c.count(r.Context(), string(problem.OriginNotAllowed))
+			c.reg.Write(w, r, problem.OriginNotAllowed)
 			return
 		}
 		if host == "" || len(cookies) != 1 {
 			c.unauthenticated(ctx, "no single session cookie")
-			c.refuse(w, r, problem.InvalidToken)
+			c.count(r.Context(), string(problem.InvalidToken))
+			c.reg.Write(w, r, problem.InvalidToken)
 			return
 		}
 		tok, ok := c.cfg.Key.Parse(cookies[0].Value)
 		if !ok {
 			c.unauthenticated(ctx, "bad signature")
-			c.refuse(w, r, problem.InvalidToken)
+			c.count(r.Context(), string(problem.InvalidToken))
+			c.reg.Write(w, r, problem.InvalidToken)
 			return
 		}
 		if d := c.cookies.Allow(tok); !d.Allowed {
@@ -174,7 +180,8 @@ func (c *Checker) Middleware(next http.Handler) http.Handler {
 		if why != "" {
 			// The signature held, so the tenant in the cookie is one we wrote.
 			c.unauthenticated(ctx, why, slog.String("tenant_id", tok.TenantID.String()))
-			c.refuse(w, r, problem.InvalidToken)
+			c.count(r.Context(), string(problem.InvalidToken))
+			c.reg.Write(w, r, problem.InvalidToken)
 			return
 		}
 		c.count(ctx, "ok")
@@ -194,16 +201,10 @@ func (c *Checker) count(ctx context.Context, result string) {
 	c.requests.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
 }
 
-// refuse counts and writes a refusal. Every 401 has the same body, so it does
-// not say which check failed.
-func (c *Checker) refuse(w http.ResponseWriter, r *http.Request, code problem.Code) {
-	c.count(r.Context(), string(code))
-	c.reg.Write(w, r, code)
-}
-
 func (c *Checker) limited(w http.ResponseWriter, r *http.Request, d ratelimit.Decision) {
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(d.RetryAfter.Seconds())))))
-	c.refuse(w, r, problem.RateLimited)
+	c.count(r.Context(), string(problem.RateLimited))
+	c.reg.Write(w, r, problem.RateLimited)
 }
 
 // unauthenticated logs a refusal by a fixed reason, never the cookie or a header.
