@@ -74,6 +74,7 @@ type Options struct {
 type handler struct {
 	Options
 	networks *ratelimit.Keyed[netip.Prefix]
+	role     *roleGate
 }
 
 var _ portalapi.ServerInterface = (*handler)(nil)
@@ -95,7 +96,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("portal: %w", err)
 	}
-	h := &handler{Options: o, networks: ratelimit.NewKeyed[netip.Prefix](networkPerSecond, networkBurst, o.Now)}
+	h := &handler{Options: o, networks: ratelimit.NewKeyed[netip.Prefix](networkPerSecond, networkBurst, o.Now), role: &roleGate{db: o.Pool}}
 	contract := apihttp.New(spec, o.Registry, o.Log, "")
 	mux := http.NewServeMux()
 	portalapi.HandlerWithOptions(h, portalapi.StdHTTPServerOptions{
@@ -106,9 +107,9 @@ func NewHandler(o Options) (http.Handler, error) {
 	return httpobs.Middleware(o.Log, o.Telemetry, h.edge(contract.Wrap(mux))), nil
 }
 
-// edge refuses what needs no database: a host that is no portal address or a
-// peer that is not our proxy (404), a network over the ceiling (429), and a
-// write from another page (403). It hands next the same *http.Request, which
+// edge refuses a host that is no portal address or a peer that is not our
+// proxy (404), a network over the ceiling (429), everyone until the database
+// role is confirmed (500), and a write from another page (403). It hands next the same *http.Request, which
 // httpobs needs.
 func (h *handler) edge(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +126,10 @@ func (h *handler) edge(next http.Handler) http.Handler {
 		if d := h.networks.Allow(network); !d.Allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(d.RetryAfter.Seconds())))))
 			h.Registry.Write(w, r, problem.RateLimited)
+			return
+		}
+		if err := h.role.confirm(r.Context()); err != nil {
+			h.Registry.WriteError(w, r, h.Log, problem.InternalError, err)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !h.Hosts.SameOrigin(r, host) {

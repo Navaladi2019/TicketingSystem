@@ -2,7 +2,7 @@
 // support addresses (ADR-017 D6): http://<slug>.portal.localhost:<port>. It
 // sends /portal to nava-portal and everything else to nava-core, keeps the Host
 // header, and overwrites X-Real-IP. An installation uses its own proxy with the
-// same rules (docs/operations/support-portal.md).
+// same rules (docs/operator/support-portal.md).
 package main
 
 import (

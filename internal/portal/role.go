@@ -33,11 +33,20 @@ func AssertRole(ctx context.Context, db RowQuerier) error {
 	return nil
 }
 
-// roleGate holds every visitor back until AssertRole has passed once. The
-// service can so start with its database down.
+// roleGate holds every visitor back until AssertRole has passed once, so the
+// service can start while its database is down.
 type roleGate struct {
 	db        RowQuerier
 	confirmed atomic.Bool
 }
 
-func (g *roleGate) confirm(context.Context) error { return nil }
+func (g *roleGate) confirm(ctx context.Context) error {
+	if g.confirmed.Load() {
+		return nil
+	}
+	if err := AssertRole(ctx, g.db); err != nil {
+		return err
+	}
+	g.confirmed.Store(true)
+	return nil
+}

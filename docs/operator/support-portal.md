@@ -67,7 +67,7 @@ A mail is sent after the visitor has the answer. A failed mail is not retried, a
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `NAVA_PORTAL_DATABASE_URL` | required | through PgBouncer, as `nava_portal`. `/readyz` fails for any other role |
+| `NAVA_PORTAL_DATABASE_URL` | required | through PgBouncer, as `nava_portal`. With any other role `/readyz` fails and nobody is served |
 | `NAVA_PORTAL_ADDR`, `NAVA_ADMIN_ADDR` | `:8082`, `:9090` | the proxy's listener; `/metrics`, `/healthz` and `/readyz`. Never publish the second |
 | `NAVA_PORTAL_PUZZLE_BITS` | 18 | work a browser does before each code. One more doubles it |
 | `NAVA_PORTAL_NEW_CODES_PER_DAY` | 2000 | codes one tenant sends in a UTC day to addresses it does not know yet. A tenant can only lower it |
@@ -83,7 +83,7 @@ The limit of 20 requests a second and the mail alert are counted in each process
 | `nava_mail_messages_total{result="failed"}` rises; log `mail not sent` | the relay refuses or cannot be reached. Nobody new can sign in, and visitors are not told |
 | `nava_mail_messages_total{result="dropped"}` rises | the queue of 1,000 is full: the relay is too slow |
 | log `more mails today than the alert level` | unusual volume. `external_code_day` holds each tenant's count for the day |
-| `/readyz` is 503 | the database cannot be reached, or the role is wrong |
+| `/readyz` is 503 | the database cannot be reached, or the role is wrong. Until the right role has been confirmed once, every visitor gets a 500 and the log names the role |
 
 Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `result`. No log line holds an address, a code or a cookie.
 

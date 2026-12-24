@@ -167,8 +167,8 @@ func (h *handler) challenge(ctx context.Context, tx pgx.Tx, s site, a address, b
 	return send, nil
 }
 
-// signedIn is what a verification did. refused means the code was wrong and
-// the try is counted; every other refusal is an error and writes nothing.
+// signedIn is what a verification did. refused means the code was wrong or
+// the address may not sign in, and the try is counted; every other refusal is an error and writes nothing.
 type signedIn struct {
 	refused    bool
 	registered bool
@@ -222,10 +222,10 @@ func (h *handler) signIn(ctx context.Context, tx pgx.Tx, s site, a address, brow
 	case err != nil:
 		return signedIn{}, fmt.Errorf("portal: take a try: %w", err)
 	}
-	if ok, _ := v.admitted(s.settings, a); !ok {
-		return signedIn{}, errCode // after the try, so the work is alike; the rollback takes the try back
-	}
-	if got := h.CodeKey.codeHMAC(s.tenant, challenge, a.full, code); !hmac.Equal(got[:], want) {
+	// One refusal for both, which commits the try: were it rolled back for an
+	// address that may not sign in, the faster answer would tell.
+	ok, _ := v.admitted(s.settings, a)
+	if got := h.CodeKey.codeHMAC(s.tenant, challenge, a.full, code); !hmac.Equal(got[:], want) || !ok {
 		return signedIn{refused: true}, nil
 	}
 	if _, err := tx.Exec(ctx, useCodeSQL, s.tenant, challenge); err != nil {

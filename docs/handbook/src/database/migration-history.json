@@ -2002,7 +2002,15 @@
     },
     {
       "file": "20261222020000_tenant_abandon.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "f2b65c36e",
+      "date": "2026-12-24",
+      "pr": "1430",
+      "story": "",
+      "tickets": [
+        "TICK-1521",
+        "TICK-1522"
+      ]
     },
     {
       "file": "20261224100000_portal_tables.sql",
@@ -2010,6 +2018,10 @@
     },
     {
       "file": "20261224100100_portal_tables_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261224110000_external_session_length.sql",
       "on_main": false
     }
   ]

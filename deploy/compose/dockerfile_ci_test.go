@@ -122,7 +122,9 @@ func flatten(t *testing.T, stages []stage, i int) finalStage {
 }
 
 // realGoServices are the deploy/compose/<dir>/Dockerfile files that build a
-// Go binary (a build stage running go build) and the binary each copies.
+// Go binary (a build stage running go build) and the binary each copies. The
+// development tools of compose.portal.yaml are no service: one image holds two
+// binaries, and no CI stack runs it (TestPortalDevImageStaysInTheOverlay).
 func realGoServices(t *testing.T) map[string]finalStage {
 	t.Helper()
 	files, err := filepath.Glob("*/Dockerfile")
@@ -132,6 +134,9 @@ func realGoServices(t *testing.T) map[string]finalStage {
 	copyRe := regexp.MustCompile(`^COPY\s+--from=\S+\s+/out/(\S+)\s`)
 	out := map[string]finalStage{}
 	for _, f := range files {
+		if filepath.Base(filepath.Dir(f)) == portalDevImage {
+			continue
+		}
 		stages := parseDockerfile(t, f)
 		goBuild := false
 		for _, st := range stages[:len(stages)-1] {
@@ -160,6 +165,23 @@ func realGoServices(t *testing.T) map[string]finalStage {
 		t.Fatal("no Go service Dockerfile under deploy/compose")
 	}
 	return out
+}
+
+const portalDevImage = "nava-portal-dev"
+
+// The base stack must not use the image realGoServices skips: it would then be
+// built in CI with no check against Dockerfile.ci.
+func TestPortalDevImageStaysInTheOverlay(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(portalDevImage, "Dockerfile")); err != nil {
+		t.Errorf("realGoServices skips an image that is gone: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), portalDevImage) {
+		t.Errorf("compose.yaml uses %s", portalDevImage)
+	}
 }
 
 // variantOf maps a Dockerfile.ci target that is a build variant of a real
