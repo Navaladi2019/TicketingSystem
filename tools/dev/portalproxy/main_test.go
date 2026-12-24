@@ -36,7 +36,14 @@ func TestProxy(t *testing.T) {
 			t.Errorf("%s = %q, want it at %s with the visitor's own address", path, got, want)
 		}
 	}
-	if _, err := newProxy("nava-portal", "http://nava-core"); err == nil {
-		t.Error("a target without a scheme is accepted")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/-/healthz", nil))
+	if w.Code != http.StatusOK || w.Body.String() != "ok\n" {
+		t.Errorf("healthz = %d %q, want the proxy's own answer", w.Code, w.Body)
+	}
+	for _, bad := range [][2]string{{"nava-portal", "http://nava-core"}, {"http://nava-portal", "nava-core"}} {
+		if _, err := newProxy(bad[0], bad[1]); err == nil {
+			t.Errorf("%v: a target without a scheme is accepted", bad)
+		}
 	}
 }

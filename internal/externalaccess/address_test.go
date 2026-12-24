@@ -8,6 +8,15 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 )
 
+func TestPublicMailDomain(t *testing.T) {
+	t.Parallel()
+	for d, want := range map[string]bool{"gmail.com": true, "yahoo.co.uk": true, "acme.example": false, "mail.gmail.com": false, "": false} {
+		if got := externalaccess.PublicMailDomain(d); got != want {
+			t.Errorf("PublicMailDomain(%q) = %v, want %v", d, got, want)
+		}
+	}
+}
+
 func TestNormalizeEmail(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string][2]string{
@@ -23,7 +32,7 @@ func TestNormalizeEmail(t *testing.T) {
 	for _, in := range []string{
 		"", "ana", "@acme.example", "ana@", "ana@acme", "a na@acme.example", "ana@acme.example\r\nBcc: x@y.example",
 		"<ana@acme.example>", `"a b"@acme.example`, "a@b@acme.example", ".a@acme.example", "a..b@acme.example",
-		"ana@-acme.example", "ana@\u212Aelvin.example", strings.Repeat("a", 65) + "@acme.example",
+		"ana@-acme.example", "ana@\u212Aelvin.example", "ana@" + strings.Repeat("b", 64) + ".example", strings.Repeat("a", 65) + "@acme.example",
 	} {
 		if addr, _, err := externalaccess.NormalizeEmail(in); !errors.Is(err, externalaccess.ErrInvalidEmail) || addr != "" {
 			t.Errorf("NormalizeEmail(%q) = %q, %v, want ErrInvalidEmail", in, addr, err)

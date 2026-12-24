@@ -555,6 +555,7 @@ func TestDailyCap(t *testing.T) {
 			t.Errorf("%s: mailed %v, want %v", doc, got, want)
 		}
 	}
+	e.settings(t, e.a, closed)
 	e.exec(t, "UPDATE external_code_day SET day = day - 1 WHERE tenant_id = $1", e.a)
 	if !mailed("tomorrow@accepted.example") {
 		t.Error("yesterday's codes count today")

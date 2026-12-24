@@ -74,7 +74,7 @@ func TestReadAddress(t *testing.T) {
 			t.Errorf("readAddress(%q) = %+v, %v, want %+v", in, got, ok, want)
 		}
 	}
-	for _, in := range []string{"", "ana", "ana@", "@acme.example", "b\u00fcro@acme.example", "a@b@c.example", "ana@acme.example\nBcc: b@c.example"} {
+	for _, in := range []string{"", "ana", "ana@", "@acme.example", "b\u00fcro@acme.example", "ana@\u00fc_.example", "a@b@c.example", "ana@acme.example\nBcc: b@c.example"} {
 		if got, ok := readAddress(in); ok {
 			t.Errorf("readAddress(%q) = %+v, want refused", in, got)
 		}

@@ -3,10 +3,15 @@ package smtp_test
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"errors"
 	"io"
+	"log"
 	"mime"
 	"mime/quotedprintable"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	netmail "net/mail"
 	"strings"
 	"testing"
@@ -19,7 +24,7 @@ import (
 )
 
 // relay is a scripted SMTP server for one connection. refuse maps a command to
-// the reply it gets instead of success. It sends what it was told on lines and
+// the reply it gets instead of success, "." being the end of the message. It sends what it was told on lines and
 // the message on data.
 func relay(t *testing.T, refuse map[string]string) (addr string, data chan string, lines chan string) {
 	t.Helper()
@@ -66,6 +71,10 @@ func relay(t *testing.T, refuse map[string]string) (addr string, data chan strin
 						break
 					}
 					b.WriteString(strings.TrimPrefix(l, ".")) // undo dot-stuffing
+				}
+				if reply, ok := refuse["."]; ok {
+					say(reply)
+					continue
 				}
 				data <- b.String()
 				say("250 taken")
@@ -132,6 +141,57 @@ func TestSendErrorHoldsNoAddressOrRelayText(t *testing.T) {
 	err := sender(t, addr, smtp.TLSNone).Send(t.Context(), mail.Message{To: "ana@acme.example", Subject: "s", Body: "7KQ4M2XR"})
 	if err == nil || !strings.Contains(err.Error(), "550") || strings.Contains(err.Error(), "ana") || strings.Contains(err.Error(), "no such user") {
 		t.Errorf("err = %v, want the stage and 550 only", err)
+	}
+}
+
+// Each step the relay can refuse ends the sending with that step and the code.
+func TestSendReportsTheRefusedStep(t *testing.T) {
+	t.Parallel()
+	offer := "250-relay.example\r\n250 STARTTLS"
+	for name, c := range map[string]struct {
+		tls    string
+		refuse map[string]string
+		want   string
+	}{
+		"greeting reply": {smtp.TLSNone, map[string]string{"EHLO": "421 busy", "HELO": "421 busy"}, "421"},
+		"starttls":       {smtp.TLSStartTLS, map[string]string{"EHLO": offer, "STARTTLS": "454 no ana@acme.example"}, "starttls: the relay answered 454"},
+		"sender":         {smtp.TLSNone, map[string]string{"MAIL": "553 no"}, "mail from: the relay answered 553"},
+		"data":           {smtp.TLSNone, map[string]string{"DATA": "451 no"}, "data: the relay answered 451"},
+		"message":        {smtp.TLSNone, map[string]string{".": "554 spam from ana@acme.example"}, "data: the relay answered 554"},
+	} {
+		addr, data, _ := relay(t, c.refuse)
+		err := sender(t, addr, c.tls).Send(t.Context(), mail.Message{To: "ana@acme.example", Subject: "s", Body: "b"})
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "ana") {
+			t.Errorf("%s: err = %v, want %q and no address", name, err, c.want)
+		}
+		if len(data) != 0 {
+			t.Errorf("%s: the relay took the message", name)
+		}
+	}
+}
+
+// Nothing is sent to a relay whose certificate nobody vouches for, or to one
+// that speaks no TLS where TLS comes first.
+func TestSendChecksTheRelaysCertificate(t *testing.T) {
+	t.Parallel()
+	s := httptest.NewUnstartedServer(http.NotFoundHandler())
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.StartTLS()
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second) // an HTTPS server sends no greeting
+	defer cancel()
+	err := sender(t, s.Listener.Addr().String(), smtp.TLSImplicit).Send(ctx, mail.Message{To: "ana@acme.example"})
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
+		t.Errorf("err = %v, want the certificate refused", err)
+	}
+	addr, _, lines := relay(t, nil)
+	if err := sender(t, addr, smtp.TLSImplicit).Send(t.Context(), mail.Message{To: "ana@acme.example"}); err == nil || strings.Contains(err.Error(), "ana") {
+		t.Errorf("err = %v, want a refusal without the address", err)
+	}
+	for len(lines) > 0 {
+		if l := <-lines; strings.HasPrefix(l, "MAIL") {
+			t.Errorf("said %q in clear text", l)
+		}
 	}
 }
 

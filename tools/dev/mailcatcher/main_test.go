@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -63,5 +65,52 @@ func TestKeepsTheLastMails(t *testing.T) {
 	}
 	if got := b.newest(); len(got) != keep || got[0].Subject != fmt.Sprint(keep+4) {
 		t.Errorf("%d mails, newest %s", len(got), got[0].Subject)
+	}
+}
+
+// What is not a whole mail is not kept.
+func TestKeepsNoHalfMail(t *testing.T) {
+	t.Parallel()
+	b := &box{}
+	talk := func(lines ...string) (replies []string) {
+		client, server := net.Pipe()
+		done := make(chan struct{})
+		go func() { defer close(done); defer func() { _ = server.Close() }(); b.session(server) }()
+		in := bufio.NewReader(client)
+		read := func() {
+			if l, err := in.ReadString('\n'); err == nil {
+				replies = append(replies, l[:3])
+			}
+		}
+		read()
+		for _, l := range lines {
+			_, _ = io.WriteString(client, l+"\r\n")
+			read()
+		}
+		_ = client.Close()
+		<-done
+		return replies
+	}
+	got := talk("NOOP", "DATA", "MAIL FROM:<a@b.example>", "RCPT TO:<c@d.example>", "RSET", "DATA", "VRFY x", "QUIT")
+	if want := "220 250 502 250 250 250 502 502 221"; strings.Join(got, " ") != want {
+		t.Errorf("replies = %v, want %s", got, want)
+	}
+	for name, rest := range map[string]string{
+		"cut off":  "Subject: x",
+		"too long": strings.Repeat("x", maxMessage),
+	} {
+		if _, err := readData(bufio.NewReader(strings.NewReader(rest + "\r\n.x\r\n"))); err == nil {
+			t.Errorf("%s: read as a whole mail", name)
+		}
+	}
+	if n := len(b.newest()); n != 0 {
+		t.Errorf("%d mails kept, want 0", n)
+	}
+}
+
+func TestKeepsAMailWithoutHeadersAsItIs(t *testing.T) {
+	t.Parallel()
+	if m := parse("no headers here", "a@b.example", "c@d.example"); m.Body != "no headers here" || m.To != "c@d.example" {
+		t.Errorf("parse = %+v", m)
 	}
 }
