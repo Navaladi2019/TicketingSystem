@@ -52,7 +52,7 @@ func TestOutsideRefusalFailsClosed(t *testing.T) {
 	}
 	staff := outside
 	staff.Kind = identity.PrincipalKindUser
-	if err := h.outsideRefusal(t.Context(), staff, "case", in); err != error(in) {
+	if err := h.outsideRefusal(t.Context(), staff, "case", in); !errors.Is(err, in) {
 		t.Errorf("staff: %+v, want the error itself", err)
 	}
 }
