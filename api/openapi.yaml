@@ -52,6 +52,10 @@ paths:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1abandon"
   /api/v1/operator/tenants/{tenant}/audit:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1audit"
+  /api/v1/operator/portal-addresses:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses"
+  /api/v1/operator/portal-addresses/{host}:retire:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses~1{host}:retire"
   /api/v1/operator/tenants/{tenant}/limits:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
@@ -104,6 +108,24 @@ paths:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1access-two-person"
   /api/v1/tenant/settings/theme:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1theme"
+  /api/v1/tenant/settings/external-access:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1external-access"
+  /api/v1/external-customers:
+    $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers"
+  /api/v1/external-customers/{id}:
+    $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers~1{id}"
+  /api/v1/external-invitations:
+    $ref: "paths/external-invitations.yaml#/paths/~1api~1v1~1external-invitations"
+  /api/v1/external-invitations/{id}:
+    $ref: "paths/external-invitations.yaml#/paths/~1api~1v1~1external-invitations~1{id}"
+  /api/v1/external-users:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users"
+  /api/v1/external-users/{id}:approve:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:approve"
+  /api/v1/external-users/{id}:disable:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:disable"
+  /api/v1/external-users/{id}:enable:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:enable"
   /api/v1/workflow-definitions/{key}:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:

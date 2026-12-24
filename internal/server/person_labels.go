@@ -7,12 +7,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
-// defaultSupportName labels staff to an outside user when the tenant has no
-// display name (ADR-017-E1 E1-7; S70 adds the tenant's own support name).
+// defaultSupportName labels staff to an outside user when the tenant set
+// neither a support name nor a display name (ADR-017-E1 E1-7).
 const defaultSupportName = "Support"
+
+// otherOutsideLabel labels another outside person: a ticket moved between
+// customers keeps the earlier requester's comments, which are not support's.
+const otherOutsideLabel = "Another person"
 
 // personLabels decides how a comment's author or a change's actor is shown
 // to the caller (ADR-017-E1 E1-7). Staff see every id and no label. An
@@ -26,8 +31,9 @@ type personLabels struct {
 }
 
 // personLabelsFor reads, in tx, what the caller's labels need: nothing for
-// staff; for an outside user the tenant's display name and the kind of each
-// person in ids who is not the caller.
+// staff; for an outside user the support name of the tenant's outside-access
+// settings, or its display name, and the kind of each person
+// in ids who is not the caller.
 func personLabelsFor(ctx context.Context, tx pgx.Tx, p identity.Principal, ids []uuid.UUID) (*personLabels, error) {
 	l := &personLabels{caller: p, kinds: map[uuid.UUID]string{}}
 	if p.Kind != identity.PrincipalKindExternal {
@@ -49,6 +55,13 @@ func personLabelsFor(ctx context.Context, tx pgx.Tx, p identity.Principal, ids [
 	l.support = defaultSupportName
 	if name != nil {
 		l.support = *name
+	}
+	s, err := externalaccess.Load(ctx, tx)
+	if err != nil {
+		return nil, fmt.Errorf("server: %w", err)
+	}
+	if s.Support.Name != "" {
+		l.support = s.Support.Name
 	}
 	rows, err := tx.Query(ctx, `SELECT id, kind FROM principals WHERE tenant_id = $1 AND id = ANY($2::uuid[])`, p.TenantID, others)
 	if err != nil {
@@ -81,15 +94,14 @@ func (l *personLabels) show(person *uuid.UUID) (*uuid.UUID, *string) {
 	return nil, &label
 }
 
-// labelFor is the label of another person, by their principal kind. Every
-// kind reads as the tenant's support name, so no person is ever named. That
-// includes another outside person, whose comment on a ticket since moved to
-// the caller would read as support's: S70 must change this before outside
-// users can sign in, giving kind external its own neutral label together with
-// its guest identity's "Guest" (ADR-017-E1 E1-7).
+// labelFor is the label of another person, by their principal kind. No person
+// is ever named: another outside person reads as someone else, never as
+// support, and everyone else, an unknown or missing kind included, as the
+// tenant's support name. A guest reads as another person too, until S72 gives
+// guests their own label (ADR-017-E1 E1-7).
 func (l *personLabels) labelFor(kind string) string {
-	if kind == identity.PrincipalKindUser || kind == identity.PrincipalKindIntegration {
-		return l.support
+	if kind == identity.PrincipalKindExternal {
+		return otherOutsideLabel
 	}
-	return l.support // external (until S70), unknown or missing: names no person either
+	return l.support
 }

@@ -635,6 +635,138 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/portal-addresses:
+    get:
+      operationId: listPortalAddresses
+      summary: List a tenant's support addresses (operator token only)
+      description: >
+        The live address first, then the retired ones. Served by
+        `nava-onboard`; `nava-core` answers 501. An unknown tenant is
+        404.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The tenant's addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalAddressList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createPortalAddress
+      summary: Give a tenant its support address (operator token only)
+      description: >
+        The address is `<slug>.<NAVA_PORTAL_DOMAIN>`. A host belongs
+        to one tenant for ever: one given out before, retired or not,
+        is 409 `host_taken`. A tenant has one live address (409
+        `tenant_has_address`). An unknown tenant, or one whose setup
+        was cancelled, is 404. It takes no `Idempotency-Key`:
+        repeating the call answers 200 with the same address and
+        writes nothing. The change is in the platform audit log. 501
+        while the operator has set no portal domain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePortalAddressRequest"
+      responses:
+        "200":
+          description: The tenant already has this address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalAddress"
+        "201":
+          description: The new address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalAddress"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/portal-addresses/{host}:retire:
+    post:
+      operationId: retirePortalAddress
+      summary: Retire a tenant's support address for good (operator token only)
+      description: >
+        The support page at this address stops, and the host is never
+        given out again, to any tenant. The body names the tenant, so
+        an address is never retired by its name alone; a host that is
+        not the tenant's is 404. It takes no `Idempotency-Key`:
+        repeating the call answers the same and writes nothing.
+      parameters:
+        - name: host
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 253
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetirePortalAddressRequest"
+      responses:
+        "200":
+          description: The retired address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalAddress"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     OperatorTenant:
@@ -662,6 +794,46 @@ components:
         minLength: 1
         maxLength: 255
   schemas:
+    CreatePortalAddressRequest:
+      description: >
+        An object `{tenant_id, slug}`, both strings. Kept as the request bytes
+        (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`,
+        not a schema 400. `slug` is one host name label of 1 to 63 of
+        `[a-z0-9-]`, not at either end `-`, and not starting `xn--`.
+      x-go-type: json.RawMessage
+      properties:
+        tenant_id:
+          description: The tenant's id.
+        slug:
+          description: The first label of the address.
+    RetirePortalAddressRequest:
+      description: >
+        An object `{tenant_id}`. Kept as the request bytes
+        (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`.
+      x-go-type: json.RawMessage
+      properties:
+        tenant_id:
+          description: The tenant the address belongs to.
+    PortalAddress:
+      type: object
+      required: [host, tenant_id, retired_at]
+      properties:
+        host:
+          type: string
+        tenant_id:
+          type: string
+          format: uuid
+        retired_at:
+          type: [string, "null"]
+          format: date-time
+    PortalAddressList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalAddress"
     TenantSummary:
       type: object
       required: [id, display_name, state, state_version, domains, cleanup_pending, created_at]

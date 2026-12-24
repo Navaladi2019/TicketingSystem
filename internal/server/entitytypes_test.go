@@ -242,6 +242,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
 		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true, problem.TenantProvisioning: true,
 		problem.TenantAbandoned: true, problem.TenantNotAbandonable: true, problem.TenantBusy: true, problem.AbandonConflict: true, problem.AbandonIncomplete: true,
+		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

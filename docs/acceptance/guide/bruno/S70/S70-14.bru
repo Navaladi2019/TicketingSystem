@@ -1,0 +1,31 @@
+meta {
+  name: S70.14 putExternalAccessSettings 200: back to the defaults
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s70_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}
+
+docs {
+  Leaves the tenant as the folder found it on a fresh stack.
+}

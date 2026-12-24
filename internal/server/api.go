@@ -76,7 +76,19 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
 	}
+	invalidExternalAccess := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidExternalAccess, fe)
+	}
+	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidPortalAddress, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
+		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
+		"PUT " + baseURL + "/api/v1/external-customers/{id}":                  invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/external-invitations":                    invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/operator/portal-addresses":               invalidPortalAddress,
+		"POST " + baseURL + "/api/v1/operator/portal-addresses/{host}:retire": invalidPortalAddress,
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
@@ -185,7 +197,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
 	h.outsideCreates = ratelimit.NewWindow[outsideCaller](outsideCreatesPerHour, time.Hour, opts.clock)
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
@@ -400,6 +412,12 @@ type handlers struct {
 	stateChanges    metric.Int64Counter
 	// abandoner cancels a failed setup (WithOperatorAbandon); nil answers 501.
 	abandoner Abandoner
+	// addressPool (nava_onboard) and portalDomain serve the operator's support
+	// address routes (WithOperatorPortalAddresses); without them they answer 501.
+	addressPool  *pgxpool.Pool
+	portalDomain string
+	// newCodesPerDay is WithPortalNewCodesPerDay; nil is the default.
+	newCodesPerDay *int
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
@@ -697,6 +715,18 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.ExternalRequesterMissing:
 					h.reg.Write(w, r, problem.ExternalRequesterMissing, pe.fields...)
+					return
+				case problem.InvalidExternalAccess:
+					h.reg.Write(w, r, problem.InvalidExternalAccess, pe.fields...)
+					return
+				case problem.MethodNotAvailable:
+					h.reg.Write(w, r, problem.MethodNotAvailable, pe.fields...)
+					return
+				case problem.PublicDomain:
+					h.reg.Write(w, r, problem.PublicDomain, pe.fields...)
+					return
+				case problem.InvalidPortalAddress:
+					h.reg.Write(w, r, problem.InvalidPortalAddress, pe.fields...)
 					return
 				case problem.TriggerReference:
 					h.reg.Write(w, r, problem.TriggerReference, pe.fields...)

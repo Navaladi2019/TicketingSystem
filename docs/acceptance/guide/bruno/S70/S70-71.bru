@@ -1,0 +1,26 @@
+meta {
+  name: S70.71 createPortalAddress 201
+  type: http
+  seq: 71
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id":"00000000-0000-4000-8000-0000000000a1","slug":"{{s70_run}}"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s70_host', N.json().host);
+}

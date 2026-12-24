@@ -1,0 +1,27 @@
+meta {
+  name: S70.13 putExternalAccessSettings 422: a method not available yet
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s70_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"methods":{"oidc":true}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('method_not_available', 422);
+}

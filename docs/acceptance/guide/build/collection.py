@@ -2064,6 +2064,139 @@ bru.setVar('s75_new', b.tenant_id);"""),
     }
 
 
+# --------------------------------------------------------------------------- S70
+def s70():
+    v1 = "{{core_url}}/api/v1"
+    settings, customers = v1 + "/tenant/settings/external-access", v1 + "/external-customers"
+    invitations, users = v1 + "/external-invitations", v1 + "/external-users"
+    addresses = "{{onboard_url}}/api/v1/operator/portal-addresses"
+    customer, invitation = customers + "/{{s70_customer}}", invitations + "/{{s70_invitation}}"
+    nobody = "/00000000-0000-4000-8000-0000000000ff"
+    key = {"Idempotency-Key": "{{$guid}}"}
+    acme = '{"name":"Acme {{s70_run}}","domains":["{{s70_run}}.example"]}'
+    invite = '{"email":"invited@{{s70_run}}.example"}'
+    give = '{"tenant_id":"%s","slug":"{{s70_run}}"}' % A
+    a_only = '{"tenant_id":"%s"}' % A
+    keep = "bru.setVar('%s', res.getHeader('etag'));"
+
+    def refusals(first, op, method, url, body=None, write=True, bad=None):
+        """401, 403 and 400 of one tenant operation, numbered from first."""
+        h = key if write else None
+        why = bad or "no Idempotency-Key"
+        return [
+            problem_req(f"S70.{first} {op} 401: no token", method, url, "invalid_token", 401, headers=h, body=body),
+            problem_req(f"S70.{first + 1} {op} 403: not a tenant admin", method, url, "forbidden", 403, headers=h, auth="alice_token", body=body),
+            problem_req(f"S70.{first + 2} {op} 400: {why}", method, url if write else bad_url(url), "validation_failed", 400, auth="admin_a_token", body=body),
+        ]
+
+    def bad_url(url):
+        return customers + "/not-a-uuid" if url == customer else url + "?limit=0"
+
+    items = [
+        token("S70.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
+              extra="bru.setVar('s70_run', 's70-' + Math.random().toString(16).slice(2, 10));"),
+        token("S70.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+        token("S70.3 Sign in as the operator", "operator_username", "operator_password", "operator_token", client="nava-operator-cli"),
+        req("S70.4 getExternalAccessSettings 200", "GET", settings, auth="admin_a_token",
+            desc="The whole document, with the default of every key not set.",
+            tests="N.status(200);\n" + keep % "s70_etag" + "\ntest('settings and warnings', () => { expect(N.json().settings.registration).to.be.a('string'); expect(N.json().warnings).to.be.an('array'); });"),
+        problem_req("S70.5 getExternalAccessSettings 401: no token", "GET", settings, "invalid_token", 401),
+        problem_req("S70.6 getExternalAccessSettings 403: not a tenant admin", "GET", settings, "forbidden", 403, auth="alice_token"),
+        req("S70.7 putExternalAccessSettings 200", "PUT", settings, auth="admin_a_token", headers={**key, "If-Match": "{{s70_etag}}"},
+            body='{"blocked_domains":["{{s70_run}}.invalid"]}', desc="Outside access stays off; one domain is blocked.",
+            tests="N.status(200);\n" + keep % "s70_etag" + "\ntest('off, invite only', () => { expect(N.json().settings.enabled).to.eql(false); expect(N.json().settings.registration).to.eql('invite_only'); });"),
+        *refusals(8, "putExternalAccessSettings", "PUT", settings, "{}"),
+        problem_req("S70.11 putExternalAccessSettings 428: no If-Match", "PUT", settings, "if_match_required", 428, headers=key, auth="admin_a_token", body="{}"),
+        problem_req("S70.12 putExternalAccessSettings 412: an old version", "PUT", settings, "version_conflict", 412, headers={**key, "If-Match": 'W/"999999"'}, auth="admin_a_token", body="{}"),
+        problem_req("S70.13 putExternalAccessSettings 422: a method not available yet", "PUT", settings, "method_not_available", 422,
+                    headers={**key, "If-Match": "{{s70_etag}}"}, auth="admin_a_token", body='{"methods":{"oidc":true}}'),
+        req("S70.14 putExternalAccessSettings 200: back to the defaults", "PUT", settings, auth="admin_a_token",
+            headers={**key, "If-Match": "{{s70_etag}}"}, body="{}", desc="Leaves the tenant as the folder found it on a fresh stack.", tests="N.status(200);"),
+
+        req("S70.15 createExternalCustomer 201", "POST", customers, auth="admin_a_token", headers=key, body=acme,
+            tests="N.status(201);\n" + keep % "s70_cv" + "\nbru.setVar('s70_customer', N.json().id);"),
+        *refusals(16, "createExternalCustomer", "POST", customers, acme),
+        problem_req("S70.19 createExternalCustomer 409: another customer's domain", "POST", customers, "domain_taken", 409, headers=key, auth="admin_a_token", body=acme),
+        problem_req("S70.20 createExternalCustomer 422: a public mail domain", "POST", customers, "public_domain", 422, headers=key, auth="admin_a_token",
+                    body='{"name":"Public","domains":["gmail.com"]}'),
+        req("S70.21 listExternalCustomers 200: newest first", "GET", customers, auth="admin_a_token",
+            tests="N.status(200);\ntest('the new one is first', () => expect(N.json().items[0].id).to.eql(N.v('s70_customer')));"),
+        *refusals(22, "listExternalCustomers", "GET", customers, write=False, bad="limit out of range"),
+        req("S70.25 getExternalCustomer 200", "GET", customer, auth="admin_a_token", tests="N.status(200);"),
+        *refusals(26, "getExternalCustomer", "GET", customer, write=False, bad="id is not a UUID"),
+        problem_req("S70.29 getExternalCustomer 404: an unknown customer", "GET", customers + nobody, "not_found", 404, auth="admin_a_token"),
+        *refusals(30, "putExternalCustomer", "PUT", customer, acme),
+        problem_req("S70.33 putExternalCustomer 428: no If-Match", "PUT", customer, "if_match_required", 428, headers=key, auth="admin_a_token", body=acme),
+        problem_req("S70.34 putExternalCustomer 412: an old version", "PUT", customer, "version_conflict", 412, headers={**key, "If-Match": 'W/"999999"'}, auth="admin_a_token", body=acme),
+        problem_req("S70.35 putExternalCustomer 404: an unknown customer", "PUT", customers + nobody, "not_found", 404, headers={**key, "If-Match": 'W/"1"'}, auth="admin_a_token", body=acme),
+        problem_req("S70.36 putExternalCustomer 422: a public mail domain", "PUT", customer, "public_domain", 422, headers={**key, "If-Match": "{{s70_cv}}"}, auth="admin_a_token",
+                    body='{"name":"Acme {{s70_run}}","domains":["gmail.com"]}'),
+        req("S70.37 createExternalCustomer 201: a second customer", "POST", customers, auth="admin_a_token", headers=key,
+            body='{"name":"Beta {{s70_run}}","domains":["beta-{{s70_run}}.example"]}', tests="N.status(201);"),
+        problem_req("S70.38 putExternalCustomer 409: the second customer's domain", "PUT", customer, "domain_taken", 409, headers={**key, "If-Match": "{{s70_cv}}"}, auth="admin_a_token",
+                    body='{"name":"Acme {{s70_run}}","domains":["beta-{{s70_run}}.example"]}'),
+        req("S70.39 putExternalCustomer 200: its domain is removed", "PUT", customer, auth="admin_a_token", headers={**key, "If-Match": "{{s70_cv}}"},
+            body='{"name":"Acme {{s70_run}}","domains":[]}', tests="N.status(200);\ntest('no domain', () => expect(N.json().domains).to.eql([]));"),
+
+        req("S70.40 createExternalInvitation 201", "POST", invitations, auth="admin_a_token", headers=key, body=invite, desc="No mail is sent yet (S73).",
+            tests="N.status(201);\ntest('live', () => expect(N.json().state).to.eql('live'));\nbru.setVar('s70_invitation', N.json().id);"),
+        *refusals(41, "createExternalInvitation", "POST", invitations, invite),
+        problem_req("S70.44 createExternalInvitation 409: a live one exists", "POST", invitations, "already_invited", 409, headers=key, auth="admin_a_token", body=invite),
+        problem_req("S70.45 createExternalInvitation 422: not an address", "POST", invitations, "invalid_external_access", 422, headers=key, auth="admin_a_token", body='{"email":"nobody"}'),
+        req("S70.46 listExternalInvitations 200", "GET", invitations, auth="admin_a_token",
+            tests="N.status(200);\ntest('the new one is first', () => expect(N.json().items[0].id).to.eql(N.v('s70_invitation')));"),
+        *refusals(47, "listExternalInvitations", "GET", invitations, write=False, bad="limit out of range"),
+        *refusals(50, "withdrawExternalInvitation", "DELETE", invitation),
+        problem_req("S70.53 withdrawExternalInvitation 404: an unknown invitation", "DELETE", invitations + nobody, "not_found", 404, headers=key, auth="admin_a_token"),
+        req("S70.54 withdrawExternalInvitation 204", "DELETE", invitation, auth="admin_a_token", headers=key, tests="N.status(204);"),
+
+        req("S70.55 listExternalUsers 200", "GET", users, auth="admin_a_token", tests="N.status(200);\ntest('a page', () => expect(N.json().items).to.be.an('array'));"),
+        *refusals(56, "listExternalUsers", "GET", users, write=False, bad="limit out of range"),
+    ]
+    n = 59
+    for op, verb in (("approveExternalUser", "approve"), ("disableExternalUser", "disable"), ("enableExternalUser", "enable")):
+        items += refusals(n, op, "POST", users + nobody + ":" + verb)
+        items.append(problem_req(f"S70.{n + 3} {op} 404: an unknown person", "POST", users + nobody + ":" + verb, "not_found", 404, headers=key, auth="admin_a_token"))
+        n += 4
+    retire = addresses + "/{{s70_host}}:retire"
+    items += [
+        req("S70.71 createPortalAddress 201", "POST", addresses, auth="operator_token", body=give,
+            tests="N.status(201);\nbru.setVar('s70_host', N.json().host);"),
+        req("S70.72 createPortalAddress 200: repeated", "POST", addresses, auth="operator_token", body=give, tests="N.status(200);"),
+        problem_req("S70.73 createPortalAddress 409: the tenant has one", "POST", addresses, "tenant_has_address", 409, auth="operator_token",
+                    body='{"tenant_id":"%s","slug":"{{s70_run}}-2"}' % A),
+        problem_req("S70.74 createPortalAddress 422: not a name", "POST", addresses, "invalid_portal_address", 422, auth="operator_token",
+                    body='{"tenant_id":"%s","slug":"Not.A.Name"}' % A),
+        problem_req("S70.75 createPortalAddress 404: an unknown tenant", "POST", addresses, "not_found", 404, auth="operator_token",
+                    body='{"tenant_id":"%s","slug":"{{s70_run}}-3"}' % nobody[1:]),
+        problem_req("S70.76 createPortalAddress 400: no body", "POST", addresses, "validation_failed", 400, auth="operator_token"),
+        problem_req("S70.77 createPortalAddress 403: a tenant admin's token", "POST", addresses, "forbidden", 403, auth="admin_a_token", body=give),
+        problem_req("S70.78 createPortalAddress 401: no token", "POST", addresses, "invalid_token", 401, body=give),
+        problem_req("S70.79 createPortalAddress 501: the route on nava-core", "POST", "{{core_url}}/api/v1/operator/portal-addresses", "not_implemented", 501, auth="operator_token", body=give),
+        req("S70.80 listPortalAddresses 200", "GET", addresses + "?tenant_id=" + A, auth="operator_token",
+            tests="N.status(200);\ntest('the live one is first', () => expect(N.json().items[0].host).to.eql(N.v('s70_host')));"),
+        problem_req("S70.81 listPortalAddresses 400: no tenant_id", "GET", addresses, "validation_failed", 400, auth="operator_token"),
+        problem_req("S70.82 listPortalAddresses 404: an unknown tenant", "GET", addresses + "?tenant_id=" + nobody[1:], "not_found", 404, auth="operator_token"),
+        problem_req("S70.83 listPortalAddresses 403: a tenant admin's token", "GET", addresses + "?tenant_id=" + A, "forbidden", 403, auth="admin_a_token"),
+        problem_req("S70.84 listPortalAddresses 401: no token", "GET", addresses + "?tenant_id=" + A, "invalid_token", 401),
+        problem_req("S70.85 listPortalAddresses 501: the route on nava-core", "GET", "{{core_url}}/api/v1/operator/portal-addresses?tenant_id=" + A, "not_implemented", 501, auth="operator_token"),
+        problem_req("S70.86 retirePortalAddress 400: no body", "POST", retire, "validation_failed", 400, auth="operator_token"),
+        problem_req("S70.87 retirePortalAddress 422: no tenant_id", "POST", retire, "invalid_portal_address", 422, auth="operator_token", body="{}"),
+        problem_req("S70.88 retirePortalAddress 404: an unknown address", "POST", addresses + "/unknown.example:retire", "not_found", 404, auth="operator_token", body=a_only),
+        problem_req("S70.89 retirePortalAddress 403: a tenant admin's token", "POST", retire, "forbidden", 403, auth="admin_a_token", body=a_only),
+        problem_req("S70.90 retirePortalAddress 401: no token", "POST", retire, "invalid_token", 401, body=a_only),
+        problem_req("S70.91 retirePortalAddress 501: the route on nava-core", "POST", "{{core_url}}/api/v1/operator/portal-addresses/{{s70_host}}:retire", "not_implemented", 501, auth="operator_token", body=a_only),
+        req("S70.92 retirePortalAddress 200", "POST", retire, auth="operator_token", body=a_only,
+            tests="N.status(200);\ntest('retired', () => expect(N.json().retired_at).to.be.a('string'));"),
+        problem_req("S70.93 createPortalAddress 409: a retired address is never given out again", "POST", addresses, "host_taken", 409, auth="operator_token", body=give),
+    ]
+    return {
+        "dir": "S70", "name": "S70 outside access: settings, customers, invitations, addresses",
+        "desc": "Story S70, TICK-1505 (ADR-017 D6, D7, D13, D14; API TICK-1537). Needs `tools/seed.sh` and `tools/tunnels.sh up`. Outside access stays off, the invitation is withdrawn and the support address retired, so the folder can run again; its two customers stay. No outside user exists until nava-portal signs one in, so approving, disabling and enabling one is asserted in CI (`TestExternalUsers`).",
+        "items": items,
+    }
+
+
 # --------------------------------------------------------------------------- S77
 def s77():
     restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
@@ -7306,7 +7439,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s75, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s75, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

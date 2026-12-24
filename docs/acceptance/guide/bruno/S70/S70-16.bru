@@ -1,0 +1,25 @@
+meta {
+  name: S70.16 createExternalCustomer 401: no token
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{core_url}}/api/v1/external-customers
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":["{{s70_run}}.example"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

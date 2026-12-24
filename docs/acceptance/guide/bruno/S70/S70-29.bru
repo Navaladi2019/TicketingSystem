@@ -1,0 +1,20 @@
+meta {
+  name: S70.29 getExternalCustomer 404: an unknown customer
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{core_url}}/api/v1/external-customers/00000000-0000-4000-8000-0000000000ff
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

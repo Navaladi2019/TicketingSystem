@@ -1,0 +1,189 @@
+# Path group /api/v1/external-invitations (ADR-017 D7, D13; TICK-1537).
+# Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/external-invitations:
+    get:
+      operationId: listExternalInvitations
+      summary: List the tenant's invitations (tenant admin)
+      description: >
+        Tenant admins only. Newest first, used, expired and withdrawn
+        ones included.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: after
+          in: query
+          required: false
+          description: The `next_after` of the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of invitations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalInvitationList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createExternalInvitation
+      summary: Invite an email address (tenant admin)
+      description: >
+        Tenant admins only. The body is `{email, customer_id?,
+        expires_at?}`; an invitation lives 14 days unless `expires_at`
+        says otherwise. No mail is sent. 409 `already_invited` while
+        the address has a live invitation; an expired one is withdrawn
+        first. When someone already signs in with exactly that address
+        (a `+tag` is another address), the invitation is used at once,
+        and if they are `pending` they are approved. A disabled person
+        stays disabled. `Idempotency-Key` is required.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalInvitationRequest"
+      responses:
+        "201":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalInvitation"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/external-invitations/{id}:
+    delete:
+      operationId: withdrawExternalInvitation
+      summary: Withdraw an invitation (tenant admin)
+      description: >
+        Tenant admins only. The invitation stays in the list as
+        `withdrawn`. It ends no session, but a used one no longer
+        keeps the person in when their domain is removed. Withdrawing
+        it again changes nothing. `Idempotency-Key` is required.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "204":
+          description: The invitation is withdrawn.
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    ExternalInvitationRequest:
+      type: object
+      description: >
+        `{email, customer_id?, expires_at?}`. Deliberately unconstrained here:
+        the server answers 422 `invalid_external_access` with
+        `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
+      x-go-type: json.RawMessage
+      properties:
+        email:
+          description: One address, compared in lower case.
+        customer_id:
+          description: A customer company of the tenant, or `null`.
+        expires_at:
+          description: An RFC 3339 time in the future, or `null` for 14 days.
+    ExternalInvitation:
+      type: object
+      required: [id, email, customer_id, state, created_at, expires_at, used_at, withdrawn_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        customer_id:
+          type: [string, "null"]
+          format: uuid
+        state:
+          type: string
+          enum: [live, used, expired, withdrawn]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_at:
+          type: [string, "null"]
+          format: date-time
+        withdrawn_at:
+          type: [string, "null"]
+          format: date-time
+    ExternalInvitationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalInvitation"
+        next_after:
+          type: string
+          format: uuid
+          description: Pass as `after` for the next page. Absent on the last page.

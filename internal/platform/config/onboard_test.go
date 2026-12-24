@@ -179,3 +179,20 @@ func TestLoadOnboardBuildID(t *testing.T) {
 		t.Errorf("set: %q, %v", cfg.BuildID, err)
 	}
 }
+
+func TestLoadOnboardPortalDomain(t *testing.T) {
+	env := onboardEnv()
+	if cfg, err := config.LoadOnboard(lookup(env)); err != nil || cfg.PortalDomain != "" {
+		t.Errorf("unset: %q, %v, want empty", cfg.PortalDomain, err)
+	}
+	env["NAVA_PORTAL_DOMAIN"] = "support.example.com"
+	if cfg, err := config.LoadOnboard(lookup(env)); err != nil || cfg.PortalDomain != "support.example.com" {
+		t.Errorf("PortalDomain = %q, %v", cfg.PortalDomain, err)
+	}
+	for _, bad := range []string{"localhost", "Support.example.com", ".example.com", "example.com.", "example.com:443", "https://example.com", "*.example.com"} {
+		env["NAVA_PORTAL_DOMAIN"] = bad
+		if _, err := config.LoadOnboard(lookup(env)); err == nil {
+			t.Errorf("NAVA_PORTAL_DOMAIN=%q accepted", bad)
+		}
+	}
+}

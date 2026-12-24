@@ -1,0 +1,32 @@
+meta {
+  name: S70.40 createExternalInvitation 201
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{core_url}}/api/v1/external-invitations
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"email":"invited@{{s70_run}}.example"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('live', () => expect(N.json().state).to.eql('live'));
+  bru.setVar('s70_invitation', N.json().id);
+}
+
+docs {
+  No mail is sent yet (S73).
+}

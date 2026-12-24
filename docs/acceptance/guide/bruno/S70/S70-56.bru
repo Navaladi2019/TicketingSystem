@@ -1,0 +1,16 @@
+meta {
+  name: S70.56 listExternalUsers 401: no token
+  type: http
+  seq: 56
+}
+
+get {
+  url: {{core_url}}/api/v1/external-users
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

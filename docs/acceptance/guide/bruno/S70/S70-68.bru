@@ -1,0 +1,21 @@
+meta {
+  name: S70.68 enableExternalUser 403: not a tenant admin
+  type: http
+  seq: 68
+}
+
+post {
+  url: {{core_url}}/api/v1/external-users/00000000-0000-4000-8000-0000000000ff:enable
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
