@@ -383,6 +383,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
     put:
       operationId: putTenantTheme
       summary: Set or change the tenant's brand theme (tenant admin)

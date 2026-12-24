@@ -42,7 +42,7 @@ func (m failingMeter) Float64Histogram(name string, opts ...metric.Float64Histog
 // rather than running without the R-a watch.
 func TestNewAPIFailsWhenDataFilterHistogramFails(t *testing.T) {
 	tel := &telemetry.Telemetry{TracerProvider: tracenoop.NewTracerProvider(), MeterProvider: failingMeterProvider{fail: dataFilterMetric}}
-	_, err := newAPI(slog.New(slog.DiscardHandler), tel, nil, nil, http.NewServeMux(), options{})
+	_, _, err := newAPI(slog.New(slog.DiscardHandler), tel, nil, nil, http.NewServeMux(), options{})
 	if err == nil {
 		t.Fatal("newAPI succeeded with a failing data-filter histogram")
 	}

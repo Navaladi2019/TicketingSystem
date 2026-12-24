@@ -28,6 +28,7 @@ type Config struct {
 	RateLimit RateLimit
 	Cursor    Cursor
 	ACL       ACL
+	Portal    Portal
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -204,6 +205,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		},
 		Cursor: r.cursor(),
 		ACL:    r.acl(),
+		Portal: r.portal(),
 
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}

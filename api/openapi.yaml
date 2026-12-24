@@ -17,6 +17,17 @@ info:
     `x-nava-external: true`. Every other tenant route answers an outside user
     403 `external_not_allowed`, before its handler runs or its body is read.
 
+    An outside user calls the API on their organization's portal address, with
+    the session cookie the portal set at sign-in, and never with a token. There
+    a request with both, or a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin`
+    is not that address, is 403 (`forbidden`, `origin_not_allowed`); a missing
+    or ended session is 401 `invalid_token`, whatever ended it; and a session
+    that cannot be checked just now is 503 `retry_later` with `Retry-After`,
+    and stays valid. Operator routes answer 404 there. Too many requests from
+    one network or one session are 429 `rate_limited`. A refused write names
+    only fields the outside user may read or write; one error at `/data` with
+    the rule `refused` stands for any others.
+
     This is the root of the source tree: each path is a $ref to its group file
     in api/paths/. `go generate ./api` bundles the tree into
     openapi.bundled.yaml, which the server embeds and oapi-codegen reads.
