@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-017-E3: the steps of company sign-in</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-24, by the Solution Architect (TICK-1636, PR #1436). It corrects <a href="../adr/adr-017.html">ADR-017</a> and <a href="../adr/adr-017-e1.html">E1</a>. Nothing in it is built yet; it ships with S71. Normative text: <a href="../../../docs/adr/ADR-017-E3-company-sign-in-steps.md">the E3 record</a>; explainer: <a href="../../../docs/adr/ADR-017-E3-explained.html">ADR-017-E3-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-24, by the Solution Architect (TICK-1636, PR #1436). It corrects <a href="../adr/adr-017.html">ADR-017</a> and <a href="../adr/adr-017-e1.html">E1</a>. Nothing in it is built yet; it ships with S71. Normative text: <a href="../../../docs/adr/ADR-017-E3-company-sign-in-steps.md">the E3 record</a>; explainer: <a href="../../../docs/adr/ADR-017-E3-explained.html">ADR-017-E3-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The design of company sign-in left four steps open: when consent is asked, how a typed address leads to a company, what the page shows when emailed codes are off, and where people come back to. The security review then found that one shared return address would let one connected company sign in as another's employee.</p>
@@ -64,7 +64,7 @@
 </tr>
 <tr>
 <td>E3-8</td>
-<td>A connection with no customer company must state whether it lets new people in.</td>
+<td>A connection with no customer company must state whether it lets new people in. A customer company's Google connection also needs Google's <code>hd</code> claim.</td>
 </tr>
 </tbody>
 </table>

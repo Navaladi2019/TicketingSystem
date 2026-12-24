@@ -2,7 +2,7 @@
 type: adr-erratum
 id: ADR-017-E3
 title: "Erratum E3 to ADR-017: company sign-in asks for consent before it leaves our page, a typed address can lead to it, the email field stays when emailed codes are off, and every sign-in comes back to one of four fixed pages; each connection gets its own return address, and switching one off ends its sessions"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-24
 issue: TICK-1636
 rfc: none (corrects docs/adr/ADR-017/rfc/RFC-039-outside-users.md)
@@ -13,16 +13,16 @@ source: "The UX Design Lead's questions Q1 and Q2 and gaps G1 to G3 on TICK-1635
 
 # ADR-017 erratum E3: the steps of company sign-in
 
-**Status: PROPOSED** on 2026-12-24 by the Solution Architect; revised the same day. The Technical Architect found nothing blocking. The Security & Multi-Tenancy Reviewer asked for three fixes, now in as E3-5 to E3-7, and still has to recheck them.
+**Status: ACCEPTED** on 2026-12-24 by the Solution Architect. The Technical Architect found nothing blocking. The Security & Multi-Tenancy Reviewer found one isolation gap and two smaller ones, and approved once E3-5 to E3-8 closed them. No dissent.
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
 ## In plain words
 
 - **What changes:** when people sign in to an organisation's support page through their own company, there is now a rule for each step: when they agree to the consent text, how typing an email address takes them to their company's sign-in page, and where they land when they come back. A flaw in the earlier design is also closed: one connected company could have signed in as another company's employee.
-- **Why:** none of this is built yet. The screens are drawn, but the design left these steps open, so two teams could have built halves that don't fit. People can also sign in with a code we email them; where an organisation switches that off, people whose company has no button on the page had no way in.
-- **What you'll see when it's done:** type an address at a connected company, tick the consent box if there is one, sign in on the company's page, and come back to your tickets. If you are refused, you see one message that never says why, with a way to start again. If your company's page is down, you are told that instead.
-- **Codes used below:** D-numbers, RR-numbers and CI-X-numbers are those of [[ADR-017-outside-users]]; E1-*n* and E2-*n* are rules of [[ADR-017-E1-product-review-fixes]] and [[ADR-017-E2-cleanup-audit-admin]]; E3-*n* = this erratum's rules. *Tenant* = an organisation that uses our product. *Connection* = the link between one tenant's support page and one company's sign-in system; a `listed` one has a button on the page. *Customer company* = a tenant's record of one company it serves, with its email domains and connections. *Blocked* = on the list of email domains a tenant refuses. `sso_only` = the operator's "company sign-in only" switch on a connection. *Registration setting* = the tenant's choice of who may sign up: invited people only, anyone after approval, or anyone. `nava-portal` = our sign-in service. *Operator* = whoever runs the installation. *Method* = a way to sign in that the tenant switches on or off: emailed code, company sign-in or guest. *Consent text* = words a tenant can require people to accept; each has a version, and `external_consent` records who accepted which. *State row* = one row of `external_login_state`, our record of one sign-in in progress. *Bot puzzle* = a small calculation the browser does before we act on a typed address. *Challenge row* = our record of one request for an emailed code. *Pending* = waiting for an administrator's approval. *Origin* = the header in which a browser names the page that sent a request. S70 (built, not yet released), S71 and S72 = the stories for emailed codes, company sign-in and guests; P17-14 and P17-15 = S71's server and page tasks. S74 = the administrator's screen. Q1, Q2 and G1 to G3 = the UX Design Lead's questions on TICK-1635, which draws the screens.
+- **Why:** company sign-in isn't built yet. The screens are drawn, but the design left these steps open, so two teams could have built halves that don't fit. People will also be able to sign in with a code we email them; where an organisation switches that off, people whose company has no button on the page had no way in.
+- **What you'll see when it's done:** type an address at a connected company, tick the consent box if there is one, sign in on the company's page, and come back to your tickets. If you come back refused, you see one message that never says why, with a way to start again. If your company's page is down, you are told that instead.
+- **Codes used below:** D-numbers, RR-numbers and CI-X-numbers are those of [[ADR-017-outside-users]]; E1-*n* and E2-*n* are rules of [[ADR-017-E1-product-review-fixes]] and [[ADR-017-E2-cleanup-audit-admin]]; E3-*n* = this erratum's rules. *Tenant* = an organisation that uses our product. *Connection* = the link between one tenant's support page and one company's sign-in system; a `listed` one has a button on the page. *Customer company* = a tenant's record of one company it serves, with its email domains and connections. *Blocked* = on the list of email domains a tenant refuses. `sso_only` = the operator's "company sign-in only" switch on a connection. *Registration setting* = the tenant's choice of who may sign up: invited people only, anyone after approval, or anyone. `nava-portal` = our sign-in service. `nava-core` = our existing API, and `nava_app` = its database role. *Issuer* = the address that names a company's sign-in system; a *shared* one serves many organisations, as Google's does. `getMe` = the call that tells the page who is signed in. *Retired* = an account closed for good. *Operator* = whoever runs the installation. *Method* = a way to sign in that the tenant switches on or off: emailed code, company sign-in or guest. *Consent text* = words a tenant can require people to accept; each has a version, and `external_consent` records who accepted which. *State row* = one row of `external_login_state`, our record of one sign-in in progress. *Bot puzzle* = a small calculation the browser does before we act on a typed address. *Challenge row* = our record of one request for an emailed code. *Pending* = waiting for an administrator's approval. *Origin* = the header in which a browser names the page that sent a request. S70 (built, not yet released), S71 and S72 = the stories for emailed codes, company sign-in and guests; P17-14 and P17-15 = S71's server and page tasks. S74 = the administrator's screen. Q1, Q2 and G1 to G3 = the UX Design Lead's questions on TICK-1635, which draws the screens.
 
 ## The rules
 
@@ -35,7 +35,7 @@ source: "The UX Design Lead's questions Q1 and Q2 and gaps G1 to G3 on TICK-1635
 | **E3-5** | Security review, D11 | **Each connection has its own return address,** `/portal/sso/callback/<connection id>`. One shared address would let one connected company sign in as another's employee. |
 | **E3-6** | Security review, D5 | **Switching a connection off, or making it company sign-in only, ends the sessions it affects** on their next request. |
 | **E3-7** | Both reviews | **A slow company can't hold up anyone else.** No database transaction is open during a call to a company, and calls are shared. |
-| **E3-8** | Open question | **A tenant's own button states whether it lets new people in.** The operator must answer when adding it. |
+| **E3-8** | Open question, security review | **A tenant's own button states whether it lets new people in.** The operator must answer when adding it. For a customer company that uses Google, Google must also say that the company manages the account. |
 
 ```mermaid
 sequenceDiagram
@@ -77,11 +77,12 @@ sequenceDiagram
 `POST /portal/code` checks the address (422) and spends the bot puzzle (403) as today. Then one query, run for every address, looks for the connection:
 
 - **200** `{"connection": "<id>"}` if company sign-in is on, the domain isn't blocked, and it belongs to an enabled customer company with an enabled connection. No mail, no challenge row, and nothing added to the tenant's daily count of codes. The page then opens `GET /portal/sso/start`.
-- **202** `{}` otherwise, by the unchanged S70 path: it writes the challenge row and the daily count for every address, and mails nothing if emailed code is off. A disabled customer company or connection looks exactly like none.
+- **202** `{}` otherwise, by the unchanged S70 path: it writes the challenge row and the daily count for every address, and mails nothing if emailed code is off or `sso_only` forbids it. A disabled customer company or connection looks exactly like none.
 
 What follows from it:
 
 - **`sso_only` doesn't change this answer.** RFC-039 §4 already says a domain with a connection goes to that company. `sso_only` on also ends that domain's emailed-code sessions (E3-6) and refuses codes already sent; off, those sessions run until they expire.
+- **While a domain's customer company has an enabled `sso_only` connection, no emailed code works for it,** even if the tenant switches company sign-in off. Asking still gets the 202 but no mail, and a code already sent gets the usual 401 `code_refused`. Those people then can't sign in until the tenant switches it on again or the operator changes the connection. The other choice would let someone who left the company back in.
 - **One enabled connection per customer company.** Otherwise a domain could lead to two. `external_connection` gets a unique index on `(tenant_id, customer_id) WHERE enabled AND customer_id IS NOT NULL`; enabling a second is 409 `connection_already_enabled` on `/operator/external-connections`. A company with two sign-in systems is two records, each with its own domains.
 - **A connection with no customer company** is reached by its button or a direct link, never by a typed address.
 
@@ -112,8 +113,8 @@ S72 adds the guest entry to each row; with guests on, the last row shows only th
 
 1. **Use up the state row** with one conditional update, committed before any call to the company: this state, this browser, **the connection in the path**, not used, not expired. No row changed: **failed**, with no call to any company. Another browser or another connection's address can't use it up.
 2. **An `error` from the company**, cancelling included, or an `iss` parameter that isn't the connection's issuer: **failed**. Many systems don't send `iss`, so it is only a second check.
-3. **Exchange the code and check the ID token** (D11). No connection, a timeout, a 5xx or a private network address, which D11's check on outgoing calls refuses: **unreachable**. Anything else wrong: **failed**. Each call has 5 seconds, the request 10. An ID token signed with a key we don't have makes us fetch the company's keys again, at most once per 30 seconds per connection (D11); still unknown: **failed**.
-4. **In one transaction, read the tenant's rules again,** under `externalaccess.LockShared` as emailed-code sign-in does. Refuse if the connection can't be used any more; the address's domain is blocked, or isn't one of the connection's customer company's domains (no customer company: E3-8); the person is disabled or retired; or **the tenant's current consent version isn't the accepted one**: **failed**. Otherwise write the person if new, `external_consent` if there is a consent text, and the session if they aren't pending. A person's customer company always comes from the connection, never from an invitation to the same address.
+3. **Exchange the code and check the ID token** (D11). No connection, a timeout, a 5xx or a private network address, which D11's check on outgoing calls refuses: **unreachable**. Anything else wrong: **failed**. Each call has 5 seconds, the request 10; past either, **unreachable**. An ID token signed with a key we don't have makes us fetch the company's keys again, at most once per 30 seconds per connection (D11); still unknown: **failed**.
+4. **In one transaction, read the tenant's rules again,** under `externalaccess.LockShared` as emailed-code sign-in does. Refuse if the connection can't be used any more; the address's domain is blocked; the address isn't in one of the customer company's domains (E3-8 replaces this check if there is no customer company, and adds one for a shared issuer); the person is disabled or retired; or **the tenant's current consent version isn't the accepted one**: **failed**. If the tenant has removed its text meanwhile, the sign-in goes on and no consent is written. Otherwise write the person if new, `external_consent` if there is a consent text, and the session if they aren't pending. A person's customer company always comes from the connection, never from an invitation to the same address.
 
 - **"Refused, nothing written" in D11 and CI-X8** means no person, identity, consent or session. The state row stays used.
 - **The reason for a failure is only in the log,** with the tenant and connection, as one of: `state`, `company_error`, `token`, `connection_off`, `domain`, `person`, `consent`, `unreachable`. Never the query string, a token, an email address, or the company's own error text.
@@ -136,6 +137,8 @@ S72 adds the guest entry to each row; with guests on, the last row shows only th
 - a company sign-in session whose connection isn't enabled;
 - an emailed-code session whose email domain belongs to a customer company with an enabled `sso_only` connection.
 
+As built in S70, it already refuses when the method or the customer company is switched off.
+
 `nava_app` may read `external_connection` for this, but not its issuer, client id or secret reference. **The operator's routes that add or change a connection take `externalaccess.Lock`,** the exclusive form of the lock in callback step 4. A sign-in therefore either sees the change or finishes before it, and its session fails on the next request.
 
 ### E3-7: calls to a company
@@ -144,18 +147,27 @@ S72 adds the guest entry to each row; with guests on, the last row shows only th
 - **One settings fetch at a time per connection;** others wait for it, for up to 5 seconds. One visitor leaving doesn't cancel it.
 - **A good copy lasts an hour, a failure 30 seconds.** Starts within those 30 seconds go straight to **unreachable**. Both are kept by tenant, connection and issuer.
 
-### E3-8: a connection with no customer company
+### E3-8: who a connection lets in
+
+**A connection with no customer company**
 
 This is a tenant's own sign-in system behind a button. `external_connection` gains `admits_new_people` (boolean, no default). The operator must set it when there is no customer company, and may not when there is one: 422 either way, and the database checks it too. Changes are audited, as the whole table is (E2-2).
 
 | `admits_new_people` | Someone new |
 |---|---|
 | yes | Let in at once, even if the tenant is invite-only |
-| no | The registration setting decides. Anyone: let in. After approval: pending. Invited people only: **failed** |
+| no | The registration setting decides. Anyone: let in. After approval: pending. Invited people only: **failed**, even for someone who was invited, because this address doesn't prove who they are |
 
-- **"Yes" is refused for an issuer shared by many organisations,** with 422 `shared_issuer`: it would let in anyone with an account there. `nava-portal`'s code holds the list, starting with Google and Microsoft's personal accounts. Microsoft's `common` and `organizations` addresses can't be used at all, because their `issuer` doesn't match exactly.
+- **"Yes" is refused for an issuer shared by many organisations,** with 422 `shared_issuer`: it would let in anyone with an account there. The list is one shared code package, starting with Google and Microsoft's personal accounts. The operator's routes check it when a connection is added and whenever its issuer changes. Microsoft's `common` and `organizations` addresses can't be used at all, because their `issuer` doesn't match exactly.
 - **An address from such a connection never puts someone in a customer company and never uses up an invitation.** Blocked domains and disabled people are still refused.
-- **The tenant's administrator can see the choice,** because it overrides their setting: `GET /api/v1/external-connections` lists each connection's id, label, customer company, `listed`, `enabled`, `sso_only` and `admits_new_people`. 200; 403 for anyone else. The API ships in S71, its screen in S74.
+- **The tenant's administrator can see the choice,** because it overrides their setting: `GET /api/v1/external-connections` lists each connection's id, label, customer company, `listed`, `enabled`, `sso_only` and `admits_new_people`. 200; 403 for anyone else. It isn't open to outside users, so E1-6's list stays as it is. The API ships in S71, its screen in S74.
+
+**A customer company's connection through a shared issuer**
+
+- **Allowed only if we know which claim in the issuer's ID token names the organisation that manages the account.** For Google that is `hd`: it must be present and be one of the customer company's domains, besides the check on the address's own domain. Otherwise: **failed** (`domain`). `nava-portal` checks this in callback step 4, from the same package.
+- **Any other issuer on the list,** Microsoft's personal accounts included, is refused with 422 `shared_issuer`.
+- **Why the address isn't enough:** someone can make a personal Google account with their work address and keep it after they leave. Google says `email_verified` can stay true then too.
+- **Unverified:** Google doesn't say what `hd` holds for an organisation's second domain. If it is the main domain, the tenant adds that one to the customer company too. Until then those people are refused, never wrongly let in.
 
 ## Screens this adds or drops (TICK-1635)
 
@@ -174,11 +186,11 @@ All ship with S71: the server's in P17-14, the page's in P17-15. P17-15 runs the
 
 | # | Test |
 |---|---|
-| CI-X24 (E3-1) | With a consent text: button, typed address and direct link all reach the consent page, and `GET` start with any extra parameter still does. `POST` with a wrong or missing `Origin`: 403; old or missing version: 422, the same for a real and an unknown connection; both write no state row. The text changes between start and callback: failed, no person, consent or session. Success writes one `external_consent` row with the accepted version. Without a consent text: straight to the company. |
-| CI-X25 (E3-2) | Two addresses at a connected domain, one known and one not: identical 200, no mail, no challenge row. Method off, domain blocked, customer company or connection disabled, or connected only at another tenant: the same bytes as an address with no connection. A reused bot puzzle: 403. A second enabled connection for one customer company: 409, and the database refuses it too. |
+| CI-X24 (E3-1) | With a consent text: button, typed address and direct link all reach the consent page, and `GET` start with any extra parameter still does. `POST` with a wrong or missing `Origin`: 403; old or missing version: 422, the same for a real and an unknown connection; both write no state row. The text changes between start and callback: failed, no person, consent or session. Success writes one `external_consent` row with the accepted version. The text is removed between start and callback: signed in, no consent row. Without a consent text: straight to the company. |
+| CI-X25 (E3-2) | Two addresses at a connected domain, one known and one not: identical 200, no mail, no challenge row. A domain with `sso_only` on and the method off: 202, no mail, and an earlier code gets 401. Method off, domain blocked, customer company or connection disabled, or connected only at another tenant: the same bytes as an address with no connection. A reused bot puzzle: 403. A second enabled connection for one customer company: 409, and the database refuses it too. |
 | CI-X26 (E3-3) | `GET /portal/config` is byte-identical with and without an unlisted connection. Each row of E3-3's table in a browser. With emailed code off, known, unknown and blocked addresses with no connection get the same 202 and the same screen, and no mail. |
 | CI-X27 (E3-4) | Each outcome redirects to its exact page. Unknown, malformed, missing, disabled and another tenant's connection: the same 302. The company times out or returns 5xx, at start and at callback: unreachable. Ten starts against a stalled company make one call, and another tenant's `GET /portal/config` still answers. A second start within 30 seconds of a failure makes none. A settings document with another `issuer` or an `http` address: unreachable. No failure leaves its reason, a token or an email address in the response, nor the last two in the log. |
-| CI-X28 (E3-8) | Each row of E3-8's table, with each registration setting. Field missing, or set beside a customer company: 422, nothing written. "Yes" with a shared issuer: 422. An address that matches an invitation or a customer company's domain: no customer company, invitation unused. The administrator's list: no issuer, client id or secret; 403 for others; never another tenant's connection. |
+| CI-X28 (E3-8) | Each row of E3-8's table, with each registration setting. Field missing, or set beside a customer company: 422, nothing written. "Yes" with a shared issuer: 422. An address that matches an invitation or a customer company's domain: no customer company, invitation unused. A Google-like issuer for a customer company, with an accepted address: `hd` missing, or another organisation's: failed, nothing written; the right `hd`: signed in. Another shared issuer: 422. The administrator's list: no issuer, client id or secret; 403 for others; never another tenant's connection. |
 | CI-X8, extended | Every case it lists, plus cancelled, expired state and wrong browser, gives the same 302 to failed. The wrong browser's try leaves the state row usable by the right one. Two callbacks at once: one session. **The mix-up of E3-5, with two fake companies at one tenant:** failed, A's token address gets no request, no session, and Bob's state row is unused. A wrong `iss`: failed. A key changed since our last fetch: signed in after one new fetch. |
 | CI-X9, extended | During a live session, disable the connection, then separately turn on `sso_only`: the next request gets 401. The same change made during a callback leaves no working session. `nava_app` can't read a connection's secret reference. |
 | CI-X12, extended | A private address, a host name that resolves to one, and a 302 to one from the settings address, at start and at callback: unreachable, and no connection is opened. |
@@ -209,6 +221,7 @@ RR4 stands. Following the 200 also shows which sign-in system the company uses.
 | Show the email field only if an unlisted connection exists | It would tell every visitor that one does. |
 | One return address, with the `iss` parameter as the only check | Many systems don't send `iss`, so the mix-up would still work. |
 | Every connection with no customer company lets people in | A button for Google would open an invite-only tenant to anyone. |
+| Trust the address, or `email_verified`, from Google | A personal account with a work address would outlive the job. |
 | A reason in the failed address | It would say which check refused someone. |
 
 ## Competitive Gate (ADR-008)
