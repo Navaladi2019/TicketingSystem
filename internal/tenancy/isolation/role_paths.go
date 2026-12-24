@@ -171,6 +171,10 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 		purge.TableIdempotencyKeys: "SELECT key FROM idempotency_keys",
 		purge.TableOutbox:          "SELECT id::text FROM outbox",
 		purge.TableWorkflowRef:     "SELECT outbox_id::text FROM workflow_ref",
+		// TICK-1534 (ADR-017-E2 E2-1).
+		purge.TableExternalChallenge: "SELECT id::text FROM external_challenge",
+		purge.TableExternalBotProof:  "SELECT proof_hash::text FROM external_bot_proof",
+		purge.TableExternalSession:   "SELECT token_hash::text FROM external_session",
 	} {
 		got, err := column(ctx, pool, q)
 		if err != nil {
@@ -201,10 +205,15 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 		"SELECT kind, target_key, last_error FROM outbox",
 		"SELECT record_id FROM workflow_ref",
 		"SELECT kind FROM workflow_ref",
+		"SELECT address_key FROM external_challenge",
+		"SELECT code_hmac, browser_hash FROM external_challenge",
+		"SELECT identity_id FROM external_session",
 		// Every column, so one added later cannot slip past the list above.
 		"SELECT * FROM idempotency_keys",
 		"SELECT * FROM outbox",
 		"SELECT * FROM workflow_ref",
+		"SELECT * FROM external_challenge",
+		"SELECT * FROM external_session",
 	} {
 		_, err := pool.Exec(ctx, q)
 		errs = append(errs, refused(q, err))
@@ -245,6 +254,10 @@ func keyColumn(table string) string {
 		return "key"
 	case purge.TableWorkflowRef:
 		return "outbox_id"
+	case purge.TableExternalBotProof:
+		return "proof_hash"
+	case purge.TableExternalSession:
+		return "token_hash"
 	}
 	return "id"
 }
@@ -261,7 +274,8 @@ func column(ctx context.Context, pool *pgxpool.Pool, q string) ([]string, error)
 // seedPurgeRows adds, per tenant, one row past and one inside each window:
 // idempotency keys expired an hour ago and expiring in an hour; outbox rows
 // dispatched 8 and 6 days ago, dead 31 and 29 days ago; workflow refs
-// closed 31 and 29 days ago. cleanup deletes whatever of them is left.
+// closed 31 and 29 days ago; sign-in challenges made 25 and 23 hours ago; bot
+// proofs and sessions like the idempotency keys. cleanup deletes whatever of them is left.
 func seedPurgeRows(ctx context.Context, super *pgx.Conn) ([]purgeRow, func() error, error) {
 	var rows []purgeRow
 	cleanup := func() error {
@@ -274,17 +288,20 @@ func seedPurgeRows(ctx context.Context, super *pgx.Conn) ([]purgeRow, func() err
 		return errors.Join(errs...)
 	}
 	record := map[string]string{TenantA: RecordA1, TenantB: RecordB1}
-	type ages struct{ idempotency, dispatched, dead, closed string }
+	identity := map[string]string{TenantA: "0a000000-0000-4000-8000-0000000024a1", TenantB: "0b000000-0000-4000-8000-0000000024b1"}
+	type ages struct{ expiry, dispatched, dead, closed, challenge string }
 	byExpiry := map[bool]ages{
-		true:  {"-1 hour", "8 days", "31 days", "31 days"},
-		false: {"1 hour", "6 days", "29 days", "29 days"},
+		true:  {"-1 hour", "8 days", "31 days", "31 days", "25 hours"},
+		false: {"1 hour", "6 days", "29 days", "29 days", "23 hours"},
 	}
 	n := 0
 	id := func() string { n++; return fmt.Sprintf("0e000000-0000-4000-8000-%012d", n) }
 	for _, tenant := range []string{TenantA, TenantB} {
 		for _, expired := range []bool{true, false} {
 			a := byExpiry[expired]
-			k, dispatched, dead, ref := "ci9-"+id(), id(), id(), id()
+			k, dispatched, dead, ref, challenge := "ci9-"+id(), id(), id(), id(), id()
+			// A bytea key in its text form; the same 32 bytes fit both tables.
+			hash := fmt.Sprintf("\\x%064d", n)
 			for _, s := range []struct {
 				row  purgeRow
 				sql  string
@@ -292,7 +309,7 @@ func seedPurgeRows(ctx context.Context, super *pgx.Conn) ([]purgeRow, func() err
 			}{
 				{purgeRow{purge.TableIdempotencyKeys, k, expired},
 					"INSERT INTO idempotency_keys (tenant_id, principal_id, key, request_hash, expires_at) VALUES ($1, $1, $2, '\\x00', now() + $3::interval)",
-					[]any{tenant, k, a.idempotency}},
+					[]any{tenant, k, a.expiry}},
 				{purgeRow{purge.TableOutbox, dispatched, expired},
 					"INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq, dispatched_at) VALUES ($2::text::uuid, $1, 'k', $2::text, 't', 1, now() - $3::interval)",
 					[]any{tenant, dispatched, a.dispatched}},
@@ -302,6 +319,15 @@ func seedPurgeRows(ctx context.Context, super *pgx.Conn) ([]purgeRow, func() err
 				{purgeRow{purge.TableWorkflowRef, ref, expired},
 					"INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, closed_at) VALUES ($1, $2, $3, 'k', now() - $4::interval)",
 					[]any{tenant, ref, record[tenant], a.closed}},
+				{purgeRow{purge.TableExternalChallenge, challenge, expired},
+					"INSERT INTO external_challenge (tenant_id, id, address_key, code_hmac, browser_hash, over_limit, created_at, expires_at) VALUES ($1, $2, 'ci9', sha256('c'), sha256('b'), false, now() - $3::interval, now())",
+					[]any{tenant, challenge, a.challenge}},
+				{purgeRow{purge.TableExternalBotProof, hash, expired},
+					"INSERT INTO external_bot_proof (tenant_id, proof_hash, expires_at) VALUES ($1, $2::text::bytea, now() + $3::interval)",
+					[]any{tenant, hash, a.expiry}},
+				{purgeRow{purge.TableExternalSession, hash, expired},
+					"INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at) VALUES ($1, $2::text::bytea, $3, now() + $4::interval, now())",
+					[]any{tenant, hash, identity[tenant], a.expiry}},
 			} {
 				rows = append(rows, s.row)
 				if _, err := super.Exec(ctx, s.sql, s.args...); err != nil {

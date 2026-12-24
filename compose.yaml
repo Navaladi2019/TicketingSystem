@@ -85,6 +85,9 @@ services:
       DBROLES_PASSWORD_NAVA_AUDIT_READER: ${NAVA_AUDIT_READER_DB_PASSWORD:-dev-only-audit-reader}
       # ADR-016 D1 (TICK-1489): the operator's tenant list, read by nava-onboard.
       DBROLES_PASSWORD_NAVA_TENANT_LIST: ${NAVA_TENANT_LIST_DB_PASSWORD:-dev-only-tenant-list}
+      # ADR-017 D3 (TICK-1534): the outside users' sign-in service, nava-portal.
+      # No service runs as nava_portal until TICK-1536.
+      DBROLES_PASSWORD_NAVA_PORTAL: ${NAVA_PORTAL_DB_PASSWORD:-dev-only-portal}
       # ADR-001-A6.1: throwaway test credential for the erasure role (P5-10b).
       # No service runs as nava_erasure in the stack; tests connect directly.
       DBROLES_PASSWORD_NAVA_ERASURE: ${NAVA_ERASURE_DB_PASSWORD:-dev-only-erasure}

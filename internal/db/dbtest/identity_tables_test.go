@@ -135,7 +135,11 @@ func TestT16ForeignKeysRejectCrossTenant(t *testing.T) {
 	_, err := execIn(sync, tenantA, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $1)", tenantA, tenantB)
 	wantSQLState(t, "A's membership in B's group", err, "23503")
 	_, err = execIn(sync, tenantA, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $1, $2)", tenantA, tenantB)
-	wantSQLState(t, "A's membership for B's principal", err, "23503")
+	// Since TICK-1534 the insert policy refuses it first: it looks the
+	// principal up in A. The foreign key holds without the policy too.
+	wantSQLState(t, "A's membership for B's principal", err, "42501")
+	wantSQLState(t, "A's membership for B's principal, past the policy", inRollback(super,
+		"INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $1, $2)", tenantA, tenantB), "23503")
 	_, err = execIn(sync, tenantA, "INSERT INTO org_units (tenant_id, id, parent_id, keycloak_group_id, name) VALUES ($1, gen_random_uuid(), $2, 'kc-child', 'Child')", tenantA, tenantB)
 	wantSQLState(t, "A's org unit under B's unit", err, "23503")
 	_, err = execIn(sync, tenantA, "UPDATE org_units SET parent_id = $2 WHERE tenant_id = $1", tenantA, tenantB)
@@ -279,7 +283,8 @@ func TestT16KeysArePerTenant(t *testing.T) {
 	}
 }
 
-// nava_app only reads; nava_groupsync cannot re-key a row in place.
+// nava_app only reads staff (its UPDATE of an outside user is
+// TestTICK1534AppUpdatesOutsideUsersOnly); nava_groupsync cannot re-key a row in place.
 func TestT16WriteGrants(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)

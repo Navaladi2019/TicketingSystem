@@ -28,6 +28,10 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 		purge.TableWorkflowRef:     {"workflow_ref_purge_closed"},
 		// P6-10 (TICK-675, ADR-005 §4.3), the partial index of 20261112193300.
 		purge.TableRecordCounters: {"record_counters_period_end"},
+		// TICK-1534 (ADR-017-E2 E2-1).
+		purge.TableExternalChallenge: {"external_challenge_purge_created"},
+		purge.TableExternalBotProof:  {"external_bot_proof_purge_expires"},
+		purge.TableExternalSession:   {"external_session_purge_expires"},
 	}
 	ctx := context.Background()
 	conn := connect(t, roleConfig(t, "nava_purge", "nava"))

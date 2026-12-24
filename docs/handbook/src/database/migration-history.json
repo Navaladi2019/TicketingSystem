@@ -2003,6 +2003,14 @@
     {
       "file": "20261222020000_tenant_abandon.sql",
       "on_main": false
+    },
+    {
+      "file": "20261224100000_portal_tables.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261224100100_portal_tables_validate.sql",
+      "on_main": false
     }
   ]
 }

@@ -87,6 +87,19 @@ const (
 	// subject_id is the tenant id, version_before and version_after are the
 	// row's version.
 	ExternalAccessSettings Type = "external_access_settings"
+	// ExternalCustomer is a company whose people sign in from outside, and its
+	// accepted mail domains: external_customer and external_customer_domain
+	// (S70, TICK-1534, ADR-017-E2 E2-2; domain config): subject_id is the
+	// customer id, version_before and version_after are its version.
+	ExternalCustomer Type = "external_customer"
+	// ExternalUser is one outside user, an external principal and its
+	// identities (S70, TICK-1534, ADR-017-E2 E2-2; domain config): subject_id
+	// is the principal id.
+	ExternalUser Type = "external_user"
+	// ExternalInvitation is one invitation to an outside user,
+	// external_invitation (S70, TICK-1534, ADR-017-E2 E2-2; domain config):
+	// subject_id is the invitation id.
+	ExternalInvitation Type = "external_invitation"
 )
 
 // All returns every registered subject type, sorted.
@@ -109,6 +122,9 @@ func All() []Type {
 		AccessChangeRequest,
 		DateSweep,
 		ExternalAccessSettings,
+		ExternalCustomer,
+		ExternalUser,
+		ExternalInvitation,
 	}
 	slices.Sort(out)
 	return out

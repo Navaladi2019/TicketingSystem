@@ -20,8 +20,9 @@ func TestRepositoryManifestParses(t *testing.T) {
 	// through PgBouncer with CONNECT and USAGE on public; nava_backup is
 	// LOGIN REPLICATION with no grant at all.
 	// nava_audit_reader (ADR-004-A1 A1-1) is the masking reader's own login,
-	// nava_tenant_list (ADR-016 D1) the operator's tenant list.
-	runtime := []string{"nava_app", "nava_audit_reader", "nava_groupsync", "nava_onboard", "nava_purge", "nava_relay", "nava_tenant_list", "nava_worker"}
+	// nava_tenant_list (ADR-016 D1) the operator's tenant list, nava_portal
+	// (ADR-017 D3) the outside users' sign-in service.
+	runtime := []string{"nava_app", "nava_audit_reader", "nava_groupsync", "nava_onboard", "nava_portal", "nava_purge", "nava_relay", "nava_tenant_list", "nava_worker"}
 	if got := m.PgBouncerLogins(); strings.Join(got, ",") != strings.Join(runtime, ",") {
 		t.Fatalf("PgBouncer allow-list = %v, want %v", got, runtime)
 	}

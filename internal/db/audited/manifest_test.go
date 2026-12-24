@@ -83,7 +83,7 @@ func TestLoadRealManifest(t *testing.T) {
 	if w := raw.Roles["nava_worker"].Tables[audited.LogTable]; len(m.Roles["nava_worker"].Tables[audited.LogTable]["SELECT"]) != len(w["SELECT"]) {
 		t.Errorf("nava_worker's sealer SELECT changed in the merge")
 	}
-	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader", "nava_tenant_list"} {
+	for _, r := range []string{"nava_groupsync", "nava_relay", "nava_purge", "nava_erasure", "nava_audit_reader", "nava_tenant_list", "nava_portal"} {
 		if !reflect.DeepEqual(m.Roles[r], raw.Roles[r]) {
 			t.Errorf("%s writes no audited table, but the merge changed its grants", r)
 		}
@@ -410,7 +410,7 @@ func TestRealPlatformIsTheRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTables := []string{"embedding_client_registry", "tenant_admin_group", "tenant_auditor_group", "tenant_email_domain", "tenant_identity_binding", "tenants"}
+	wantTables := []string{"embedding_client_registry", "portal_address", "tenant_admin_group", "tenant_auditor_group", "tenant_email_domain", "tenant_identity_binding", "tenants"}
 	if got := a.PlatformTableNames(); !slices.Equal(got, wantTables) {
 		t.Fatalf("platform tables = %v, want %v (A3-11)", got, wantTables)
 	}
@@ -436,6 +436,12 @@ func TestRealPlatformIsTheRegistry(t *testing.T) {
 		if me := a.Platform[name].MirrorExempt; len(me) != 1 || me[0].Role != "nava_groupsync" || me[0].Privilege != "DELETE" {
 			t.Errorf("%s mirror_exempt = %+v, want nava_groupsync DELETE", name, me)
 		}
+	}
+	// TICK-1534 (ADR-017-E2 E2-2): created and retired, never deleted.
+	addr := a.Platform["portal_address"]
+	if addr.KeyColumn != "tenant_id" || len(addr.MirrorExempt) != 0 || len(addr.Triggers) != 1 ||
+		!slices.Equal(addr.Triggers[0].Events, []string{"INSERT", "UPDATE"}) || !slices.Equal(addr.Triggers[0].UpdateOf, []string{"retired_at"}) {
+		t.Errorf("portal_address = %+v, want INSERT and UPDATE OF retired_at keyed by tenant_id", addr)
 	}
 	p := a.Platform["embedding_client_registry"]
 	if p.SubjectType != "embedding_client_registry" || p.KeyColumn != "client_id" || !p.Attached || len(p.MirrorExempt) != 0 ||

@@ -78,7 +78,7 @@ setup() {
     go build -o bin/nava-db ./cmd/nava-db
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags perf -o bin/sp2-sweep ./bench/adr019-sp2/sweep
     for r in NAVA_MIGRATOR NAVA_APP NAVA_WORKER NAVA_RELAY NAVA_PURGE NAVA_ONBOARD NAVA_GROUPSYNC \
-        NAVA_AUDIT_READER NAVA_TENANT_LIST NAVA_ERASURE NAVA_BACKUP KEYCLOAK TEMPORAL PGBOUNCER_AUTH; do
+        NAVA_AUDIT_READER NAVA_TENANT_LIST NAVA_PORTAL NAVA_ERASURE NAVA_BACKUP KEYCLOAK TEMPORAL PGBOUNCER_AUTH; do
         export "DBROLES_PASSWORD_$r=bench"
     done
     PGHOST=127.0.0.1 PGPORT=$port PGUSER=pgadmin PGPASSWORD=bench PGDATABASE=postgres ./bin/nava-db roles >bin/sp2-nava-db.log || { tail -n 1 bin/sp2-nava-db.log; exit 1; }

@@ -218,7 +218,13 @@ func TestTICK947MembershipConstraints(t *testing.T) {
 				run("INSERT INTO org_unit_members (tenant_id, org_unit_id, principal_id, live) VALUES ($1, $2, $1, false)", tenantA, second), "23514")
 			wantSQLState(t, "a second primary unit", run(insertUnitMem, tenantA, second, tenantA, true), "23505")
 			wantSQLState(t, "A's membership in B's unit", run(insertUnitMem, tenantA, tenantB, tenantA, false), "23503")
-			wantSQLState(t, "A's membership for B's principal", run(insertUnitMem, tenantA, second, tenantB, false), "23503")
+			// org_unit_members_insert (TICK-1534) refuses a principal group sync
+			// cannot see before the FK is reached; the superuser proves the FK.
+			foreign := "23503"
+			if who == "nava_groupsync" {
+				foreign = "42501"
+			}
+			wantSQLState(t, "A's membership for B's principal", run(insertUnitMem, tenantA, second, tenantB, false), foreign)
 			if err := run(insertUnitMem, tenantA, second, tenantA, false); err != nil {
 				t.Errorf("a second, non-primary unit: %v", err)
 			}

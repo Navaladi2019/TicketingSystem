@@ -1,6 +1,7 @@
 // Package purge deletes expired rows from idempotency_keys, outbox,
-// workflow_ref and record_counters, connected as nava_purge (ADR-001 A.3,
-// D28; ADR-005 §4.3). The role can
+// workflow_ref, record_counters and the outside users' sign-in tables
+// (external_challenge, external_bot_proof, external_session), connected as
+// nava_purge (ADR-001 A.3, D28; ADR-005 §4.3; ADR-017-E2 E2-1). The role can
 // select only the key and expiry columns and delete only the rows its paired
 // *_purge policies match, so the windows here can narrow what is deleted but
 // never widen it.
@@ -25,10 +26,13 @@ const MaxBatch = 1000
 // Tables, in the order a run purges them. The names are the only attribute
 // value of the deleted-rows metric.
 const (
-	TableIdempotencyKeys = "idempotency_keys"
-	TableOutbox          = "outbox"
-	TableWorkflowRef     = "workflow_ref"
-	TableRecordCounters  = "record_counters"
+	TableIdempotencyKeys   = "idempotency_keys"
+	TableOutbox            = "outbox"
+	TableWorkflowRef       = "workflow_ref"
+	TableRecordCounters    = "record_counters"
+	TableExternalChallenge = "external_challenge"
+	TableExternalBotProof  = "external_bot_proof"
+	TableExternalSession   = "external_session"
 )
 
 // Beginner starts the transaction of one batch. *pgxpool.Pool and *pgx.Conn
@@ -145,6 +149,30 @@ func targetList() []target {
 			sql: `DELETE FROM record_counters WHERE (tenant_id, entity_definition_id, scope_key) IN (
 			        SELECT tenant_id, entity_definition_id, scope_key FROM record_counters
 			        WHERE period_end < now() - interval '2 days' LIMIT $1)`,
+			args: func(batch int, _ Windows) []any { return []any{batch} },
+		},
+		{
+			// TICK-1534 (ADR-017-E2 E2-1): a challenge counts against the
+			// daily code limits for 24 hours, whenever its code expired. This
+			// window and the two below are fixed, as their policies are.
+			table: TableExternalChallenge,
+			sql: `DELETE FROM external_challenge WHERE (tenant_id, id) IN (
+			        SELECT tenant_id, id FROM external_challenge
+			        WHERE created_at < now() - interval '24 hours' LIMIT $1)`,
+			args: func(batch int, _ Windows) []any { return []any{batch} },
+		},
+		{
+			table: TableExternalBotProof,
+			sql: `DELETE FROM external_bot_proof WHERE (tenant_id, proof_hash) IN (
+			        SELECT tenant_id, proof_hash FROM external_bot_proof
+			        WHERE expires_at < now() LIMIT $1)`,
+			args: func(batch int, _ Windows) []any { return []any{batch} },
+		},
+		{
+			table: TableExternalSession,
+			sql: `DELETE FROM external_session WHERE (tenant_id, token_hash) IN (
+			        SELECT tenant_id, token_hash FROM external_session
+			        WHERE expires_at < now() LIMIT $1)`,
 			args: func(batch int, _ Windows) []any { return []any{batch} },
 		},
 	}

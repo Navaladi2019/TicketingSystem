@@ -92,8 +92,8 @@ func TestTICK1512Shape(t *testing.T) {
 	}
 }
 
-// Nobody can create an outside user yet: every role in db/grants.yaml, the
-// tables' owner included, is refused with 42501, in the tenant's transaction,
+// Only nava_portal can create an outside user (TICK-1534): every other role in
+// db/grants.yaml, the tables' owner included, is refused with 42501, in the tenant's transaction,
 // with and without a Keycloak id, and none can turn a member of staff into
 // one. The privilege or the policy refuses it, before any constraint does.
 func TestTICK1512NobodyCreatesAnExternalPrincipal(t *testing.T) {
@@ -120,7 +120,15 @@ func TestTICK1512NobodyCreatesAnExternalPrincipal(t *testing.T) {
 		t.Fatalf("roles = %v", roles)
 	}
 	for _, role := range roles {
-		wantSQLState(t, role+" inserts an external principal", as(role, insertKind, tenantA, "external", nil), "42501")
+		// Without a Keycloak id: the one column list nava_portal is granted.
+		const insertBare = "INSERT INTO public.principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, gen_random_uuid(), $2, true, now())"
+		if err := as(role, insertBare, tenantA, "external"); role == "nava_portal" {
+			if err != nil {
+				t.Errorf("nava_portal inserts an external principal: %v", err)
+			}
+		} else {
+			wantSQLState(t, role+" inserts an external principal", err, "42501")
+		}
 		wantSQLState(t, role+" inserts an external principal with a Keycloak id", as(role, insertKind, tenantA, "external", "kc-x"), "42501")
 		// The owner's UPDATE has no policy: it reaches no row.
 		err := as(role, "UPDATE public.principals SET kind = 'external', keycloak_user_id = NULL")
@@ -136,9 +144,9 @@ func TestTICK1512NobodyCreatesAnExternalPrincipal(t *testing.T) {
 	if err := as("nava_groupsync", insertKind, tenantA, "user", "kc-new"); err != nil {
 		t.Errorf("nava_groupsync inserts a member of staff: %v", err)
 	}
-	if got := queryString(t, super, `SELECT string_agg(policyname || ':' || array_to_string(roles::text[], ','), ' ')
-		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_insert:nava_groupsync" {
-		t.Errorf("policies that let a role insert a principal = %s, want principals_insert:nava_groupsync", got)
+	if got := queryString(t, super, `SELECT string_agg(policyname || ':' || array_to_string(roles::text[], ','), ' ' ORDER BY policyname)
+		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_external_insert:nava_portal principals_insert:nava_groupsync" {
+		t.Errorf("policies that let a role insert a principal = %s, want principals_external_insert:nava_portal and principals_insert:nava_groupsync", got)
 	}
 	if got := queryString(t, super, "SELECT count(*)::text FROM principals WHERE kind = 'external'"); got != "0" {
 		t.Errorf("external principals = %s, want 0", got)
@@ -318,15 +326,15 @@ func TestTICK1512SettingsIsolationAndAudit(t *testing.T) {
 	}
 }
 
-// Settings: only nava_app holds a privilege, on exactly these commands and
-// columns, and the document is an object with a positive version.
+// Settings: only nava_app writes and nava_portal reads (TICK-1534), on exactly
+// these commands and columns, and the document is an object with a positive version.
 func TestTICK1512SettingsGrantsAndChecks(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	if got := queryString(t, super, `SELECT string_agg(DISTINCT grantee || ':' || privilege_type, ' ' ORDER BY grantee || ':' || privilege_type)
-		FROM information_schema.role_table_grants WHERE table_name = 'external_access_settings' AND grantee <> 'nava_migrator'`); got != "nava_app:INSERT nava_app:SELECT" {
-		t.Errorf("table grants = %s, want nava_app INSERT and SELECT", got)
+		FROM information_schema.role_table_grants WHERE table_name = 'external_access_settings' AND grantee <> 'nava_migrator'`); got != "nava_app:INSERT nava_app:SELECT nava_portal:SELECT" {
+		t.Errorf("table grants = %s, want nava_app INSERT and SELECT, nava_portal SELECT", got)
 	}
 	if got := queryString(t, super, `SELECT string_agg(grantee || ':' || column_name, ' ' ORDER BY column_name)
 		FROM information_schema.column_privileges WHERE table_name = 'external_access_settings' AND privilege_type = 'UPDATE'
@@ -334,8 +342,8 @@ func TestTICK1512SettingsGrantsAndChecks(t *testing.T) {
 		t.Errorf("UPDATE columns = %s, want nava_app doc and version", got)
 	}
 	if got := queryString(t, super, `SELECT string_agg(cmd || ':' || array_to_string(roles::text[], ','), ' ' ORDER BY cmd)
-		FROM pg_policies WHERE tablename = 'external_access_settings'`); got != "INSERT:nava_app SELECT:nava_app UPDATE:nava_app" {
-		t.Errorf("policies = %s, want one each for INSERT, SELECT and UPDATE to nava_app", got)
+		FROM pg_policies WHERE tablename = 'external_access_settings'`); got != "INSERT:nava_app SELECT:nava_app,nava_portal UPDATE:nava_app" {
+		t.Errorf("policies = %s, want one each for INSERT, SELECT and UPDATE to nava_app, SELECT to nava_portal too", got)
 	}
 	for _, c := range []struct {
 		version  int
