@@ -1,0 +1,26 @@
+meta {
+  name: S70.17 createExternalCustomer 403: not a tenant admin
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{core_url}}/api/v1/external-customers
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":["{{s70_run}}.example"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

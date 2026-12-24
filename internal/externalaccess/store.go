@@ -26,6 +26,9 @@ var (
 	ErrNotFound = errors.New("externalaccess: not found")
 	// ErrDomainTaken means another customer of the tenant has the domain.
 	ErrDomainTaken = errors.New("externalaccess: domain accepted for another customer")
+	// ErrPublicDomain means a public mail domain was newly accepted while
+	// public_domains is false.
+	ErrPublicDomain = errors.New("externalaccess: public mail domain")
 	// ErrAlreadyInvited means the address has a live invitation.
 	ErrAlreadyInvited = errors.New("externalaccess: already invited")
 	// ErrNotPending means the person approved is not waiting for approval.
@@ -39,12 +42,6 @@ var (
 type ConflictError struct{ Current int64 }
 
 func (e *ConflictError) Error() string { return "externalaccess: version conflict" }
-
-// PublicDomainError means a public mail domain was newly accepted while
-// public_domains is false. Pointer names it in CustomerInput's sorted list.
-type PublicDomainError struct{ Pointer string }
-
-func (e *PublicDomainError) Error() string { return "externalaccess: public mail domain" }
 
 // Match is a request's If-Match: whether it reports the version, and whether
 // one was sent at all.

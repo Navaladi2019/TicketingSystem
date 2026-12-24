@@ -371,5 +371,86 @@
       "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
       "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
       "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "getExternalAccessSettings": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "putExternalAccessSettings": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalCustomers": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "createExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "getExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "putExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalInvitations": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "createExternalInvitation": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "withdrawExternalInvitation": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalUsers": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "approveExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "409": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "disableExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "enableExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listPortalAddresses": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
+  },
+  "createPortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
+  },
+  "retirePortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
   }
 }

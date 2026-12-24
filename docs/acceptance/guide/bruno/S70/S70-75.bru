@@ -1,0 +1,25 @@
+meta {
+  name: S70.75 createPortalAddress 404: an unknown tenant
+  type: http
+  seq: 75
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id":"00000000-0000-4000-8000-0000000000ff","slug":"{{s70_run}}-3"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

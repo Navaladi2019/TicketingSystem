@@ -1,0 +1,26 @@
+meta {
+  name: S70.44 createExternalInvitation 409: a live one exists
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{core_url}}/api/v1/external-invitations
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"email":"invited@{{s70_run}}.example"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('already_invited', 409);
+}

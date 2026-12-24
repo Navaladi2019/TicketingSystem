@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -79,7 +78,7 @@ func CreateCustomer(ctx context.Context, tx pgx.Tx, tenant, by uuid.UUID, in Cus
 		return Customer{}, fmt.Errorf("externalaccess: mint id: %w", err)
 	}
 	c := Customer{ID: id, Name: in.Name, Enabled: in.Enabled, Domains: in.Domains, Version: 1}
-	if err := checkNewDomains(ctx, tx, tenant, in, in.Domains); err != nil {
+	if err := checkNewDomains(ctx, tx, tenant, in.Domains); err != nil {
 		return Customer{}, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO external_customer (tenant_id, id, name, enabled, version) VALUES ($1, $2, $3, $4, 1)`,
@@ -115,7 +114,7 @@ func UpdateCustomer(ctx context.Context, tx pgx.Tx, tenant, by, id uuid.UUID, in
 	if cur.Name == in.Name && cur.Enabled == in.Enabled && len(added)+len(removed) == 0 {
 		return cur, nil
 	}
-	if err := checkNewDomains(ctx, tx, tenant, in, added); err != nil {
+	if err := checkNewDomains(ctx, tx, tenant, added); err != nil {
 		return Customer{}, err
 	}
 	next := Customer{ID: id, Name: in.Name, Enabled: in.Enabled, Domains: in.Domains, Version: cur.Version + 1}
@@ -142,7 +141,7 @@ func UpdateCustomer(ctx context.Context, tx pgx.Tx, tenant, by, id uuid.UUID, in
 
 // checkNewDomains refuses a public mail domain while public_domains is false,
 // and a domain another customer has. The caller holds the lock.
-func checkNewDomains(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in CustomerInput, added []string) error {
+func checkNewDomains(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, added []string) error {
 	if len(added) == 0 {
 		return nil
 	}
@@ -150,12 +149,8 @@ func checkNewDomains(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Custom
 	if err != nil {
 		return err
 	}
-	if !s.Settings.PublicDomains {
-		for i, d := range in.Domains {
-			if PublicMailDomain(d) && slices.Contains(added, d) {
-				return &PublicDomainError{Pointer: "/domains/" + strconv.Itoa(i)}
-			}
-		}
+	if !s.Settings.PublicDomains && slices.ContainsFunc(added, PublicMailDomain) {
+		return ErrPublicDomain
 	}
 	var taken bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM external_customer_domain WHERE tenant_id = $1 AND domain = ANY($2::text[]))`, tenant, added).Scan(&taken); err != nil {

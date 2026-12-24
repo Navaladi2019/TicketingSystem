@@ -212,6 +212,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/portal-addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a tenant's support addresses (operator token only)
+         * @description The live address first, then the retired ones. Served by `nava-onboard`; `nava-core` answers 501. An unknown tenant is 404.
+         */
+        get: operations["listPortalAddresses"];
+        put?: never;
+        /**
+         * Give a tenant its support address (operator token only)
+         * @description The address is `<slug>.<NAVA_PORTAL_DOMAIN>`. A host belongs to one tenant for ever: one given out before, retired or not, is 409 `host_taken`. A tenant has one live address (409 `tenant_has_address`). An unknown tenant, or one whose setup was cancelled, is 404. It takes no `Idempotency-Key`: repeating the call answers 200 with the same address and writes nothing. The change is in the platform audit log. 501 while the operator has set no portal domain.
+         */
+        post: operations["createPortalAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/portal-addresses/{host}:retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a tenant's support address for good (operator token only)
+         * @description The support page at this address stops, and the host is never given out again, to any tenant. The body names the tenant, so an address is never retired by its name alone; a host that is not the tenant's is 404. It takes no `Idempotency-Key`: repeating the call answers the same and writes nothing.
+         */
+        post: operations["retirePortalAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants/{tenant}/limits": {
         parameters: {
             query?: never;
@@ -779,6 +823,202 @@ export interface paths {
          */
         put: operations["putTenantTheme"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/settings/external-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant's outside-access settings (tenant admin)
+         * @description Tenant admins only. A tenant that never set them reads the defaults at `ETag` `W/"0"`: everything off, invite-only. `warnings` names what the settings allow but probably do not mean; a warning never blocks a write.
+         */
+        get: operations["getExternalAccessSettings"];
+        /**
+         * Replace the tenant's outside-access settings (tenant admin)
+         * @description Tenant admins only. The body is the whole settings document: a missing key takes its default and an unknown key is 422. Check order: tenant admin (403), `If-Match` (428), the document (422), the version (412), then the ticket types, fields and group it names (422). 422 `invalid_external_access` names each problem with a pointer and a rule; `method_not_available` is a sign-in method this release does not serve; `external_unique_field` and `external_requester_missing` are the refusals of a publish of an exposed type, and apply while access is off too. Newly blocking a domain ends the sessions of everyone at it. The change and its audit entry are one transaction; the entry says that a free text changed, never what it says. Unchanged settings write nothing. `Idempotency-Key` is required.
+         */
+        put: operations["putExternalAccessSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's customer companies (tenant admin)
+         * @description Tenant admins only. Newest first.
+         */
+        get: operations["listExternalCustomers"];
+        put?: never;
+        /**
+         * Add a customer company (tenant admin)
+         * @description Tenant admins only. The body is `{name, enabled?, domains?}`; `enabled` defaults to true. A domain belongs to one customer of the tenant (409 `domain_taken`), and a public mail domain is 422 `public_domain` while the setting `public_domains` is false. `Idempotency-Key` is required.
+         */
+        post: operations["createExternalCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One customer company (tenant admin)
+         * @description Tenant admins only.
+         */
+        get: operations["getExternalCustomer"];
+        /**
+         * Replace a customer company (tenant admin)
+         * @description Tenant admins only. The body is `{name, enabled?, domains?}` as for the POST: a domain it leaves out is removed. Removing a domain ends the sessions of everyone at it who has no personal invitation (live, or already used, and not withdrawn), and moves the active ones back to `pending`, in every registration mode; accepting it again reactivates nobody. Only a newly added domain is checked for `public_domain` and `domain_taken`. Check order: 403, 428, the body (422), 404, 412, 422 `public_domain`, 409. One audit entry, with the number of people moved. An unchanged customer writes nothing. `Idempotency-Key` is required.
+         */
+        put: operations["putExternalCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's invitations (tenant admin)
+         * @description Tenant admins only. Newest first, used, expired and withdrawn ones included.
+         */
+        get: operations["listExternalInvitations"];
+        put?: never;
+        /**
+         * Invite an email address (tenant admin)
+         * @description Tenant admins only. The body is `{email, customer_id?, expires_at?}`; an invitation lives 14 days unless `expires_at` says otherwise. No mail is sent. 409 `already_invited` while the address has a live invitation; an expired one is withdrawn first. When someone already signs in with exactly that address (a `+tag` is another address), the invitation is used at once, and if they are `pending` they are approved. A disabled person stays disabled. `Idempotency-Key` is required.
+         */
+        post: operations["createExternalInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation (tenant admin)
+         * @description Tenant admins only. The invitation stays in the list as `withdrawn`. It ends no session, but a used one no longer keeps the person in when their domain is removed. Withdrawing it again changes nothing. `Idempotency-Key` is required.
+         */
+        delete: operations["withdrawExternalInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's outside users (tenant admin)
+         * @description Tenant admins only. Newest first. Staff are never listed.
+         */
+        get: operations["listExternalUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a waiting person (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. 409 `not_pending` when nothing waits for approval. A disabled person stays disabled. No mail is sent. `Idempotency-Key` is required.
+         */
+        post: operations["approveExternalUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable a person and end their sessions (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. A person already disabled stays so, with no new audit entry. `Idempotency-Key` is required.
+         */
+        post: operations["disableExternalUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a disabled person (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. It does not approve a waiting person. `Idempotency-Key` is required.
+         */
+        post: operations["enableExternalUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1543,6 +1783,95 @@ export interface components {
             /** @description Present when more entity types follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        /** @description `{name, enabled?, domains?}`. Deliberately unconstrained here: the server answers 422 `invalid_external_access` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        ExternalCustomerRequest: {
+            /** @description 1 to 128 characters. */
+            name?: unknown;
+            /** @description While false, nobody of this customer can use the support page. */
+            enabled?: unknown;
+            /** @description The accepted mail domains, at most 200; punycode for others than ASCII. */
+            domains?: unknown;
+        };
+        ExternalCustomer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+            domains: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        ExternalCustomerList: {
+            items: components["schemas"]["ExternalCustomer"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
+        /** @description `{email, customer_id?, expires_at?}`. Deliberately unconstrained here: the server answers 422 `invalid_external_access` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        ExternalInvitationRequest: {
+            /** @description One address, compared in lower case. */
+            email?: unknown;
+            /** @description A customer company of the tenant, or `null`. */
+            customer_id?: unknown;
+            /** @description An RFC 3339 time in the future, or `null` for 14 days. */
+            expires_at?: unknown;
+        };
+        ExternalInvitation: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** Format: uuid */
+            customer_id: string | null;
+            /** @enum {string} */
+            state: "live" | "used" | "expired" | "withdrawn";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            used_at: string | null;
+            /** Format: date-time */
+            withdrawn_at: string | null;
+        };
+        ExternalInvitationList: {
+            items: components["schemas"]["ExternalInvitation"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
+        ExternalUser: {
+            /**
+             * Format: uuid
+             * @description The person's principal id.
+             */
+            id: string;
+            email: string | null;
+            display_name: string | null;
+            enabled: boolean;
+            /** @description The ways the person signs in, oldest first. */
+            identities: {
+                /** @enum {string} */
+                method: "email" | "oidc" | "guest";
+                /** @enum {string} */
+                state: "unused" | "pending" | "active" | "retired";
+                /** Format: uuid */
+                customer_id: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        ExternalUserList: {
+            items: components["schemas"]["ExternalUser"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
         GroupList: {
             items: components["schemas"]["GroupItem"][];
             /** @description True when more than 1,000 live groups match; `items` holds 1,000 of them by path. */
@@ -1659,6 +1988,28 @@ export interface components {
             items: components["schemas"]["NumberFormatSummary"][];
             /** @description Present when more formats follow; pass it as `cursor`. */
             next_cursor?: string;
+        };
+        /** @description An object `{tenant_id, slug}`, both strings. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`, not a schema 400. `slug` is one host name label of 1 to 63 of `[a-z0-9-]`, not at either end `-`, and not starting `xn--`. */
+        CreatePortalAddressRequest: {
+            /** @description The tenant's id. */
+            tenant_id?: unknown;
+            /** @description The first label of the address. */
+            slug?: unknown;
+        };
+        /** @description An object `{tenant_id}`. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`. */
+        RetirePortalAddressRequest: {
+            /** @description The tenant the address belongs to. */
+            tenant_id?: unknown;
+        };
+        PortalAddress: {
+            host: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: date-time */
+            retired_at: string | null;
+        };
+        PortalAddressList: {
+            items: components["schemas"]["PortalAddress"][];
         };
         TenantSummary: {
             /** Format: uuid */
@@ -2011,6 +2362,63 @@ export interface components {
             /** @description True when the caller may read more links than `items` holds. */
             truncated: boolean;
             items: components["schemas"]["RecordLink"][];
+        };
+        /** @description The `settings` object of ExternalAccess. Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        PutExternalAccessRequest: Record<string, never>;
+        ExternalAccess: {
+            settings: components["schemas"]["ExternalAccessSettings"];
+            warnings: components["schemas"]["ExternalAccessWarning"][];
+        };
+        ExternalAccessWarning: {
+            /** @description `no_method` (access is on and no sign-in method is), `no_org_unit` (types are listed: tickets from outside have no org unit, so staff whose access is only by org unit will not see them), `required_field_not_writable` (a type always requires a field outside users may read and not write, so they cannot create one) or `required_field_not_listed` (the field is on neither list). A new code may be added. */
+            code: string;
+            /** @description The entity type the warning is about. */
+            type?: string;
+            fields?: string[];
+        };
+        ExternalAccessSettings: {
+            enabled: boolean;
+            /** @description The ways to sign in. Only `email` can be on in this release. */
+            methods: {
+                email: boolean;
+                oidc: boolean;
+                guest: boolean;
+            };
+            /** @enum {string} */
+            registration: "invite_only" | "approval" | "open";
+            /** @description Mail domains nobody may sign in from, sorted, in lower case; punycode for others than ASCII. */
+            blocked_domains: string[];
+            /** @description Whether a public mail domain can be accepted for a customer. It does not limit `approval` or `open` registration. */
+            public_domains: boolean;
+            /** @description By entity type key, the fields outside users may read and may write. */
+            types: {
+                [key: string]: {
+                    read: string[];
+                    write: string[];
+                };
+            };
+            /** @description What outside users see in place of staff. An empty name shows the tenant's display name. */
+            support: {
+                name: string;
+                contact: string;
+            };
+            /** @description An https address, or empty. */
+            terms_url: string;
+            /** @description An https address, or empty. */
+            privacy_url: string;
+            /** @description The text a person accepts at sign-in. A text needs a version. */
+            consent: {
+                version: string;
+                text: string;
+            };
+            banner: string;
+            /**
+             * Format: uuid
+             * @description The group told about new registrations.
+             */
+            registration_notice_group: string | null;
+            /** @description Sign-in codes a day to people not seen before. `null` is the operator's limit, which is also the highest value. */
+            new_codes_per_day: number | null;
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check and `If-Match`. Kept as the request bytes (`json.RawMessage`). */
         PutTenantAccessTwoPersonRequest: {
@@ -2579,6 +2987,111 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listPortalAddresses: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's addresses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddressList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createPortalAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePortalAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant already has this address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            /** @description The new address. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    retirePortalAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetirePortalAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The retired address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -3925,6 +4438,449 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getExternalAccessSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings now in force. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalAccess"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putExternalAccessSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutExternalAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings now in force. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalAccess"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The row is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalCustomers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of customers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomerList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createExternalCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The new customer. */
+            201: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getExternalCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putExternalCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The customer as it is now. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The row is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalInvitations: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalInvitationList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createExternalInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalInvitation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    withdrawExternalInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalUsers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUserList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    approveExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    disableExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    enableExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

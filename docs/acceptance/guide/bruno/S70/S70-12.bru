@@ -1,0 +1,27 @@
+meta {
+  name: S70.12 putExternalAccessSettings 412: an old version
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"999999"
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}
