@@ -71,7 +71,8 @@ async function askForCode(page: Page, base: string, email: string) {
   await page.goto(`${base}/portal/`)
   await page.getByLabel("Email address").fill(email)
   await page.getByRole("button", { name: "Send code" }).click()
-  await heading(page, "Enter your code")
+  // The page solves the bot puzzle first, which takes a random number of tries: often one second, sometimes ten.
+  await expect(page.getByRole("heading", { level: 1, name: "Enter your code" })).toBeVisible({ timeout: 60_000 })
 }
 
 async function enterMailedCode(page: Page, email: string) {
@@ -199,7 +200,7 @@ test("S70: an invited customer signs in, raises a ticket and follows it; nobody 
 })
 
 test("two tenants in two tabs: signing out of one leaves the other", async ({ browser }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(240_000)
   const admins = [await token("admin@tenant-a.test", "dev-only-admin-a"), await token("admin@tenant-b.test", "dev-only-admin-b")]
   const email = `two-${run}@customer.example`
   const context = await browser.newContext()
