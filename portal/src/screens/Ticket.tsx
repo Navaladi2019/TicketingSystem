@@ -2,14 +2,14 @@ import * as React from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { isRecord, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem } from "@nava/sdk"
-import { Label, Skeleton, Textarea } from "@nava/ui"
+import { Label, Textarea } from "@nava/ui"
 import { labelOfProperty, ValueText } from "@nava/ui/forms"
 
 import { useServices, useSession } from "../context"
 import { LIVE, useKey, useTypeQueries, type TypeDetail } from "../data"
 import { detailKeys, stateSchema, statusLabel, summaryOf } from "../format"
 import { dateTime, t } from "../i18n"
-import { BackLink, BusyButton, CARD, ErrorText, Loading, LoadError, StateCard, Title } from "../ui"
+import { BackLink, Bone, BusyButton, CARD, ErrorText, Loading, LoadError, StateCard, Title } from "../ui"
 import { Zone } from "./Tickets"
 
 const is404 = (e: unknown) => e instanceof NavaProblem && e.status === 404
@@ -57,10 +57,26 @@ export function TicketPage({ type, id }: { type: string; id: string }) {
       <div className="flex flex-col gap-4">
         <BackLink />
         <Loading label={t("ticket.loading")}>
-          <Skeleton className="h-8 w-72 max-w-full" />
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-40 w-full" />
+          <div className="flex flex-col gap-2">
+            <Bone className="h-7 w-3/5" />
+            <Bone className="h-4 w-1/3" />
+          </div>
+          <div className="mt-4 grid grid-cols-1 items-start gap-8 md:grid-cols-3">
+            <div className="flex flex-col gap-4 md:col-span-2">
+              {[0, 1].map((i) => (
+                <div key={i} className={`${CARD} flex flex-col gap-3 p-4`}>
+                  <Bone className="h-4 w-2/5" />
+                  <Bone className="h-4 w-5/6" />
+                </div>
+              ))}
+            </div>
+            <div className={`${CARD} flex flex-col gap-4 p-4`}>
+              <Bone className="h-5 w-2/5" />
+              <Bone className="h-4 w-3/5" />
+              <Bone className="h-4 w-1/2" />
+              <Bone className="h-4 w-4/5" />
+            </div>
+          </div>
         </Loading>
       </div>
     )
@@ -136,6 +152,8 @@ function Reply({ type, id }: { type: string; id: string }) {
   const queryClient = useQueryClient()
   const [body, setBody] = React.useState("")
   const [failed, setFailed] = React.useState(false)
+  const [empty, setEmpty] = React.useState(false)
+  const box = React.useRef<HTMLTextAreaElement>(null)
   const idempotency = React.useRef<string | null>(null)
   const inFlight = React.useRef(false)
   const add = useMutation({
@@ -147,8 +165,8 @@ function Reply({ type, id }: { type: string; id: string }) {
       await queryClient.invalidateQueries({ queryKey: ["replies", ...key, type, id] })
     },
     onError: (error) => {
-      // An answered refusal stored nothing; no answer or a 5xx keeps the key for the retry.
-      if (error instanceof NavaProblem && error.status < 500) idempotency.current = null
+      // An answered refusal stored nothing; no answer, a 5xx or "the first send is still running" keeps the key.
+      if (error instanceof NavaProblem && error.status < 500 && error.code !== "idempotency_in_flight") idempotency.current = null
       if (is404(error)) void queryClient.invalidateQueries({ queryKey: ["ticket", ...key, type, id] })
       setFailed(true)
     },
@@ -158,7 +176,12 @@ function Reply({ type, id }: { type: string; id: string }) {
       className="mt-6 flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (inFlight.current || body.trim() === "") return
+        if (inFlight.current) return
+        if (body.trim() === "") {
+          setEmpty(true)
+          box.current?.focus()
+          return
+        }
         inFlight.current = true
         setFailed(false)
         add.mutate(body)
@@ -167,18 +190,21 @@ function Reply({ type, id }: { type: string; id: string }) {
       <Label htmlFor="reply">{t("ticket.reply")}</Label>
       <Textarea
         id="reply"
+        ref={box}
         rows={4}
         maxLength={65536}
         value={body}
         readOnly={add.isPending}
-        aria-describedby={failed ? "reply-error" : undefined}
+        aria-invalid={empty || undefined}
+        aria-describedby={empty || failed ? "reply-error" : undefined}
         onChange={(e) => {
           setBody(e.target.value)
           idempotency.current = null
           setFailed(false)
+          setEmpty(false)
         }}
       />
-      {failed ? <ErrorText id="reply-error">{t("ticket.failed")}</ErrorText> : null}
+      {empty || failed ? <ErrorText id="reply-error">{t(empty ? "ticket.empty" : "ticket.failed")}</ErrorText> : null}
       <BusyButton type="submit" className="mt-2 self-start px-5" busy={add.isPending} busyText={t("ticket.sending")}>
         {t("ticket.send")}
       </BusyButton>

@@ -24,7 +24,8 @@ export function contactHref(value: string): string | undefined {
 
 /** "Enter a summary." for the field labelled "Summary". */
 export function errorText(label: string): string {
-  const name = label.charAt(0).toLowerCase() + label.slice(1)
+  // "PO number" keeps its capitals: a second capital says the word is an abbreviation.
+  const name = /^.\p{Lu}/u.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)
   return `Enter ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}.`
 }
 

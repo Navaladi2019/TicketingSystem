@@ -3,12 +3,13 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery }
 import { NavaProblem, type NavaClient, type PortalClient, type PortalConfig } from "@nava/sdk"
 
 import { ServicesContext, useServices } from "./context"
+import { t } from "./i18n"
 import { navigate, paths } from "./router"
 import { forgetSignIn, rememberSignIn, wasSignedIn } from "./session"
 import type { Solve } from "./solver"
 import { SignedIn } from "./screens/SignedIn"
 import { NotAvailable, SignedOut } from "./screens/SignedOut"
-import { LoadError } from "./ui"
+import { LoadError, TabName } from "./ui"
 
 export interface AppProps {
   api: NavaClient
@@ -72,10 +73,11 @@ function Page({ auth, onIn, onOut }: { auth: { state: "unknown" | "in" | "out"; 
   const missing = config.error instanceof NavaProblem && config.error.status === 404
   if (missing || (config.data && noMethod(config.data))) return <NotAvailable />
   if (!config.data) return config.isError ? <Alone onRetry={() => void config.refetch()} /> : null
-  if (auth.state === "out") return <SignedOut config={config.data} notice={auth.notice} onSignedIn={onIn} />
+  const named = (screen: React.ReactNode) => <TabName.Provider value={config.data.tenant_name || t("tenant.fallback")}>{screen}</TabName.Provider>
+  if (auth.state === "out") return named(<SignedOut config={config.data} notice={auth.notice} onSignedIn={onIn} />)
   if (me.data) return <SignedIn me={me.data} config={config.data} onSignedOut={onOut} />
   // A 401 is on its way to Sign in; anything else couldn't be loaded.
-  if (me.isError && !(me.error instanceof NavaProblem && me.error.status === 401)) return <Alone onRetry={() => void me.refetch()} />
+  if (me.isError && !(me.error instanceof NavaProblem && me.error.status === 401)) return named(<Alone onRetry={() => void me.refetch()} />)
   return null
 }
 

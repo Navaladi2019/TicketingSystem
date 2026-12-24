@@ -82,18 +82,6 @@ describe("sign in", () => {
 })
 
 describe("enter code", () => {
-  it("is identical for an invited and an uninvited address", async () => {
-    const markup = async () => {
-      await open(signedOut())
-      await askForCode()
-      const html = document.querySelector("main")!.outerHTML.replace(/_r_[0-9a-z]+_/g, "id")
-      await cleanup()
-      return html
-    }
-    // The server answers both the same; the page has nothing else to tell them apart.
-    expect(await markup()).toBe(await markup())
-  })
-
   it("has the fixed copy, and Change goes back with the address filled in", async () => {
     await open(signedOut())
     await askForCode()

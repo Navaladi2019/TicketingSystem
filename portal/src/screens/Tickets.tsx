@@ -1,15 +1,15 @@
 import * as React from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import type { NavaRecord } from "@nava/sdk"
-import { Button, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
+import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
 
 import { useServices, useSession } from "../context"
-import { canRaise, LIVE, useKey, useTypeQueries, useTypes } from "../data"
+import { canRaise, inTurn, LIVE, useKey, useTypeQueries, useTypes } from "../data"
 import { merge, type Lane } from "../feed"
 import { stateSchema, statusLabel, summaryKey, summaryOf } from "../format"
 import { dateTime, t } from "../i18n"
 import { Link, paths } from "../router"
-import { CARD, Loading, LoadError, StateCard, Title } from "../ui"
+import { Bone, CARD, ErrorText, Loading, LoadError, StateCard, Title } from "../ui"
 
 type Cursors = Record<string, string | undefined>
 type Page = Lane<NavaRecord>[]
@@ -46,7 +46,7 @@ export function TicketsPage() {
     queryFn: ({ pageParam }): Promise<Page> =>
       Promise.all(
         Object.entries(pageParam).map(async ([type, cursor]) => {
-          const page = await api.records.listPage(type, { pageSize: 25, ...(cursor ? { cursor } : {}) })
+          const page = await inTurn(() => api.records.listPage(type, { pageSize: 25, ...(cursor ? { cursor } : {}) }))
           return { type, items: page.items, next: page.next_cursor ?? undefined }
         }),
       ),
@@ -63,6 +63,19 @@ export function TicketsPage() {
   const mayRaise = types.some((x) => canRaise(x.caps))
   const rows = broken || loading ? [] : merge(lanesOf(q.data!.pages)).rows
 
+  const root = React.useRef<HTMLDivElement>(null)
+  // What was on screen when "Show more" was pressed, to find the first new ticket once the button has gone.
+  const before = React.useRef<Set<string> | null>(null)
+  const { isFetchingNextPage, isFetchNextPageError, hasNextPage } = q
+  React.useEffect(() => {
+    if (!before.current || isFetchingNextPage) return
+    if (!hasNextPage && !isFetchNextPageError) {
+      const first = rows.find((r) => !before.current!.has(r.id))
+      root.current?.querySelector<HTMLElement>(first ? `[data-ticket="${CSS.escape(first.id)}"] a` : "h1")?.focus()
+    }
+    before.current = null
+  }, [q.data, isFetchingNextPage, isFetchNextPageError, hasNextPage])
+
   let content: React.ReactNode
   if (broken) {
     content = (
@@ -70,6 +83,8 @@ export function TicketsPage() {
         page={false}
         title={t("tickets.error.title")}
         onRetry={() => {
+          // The button goes with the error: focus stays on the screen.
+          root.current?.querySelector("h1")?.focus()
           retry()
           details.forEach((d) => d.isError && void d.refetch())
           if (q.isError) void q.refetch()
@@ -79,9 +94,18 @@ export function TicketsPage() {
   } else if (loading) {
     content = (
       <Loading label={t("tickets.loading")}>
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-full" />
+        <div className={`${CARD} divide-y`}>
+          {["w-64", "w-48", "w-72", "w-56"].map((width) => (
+            <div key={width} className="flex h-14 items-center gap-4 px-4">
+              <Bone className="h-4 w-16 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Bone className={`h-4 max-w-full ${width}`} />
+              </div>
+              <Bone className="h-5 w-20 shrink-0 rounded-full" />
+              <Bone className="h-4 w-24 shrink-0 max-sm:hidden" />
+            </div>
+          ))}
+        </div>
       </Loading>
     )
   } else if (rows.length === 0 && !q.hasNextPage) {
@@ -97,16 +121,28 @@ export function TicketsPage() {
   const empty = !broken && !loading && rows.length === 0 && !q.hasNextPage
 
   return (
-    <div className="flex flex-col gap-6">
+    <div ref={root} className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Title>{t("tickets.title")}</Title>
         {mayRaise && !empty ? <RaiseLink /> : null}
       </div>
       {content}
       {rows.length > 0 && q.hasNextPage ? (
-        <Button variant="outline" className="self-start" aria-disabled={q.isFetchingNextPage || undefined} onClick={() => void (q.isFetchingNextPage || q.fetchNextPage())}>
-          {t("tickets.more")}
-        </Button>
+        <div className="flex flex-col items-start gap-2">
+          {isFetchNextPageError ? <ErrorText>{t("tickets.more.failed")}</ErrorText> : null}
+          <Button
+            variant="outline"
+            className="bg-card px-5"
+            aria-disabled={isFetchingNextPage || undefined}
+            onClick={() => {
+              if (isFetchingNextPage) return
+              before.current = new Set(rows.map((r) => r.id))
+              void q.fetchNextPage()
+            }}
+          >
+            {t("tickets.more")}
+          </Button>
+        </div>
       ) : null}
       {rows.length > 0 ? <Zone /> : null}
     </div>
@@ -145,7 +181,7 @@ function List({ rows, detail }: { rows: Row[]; detail: Map<string, Detail> }) {
     return (
       <ul className={`${CARD} divide-y`}>
         {rows.map((r) => (
-          <li key={r.id} className="px-4 py-3 break-words">
+          <li key={r.id} data-ticket={r.id} className="px-4 py-3 break-words">
             {summary(r) ? <p>{summary(r)}</p> : null}
             <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
               {number(r)}
@@ -161,7 +197,7 @@ function List({ rows, detail }: { rows: Row[]; detail: Map<string, Detail> }) {
     <div className={`${CARD} overflow-hidden`}>
       <Table aria-label={t("tickets.title")}>
         <TableHeader>
-          <TableRow>
+          <TableRow className="h-14 [&>th]:px-4">
             <TableHead>{t("tickets.number")}</TableHead>
             {hasSummary ? <TableHead>{t("tickets.summary")}</TableHead> : null}
             {hasStatus ? <TableHead>{t("tickets.status")}</TableHead> : null}
@@ -170,10 +206,10 @@ function List({ rows, detail }: { rows: Row[]; detail: Map<string, Detail> }) {
         </TableHeader>
         <TableBody>
           {rows.map((r) => (
-            <TableRow key={r.id}>
-              <TableCell>{number(r)}</TableCell>
-              {hasSummary ? <TableCell className="break-words whitespace-normal">{summary(r)}</TableCell> : null}
-              {hasStatus ? <TableCell>{status(r)}</TableCell> : null}
+            <TableRow key={r.id} data-ticket={r.id} className="h-14 [&>td]:px-4">
+              <TableCell className="text-base">{number(r)}</TableCell>
+              {hasSummary ? <TableCell className="text-base break-words whitespace-normal">{summary(r)}</TableCell> : null}
+              {hasStatus ? <TableCell className="text-base">{status(r)}</TableCell> : null}
               <TableCell className="text-sm text-muted-foreground tabular-nums">{dateTime(r.updated_at, zone)}</TableCell>
             </TableRow>
           ))}

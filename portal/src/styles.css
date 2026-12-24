@@ -48,6 +48,23 @@ textarea:not([readonly]),
 select {
   background: var(--nava-color-surface);
 }
+/* What is typed stays 16px on a wide screen too (the shared controls shrink it from 768px). */
+input:not([type="checkbox"]),
+textarea,
+select {
+  font-size: 1rem;
+}
+/* "(required)" sits one space after its label. */
+label[data-slot="label"] {
+  gap: 0;
+}
+/* A busy button is grey, so it doesn't look clickable. */
+button[aria-disabled="true"],
+button[aria-disabled="true"]:hover {
+  cursor: default;
+  background: color-mix(in srgb, var(--nava-color-border) 50%, transparent);
+  color: var(--nava-color-text-2);
+}
 form button[type="submit"],
 form button[type="button"] {
   padding-inline: 1.25rem;

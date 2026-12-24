@@ -1,35 +1,21 @@
 // The sign-in API of outside users (api/portal.openapi.yaml), served by nava-portal under `/portal` on a
 // tenant's support address. It is a separate contract from /api/v1: no token, the address chooses the tenant.
 import { problemFromResponse } from "./errors.ts";
+import type { components } from "./generated/portal.js";
 import { SDK_VERSION } from "./version.ts";
 
-export interface PortalConfig {
-  tenant_name: string;
-  support_contact: string;
-  terms_url: string;
-  privacy_url: string;
-  consent: { version: string; text: string };
-  banner: string;
-  emailed_code: boolean;
-  guest: boolean;
-  sign_in_buttons: { id: string; label: string }[];
-}
+type Schemas = components["schemas"];
 
-export interface PortalPuzzle {
-  puzzle: string;
-  bits: number;
-}
-
-export interface PortalSignIn {
-  status: "signed_in" | "pending";
-}
+export type PortalConfig = Schemas["PortalConfig"];
+export type PortalPuzzle = Schemas["PortalPuzzle"];
+export type PortalSignIn = Schemas["PortalSignIn"];
 
 export interface PortalClient {
   config(): Promise<PortalConfig>;
   puzzle(): Promise<PortalPuzzle>;
-  requestCode(body: { email: string; puzzle: string; solution: string }): Promise<void>;
+  requestCode(body: Schemas["PortalCodeRequest"]): Promise<void>;
   /** `signed_in` sets the session cookie, which script can't read. */
-  verifyCode(body: { email: string; code: string; consent_version?: string }): Promise<PortalSignIn>;
+  verifyCode(body: Schemas["PortalVerifyRequest"]): Promise<PortalSignIn>;
   logout(): Promise<void>;
 }
 

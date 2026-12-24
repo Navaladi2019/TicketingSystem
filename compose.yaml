@@ -619,7 +619,8 @@ services:
       # every private address is refused. Never set it in a production config.
       NAVA_ONBOARD_DEV_IDP_HOSTS: localhost:18081,localhost:8080
       # ADR-017 D7 (TICK-1537): a tenant's support address is <slug>.<this>.
-      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-portal.localhost}
+      # Off unless .env or compose.portal.yaml sets it.
+      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-}
       NAVA_ONBOARD_CLIENT_ID: nava-onboarding
       NAVA_ONBOARD_CLIENT_SECRET: ${NAVA_ONBOARD_CLIENT_SECRET:-dev-only-onboarding-secret}
       NAVA_LOG_FORMAT: json

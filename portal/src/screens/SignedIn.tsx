@@ -1,12 +1,13 @@
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { Me, PortalConfig } from "@nava/sdk"
+import { NavaProblem, type Me, type PortalConfig } from "@nava/sdk"
 import { applyTheme, isValidZone, themeSheet } from "@nava/ui/forms"
 import { Button } from "@nava/ui"
 
 import { SessionContext, useServices } from "../context"
 import { t } from "../i18n"
 import { Link, paths, routeOf, usePathname } from "../router"
+import { ErrorBox, TabName } from "../ui"
 import { RaisePage } from "./Raise"
 import { TicketPage } from "./Ticket"
 import { TicketsPage } from "./Tickets"
@@ -32,20 +33,28 @@ export function SignedIn({ me, config, onSignedOut }: { me: Me; config: PortalCo
   const zone = [me.time_zone, me.tenant_time_zone].find((z): z is string => !!z && isValidZone(z)) ?? "UTC"
   const name = config.tenant_name || me.tenant_display_name || t("tenant.fallback")
 
+  const [stayed, setStayed] = React.useState(false)
+  // The message belongs to the screen it happened on.
+  React.useEffect(() => setStayed(false), [path])
+
   async function signOut() {
     if (leaving.current) return
     leaving.current = true
+    setStayed(false)
     try {
       await portal.logout()
       onSignedOut()
-    } catch {
-      // The session still stands, so the page doesn't claim otherwise. The button works again.
+    } catch (failure) {
+      if (failure instanceof NavaProblem && failure.status === 401) return onSignedOut()
+      // The session still stands: the page says so, and the button works again.
       leaving.current = false
+      setStayed(true)
     }
   }
 
   return (
     <SessionContext.Provider value={{ me, config, zone }}>
+      <TabName.Provider value={name}>
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:rounded-lg focus:bg-card focus:p-3" onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}>
         {t("skip")}
       </a>
@@ -60,11 +69,13 @@ export function SignedIn({ me, config, onSignedOut }: { me: Me; config: PortalCo
         </div>
       </header>
       <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[960px] px-4 pt-8 pb-12 outline-none md:px-6">
+        {stayed ? <ErrorBox className="mb-6">{t("signOut.failed")}</ErrorBox> : null}
         {/* Keyed by address, so no state or error carries from one screen or ticket to the next. */}
         <React.Fragment key={path}>
           {route.name === "ticket" ? <TicketPage type={route.type} id={route.id} /> : route.name === "raise" ? <RaisePage type={route.type} /> : <TicketsPage />}
         </React.Fragment>
       </main>
+      </TabName.Provider>
     </SessionContext.Provider>
   )
 }

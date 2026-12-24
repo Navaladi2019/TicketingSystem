@@ -7,7 +7,7 @@ export interface Call {
   headers: Headers
 }
 
-export type Answer = { status?: number; body?: unknown }
+export type Answer = { status?: number; body?: unknown; headers?: Record<string, string> }
 export type Route = Answer | ((call: Call) => Answer | Promise<Answer>)
 
 export const CONFIG = {
@@ -97,7 +97,7 @@ export function fake(routes: Record<string, Route>) {
     const status = answer.status ?? 200
     const body = status === 204 ? null : JSON.stringify(answer.body ?? {})
     if (body) responses.push(body)
-    return new Response(body, { status, headers: { "Content-Type": "application/json" } })
+    return new Response(body, { status, headers: { "Content-Type": "application/json", ...answer.headers } })
   }) as typeof globalThis.fetch
   return { fetch, calls, routes, responses, of: (key: string) => calls.filter((c) => `${c.method} ${c.path}` === key) }
 }

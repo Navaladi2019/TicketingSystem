@@ -175,24 +175,29 @@ function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConf
   )
 }
 
-type CodeError = "wrong" | "later" | "tick" | "changed"
+type CodeError = "empty" | "wrong" | "later" | "tick" | "changed"
 
 function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config: PortalConfig; email: string; onChange: () => void; onPending: () => void; onSignedIn: () => void }) {
   const { portal } = useServices()
   const queryClient = useQueryClient()
   const [code, setCode] = React.useState("")
-  const [agreed, setAgreed] = React.useState(false)
+  // The tick is for one version of the text: it doesn't count for another.
+  const [agreedTo, setAgreedTo] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<CodeError>()
   const field = React.useRef<HTMLInputElement>(null)
   const box = React.useRef<HTMLInputElement>(null)
   const inFlight = React.useRef(false)
   const consent = config.consent.text
-  const boxError = error === "tick" || error === "changed"
+  const version = config.consent.version
+  const agreed = agreedTo === version
+  const outdated = agreedTo !== undefined && !agreed
+  const boxError = outdated || error === "changed" ? "code.changed" : error === "tick" ? "code.tick" : undefined
+  const codeError = error === "empty" ? "code.empty" : error === "wrong" ? "code.wrong" : undefined
 
   function fail(kind: CodeError) {
     setError(kind)
-    if (kind === "wrong") field.current?.focus()
+    if (kind === "empty" || kind === "wrong") field.current?.focus()
     if (kind === "tick" || kind === "changed") box.current?.focus()
   }
 
@@ -200,23 +205,27 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
     e.preventDefault()
     if (inFlight.current) return
     const typed = code.trim()
-    if (typed === "") return fail("wrong")
-    if (consent && !agreed) return fail("tick")
+    if (typed === "") return fail("empty")
+    if (consent && !agreed) return fail(outdated ? "changed" : "tick")
     inFlight.current = true
     setBusy(true)
     setError(undefined)
     try {
-      const out = await portal.verifyCode({ email, code: typed, ...(consent ? { consent_version: config.consent.version } : {}) })
+      const out = await portal.verifyCode({ email, code: typed, ...(consent ? { consent_version: version } : {}) })
       if (out.status === "pending") onPending()
       else onSignedIn()
     } catch (failure) {
       const status = failure instanceof NavaProblem ? failure.status : 0
       if (failure instanceof NavaProblem && failure.code === "consent_required") {
         await queryClient.invalidateQueries({ queryKey: ["portal-config"] })
-        setAgreed(false)
+        setAgreedTo(undefined)
         // The box may be new: it takes focus once drawn.
         setError("changed")
-      } else fail(status === 401 || status === 400 ? "wrong" : "later")
+      } else {
+        // The address stopped being a portal: reading the settings again shows Not available.
+        if (status === 404) await queryClient.invalidateQueries({ queryKey: ["portal-config"] })
+        fail(status === 401 || status === 400 ? "wrong" : "later")
+      }
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -229,9 +238,9 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
   return (
     <Card config={config} title={t("code.title")}>
       <p className="mt-2 text-muted-foreground">{t("code.sent")}</p>
-      <p className="mt-2 flex flex-wrap items-center gap-x-3">
-        <span className="font-medium break-all">{email}</span>
-        <Button type="button" variant="link" className="px-0 text-nava-accent-text underline" disabled={busy} onClick={onChange}>
+      <p className="mt-2 flex items-center gap-x-3">
+        <span className="min-w-0 font-medium break-all">{email}</span>
+        <Button type="button" variant="link" className="shrink-0 px-0 text-nava-accent-text underline" disabled={busy} onClick={onChange}>
           {t("code.change")}
         </Button>
       </p>
@@ -251,14 +260,14 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
             className="tracking-widest uppercase"
             value={code}
             readOnly={busy}
-            aria-invalid={error === "wrong" || undefined}
-            aria-describedby={error === "wrong" ? "code-hint code-error" : "code-hint"}
+            aria-invalid={codeError !== undefined || undefined}
+            aria-describedby={codeError ? "code-hint code-error" : "code-hint"}
             onChange={(e) => {
               setCode(e.target.value)
               setError(undefined)
             }}
           />
-          {error === "wrong" ? <ErrorText id="code-error">{t("code.wrong")}</ErrorText> : null}
+          {codeError ? <ErrorText id="code-error">{t(codeError)}</ErrorText> : null}
         </div>
         {consent ? (
           <div className="border-t pt-5">
@@ -271,16 +280,16 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
                 className={`size-5 ${boxError ? "outline-2 outline-destructive" : ""}`}
                 checked={agreed}
                 disabled={busy}
-                aria-invalid={boxError || undefined}
+                aria-invalid={boxError !== undefined || undefined}
                 aria-describedby={boxError ? "consent-error" : undefined}
                 onChange={(e) => {
-                  setAgreed(e.target.checked)
+                  setAgreedTo(e.target.checked ? version : undefined)
                   setError(undefined)
                 }}
               />
               {t("code.agree")}
             </label>
-            {boxError ? <ErrorText id="consent-error">{t(error === "tick" ? "code.tick" : "code.changed")}</ErrorText> : null}
+            {boxError ? <ErrorText id="consent-error">{t(boxError)}</ErrorText> : null}
           </div>
         ) : null}
         <BusyButton type="submit" className="w-full" busy={busy} busyText={t("code.busy")}>

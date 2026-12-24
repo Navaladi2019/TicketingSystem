@@ -21,4 +21,19 @@ describe("bot puzzle", () => {
     expect(solution.length).toBeGreaterThan(0)
     expect(solution.length).toBeLessThanOrEqual(64)
   })
+
+  // The solver hashes the prefix's whole blocks once: every way the rest can fall across a block boundary.
+  it("returns the solution that hashing each try in full returns", () => {
+    const inFull = (puzzle: string, bits: number) => {
+      for (let n = 0; ; n++) {
+        const solution = n.toString(36)
+        const sum = sha256(new TextEncoder().encode(`${puzzle}:${solution}`))
+        if (new DataView(sum.buffer).getUint32(0) >>> (32 - bits) === 0) return solution
+      }
+    }
+    for (const length of [0, 1, 40, 52, 53, 54, 55, 62, 63, 64, 65, 100, 118, 119, 127, 128, 200]) {
+      const puzzle = "p".repeat(length)
+      expect(solve(puzzle, 9), `a puzzle of ${length}`).toBe(inFull(puzzle, 9))
+    }
+  })
 })

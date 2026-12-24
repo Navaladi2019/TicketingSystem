@@ -1,16 +1,15 @@
 import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { schemaPointer } from "@nava/forms-core"
+import { isRecord, schemaPointer, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem, type Capabilities } from "@nava/sdk"
-import { Skeleton } from "@nava/ui"
 import { hasUnsupportedRequired, SchemaForm, type FormTranslate, type Values } from "@nava/ui/forms"
 
 import { useServices, useSession } from "../context"
 import { canRaise, useKey, useTypeQueries, useTypes } from "../data"
-import { errorText } from "../format"
+import { contactHref, errorText } from "../format"
 import { t } from "../i18n"
 import { Link, navigate, paths } from "../router"
-import { BackLink, CARD, Loading, LoadError, Spinner, Title } from "../ui"
+import { BackLink, Bone, CARD, Loading, LoadError, Spinner, StateCard, Title } from "../ui"
 
 export function RaisePage({ type }: { type: string | undefined }) {
   const { types, ready, failed, retry } = useTypes()
@@ -46,7 +45,7 @@ export function RaisePage({ type }: { type: string | undefined }) {
 
 function Frame({ plain = false, children }: { plain?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex max-w-xl flex-col gap-6">
       <div>
         <BackLink />
         {plain ? null : <Title>{t("raise.title")}</Title>}
@@ -59,13 +58,61 @@ function Frame({ plain = false, children }: { plain?: boolean; children: React.R
 const FormLoading = () => (
   <Frame>
     <Loading label={t("raise.loading")}>
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-11 w-full" />
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-32 w-full" />
+      {["h-11", "h-11", "h-32"].map((height, i) => (
+        <div key={i} className="flex flex-col gap-2">
+          <Bone className="h-4 w-32" />
+          <Bone className={`${height} w-full`} />
+        </div>
+      ))}
     </Loading>
   </Frame>
 )
+
+/** A required value that is a record's internal id: no customer can type one. */
+function wantsId(schema: JsonSchema, writable?: readonly string[]): boolean {
+  const props = isRecord(schema.properties) ? schema.properties : {}
+  const required = Array.isArray(schema.required) ? schema.required : []
+  return Object.entries(props).some(([key, p]) => {
+    if (!isRecord(p) || p.readOnly === true || (writable && !writable.includes(key))) return false
+    return (p.format === "uuid" && required.includes(key)) || wantsId(p)
+  })
+}
+
+/** Who to ask instead: the tenant's support contact, else the tenant. Never why. */
+function ContactSupport() {
+  const { me, config } = useSession()
+  const contact = config.support_contact
+  const href = contactHref(contact)
+  const [before, after] = t("raise.unavailable.body", { contact: "\u0000" }).split("\u0000")
+  return (
+    <>
+      {before}
+      {href ? (
+        <a className="text-nava-accent-text underline" href={href}>
+          {contact}
+        </a>
+      ) : (
+        contact || config.tenant_name || me.tenant_display_name || t("tenant.fallback")
+      )}
+      {after}
+    </>
+  )
+}
+
+const Unavailable = () => (
+  <div className="flex flex-col gap-6">
+    <div>
+      <BackLink />
+    </div>
+    <StateCard page title={t("raise.unavailable.title")} body={<ContactSupport />} />
+  </div>
+)
+
+/** Tells the page the form found nothing to ask. */
+function Nothing({ onFound }: { onFound: () => void }) {
+  React.useLayoutEffect(onFound, [onFound])
+  return null
+}
 
 function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
   const { api } = useServices()
@@ -80,6 +127,8 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
   const [refusal, setRefusal] = React.useState<string[]>()
   const [rejections, setRejections] = React.useState(0)
   const [failed, setFailed] = React.useState(false)
+  const [nothing, setNothing] = React.useState(false)
+  const foundNothing = React.useCallback(() => setNothing(true), [])
   const create = useMutation({
     mutationFn: (data: Values) => api.records.create(type, data, { idempotencyKey: (idempotency.current ??= globalThis.crypto.randomUUID()) }),
     onSettled: () => (inFlight.current = false),
@@ -107,8 +156,7 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
   // Missing lists draw no field: a field is never drawn by default.
   const writable = caps.writable ?? []
   const readable = caps.readable ?? []
-  // A required field this form can't draw has no screen of its own: the page can't be loaded.
-  if (hasUnsupportedRequired(schema, writable)) return <Frame plain>{<LoadError onRetry={() => void detail.refetch()} />}</Frame>
+  if (nothing || hasUnsupportedRequired(schema, writable) || wantsId(schema, writable)) return <Unavailable />
   return (
     <Frame>
       {failed ? (
@@ -129,7 +177,12 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
         lockWhileSubmitting
         busyIcon={<Spinner />}
         fieldError={(kind, label) => (kind === "required" ? errorText(label) : t("form.invalid"))}
-        renderNoFields={() => <LoadError page={false} onRetry={() => void detail.refetch()} />}
+        renderNoFields={() => <Nothing onFound={foundNothing} />}
+        offForm={
+          <>
+            {t("raise.unavailable.title")}. <ContactSupport />
+          </>
+        }
         submitting={create.isPending}
         serverErrors={serverErrors}
         {...(refusal ? { refusal } : {})}

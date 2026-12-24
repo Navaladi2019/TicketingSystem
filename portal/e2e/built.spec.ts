@@ -7,7 +7,7 @@ import { extname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 
-import { CONFIG, ME, problem, signedIn, ticket, type Answer } from "../test/component/fake"
+import { CONFIG, ME, problem, SCHEMA, signedIn, ticket, type Answer } from "../test/component/fake"
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url))
 const source = readFileSync(new URL("../../internal/portalbundle/portalbundle.go", import.meta.url), "utf8")
@@ -17,21 +17,35 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 let server: Server
 let base = ""
 let session = false
+/** What the next answers are like, so every screen and state can be reached. */
+let is: { gone?: boolean; pending?: boolean; twoTypes?: boolean; unavailable?: boolean; empty?: boolean; broken?: boolean; refusesLogout?: boolean } = {}
 
 function api(method: string, path: string): Answer {
+  if (path === "/portal/config" && is.gone) return problem(404, "not_found")
   if (path === "/portal/config") return { body: { ...CONFIG, consent: { version: "1", text: "We keep your tickets." }, banner: "Planned work tonight." } }
   if (path === "/portal/puzzle") return { body: { puzzle: "p", bits: 8 } }
   if (path === "/portal/code") return { status: 202, body: {} }
   if (path === "/portal/code/verify") {
+    if (is.pending) return { body: { status: "pending" } }
     session = true
     return { body: { status: "signed_in" } }
   }
   if (path === "/portal/logout") {
+    if (is.refusesLogout) return problem(500, "internal_error")
     session = false
     return { status: 204 }
   }
   if (!session) return problem(401, "invalid_token")
   if (path === "/api/v1/me") return { body: ME }
+  if (is.broken && path.startsWith("/api/v1/records/")) return problem(500, "internal_error")
+  if (is.empty && path === "/api/v1/records/delivery") return { body: { items: [] } }
+  if (is.twoTypes) {
+    if (path === "/api/v1/entity-types") return { body: { items: [{ key: "delivery", name: "Delivery problem" }, { key: "billing", name: "Billing question" }] } }
+    if (path === "/api/v1/entity-types/billing") return { body: { key: "billing", version: 1, schema: SCHEMA } }
+    if (path === "/api/v1/entity-types/billing/capabilities") return { body: { ops: ["read", "create"], readable: [], writable: [] } }
+    if (path === "/api/v1/records/billing") return { body: { items: [] } }
+  }
+  if (is.unavailable && path === "/api/v1/entity-types/delivery/capabilities") return { body: { ops: ["read", "create"], readable: ["summary"], writable: [] } }
   const route = signedIn()[`${method} ${path}`]
   return typeof route === "object" ? route : problem(404, "not_found")
 }
@@ -70,21 +84,49 @@ test("no screen breaks the content policy, and nothing is loaded from elsewhere"
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (e) => console.error(`content security policy: ${e.violatedDirective} ${e.blockedURI}`))
   })
-  const heading = (name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
+  const heading = (name: string) => expect(page.getByRole("heading", { name })).toBeVisible()
+  const open = async (path: string, state: typeof is = {}) => {
+    is = state
+    await page.goto(`${base}/portal/${path}`)
+  }
+  const askForCode = async () => {
+    await heading("Sign in to support")
+    await page.getByLabel("Email address").fill("pat@customer.example")
+    await page.getByRole("button", { name: "Send code" }).click()
+    await heading("Enter your code")
+    await page.getByLabel("Code").fill("ABCD2345")
+    await page.getByRole("checkbox").check()
+    await page.getByRole("button", { name: "Sign in" }).click()
+  }
 
-  await page.goto(`${base}/portal/`)
-  await heading("Sign in to support")
-  await page.getByLabel("Email address").fill("pat@customer.example")
-  await page.getByRole("button", { name: "Send code" }).click()
-  await heading("Enter your code")
-  await page.getByLabel("Code").fill("ABCD2345")
-  await page.getByRole("checkbox").check()
-  await page.getByRole("button", { name: "Sign in" }).click()
+  await open("", { gone: true })
+  await heading("This page isn't available")
+  await open("", { pending: true })
+  await askForCode()
+  await heading("Waiting for approval")
+  await open("")
+  await askForCode()
   await heading("My tickets")
   await page.getByRole("link", { name: "Raise a ticket" }).click()
-  await expect(page.getByRole("button", { name: "Submit ticket" })).toBeVisible()
-  await page.goto(`${base}/portal/tickets/delivery/${ticket().id}`)
+  await page.getByRole("button", { name: "Submit ticket" }).click()
+  await expect(page.getByTestId("error-summary")).toBeVisible()
+  await open("", { empty: true })
+  await heading("You haven't raised a ticket yet")
+  await open("", { broken: true })
+  await heading("We couldn't load your tickets")
+  await open("raise", { twoTypes: true })
+  await expect(page.getByRole("link", { name: "Delivery problem" })).toBeVisible()
+  await open("raise/delivery", { unavailable: true })
+  await heading("This form isn't available")
+  await open(`tickets/delivery/${ticket().id}`, { broken: true })
+  await heading("We couldn't load this ticket")
+  await open("tickets/delivery/55555555-5555-4555-8555-555555555555")
+  await heading("We couldn't find this ticket")
+  await open(`tickets/delivery/${ticket().id}`, { refusesLogout: true })
   await expect(page.getByLabel("Your reply")).toBeVisible()
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page.getByRole("alert")).toContainText("We couldn't sign you out.")
+  is = {}
   await page.getByRole("button", { name: "Sign out" }).click()
   await heading("Sign in to support")
 

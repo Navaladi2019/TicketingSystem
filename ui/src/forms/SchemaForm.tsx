@@ -380,9 +380,11 @@ export interface SchemaFormProps {
   writableOnly?: boolean
   /** Drawn before the busy button's text. */
   busyIcon?: React.ReactNode
+  /** Said instead of "try again" when the server refuses over a field that is not on the form. */
+  offForm?: React.ReactNode
 }
 
-export function SchemaForm({ schema, writable, categories, readable, groups, layout = null, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit, t, zone, renderNoFields, fieldError, summaryLinks = false, lockWhileSubmitting = false, writableOnly = false, busyIcon }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, categories, readable, groups, layout = null, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit, t, zone, renderNoFields, fieldError, summaryLinks = false, lockWhileSubmitting = false, writableOnly = false, busyIcon, offForm }: SchemaFormProps) {
   const uid = React.useId()
   const locked = lockWhileSubmitting && submitting
   const catMode = categories !== undefined && readable !== undefined
@@ -434,10 +436,12 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
   const unplaced = fromServer.length > 0 && marked.length === 0
   const errors = { ...Object.fromEntries(marked), ...refusedErrors, ...clientErrors }
   const count = Object.keys(errors).length
+  const onForm = new Set([...shown.keys()].map((p) => p.split("/")[1]))
+  const missed = offForm !== undefined && [...fromServer.map(([p]) => p), ...(refusal ?? [])].some((p) => p !== "" && !onForm.has(p.split("/")[1]))
 
   // Focus follows every submission (client errors) and every 422 (server errors), not a change in `count`.
   React.useEffect(() => {
-    if (count > 0 || banner || unplaced) summary.current?.focus()
+    if (count > 0 || banner || unplaced || missed) summary.current?.focus()
   }, [attempts, rejections])
 
   // A refusal on Submit that names a field on an earlier step opens the first step with a refused field (values stay).
@@ -512,12 +516,17 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
   return (
     <FormContext.Provider value={{ t, zone, uid, locked }}>
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
-      {banner ? (
+      {missed ? (
+        <div ref={count > 0 ? undefined : summaryRef} tabIndex={-1} role="alert" className="rounded-lg border border-destructive bg-nava-danger-subtle p-4 text-sm text-destructive">
+          {offForm}
+        </div>
+      ) : null}
+      {banner && !missed ? (
         <p ref={count > 0 ? undefined : summaryRef} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
           {t(`${noun}.raise.refused.banner`)}
         </p>
       ) : null}
-      {unplaced ? (
+      {unplaced && !missed ? (
         <p ref={count > 0 ? undefined : summaryRef} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
           {t("portal.raise.failed")}
         </p>

@@ -8,6 +8,12 @@ describe("display", () => {
     expect(statusLabel("wip", { type: "string", oneOf: [{ const: "wip", title: "Being looked at" }] })).toBe("Being looked at")
   })
 
+  it("lowers a label's first letter for an error, not an abbreviation", () => {
+    expect(errorText("Summary")).toBe("Enter a summary.")
+    expect(errorText("Order number")).toBe("Enter an order number.")
+    expect(errorText("PO number")).toBe("Enter a PO number.")
+  })
+
   it("links only http(s) pages and mail addresses a tenant typed", () => {
     expect(safeLink("https://acme.example/terms")).toBe("https://acme.example/terms")
     expect(safeLink("javascript:alert(1)")).toBeUndefined()
