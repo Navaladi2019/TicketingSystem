@@ -52,7 +52,7 @@ type Portal struct {
 // MaxPuzzleBits is about an hour of one core; past it nobody could sign in.
 const MaxPuzzleBits = 32
 
-var portalDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`) //nolint:gochecknoglobals // immutable
+var portalDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 // LoadPortal reads the nava-portal configuration through lookup, with the same
 // rules as Load.

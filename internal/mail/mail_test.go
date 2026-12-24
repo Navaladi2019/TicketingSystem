@@ -112,8 +112,10 @@ func TestQueueIsBounded(t *testing.T) {
 		go q.Run(ctx)
 		q.Enqueue(ctx, message())
 		synctest.Wait() // the worker holds the first
-		if !q.Enqueue(ctx, message()) || !q.Enqueue(ctx, message()) {
-			t.Error("refused with room left")
+		for range 2 {
+			if !q.Enqueue(ctx, message()) {
+				t.Error("refused with room left")
+			}
 		}
 		if q.Enqueue(ctx, message()) {
 			t.Error("took a mail past its size")

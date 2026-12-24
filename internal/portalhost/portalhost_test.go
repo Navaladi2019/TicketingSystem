@@ -1,6 +1,7 @@
 package portalhost_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -14,7 +15,7 @@ func rules() portalhost.Rules {
 }
 
 func request(host, peer string, headers ...string) *http.Request {
-	r := httptest.NewRequest(http.MethodPost, "/api/v1/me", nil)
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/me", nil)
 	r.Host, r.RemoteAddr = host, peer
 	for i := 0; i < len(headers); i += 2 {
 		r.Header.Add(headers[i], headers[i+1])

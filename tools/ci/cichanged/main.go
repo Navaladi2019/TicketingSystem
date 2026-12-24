@@ -63,7 +63,7 @@ func allStages() []string { return []string{"ci-lint", "ci-unit", "ci-integratio
 // case, TICK-351).
 func stackRoots() [][]string {
 	return [][]string{
-		{"./cmd/nava-core", "./cmd/nava-db", "./cmd/nava-worker", "./cmd/nava-relay", "./cmd/nava-onboard", "./cmd/nava-groupsync", "./cmd/nava-purge", "./cmd/demo-outbox", "./tools/ci/ci6report", "./tools/ci/ci5report"},
+		{"./cmd/nava-core", "./cmd/nava-db", "./cmd/nava-worker", "./cmd/nava-relay", "./cmd/nava-onboard", "./cmd/nava-groupsync", "./cmd/nava-portal", "./cmd/nava-purge", "./cmd/demo-outbox", "./tools/ci/ci6report", "./tools/ci/ci5report"},
 		{"-tags", "interptest", "./cmd/nava-worker"},
 		{"-tags", "temporalstack,demooutbox", "-test", "./internal/temporalstack"},
 		{"-tags", "identitystack", "-test", "./internal/identitystack"},

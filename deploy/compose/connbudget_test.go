@@ -302,9 +302,7 @@ func TestTenantListPoolSizing(t *testing.T) {
 const portalPool = 5
 
 // TestPortalPoolSizing: nava_portal is capped at portalPool on its own line,
-// and the budget still fits once nava-portal opens that pool. Until its
-// service ships (TICK-1536), no database URL names the role, so
-// connectionBudget does not count it and this test adds it.
+// nava-portal opens it (TICK-1536), and the budget is the one in the docs.
 func TestPortalPoolSizing(t *testing.T) {
 	t.Parallel()
 	pgb := parsePgBouncerINI(t, pgbouncerINI)
@@ -314,7 +312,7 @@ func TestPortalPoolSizing(t *testing.T) {
 	svcs := loadComposeServices(t, budgetCompose)
 	lines, total := connectionBudget(t, svcs, pgb)
 	if !slices.ContainsFunc(lines, func(l budgetLine) bool { return strings.Contains(l.What, "nava_portal") }) {
-		total += portalPool
+		t.Error("no service opens the nava_portal pool")
 	}
 	if total != 245 {
 		t.Errorf("connection budget with nava_portal = %d, want the 245 of docs/budgets.md", total)

@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
 	"github.com/Navaladi2019/TicketingSystem/internal/purge"
@@ -75,7 +76,10 @@ func TestAddressesThatAreNoPortalLookAlike(t *testing.T) {
 	tenant := func(host, state, doc string, retired bool) {
 		id := uuid.New()
 		e.seed(t, func() {
-			e.exec(t, "INSERT INTO tenants (id, state, display_name) VALUES ($1, $2, 'X')", id, state)
+			if _, err := platformtest.ExecTenant(t.Context(), e.super, platformtest.Create, id,
+				"INSERT INTO tenants (id, state, display_name) VALUES ($1, $2, 'X')", id, state); err != nil {
+				t.Fatal(err)
+			}
 			e.exec(t, "INSERT INTO portal_address (host, tenant_id, retired_at) VALUES ($1, $2, CASE WHEN $3 THEN now() END)", host, id, retired)
 			if doc != "" {
 				e.exec(t, "INSERT INTO external_access_settings (tenant_id, doc) VALUES ($1, $2::text::jsonb)", id, doc)

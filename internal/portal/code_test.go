@@ -56,7 +56,8 @@ func TestCodeHMACCoversEveryPart(t *testing.T) {
 		}
 		seen[mac] = name
 	}
-	if k.codeHMAC(tenant, challenge, "a@d.example", "7KQ4M2XR") != k.codeHMAC(tenant, challenge, "a@d.example", "7KQ4M2XR") {
+	again := k.codeHMAC(tenant, challenge, "a+x@d.example", "7KQ4M2XR")
+	if _, same := seen[again]; !same {
 		t.Error("the same input gives two HMACs")
 	}
 }

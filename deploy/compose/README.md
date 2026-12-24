@@ -24,6 +24,7 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 | otel-collector | built from `contrib:0.139.0` | Internal network only; tail sampling; debug exporter and OTLP/HTTP to OpenObserve for traces and logs |
 | nava-core | built from the repo | Exports OTLP traces to the Collector |
 | nava-onboard | built from the repo (`cmd/nava-onboard`) | Operator onboarding API on `:8081`, `internal` network only, never published; the only holder of the onboarding secret and the `nava_onboard` URL. Reach it with `docker compose exec` (`docs/operator/onboarding.md`) |
+| nava-portal | built from the repo (`cmd/nava-portal`) | Outside users' sign-in, `/portal` on `:8082`, `internal` network only, never published; the only service that logs in as `nava_portal`. Reach it through the overlay `compose.portal.yaml`: proxy on `127.0.0.1:18083`, mail catcher on `127.0.0.1:18084` (`docs/operations/support-portal.md`) |
 | nava-groupsync | built from the repo (`cmd/nava-groupsync`) | Syncs `/t/<tenant_id>/` users and groups into the identity tables every `NAVA_GROUPSYNC_INTERVAL` (default 5m); one cycle on demand: `docker compose run --rm --no-deps nava-groupsync --once` |
 
 **Temporal mTLS (T28).** `make dev-ca` writes, to `deploy/compose/certs/`

@@ -29,6 +29,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -207,7 +208,10 @@ func newEnv(t *testing.T, change ...func(*Options)) *env {
 	t.Cleanup(func() { _ = super.Close(context.Background()) })
 	e := &env{as: as, super: super, mail: &outbox{}, log: &logBuffer{}, a: uuid.New(), b: uuid.New()}
 	e.seed(t, func() {
-		e.exec(t, "INSERT INTO tenants (id, state, display_name) VALUES ($1, 'active', 'Acme'), ($2, 'active', 'Beta')", e.a, e.b)
+		if _, err := platformtest.ExecTenants(t.Context(), e.super, platformtest.Create, []any{e.a, e.b},
+			"INSERT INTO tenants (id, state, display_name) VALUES ($1, 'active', 'Acme'), ($2, 'active', 'Beta')", e.a, e.b); err != nil {
+			t.Fatal(err)
+		}
 		e.exec(t, "INSERT INTO portal_address (host, tenant_id) VALUES ($1, $2), ($3, $4)", hostA, e.a, hostB, e.b)
 	})
 	e.settings(t, e.a, openDoc)

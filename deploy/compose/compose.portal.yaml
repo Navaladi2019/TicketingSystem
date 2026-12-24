@@ -1,0 +1,47 @@
+# Overlay for work on tenants' support pages (ADR-017, TICK-1536): the reverse
+# proxy in front of nava-portal and nava-core, and a mail catcher in place of a
+# mail relay. The base file already runs nava-portal; without this overlay
+# nothing reaches it and its mails fail.
+#   docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build
+# A tenant's page:  http://<slug>.portal.localhost:18083/portal/
+# The mails:        http://localhost:18084
+# Browsers send *.localhost to this machine and accept Secure cookies there.
+services:
+  portal-proxy:
+    build:
+      context: .
+      dockerfile: tools/dev/Dockerfile
+    image: nava/nava-portal-dev:${NAVA_IMAGE_TAG:-dev}
+    command: ["portalproxy"]
+    ports:
+      - "127.0.0.1:${NAVA_PORTAL_PORT:-18083}:8080"
+    networks: [internal, portal-edge]
+    depends_on:
+      nava-portal: {condition: service_healthy}
+      nava-core: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/-/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  mail-catcher:
+    build:
+      context: .
+      dockerfile: tools/dev/Dockerfile
+    image: nava/nava-portal-dev:${NAVA_IMAGE_TAG:-dev}
+    command: ["mailcatcher"]
+    ports:
+      - "127.0.0.1:${NAVA_MAIL_PORT:-18084}:8025"
+    networks: [internal, portal-edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8025/messages"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+networks:
+  # These two alone, so they can publish a port on 127.0.0.1.
+  portal-edge: {}
