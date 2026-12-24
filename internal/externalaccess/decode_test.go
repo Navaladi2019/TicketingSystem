@@ -78,6 +78,7 @@ func TestDecodeSettingsRefuses(t *testing.T) {
 		{"blocked address", `{"blocked_domains":["a@b.example"]}`, "/blocked_domains/0 domain"},
 		{"blocked twice", `{"blocked_domains":["b.example","B.example"]}`, "/blocked_domains/1 unique"},
 		{"blocked number", `{"blocked_domains":[1]}`, "/blocked_domains/0 type"},
+		{"too many blocked", `{"blocked_domains":["a.example"` + strings.Repeat(`,"a.example"`, 1000) + `]}`, "/blocked_domains max_items"},
 		{"types list", `{"types":[]}`, "/types type"},
 		{"type member", `{"types":{"ticket":{"see":[]}}}`, "/types/ticket unknown_member"},
 		{"field twice", `{"types":{"ticket":{"read":["a","a"]}}}`, "/types/ticket/read/1 unique"},
@@ -108,8 +109,8 @@ func TestDecodeSettingsRefuses(t *testing.T) {
 
 func TestDecodeCustomer(t *testing.T) {
 	t.Parallel()
-	in, err := DecodeCustomer(json.RawMessage(`{"name":" Acme ","domains":["B.example","a.example"]}`))
-	if err != nil || in.Name != "Acme" || !in.Enabled || !slices.Equal(in.Domains, []string{"a.example", "b.example"}) {
+	in, err := DecodeCustomer(json.RawMessage(`{"name":" Acme\u200d ","domains":["B.example","a.example"]}`))
+	if err != nil || in.Name != "Acme\u200d" || !in.Enabled || !slices.Equal(in.Domains, []string{"a.example", "b.example"}) {
 		t.Errorf("DecodeCustomer = %+v, %v", in, err)
 	}
 	for doc, want := range map[string]string{

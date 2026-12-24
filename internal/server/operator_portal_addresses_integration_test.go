@@ -140,6 +140,8 @@ func TestPortalAddressRefusals(t *testing.T) {
 		{http.MethodPost, addressesPath, op, `{"tenant_id":"` + uuid.NewString() + `","slug":"acme"}`, 404, problem.NotFound},
 		{http.MethodPost, addressesPath, op, `{"tenant_id":"` + abandoned.String() + `","slug":"acme"}`, 404, problem.NotFound},
 		{http.MethodPost, retire, op, `{"tenant_id":"` + id + `"}`, 404, problem.NotFound},
+		{http.MethodPost, addressesPath + "/a%00b:retire", op, `{"tenant_id":"` + id + `"}`, 404, problem.NotFound},
+		{http.MethodPost, retire, op, `{"tenant_id":1}`, 422, problem.InvalidPortalAddress},
 		{http.MethodPost, addressesPath, op, `{"tenant_id":"` + id + `","slug":"Acme"}`, 422, problem.InvalidPortalAddress},
 		{http.MethodPost, addressesPath, op, `{"tenant_id":"` + id + `","slug":"a.b"}`, 422, problem.InvalidPortalAddress},
 		{http.MethodPost, addressesPath, op, `{"tenant_id":"` + id + `","slug":"xn--80ak6aa92e"}`, 422, problem.InvalidPortalAddress},

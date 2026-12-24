@@ -426,6 +426,7 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 		`{"registration":"anyone"}`:                      {problem.InvalidExternalAccess, "/registration"},
 		`{"new_codes_per_day":101}`:                      {problem.InvalidExternalAccess, "/new_codes_per_day"},
 		`{"types":{"nothing":{}}}`:                       {problem.InvalidExternalAccess, "/types/nothing"},
+		`{"types":{"no\u0000\u002fthing":{}}}`:           {problem.InvalidExternalAccess, "/types"},
 		`{"registration_notice_group":"` + groupB + `"}`: {problem.InvalidExternalAccess, "/registration_notice_group"},
 	} {
 		p := wantProblem(t, e.oaPut(t, body), http.StatusUnprocessableEntity, want.code)
@@ -499,6 +500,11 @@ func TestOutsideAccessSettingsRefuseWhatAPublishRefuses(t *testing.T) {
 	if len(b.Warnings) != 2 || b.Warnings[0].Code != "no_org_unit" || b.Warnings[1].Code != "required_field_not_listed" ||
 		b.Warnings[1].Type != "incident" || !slices.Equal(b.Warnings[1].Fields, []string{"short_description"}) {
 		t.Errorf("warnings = %+v", b.Warnings)
+	}
+	// Listed as readable only, the required field still cannot be filled.
+	b = e.oaMustPut(t, `{"enabled":true,"methods":{"email":true},"types":{"incident":{"read":["short_description"],"write":["note"]}}}`)
+	if len(b.Warnings) != 2 || b.Warnings[1].Code != "required_field_not_writable" || !slices.Equal(b.Warnings[1].Fields, []string{"short_description"}) {
+		t.Errorf("warnings of a read-only required field = %+v", b.Warnings)
 	}
 }
 
@@ -636,6 +642,11 @@ func TestExternalCustomers(t *testing.T) {
 	before := withoutIdempotencyKeys(e.rowCounts(t))
 	wantProblem(t, e.oaWrite(t, http.MethodPost, oaCustomers, "", `{"name":"C","domains":["beta.example"]}`), http.StatusConflict, problem.DomainTaken)
 	wantProblem(t, e.oaWrite(t, http.MethodPost, oaCustomers, "", `{"name":"C","domains":["gmail.com"]}`), http.StatusUnprocessableEntity, problem.PublicDomain)
+	secret := e.oaWrite(t, http.MethodPost, oaCustomers, "", `{"name":"AKIA`+strings.Repeat("A", 16)+`"}`)
+	wantProblem(t, secret, http.StatusUnprocessableEntity, problem.ConfigSecretInContent)
+	if strings.Contains(secret.Body.String(), "AKIA") {
+		t.Errorf("the refusal repeats the secret: %s", secret.Body)
+	}
 	wantProblem(t, e.oaWrite(t, http.MethodPost, oaCustomers, "", `{"name":""}`), http.StatusUnprocessableEntity, problem.InvalidExternalAccess)
 	wantProblem(t, e.oaWrite(t, http.MethodPut, at, `W/"1"`, `{"name":"Acme","domains":["beta.example"]}`), http.StatusConflict, problem.DomainTaken)
 	wantProblem(t, e.oaWrite(t, http.MethodPut, at, `W/"1"`, `{"name":"Acme","domains":["acme.example","gmail.com"]}`), http.StatusUnprocessableEntity, problem.PublicDomain)
