@@ -61,6 +61,10 @@ type TenantDetail struct {
 	// Reason is why an operator made the change: a sentence the operator
 	// typed, checked for secret shapes like the rest of the detail.
 	Reason string `json:"reason,omitempty"`
+	// PortalAddress is the host the tenant's support page got, and
+	// RetiredPortalAddress the one it gave up for good (ADR-017 D7).
+	PortalAddress        string `json:"portal_address,omitempty"`
+	RetiredPortalAddress string `json:"retired_portal_address,omitempty"`
 }
 
 func (TenantDetail) subjectType() subjects.PlatformType { return subjects.PlatformTenant }
