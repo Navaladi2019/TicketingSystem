@@ -114,6 +114,14 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 			c.limited(w, r, d)
 			return
 		}
+		// The router matches the path undecoded, so with an encoded ".." it can
+		// pick another route than the cleaned path shows. No route needs a dot
+		// segment.
+		if hasDotSegment(r.URL.Path) {
+			c.count(r.Context(), string(problem.NotFound))
+			c.reg.Write(w, r, problem.NotFound)
+			return
+		}
 		// Path is already decoded once; cleaning it too means that "//" or an
 		// encoded slash cannot spell the operator's prefix another way.
 		switch p := path.Clean("/" + r.URL.Path); {
@@ -128,6 +136,15 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 			c.reg.Write(w, r, problem.NotFound)
 		}
 	})
+}
+
+func hasDotSegment(p string) bool {
+	for s := range strings.SplitSeq(p, "/") {
+		if s == "." || s == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // Middleware checks the session cookie of a request that Front passed on and

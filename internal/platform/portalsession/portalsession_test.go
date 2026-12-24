@@ -232,15 +232,19 @@ func TestPathsOnAPortalAddress(t *testing.T) {
 		"/api/v1/me/../operator/tenants":     404,
 		"/api/v1/me/%2e%2e/operator/tenants": 404,
 		"/api/v1/me%2f..%2foperator":         404,
-		"/in/v1/hooks":                       404,
-		"/api/v1/../../in/v1/hooks":          404,
-		"/portal/":                           404,
-		"/embed/v1/nava.js":                  404,
-		"/console/config.json":               404,
-		"/healthz":                           404,
-		"/metrics":                           404,
-		"/api/v2/me":                         404,
-		"/api/v1":                            404,
+		// The router matches these undecoded, as an operator route.
+		"/api/v1/operator/tenants/..%2f..%2fme":     404,
+		"/api/v1/operator/tenants/%2e%2e%2f..%2fme": 404,
+		"/api/v1/./me":              404,
+		"/in/v1/hooks":              404,
+		"/api/v1/../../in/v1/hooks": 404,
+		"/portal/":                  404,
+		"/embed/v1/nava.js":         404,
+		"/console/config.json":      404,
+		"/healthz":                  404,
+		"/metrics":                  404,
+		"/api/v2/me":                404,
+		"/api/v1":                   404,
 	} {
 		e := newEnv(t)
 		w := e.send(t, req{path: path, cookie: e.value})

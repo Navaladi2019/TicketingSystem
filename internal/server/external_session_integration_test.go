@@ -7,11 +7,13 @@
 package server_test
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -24,8 +26,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalhost"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -76,17 +82,24 @@ type sessionEnv struct {
 	customer uuid.UUID      // sa's
 }
 
-func newSessionEnv(t *testing.T) *sessionEnv {
+// portalConfig is an installation with portal addresses under portal.test.
+func portalConfig(t *testing.T) portalsession.Config {
 	t.Helper()
 	key, err := portalcookie.ParseKey(base64.StdEncoding.EncodeToString(portalSecret))
 	if err != nil {
 		t.Fatal(err)
 	}
-	clock := &stepClock{t: time.Unix(1_800_000_000, 0)}
-	e, x := newPortalEnvWith(t, server.WithClock(clock.now), server.WithPortal(portalsession.Config{Key: key, Rules: portalhost.Rules{
+	return portalsession.Config{Key: key, Rules: portalhost.Rules{
 		Domain: "portal.test", TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.9.0.0/16")},
-	}}))
-	s := &sessionEnv{etEnv: e, key: key, clock: clock, customer: uuid.New()}
+	}}
+}
+
+func newSessionEnv(t *testing.T) *sessionEnv {
+	t.Helper()
+	cfg := portalConfig(t)
+	clock := &stepClock{t: time.Unix(1_800_000_000, 0)}
+	e, x := newPortalEnvWith(t, server.WithClock(clock.now), server.WithPortal(cfg))
+	s := &sessionEnv{etEnv: e, key: cfg.Key, clock: clock, customer: uuid.New()}
 	e.setExternalAccess(t, portalOn)
 	y := uuid.New()
 	e.superExec(t, `INSERT INTO principals (tenant_id, id, kind, keycloak_user_id, email, enabled, synced_at) VALUES ($1, $2, 'external', NULL, 'y@example.test', true, now())`, e.b.id, y)
@@ -342,7 +355,8 @@ func TestPortalAndStaffAddressesStayApart(t *testing.T) {
 	if after := e.tenantWrites(t); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Errorf("refused creates wrote: before %v, after %v", before, after)
 	}
-	for _, path := range []string{"/api/v1/operator/tenants", "//api/v1/operator/tenants", "/api/v1%2foperator/tenants", "/in/v1/x", "/", "/embed/v1/nava.js"} {
+	for _, path := range []string{"/api/v1/operator/tenants", "//api/v1/operator/tenants", "/api/v1%2foperator/tenants",
+		"/api/v1/operator/tenants/..%2f..%2fme", "/api/v1/operator/tenants/%2e%2e%2f..%2fme", "/in/v1/x", "/", "/embed/v1/nava.js"} {
 		want := http.StatusNotFound
 		if path == "/" {
 			want = http.StatusFound
@@ -359,6 +373,65 @@ func TestPortalAndStaffAddressesStayApart(t *testing.T) {
 	}
 	// An operation outside E1-6 stays closed to a real session.
 	wantProblem(t, e.send(t, portalReq{path: "/api/v1/groups", cookie: e.sa.cookie}), http.StatusForbidden, problem.ExternalNotAllowed)
+}
+
+// On a staff address every token, good or bad, gets the same answer with
+// NAVA_PORTAL_DOMAIN set as without it, through the real token validation.
+func TestStaffSignInIsTheSameWithPortalAddresses(t *testing.T) {
+	v := newIDEnv(t, nil)
+	cfg := portalConfig(t)
+	cookie, _, err := cfg.Key.New(v.e.a.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tel, err := telemetry.New(t.Context(), config.Telemetry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
+	handler := func(extra ...server.Option) http.Handler {
+		store := pgstore.New(v.e.pool)
+		h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, v.realm.Resolver(t, store), store, append(extra,
+			server.WithFirstPartyClients([]string{testFirstParty}), server.WithPool(v.e.pool), server.WithAllocatorPool(etAllocPool(t, v.e.pool)))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	unset, set := handler(), handler(server.WithPortal(cfg))
+	token := v.realm.Mint(t, keycloaktest.Token{Subject: "a-user", Orgs: map[string]string{"tenant-a": "org-a"}, AuthorizedParty: testFirstParty})
+	check := func(name, authorization string, status int, code problem.Code) {
+		t.Helper()
+		for _, c := range []string{"", cookie} {
+			send := func(h http.Handler) *httptest.ResponseRecorder {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
+				r.Host, r.RemoteAddr = "nava.test", portalProxy
+				if authorization != "" {
+					r.Header.Set("Authorization", authorization)
+				}
+				if c != "" {
+					r.AddCookie(portalcookie.Cookie(c))
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				return w
+			}
+			was, is := send(unset), send(set)
+			if code != "" {
+				wantProblem(t, was, status, code)
+			} else if was.Code != status {
+				t.Fatalf("%s, domain unset = %d %s, want %d", name, was.Code, was.Body, status)
+			}
+			if is.Code != was.Code || withoutInstance(t, is) != withoutInstance(t, was) || is.Header().Get("WWW-Authenticate") != was.Header().Get("WWW-Authenticate") {
+				t.Errorf("%s (cookie %t): domain set = %d %s, unset = %d %s", name, c != "", is.Code, is.Body, was.Code, was.Body)
+			}
+		}
+	}
+	check("valid token", "Bearer "+token, http.StatusOK, "")
+	check("no token", "", http.StatusUnauthorized, problem.InvalidToken)
+	check("invalid token", "Bearer "+token+"x", http.StatusUnauthorized, problem.InvalidToken)
+	v.setState(t, roleLoginPool(t, "nava_onboard", 2), v.e.a.id, "suspended")
+	check("suspended tenant", "Bearer "+token, http.StatusForbidden, problem.TenantSuspended)
 }
 
 // idle_at moves at most every 5 minutes, and never for a refused request.
