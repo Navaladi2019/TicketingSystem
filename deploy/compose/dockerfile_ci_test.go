@@ -203,10 +203,11 @@ func TestPortalOverlayGivesBothServicesOneSetting(t *testing.T) {
 		return c.Services[service].Environment
 	}
 	portal := env(filepath.Join("..", "..", "compose.yaml"), "nava-portal")
-	core := env("compose.portal.yaml", "nava-core")
-	for _, k := range []string{"NAVA_PORTAL_DOMAIN", "NAVA_PORTAL_SESSION_KEY", "NAVA_TRUSTED_PROXIES", "NAVA_PORTAL_ORIGIN_SCHEME", "NAVA_PORTAL_ORIGIN_PORT"} {
+	core := env(filepath.Join("..", "..", "compose.yaml"), "nava-core")
+	maps.Copy(core, env("compose.portal.yaml", "nava-core"))
+	for _, k := range []string{"NAVA_PORTAL_DOMAIN", "NAVA_PORTAL_SESSION_KEY", "NAVA_TRUSTED_PROXIES", "NAVA_PORTAL_ORIGIN_SCHEME", "NAVA_PORTAL_ORIGIN_PORT", "NAVA_PORTAL_NEW_CODES_PER_DAY"} {
 		if portal[k] == "" || core[k] != portal[k] {
-			t.Errorf("%s: nava-core has %q in the overlay, nava-portal has %q", k, core[k], portal[k])
+			t.Errorf("%s: nava-core has %q with the overlay, nava-portal has %q", k, core[k], portal[k])
 		}
 	}
 }
