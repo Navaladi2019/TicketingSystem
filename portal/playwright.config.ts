@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   projects: [
-    { name: "built", testMatch: "built.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "built", testMatch: ["built.spec.ts", "hostile.spec.ts"], use: { ...devices["Desktop Chrome"] } },
     { name: "stack", testMatch: "stack.spec.ts", use: { ...devices["Desktop Chrome"] } },
   ],
 })
