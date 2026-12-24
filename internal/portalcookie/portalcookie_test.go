@@ -41,6 +41,29 @@ func TestParseReadsTheContractsFormat(t *testing.T) {
 	}
 }
 
+// Our own signature does not make a value good: what it covers must be a
+// tenant and a secret in the one spelling.
+func TestParseRefusesASignedValueThatIsNoSession(t *testing.T) {
+	t.Parallel()
+	secret := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("s", 32))) // ends in "M"
+	for name, c := range map[string]struct {
+		signed string
+		ok     bool
+	}{
+		"a session":           {tenantText + "." + secret, true},
+		"no tenant id":        {strings.Repeat("z", 36) + "." + secret, false},
+		"the zero tenant":     {uuid.Nil.String() + "." + secret, false},
+		"a respelled secret":  {tenantText + "." + secret[:42] + "N", false},
+		"a secret not base64": {tenantText + "." + strings.Repeat("!", 43), false},
+	} {
+		mac := hmac.New(sha256.New, []byte(strings.Repeat("k", 32)))
+		mac.Write([]byte(c.signed))
+		if got, ok := testKey(t, "k").Parse(c.signed + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))); ok != c.ok {
+			t.Errorf("%s: Parse = %+v, %v, want %v", name, got, ok, c.ok)
+		}
+	}
+}
+
 func TestNewMakesAValueParseAccepts(t *testing.T) {
 	t.Parallel()
 	k, tenant := testKey(t, "k"), uuid.MustParse(tenantText)

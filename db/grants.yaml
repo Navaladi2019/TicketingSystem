@@ -567,7 +567,9 @@ roles:
       # INSERT ... ON CONFLICT DO NOTHING without a target, and the row count.
       external_bot_proof: { INSERT: [] }
       # Sign-out deletes by key, so it reads the key; never whose session it is.
-      external_session: { SELECT: [tenant_id, token_hash], INSERT: [], DELETE: [] }
+      # INSERT leaves out created_at: external_session_length_check counts the
+      # 168 hours from it, so the database's clock sets it (TICK-1536).
+      external_session: { SELECT: [tenant_id, token_hash], INSERT: [tenant_id, token_hash, identity_id, expires_at, idle_at], DELETE: [] }
 
   # ADR-016 D1 (TICK-1489): the operator's tenant list, held only by
   # nava-onboard, in read-only transactions. It sees every tenant, through the

@@ -154,6 +154,11 @@ const (
 	// requester column.
 	ExternalUniqueField      Code = "external_unique_field"
 	ExternalRequesterMissing Code = "external_requester_missing"
+	// ADR-017 D10, D18, E1-10 (TICK-1536): nava-portal's sign-in refusals.
+	BotProofRefused Code = "bot_proof_refused"
+	CodeRefused     Code = "code_refused"
+	ConsentRequired Code = "consent_required"
+	InvalidEmail    Code = "invalid_email"
 	// ADR-017 D7, D13, D14 (TICK-1537): the administrator's outside-access
 	// routes and the operator's support address routes.
 	InvalidExternalAccess Code = "invalid_external_access"
@@ -184,6 +189,7 @@ func Codes() []Code {
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
 		ExternalUniqueField, ExternalRequesterMissing,
+		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail,
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 	}

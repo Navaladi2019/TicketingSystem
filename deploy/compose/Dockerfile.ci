@@ -35,6 +35,12 @@ USER nava
 EXPOSE 8081
 ENTRYPOINT ["/usr/local/bin/nava-onboard"]
 
+FROM base AS nava-portal
+COPY .ci-bin/nava-portal /usr/local/bin/nava-portal
+USER nava
+EXPOSE 8082
+ENTRYPOINT ["/usr/local/bin/nava-portal"]
+
 FROM base AS nava-purge
 COPY .ci-bin/nava-purge /usr/local/bin/nava-purge
 USER nava

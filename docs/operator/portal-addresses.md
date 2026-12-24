@@ -20,7 +20,8 @@ the variable, never its value.
   a valid one share the proxy's own limit.
 - Be the only way in. A portal host from an address outside `NAVA_TRUSTED_PROXIES` is 404.
 
-`X-Forwarded-Host` is ignored.
+`X-Forwarded-Host` is ignored. Which paths go to `nava-portal`, with an nginx example:
+[support-portal.md](support-portal.md).
 
 ## Limits, per `nava-core` replica
 

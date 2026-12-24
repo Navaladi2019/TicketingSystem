@@ -86,7 +86,6 @@ services:
       # ADR-016 D1 (TICK-1489): the operator's tenant list, read by nava-onboard.
       DBROLES_PASSWORD_NAVA_TENANT_LIST: ${NAVA_TENANT_LIST_DB_PASSWORD:-dev-only-tenant-list}
       # ADR-017 D3 (TICK-1534): the outside users' sign-in service, nava-portal.
-      # No service runs as nava_portal until TICK-1536.
       DBROLES_PASSWORD_NAVA_PORTAL: ${NAVA_PORTAL_DB_PASSWORD:-dev-only-portal}
       # ADR-001-A6.1: throwaway test credential for the erasure role (P5-10b).
       # No service runs as nava_erasure in the stack; tests connect directly.
@@ -668,6 +667,47 @@ services:
       otel-collector: {condition: service_healthy}
       pgbouncer: {condition: service_healthy}
       keycloak: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # The outside users' sign-in service (ADR-017 D4, TICK-1536): /portal on every
+  # tenant's support address, as nava_portal. It publishes no port: only a
+  # reverse proxy may reach it. For work on support pages add the development
+  # proxy and mail catcher (deploy/compose/compose.portal.yaml).
+  nava-portal:
+    build:
+      context: .
+      dockerfile: deploy/compose/nava-portal/Dockerfile
+    image: nava/nava-portal:${NAVA_IMAGE_TAG:-dev}
+    environment:
+      NAVA_PORTAL_ADDR: ":8082"
+      NAVA_PORTAL_DATABASE_URL: postgres://nava_portal:${NAVA_PORTAL_DB_PASSWORD:-dev-only-portal}@pgbouncer:5432/nava?sslmode=disable
+      NAVA_PORTAL_DOMAIN: portal.localhost
+      # Development only: http, and the proxy's port, in the one accepted Origin.
+      NAVA_PORTAL_ORIGIN_SCHEME: http
+      NAVA_PORTAL_ORIGIN_PORT: "${NAVA_PORTAL_PORT:-18083}"
+      # Development only: any container may be the proxy, because Docker picks
+      # the subnet. An installation names its proxy's addresses.
+      NAVA_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # dev-only values: "dev-only-portal-session-key-0001" and
+      # "dev-only-portal-code-key-0000001" in base64.
+      NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-ZGV2LW9ubHktcG9ydGFsLXNlc3Npb24ta2V5LTAwMDE=}
+      NAVA_PORTAL_CODE_KEY: ${NAVA_PORTAL_CODE_KEY:-ZGV2LW9ubHktcG9ydGFsLWNvZGUta2V5LTAwMDAwMDE=}
+      NAVA_PORTAL_NEW_CODES_PER_DAY: ${NAVA_PORTAL_NEW_CODES_PER_DAY:-2000}
+      NAVA_PORTAL_SMTP_ADDR: mail-catcher:1025
+      NAVA_PORTAL_SMTP_TLS: none
+      NAVA_PORTAL_MAIL_FROM: Support <no-reply@portal.localhost>
+      NAVA_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: nava-portal
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    networks: [internal]
+    depends_on:
+      otel-collector: {condition: service_healthy}
+      pgbouncer: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/readyz"]
       interval: 5s
