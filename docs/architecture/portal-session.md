@@ -49,3 +49,7 @@ A refusal must not name a field the outside user cannot see. `outsideRefusal`
 one error, pointer `/data` and rule `refused`, in place of the rest. If the policy cannot be read,
 every field is hidden. Staff answers do not change. A handler that maps a record write's error must
 pass it through this function.
+
+In a list, `outsideQuery` (`internal/server/records_list.go`) answers any filter or sort on a
+property the caller may not read with `masked_field`, before it looks at the type. So the answer
+does not say whether the property exists.

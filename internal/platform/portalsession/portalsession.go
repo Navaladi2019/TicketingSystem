@@ -130,7 +130,11 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 			w.Header().Set("Location", "/portal/")
 			w.WriteHeader(http.StatusFound)
 		case strings.HasPrefix(p, "/api/v1/") && p != "/api/v1/operator" && !strings.HasPrefix(p, "/api/v1/operator/"):
-			api.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), hostKey{}, host)))
+			// The access log, the span and the metrics read the route from r,
+			// not from the copy (httpobs). Deferred, so a panic keeps it too.
+			inner := r.WithContext(context.WithValue(r.Context(), hostKey{}, host))
+			defer func() { r.Pattern = inner.Pattern }()
+			api.ServeHTTP(w, inner)
 		default:
 			c.count(r.Context(), string(problem.NotFound))
 			c.reg.Write(w, r, problem.NotFound)

@@ -53,7 +53,8 @@ paths:
         the fixed column's type or an unknown `filter[...]` form answers 400
         `validation_failed`. A property the ACL's field masks hide from the
         caller, in a filter or a sort, answers 400 `masked_field` before any
-        query runs. A `cursor` that is malformed, tampered, from another
+        query runs. An outside user gets the same `masked_field` for every
+        property they may not read, whether or not the type has it. A `cursor` that is malformed, tampered, from another
         caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most
         1,000 rows under the same predicate as the page. An
         unknown entity type gives the 404 of getRecord, byte for byte.
