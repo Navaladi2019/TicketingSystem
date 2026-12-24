@@ -7,7 +7,13 @@ import (
 	"testing"
 )
 
-const membersInsert = "public.group_members.group_members_insert"
+// The two membership inserts that refuse an outside user.
+//
+//nolint:gochecknoglobals // read-only, set once
+var membersInserts = []string{
+	"public.group_members.group_members_insert",
+	"public.org_unit_members.org_unit_members_insert",
+}
 
 // TICK-1534 (ADR-017 D3, ADR-017-E2 E2-1): the portal's cross-tenant policies
 // are these seven, and no other listed policy admits nava_portal.
@@ -55,16 +61,29 @@ func TestPortalPoliciesPinned(t *testing.T) {
 			t.Errorf("%s is due with %q, want public.external_identity", key, pinnedRequires[key])
 		}
 	}
-	if p := pinned[membersInsert]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "<> 'external'::text") {
-		t.Errorf("%s = %+v, want group sync's insert, refusing external principals", membersInsert, p)
+	for _, key := range membersInserts {
+		if p := pinned[key]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "<> 'external'::text") {
+			t.Errorf("%s = %+v, want group sync's insert, refusing external principals", key, p)
+		}
 	}
 }
 
-// group_members_insert keeps its older, plain tenant form only while the
+// Each membership insert keeps its older, plain tenant form only while the
 // portal tables are absent; any other form is drift at any time.
-func TestGroupMembersInsertIsDueWithThePortalTables(t *testing.T) {
+func TestMembershipInsertsAreDueWithThePortalTables(t *testing.T) {
 	t.Parallel()
-	pinned := PinnedTenantPolicies()[membersInsert]
+	for _, key := range membersInserts {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			testInsertDueWithPortal(t, key)
+		})
+	}
+}
+
+func testInsertDueWithPortal(t *testing.T, key string) {
+	t.Helper()
+	pinned := PinnedTenantPolicies()[key]
+	name := key[strings.LastIndex(key, ".")+1:]
 	older := Policy{Cmd: "INSERT", Roles: "nava_groupsync", Check: TenantPred("tenant_id")}
 	open := Policy{Cmd: "INSERT", Roles: "nava_groupsync", Check: "true"}
 	identity := policyRow("public.external_identity.external_identity_select",
@@ -81,7 +100,7 @@ func TestGroupMembersInsertIsDueWithThePortalTables(t *testing.T) {
 		{"no tenant test before the portal", open, false, true},
 		{"no tenant test with the portal", open, true, true},
 	} {
-		rows := [][]any{policyRow(membersInsert, c.policy, "nava_groupsync")}
+		rows := [][]any{policyRow(key, c.policy, "nava_groupsync")}
 		if c.portal {
 			rows = append(rows, identity)
 		}
@@ -91,7 +110,7 @@ func TestGroupMembersInsertIsDueWithThePortalTables(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, "group_members_insert = ") }); got != c.bad {
+		if got := slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, name+" = ") }); got != c.bad {
 			t.Errorf("%s: reported %v, want %v: %q", c.name, got, c.bad, problems)
 		}
 	}

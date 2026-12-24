@@ -313,39 +313,44 @@ func TestTICK1534IdentityNeverPointsAtStaff(t *testing.T) {
 	wantSQLState(t, "an outside user with an identity becomes staff", err, "23503")
 }
 
-// No groups: whichever role can write group_members, an outside user cannot be
-// added, by INSERT or by UPDATE, and staff still can.
+// No groups and no org units: whichever role can write either membership
+// table, an outside user cannot be added, by INSERT or by UPDATE, and staff
+// still can.
 func TestTICK1534OutsideUsersJoinNoGroup(t *testing.T) {
 	super := portalFixture(t)
 	outside := outsideOf(t, super, tenantA)
-	// Qualified: a role without USAGE on public must be refused, not lost.
-	const ins = "INSERT INTO public.group_members (tenant_id, group_id, principal_id) VALUES ($1, $1, $2)"
-	writers := 0
-	for _, role := range manifest(t).RoleNames() {
-		if role != "nava_migrator" && queryBool(t, super, "SELECT has_any_column_privilege($1, 'group_members', 'INSERT')", role) {
-			writers++
-		}
-		_, err := asRoleIn(t, super, role, tenantA, ins, tenantA, outside)
-		wantSQLState(t, role+" adds an outside user to a group", err, "42501")
-		n, err := asRoleIn(t, super, role, tenantA, "UPDATE public.group_members SET principal_id = $1", outside)
-		if role == "nava_migrator" { // the owner's UPDATE has no policy: it reaches no row
-			if err != nil || n != 0 {
-				t.Errorf("%s turns a membership into an outside user's: %d rows, %v; want 0, nil", role, n, err)
+	for table, unit := range map[string]string{"group_members": "group_id", "org_unit_members": "org_unit_id"} {
+		t.Run(table, func(t *testing.T) {
+			// Qualified: a role without USAGE on public must be refused, not lost.
+			ins := "INSERT INTO public." + table + " (tenant_id, " + unit + ", principal_id) VALUES ($1, $1, $2)"
+			writers := 0
+			for _, role := range manifest(t).RoleNames() {
+				if role != "nava_migrator" && queryBool(t, super, "SELECT has_any_column_privilege($1, $2, 'INSERT')", role, table) {
+					writers++
+				}
+				_, err := asRoleIn(t, super, role, tenantA, ins, tenantA, outside)
+				wantSQLState(t, role+" adds an outside user", err, "42501")
+				n, err := asRoleIn(t, super, role, tenantA, "UPDATE public."+table+" SET principal_id = $1", outside)
+				if role == "nava_migrator" { // the owner's UPDATE has no policy: it reaches no row
+					if err != nil || n != 0 {
+						t.Errorf("%s turns a membership into an outside user's: %d rows, %v; want 0, nil", role, n, err)
+					}
+					continue
+				}
+				wantSQLState(t, role+" turns a membership into an outside user's", err, "42501")
 			}
-			continue
-		}
-		wantSQLState(t, role+" turns a membership into an outside user's", err, "42501")
-	}
-	if writers != 1 {
-		t.Errorf("%d roles may insert a membership, want nava_groupsync alone", writers)
-	}
-	// Control: the seeded member of staff, taken out, goes back in.
-	sync := asRole(t, "nava_groupsync")
-	if n, err := execIn(sync, tenantA, "DELETE FROM group_members WHERE tenant_id = $1", tenantA); err != nil || n != 1 {
-		t.Fatalf("remove A's member: %d rows, %v", n, err)
-	}
-	if n, err := execIn(sync, tenantA, ins, tenantA, tenantA); err != nil || n != 1 {
-		t.Errorf("nava_groupsync adds staff: %d rows, %v; want 1, nil", n, err)
+			if writers != 1 {
+				t.Errorf("%d roles may insert a membership, want nava_groupsync alone", writers)
+			}
+			// Control: the seeded member of staff, taken out, goes back in.
+			sync := asRole(t, "nava_groupsync")
+			if n, err := execIn(sync, tenantA, "DELETE FROM "+table+" WHERE tenant_id = $1", tenantA); err != nil || n != 1 {
+				t.Fatalf("remove A's member: %d rows, %v", n, err)
+			}
+			if n, err := execIn(sync, tenantA, ins, tenantA, tenantA); err != nil || n != 1 {
+				t.Errorf("nava_groupsync adds staff: %d rows, %v; want 1, nil", n, err)
+			}
+		})
 	}
 }
 
