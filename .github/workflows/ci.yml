@@ -1436,6 +1436,18 @@ jobs:
         run: make operator-console-hashed
       - name: Operator console embed check
         run: make operator-console-embed
+      # TICK-1538 (ADR-017 D6): the support page nava-portal serves: its tests, the built page under its content
+      # policy, the air-gap guard, the hashed-asset and embed checks.
+      - name: Support page typecheck, unit and component tests
+        run: make portal-test
+      - name: Support page under its content security policy
+        run: make portal-e2e
+      - name: Support page air-gap guard
+        run: make portal-airgap
+      - name: Support page assets carry a content hash
+        run: make portal-hashed
+      - name: Support page embed check
+        run: make portal-embed
       # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
       # data-nava-draft marker; the drafts build has both.
       - name: Console release build has no drafts
