@@ -16,7 +16,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
   test('it is the built page, not the placeholder', () => expect(K.body()).to.include('<div id="root">'));
   test('it may load from its own address only', () => expect(res.getHeader('content-security-policy')).to.include("default-src 'none'; script-src 'self';"));

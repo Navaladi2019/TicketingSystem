@@ -23,7 +23,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 202', () => expect(res.getStatus(), K.body()).to.eql(202));
   K.keep('stranger');
   test('the same answer as Pat got, byte for byte', () => expect(K.body()).to.eql(bru.getVar('pat_answer')));

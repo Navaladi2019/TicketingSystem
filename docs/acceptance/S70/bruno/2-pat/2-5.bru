@@ -27,7 +27,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
   bru.setVar('staff_id', res.getBody().author_id);
   bru.setVar('staff_label', res.getBody().author_label);

@@ -25,7 +25,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('disabled', () => expect([200, 204], K.body()).to.include(res.getStatus()));
 }
 

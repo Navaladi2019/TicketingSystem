@@ -3,7 +3,7 @@
 // kept by hand, one jar per person, so run with --disable-cookies.
 const crypto = require('crypto');
 
-module.exports = ({ bru, req, res }) => {
+module.exports = ({ test, expect, bru, req, res }) => {
   const K = {
     v: (name) => bru.getVar(name) || bru.getEnvVar(name),
     url: (s) => bru.interpolate(s),
@@ -39,6 +39,18 @@ module.exports = ({ bru, req, res }) => {
         if (e && e.response) return e.response;
         throw e;
       }
+    },
+    // A password-grant form. The operator's realm also asks for the one-time code (RFC 6238, SHA-1, 30 s) of
+    // operator_totp_secret, used as its raw bytes, as Keycloak stores it.
+    passwordForm(userVar, passwordVar, client, operator) {
+      const form = { grant_type: 'password', client_id: client, scope: 'openid', username: K.v(userVar), password: K.v(passwordVar) };
+      if (operator) {
+        const counter = Buffer.alloc(8);
+        counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+        const h = crypto.createHmac('sha1', K.v('operator_totp_secret')).update(counter).digest();
+        form.totp = String((h.readUInt32BE(h[h.length - 1] & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
+      }
+      return new URLSearchParams(form).toString();
     },
     // The bot puzzle, solved as the page solves it.
     async puzzle(t) {

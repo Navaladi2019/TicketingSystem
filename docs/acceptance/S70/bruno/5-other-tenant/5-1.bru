@@ -20,7 +20,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
   bru.setVar('admin_b_token', res.getBody().access_token);
 }

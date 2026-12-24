@@ -12,7 +12,7 @@ A tenant's customer opens the tenant's support page (`https://<slug>.<portal dom
 
 ## Try it
 
-From the repository root, with Docker, Go and Node.js (on Windows, Git Bash), and Playwright's Chromium (`cd portal && npx playwright install chromium`). **Use a stack you throw away.**
+From the repository root, with Docker, Go and Node.js (on Windows, Git Bash), and Playwright's Chromium (`npm ci && (cd portal && npx playwright install chromium)`). **Use a stack you throw away.**
 
 ```sh
 export NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)

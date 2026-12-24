@@ -22,7 +22,7 @@ body:json {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('the address exists', () => expect([200, 201], K.body()).to.include(res.getStatus()));
   test('it is B\'s host', () => expect(res.getBody().host).to.eql(K.host('b')));
 }

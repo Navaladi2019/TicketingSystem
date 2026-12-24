@@ -16,7 +16,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
   test('the reply is there', () => expect(K.body()).to.include('S70 reply: we are looking at it.'));
   test('the internal note is not', () => expect(K.body()).to.not.include('S70 INTERNAL'));

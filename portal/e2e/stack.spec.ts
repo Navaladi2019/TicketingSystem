@@ -15,8 +15,9 @@ const A = { id: "00000000-0000-4000-8000-0000000000a1", url: site("tenant-a") }
 const B = { id: "00000000-0000-4000-8000-0000000000b1", url: site("tenant-b") }
 
 const run = Date.now()
-const PAT = `pat+${run}@customer.example`
-const STRANGER = `stranger+${run}@elsewhere.example`
+// No +tag: a tenant sends an address one code a minute, and the +tag does not count (bruno/ has just used pat@).
+const PAT = `pat-${run}@customer.example`
+const STRANGER = `stranger-${run}@elsewhere.example`
 
 type Call = { method?: string; token?: string; headers?: Record<string, string>; data?: unknown; form?: Record<string, string>; expect?: number[] }
 
@@ -183,7 +184,7 @@ test("S70: an invited customer signs in, raises a ticket and follows it; nobody 
 test("two tenants in two tabs: signing out of one leaves the other", async ({ browser }) => {
   test.setTimeout(120_000)
   const admins = [await token("admin@tenant-a.test", "dev-only-admin-a"), await token("admin@tenant-b.test", "dev-only-admin-b")]
-  const email = `two+${run}@customer.example`
+  const email = `two-${run}@customer.example`
   const context = await browser.newContext()
   const tabs: Page[] = []
   for (const [i, tenant] of [A, B].entries()) {

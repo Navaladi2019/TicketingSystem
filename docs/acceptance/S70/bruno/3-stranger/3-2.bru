@@ -16,7 +16,7 @@ script:pre-request {
 }
 
 tests {
-  const K = require('./lib/s70')({ bru, res });
+  const K = require('./lib/s70')({ test, expect, bru, res });
   test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
   test('no mail to the stranger', () => expect(res.getBody().filter((m) => m.to.includes(K.v('stranger_email')))).to.eql([]));
 }
