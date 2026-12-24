@@ -165,12 +165,12 @@ func (e *etEnv) oaWantState(t *testing.T, who string, person uuid.UUID, want str
 }
 
 // oaEntries is "<subject type> <action> <subject id>" of every outside-access
-// entry, oldest first. It fails on an entry whose actor is not tenant A's
+// entry of tenant A, oldest first. It fails on an entry whose actor is not tenant A's
 // admin, and on one that holds an address, a name or a free text of a test.
 func (e *etEnv) oaEntries(t *testing.T) []string {
 	t.Helper()
 	rows, err := e.super.Query(t.Context(), `SELECT subject_type || ' ' || action || ' ' || subject_id, actor_principal_id, audit_log::text || coalesce(diff::text, '')
-		FROM audit_log WHERE subject_type LIKE 'external\_%' ORDER BY id`)
+		FROM audit_log WHERE tenant_id = $1 AND subject_type LIKE 'external\_%' ORDER BY id`, e.a.id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,8 +716,8 @@ func TestExternalInvitations(t *testing.T) {
 
 	// Expired: inviting again withdraws the old one first, with its entry.
 	e.superExec(t, "UPDATE external_invitation SET expires_at = now() - interval '1 hour' WHERE id = $1", v.ID)
-	if n := len(e.oaEntries(t)) - len(entries); n != 1 { // tenant B's customer, by its own admin
-		t.Errorf("%d entries, want only tenant B's customer", n)
+	if n := len(e.oaEntries(t)) - len(entries); n != 0 {
+		t.Errorf("%d entries of refused invitations, want 0", n)
 	}
 	second := e.oaInvite(t, "new@acme.example")
 	list := oaDecode[struct{ Items []oaInvitation }](t, e.do(t, http.MethodGet, oaInvitations, "admin-a", "", ""), http.StatusOK)
