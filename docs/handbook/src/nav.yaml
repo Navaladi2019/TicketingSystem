@@ -389,6 +389,8 @@
             label: "E1: fixes from the product review"
           - page: adr/adr-017-e2.md
             label: "E2: clean-up, audit and the admin screen"
+          - page: adr/adr-017-e3.md
+            label: "E3: the steps of company sign-in"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:
