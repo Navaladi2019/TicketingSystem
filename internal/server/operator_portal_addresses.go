@@ -178,13 +178,18 @@ func (h *handlers) RetirePortalAddress(ctx context.Context, req api.RetirePortal
 	if err != nil {
 		return nil, err
 	}
-	var a portaladdress.Address
+	var (
+		a       portaladdress.Address
+		retired bool
+	)
 	if err := tenancy.InTenantTx(ctx, h.addressPool, tenant, func(tx pgx.Tx) (err error) {
-		a, err = portaladdress.Retire(ctx, tx, tenant, actor, lowerASCII(req.Host))
+		a, retired, err = portaladdress.Retire(ctx, tx, tenant, actor, lowerASCII(req.Host))
 		return err
 	}); err != nil {
 		return nil, addressError(err)
 	}
-	h.log.InfoContext(ctx, "support address retired", slog.String("tenant_id", tenant.String()), slog.String("operator", call.operator.PrincipalID))
+	if retired {
+		h.log.InfoContext(ctx, "support address retired", slog.String("tenant_id", tenant.String()), slog.String("operator", call.operator.PrincipalID))
+	}
 	return api.RetirePortalAddress200JSONResponse(addressBody(tenant, a)), nil
 }

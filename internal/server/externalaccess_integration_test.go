@@ -577,6 +577,56 @@ func TestOutsideAccessSettingsNeverLockATypesRow(t *testing.T) {
 	}
 }
 
+// Rule 1: every outside-access write takes the tenant's lock, so none can pass
+// a sign-in that holds it (P17-10). Each waits while the lock is held, and
+// succeeds once it is free.
+//
+// covers: putExternalCustomer 200
+// covers: createExternalInvitation 201
+// covers: withdrawExternalInvitation 204
+func TestOutsideAccessWritesWaitForTheLock(t *testing.T) {
+	e := newETEnv(t)
+	n := 0
+	for _, op := range e.oaOps(t) {
+		if op.method == http.MethodGet {
+			continue
+		}
+		n++
+		lock, err := e.super.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lock.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('external_access:' || $1::text, 0))`, e.a.id); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- e.oaSend(t, op, "admin-a", "wait-"+op.id) }()
+		var early *httptest.ResponseRecorder
+		select {
+		case early = <-done:
+			t.Errorf("%s while the lock is held = %d, want it to wait", op.id, early.Code)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := lock.Rollback(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if early != nil {
+			continue
+		}
+		select {
+		case rec := <-done:
+			if rec.Code != op.want {
+				t.Errorf("%s after the lock is free = %d %s, want %d", op.id, rec.Code, rec.Body, op.want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s did not finish after the lock is free", op.id)
+		}
+	}
+	if n != 8 {
+		t.Errorf("%d writes checked, want 8", n)
+	}
+}
+
 // CI-X13: the settings race the create of a type they may not expose. A
 // unique field can only be added at create, so that is the publish that
 // conflicts. Whatever the order, the two never both succeed, and neither is a
@@ -603,24 +653,36 @@ func TestOutsideAccessSettingsRaceAPublish(t *testing.T) {
 		t.Errorf("create = %d %s, settings = %d %s; want 201 and 422", create.Code, create.Body, put.Code, put.Body)
 	}
 	// Many at once, each with the type and the lock: all finish, none fails.
-	codes := make(chan int, 16)
+	publishes, settings := make(chan int, 8), make(chan int, 8)
 	for i := range 8 {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
 			extra := etSerial + fmt.Sprintf(`"extra%d": {"type": "string"}, `, i)
-			codes <- e.do(t, http.MethodPost, etVersionsPath, "admin-a", fmt.Sprintf("race-v%d", i), etReqPublish(t, extra)).Code
+			publishes <- e.do(t, http.MethodPost, etVersionsPath, "admin-a", fmt.Sprintf("race-v%d", i), etReqPublish(t, extra)).Code
 		}()
 		go func() {
 			defer wg.Done()
-			codes <- e.doIf(t, http.MethodPut, oaSettings, "admin-a", fmt.Sprintf("race-p%d", i), `W/"0"`, `{"types":{"incident":{"read":["serial"]}}}`).Code
+			settings <- e.doIf(t, http.MethodPut, oaSettings, "admin-a", fmt.Sprintf("race-p%d", i), `W/"0"`, `{"types":{"incident":{"read":["serial"]}}}`).Code
 		}()
 	}
 	wg.Wait()
-	close(codes)
-	for code := range codes {
-		if code >= http.StatusInternalServerError {
-			t.Errorf("a racing publish or settings write = %d", code)
+	for what, r := range map[string]struct {
+		codes chan int
+		ok    int
+	}{"publish": {publishes, http.StatusCreated}, "settings write": {settings, http.StatusOK}} {
+		close(r.codes)
+		succeeded := 0
+		for code := range r.codes {
+			if code >= http.StatusInternalServerError {
+				t.Errorf("a racing %s = %d", what, code)
+			}
+			if code == r.ok {
+				succeeded++
+			}
+		}
+		if succeeded == 0 {
+			t.Errorf("no racing %s succeeded, so nothing raced", what)
 		}
 	}
 }
@@ -731,6 +793,7 @@ func TestExternalInvitations(t *testing.T) {
 		t.Errorf("%d entries of refused invitations, want 0", n)
 	}
 	second := e.oaInvite(t, "new@acme.example")
+	e.oaWantEntries(t, "inviting again after expiry", entries, "external_invitation update "+v.ID, "external_invitation create "+second.ID)
 	list := oaDecode[struct{ Items []oaInvitation }](t, e.do(t, http.MethodGet, oaInvitations, "admin-a", "", ""), http.StatusOK)
 	if len(list.Items) != 2 || list.Items[0].ID != second.ID || list.Items[0].State != "live" || list.Items[1].State != "withdrawn" {
 		t.Errorf("invitations = %+v, want the new one live and the old one withdrawn", list.Items)
@@ -904,8 +967,19 @@ func TestRemovingADomainMovesPeopleBackToPending(t *testing.T) {
 			if err := e.super.QueryRow(t.Context(), `SELECT diff::text FROM audit_log WHERE subject_type = 'external_customer' AND version_after = $1`, c.Version).Scan(&diff); err != nil {
 				t.Fatal(err)
 			}
-			if d := strings.ReplaceAll(diff, " ", ""); !strings.Contains(d, `"path":"/people_moved_to_pending","value":4`) && !strings.Contains(d, `"value":4,"path":"/people_moved_to_pending"`) {
-				t.Errorf("entry = %s, want 4 people moved to pending", diff)
+			var ops []struct {
+				Path  string          `json:"path"`
+				Value json.RawMessage `json:"value"`
+			}
+			if err := json.Unmarshal([]byte(diff), &ops); err != nil {
+				t.Fatal(err)
+			}
+			shown := map[string]string{}
+			for _, op := range ops {
+				shown[op.Path] = string(op.Value)
+			}
+			if shown["/people_moved_to_pending"] != "4" || shown["/removed_domains"] != `["acme.example"]` {
+				t.Errorf("entry = %s, want 4 people moved to pending and acme.example removed", diff)
 			}
 			for _, p := range people {
 				e.oaWantState(t, p.who, p.id, p.after)

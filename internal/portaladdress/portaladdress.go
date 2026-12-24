@@ -134,30 +134,30 @@ func Create(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor platform.Act
 }
 
 // Retire ends the tenant's use of host. It is never given out again. One
-// already retired is returned as it is.
-func Retire(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor platform.Actor, host string) (Address, error) {
+// already retired is returned as it is, and retired is false.
+func Retire(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor platform.Actor, host string) (a Address, retired bool, err error) {
 	if err := lockTenant(ctx, tx, tenant); err != nil {
-		return Address{}, err
+		return Address{}, false, err
 	}
 	have, err := read(ctx, tx, tenant)
 	if err != nil {
-		return Address{}, err
+		return Address{}, false, err
 	}
 	for _, a := range have {
 		if a.Host != host {
 			continue
 		}
 		if a.RetiredAt != nil {
-			return a, nil
+			return a, false, nil
 		}
 		var at time.Time
 		if err := tx.QueryRow(ctx, `UPDATE portal_address SET retired_at = statement_timestamp() WHERE host = $1 AND tenant_id = $2 RETURNING retired_at`, host, tenant).Scan(&at); err != nil {
-			return Address{}, fmt.Errorf("portaladdress: retire: %w", err)
+			return Address{}, false, fmt.Errorf("portaladdress: retire: %w", err)
 		}
 		at = at.UTC()
-		return Address{Host: host, RetiredAt: &at}, record(ctx, tx, tenant, actor, platform.TenantDetail{PortalAddress: host}, platform.TenantDetail{RetiredPortalAddress: host})
+		return Address{Host: host, RetiredAt: &at}, true, record(ctx, tx, tenant, actor, platform.TenantDetail{PortalAddress: host}, platform.TenantDetail{RetiredPortalAddress: host})
 	}
-	return Address{}, ErrNotFound
+	return Address{}, false, ErrNotFound
 }
 
 func record(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor platform.Actor, before, after platform.TenantDetail) error {

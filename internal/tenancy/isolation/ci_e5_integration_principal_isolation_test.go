@@ -35,6 +35,17 @@ const (
 	// IntegrationClientA; B's must never show up in a tenant A response.
 	ci5OriginA = "https://ci-e5-a.example.test"
 	ci5OriginB = "https://ci-e5-b.example.test"
+
+	// ci5OwnWrite is the one write the sweep's {} may succeed on: {} is a
+	// whole, valid document of the caller's own outside-access settings, and
+	// the path names no id. Any other route that accepts {} fails the sweep
+	// until someone has looked at it and named it here.
+	ci5OwnWrite = "PUT /api/v1/tenant/settings/external-access"
+
+	// Tenant B's outside user, customer company and invitation (seed.sql).
+	ci5OutsideUserB = "0b000000-0000-4000-8000-0000000022b1"
+	ci5CustomerB    = "0b000000-0000-4000-8000-0000000023b1"
+	ci5InvitationB  = "0b000000-0000-4000-8000-0000000025b1"
 )
 
 // seedIntegrationActor writes tenant A's integration principal in groups
@@ -131,8 +142,8 @@ func ci5Cleanup(t *testing.T, super *pgx.Conn) {
 //   - Every operation of the contract under /api/v1/ (not the operator's),
 //     its path parameters filled with each of tenant B's seeded ids in turn,
 //     answers the integration principal with the user's status and problem
-//     code, never a 2xx for a write that names one, and never with tenant B's data in the
-//     body.
+//     code, never a 2xx for a write but the one in ci5OwnWrite, and never
+//     with tenant B's data in the body.
 func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 	seedIntegrationActor(t, groupA1)
 	// Tenant B's own iso_et_s10 record, under the key tenant A also has, so
@@ -163,7 +174,7 @@ func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 	})
 
 	t.Run("every route with tenant B's ids", func(t *testing.T) {
-		ids := []string{TenantB, RecordB1, RecordB2, PrincipalB1, PrincipalB2, GroupB1, EntityDefinitionB1, OrgUnitB1, OrgUnitB2, CommentB1, ClientBOnly, fx.b}
+		ids := []string{TenantB, RecordB1, RecordB2, PrincipalB1, PrincipalB2, GroupB1, EntityDefinitionB1, OrgUnitB1, OrgUnitB2, CommentB1, ClientBOnly, fx.b, ci5OutsideUserB, ci5CustomerB, ci5InvitationB}
 		leaks := []string{"b-only-marker", "b1@tenant-b.test", "https://b.example.test", "https://b2.example.test", ci5OriginB, PrincipalIntegrationB}
 		n := 0
 		for _, rt := range tenantRoutes(t) {
@@ -196,9 +207,7 @@ func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 				if ic == http.StatusUnauthorized || ic == http.StatusForbidden && ci5Code(ib) == "client_not_enabled" {
 					t.Errorf("%s: %d %s: the integration token was not honoured, so this proves nothing", what, ic, ib)
 				}
-				// A path with no id names nothing of tenant B's: {} is a whole,
-				// valid document of the caller's own outside-access settings.
-				if write && id != "" && ic >= 200 && ic < 300 {
+				if write && rt.method+" "+rt.path != ci5OwnWrite && ic >= 200 && ic < 300 {
 					t.Errorf("%s: %d: a write naming tenant B's id succeeded: %s", what, ic, ib)
 				}
 				for _, leak := range append(leaks, ci5Others(ids, id)...) {

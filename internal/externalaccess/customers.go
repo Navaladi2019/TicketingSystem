@@ -54,14 +54,16 @@ func GetCustomer(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Customer
 	return one(rows, scanCustomer, "read customer")
 }
 
-// auditedCustomer is a customer as an entry shows it. People is on the after
-// side of an entry that removed a domain: how many went back to pending. No
-// person is named.
+// auditedCustomer is a customer as an entry shows it. People and Removed are
+// on the after side of an entry that removed a domain: how many went back to
+// pending, and from which domains (the diff of a list does not say). No person
+// is named. Removed sorts after People, so a cut entry keeps the count.
 type auditedCustomer struct {
 	Name    string   `json:"name"`
 	Enabled bool     `json:"enabled"`
 	Domains []string `json:"domains"`
 	People  *int     `json:"people_moved_to_pending,omitempty"`
+	Removed []string `json:"removed_domains,omitempty"`
 }
 
 func (c Customer) audited() auditedCustomer {
@@ -128,7 +130,7 @@ func UpdateCustomer(ctx context.Context, tx pgx.Tx, tenant, by, id uuid.UUID, in
 		if err != nil {
 			return Customer{}, err
 		}
-		after.People = &moved
+		after.People, after.Removed = &moved, removed
 	}
 	if err := acceptDomains(ctx, tx, tenant, id, added); err != nil {
 		return Customer{}, err
