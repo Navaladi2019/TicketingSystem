@@ -7,6 +7,16 @@
 # The mails:        http://localhost:18084
 # Browsers send *.localhost to this machine and accept Secure cookies there.
 services:
+  # The five settings nava-portal has in compose.yaml, with the same values:
+  # without them nava-core has outside access off and refuses the cookie.
+  nava-core:
+    environment:
+      NAVA_PORTAL_DOMAIN: portal.localhost
+      NAVA_PORTAL_ORIGIN_SCHEME: http
+      NAVA_PORTAL_ORIGIN_PORT: "${NAVA_PORTAL_PORT:-18083}"
+      NAVA_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-ZGV2LW9ubHktcG9ydGFsLXNlc3Npb24ta2V5LTAwMDE=}
+
   portal-proxy:
     build:
       context: .

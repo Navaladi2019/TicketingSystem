@@ -35,8 +35,6 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/portal"
-	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
-	"github.com/Navaladi2019/TicketingSystem/internal/portalhost"
 )
 
 // poolMaxConns matches nava_portal's pool_size at PgBouncer (docs/budgets.md).
@@ -53,7 +51,7 @@ func main() {
 }
 
 func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error {
-	cfg, err := config.LoadPortal(lookup)
+	cfg, err := config.LoadPortalService(lookup)
 	if err != nil {
 		return err
 	}
@@ -81,7 +79,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		newServer(cfg, s.handler, log),
 		telemetry.NewAdminServer(cfg.AdminAddr, cfg.HTTP, telemetry.NewAdminHandler(log, tel, s.monitor.Routes), log),
 	}
-	if cfg.OriginScheme != "https" {
+	if cfg.Portal.Rules.OriginScheme == "http" {
 		log.WarnContext(ctx, "NAVA_PORTAL_ORIGIN_SCHEME is http; never set this in production")
 	}
 	log.InfoContext(ctx, "nava-portal listening", slog.String("addr", cfg.Addr), slog.String("admin_addr", cfg.AdminAddr))
@@ -115,11 +113,7 @@ type service struct {
 
 // build wires the service. It connects to nothing: /readyz reports the
 // database, and an unreachable mail relay shows in the log and the metric.
-func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg config.Portal) (_ *service, err error) {
-	session, err := portalcookie.ParseKey(cfg.SessionKey)
-	if err != nil {
-		return nil, fmt.Errorf("NAVA_PORTAL_SESSION_KEY: %w", err)
-	}
+func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg config.PortalService) (_ *service, err error) {
 	code, err := portal.ParseCodeKey(cfg.CodeKey)
 	if err != nil {
 		return nil, fmt.Errorf("NAVA_PORTAL_CODE_KEY: %w", err)
@@ -164,11 +158,9 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		return nil, err
 	}
 	s.handler, err = portal.NewHandler(portal.Options{
-		Pool: s.pool,
-		Hosts: portalhost.Rules{
-			Domain: cfg.Domain, TrustedProxies: cfg.TrustedProxies, OriginScheme: cfg.OriginScheme, OriginPort: cfg.OriginPort,
-		},
-		SessionKey: session, CodeKey: code, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,
+		Pool:       s.pool,
+		Hosts:      cfg.Portal.Rules,
+		SessionKey: cfg.Portal.Key, CodeKey: code, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,
 		Mail: s.queue, Registry: reg, Log: log, Telemetry: tel,
 	})
 	return s, err
@@ -189,7 +181,7 @@ func newPool(ctx context.Context, tel *telemetry.Telemetry, dsn string) (*pgxpoo
 
 // newServer is the listener behind the proxy. internal/server has one too, but
 // importing it would link nava-core's API and token checks into this service.
-func newServer(cfg config.Portal, h http.Handler, log *slog.Logger) *http.Server {
+func newServer(cfg config.PortalService, h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           h,

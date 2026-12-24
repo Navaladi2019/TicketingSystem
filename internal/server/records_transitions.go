@@ -275,7 +275,7 @@ func (h *handlers) TransitionRecord(ctx context.Context, req api.TransitionRecor
 			}
 			return h.versionConflict(ctx, current), nil
 		}
-		return nil, h.transitionError(ctx, err, tried, stateProp)
+		return nil, h.outsideRefusal(ctx, p, req.Entity, h.transitionError(ctx, err, tried, stateProp))
 	}
 	return resp, nil
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -73,6 +74,10 @@ type options struct {
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
+	// portal serves outside users on portal addresses (WithPortal); clock is
+	// its limits' clock, set by tests only.
+	portal portalsession.Config
+	clock  func() time.Time
 	// firstParty is NAVA_FIRST_PARTY_CLIENTS (WithFirstPartyClients).
 	firstParty []string
 	// clientStore replaces the PostgreSQL embedding_client lookup of the client

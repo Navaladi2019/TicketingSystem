@@ -31,6 +31,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
   /api/v1/operator/tenants:
     get:
       operationId: listTenants

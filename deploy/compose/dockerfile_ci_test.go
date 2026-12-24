@@ -184,6 +184,33 @@ func TestPortalDevImageStaysInTheOverlay(t *testing.T) {
 	}
 }
 
+// Behind one proxy, nava-core must know a support address as nava-portal does.
+// Otherwise a visitor signs in and the API ignores the cookie.
+func TestPortalOverlayGivesBothServicesOneSetting(t *testing.T) {
+	env := func(file, service string) map[string]string {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c struct {
+			Services map[string]struct {
+				Environment map[string]string `yaml:"environment"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(b, &c); err != nil {
+			t.Fatal(err)
+		}
+		return c.Services[service].Environment
+	}
+	portal := env(filepath.Join("..", "..", "compose.yaml"), "nava-portal")
+	core := env("compose.portal.yaml", "nava-core")
+	for _, k := range []string{"NAVA_PORTAL_DOMAIN", "NAVA_PORTAL_SESSION_KEY", "NAVA_TRUSTED_PROXIES", "NAVA_PORTAL_ORIGIN_SCHEME", "NAVA_PORTAL_ORIGIN_PORT"} {
+		if portal[k] == "" || core[k] != portal[k] {
+			t.Errorf("%s: nava-core has %q in the overlay, nava-portal has %q", k, core[k], portal[k])
+		}
+	}
+}
+
 // variantOf maps a Dockerfile.ci target that is a build variant of a real
 // Dockerfile (same final stage, other build tags) to that Dockerfile's
 // directory: nava-worker-interptest is deploy/compose/nava-worker/Dockerfile

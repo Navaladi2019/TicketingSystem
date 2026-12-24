@@ -1,4 +1,4 @@
-package config
+package config_test
 
 import (
 	"encoding/base64"
@@ -9,72 +9,58 @@ import (
 	"testing"
 )
 
-func portalEnv() map[string]string {
-	return map[string]string{
-		"NAVA_PORTAL_DATABASE_URL": "postgres://nava_portal:db-secret@db/nava",
-		"NAVA_PORTAL_DOMAIN":       "portal.example",
-		"NAVA_TRUSTED_PROXIES":     "10.0.0.0/8, 192.0.2.7",
-		"NAVA_PORTAL_SESSION_KEY":  base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32))),
-		"NAVA_PORTAL_CODE_KEY":     base64.StdEncoding.EncodeToString([]byte(strings.Repeat("c", 32))),
-		"NAVA_PORTAL_SMTP_ADDR":    "relay.example:587",
-		"NAVA_PORTAL_MAIL_FROM":    "no-reply@portal.example",
+func portalEnv(change map[string]string) map[string]string {
+	m := map[string]string{
+		"NAVA_PORTAL_DOMAIN":      "Portal.Example.com",
+		"NAVA_PORTAL_SESSION_KEY": base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))),
+		"NAVA_TRUSTED_PROXIES":    "10.1.2.3/8, fd00::/8",
 	}
+	maps.Copy(m, change)
+	return m
 }
 
-func loadPortal(env map[string]string) (Portal, error) {
-	return LoadPortal(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
-}
-
-func TestLoadPortalDefaults(t *testing.T) {
+func TestLoadPortal(t *testing.T) {
 	t.Parallel()
-	c, err := loadPortal(portalEnv())
-	if err != nil {
-		t.Fatal(err)
+	p := mustLoad(t, portalEnv(map[string]string{"NAVA_PORTAL_ORIGIN_SCHEME": "http", "NAVA_PORTAL_ORIGIN_PORT": "18090"})).Portal
+	if p.Rules.Domain != "portal.example.com" || p.Key.IsZero() || p.Rules.OriginScheme != "http" || p.Rules.OriginPort != "18090" ||
+		!slices.Equal(p.Rules.TrustedProxies, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("fd00::/8")}) {
+		t.Fatalf("Portal = %+v", p)
 	}
-	if c.PuzzleBits != 18 || c.NewCodesPerDay != 2000 || c.MailAlertPerDay != 20000 || c.SMTPTLS != "starttls" || c.OriginScheme != "https" || c.OriginPort != "" {
-		t.Errorf("defaults = bits %d, codes %d, alert %d, tls %q, origin %q %q", c.PuzzleBits, c.NewCodesPerDay, c.MailAlertPerDay, c.SMTPTLS, c.OriginScheme, c.OriginPort)
-	}
-	if want := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32")}; !slices.Equal(c.TrustedProxies, want) {
-		t.Errorf("proxies = %v, want %v", c.TrustedProxies, want)
+	if p := mustLoad(t, portalEnv(nil)).Portal; p.Rules.OriginScheme != "" || p.Rules.OriginPort != "" {
+		t.Errorf("Portal = %+v, want the origin left to its default", p)
 	}
 }
 
-func TestLoadPortalRequires(t *testing.T) {
+// With no domain there are no portal addresses, whatever else is set.
+func TestLoadPortalUnsetIsOff(t *testing.T) {
 	t.Parallel()
-	for k := range portalEnv() {
-		env := portalEnv()
-		delete(env, k)
-		if _, err := loadPortal(env); err == nil || !strings.Contains(err.Error(), k) {
-			t.Errorf("without %s: err = %v, want it named", k, err)
+	for _, m := range []map[string]string{nil, {"NAVA_PORTAL_DOMAIN": ""}, portalEnv(map[string]string{"NAVA_PORTAL_DOMAIN": ""})} {
+		if p := mustLoad(t, m).Portal; p.Rules.Domain != "" {
+			t.Errorf("Portal = %+v", p)
 		}
 	}
 }
 
-func TestLoadPortalRefusesBadValuesWithoutEchoingThem(t *testing.T) {
+func TestLoadPortalRefusals(t *testing.T) {
 	t.Parallel()
-	same := portalEnv()["NAVA_PORTAL_SESSION_KEY"]
-	for name, set := range map[string][2]string{
-		"domain with a dot at the front": {"NAVA_PORTAL_DOMAIN", ".zz-value.example"},
-		"domain in upper case":           {"NAVA_PORTAL_DOMAIN", "ZZ-VALUE.example"},
-		"domain with a port":             {"NAVA_PORTAL_DOMAIN", "zz-value.example:80"},
-		"proxy":                          {"NAVA_TRUSTED_PROXIES", "zz-value"},
-		"every address is a proxy":       {"NAVA_TRUSTED_PROXIES", "0.0.0.0/0"},
-		"proxy with host bits":           {"NAVA_TRUSTED_PROXIES", "10.1.2.3/8"},
-		"short session key":              {"NAVA_PORTAL_SESSION_KEY", "enotdmFsdWU="},
-		"short code key":                 {"NAVA_PORTAL_CODE_KEY", "enotdmFsdWU="},
-		"one key for both":               {"NAVA_PORTAL_CODE_KEY", same},
-		"no bits":                        {"NAVA_PORTAL_PUZZLE_BITS", "0"},
-		"too many bits":                  {"NAVA_PORTAL_PUZZLE_BITS", "33"},
-		"origin port":                    {"NAVA_PORTAL_ORIGIN_PORT", "zz-value"},
-		"origin scheme":                  {"NAVA_PORTAL_ORIGIN_SCHEME", "zz-value"},
-		"tls":                            {"NAVA_PORTAL_SMTP_TLS", "zz-value"},
-		"admin on the public address":    {"NAVA_ADMIN_ADDR", ":8082"},
+	for name, c := range map[string]struct{ key, value string }{
+		"no key":            {"NAVA_PORTAL_SESSION_KEY", ""},
+		"short key":         {"NAVA_PORTAL_SESSION_KEY", "c2VjcmV0"},
+		"no proxies":        {"NAVA_TRUSTED_PROXIES", ""},
+		"an address":        {"NAVA_TRUSTED_PROXIES", "10.1.2.3"},
+		"everyone":          {"NAVA_TRUSTED_PROXIES", "10.0.0.0/8,0.0.0.0/0"},
+		"everyone, IPv6":    {"NAVA_TRUSTED_PROXIES", "::/0"},
+		"domain with port":  {"NAVA_PORTAL_DOMAIN", "portal.test:80"},
+		"domain with a dot": {"NAVA_PORTAL_DOMAIN", ".portal.test"},
+		"one label":         {"NAVA_PORTAL_DOMAIN", "localhost"},
+		"scheme":            {"NAVA_PORTAL_ORIGIN_SCHEME", "ftp"},
+		"port":              {"NAVA_PORTAL_ORIGIN_PORT", "70000"},
 	} {
-		env := portalEnv()
-		maps.Copy(env, map[string]string{set[0]: set[1]})
-		_, err := loadPortal(env)
-		if err == nil || !strings.Contains(err.Error(), set[0]) || strings.Contains(err.Error(), "zz-value") || strings.Contains(err.Error(), set[1]) && len(set[1]) > 10 {
-			t.Errorf("%s: err = %v, want %s named and its value not shown", name, err, set[0])
+		_, err := loadErr(portalEnv(map[string]string{c.key: c.value}))
+		if err == nil || !strings.Contains(err.Error(), c.key) {
+			t.Errorf("%s: err = %v, want one naming %s", name, err, c.key)
+		} else if c.value != "" && strings.Contains(strings.ReplaceAll(err.Error(), c.key, ""), c.value) {
+			t.Errorf("%s: the error echoes the value: %v", name, err)
 		}
 	}
 }

@@ -42,6 +42,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: createEntityType
       summary: Create an entity type (tenant admin)
@@ -151,6 +153,8 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/entity-types/{key}/backfill/failures:
     get:
@@ -409,6 +413,8 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/entity-types/{key}/access:
     get:

@@ -31,14 +31,19 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-func freeAddr(t *testing.T) string {
+// freeAddrs holds both ports before it frees either, so they differ.
+func freeAddrs(t *testing.T) (a, b string) {
 	t.Helper()
-	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var addrs [2]string
+	for i := range addrs {
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = l.Close() }()
+		addrs[i] = l.Addr().String()
 	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
+	return addrs[0], addrs[1]
 }
 
 func env(m map[string]string) config.LookupFunc {
@@ -47,10 +52,11 @@ func env(m map[string]string) config.LookupFunc {
 
 func settings(t *testing.T) map[string]string {
 	t.Helper()
+	addr, admin := freeAddrs(t)
 	return map[string]string{
-		"NAVA_PORTAL_ADDR": freeAddr(t), "NAVA_ADMIN_ADDR": freeAddr(t),
+		"NAVA_PORTAL_ADDR": addr, "NAVA_ADMIN_ADDR": admin,
 		"NAVA_PORTAL_DATABASE_URL": "postgres://nava_portal:db-secret@127.0.0.1:1/nava",
-		"NAVA_PORTAL_DOMAIN":       "portal.test", "NAVA_TRUSTED_PROXIES": "127.0.0.1",
+		"NAVA_PORTAL_DOMAIN":       "portal.test", "NAVA_TRUSTED_PROXIES": "127.0.0.1/32",
 		"NAVA_PORTAL_SESSION_KEY": base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32))),
 		"NAVA_PORTAL_CODE_KEY":    base64.StdEncoding.EncodeToString([]byte(strings.Repeat("c", 32))),
 		"NAVA_PORTAL_SMTP_ADDR":   "127.0.0.1:1", "NAVA_PORTAL_MAIL_FROM": "no-reply@portal.test",

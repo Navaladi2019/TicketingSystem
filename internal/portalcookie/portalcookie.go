@@ -111,5 +111,5 @@ func Cookie(value string) *http.Cookie {
 
 // Expired is the cookie that removes the session cookie from the browser.
 func Expired() *http.Cookie {
-	return &http.Cookie{Name: Name, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
+	return &http.Cookie{Name: Name, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1}
 }

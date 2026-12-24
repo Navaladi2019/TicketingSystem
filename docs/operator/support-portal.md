@@ -39,7 +39,7 @@ location ^~ /portal/ { proxy_pass http://nava-portal:8082; }
 location / { proxy_pass http://nava-core:8080; }
 ```
 
-Set `NAVA_TRUSTED_PROXIES` to the proxy's own addresses, for example `10.0.3.4,10.0.3.5`. A request for a support address from any other peer gets 404 and the log line `portal address named by a peer outside NAVA_TRUSTED_PROXIES`. If another load balancer stands in front of the proxy, the proxy must first take the visitor's address from it, or all visitors share one limit.
+Set `NAVA_TRUSTED_PROXIES` to the proxy's own addresses, as networks: `10.0.3.4/32,10.0.3.5/32`. A bare address is refused. A request for a support address from any other peer gets 404 and the log line `portal address named by a peer outside NAVA_TRUSTED_PROXIES`. If another load balancer stands in front of the proxy, the proxy must first take the visitor's address from it, or all visitors share one limit.
 
 ## 3. The two keys
 
@@ -47,6 +47,8 @@ Set `NAVA_TRUSTED_PROXIES` to the proxy's own addresses, for example `10.0.3.4,1
 |---|---|---|---|
 | `NAVA_PORTAL_SESSION_KEY` | `nava-portal` and `nava-core`, same value | the session cookie | every outside user is signed out |
 | `NAVA_PORTAL_CODE_KEY` | `nava-portal` only | puzzles and codes | codes and puzzles already given out stop working; people ask again |
+
+`nava-core` reads the same `NAVA_PORTAL_DOMAIN`, `NAVA_TRUSTED_PROXIES` and session key; its side is in [portal-addresses.md](portal-addresses.md).
 
 Make each with `openssl rand -base64 32`. They must differ; the service refuses to start otherwise. Keep them in your secret store. There is no overlap period: change the session key on both services together. If it leaks, change it at once.
 

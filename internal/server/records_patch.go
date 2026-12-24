@@ -174,7 +174,7 @@ func (h *handlers) PatchRecord(ctx context.Context, req api.PatchRecordRequestOb
 			}
 			return h.versionConflict(ctx, current), nil
 		}
-		return nil, h.recordError(ctx, err, tried, stateProp)
+		return nil, h.outsideRefusal(ctx, p, req.Entity, h.recordError(ctx, err, tried, stateProp))
 	}
 	return resp, nil
 }
