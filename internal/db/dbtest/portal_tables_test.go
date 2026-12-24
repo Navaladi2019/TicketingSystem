@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -225,7 +226,7 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal external_invitation SELECT created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at",
 		"nava_portal external_invitation UPDATE used_at",
 		"nava_portal external_session DELETE",
-		"nava_portal external_session INSERT created_at,expires_at,identity_id,idle_at,tenant_id,token_hash",
+		"nava_portal external_session INSERT expires_at,identity_id,idle_at,tenant_id,token_hash",
 		"nava_portal external_session SELECT tenant_id,token_hash",
 		"nava_portal portal_address SELECT host,tenant_id",
 		"nava_portal principals INSERT display_name,email,enabled,id,kind,synced_at,tenant_id",
@@ -624,8 +625,11 @@ func TestTICK1534TwoFirstSignIns(t *testing.T) {
 	if err := signIn(first, tenantA); err != nil {
 		t.Fatalf("first sign-in: %v", err)
 	}
+	// The second must be waiting for the first's row when the first commits.
+	pid := queryTx(t, second, "SELECT pg_backend_pid()::text")
 	done := make(chan error, 1)
 	go func() { done <- signIn(second, tenantA) }()
+	waitBlocked(t, super, pid, done)
 	if err := first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -640,6 +644,65 @@ func TestTICK1534TwoFirstSignIns(t *testing.T) {
 	third := begin()
 	if err := signIn(third, tenantB); err != nil {
 		t.Errorf("the same address at B: %v", err)
+	}
+}
+
+// queryTx reads one text value in tx.
+func queryTx(t *testing.T, tx pgx.Tx, sql string) string {
+	t.Helper()
+	var v string
+	if err := tx.QueryRow(t.Context(), sql).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// waitBlocked returns once the backend pid waits for a lock another
+// transaction holds, and fails if done answers first or 10 seconds pass.
+func waitBlocked(t *testing.T, super *pgx.Conn, pid string, done <-chan error) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		select {
+		case err := <-done:
+			t.Fatalf("the second statement ended without waiting for the first: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if queryBool(t, super, "SELECT cardinality(pg_blocking_pids($1::text::int)) > 0", pid) {
+			return
+		}
+	}
+	t.Fatal("the second statement never waited for the first")
+}
+
+// The cap on a session's length (TICK-1536): the database sets created_at, and
+// no session outlives it by more than 168 hours, whatever nava_portal sends.
+func TestTICK1536SessionCap(t *testing.T) {
+	super := portalFixture(t)
+	portal := asRole(t, "nava_portal")
+	const insert = `INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at)
+		VALUES ($1::uuid, sha256($2::text::bytea), $1::uuid, now() + $3::text::interval, now())`
+	if n, err := execIn(portal, tenantA, insert, tenantA, "week", "168 hours"); err != nil || n != 1 {
+		t.Errorf("exactly 168 hours: %d rows, %v; want 1, nil", n, err)
+	}
+	for _, length := range []string{"168 hours 1 microsecond", "1 year", "infinity"} {
+		sql := insert
+		args := []any{tenantA, length, length}
+		if length == "infinity" {
+			sql = `INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at)
+				VALUES ($1::uuid, sha256($2::text::bytea), $1::uuid, $3::text::timestamptz, now())`
+		}
+		_, err := execIn(portal, tenantA, sql, args...)
+		if code, con := pgErrDetail(err); code != "23514" || con != "external_session_length_check" {
+			t.Errorf("%s: SQLSTATE %s on %s, want 23514 on external_session_length_check", length, code, con)
+		}
+	}
+	_, err := execIn(portal, tenantA, `INSERT INTO external_session (tenant_id, token_hash, identity_id, created_at, expires_at, idle_at)
+		VALUES ($1::uuid, sha256('later'), $1::uuid, now() + interval '1 year', now() + interval '1 year', now())`, tenantA)
+	if code, _ := pgErrDetail(err); code != "42501" {
+		t.Errorf("setting created_at: SQLSTATE %s, want 42501", code)
+	}
+	if got := queryString(t, super, "SELECT count(*)::text FROM external_session WHERE tenant_id = $1", tenantA); got != "2" {
+		t.Errorf("%s sessions at A, want 2: the fixture's and the one of 168 hours", got)
 	}
 }
 

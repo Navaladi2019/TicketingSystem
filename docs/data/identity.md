@@ -822,6 +822,7 @@ erDiagram
 | --- | --- |
 | An identity never points at staff | `external_identity_principal_fkey` on `(tenant_id, principal_id, principal_kind)` and `principal_kind = 'external'` |
 | One identity per method and subject, even with no `connection_id` | `external_identity_subject_key`, `UNIQUE NULLS NOT DISTINCT`; two first sign-ins at once give one row and one 23505 |
+| No session is longer than 168 hours | `external_session_length_check` on `created_at`, which no role may set (`TestTICK1536SessionCap`) |
 | A host is never reused or moved | primary key `host`; no role holds DELETE, or UPDATE of `host` or `tenant_id` |
 | One live address per tenant, one open invitation per address | partial unique indexes `portal_address_one_live`, `external_invitation_one_open` |
 
@@ -841,7 +842,7 @@ Two sets of policies cross tenants, both allow-listed:
 | `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
 | `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
 | `external_bot_proof` | INSERT | | `nava_purge`: DELETE |
-| `external_session` | SELECT `tenant_id`, `token_hash`; INSERT, DELETE | SELECT, UPDATE `idle_at`, DELETE | `nava_erasure`, `nava_purge`: DELETE |
+| `external_session` | SELECT `tenant_id`, `token_hash`; INSERT (not `created_at`), DELETE | SELECT, UPDATE `idle_at`, DELETE | `nava_erasure`, `nava_purge`: DELETE |
 | `external_consent` | SELECT, INSERT | SELECT | `nava_erasure`: DELETE |
 
 `nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
@@ -861,8 +862,8 @@ Two sets of policies cross tenants, both allow-listed:
   column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,
   `external_session_purge_expires`). Invitations, daily counts and consents stay.
 
-No timing has been measured on these tables: they are new and empty, and
-nothing writes them until TICK-1536.
+No timing has been measured on these tables. `nava-portal` writes them
+(`internal/portal`, TICK-1536).
 
 **Going back.** Down refuses while an outside user, a portal address, or an
 audit entry about a customer, outside user or invitation exists.
