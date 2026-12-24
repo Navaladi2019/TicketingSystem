@@ -361,7 +361,7 @@ func (h *handler) VerifyPortalCode(w http.ResponseWriter, r *http.Request) {
 // logSignIn writes the line of ADR-017-E2 E2-2: never an address, a code or a
 // token.
 func (h *handler) logSignIn(ctx context.Context, msg string, tenant, principal uuid.UUID, result string) {
-	h.Log.InfoContext(ctx, msg, //nolint:sloglint // two fixed messages, both in VerifyPortalCode
+	h.Log.InfoContext(ctx, msg,
 		slog.String("tenant_id", tenant.String()), slog.String("principal_id", principal.String()),
 		slog.String("method", externalaccess.MethodEmail), slog.String("result", result))
 }

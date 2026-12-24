@@ -68,7 +68,7 @@ func TestRunWithoutADatabase(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, env(m), &out) }()
 
-	client := &http.Client{Timeout: 10 * time.Second} //nolint:forbidigo // a test client of our own listeners
+	client := &http.Client{Timeout: 10 * time.Second}
 	get := func(url, host string) int {
 		r, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {

@@ -10,7 +10,7 @@ services:
   portal-proxy:
     build:
       context: .
-      dockerfile: tools/dev/Dockerfile
+      dockerfile: deploy/compose/nava-portal-dev/Dockerfile
     image: nava/nava-portal-dev:${NAVA_IMAGE_TAG:-dev}
     command: ["portalproxy"]
     ports:
@@ -29,7 +29,7 @@ services:
   mail-catcher:
     build:
       context: .
-      dockerfile: tools/dev/Dockerfile
+      dockerfile: deploy/compose/nava-portal-dev/Dockerfile
     image: nava/nava-portal-dev:${NAVA_IMAGE_TAG:-dev}
     command: ["mailcatcher"]
     ports:

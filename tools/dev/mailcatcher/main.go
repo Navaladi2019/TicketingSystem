@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -34,7 +35,8 @@ func main() {
 	smtpAddr := flag.String("smtp", ":1025", "SMTP listen address")
 	httpAddr := flag.String("http", ":8025", "web page listen address")
 	flag.Parse()
-	l, err := net.Listen("tcp", *smtpAddr) //nolint:gosec,noctx // a development tool, on every interface of its container
+	var lc net.ListenConfig
+	l, err := lc.Listen(context.Background(), "tcp", *smtpAddr)
 	if err != nil {
 		log.Fatal(err)
 	}

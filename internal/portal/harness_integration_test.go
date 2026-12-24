@@ -408,7 +408,7 @@ func (b *browser) keep(w *httptest.ResponseRecorder) {
 	if b.cookies == nil {
 		b.cookies = map[string]*http.Cookie{}
 	}
-	for _, c := range w.Result().Cookies() { //nolint:bodyclose // a recorder's body needs no close
+	for _, c := range w.Result().Cookies() {
 		b.cookies[c.Name] = c
 	}
 }
@@ -453,7 +453,7 @@ func (e *env) verify(t *testing.T, b *browser, host, email, code string, consent
 	return w
 }
 
-var codeInMail = regexp.MustCompile(`(?m)^[0-9A-Z]{8}$`) //nolint:gochecknoglobals // immutable
+var codeInMail = regexp.MustCompile(`(?m)^[0-9A-Z]{8}$`)
 
 // code asks for a code and reads it from the one mail that must go out.
 func (e *env) code(t *testing.T, b *browser, host, email string) string {
@@ -488,7 +488,7 @@ func (e *env) later(t *testing.T, d string) {
 	e.exec(t, "UPDATE external_challenge SET created_at = created_at - $1::text::interval, expires_at = expires_at - $1::text::interval", d)
 }
 
-var requestID = regexp.MustCompile(`urn:nava:request:[^"]+`) //nolint:gochecknoglobals // immutable
+var requestID = regexp.MustCompile(`urn:nava:request:[^"]+`)
 
 // answer is everything a visitor sees of w but the request id and the random
 // value of a cookie.
@@ -498,7 +498,7 @@ func answer(w *httptest.ResponseRecorder) string {
 	for _, k := range []string{"Content-Type", "Content-Length", "Cache-Control", "Retry-After", "Vary", "Allow"} {
 		fmt.Fprintf(&b, "%s: %q\n", k, w.Header().Values(k))
 	}
-	for _, c := range w.Result().Cookies() { //nolint:bodyclose // a recorder's body needs no close
+	for _, c := range w.Result().Cookies() {
 		fmt.Fprintf(&b, "cookie %s (%d characters) %d\n", c.Name, len(c.Value), c.MaxAge)
 	}
 	for k := range w.Header() {
