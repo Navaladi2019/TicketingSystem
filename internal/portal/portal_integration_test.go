@@ -793,7 +793,7 @@ func TestTwoFirstSignInsAtOnce(t *testing.T) {
 }
 
 // Rule 6: what changed after the code went out counts. The answer is a wrong
-// code's, and nothing is written, not even a try.
+// code's, and so is the trace: one more try, and nothing else.
 func TestSettingsChangedAfterTheCode(t *testing.T) {
 	e := newEnv(t)
 	const blocked = `{"enabled": true, "methods": {"email": true}, "registration": "open", "blocked_domains": ["acme.example"]}`
@@ -838,8 +838,12 @@ func TestSettingsChangedAfterTheCode(t *testing.T) {
 		if answer(got) != answer(wrong) || got.Code != http.StatusUnauthorized {
 			t.Errorf("%s: %s\nwant a wrong code's answer\n%s", name, answer(got), answer(wrong))
 		}
+		if tries := scalar[int](t, e, "SELECT attempts FROM external_challenge ORDER BY created_at DESC LIMIT 1"); tries != 2 {
+			t.Errorf("%s: %d tries after two refused codes, want 2", name, tries)
+		}
+		e.exec(t, "UPDATE external_challenge SET attempts = 1 WHERE id = (SELECT id FROM external_challenge ORDER BY created_at DESC LIMIT 1)")
 		if after := e.rows(t); after != before {
-			t.Errorf("%s wrote:\n%s\nbefore\n%s", name, after, before)
+			t.Errorf("%s wrote more than the try:\n%s\nbefore\n%s", name, after, before)
 		}
 		e.exec(t, "DELETE FROM external_invitation")
 	}
@@ -1105,13 +1109,29 @@ func TestMailFollowsTheReply(t *testing.T) {
 	}
 }
 
-// The service refuses to start as any role but its own.
+// As a superuser row-level security is off, so nobody is served.
+func TestWrongRoleServesNobody(t *testing.T) {
+	e := newEnv(t)
+	before := e.rows(t)
+	for _, role := range []string{"", "nava_app"} {
+		o := e.opts
+		o.Pool = rolePool(t, e.as(role))
+		h := e.handler(t, o)
+		for op, q := range operations(t) {
+			wantProblem(t, fmt.Sprintf("%s as %q", op, role), e.do(t, h, q), http.StatusInternalServerError, "internal_error")
+		}
+	}
+	if e.rows(t) != before {
+		t.Error("a refused request wrote")
+	}
+}
+
 func TestAssertRole(t *testing.T) {
 	e := newEnv(t)
 	if err := AssertRole(t.Context(), e.opts.Pool); err != nil {
 		t.Errorf("as nava_portal: %v", err)
 	}
 	if err := AssertRole(t.Context(), rolePool(t, e.as("nava_app"))); err == nil {
-		t.Error("started as nava_app")
+		t.Error("accepted nava_app")
 	}
 }
