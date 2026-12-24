@@ -3,17 +3,74 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail/smtp"
 )
+
+// The command takes mail on -smtp and shows it on -http. Not parallel: main
+// reads os.Args, and serves until the test process ends.
+func TestMainTakesAndShowsMail(t *testing.T) {
+	var held [2]net.Listener // both at once, so the ports differ
+	for i := range held {
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[i] = l
+	}
+	smtpAddr, httpAddr := held[0].Addr().String(), held[1].Addr().String()
+	for _, l := range held {
+		_ = l.Close()
+	}
+	flag.CommandLine = flag.NewFlagSet("mailcatcher", flag.ExitOnError) // main defines its flags again under -count
+	os.Args = []string{"mailcatcher", "-smtp", smtpAddr, "-http", httpAddr}
+	go main()
+
+	s, err := smtp.New(smtp.Config{Addr: smtpAddr, TLS: smtp.TLSNone, From: "no-reply@portal.localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().Add(20 * time.Second)
+	for err = errors.New("not tried"); err != nil; time.Sleep(20 * time.Millisecond) {
+		if err = s.Send(t.Context(), mail.Message{To: "ana@acme.example", Subject: "Your code", Body: "7KQ4M2XR\n"}); err != nil && time.Now().After(end) {
+			t.Fatalf("no mail taken on -smtp: %v", err)
+		}
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	for {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+httpAddr+"/messages", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(r)
+		if err != nil {
+			if time.Now().After(end) {
+				t.Fatalf("nothing on -http: %v", err)
+			}
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
+		var got []message
+		err = json.NewDecoder(resp.Body).Decode(&got)
+		_ = resp.Body.Close()
+		if err != nil || len(got) != 1 || got[0].To != "ana@acme.example" || got[0].Body != "7KQ4M2XR\n" {
+			t.Errorf("messages = %+v, %v, want the one mail", got, err)
+		}
+		return
+	}
+}
 
 // The product's own SMTP adapter delivers to the catcher, and the mail reads
 // back as it was written.
@@ -95,6 +152,8 @@ func TestKeepsNoHalfMail(t *testing.T) {
 	if want := "220 250 502 250 250 250 502 502 221"; strings.Join(got, " ") != want {
 		t.Errorf("replies = %v, want %s", got, want)
 	}
+	talk("MAIL FROM:<a@b.example>")
+	talk("MAIL FROM:<a@b.example>", "RCPT TO:<c@d.example>", "DATA")
 	for name, rest := range map[string]string{
 		"cut off":  "Subject: x",
 		"too long": strings.Repeat("x", maxMessage),

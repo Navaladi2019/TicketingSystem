@@ -1,11 +1,15 @@
 package main
 
 import (
+	"flag"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProxy(t *testing.T) {
@@ -44,6 +48,51 @@ func TestProxy(t *testing.T) {
 	for _, bad := range [][2]string{{"nava-portal", "http://nava-core"}, {"http://nava-portal", "nava-core"}} {
 		if _, err := newProxy(bad[0], bad[1]); err == nil {
 			t.Errorf("%v: a target without a scheme is accepted", bad)
+		}
+	}
+}
+
+// The command listens on -addr and sends each path to -portal or -core. Not
+// parallel: main reads os.Args, and serves until the test process ends.
+func TestMainServesItsFlags(t *testing.T) {
+	backend := func(name string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, name) }))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	portal, core := backend("portal"), backend("core")
+	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	flag.CommandLine = flag.NewFlagSet("portalproxy", flag.ExitOnError) // main defines its flags again under -count
+	os.Args = []string{"portalproxy", "-addr", addr, "-portal", portal, "-core", core}
+	go main()
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	end := time.Now().Add(20 * time.Second)
+	for path, want := range map[string]string{"/portal/config": "portal", "/api/v1/me": "core"} {
+		for {
+			r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := client.Do(r)
+			if err != nil {
+				if time.Now().After(end) {
+					t.Fatalf("nothing on -addr: %v", err)
+				}
+				time.Sleep(20 * time.Millisecond)
+				continue
+			}
+			got, err := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if err != nil || string(got) != want {
+				t.Errorf("%s = %q, %v, want %s", path, got, err, want)
+			}
+			break
 		}
 	}
 }

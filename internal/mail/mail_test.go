@@ -179,3 +179,20 @@ func TestQueueWarnsPastTheDailyAlert(t *testing.T) {
 		synctest.Wait()
 	})
 }
+
+func TestNewQueueRefusesAMissingPart(t *testing.T) {
+	t.Parallel()
+	log, meter := slog.New(slog.DiscardHandler), noop.NewMeterProvider()
+	for name, c := range map[string]struct {
+		s mail.Sender
+		o mail.QueueOptions
+	}{
+		"no sender": {nil, mail.QueueOptions{Log: log, Meter: meter}},
+		"no logger": {&sender{}, mail.QueueOptions{Meter: meter}},
+		"no meter":  {&sender{}, mail.QueueOptions{Log: log}},
+	} {
+		if q, err := mail.NewQueue(c.s, c.o); err == nil || q != nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

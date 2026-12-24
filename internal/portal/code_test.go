@@ -30,7 +30,7 @@ func TestReadCode(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
 		"7KQ4M2XR": "7KQ4M2XR", "7kq4m2xr": "7KQ4M2XR", " 7kq4-m2xr ": "7KQ4M2XR", "oilOIL00": "01101100",
-		"": "", "7KQ4M2X": "", "7KQ4M2XRR": "", "7KQ4M2XU": "", "7KQ4M2X\u00e9": "",
+		"": "", "7KQ4M2X": "", "7KQ4M2XRR": "", "7KQ4M2XU": "", "7KQ4M2XR" + strings.Repeat(" ", 24): "7KQ4M2XR", "7KQ4M2XR" + strings.Repeat(" ", 25): "", "7KQ4M2X\u00e9": "",
 	} {
 		if got := readCode(in); got != want {
 			t.Errorf("readCode(%q) = %q, want %q", in, got, want)
