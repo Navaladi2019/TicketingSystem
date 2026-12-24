@@ -106,7 +106,7 @@ func (e *etEnv) oaMustPut(t *testing.T, body string) oaSettingsBody {
 
 func (e *etEnv) oaAddCustomer(t *testing.T, name string, domains ...string) oaCustomer {
 	t.Helper()
-	b, _ := json.Marshal(map[string]any{"name": name, "domains": domains})
+	b, _ := json.Marshal(map[string]any{"name": name, "domains": append([]string{}, domains...)})
 	return oaDecode[oaCustomer](t, e.oaWrite(t, http.MethodPost, oaCustomers, "", string(b)), http.StatusCreated)
 }
 
@@ -187,7 +187,7 @@ func (e *etEnv) oaEntries(t *testing.T) []string {
 		if actor == nil || *actor != e.a.admin.PrincipalID {
 			t.Errorf("%s: actor %v, want the admin who called", line, actor)
 		}
-		for _, private := range []string{"ann", "@", "Personal Name", "hush"} {
+		for _, private := range []string{"zelda", "@", "Personal Name", "hush"} {
 			if strings.Contains(whole, private) {
 				t.Errorf("%s holds %q: %s", line, private, whole)
 			}
@@ -324,9 +324,9 @@ func TestOutsideAccessOperationsRefusedAllowedAndReplayed(t *testing.T) {
 // covers: approveExternalUser 200
 func TestOutsideAccessWritesOneEntryEach(t *testing.T) {
 	e := newETEnv(t)
-	p := e.oaSeedPerson(t, e.a.id, "ann.pending@acme.example", "pending").String()
+	p := e.oaSeedPerson(t, e.a.id, "zelda.pending@acme.example", "pending").String()
 	step := e.oaEntries(t)
-	e.oaMustPut(t, `{"enabled":true,"support":{"name":"Personal Name","contact":"ann@help.example"},"banner":"hush","consent":{"version":"hush","text":"hush"}}`)
+	e.oaMustPut(t, `{"enabled":true,"support":{"name":"Personal Name","contact":"zelda@help.example"},"banner":"hush","consent":{"version":"hush","text":"hush"}}`)
 	step = e.oaWantEntries(t, "settings", step, "external_access_settings create "+e.a.id.String())
 	e.oaMustPut(t, `{"enabled":true,"support":{"name":"Personal Name 2"}}`)
 	step = e.oaWantEntries(t, "settings again", step, "external_access_settings update "+e.a.id.String())
@@ -340,7 +340,7 @@ func TestOutsideAccessWritesOneEntryEach(t *testing.T) {
 		t.Errorf("an unchanged customer went from version %d to %d", c.Version, same.Version)
 	}
 	step = e.oaWantEntries(t, "unchanged customer", step)
-	v := e.oaInvite(t, "ann.other@acme.example")
+	v := e.oaInvite(t, "zelda.other@acme.example")
 	step = e.oaWantEntries(t, "an invitation", step, "external_invitation create "+v.ID)
 	for range 2 { // the second changes nothing
 		if rec := e.oaWrite(t, http.MethodDelete, oaInvitations+"/"+v.ID, "", ""); rec.Code != http.StatusNoContent {
@@ -369,7 +369,7 @@ func TestOutsideAccessWritesOneEntryEach(t *testing.T) {
 // covers: disableExternalUser 500
 func TestOutsideAccessChangeFailsWithItsEntry(t *testing.T) {
 	e := newETEnv(t)
-	person := e.oaSeedPerson(t, e.a.id, "ann@gone.example", "active")
+	person := e.oaSeedPerson(t, e.a.id, "zelda@gone.example", "active")
 	for _, op := range e.oaOps(t) {
 		if op.method == http.MethodGet {
 			continue

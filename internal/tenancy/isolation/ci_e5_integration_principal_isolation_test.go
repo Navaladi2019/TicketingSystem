@@ -131,7 +131,7 @@ func ci5Cleanup(t *testing.T, super *pgx.Conn) {
 //   - Every operation of the contract under /api/v1/ (not the operator's),
 //     its path parameters filled with each of tenant B's seeded ids in turn,
 //     answers the integration principal with the user's status and problem
-//     code, never a 2xx for a write, and never with tenant B's data in the
+//     code, never a 2xx for a write that names one, and never with tenant B's data in the
 //     body.
 func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 	seedIntegrationActor(t, groupA1)
@@ -196,7 +196,9 @@ func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 				if ic == http.StatusUnauthorized || ic == http.StatusForbidden && ci5Code(ib) == "client_not_enabled" {
 					t.Errorf("%s: %d %s: the integration token was not honoured, so this proves nothing", what, ic, ib)
 				}
-				if write && ic >= 200 && ic < 300 {
+				// A path with no id names nothing of tenant B's: {} is a whole,
+				// valid document of the caller's own outside-access settings.
+				if write && id != "" && ic >= 200 && ic < 300 {
 					t.Errorf("%s: %d: a write naming tenant B's id succeeded: %s", what, ic, ib)
 				}
 				for _, leak := range append(leaks, ci5Others(ids, id)...) {
