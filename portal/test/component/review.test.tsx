@@ -301,10 +301,11 @@ describe("Raise", () => {
     expect(mark.getBoundingClientRect().left - words.getBoundingClientRect().right).toBeLessThanOrEqual(5)
     expect(document.querySelector("form")!.getBoundingClientRect().top - document.querySelector("h1")!.getBoundingClientRect().bottom).toBe(24)
     const before = background(button("Submit ticket").element())
+    const ink = getComputedStyle(button("Submit ticket").element()).color
     await userEvent.click(button("Submit ticket"))
     await expect.element(button("Submitting…")).toBeVisible()
     await expect.poll(() => background(button("Submitting…").element())).not.toBe(before)
-    await expect.poll(() => getComputedStyle(button("Submitting…").element()).color).not.toBe("rgb(255, 255, 255)")
+    await expect.poll(() => getComputedStyle(button("Submitting…").element()).color).not.toBe(ink)
     await expectAccessible()
   })
 
@@ -454,7 +455,8 @@ describe("My tickets", () => {
     for (const cell of [...cells, ...document.querySelectorAll("th")]) expect(getComputedStyle(cell).paddingLeft).toBe("16px")
     const more = button("Show more").element()
     expect(getComputedStyle(more).paddingLeft).toBe("20px")
-    expect(background(more)).toBe("rgb(255, 255, 255)")
+    // White, as the table's card is.
+    expect(background(more)).toBe(background(document.querySelector("table")!.closest(".rounded-xl")!))
   })
 
   it("loads only a few ticket types at a time and waits out a 429", async () => {
