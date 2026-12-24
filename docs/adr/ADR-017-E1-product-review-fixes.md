@@ -17,6 +17,8 @@ source: "The Product Manager's critique on TICK-176, 2026-12-10 16:53 UTC"
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
+> **Corrected by [[ADR-017-E3-company-sign-in-steps]]** (PROPOSED 2026-12-24): E1-8, E1-9 and E1-10, for company sign-in.
+
 ## In plain words
 
 - **What changes:** strangers sending junk sign-in requests can no longer stop new people at a customer company from getting the codes we email them to sign in. A guest (someone who raises one ticket without giving an email) gets a secret ticket code, which now always opens exactly one ticket. Several screens and messages that were left vague are now spelled out.

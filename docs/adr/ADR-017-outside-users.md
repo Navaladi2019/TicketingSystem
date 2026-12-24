@@ -20,6 +20,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 > **Corrected by [[ADR-017-E1-product-review-fixes]]** (ACCEPTED 2026-12-11): D5, D6, D9, D11, D12, D17, D18 and the claim route.
 >
 > **Corrected by [[ADR-017-E2-cleanup-audit-admin]]** (ACCEPTED 2026-12-11): D4, D12, D14, the Annex and RFC-039 §3 and S15.
+>
+> **Corrected by [[ADR-017-E3-company-sign-in-steps]]** (PROPOSED 2026-12-24): D10, D11 and the API test scenarios for `POST /portal/code`, `GET /portal/config` and `/portal/sso/*`.
 
 ## In plain words
 
