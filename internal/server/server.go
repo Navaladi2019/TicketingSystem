@@ -15,6 +15,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
@@ -33,7 +34,7 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 		return nil, errors.New("server: paths is nil; only an OperatorOnly handler may omit it")
 	}
 	mux := http.NewServeMux()
-	h, err := newAPI(log, tel, resolver, paths, mux, o)
+	h, front, err := newAPI(log, tel, resolver, paths, mux, o)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,9 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 			console.ServeHTTP(w, r)
 		})
 	}
-	return httpobs.Middleware(log, tel, noStoreAPI(h)), nil
+	// Outermost, so a portal address never reaches the console, the widget
+	// bundle or bearer-token authentication (ADR-017 D6).
+	return httpobs.Middleware(log, tel, noStoreAPI(front(h))), nil
 }
 
 // noStoreAPI sends Cache-Control: no-store on every response under /api/,
@@ -89,6 +92,11 @@ func WithConsole(c http.Handler) Option { return func(o *options) { o.console = 
 // WithEmbedBundle serves the widget bundle (embedbundle.Handler) under
 // /embed/v1/. Without it the path answers 404 like any unknown one.
 func WithEmbedBundle(b http.Handler) Option { return func(o *options) { o.embedBundle = b } }
+
+// WithPortal serves tenants' portal addresses to outside users (ADR-017 D5 to
+// D7). It needs WithPool. Without it, or with no portal domain, outside access
+// is off and every host is a staff address.
+func WithPortal(c portalsession.Config) Option { return func(o *options) { o.portal = c } }
 
 // WithRateLimit sets the per-tenant limit. Without it the ratelimit defaults
 // apply.

@@ -19,6 +19,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 // portalTypeBody is a type with a free-text description beside the ticket's
@@ -54,9 +55,12 @@ const portalOpen = `{"enabled": true, "types": {"portal": {"read": ["short_descr
 // settings above: description is writable only by staff and read by nobody
 // outside, and assignee, group and requester are listed to prove they stay
 // closed.
-func newPortalEnv(t *testing.T) (*etEnv, uuid.UUID) {
+func newPortalEnv(t *testing.T) (*etEnv, uuid.UUID) { return newPortalEnvWith(t) }
+
+// newPortalEnvWith is newPortalEnv with extra handler options.
+func newPortalEnvWith(t *testing.T, extra ...server.Option) (*etEnv, uuid.UUID) {
 	t.Helper()
-	e := newRecEnv(t)
+	e := newRecEnvWith(t, extra...)
 	x := e.addOutsideToken(t)
 	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "t-portal", portalTypeBody()); rec.Code != http.StatusCreated {
 		t.Fatalf("portal type = %d %s", rec.Code, rec.Body)

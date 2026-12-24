@@ -21,6 +21,9 @@ import (
 // so the write-chain tripwire classifies routes the way the handler does.
 const OperatorPrefix = operatorPrefix
 
+// WithClock sets the clock of the portal's and the outside users' limits.
+func WithClock(now func() time.Time) Option { return func(o *options) { o.clock = now } }
+
 // WithHistoryCap sets the record-history cap and a hook that receives the
 // number of audit rows each history read returned (P5-17-fu2, TICK-542).
 func WithHistoryCap(limit int, rows func(int)) Option {
