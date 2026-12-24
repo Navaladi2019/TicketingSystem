@@ -74,6 +74,13 @@ func TestOutsideHistoryKeepsOnlyVisibleFieldsAndEntries(t *testing.T) {
 			t.Errorf("%s: outside user sees id %v, label %v; want no id and the support name", name, id, label)
 		}
 	}
+	// A ticket moved between customers keeps the earlier requester's comments:
+	// not support's, and naming nobody (TICK-1537).
+	mover := uuid.New()
+	labels.kinds[mover] = identity.PrincipalKindExternal
+	if id, label := labels.show(&mover); id != nil || label == nil || *label != "Another person" {
+		t.Errorf("another outside person: id %v, label %v; want no id and the neutral label", id, label)
+	}
 	if id, label := labels.show(&me.PrincipalID); id == nil || *id != me.PrincipalID || label != nil {
 		t.Errorf("own entry: id %v, label %v; want the caller's id and no label", id, label)
 	}

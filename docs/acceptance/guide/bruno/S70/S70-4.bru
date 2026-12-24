@@ -1,0 +1,26 @@
+meta {
+  name: S70.4 getExternalAccessSettings 200
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s70_etag', res.getHeader('etag'));
+  test('settings and warnings', () => { expect(N.json().settings.registration).to.be.a('string'); expect(N.json().warnings).to.be.an('array'); });
+}
+
+docs {
+  The whole document, with the default of every key not set.
+}

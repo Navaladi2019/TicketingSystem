@@ -1,0 +1,28 @@
+meta {
+  name: S70.15 createExternalCustomer 201
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/external-customers
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":["{{s70_run}}.example"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s70_cv', res.getHeader('etag'));
+  bru.setVar('s70_customer', N.json().id);
+}

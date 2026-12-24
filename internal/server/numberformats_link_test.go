@@ -11,6 +11,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
@@ -121,6 +122,16 @@ func TestRepublishRefusalMapsEachFailureToItsCode(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("a field token refusal is logged: %s", logs.String())
+	}
+	// S69's two publish refusals (ADR-017 D17, E1-6) are the caller's to fix.
+	for _, v := range []externalaccess.Violation{{Code: externalaccess.CodeUniqueField, Field: "serial"}, {Code: externalaccess.CodeRequesterMissing}} {
+		got := h.refusal(t.Context(), p, republishResult{EntityType: "tx"}, &entitytypes.ExternalAccessError{Violations: []externalaccess.Violation{v}})
+		if got.Status != "refused" || got.Code != v.Code || len(got.Errors) != 1 || got.Errors[0].Rule != v.Code {
+			t.Errorf("%s: %+v, want refused with that code and one pointer", v.Code, got)
+		}
+	}
+	if logs.Len() != 0 {
+		t.Errorf("an outside-access refusal is logged as a failure: %s", logs.String())
 	}
 	b, _ := json.Marshal(h.refusal(t.Context(), p, republishResult{EntityType: "tx"}, errors.New("db down: secret detail")))
 	if strings.Contains(string(b), "secret") {

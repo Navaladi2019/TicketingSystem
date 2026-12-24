@@ -188,6 +188,35 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
 		},
+		"PUT /api/v1/tenant/settings/external-access": func(key string) *httptest.ResponseRecorder {
+			return e.doIf(t, http.MethodPut, oaSettings, "admin-a", key, `W/"0"`, `{"enabled":true}`)
+		},
+		"POST /api/v1/external-customers": func(key string) *httptest.ResponseRecorder {
+			return e.do(t, http.MethodPost, oaCustomers, "admin-a", key, `{"name":"Acme"}`)
+		},
+		"PUT /api/v1/external-customers/{id}": func(key string) *httptest.ResponseRecorder {
+			c := e.oaAddCustomer(t, "Before")
+			return e.doIf(t, http.MethodPut, oaCustomers+"/"+c.ID, "admin-a", key, `W/"1"`, `{"name":"After"}`)
+		},
+		"POST /api/v1/external-invitations": func(key string) *httptest.ResponseRecorder {
+			return e.do(t, http.MethodPost, oaInvitations, "admin-a", key, `{"email":"k487@acme.example"}`)
+		},
+		"DELETE /api/v1/external-invitations/{id}": func(key string) *httptest.ResponseRecorder {
+			v := e.oaInvite(t, "k487-withdrawn@acme.example")
+			return e.do(t, http.MethodDelete, oaInvitations+"/"+v.ID, "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:approve": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-approve@acme.example", "pending")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":approve", "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:disable": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-disable@acme.example", "active")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":disable", "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:enable": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-enable@acme.example", "active")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":enable", "admin-a", key, "")
+		},
 		"POST /api/v1/audit/chain:reseed": func(key string) *httptest.ResponseRecorder {
 			// A tenant with a dead chain head (R17: next_seal_at over 10 minutes late).
 			ctx := t.Context()

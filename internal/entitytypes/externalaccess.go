@@ -22,17 +22,13 @@ func (e *ExternalAccessError) Error() string {
 	return fmt.Sprintf("entitytypes: external access settings refuse the publish (%d violations)", len(e.Violations))
 }
 
-// externalAccessLock is the advisory lock a publish and the settings write
-// (S70) both take, in this order: the lock, then the settings read. $1 is the
-// tenant id. Without it a publish and a settings write could each pass the
-// other's check.
-const externalAccessLock = `SELECT pg_advisory_xact_lock(hashtextextended('external_access:' || $1::text, 0))`
-
 // checkExternalAccess takes the lock, reads the tenant's settings and checks
 // the new version against them. It applies while outside access is off.
 func checkExternalAccess(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, next *metadata.Compiled) error {
-	if _, err := tx.Exec(ctx, externalAccessLock, tenantID); err != nil {
-		return fmt.Errorf("entitytypes: lock external access settings: %w", err)
+	// The type's own row is locked before this: the settings write takes only
+	// this lock and must never lock a type's row after it.
+	if err := externalaccess.Lock(ctx, tx, tenantID); err != nil {
+		return fmt.Errorf("entitytypes: %w", err)
 	}
 	var doc []byte
 	err := tx.QueryRow(ctx, `SELECT doc FROM external_access_settings WHERE tenant_id = $1`, tenantID).Scan(&doc)

@@ -1,0 +1,25 @@
+meta {
+  name: S70.18 createExternalCustomer 400: no Idempotency-Key
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{core_url}}/api/v1/external-customers
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":["{{s70_run}}.example"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -72,7 +73,14 @@ type Onboard struct {
 	// Default off (empty). Set only in the local compose stack, for its
 	// stand-in company IdP; never in a production config.
 	DevIdPHosts []string
+	// PortalDomain is NAVA_PORTAL_DOMAIN (ADR-017 D7): the operator's domain a
+	// tenant's support address is a subdomain of, in lower case. Optional:
+	// without it the support address routes answer 501.
+	PortalDomain string
 }
+
+// portalDomainPattern is a host name of at least two labels, in lower case.
+var portalDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // DefaultInviteTTL and MaxInviteTTL bound NAVA_INVITE_TTL.
 const (
@@ -123,6 +131,10 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 			r.errs = append(r.errs, errors.New("NAVA_ONBOARD_DEV_IDP_HOSTS: "+err.Error()))
 		}
 		cfg.DevIdPHosts = hosts
+	}
+	if cfg.PortalDomain = r.str("NAVA_PORTAL_DOMAIN"); cfg.PortalDomain != "" &&
+		(len(cfg.PortalDomain) > 253-64 || !portalDomainPattern.MatchString(cfg.PortalDomain)) {
+		r.errs = append(r.errs, errors.New("NAVA_PORTAL_DOMAIN: want a lower-case host name of two labels or more, with no port"))
 	}
 	if cfg.KeycloakRealm == "" {
 		cfg.KeycloakRealm = "nava"

@@ -244,6 +244,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.TenantAbandoned: true, problem.TenantNotAbandonable: true, problem.TenantBusy: true, problem.AbandonConflict: true, problem.AbandonIncomplete: true,
 		// nava-portal only (TICK-1536): it writes these itself.
 		problem.BotProofRefused: true, problem.CodeRefused: true, problem.ConsentRequired: true, problem.InvalidEmail: true,
+		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

@@ -434,6 +434,9 @@ services:
       # it, and only once every nava-core and nava-worker runs this build.
       # nava-worker does not read it.
       NAVA_CATEGORIES_ENABLED: ${NAVA_CATEGORIES_ENABLED:-false}
+      # ADR-017 D18 (TICK-1537): sign-in codes a day to people not seen before,
+      # per tenant; a tenant admin may only choose less.
+      NAVA_PORTAL_NEW_CODES_PER_DAY: ${NAVA_PORTAL_NEW_CODES_PER_DAY:-2000}
       # ADR-013 D4 (TICK-1376): the realm the browser console signs in against;
       # nava-core serves the console at / and /console/config.json, and its origin
       # enters the console's CSP.
@@ -615,6 +618,8 @@ services:
       # they are http and loopback. Default off everywhere else: unset means
       # every private address is refused. Never set it in a production config.
       NAVA_ONBOARD_DEV_IDP_HOSTS: localhost:18081,localhost:8080
+      # ADR-017 D7 (TICK-1537): a tenant's support address is <slug>.<this>.
+      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-portal.localhost}
       NAVA_ONBOARD_CLIENT_ID: nava-onboarding
       NAVA_ONBOARD_CLIENT_SECRET: ${NAVA_ONBOARD_CLIENT_SECRET:-dev-only-onboarding-secret}
       NAVA_LOG_FORMAT: json

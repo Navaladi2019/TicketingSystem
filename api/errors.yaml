@@ -347,11 +347,11 @@ codes:
   - code: external_unique_field
     status: 422
     title: Unique field exposed to outside users
-    detail: The new version has a property marked x-nava-unique that outside users may write for this type in the tenant's external access settings. Nothing was published. Remove the property from the type's write list, or from the schema.
+    detail: The type has a property marked x-nava-unique that the tenant's external access settings let outside users write. Nothing was written. Remove the property from the type's write list, or from the schema.
   - code: external_requester_missing
     status: 422
     title: No requester column for a type outside users can reach
-    detail: The type is listed in the tenant's external access settings, and the new version does not map a property to the requester column, so its tickets would have no owner. Nothing was published.
+    detail: The type is listed in the tenant's external access settings and does not map a property to the requester column, so its tickets would have no owner. Nothing was written.
   - code: embedding_client_not_registered
     status: 404
     title: Host app not registered
@@ -396,3 +396,39 @@ codes:
     status: 409
     title: Change request already decided
     detail: The change request is already approved, rejected or withdrawn.
+  - code: invalid_external_access
+    status: 422
+    title: Outside-access request invalid
+    detail: The body has a value that is not accepted. See errors for each pointer and rule. Nothing was written.
+  - code: method_not_available
+    status: 422
+    title: Sign-in method not available
+    detail: This release does not serve this sign-in method yet. See errors for the pointer. Nothing was written.
+  - code: public_domain
+    status: 422
+    title: Public mail domain
+    detail: A public mail provider belongs to no company. Allow public domains in the outside-access settings first. Nothing was written.
+  - code: domain_taken
+    status: 409
+    title: Domain already accepted
+    detail: Another customer of this tenant has one of these domains. Nothing was written.
+  - code: already_invited
+    status: 409
+    title: Already invited
+    detail: This address has a live invitation. Withdraw it to invite them again. Nothing was written.
+  - code: not_pending
+    status: 409
+    title: Not waiting for approval
+    detail: This person is not waiting for approval.
+  - code: invalid_portal_address
+    status: 422
+    title: Support address request invalid
+    detail: The body has a value that is not accepted. See errors for the pointer and rule. Nothing was written.
+  - code: host_taken
+    status: 409
+    title: Address already used
+    detail: This address is or was in use. An address is never given out twice.
+  - code: tenant_has_address
+    status: 409
+    title: Tenant has an address
+    detail: The tenant has a live support address. Retire it first.

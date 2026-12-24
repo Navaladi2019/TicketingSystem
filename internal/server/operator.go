@@ -71,6 +71,12 @@ type options struct {
 	// abandoner serves the operator's cancel of a failed setup
 	// (WithOperatorAbandon).
 	abandoner Abandoner
+	// addressPool and portalDomain serve the operator's support address routes
+	// (WithOperatorPortalAddresses).
+	addressPool  *pgxpool.Pool
+	portalDomain string
+	// newCodesPerDay is WithPortalNewCodesPerDay.
+	newCodesPerDay *int
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool

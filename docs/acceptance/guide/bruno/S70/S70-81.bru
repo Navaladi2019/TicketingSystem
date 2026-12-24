@@ -1,0 +1,20 @@
+meta {
+  name: S70.81 listPortalAddresses 400: no tenant_id
+  type: http
+  seq: 81
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

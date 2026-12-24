@@ -1,0 +1,20 @@
+meta {
+  name: S70.50 withdrawExternalInvitation 401: no token
+  type: http
+  seq: 50
+}
+
+delete {
+  url: {{core_url}}/api/v1/external-invitations/{{s70_invitation}}
+  body: none
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

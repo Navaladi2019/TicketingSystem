@@ -1,0 +1,21 @@
+meta {
+  name: S70.54 withdrawExternalInvitation 204
+  type: http
+  seq: 54
+}
+
+delete {
+  url: {{core_url}}/api/v1/external-invitations/{{s70_invitation}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(204);
+}
