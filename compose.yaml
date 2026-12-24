@@ -423,6 +423,14 @@ services:
       # ADR-007 D2 (TICK-813): the platform's own Keycloak clients; the client
       # gate skips the embedding_client lookup for them. Required.
       NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
+      # ADR-017 D5, D6 (TICK-1535): outside users' portal addresses, off unless
+      # .env sets the domain; the key and the proxies are then required. See
+      # docs/operator/portal-addresses.md.
+      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-}
+      NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-}
+      NAVA_TRUSTED_PROXIES: ${NAVA_TRUSTED_PROXIES:-}
+      NAVA_PORTAL_ORIGIN_SCHEME: ${NAVA_PORTAL_ORIGIN_SCHEME:-}
+      NAVA_PORTAL_ORIGIN_PORT: ${NAVA_PORTAL_ORIGIN_PORT:-}
       # ADR-015 D12 (TICK-1465): category fields, off unless the operator sets
       # it, and only once every nava-core and nava-worker runs this build.
       # nava-worker does not read it.

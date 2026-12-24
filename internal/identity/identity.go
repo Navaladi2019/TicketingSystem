@@ -51,6 +51,12 @@ type Principal struct {
 	// signed token, never from a header. It never selects the tenant; the
 	// client gate uses it only to refuse (I2).
 	ClientID string
+	// ExternalIdentityID and ExternalMethod are the external_identity row an
+	// outside user signed in with, and its method; zero for everyone else.
+	// Only internal/platform/portalsession sets them (ADR-017-E1 E1-5,
+	// TestOnlyPortalsessionAssignsThePortalClientID).
+	ExternalIdentityID uuid.UUID
+	ExternalMethod     string
 }
 
 // Principal kinds. Group sync writes user and integration (principals.kind,
@@ -311,8 +317,9 @@ type GroupPathReader interface {
 
 type ctxKey struct{}
 
-// NewContext returns ctx carrying p. Only the authentication middleware calls
-// it, with the principal its resolver returned.
+// NewContext returns ctx carrying p. Only the two authentication middlewares
+// call it: platform/auth with the principal its resolver returned, and
+// platform/portalsession with the one its session row gave.
 func NewContext(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, ctxKey{}, p)
 }

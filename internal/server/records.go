@@ -111,6 +111,7 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		rec   *pipeline.Record
 		fixed map[string]string // the mapping the row was written under
 		resp  api.CreateRecord201JSONResponse
+		undo  func() // takes the ticket out of an outside user's hourly limit
 	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		// Causation stays empty on purpose: origin and depth never come from
@@ -139,6 +140,12 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		// (replayed, reused, in flight) rolls back here, before validation,
 		// the write check and the number (I4, ADR-005).
 		if err := idempotency.ResolveClaim(ctx, tx, tx.SendBatch(ctx, b).Close()); err != nil {
+			return err
+		}
+		// An outside user's hourly limit (ADR-017 D18) comes after the replay
+		// check, so a replay is not a new ticket, and before any write.
+		var err error
+		if undo, err = h.takeTicket(p); err != nil {
 			return err
 		}
 		def, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
@@ -184,6 +191,9 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		err = h.auditExhausted(ctx, p.TenantID, ex, err)
 	}
 	if err != nil {
+		if undo != nil {
+			undo()
+		}
 		if errors.Is(err, idempotency.ErrSettled) {
 			// The middleware answers from the key; this response is dropped.
 			return settledCreate{}, nil
@@ -193,7 +203,7 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		}
 		// A refused write carries the version the pipeline validated against
 		// (*pipeline.ErrAtVersion); recordError maps under that one.
-		return nil, h.recordError(ctx, err, nil, "")
+		return nil, h.outsideRefusal(ctx, p, req.Entity, h.recordError(ctx, err, nil, ""))
 	}
 	return resp, nil
 }

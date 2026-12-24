@@ -19,6 +19,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 // portalTypeBody is a type with a free-text description beside the ticket's
@@ -54,9 +55,12 @@ const portalOpen = `{"enabled": true, "types": {"portal": {"read": ["short_descr
 // settings above: description is writable only by staff and read by nobody
 // outside, and assignee, group and requester are listed to prove they stay
 // closed.
-func newPortalEnv(t *testing.T) (*etEnv, uuid.UUID) {
+func newPortalEnv(t *testing.T) (*etEnv, uuid.UUID) { return newPortalEnvWith(t) }
+
+// newPortalEnvWith is newPortalEnv with extra handler options.
+func newPortalEnvWith(t *testing.T, extra ...server.Option) (*etEnv, uuid.UUID) {
 	t.Helper()
-	e := newRecEnv(t)
+	e := newRecEnvWith(t, extra...)
 	x := e.addOutsideToken(t)
 	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "t-portal", portalTypeBody()); rec.Code != http.StatusCreated {
 		t.Fatalf("portal type = %d %s", rec.Code, rec.Body)
@@ -321,8 +325,8 @@ func recordIDs(t *testing.T, rec *httptest.ResponseRecorder) []string {
 // no person, answer 200 with only their own ticket; a cursor pages it. A sort
 // or filter on a hidden field is 400 masked_field naming that field, where the
 // same query is fine for staff. description is a data field, which no list
-// sorts by: its sort is refused before any mask is looked at, the same answer
-// staff get.
+// sorts by: staff are told so, but an outside user, who may not read it, only
+// that it is masked (ADR-017 D9).
 //
 // covers: listRecords 200 400
 func TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields(t *testing.T) {
@@ -342,6 +346,7 @@ func TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields(t *testing.T) {
 	for q, want := range map[string]string{
 		"sort=assignee":         "/assignee",
 		"sort=-group":           "/group",
+		"sort=description":      "/description",
 		"filter[description]=x": "/description",
 		"filter[assignee]=" + e.a.user.PrincipalID.String(): "/assignee",
 	} {
@@ -354,12 +359,7 @@ func TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields(t *testing.T) {
 			t.Errorf("staff %s = %s: the refusal must be the outside user's", q, staff.Body)
 		}
 	}
-	outside := e.do(t, http.MethodGet, "/api/v1/records/portal?sort=description", "outside-a", "", "")
-	staff := e.do(t, http.MethodGet, "/api/v1/records/portal?sort=description", "user-a", "", "")
-	wantProblem(t, outside, http.StatusBadRequest, problem.ValidationFailed)
-	if withoutInstance(t, outside) != withoutInstance(t, staff) {
-		t.Errorf("sort=description: outside %s differs from staff %s", outside.Body, staff.Body)
-	}
+	wantProblem(t, e.do(t, http.MethodGet, "/api/v1/records/portal?sort=description", "user-a", "", ""), http.StatusBadRequest, problem.ValidationFailed)
 }
 
 // Staff link the outside user's own ticket to a record of a type the tenant

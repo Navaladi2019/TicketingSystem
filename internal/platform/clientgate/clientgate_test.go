@@ -367,9 +367,10 @@ func TestPortalClientIDPairings(t *testing.T) {
 }
 
 // Only internal/platform/portalsession may give a principal the portal client
-// id. S70 creates that package; until then nothing does. A principal's
-// ClientID is assigned by a composite literal or an assignment, so both are
-// walked, with the constant or its literal as the value.
+// id, or any external identity id or sign-in method (ADR-017 D16, CI-X15). A
+// field is assigned by a composite literal or an assignment, so both are
+// walked: ClientID with the constant or its literal as the value, the other
+// two with any value.
 func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -383,14 +384,18 @@ func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 		}
 		return false
 	}
-	isClientID := func(e ast.Expr) bool {
+	field := func(e ast.Expr) string {
 		switch x := e.(type) {
 		case *ast.Ident:
-			return x.Name == "ClientID"
+			return x.Name
 		case *ast.SelectorExpr:
-			return x.Sel.Name == "ClientID"
+			return x.Sel.Name
 		}
-		return false
+		return ""
+	}
+	forbidden := func(target, value ast.Expr) bool {
+		name := field(target)
+		return name == "ExternalIdentityID" || name == "ExternalMethod" || name == "ClientID" && isPortal(value)
 	}
 	for _, dir := range []string{"internal", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
@@ -408,12 +413,12 @@ func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 			ast.Inspect(f, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.KeyValueExpr:
-					if isClientID(x.Key) && isPortal(x.Value) {
+					if forbidden(x.Key, x.Value) {
 						offenders = append(offenders, slash)
 					}
 				case *ast.AssignStmt:
 					for i, l := range x.Lhs {
-						if i < len(x.Rhs) && isClientID(l) && isPortal(x.Rhs[i]) {
+						if i < len(x.Rhs) && forbidden(l, x.Rhs[i]) {
 							offenders = append(offenders, slash)
 						}
 					}
@@ -427,6 +432,6 @@ func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 		}
 	}
 	if len(offenders) > 0 {
-		t.Errorf("a principal is given the portal client id outside internal/platform/portalsession: %v", offenders)
+		t.Errorf("a principal is given the portal client id or an external identity outside internal/platform/portalsession: %v", offenders)
 	}
 }
