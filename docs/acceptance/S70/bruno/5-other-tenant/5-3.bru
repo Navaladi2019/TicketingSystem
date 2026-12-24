@@ -1,0 +1,22 @@
+meta {
+  name: 5.3 Pat's session from A lists nothing on B
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('b', 'pat'); // Pat's cookie from A, sent to B's address
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 401', () => expect(res.getStatus(), K.body()).to.eql(401));
+}
+

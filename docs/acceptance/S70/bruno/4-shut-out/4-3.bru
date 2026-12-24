@@ -1,0 +1,31 @@
+meta {
+  name: 4.3 A's administrator disables Pat
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{core_url}}/api/v1/external-users/{{pat_id}}:disable
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  const l = await K.send({ url: K.url('{{core_url}}/api/v1/external-users?limit=200'), method: 'GET',
+    headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+  const pat = l.data.items.find((u) => u.email === K.v('pat_email'));
+  bru.setVar('pat_id', pat.id);
+  req.setUrl(K.url('{{core_url}}/api/v1/external-users/' + pat.id + ':disable'));
+  req.setHeader('Idempotency-Key', K.key('disable-pat'));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('disabled', () => expect([200, 204], K.body()).to.include(res.getStatus()));
+}
+

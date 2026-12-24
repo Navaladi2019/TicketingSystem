@@ -1,0 +1,32 @@
+meta {
+  name: 1.6 A's administrator invites pat@customer.example
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/external-invitations
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+body:json {
+  {
+    "email": "{{pat_email}}"
+  }
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setHeader('Idempotency-Key', K.key('invite-pat'));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
+}
+

@@ -1,0 +1,24 @@
+meta {
+  name: 2.7 Pat sees only that ticket
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  test('one ticket, the one Pat raised', () => expect(res.getBody().items.map((i) => i.id)).to.eql([bru.getVar('ticket')]));
+  K.noStaff();
+}
+

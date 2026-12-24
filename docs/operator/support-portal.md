@@ -2,7 +2,7 @@
 
 `nava-portal` lets a tenant's customers sign in with a code we email them (ADR-017 D4, D10, D15, D18). An installation needs four things from you: a mail relay, a wildcard address with its certificate, a reverse proxy, and two keys.
 
-Each tenant's support page is at `https://<slug>.<portal domain>`. Nobody can use it before the tenant turns outside access on.
+Each tenant's support page is at `https://<slug>.<portal domain>/portal/`. It is built into the `nava-portal` image and loads nothing from any other address (its `Content-Security-Policy` allows only its own). Nobody can use it before the tenant turns outside access on.
 
 ## 1. Wildcard address and certificate
 
@@ -97,7 +97,7 @@ Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `r
 docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build
 ```
 
-- a tenant's page: `http://<slug>.portal.localhost:18083/portal/config`
+- a tenant's page: `http://<slug>.portal.localhost:18083/portal/`
 - the mails: `http://localhost:18084`
 
-The overlay adds a small proxy and a mail catcher (`tools/dev/portalproxy`, `tools/dev/mailcatcher`). The page answers 404 until the tenant has a support address and has turned outside access on.
+The overlay adds a small proxy and a mail catcher (`tools/dev/portalproxy`, `tools/dev/mailcatcher`). The page says it is not available until the tenant has a support address and has turned outside access on.

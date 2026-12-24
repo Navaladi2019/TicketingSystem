@@ -1,0 +1,30 @@
+meta {
+  name: 4.1 Sam asks for a code
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{portal_url}}/portal/code
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'sam');
+  const p = await K.puzzle('a');
+  bru.setVar('mail_before_sam', String(await K.mails(bru.getVar('sam_email') || bru.getEnvVar('sam_email'))));
+  req.setBody({ email: K.v('sam_email'), puzzle: p.puzzle, solution: p.solution });
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 202', () => expect(res.getStatus(), K.body()).to.eql(202));
+  K.keep('sam');
+}
+

@@ -1,0 +1,24 @@
+meta {
+  name: 1.9 The page itself is served, with its content policy
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{portal_url}}/portal/
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'nobody');
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  test('it is the built page, not the placeholder', () => expect(K.body()).to.include('<div id="root">'));
+  test('it may load from its own address only', () => expect(res.getHeader('content-security-policy')).to.include("default-src 'none'; script-src 'self';"));
+}
+

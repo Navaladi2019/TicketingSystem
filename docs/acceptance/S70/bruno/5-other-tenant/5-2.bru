@@ -1,0 +1,31 @@
+meta {
+  name: 5.2 B switches outside access on too
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Content-Type: application/json
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  const g = await K.send({ url: K.url('{{core_url}}/api/v1/tenant/settings/external-access'), method: 'GET',
+    headers: { Authorization: 'Bearer ' + bru.getVar('admin_b_token') } });
+  req.setHeader('If-Match', g.headers.etag);
+  req.setHeader('Idempotency-Key', K.key('settings-b'));
+  req.setBody(K.settings());
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+}
+

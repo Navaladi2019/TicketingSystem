@@ -17,10 +17,12 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,6 +71,9 @@ type Options struct {
 	Log            *slog.Logger
 	Telemetry      *telemetry.Telemetry
 	Now            func() time.Time // the ceiling's clock; nil is time.Now
+	// Page serves the support page under /portal/, behind the same host check
+	// and ceiling as the API; nil serves the API alone.
+	Page http.Handler
 }
 
 type handler struct {
@@ -104,7 +109,32 @@ func NewHandler(o Options) (http.Handler, error) {
 		Middlewares:      []portalapi.MiddlewareFunc{contract.Middleware()},
 		ErrorHandlerFunc: contract.ErrorHandler,
 	})
-	return httpobs.Middleware(o.Log, o.Telemetry, h.edge(contract.Wrap(mux))), nil
+	return httpobs.Middleware(o.Log, o.Telemetry, h.edge(withPage(contract.Wrap(mux), o.Page, spec))), nil
+}
+
+// pagePrefix is where the support page is, beside the API's own paths.
+const pagePrefix = "/portal/"
+
+// withPage gives page every read under /portal that is not a path of the API's
+// contract, so the API keeps its own refusals on its own paths.
+func withPage(rest, page http.Handler, spec *openapi3.T) http.Handler {
+	if page == nil {
+		return rest
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		read := r.Method == http.MethodGet || r.Method == http.MethodHead
+		switch {
+		case read && p == strings.TrimSuffix(pagePrefix, "/"):
+			r.Pattern = "GET " + pagePrefix
+			http.Redirect(w, r, pagePrefix, http.StatusMovedPermanently)
+		case read && strings.HasPrefix(p, pagePrefix) && path.Clean(p) == strings.TrimSuffix(p, "/") && spec.Paths.Value(p) == nil:
+			r.Pattern = "GET " + pagePrefix // for the access log, as ServeMux would
+			page.ServeHTTP(w, r)
+		default:
+			rest.ServeHTTP(w, r)
+		}
+	})
 }
 
 // edge refuses a host that is no portal address or a peer that is not our

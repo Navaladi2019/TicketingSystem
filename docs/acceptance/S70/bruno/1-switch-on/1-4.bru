@@ -1,0 +1,29 @@
+meta {
+  name: 1.4 The operator gives B its support address
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+body:json {
+  {
+    "tenant_id": "{{tenant_b}}",
+    "slug": "{{slug_b}}"
+  }
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('the address exists', () => expect([200, 201], K.body()).to.include(res.getStatus()));
+  test('it is B\'s host', () => expect(res.getBody().host).to.eql(K.host('b')));
+}
+

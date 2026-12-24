@@ -1,0 +1,22 @@
+meta {
+  name: 5.5 And still works on A
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+}
+

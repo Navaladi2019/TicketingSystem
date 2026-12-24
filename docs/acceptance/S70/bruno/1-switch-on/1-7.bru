@@ -1,0 +1,36 @@
+meta {
+  name: 1.7 A's administrator invites sam@customer.example
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{core_url}}/api/v1/external-invitations
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+body:json {
+  {
+    "email": "{{sam_email}}"
+  }
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setHeader('Idempotency-Key', K.key('invite-sam'));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
+}
+
+
+docs {
+  Sam is a second invited customer: step 4 needs a session that is still alive after Pat is disabled.
+}

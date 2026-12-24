@@ -1,0 +1,27 @@
+meta {
+  name: 1.1 The operator signs in
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{operator_realm}}/protocol/openid-connect/token
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setBody(K.passwordForm('operator_username', 'operator_password', 'nava-operator-cli', true));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  bru.setVar('operator_token', res.getBody().access_token);
+}
+

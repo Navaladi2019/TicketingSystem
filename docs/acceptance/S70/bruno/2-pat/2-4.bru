@@ -1,0 +1,34 @@
+meta {
+  name: 2.4 A member of staff raises one too
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": { "short_description": "S70: a staff ticket Pat must not see" }
+  }
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setHeader('Idempotency-Key', K.key('staff-ticket'));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
+  bru.setVar('staff_ticket', res.getBody().id);
+}
+

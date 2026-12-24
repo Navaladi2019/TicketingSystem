@@ -1,0 +1,35 @@
+meta {
+  name: 2.3 Pat raises a ticket
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{portal_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": { "short_description": "S70: my invoice is wrong", "description": "Pat's own words." }
+  }
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+  req.setHeader('Idempotency-Key', K.key('pat-ticket'));
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
+  bru.setVar('ticket', res.getBody().id);
+  K.noStaff();
+}
+

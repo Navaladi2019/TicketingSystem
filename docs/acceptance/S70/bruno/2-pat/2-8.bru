@@ -1,0 +1,25 @@
+meta {
+  name: 2.8 Pat reads the reply, and no internal note or staff name
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident/{{ticket}}/comments
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+}
+
+tests {
+  const K = require('./lib/s70')({ bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  test('the reply is there', () => expect(K.body()).to.include('S70 reply: we are looking at it.'));
+  test('the internal note is not', () => expect(K.body()).to.not.include('S70 INTERNAL'));
+  K.noStaff();
+}
+

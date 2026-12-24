@@ -12,10 +12,11 @@
     "ui",
     "forms-core",
     "console",
-    "operator-console"
+    "operator-console",
+    "portal"
   ],
   "scripts": {
-    "lint": "npm run typecheck -w @nava/ui && eslint --no-error-on-unmatched-pattern tokens ui console operator-console forms-core widget sdk/ts && stylelint \"ui/**/*.css\""
+    "lint": "npm run typecheck -w @nava/ui && eslint --no-error-on-unmatched-pattern tokens ui console operator-console portal forms-core widget sdk/ts && stylelint \"ui/**/*.css\""
   },
   "devDependencies": {
     "eslint": "9.39.5",
