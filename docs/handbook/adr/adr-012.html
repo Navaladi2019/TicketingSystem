@@ -82,7 +82,7 @@
 </tr>
 <tr>
 <td>D4</td>
-<td>External agents use A2A v1.x, in sync mode or async mode (deadline plus poll). Each new attempt voids the previous attempt's actions.</td>
+<td>External agents use A2A v1.x, in sync mode or async mode (deadline plus poll). A retry reads the agent's task before it sends again, and a new attempt voids only the actions staged in the same input round (<a href="../adr/adr-012-e2.html">E2</a>).</td>
 </tr>
 <tr>
 <td>D5</td>
