@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-E4 explained: which ticket a guest's code opens</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-017 erratum E4 · issue TICK-1637</span>
+<h1>Outside users: which ticket a guest's code opens</h1>
+<blockquote><strong>The decision.</strong> A guest's code opens the one ticket that guest raised. Other tickets that staff put in the guest's name stay closed to the code, and staff can replace a lost code only from the ticket it opens.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Keep the promise that one secret code opens one ticket.</td></tr>
+<tr><td><strong>Today</strong></td><td>Guests are not built yet. A guest is someone who raises one ticket on an organisation's support page (its web page for asking for help) without giving an email, and gets a secret code to come back with. Staff can put a guest's name on other tickets too. The design didn't say what the code opens then, and its access rule would have opened all of them.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The code opens a ticket only if the guest raised it and it is still in their name. The same rule decides when the code stops, what moves when the guest later signs in and adds the ticket to their account, and where staff can replace a lost code.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Guests, and staff who help them. Customers who sign in still see every ticket in their name.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A guest won't see another ticket that staff put in their name, and staff get no warning of that.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>A test raises a ticket as a guest, has staff put the guest on a second one, and checks that the code opens only the first.</td></tr>
+</table>
+
+<h2>2. The rule</h2>
+<figure><svg viewBox="0 0 860 250" role="img" aria-label="The guest's code opens ticket A, which the guest raised. It does not open ticket B, which staff put in the guest's name."><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="20" y="95" width="190" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="115" y="120" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Guest's code</text><text x="115" y="139" font-size="12" text-anchor="middle" fill="#59636e">given when they raised A</text>
+<rect x="500" y="20" width="330" height="70" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="665" y="48" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Ticket A: opens</text><text x="665" y="69" font-size="12" text-anchor="middle" fill="#59636e">raised by the guest, and still in their name</text>
+<rect x="500" y="160" width="330" height="70" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="665" y="188" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Ticket B: stays closed</text><text x="665" y="209" font-size="12" text-anchor="middle" fill="#59636e">staff put it in the guest's name</text>
+<line x1="210" y1="115" x2="498" y2="57" stroke="#1a7f37" stroke-width="2" marker-end="url(#a)"/><line x1="210" y1="135" x2="498" y2="193" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a)"/><text x="350" y="190" font-size="12" text-anchor="middle" fill="#cf222e">refused</text></svg><figcaption>Two tickets name the same guest. The code opens only the one they raised.</figcaption></figure>
+
+<h2>3. What we decided</h2>
+<table>
+<tr><th>Question</th><th>Decision</th></tr>
+<tr><td>Which ticket does the code open?</td><td>The one the guest raised, while it is in their name. If staff move it to someone else, the code stops.</td></tr>
+<tr><td>How does the page know which one that is?</td><td>It already asks our server who is signed in. For a guest, the answer now names their ticket.</td></tr>
+<tr><td>When does the code stop?</td><td>30 days after the last change to that ticket, once it is finished for good. Other tickets no longer keep it alive.</td></tr>
+<tr><td>What moves when the guest signs in and enters the code?</td><td>That ticket only.</td></tr>
+<tr><td>Where can staff replace or cancel a code?</td><td>Only on that ticket.</td></tr>
+</table>
+
+<h2>4. The hole this closes</h2>
+<p>Sam works for the organisation and may edit hardware tickets, but isn't allowed to open complaints. A guest raised a complaint. In the earlier design, Sam could put the guest's name on a hardware ticket, ask for a new code there, and open the complaint with it. Now that request is refused. Nobody was exposed, because guests aren't built, and it never crossed from one organisation to another.</p>
+
+<h2>5. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>Open every ticket in the guest's name</td><td>Anyone who finds one code would see them all, and the hole above would remain.</td></tr>
+<tr><td>Stop staff putting a guest on a second ticket</td><td>Staff could no longer record a guest's second problem under their name, and every way of changing a ticket would need the check.</td></tr>
+<tr><td>Store the ticket next to the code</td><td>It copies what the ticket already records, who raised it, and needs a database change.</td></tr>
+<tr><td>Let the sign-in service look the ticket up</td><td>That service is open to the internet, so by design it can't read tickets.</td></tr>
+</table>
+
+<h2>6. What we accept</h2>
+<ul><li><strong>A guest can't see other tickets staff put in their name.</strong> Staff can move those to the person's own account once they have one. We look again at the first report.</li></ul>
+
+<h2>7. Evidence</h2>
+<p>We read the access rule and the ticket-saving code as built, and the session check on the branch where emailed sign-in codes are being built. Guests are not built, so no tests have run. The erratum lists one new test, three extended ones and one browser test. No change to the database is needed.</p>
+</main></body></html>

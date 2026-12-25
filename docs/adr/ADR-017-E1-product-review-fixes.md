@@ -18,6 +18,8 @@ source: "The Product Manager's critique on TICK-176, 2026-12-10 16:53 UTC"
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
 > **Corrected by [[ADR-017-E3-company-sign-in-steps]]** (ACCEPTED 2026-12-24): E1-8, E1-9 and E1-10, for company sign-in.
+>
+> **Corrected by [[ADR-017-E4-which-ticket-a-guest-code-opens]]** (PROPOSED 2026-12-25): E1-5 and E1-6, for guests.
 
 ## In plain words
 
