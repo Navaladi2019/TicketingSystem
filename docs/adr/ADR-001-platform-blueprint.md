@@ -14,6 +14,8 @@ supersedes: none
 
 **Status: ACCEPTED** on 2026-10-15. nava replied `APPROVED`, accepted residuals R1, R2, R3, R7, R8 and R9, and accepted the CTO's ruling to keep Keycloak behind a thin identity port (Annex A.4). Changing an invariant or a decision here now needs a superseding ADR signed by nava.
 
+> **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). A.3 gains the role `nava_rekey` and four allow-listed policies for it. R1 (encrypting workflow history) stays deferred; its new trigger is the first tenant with regulated data.
+
 **Changes on acceptance:** the status above, Annex A.4 (identity port), the Zitadel row in §4, the consequence line in §3, and CI-11. No decision changed.
 
 > **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.

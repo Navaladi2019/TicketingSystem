@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 
-> **Number.** The RFC and the comments on TICK-1563 say "ADR-023". That number was already taken by the open PR for connectors and stored secrets, so this is ADR-024.
+> **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 
 **What changes:** an administrator draws a workflow (a series of automatic steps) on a screen instead of sending us a hand-written file. Staff who can open a ticket, or any other record, can see whether its workflow is running and how it ended. An administrator can stop a running workflow, or retry a failed one.
 **Why:** today there is no workflow screen at all. When a workflow run fails, we store nothing that says so: it looks as if it is still running. Nobody but our own operators can stop one.

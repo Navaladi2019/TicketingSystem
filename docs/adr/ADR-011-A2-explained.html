@@ -27,6 +27,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 
 <h1>A doorbell for AI agents</h1>
 
+<blockquote><strong>Changed later by ADR-023.</strong> The webhook service no longer reads the agent's fixed secret. It keeps only a hash of it, a value that can check the secret but can't be turned back into it. See <a href="ADR-023-explained.html">its explainer</a>.</blockquote>
+
 <h2>1. In plain words</h2>
 <dl>
 <dt>Goal</dt><dd>When a customer's own AI agent finishes its work on a ticket, we want to know soon, without weakening the rules for everyone else who sends us messages.</dd>

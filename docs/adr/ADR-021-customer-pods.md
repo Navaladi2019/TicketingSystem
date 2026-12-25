@@ -16,6 +16,8 @@ amends: "ADR-001 A.2 and A.3 (one Temporal namespace per pod; a restart kind; ne
 
 > **Corrected by [ADR-021-E1](ADR-021-E1-position-fence-and-failed-runs.md):** a late attempt can't move a saved position backwards, and a failed run closes its row. Changes "Saving workflow positions" and R10.
 
+> **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). A move gains a step: the old pod's `nava-secrets` locks the tenant's secrets for the new pod, and again after the pause. Cancelling a move deletes the new pod's wraps.
+
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md), A1-5 and A1-6.** D7: user requests take the fence only for a tenant that is being moved, not on every transaction. The 5% speed gate (P5) is dropped.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.

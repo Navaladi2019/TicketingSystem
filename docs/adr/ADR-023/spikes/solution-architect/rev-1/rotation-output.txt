@@ -1,0 +1,134 @@
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+## T12a Replace, REPEATABLE READ, no guard: still fails late
+   app: idle in transaction
+   rk: idle
+   app: idle in transaction (aborted)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle
+   app errors: ERROR:  update or delete on table "tenant_secret" violates foreign key constraint "tenant_secret_key_tenant_id_secret_id_secret_version_fkey" on table "tenant_secret_key" 
+   rk  errors: 
+   end state: old@v1, new@v1, secret rows 1
+## T12b with the guard: refused at the lock statement, nothing written
+   app: idle in transaction
+   app: idle in transaction (aborted)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle
+   app errors: ERROR:  division by zero 
+   rk  errors: 
+   end state: old@v1, secret rows 1
+## T13 stale replica: Replace seals to old while the guarded drop runs
+   app: idle in transaction
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: old@v2, secret rows 1
+   status, wraps under old: 1
+
+
+   after a second rekey and drop: new@v2
+## T14 Replace has inserted new@v2 (uncommitted), rekey then runs
+   app: idle in transaction
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: new@v2, secret rows 1
+## T15b run 1: rekey between Replace's update and its insert
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15b run 2: rekey between Replace's update and its insert
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15b run 3: rekey between Replace's update and its insert
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15e run 1: as T15b, Replace pauses 1.5 s
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15e run 2: as T15b, Replace pauses 1.5 s
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15e run 3: as T15b, Replace pauses 1.5 s
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15f rekey skipped by the timeout, stale replica wrote old@v2; next pass
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: old@v2, secret rows 1
+
+   after the next pass: old@v2, new@v2
+## T16b Delete with the row lock, rekey wrap in flight
+   rk: idle in transaction
+   app: WAITS(transactionid)
+   rk: idle
+   after 1.6 s: app=idle in transaction rk=idle
+   app errors: 
+   rk  errors: 
+   end state: no wraps, secret rows 0
+## T17b drop, one secret per tx, vs one app tx replacing both
+   app: idle in transaction
+   rk: idle
+   app: idle in transaction
+   app: idle in transaction
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+   second secret: new@v2
+## T24 cancelled pod move: old + other pod's wrap, drop old target new
+
+   old@v1, pod@v1
+## T25 two opposite drops at once, WITHOUT the single-run lock
+   rk: idle in transaction
+   rk: idle
+   after 1.6 s: app=idle rk=idle
+   app errors: 
+   rk  errors: 
+   end state: no wraps, secret rows 1
+## T25b same WITH the single-run lock
+   rk: idle in transaction
+   rk: idle
+   after 1.6 s: app=idle rk=idle
+   app errors: 
+   rk  errors: 
+   end state: new@v1, secret rows 1
+## T22 status finds: no wrap, wrong pair, unexpected key
+NOTICE:  truncate cascades to table "tenant_secret_key"
+NOTICE:  truncate cascades to table "consumer"
+no wrap: 1
+wrong pair: 1
+not an expected kek_id: 1
+ERROR:  permission denied for table tenant_secret
+## T26 each service sees only its own pair (A holds one inbound and one ai secret)
+NOTICE:  truncate cascades to table "tenant_secret_key"
+NOTICE:  truncate cascades to table "consumer"
+nava_inbound: inbound_hmac / inbound
+nava_worker: ai_model_key / outbound
+DONE

@@ -428,6 +428,8 @@
         children:
           - page: adr/adr-022-a1.md
             label: "A1: the fence covers background jobs only"
+      - page: adr/adr-023.md
+        label: "ADR-023 Connectors and stored secrets"
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
     - page: stories/index.md
