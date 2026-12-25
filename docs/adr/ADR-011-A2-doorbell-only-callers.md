@@ -2,19 +2,20 @@
 type: adr-amendment
 id: ADR-011-A2
 title: "Amendment A2 to ADR-011: doorbell-only callers. Their content is never stored, and they may use a fixed secret (a2a-bearer)"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-25
+accepted: 2026-12-25 (Solution Architect verdict, TICK-1341, PR #1442)
 issue: TICK-1341
 rfc: "none (found by spike SP-6)"
 supersedes: none
 amends: "[[ADR-011-inbound-caller-identity]] D7, D8, D9 and D10"
 evidence: "SP-6 report (TICK-1341, docs/quality/a2a-spike.md), items 3, 9 and 10; docs/adr/ADR-012/E2/critique/ (both reviews cover A2)"
-deciders: "Security & Multi-Tenancy Reviewer (round 1 APPROVE, accepts A2-3 to A2-5, on condition of edits 1 to 3, included); Technical Architect (SP-6; round 1: no technical objection); Solution Architect (author)"
+deciders: "Security & Multi-Tenancy Reviewer (round 1 APPROVE, accepts A2-3 to A2-5, on condition of edits 1 to 3, included); Technical Architect (SP-6; round 1: no technical objection); Solution Architect (author; verdict); CTO (no tie-break needed)"
 ---
 
 # ADR-011 amendment A2: callers that only ring
 
-**Status: PROPOSED, 2026-12-25, revised after round 1.** Security accepts the fixed secret (A2-3 to A2-5), only for callers whose content is never used. The Technical Architect has no objection. It waits for its companion change, ADR-012-E2.
+**Status: ACCEPTED, 2026-12-25** by the Solution Architect, after the comprehension check. Security accepts the fixed secret (A2-3 to A2-5), only for callers whose content is never used. The Technical Architect has no objection.
 
 **What changes:** a customer's AI agent can tell us "I'm done" with a fixed secret, like a password that is the same for every call. The usual agent software can send no other proof. We don't keep the content of such a call. We only note which job it is about, and fetch the result ourselves.
 **Why:** without this, agents built with the standard software can't call us at all, and their answers arrive up to 15 minutes late. Their calls also contain the full result, which must not end up in our store of incoming messages.
@@ -70,7 +71,7 @@ deciders: "Security & Multi-Tenancy Reviewer (round 1 APPROVE, accepts A2-3 to A
 | **A2-R1** | The secret is fixed and the agent's system stores it. A leak allows extra polls, and extra `inbound_event` and outbox rows, for one tenant. ADR-012-E2-5 merges the polls. Only the endpoint's rate limit bounds the rows. **Low** | Security & Multi-Tenancy Reviewer | Any proposal to use a doorbell's content, or a leaked secret |
 | **A2-R2** | Only a2a-go's sender was checked. Other agent software may send something else and is then poll-only. If its calls hold no timestamp, the calls for an agent's first and second question can look the same, and the second doorbell is dropped as a copy. The poll finds it up to 15 min later | Solution Architect | The first agent on another SDK |
 
-Both become rows in `docs/security/accepted-risks.md` on acceptance.
+In [accepted-risks.md](../security/accepted-risks.md): AR-TICK-1341-03 and AR-TICK-1341-04.
 
 ## Rejected options
 

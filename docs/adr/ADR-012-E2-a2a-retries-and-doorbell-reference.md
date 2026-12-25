@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-012-E2
 title: "Erratum E2 to ADR-012: a retried message to an external agent looks before it sends; the doorbell reference travels in a header"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-25
+accepted: 2026-12-25 (Solution Architect verdict, TICK-1341, PR #1442)
 issue: TICK-1341
 rfc: "none (found by spike SP-6)"
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D4 and D5; RFC-030 D11, D12, D13, D14"
 evidence: "SP-6 report (TICK-1341, docs/quality/a2a-spike.md); docs/adr/ADR-012/E2/spikes/continue-retry/report.md and revised-rule.md; docs/adr/ADR-012/E2/critique/ (both reviews)"
-deciders: "Technical Architect (SP-6; round 1 CHANGES, F1 blocking); Security & Multi-Tenancy Reviewer (round 1 APPROVE on condition of five edits, included); Technical Lead (rerun of SP-6); Solution Architect (author). Pending: Technical Architect re-check of F1"
+deciders: "Technical Architect (SP-6; round 1 CHANGES, F1 blocking; round 2 APPROVE with one text edit, included); Security & Multi-Tenancy Reviewer (round 1 APPROVE on condition of five edits, included); Technical Lead (rerun of SP-6); Solution Architect (author; verdict); CTO (no tie-break needed)"
 ---
 
 # ADR-012 erratum E2: retries to an external agent, and how its doorbell names the run
 
-**Status: PROPOSED, 2026-12-25, revised after round 1** (see [Response](#response-round-1)).
+**Status: ACCEPTED, 2026-12-25** by the Solution Architect, after the Technical Architect and Security approved and the comprehension check (see [Response](#response-round-1)).
 
 **What changes:** when our message to a customer's AI agent may or may not have arrived, we first ask the agent's system what it has, and send again only if we can see that the message is missing. The agent's "I'm done" call names the job in a different place than we planned.
 **Why:** a second copy of an answer can make the agent work twice, or be taken as the answer to its next question. And the planned place for the job's name doesn't exist in the standard these agents use.
@@ -40,8 +41,8 @@ deciders: "Technical Architect (SP-6; round 1 CHANGES, F1 blocking); Security & 
 
 | # | Decision |
 |---|---|
-| **E2-1 · look, then send** (RFC D13) | Every message that hands over work (`ext_start`, `ext_continue`) opens an attempt with a **new run token**, because we store only the token's hash. The attempt row is committed **before** the send, and **opening an attempt revokes every earlier token of the run**. If this input round already has an attempt, the activity is a retry, and it **reads the remote task before it changes anything**. It uses only tasks whose `contextId` equals `run_key`; all others are ignored and never cancelled.<br/>• **The read fails, or the last attempt is less than 30 s old (proposed):** the activity fails as retryable and sends nothing. In cluster mode, an accepted message can stay invisible for a moment (18 of 100 reads).<br/>• **Landed:** nothing is sent. An answer landed if the state is no longer `input-required`, the question's message id differs from the stored one, or the history holds one of this round's answer ids. E2-2 decides whether the result counts.<br/>• **Not landed, and the read shows history** (it holds our message from the round before; a cut-off history without it counts as none): one transaction opens a new attempt and voids the actions staged **in this input round**. Then it sends. Actions from earlier rounds stay.<br/>• **Not landed, and no history:** nothing is sent again, because "not landed" can't be shown. The run ends as in E2-2.<br/>• **Start:** a task found by `ListTasks(contextId = run_key)` that holds the current attempt's id is kept. One that holds an older attempt's id is cancelled. If no task is kept, a new attempt starts, which is safe because it opens its own task. Without history, a single task after a single attempt is kept; anything else ends as in E2-2.<br/>• **Retries run out** (the activity's normal limit): the run ends as in E2-2. |
-| **E2-2 · which attempt landed** | Checked on every read of the task, polls included, and before any result or new question is used. The first rule that fits decides:<br/>1. **The history holds the answer id of a replaced attempt, from any round:** it doesn't count, because the agent worked with a dead token, or one answer was used twice.<br/>2. **One attempt in the round:** it counts.<br/>3. **Several attempts:** it counts only if the history holds the **current** attempt's id.<br/>If it doesn't count, the run leaves through `on_error` with reason `external_retry_conflict`, and nothing is applied. We also ask the agent's system to cancel the task. If that fails, nothing depends on it: the run is closed and its tokens are dead. **No error code decides this.** Every failed send is retried, and the retry reads first, so servers may refuse in any way they like. |
+| **E2-1 · look, then send** (RFC D13) | Every message that hands over work (`ext_start`, `ext_continue`) opens an attempt with a **new run token**, because we store only the token's hash. The attempt row is committed **before** the send, and **opening an attempt revokes every earlier token of the run**. If this input round already has an attempt, the activity is a retry, and it **reads the remote task before it changes anything**. It uses only tasks whose `contextId` equals `run_key`; all others are ignored and never cancelled.<br/>• **The read fails, or the last attempt is less than 30 s old (proposed; measured by the database clock, in the query that reads the attempt):** the activity fails as retryable and sends nothing. In cluster mode, an accepted message can stay invisible for a moment (18 of 100 reads).<br/>• **Landed:** nothing is sent. An answer landed if the state is no longer `input-required`, the question's message id differs from the stored one, or the history holds one of this round's answer ids. E2-2 decides whether the result counts.<br/>• **Not landed, and the read shows history** (it holds our message from the round before; a cut-off history without it counts as none): one transaction opens a new attempt and voids the actions staged **in this input round**. Then it sends. Actions from earlier rounds stay.<br/>• **Not landed, and no history:** nothing is sent again, because "not landed" can't be shown. The run ends as in E2-2.<br/>• **Start:** a task found by `ListTasks(contextId = run_key)` that holds the current attempt's id is kept. One that holds an older attempt's id is cancelled. If no task is kept, a new attempt starts, which is safe because it opens its own task. Without history, a single task after a single attempt is kept; anything else ends as in E2-2.<br/>• **Retries run out** (the activity's normal limit): the run ends as in E2-2. |
+| **E2-2 · which attempt landed** | Checked on every read of the task, polls included, and before any result or new question is used. The first rule that fits decides:<br/>1. **The history holds the answer id of a replaced attempt, from any round:** it doesn't count, because the agent worked with a dead token, or one answer was used twice. An attempt is **replaced** when a later attempt was opened **in the same input round** (a retry). The last attempt of each finished round is not replaced, even though the next round's attempt revoked its token.<br/>2. **One attempt in the round:** it counts.<br/>3. **Several attempts:** it counts only if the history holds the **current** attempt's id.<br/>We always ask for the full history (`historyLength` unset). Once a run has a replaced attempt, a history that no longer reaches back to the last of our messages we saw is no proof, and the result doesn't count.<br/>If it doesn't count, the run leaves through `on_error` with reason `external_retry_conflict`, and nothing is applied. We also ask the agent's system to cancel the task. If that fails, nothing depends on it: the run is closed and its tokens are dead. **No error code decides this.** Every failed send is retried, and the retry reads first, so servers may refuse in any way they like. |
 | **E2-3 · ids** | `messageId = uuidv5(ns, run_key ‖ input_round ‖ attempt)`, for the start (round 0) and for answers. `ns` is a fixed uuid in our code. Attempts count from 1 over the whole run. We can compute every id a round has used, so a retry recognizes any earlier send and also which one it was. The ids never prevent a second execution. `agent_run_token` and `agent_action` carry `input_round`, and `agent_run` stores the current question's message id. An `input-required` without a status message has no question to answer, so it ends the run through `on_error`. The tables don't exist yet, so nothing is migrated. |
 | **E2-4 · where `run_ref` travels** (RFC D12) | In A2A's `PushConfig.token`, which comes back as the header `A2A-Notification-Token`. There is one 128-bit random `run_ref` per start attempt, committed before the send. It is looked up under the tenant's row-level security and filtered by the endpoint. It is **not** the credential: the endpoint's own credential is still checked first. A wrong or changed `run_ref` can only cause an extra poll of another run on the same endpoint. |
 | **E2-5 · repeated doorbells** (RFC D12) | Not discarded by a key, but merged. One statement sets `poll_due` **only if it is empty**, and only then a wake-up row is written, in the same transaction. `ext_poll` clears `poll_due` **before** it calls `GetTask`. **`NextStep` never waits past a set `poll_due`**: it polls again, at least 5 s after the last poll (proposed). So a doorbell during the call isn't lost, even if its wake-up is. A key of run and round would be used up by a late copy from the round before, and the real doorbell would be dropped. |
@@ -88,6 +89,8 @@ The names below are from the client surface in SP-6's report.
 | CI-3, a server that ignores the `contextId` filter | The other runs' tasks are not cancelled |
 | CI-13, round 0's token in round 1 | `401` |
 | A marker run token | In no table, log or workflow history, although the agent's system sends it back |
+| CI-3, a normal two-round run with no retries | Both rounds count. No `external_retry_conflict` |
+| CI-3, a replaced attempt's send arrives in a later round | `external_retry_conflict` |
 | CI-3, actions staged in round 0, retry in round 1 | Round 0's actions stay |
 | CI-3, start retried, task found | The task and its token are kept |
 | CI-12, doorbell before the task id is stored | One poll, and the result is found |
@@ -102,7 +105,7 @@ The names below are from the client surface in SP-6's report.
 | **E2-R1** | When a send arrives late, or an agent returns no history, the step fails visibly instead of finishing. The agent may have done its work | Technical Lead | `external_retry_conflict` above 0.1 % of external runs |
 | **E2-R2** | Measured on a2a-go only, local and in-memory cluster mode. An agent whose task shows a wrong state or history can defeat the check. An agent slower than 30 s to show a message causes a visible failure (E2-R1) | Solution Architect | The first agent on another SDK |
 
-Both become rows in `docs/security/accepted-risks.md` on acceptance.
+In [accepted-risks.md](../security/accepted-risks.md): AR-TICK-1341-01 and AR-TICK-1341-02.
 
 ## Rejected options
 
@@ -126,6 +129,8 @@ Both become rows in `docs/security/accepted-risks.md` on acceptance.
 | **F3**, a late send from an old worker | **Accepted** as E2-9 |
 | **F4**, doorbell during a poll | **Accepted, other fix.** Today's interpreter keeps such a signal for the next wait (`internal/workflow/interp/workflow.go`, `waitSignal`). But the loop host isn't chosen yet, so `NextStep` reads `poll_due` instead of relying on it |
 | Security edits 1, 4, 5 | **Accepted** in E2-8 and E2-1. Edits 2 and 3 are in ADR-011-A2 |
+| Round 2, R1: "replaced" was not defined, so every normal second round would fail | **Accepted**, with the Technical Architect's text in E2-2. Tested as cases 9 and 10 |
+| Round 2, N1 (database clock) and N2 (shortened history) | **Accepted** in E2-1 and E2-2 |
 
 ## Competitive Gate (ADR-008)
 

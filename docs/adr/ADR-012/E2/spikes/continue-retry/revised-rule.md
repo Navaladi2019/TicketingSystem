@@ -12,9 +12,11 @@
 | 5 | The agent has already asked question 2 | `landed`, nothing sent again |
 | 6 | As 3, and the resend is accepted as the answer to question 2 | `conflict` |
 | 7 | The agent returns no history | Not landed: `conflict`, nothing sent. Landed: `landed` |
+| 9 | A normal run with two questions and no retry, ids and attempts as in E2-3 | Both rounds count. **If "replaced" meant "any earlier attempt", both rounds would be `conflict`** (Technical Architect, R1) |
+| 10 | Round 1 is retried and finishes. Its replaced send arrives in round 2 | Accepted by the server, one tool call refused, `conflict` |
 | 8 | Read at once after an accepted send | **Cluster mode: "not landed" in 18 of 100** (five runs: 7, 3, 2, 2, 4 of 20). Local mode: 0 of 100 |
 
-**A failure on the way.** The first two versions of the test read right after the send. In cluster mode, case 7 failed once and case 1 once, for the reason in case 8: an accepted answer isn't visible at once. The rule now waits until an attempt has a minimum age (30 s proposed, 300 ms in the test). With it, all cases passed in five runs in a row.
+**A failure on the way.** The first two versions of the test read right after the send. In cluster mode, case 7 failed once and case 1 once, for the reason in case 8: an accepted answer isn't visible at once. The rule now waits until an attempt has a minimum age (30 s proposed, 300 ms in the test). With it, cases 1 to 8 passed in five runs in a row. Cases 9 and 10 were added in round 2 and run once in each mode, together with cases 1 to 8, all passed.
 
 **Not measured:** a cluster with a real database and queue, and servers not built on a2a-go.
 
@@ -418,6 +420,162 @@ func Test8_VisibilityLag(t *testing.T) {
 			}
 		}
 		t.Logf("read at once says \"not landed\" after an accepted send: %d of 20", late)
+	})
+}
+```
+
+## Cases 9 and 10
+
+Raw output:
+
+```text
+=== RUN   Test9_NormalRounds
+=== RUN   Test9_NormalRounds/cluster=false
+    rounds_test.go:85: round 1 (TASK_STATE_INPUT_REQUIRED)            counts
+    rounds_test.go:87:   same, if replaced meant any earlier attempt  conflict
+    rounds_test.go:85: round 2 (TASK_STATE_WORKING)                   counts
+    rounds_test.go:87:   same, if replaced meant any earlier attempt  conflict
+    rule_test.go:180: staged=[tok3] refused=[]
+    rounds_test.go:91: last poll (TASK_STATE_COMPLETED)               counts
+=== RUN   Test9_NormalRounds/cluster=true
+    rounds_test.go:85: round 1 (TASK_STATE_INPUT_REQUIRED)            counts
+    rounds_test.go:87:   same, if replaced meant any earlier attempt  conflict
+    rounds_test.go:85: round 2 (TASK_STATE_WORKING)                   counts
+    rounds_test.go:87:   same, if replaced meant any earlier attempt  conflict
+    rule_test.go:180: staged=[tok3] refused=[]
+    rounds_test.go:91: last poll (TASK_STATE_COMPLETED)               counts
+--- PASS: Test9_NormalRounds (3.92s)
+    --- PASS: Test9_NormalRounds/cluster=false (2.04s)
+    --- PASS: Test9_NormalRounds/cluster=true (1.89s)
+=== RUN   Test10_LateSendInLaterRound
+=== RUN   Test10_LateSendInLaterRound/cluster=false
+    rounds_test.go:105: round 1 after a retry (TASK_STATE_INPUT_REQUIRED) counts
+    rounds_test.go:107: late send error: <nil>
+    rule_test.go:180: staged=[] refused=[tok2]
+    rounds_test.go:110: last poll (TASK_STATE_COMPLETED)               conflict
+=== RUN   Test10_LateSendInLaterRound/cluster=true
+    rounds_test.go:105: round 1 after a retry (TASK_STATE_INPUT_REQUIRED) counts
+    rounds_test.go:107: late send error: <nil>
+    rule_test.go:180: staged=[] refused=[tok2]
+    rounds_test.go:110: last poll (TASK_STATE_COMPLETED)               conflict
+--- PASS: Test10_LateSendInLaterRound (3.07s)
+    --- PASS: Test10_LateSendInLaterRound/cluster=false (1.55s)
+    --- PASS: Test10_LateSendInLaterRound/cluster=true (1.53s)
+```
+
+Code, next to `rule_test.go`. In that file, `start` now calls `startWithID`, which takes the start message's id as a parameter and is otherwise the same function.
+
+```go
+// TICK-1341 (throwaway): E2-2 over a whole run. Ids hold round and attempt,
+// and attempts count from 1 over the run, as in ADR-012-E2-3.
+package spike
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/a2aproject/a2a-go/v2/a2a"
+)
+
+type sent struct{ round, attempt int }
+
+func (s sent) id() string  { return fmt.Sprintf("round%d-attempt%d", s.round, s.attempt) }
+func (s sent) tok() string { return fmt.Sprintf("tok%d", s.attempt) }
+
+type wholeRun struct {
+	o        *ours
+	attempts []sent // attempts[0] is the start: round 0, attempt 1
+}
+
+func (w *wholeRun) open(round int) sent {
+	s := sent{round, len(w.attempts) + 1}
+	w.attempts = append(w.attempts, s)
+	w.o.s.set(s.tok()) // revokes every earlier token
+	return s
+}
+func (w *wholeRun) send(s sent) error {
+	_, err := w.o.c.SendMessage(context.Background(), &a2a.SendMessageRequest{
+		Message: &a2a.Message{ID: s.id(), TaskID: w.o.task, ContextID: "rk", Role: a2a.MessageRoleUser,
+			Parts: a2a.ContentParts{a2a.NewTextPart("answer")}, Metadata: map[string]any{"runToken": s.tok()}},
+		Config: &a2a.SendMessageConfig{ReturnImmediately: true}})
+	return err
+}
+
+// counts applies E2-2. anyEarlier is the wrong reading of "replaced": every attempt but the current one.
+func (w *wholeRun) counts(anyEarlier bool) (string, a2a.TaskState) {
+	tk, err := w.o.c.GetTask(context.Background(), &a2a.GetTaskRequest{ID: w.o.task})
+	if err != nil {
+		w.o.t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range tk.History {
+		ids = append(ids, m.ID)
+	}
+	cur, inRound := w.attempts[len(w.attempts)-1], 0
+	for i, a := range w.attempts {
+		if a.round == cur.round {
+			inRound++
+		}
+		replaced := i+1 < len(w.attempts) && w.attempts[i+1].round == a.round
+		if anyEarlier {
+			replaced = i+1 < len(w.attempts)
+		}
+		if replaced && slices.Contains(ids, a.id()) {
+			return "conflict", tk.Status.State
+		}
+	}
+	if inRound == 1 || slices.Contains(ids, cur.id()) {
+		return "counts", tk.Status.State
+	}
+	return "conflict", tk.Status.State
+}
+
+func startRun(t *testing.T, cl bool, questions int) *wholeRun {
+	o := startWithID(t, cl, questions, sent{0, 1}.id())
+	return &wholeRun{o: o, attempts: []sent{{0, 1}}}
+}
+
+const lag = 300 * time.Millisecond
+
+// 9 (R1): two questions, nothing retried.
+func Test9_NormalRounds(t *testing.T) {
+	both(t, func(t *testing.T, cl bool) {
+		w := startRun(t, cl, 2)
+		for round := 1; round <= 2; round++ {
+			if err := w.send(w.open(round)); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(lag)
+			v, st := w.counts(false)
+			want(t, fmt.Sprintf("round %d (%s)", round, st), v, "counts")
+			v, _ = w.counts(true)
+			want(t, "  same, if replaced meant any earlier attempt", v, "conflict")
+		}
+		w.o.end(1)
+		v, st := w.counts(false)
+		want(t, fmt.Sprintf("last poll (%s)", st), v, "counts")
+	})
+}
+
+// 10: round 1 is retried and finishes; its replaced send arrives in round 2.
+func Test10_LateSendInLaterRound(t *testing.T) {
+	both(t, func(t *testing.T, cl bool) {
+		w := startRun(t, cl, 2)
+		late := w.open(1) // never arrived in time
+		if err := w.send(w.open(1)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(lag)
+		v, st := w.counts(false)
+		want(t, fmt.Sprintf("round 1 after a retry (%s)", st), v, "counts")
+		w.open(2) // committed, not yet sent
+		t.Logf("late send error: %v", w.send(late))
+		w.o.end(0)
+		v, st = w.counts(false)
+		want(t, fmt.Sprintf("last poll (%s)", st), v, "conflict")
 	})
 }
 ```
