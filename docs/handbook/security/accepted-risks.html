@@ -289,7 +289,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-025</td>
 <td>🟡 Low</td>
-<td>The worker keeps <code>GetWorkflowExecutionHistory</code> (SDK history paging), which takes any workflow id and no task token, and the task-token APIs (<code>RespondActivityTaskCompleted</code> and the others), which the Authorizer does not inspect. A <code>nava-worker</code> certificate holder that knows another tenant's workflow id, run id and scheduled event id could read that history or hand-build a task token. With ADR-024 D7 (PROPOSED, TICK-1563) it may also read the status of any tenant's run by id (<code>DescribeWorkflowExecution</code>); only our own port, which builds the id from the verified tenant, limits that to one tenant. Needs a compromised worker process (same trust class as AR-001), not tenant workflow code.</td>
+<td>The worker keeps <code>GetWorkflowExecutionHistory</code> (SDK history paging), which takes any workflow id and no task token, and the task-token APIs (<code>RespondActivityTaskCompleted</code> and the others), which the Authorizer does not inspect. A <code>nava-worker</code> certificate holder that knows another tenant's workflow id, run id and scheduled event id could read that history or hand-build a task token. With ADR-024 D7 (ACCEPTED, TICK-1563) it may also read the status of any tenant's run by id (<code>DescribeWorkflowExecution</code>); only our own port, which builds the id from the verified tenant, limits that to one tenant. Needs a compromised worker process (same trust class as AR-001), not tenant workflow code.</td>
 <td>Accepted</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Activity code ever given a raw Temporal client; per-tenant worker certificates</td>
@@ -2170,7 +2170,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1585-12 (R10, failed runs never close their row)</td>
 <td>🟡 Low</td>
-<td>The untaken signals of a run that failed in Temporal are kept for good. They hold ids only. With ADR-021-E1 (PROPOSED, built by TICK-1589) a failed run closes its row, and only a run ended from outside keeps them, until its wait ends, at most 30 days.</td>
+<td>The untaken signals of a run that failed in Temporal are kept for good. They hold ids only. With ADR-021-E1 (ACCEPTED, built by TICK-1589) a failed run closes its row, and only a run ended from outside keeps them, until its wait ends, at most 30 days.</td>
 <td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Technical Lead</td>
 <td>Any <code>workflow_ref</code> row open for over 31 days</td>
@@ -2468,7 +2468,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-01 (a run's state hints at a hidden branch)</td>
 <td>🟡 Low</td>
 <td>A state such as "failed", or a refused retry, can hint that the run passed a step hidden from the reader. "Waiting" is shown as "running", and times are left out, when a workflow has any choice hidden from them.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A tenant treats that hint as confidential</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2477,7 +2477,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-02 (a workflow can copy a hidden value into a visible field)</td>
 <td>🟡 Low</td>
 <td>A workflow author can publish a step that writes a field based on one that some readers may not see. Those readers then learn something about it. Already so today; the hiding rules cover the run view, not the record.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A tenant asks for a warning, or fields get confidentiality levels</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2486,7 +2486,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-03 (open runs are counted on records the admin can't read)</td>
 <td>🟡 Low</td>
 <td><code>draft:check</code> counts the open runs of a workflow over all records of the type, as the already-due count in AR-TICK-1580-01 does. It reveals a number, within one tenant.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Solution Architect</td>
 <td>A tenant treats record volume as confidential</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2495,7 +2495,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-04 (a retry acts on a changed record)</td>
 <td>🟡 Low</td>
 <td>A retried run starts at the failed step. The record may have changed since, and earlier conditions aren't checked again. The screen says so before the retry.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Solution Architect</td>
 <td>A retry causes a wrong change</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2504,7 +2504,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-05 (a stopped run sleeps on in Temporal)</td>
 <td>🟡 Low</td>
 <td>A stop doesn't call Temporal. A stopped run may sleep there until its wait ends, at most 30 days. It can't write anything, and then counts as failed in Temporal's own metrics.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Technical Lead</td>
 <td>Stopped runs are over 5% of open ones in Temporal</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2513,7 +2513,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-06 (a run hidden from an admin can't be stopped by them)</td>
 <td>🟡 Low</td>
 <td>They get the 404 of an unknown run. They can switch the workflow off, and our operators can end the run.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>It happens once</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2522,7 +2522,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-07 (a run ended from outside shows "waiting")</td>
 <td>🟡 Low</td>
 <td>A run that our operators end, or that is stuck, during a long wait shows "waiting" until that wait ends, at most 30 days.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Technical Lead</td>
 <td>Operators end runs regularly</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2531,7 +2531,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1563-08 (old stops and retries don't name the workflow)</td>
 <td>🟡 Low</td>
 <td>The audit entry names the person, run and record, because audit lists aren't filtered by the hiding rules. The run is deleted 30 days after it closes, and then nobody can tell which workflow it was.</td>
-<td>Accepted with ADR-024 (PROPOSED 2026-12-25, TICK-1563)</td>
+<td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>An auditor needs it</td>
 <td><a href="../../../docs/adr/ADR-024-workflow-builder-and-run-view.md#risks-and-residuals">ADR-024</a></td>
@@ -2545,7 +2545,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ dd6ddcde9caa (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 33d20d20436a (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
