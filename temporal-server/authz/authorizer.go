@@ -55,6 +55,11 @@ const (
 	// ReasonStartRetryPolicy is a relay start that sets a workflow RetryPolicy
 	// (TICK-573).
 	ReasonStartRetryPolicy = "start_retry_policy"
+	// ReasonListQuery is a nava-offboard list that is not one tenant's running
+	// workflows, and ReasonLinks one of its terminates that carries links
+	// (ADR-022 D10).
+	ReasonListQuery = "list_query_not_allowed"
+	ReasonLinks     = "links_not_allowed"
 )
 
 // maxLoggedNamespace bounds the client-supplied namespace written to the log.

@@ -324,6 +324,16 @@ func childOnlyWorkflowTypes() map[string]struct{} {
 // STICKY name must never be a queue another worker serves.
 var stickyQueueName = regexp.MustCompile(`^[^/]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// offboardWorkflowID and offboardListQuery are all nava-offboard may name
+// (ADR-022 D10): a workflow id under a tenant prefix, and the running workflows
+// under one tenant prefix. The tenant is a lower-case canonical UUID, as the
+// platform writes it in every workflow id. internal/offboard/temporalruns sends
+// exactly this query: a change here needs the same change there.
+var (
+	offboardWorkflowID = regexp.MustCompile(`^t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:`)
+	offboardListQuery  = regexp.MustCompile(`^WorkflowId STARTS_WITH 't:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:' AND ExecutionStatus = 'Running'$`)
+)
+
 func set(items ...string) map[string]struct{} {
 	s := make(map[string]struct{}, len(items))
 	for _, it := range items {

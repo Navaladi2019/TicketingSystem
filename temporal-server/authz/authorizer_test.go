@@ -32,6 +32,7 @@ func TestClaimMapper(t *testing.T) {
 		{"core", subject("nava-core"), "nava-core"},
 		{"worker", subject("nava-worker"), "nava-worker"},
 		{"operator", subject("nava-operator"), "nava-operator"},
+		{"offboard", subject("nava-offboard"), "nava-offboard"},
 		{"system", subject("temporal-system"), "temporal-system"},
 		{"unknown CN", subject("nava-unknown"), ""},
 		{"case differs", subject("NAVA-RELAY"), ""},
