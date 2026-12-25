@@ -134,7 +134,7 @@ func TestRequestOnTheWire(t *testing.T) {
 			{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"t","arguments":"{\"a\":1}"}}]},
 			{"role":"tool","content":"ok","tool_call_id":"c1"}],
 		"tools":[{"type":"function","function":{"name":"t","description":"d","parameters":{"type":"object"}}}],
-		"response_format":{"type":"json_schema","json_schema":{"name":"output","strict":true,"schema":{"type":"object"}}}
+		"response_format":{"type":"json_schema","json_schema":{"name":"output","strict":false,"schema":{"type":"object"}}}
 	}`), &want); err != nil {
 		t.Fatal(err)
 	}

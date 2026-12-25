@@ -70,6 +70,18 @@ func Run(t *testing.T, newProvider Factory) {
 		}
 	})
 
+	t.Run("a missing count is estimated", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Text: "hardware", InputTokens: 100}})
+		got, err := p.Chat(t.Context(), request(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (model.Usage{InputTokens: 100, OutputTokens: 2, CostMicros: 104, Estimated: true}); got.Usage != want {
+			t.Errorf("usage = %+v, want %+v", got.Usage, want)
+		}
+	})
+
 	t.Run("tool call round trip", func(t *testing.T) {
 		t.Parallel()
 		p, ref := newProvider(t,
@@ -127,6 +139,9 @@ func Run(t *testing.T, newProvider Factory) {
 			t.Parallel()
 			p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Error: code}})
 			got, err := p.Chat(t.Context(), request(ref))
+			if code == model.CodeSchema && got.Usage.InputTokens == 0 {
+				t.Error("a malformed answer reported no usage")
+			}
 			wantCode(t, got, err, code)
 		})
 	}

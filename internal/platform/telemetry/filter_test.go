@@ -2,6 +2,8 @@ package telemetry_test
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 
@@ -181,6 +184,76 @@ func TestGenAITokenKeysOnlyAsIntegers(t *testing.T) {
 				t.Errorf("exported %v, want nothing", s.Attributes)
 			}
 		}
+	}
+}
+
+// TestOutboundHostNotExported: a tenant or a third party can choose the host
+// of an outbound call, so no client span, metric label or exemplar holds it,
+// whatever the client's egress policy (TICK-1349).
+func TestOutboundHostNotExported(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(srv.Close)
+	spans := tracetest.NewInMemoryExporter()
+	tel, err := telemetry.New(t.Context(), load(t, nil), telemetry.WithSpanExporter(spans), telemetry.WithSampler(sdktrace.AlwaysSample()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
+	c, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(telemetry.WithRoute(t.Context(), "/x"), http.MethodPost, srv.URL+"/x", strings.NewReader("body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doErr(c, req); err != nil {
+		t.Fatal(err)
+	}
+
+	got := spans.GetSpans()
+	if len(got) != 1 || got[0].Name != "POST /x" {
+		t.Fatalf("spans = %v, want one client span", got)
+	}
+	if host, ok := attrMap(got[0].Attributes)["server.address"]; ok {
+		t.Errorf("the client span holds server.address = %q", host)
+	}
+
+	families, err := tel.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen, exemplars := 0, 0
+	for _, f := range families {
+		if !strings.HasPrefix(f.GetName(), "http_client_") {
+			continue
+		}
+		seen++
+		for _, m := range f.GetMetric() {
+			for _, l := range m.GetLabel() {
+				switch l.GetName() {
+				case "http_request_method", "http_response_status_code", "url_scheme", "network_protocol_name", "error_type",
+					"otel_scope_name", "otel_scope_version", "otel_scope_schema_url":
+				default:
+					t.Errorf("%s has the label %s=%q", f.GetName(), l.GetName(), l.GetValue())
+				}
+			}
+			for _, b := range m.GetHistogram().GetBucket() {
+				if b.GetExemplar() == nil {
+					continue
+				}
+				exemplars++
+				for _, l := range b.GetExemplar().GetLabel() {
+					if n := l.GetName(); n != "trace_id" && n != "span_id" {
+						t.Errorf("an exemplar of %s has the label %s=%q", f.GetName(), n, l.GetValue())
+					}
+				}
+			}
+		}
+	}
+	if seen == 0 || exemplars == 0 {
+		t.Errorf("%d http_client metrics and %d exemplars, want some of each", seen, exemplars)
 	}
 }
 
