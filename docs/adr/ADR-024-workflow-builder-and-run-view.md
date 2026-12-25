@@ -69,7 +69,7 @@ A **late attempt** is a try that Temporal has given up on, but whose database co
 | It is the same walk (same `walk_step_id`), and (`ScheduledTime`, `Attempt`) isn't older than the stored pair | A repeat, also one scheduled again after a suspension |
 
 - **One exception to the second row:** the walk begins at the stored `walk_step_id`, with an **equal** `ScheduledTime` and a lower `Attempt`: refused. Without it, a late attempt would pass when a walk ends at the step where it began. Equal times mean one and the same activity, so this can't refuse a real walk.
-- **Why it holds:** definitions have no loops, so the saved step never equals the start of an older walk again. SQL and eleven cases: [check.sql](ADR-024/spikes/solution-architect/adr/check.sql).
+- **Why it holds:** definitions have no loops, so the saved step never equals the start of an older walk again. SQL and eleven cases: [the check](ADR-024/spikes/solution-architect/adr/rights-and-fence-check.md).
 - **The log is written only if the position update changed a row.** If it changed none: run closed → `run_closed`, not retried; late attempt → a retryable error that Temporal no longer waits for; no row → `NextStep` fails, as today.
 - **`from_step_id` and `from_exit` in `StepRef` are a second change to workflow code.** They need no `GetVersion`, because replay compares an activity's id and type, not its input. They must ship in the **same release** as the saved position. Otherwise a walk without them would be refused.
 - **A run open at the upgrade** gets its first log row in the middle. If the first row isn't the start step and the run isn't a retry, the page says "Earlier steps not recorded".
@@ -118,7 +118,7 @@ CREATE POLICY workflow_ref_app_update ON workflow_ref FOR UPDATE TO nava_app
 2. **A closed run doesn't change.** Every close carries `closed_at IS NULL`, so a plain read after the record lock is final.
 3. **The unique index on `(tenant_id, retry_of)`** lets only one retry in, even if a later change forgets the lock.
 
-I ran this on PostgreSQL 16.10: tenant A can't stop, lock or read tenant B's run; the API can't reopen or change a closed run; of two retries at once, one starts; a late `ApplyStep` and a retry don't deadlock ([output](ADR-024/spikes/solution-architect/adr/output.txt)).
+I ran this on PostgreSQL 16.10: tenant A can't stop, lock or read tenant B's run; the API can't reopen or change a closed run; of two retries at once, one starts; a late `ApplyStep` and a retry don't deadlock ([script and output](ADR-024/spikes/solution-architect/adr/rights-and-fence-check.md)).
 
 - **`ClaimRetryStart` amends ADR-001-A5 (A5-6).** To "claim" a start is to book it once for a record, workflow and origin (the change that set off the chain), which is how the loop limit works (I9). A save uses `ClaimStart` and keeps the origin. The date sweep uses `ClaimRootStart` and begins a new one. A retry uses `ClaimRetryStart` and also begins a new one, only for a person, once per failed run, and never after a loop stop (code `loop_limit`). A guard test allows it only in this route. The change to A5-6 is recorded here and as a note in [ADR-001-A5](ADR-001-A5-i9-cycle-suppress-start.md), without a separate amendment document.
 - **A retry copies its chain of starters** (see D8). If the failed step is hidden from the admin, a refusal gives no reason.

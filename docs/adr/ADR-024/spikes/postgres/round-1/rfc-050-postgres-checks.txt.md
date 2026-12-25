@@ -1,3 +1,6 @@
+# rfc-050-postgres-checks.txt
+
+````text
 # TICK-1563 critique checks. Throwaway, not a benchmark: 20,000 runs, 1 session, 2 CPUs, postgres:16.10, shared host. Timings are not evidence.
 # Part A's HOT counters in a.sql are void (statistics cached in the procedure); use c.sh.
 
@@ -349,3 +352,4 @@ fillfactor=100 index=free: updates 4000 hot 2500 wal_bytes_per_update=367
 fillfactor=80 index=none: updates 4000 hot 4000 wal_bytes_per_update=190
 fillfactor=80 index=step: updates 4000 hot 0 wal_bytes_per_update=752
 fillfactor=80 index=free: updates 4000 hot 4000 wal_bytes_per_update=190
+````

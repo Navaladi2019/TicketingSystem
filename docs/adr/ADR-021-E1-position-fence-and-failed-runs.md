@@ -38,7 +38,7 @@ amends: "[[ADR-021-customer-pods]] 'Saving workflow positions' (rows Position an
 ## Consequences
 
 - **TICK-1589 builds this,** with the saved position itself, in one release.
-- **Proof:** ADR-024's CI-11. It covers a late attempt, a clock that goes backwards, a suspension and a continue-as-new, and must fail without the rule. The conditions were checked as SQL on eleven cases ([output](ADR-024/spikes/solution-architect/adr/output.txt)); the real late commit isn't tested yet.
+- **Proof:** ADR-024's CI-11. It covers a late attempt, a clock that goes backwards, a suspension and a continue-as-new, and must fail without the rule. The conditions were checked as SQL on eleven cases ([script and output](ADR-024/spikes/solution-architect/adr/rights-and-fence-check.md)); the real late commit isn't tested yet.
 - `AR-TICK-1585-12` in the accepted-risks register is narrowed to match E1-4.
 
 ## Risks and residuals

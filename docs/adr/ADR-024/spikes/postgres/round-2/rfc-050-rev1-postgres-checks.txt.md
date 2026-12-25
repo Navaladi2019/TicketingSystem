@@ -1,3 +1,6 @@
+# rfc-050-rev1-postgres-checks.txt
+
+````text
 # TICK-1563 re-check, RFC-050 revision 1. Throwaway functional checks, not a benchmark: postgres:16.10, 2 CPUs, shared host. Seq scans disabled to show what each index can do.
 
 ######## d.sql
@@ -224,3 +227,4 @@ docker rm -fv crit1563c
 (6 rows)
 
 crit1563c
+````
