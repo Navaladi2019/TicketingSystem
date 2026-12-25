@@ -6,8 +6,11 @@
 package portalapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/oapi-codegen/runtime"
 )
 
 // Defines values for PortalSignInStatus.
@@ -42,20 +45,38 @@ type PortalCodeRequest struct {
 	Solution string `json:"solution"`
 }
 
+// PortalCompanyStart defines model for PortalCompanyStart.
+type PortalCompanyStart struct {
+	// Connection A missing, malformed, unknown or disabled one gives the address of `/portal/company/failed`.
+	Connection *string `json:"connection,omitempty"`
+
+	// ConsentVersion The version of the consent text the person accepted, if the tenant has one.
+	ConsentVersion *string `json:"consent_version,omitempty"`
+}
+
 // PortalConfig defines model for PortalConfig.
 type PortalConfig struct {
 	// Banner A notice the tenant posts itself; empty for none.
-	Banner      string        `json:"banner"`
-	Consent     PortalConsent `json:"consent"`
-	EmailedCode bool          `json:"emailed_code"`
-	Guest       bool          `json:"guest"`
-	PrivacyUrl  string        `json:"privacy_url"`
+	Banner string `json:"banner"`
 
-	// SignInButtons Company sign-ins the tenant lists. Empty until S71.
+	// CompanySignIn The tenant's own setting. It does not say whether a connection exists.
+	CompanySignIn bool          `json:"company_sign_in"`
+	Consent       PortalConsent `json:"consent"`
+	EmailedCode   bool          `json:"emailed_code"`
+	Guest         bool          `json:"guest"`
+	PrivacyUrl    string        `json:"privacy_url"`
+
+	// SignInButtons The company sign-ins the tenant lists; empty when `company_sign_in` is false.
 	SignInButtons  []PortalSignInButton `json:"sign_in_buttons"`
 	SupportContact string               `json:"support_contact"`
 	TenantName     string               `json:"tenant_name"`
 	TermsUrl       string               `json:"terms_url"`
+}
+
+// PortalConnection defines model for PortalConnection.
+type PortalConnection struct {
+	// Connection The id `GET /portal/sso/start` takes.
+	Connection string `json:"connection"`
 }
 
 // PortalConsent defines model for PortalConsent.
@@ -63,6 +84,11 @@ type PortalConsent struct {
 	// Text Empty when the tenant asks for no consent.
 	Text    string `json:"text"`
 	Version string `json:"version"`
+}
+
+// PortalLocation defines model for PortalLocation.
+type PortalLocation struct {
+	Location string `json:"location"`
 }
 
 // PortalPuzzle defines model for PortalPuzzle.
@@ -114,11 +140,20 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// StartPortalCompanySignInParams defines parameters for StartPortalCompanySignIn.
+type StartPortalCompanySignInParams struct {
+	// Connection The connection's id. A missing, malformed, unknown or disabled one goes to `/portal/company/failed`.
+	Connection *string `form:"connection,omitempty" json:"connection,omitempty"`
+}
+
 // RequestPortalCodeJSONRequestBody defines body for RequestPortalCode for application/json ContentType.
 type RequestPortalCodeJSONRequestBody = PortalCodeRequest
 
 // VerifyPortalCodeJSONRequestBody defines body for VerifyPortalCode for application/json ContentType.
 type VerifyPortalCodeJSONRequestBody = PortalVerifyRequest
+
+// ContinuePortalCompanySignInJSONRequestBody defines body for ContinuePortalCompanySignIn for application/json ContentType.
+type ContinuePortalCompanySignInJSONRequestBody = PortalCompanyStart
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -137,6 +172,15 @@ type ServerInterface interface {
 	// GetPortalPuzzle A bot puzzle to solve before asking for a code
 	// (GET /portal/puzzle)
 	GetPortalPuzzle(w http.ResponseWriter, r *http.Request)
+	// FinishPortalCompanySignIn Come back from a company's sign-in page
+	// (GET /portal/sso/callback/{connection_id})
+	FinishPortalCompanySignIn(w http.ResponseWriter, r *http.Request, connectionId string)
+	// StartPortalCompanySignIn Go to a company's own sign-in page
+	// (GET /portal/sso/start)
+	StartPortalCompanySignIn(w http.ResponseWriter, r *http.Request, params StartPortalCompanySignInParams)
+	// ContinuePortalCompanySignIn Go on to the company's sign-in page from the consent page
+	// (POST /portal/sso/start)
+	ContinuePortalCompanySignIn(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -209,6 +253,79 @@ func (siw *ServerInterfaceWrapper) GetPortalPuzzle(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPortalPuzzle(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishPortalCompanySignIn operation middleware
+func (siw *ServerInterfaceWrapper) FinishPortalCompanySignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection_id" -------------
+	var connectionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection_id", r.PathValue("connection_id"), &connectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishPortalCompanySignIn(w, r, connectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPortalCompanySignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartPortalCompanySignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartPortalCompanySignInParams
+
+	// ------------- Optional query parameter "connection" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "connection", r.URL.Query(), &params.Connection, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "connection"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPortalCompanySignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ContinuePortalCompanySignIn operation middleware
+func (siw *ServerInterfaceWrapper) ContinuePortalCompanySignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ContinuePortalCompanySignIn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -342,6 +459,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/puzzle", wrapper.GetPortalPuzzle)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/code", wrapper.RequestPortalCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/code/verify", wrapper.VerifyPortalCode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/sso/start", wrapper.StartPortalCompanySignIn)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/sso/start", wrapper.ContinuePortalCompanySignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/sso/callback/{connection_id}", wrapper.FinishPortalCompanySignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/logout", wrapper.LogoutPortal)
 
 	return m

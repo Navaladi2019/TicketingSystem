@@ -9,7 +9,8 @@ info:
     An address that is unknown, retired, suspended or switched off answers every
     operation with the same 404. Every POST needs an `Origin` that is exactly
     this address. More than 20 requests a second from one network is 429.
-    No answer says whether an email address is known here.
+    No answer says whether an email address is known here. One tells which
+    company's sign-in an address's domain leads to (ADR-017-E3 E3-2).
     Every error response is application/problem+json (RFC 9457) with a `code`
     registered in api/errors.yaml.
 paths:
@@ -56,8 +57,11 @@ paths:
       operationId: requestPortalCode
       summary: Ask for a sign-in code by email
       description: |
-        The answer is the same for every address, whether or not a mail goes
-        out. A code lives ten minutes and works only in the browser that asked.
+        200 when the address's domain belongs to a customer company with its own
+        sign-in: open `GET /portal/sso/start` with that connection. It depends
+        on the domain only, never on the person, and no mail goes out. Every
+        other address gets the same 202, whether or not a mail goes out. A code
+        lives ten minutes and works only in the browser that asked.
       requestBody:
         required: true
         content:
@@ -65,6 +69,12 @@ paths:
             schema:
               $ref: "#/components/schemas/PortalCodeRequest"
       responses:
+        "200":
+          description: The address's domain signs in through this connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalConnection"
         "202":
           description: Accepted. Says nothing about the address.
           content:
@@ -132,6 +142,115 @@ paths:
           $ref: "#/components/responses/Problem"
         "500":
           $ref: "#/components/responses/Problem"
+        "503":
+          description: |
+            `retry_later`: the tenant's administrator is changing its rules. No
+            try is used. Send the same request again after `Retry-After`.
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /portal/sso/start:
+    get:
+      operationId: startPortalCompanySignIn
+      summary: Go to a company's own sign-in page
+      description: |
+        For a button, a typed address and a direct link. It reads only
+        `connection`; any other parameter is ignored, and it never takes an
+        address to return to.
+      parameters:
+        - name: connection
+          in: query
+          required: false
+          description: The connection's id. A missing, malformed, unknown or disabled one goes to `/portal/company/failed`.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: |
+            To the company's page; or to `/portal/company/consent?connection=<id>`
+            when the tenant has a consent text, `/portal/company/failed` when the
+            connection can't be used, or
+            `/portal/company/unreachable?connection=<id>` when the company can't
+            be reached.
+          headers:
+            Location:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: continuePortalCompanySignIn
+      summary: Go on to the company's sign-in page from the consent page
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalCompanyStart"
+      responses:
+        "200":
+          description: Where to go next. The same addresses as the GET, without the consent page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalLocation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          description: "`consent_required`: send the current consent version. The same whatever the connection."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+  /portal/sso/callback/{connection_id}:
+    get:
+      operationId: finishPortalCompanySignIn
+      summary: Come back from a company's sign-in page
+      description: |
+        The address a company registers for its connection. It reads `state`,
+        `code`, `error` and `iss` from the query, as OpenID Connect sends them;
+        they are not declared, so that no wrong one is answered with a 400.
+      parameters:
+        - name: connection_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: |
+            To `/portal/company/done`, with the session cookie; to
+            `/portal/company/pending`, with none; to `/portal/company/failed` for
+            every refusal, which never says why; or to
+            `/portal/company/unreachable?connection=<id>`.
+          headers:
+            Location:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
   /portal/logout:
     post:
       operationId: logoutPortal
@@ -152,7 +271,7 @@ components:
     PortalConfig:
       type: object
       additionalProperties: false
-      required: [tenant_name, support_contact, terms_url, privacy_url, consent, banner, emailed_code, guest, sign_in_buttons]
+      required: [tenant_name, support_contact, terms_url, privacy_url, consent, banner, emailed_code, company_sign_in, guest, sign_in_buttons]
       properties:
         tenant_name:
           type: string
@@ -169,11 +288,14 @@ components:
           description: A notice the tenant posts itself; empty for none.
         emailed_code:
           type: boolean
+        company_sign_in:
+          type: boolean
+          description: The tenant's own setting. It does not say whether a connection exists.
         guest:
           type: boolean
         sign_in_buttons:
           type: array
-          description: Company sign-ins the tenant lists. Empty until S71.
+          description: The company sign-ins the tenant lists; empty when `company_sign_in` is false.
           items:
             $ref: "#/components/schemas/PortalSignInButton"
     PortalConsent:
@@ -214,6 +336,31 @@ components:
         puzzle:
           type: string
         solution:
+          type: string
+    PortalConnection:
+      type: object
+      additionalProperties: false
+      required: [connection]
+      properties:
+        connection:
+          type: string
+          description: The id `GET /portal/sso/start` takes.
+    PortalCompanyStart:
+      type: object
+      additionalProperties: false
+      properties:
+        connection:
+          type: string
+          description: A missing, malformed, unknown or disabled one gives the address of `/portal/company/failed`.
+        consent_version:
+          type: string
+          description: The version of the consent text the person accepted, if the tenant has one.
+    PortalLocation:
+      type: object
+      additionalProperties: false
+      required: [location]
+      properties:
+        location:
           type: string
     PortalVerifyRequest:
       type: object

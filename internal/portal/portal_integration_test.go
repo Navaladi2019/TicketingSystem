@@ -733,7 +733,7 @@ func TestWhereACodeWorks(t *testing.T) {
 	}
 }
 
-func newBrowserValue() string { v, _ := newBrowser(); return v }
+func newBrowserValue() string { v, _ := newToken(); return v }
 
 func (b *browser) keepBrowser(value string) {
 	b.cookies = map[string]*http.Cookie{browserCookieName: browserCookie(value)}
