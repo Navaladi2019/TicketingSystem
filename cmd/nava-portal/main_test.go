@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -11,7 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/portal"
 )
 
 type syncBuffer struct {
@@ -125,5 +130,52 @@ func TestRunRefusesABadSetting(t *testing.T) {
 	m["NAVA_PORTAL_MAIL_FROM"] = "nobody"
 	if err := run(t.Context(), env(m), new(syncBuffer)); err == nil || !strings.Contains(err.Error(), "NAVA_PORTAL_MAIL_FROM") {
 		t.Errorf("err = %v, want NAVA_PORTAL_MAIL_FROM named", err)
+	}
+}
+
+// The service as it runs refuses a company at an address that is not public,
+// and the local stack's exception opens only the host it names.
+func TestCompaniesArePublicOnly(t *testing.T) {
+	t.Parallel()
+	for name, dev := range map[string]string{"production": "", "with a stand-in company": "standin.test:8443=127.0.0.1:1"} {
+		m := settings(t)
+		if dev != "" {
+			m["NAVA_PORTAL_ORIGIN_SCHEME"], m["NAVA_PORTAL_DEV_IDP_HOSTS"] = "http", dev
+		}
+		cfg, err := config.LoadPortalService(env(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tel, err := telemetry.New(t.Context(), config.Telemetry{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		companies, err := newCompanies(tel, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := func(issuer string) error {
+			_, err := companies.SignInPage(t.Context(), portal.Company{TenantID: uuid.New(), ID: uuid.New(), Issuer: issuer, ClientID: "x"}, portal.Attempt{RedirectURI: "https://a.portal.test/cb"})
+			return err
+		}
+		for _, issuer := range []string{"https://127.0.0.1", "https://10.0.0.1", "https://169.254.169.254", "https://[::1]:8443", "https://localhost:8443"} {
+			if err := at(issuer); !errors.Is(err, telemetry.ErrEgressRefused) || !errors.Is(err, portal.ErrCompanyUnreachable) {
+				t.Errorf("%s: %s: err = %v, want it refused", name, issuer, err)
+			}
+		}
+		if dev != "" {
+			if err := at("http://standin.test:8443"); err == nil || errors.Is(err, telemetry.ErrEgressRefused) {
+				t.Errorf("the stand-in company: err = %v, want a failed connection", err)
+			}
+		}
+	}
+}
+
+func TestRunRefusesABadSecretsDirectory(t *testing.T) {
+	t.Parallel()
+	m := settings(t)
+	m["NAVA_PORTAL_CLIENT_SECRETS_DIR"] = t.TempDir() + "/none"
+	if err := run(t.Context(), env(m), new(syncBuffer)); err == nil || !strings.Contains(err.Error(), "NAVA_PORTAL_CLIENT_SECRETS_DIR") {
+		t.Errorf("err = %v, want NAVA_PORTAL_CLIENT_SECRETS_DIR named", err)
 	}
 }

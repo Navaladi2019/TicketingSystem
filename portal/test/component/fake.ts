@@ -18,6 +18,7 @@ export const CONFIG = {
   consent: { version: "", text: "" },
   banner: "",
   emailed_code: true,
+  company_sign_in: false,
   guest: false,
   sign_in_buttons: [],
 }

@@ -2,7 +2,7 @@
 
 With a connection, people at one company sign in to a tenant's support page with their work account (ADR-017 D11, ADR-017-E3). Only the operator adds or changes one. The tenant's administrators see a list of them, without the technical settings.
 
-The company sign-in itself comes with the rest of story S71. Until then a connection is stored, and its switches already end sessions (below).
+A session through a company lasts at most 8 hours; one through an emailed code lasts 7 days.
 
 ## Which kind
 
@@ -37,10 +37,13 @@ You need the operator's token ([onboarding.md](onboarding.md)) and `nava-onboard
    ```
 
 4. **Give the company the `callback_url` from the answer** as the redirect address. It is null while the tenant has no live support address, and changes when the tenant gets another one.
+5. **Try one sign-in.** Nothing before it checks the issuer, the client id or the secret. If it fails, the reason is in `nava-portal`'s log ([support-portal.md](support-portal.md#why-a-company-sign-in-was-refused)).
+
+If the company gave you a client secret, put its file in place before step 3 ([support-portal.md](support-portal.md#5-secrets-of-connected-companies)).
 
 Repeating the same call is safe: it answers 200 and writes nothing.
 
-- **`issuer`** is stored exactly as you send it, and must be exactly what the company's system calls itself, trailing slash included. Copy the `issuer` value from its `/.well-known/openid-configuration` page. It must be `https`, in ASCII characters only, with no query, fragment or user name, on a host with public addresses only. We don't read the company's settings here, so a wrong address shows at the first sign-in.
+- **`issuer`** is stored exactly as you send it, and must be exactly what the company's system calls itself, trailing slash included. Copy the `issuer` value from its `/.well-known/openid-configuration` page. It must be `https`, in ASCII characters only, with no query, fragment or user name, on a host with public addresses only, port 443 or 8443. We don't read the company's settings here, so a wrong address shows at the first sign-in.
 - **`client_secret_ref` is the secret's name, never the secret:** lower-case letters, digits, `.`, `_` and `-`, at most 100. The API answers and stores that name. The audit log says only that it changed.
 - **Who can see what in the audit log:** people in the tenant with `audit.read` can see a connection's issuer and client id there, but never the secret's name.
 
