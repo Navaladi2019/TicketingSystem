@@ -2,7 +2,7 @@
 type: adr-erratum
 id: ADR-017-E4
 title: "Erratum E4 to ADR-017: a guest's code opens only the ticket that guest raised, even when staff have named the guest on other tickets, and staff can replace the code only from that ticket"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-25
 issue: TICK-1637
 rfc: none (corrects docs/adr/ADR-017/rfc/RFC-039-outside-users.md)
@@ -13,7 +13,7 @@ source: "The UX Design Lead's question 3 and the Technical Lead's proposal on TI
 
 # ADR-017 erratum E4: which ticket a guest's code opens
 
-**Status: PROPOSED** on 2026-12-25 by the Solution Architect. The Security & Multi-Tenancy Reviewer approved it, and their four additions are in. Waiting for the Technical Architect's critique.
+**Status: ACCEPTED** on 2026-12-25 by the Solution Architect. The Security & Multi-Tenancy Reviewer approved it and the Technical Architect found nothing blocking; their additions are in. No dissent.
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
@@ -33,17 +33,17 @@ source: "The UX Design Lead's question 3 and the Technical Lead's proposal on TI
 | **E4-1** | D8 | **For a guest, the floor is `requester_id = me AND created_by = me`.** It applies wherever D8's does: lists and their counts, one ticket, comments, history, linked tickets and state changes. Customers keep D8 as it is. |
 | **E4-2** | E1-6 | **`getMe` tells the page which ticket.** For a guest it adds `guest_ticket`: `{entity_type, id, number}`, or null while they are `unused`. For everyone else the field is absent. |
 | **E4-3** | E2-4 | **The code works while the guest's ticket is of an exposed type and live.** Other tickets naming the guest no longer count. When this stops being true, an `active` guest's next request gets 401 and their session is deleted, as in E2-4. |
-| **E4-4** | E1-5, RFC-039 | **Claim moves the guest's ticket only:** its `requester_id` becomes the claimant and `created_by` stays. If there is none, 404, as for a revoked or used code. |
+| **E4-4** | E1-5, RFC-039 | **Claim moves the guest's ticket only:** its `requester_id` becomes the claimant and `created_by` stays. If there is none, 404, as for a revoked or claimed code. |
 | **E4-5** | E1-5 | **Reissue and revoke work only on the guest's ticket.** On any other, including one that names the guest as requester, 409 `not_a_guest_ticket`. **The guest's `external_identity` must also be `active`, else the same 409,** so a claimed code can't come back to life if staff later make the guest the requester again. Revoke leaves the row `active` with a code that nothing matches, so staff can still reissue. The check for permission to write the ticket still comes first, with the answers `patchRecord` gives: 404 for a ticket the caller can't see, 403 for one they can't change. |
 
 ### Details the server task needs
 
-- **Both conditions stay outside the OR.** A list for an outside user is `requester_id = me AND (rule 1 OR rule 2 …)`. For a guest it is `requester_id = me AND created_by = me AND (rule 1 OR rule 2 …)`. `oneBranch` in `internal/authz/plan.go` assumes the floor is one condition: given two, it can move `created_by` inside the OR, and the list then shows every ticket in the guest's name. The reviewer reproduced this.
-- **Telling a guest apart.** The floor reads the sign-in method that the session check puts on the caller (E1-5). `email` and `oidc` get D8's floor. **`guest`, and any missing or unknown method, get E4-1's**, so a forgotten value shows less, never more. Two callers are built without a session, both by `PrincipalOf`, which must read the method from `external_identity`: the access explainer's, and the one a workflow step tests an access rule for (`TestPolicyRef`).
-- **`created_by` joins the row the access check reads** (`authz.Row`) the columns the floor may use, and `policyTestRecordSQL`, which reads the ticket for that workflow step. It does not become a column that a tenant's own access rules can name.
+- **Both conditions stay outside the OR.** A list for an outside user is `requester_id = me AND (rule 1 OR rule 2 …)`. For a guest it is `requester_id = me AND created_by = me AND (rule 1 OR rule 2 …)`. `oneBranch` in `internal/authz/plan.go` assumes the floor is one condition: given two, it can move `created_by` inside the OR, and the list then shows every ticket in the guest's name. The security reviewer reproduced this. Build the guest's floor as one marked unit, never split; a rule with no condition must still come down to the floor alone.
+- **Telling a guest apart.** The floor reads the sign-in method that the session check puts on the caller (E1-5). `email` and `oidc` get D8's floor. **`guest`, and any missing or unknown method, get E4-1's**, so a forgotten value shows less, never more. Two callers are built without a session, both by `PrincipalOf`, which must read the method from `external_identity`: the access explainer's, and the one a workflow step tests an access rule for (`TestPolicyRef`). Each outside user has one row, because identities are never linked (D3), and its method never changes, so the row's state doesn't matter here. If there is no row, or rows disagree, use the guest's floor.
+- **`created_by` joins the row the access check reads** (`authz.Row`), the columns the floor may use, and `policyTestRecordSQL`, which reads the ticket for that workflow step. It does not become a column that a tenant's own access rules can name.
 - **Creating the ticket needs no exception.** The new row already names the guest as creator and requester when the write check runs. A second create is still 409 `guest_ticket_exists`, and a replay still returns the first ticket (E1-3).
 - **One query.** E2-4's function adds `created_by = me` to its query and also returns the ticket's type, id and number, which `getMe` uses. It still walks the `records_list_requester` index, so there is no new index or column.
-- **One small migration, in P17-17.** `TestPolicyRef` runs as `nava_worker`, which can't read `external_identity` today. The migration adds `nava_worker` to the `external_identity_select` policy, and `db/grants.yaml` gives it SELECT on `tenant_id`, `principal_id` and `method` only. It never gets `subject`, which holds the code's hash. It ships in the same PR as E4-1: without it that step fails, or wrongly says no for customers.
+- **One small migration, in P17-17.** `TestPolicyRef` runs as `nava_worker`, which can't read `external_identity` today. The migration adds `nava_worker` to the `external_identity_select` policy, and `db/grants.yaml` gives it SELECT on `tenant_id`, `principal_id` and `method` only. It never gets `subject`, which holds the code's hash. Reissue and revoke also need `subject` added to `nava_app`'s UPDATE columns on that table, which are only `state` today. The migration ships in the same PR as E4-1: without it that step fails, or wrongly says no for customers.
 - **When staff change the requester,** the code stops (E4-3). If they make the guest the requester again, the same code works again under E4-3's conditions, unless it was replaced, revoked or claimed.
 
 ### Why E4-5 matters
@@ -64,7 +64,7 @@ All ship with P17-17, except the last, which is P17-18's.
 
 | # | Test |
 |---|---|
-| CI-X29 (new) | A guest raises ticket A; staff make the guest requester of B, of the same type and then of another exposed type. As the guest: the list and its count hold A only; B, its comments, history and state changes are 404; A linked to B doesn't show B; `getMe` names A. **The list and its count run with two read rules, "the requester" and "everyone", in both orders.** The workflow step says yes for a customer on a ticket staff raised, and no for the guest on B. `nava_worker` can't read `subject`. A caller with no method gets the guest floor, and the explainer agrees with the API. A customer who is requester of a ticket that staff created still sees it. |
+| CI-X29 (new) | A guest raises ticket A; staff make the guest requester of B, of the same type and then of another exposed type. As the guest: the list and its count hold A only; B, its comments, history and state changes are 404; A linked to B doesn't show B; `getMe` names A. **The list and its count run with two read rules, "the requester" and "everyone", in both orders,** and agree with opening B directly. The workflow step says yes for a customer on a ticket staff raised, and no for the guest on B. `nava_worker` can't read `subject`. A caller with no method gets the guest floor, and the explainer agrees with the API. A customer who is requester of a ticket that staff created still sees it. |
 | CI-X11 (extended) | Claim moves A and leaves B alone. With A given to someone else: 404, nothing written. |
 | CI-X18 (extended) | Reissue and revoke on B: 409, nothing written, and A's code and sessions still work. Someone who may write B but not A gets no code from either. After a claim, staff make the guest the requester of A again: reissue is 409 and the old code stays dead. After a revoke, reissue gives a working code. |
 | CI-X23 (extended) | A finished 31 days ago while B is open: the code has stopped. A given to someone else: 401; given back: the code works. |

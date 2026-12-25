@@ -22,7 +22,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-017 erratum E4 · issue TICK-1637</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-25</span> <span class="src">ADR-017 erratum E4 · issue TICK-1637</span>
 <h1>Outside users: which ticket a guest's code opens</h1>
 <blockquote><strong>The decision.</strong> A guest's code opens the one ticket that guest raised. Other tickets that staff put in the guest's name stay closed to the code, and staff can replace a lost code only from the ticket it opens.</blockquote>
 
@@ -33,7 +33,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Guests are not built yet. A guest is someone who raises one ticket on an organisation's support page (its web page for asking for help) without giving an email, and gets a secret code to come back with. Staff can put a guest's name on other tickets too. The design didn't say what the code opens then, and its access rule would have opened all of them.</td></tr>
 <tr><td><strong>What's new</strong></td><td>The code opens a ticket only if the guest raised it and it is still in their name. The same rule decides when the code stops, what moves when the guest later signs in and adds the ticket to their account, and where staff can replace a lost code.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td>Guests, and staff who help them. Customers who sign in still see every ticket in their name.</td></tr>
-<tr><td><strong>Risks</strong></td><td>A guest won't see another ticket that staff put in their name, and staff get no warning of that. A staff member who replaces a code could keep using it after losing access to the ticket.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A guest won't see another ticket that staff put in their name, and staff get no warning of that. Staff see the new code when they replace one, to pass it on, so a staff member could keep using it after losing access to the ticket.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>A test raises a ticket as a guest, has staff put the guest on a second one, and checks that the code opens only the first.</td></tr>
 </table>
 
@@ -70,5 +70,5 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul><li><strong>A guest can't see other tickets staff put in their name.</strong> Staff can move those to the person's own account once they have one. We look again at the first report.</li><li><strong>A staff member who replaces a code knows the new one.</strong> If the ticket later moves to a team whose tickets they can't open, that code still works for them. It is one ticket, our records show who replaced the code, the guest's own code stops working, and staff can cancel the new one. We look again at the first report, or when an organisation moves sensitive guest tickets between teams.</li></ul>
 
 <h2>7. Evidence</h2>
-<p>We read the access rule and the ticket-saving code as built, and the session check on the branch where emailed sign-in codes are being built. Guests are not built, so the finished feature hasn't been tested. The security reviewer approved the rule. They also tried the obvious way to build it and found that ticket lists would then leak, so the erratum now rules that way out and tests for it. It lists one new test, three extended ones and one browser test. One small database permission is needed, for workflows.</p>
+<p>We read the access rule and the ticket-saving code as built, and the session check on the branch where emailed sign-in codes are being built. Guests are not built, so the finished feature hasn't been tested. The security reviewer and the Technical Architect approved the rule. They also tried the obvious way to build it and found that ticket lists would then leak, so the erratum now rules that way out and tests for it. It lists one new test, three extended ones and one browser test. Two small database permissions change, and nothing new is stored.</p>
 </main></body></html>

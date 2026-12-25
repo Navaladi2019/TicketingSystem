@@ -17,7 +17,7 @@ source: "PLAN-017 questions Q1 to Q3 on TICK-1501, 2026-12-10, and S72"
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
-> **Corrected by [[ADR-017-E4-which-ticket-a-guest-code-opens]]** (PROPOSED 2026-12-25): E2-4 looks only at the ticket the guest raised.
+> **Corrected by [[ADR-017-E4-which-ticket-a-guest-code-opens]]** (ACCEPTED 2026-12-25): E2-4 looks only at the ticket the guest raised.
 
 ## In plain words
 
