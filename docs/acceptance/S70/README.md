@@ -30,7 +30,7 @@ By hand: after the kit's first folder, open `http://tenant-a.portal.localhost:18
 | 1. Addresses, A on, Pat invited; B not available | `1-switch-on` | B shows "This page isn't available" |
 | 2. Pat signs in, raises a ticket, gets a reply; only that ticket, no internal note or staff name | `2-pat` | the same, through the page |
 | 3. A stranger gets the same message and no mail | `3-stranger` | the same screen, no mail |
-| 4. Disabling Pat refuses the next click; switching off ends every session | `4-shut-out` | "Your session has ended", then not available |
+| 4. Disabling Pat refuses the next click; switching off refuses every session | `4-shut-out` | "Your session has ended", then not available |
 | 5. Pat's session from A does not work on B | `5-other-tenant` (runs before 4, while the session lives) | A's cookie replayed on B shows Sign in |
 
 The browser run also checks that two tenants in two tabs keep separate sessions, that no answer names a member of staff and that no screen breaks the content policy.

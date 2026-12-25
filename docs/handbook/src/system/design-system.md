@@ -109,7 +109,7 @@ The rules (ADR-013 D1):
 
 The exact versions are in [`docs/pins.md`](../../../pins.md#frontend-npm-workspaces) (section "Frontend"), locked in the root `package-lock.json`. `scripts/ci/check-ui-pins.mjs` (CI-C15, run by `make lint`) fails if the lockfile holds any other `@ui-sdk/*` version, or if `cn`, `class-variance-authority`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite` or `tw-animate-css` is not an exact pin. UI SDK is a beta with no WCAG conformance claim or support policy (AR-TICK-1366-05): it is upgraded only by a gated PR.
 
-The npm workspaces are `tokens`, `sdk/ts`, `widget`, `ui`, `forms-core`, `console` and `portal` (S70).
+The npm workspaces are `tokens`, `sdk/ts`, `widget`, `ui`, `forms-core`, `console`, `operator-console` and `portal` (S70).
 
 ## Where the look comes from
 

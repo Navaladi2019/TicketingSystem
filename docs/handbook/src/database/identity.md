@@ -171,6 +171,8 @@ grant list and every rule are in
 | `external_code_day` | how many codes a tenant sent on one day. No address | for ever |
 | `external_consent` | which consent text a person accepted, and when | until erasure |
 
+- **"Until erasure" means for ever today:** the erasure job is not built yet
+  (Epic 30).
 - **An identity never points at staff.** Its foreign key includes the kind
   `external` (`TestTICK1534IdentityNeverPointsAtStaff`). People are never linked
   or merged by email.

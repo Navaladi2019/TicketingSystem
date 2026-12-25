@@ -233,6 +233,15 @@
 <td>A tenant must prove who signed in</td>
 <td><a href="../../../docs/adr/ADR-017-E2-cleanup-audit-admin.md#risks-accepted">ADR-017-E2 Risks accepted</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1536-01 (all tenants share <code>nava-portal</code>'s mail queue)</td>
+<td>🟡 Low</td>
+<td>1,000 mails and 4 senders per process. A flood at one tenant can delay or drop another tenant's sign-in codes for a while. No tenant data at risk.</td>
+<td>Accepted (Technical Lead, TICK-1536, 2026-12-24)</td>
+<td>Technical Lead</td>
+<td><code>nava_mail_messages_total{result=&quot;dropped&quot;}</code> rises</td>
+<td><a href="../../../docs/delivery/decisions/2026-12-24-s70-shared-mail-queue.md">Decision</a></td>
+</tr>
 </tbody>
 </table>
 <p>One tenant's flood can also delay or drop another tenant's codes, because the mail queue is shared. The Security &amp; Multi-Tenancy Reviewer rated it Low (<a href="../../../docs/delivery/decisions/2026-12-24-s70-shared-mail-queue.md">decision</a>).</p>

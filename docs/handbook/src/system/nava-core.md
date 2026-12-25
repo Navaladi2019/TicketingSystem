@@ -9,7 +9,7 @@ invariants: [I2]
 tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour]
 ---
 
-The core API service: every tenant-facing `/api/v1` route. It is the only platform service with a published port.
+The core API service: every tenant-facing `/api/v1` route. Its port is published on the host; the other platform service with one is [nava-onboard](nava-onboard.md).
 
 | | |
 |---|---|
@@ -50,6 +50,6 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 
 ## Boundary it enforces
 
-**I2.** The tenant comes from the validated token through `tenant_identity_binding`, never from the client. `TestGetMeIgnoresSuppliedTenant` proves a supplied tenant is ignored.
+**I2.** The tenant never comes from the client. On a staff address it comes from the validated token through `tenant_identity_binding`; on a support address, from the session row the platform wrote. `TestGetMeIgnoresSuppliedTenant` proves the first, `TestPortalSessionNeverCrossesTenants` the second.
 
 [Back to the system map](index.md)

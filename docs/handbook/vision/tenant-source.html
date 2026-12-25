@@ -27,7 +27,7 @@
 <p>The identity port and its Keycloak adapter (<code>internal/identity</code>, <code>internal/identity/keycloak</code>) resolve the token to a tenant; the API layer passes only that value on; the relay reads the tenant from the outbox row; the Temporal Authorizer checks workflow ids and commands (<code>internal/temporalstack</code>).</p>
 <h2 id="proof">Proof</h2>
 <p>Annex B CI-5 (a catalogue of rejected tokens: zero or two organizations, unknown issuer, wrong-realm key, ID token as access token, foreign IdP, duplicate binding) and CI-6 (Temporal).</p>
-<p>Tests that prove it, by Go test name: <code>TestCI5</code>, <code>TestClaimsForIgnoresClientTenant</code>, <code>TestGetMeIgnoresSuppliedTenant</code>, <code>TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning</code>.</p>
+<p>Tests that prove it, by Go test name: <code>TestCI5</code>, <code>TestClaimsForIgnoresClientTenant</code>, <code>TestGetMeIgnoresSuppliedTenant</code>, <code>TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning</code>. For outside users: <code>TestPortalSessionNeverCrossesTenants</code>, <code>TestOneAddressAtTwoTenants</code>, <code>TestLogoutNeverCrossesTenants</code>.</p>
 <h2 id="read-next">Read next</h2>
 <p>Enforcement detail: <a href="../security/02-tenant-resolution.html">Tenant resolution</a> and <a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker</a>. All nine invariants: <a href="../vision/invariants.html">the invariants page</a>.</p>
 </article>

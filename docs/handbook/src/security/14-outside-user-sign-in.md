@@ -78,7 +78,7 @@ PR #1433 lists deliberate breaks of the session check and the address rules, eac
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01 -->
 
 One tenant's flood can also delay or drop another tenant's codes, because the mail queue is shared. The Security & Multi-Tenancy Reviewer rated it Low ([decision](../../../delivery/decisions/2026-12-24-s70-shared-mail-queue.md)).
 

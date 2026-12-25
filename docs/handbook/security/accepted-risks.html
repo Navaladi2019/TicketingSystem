@@ -2365,6 +2365,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>It is seen once</td>
 <td><a href="../../../docs/adr/ADR-018-E1-organization-search-by-name-and-domain.md#known-limits">ADR-018-E1</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1536-01 (all tenants share <code>nava-portal</code>'s mail queue)</td>
+<td>🟡 Low</td>
+<td>1,000 mails and 4 senders per process. A flood at one tenant can delay or drop another tenant's sign-in codes for a while. No tenant data at risk.</td>
+<td>Accepted (Technical Lead, TICK-1536, 2026-12-24)</td>
+<td>Technical Lead</td>
+<td><code>nava_mail_messages_total{result=&quot;dropped&quot;}</code> rises</td>
+<td><a href="../../../docs/delivery/decisions/2026-12-24-s70-shared-mail-queue.md">Decision</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>

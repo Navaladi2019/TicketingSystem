@@ -78,10 +78,10 @@ It cannot read which organization the binding names.
 | Role | What it gained |
 |---|---|
 | `nava_portal` (new) | The [sign-in tables](identity.md#sign-in-tables-s70), column by column; its tenant's id, state and name; its outside-access settings; and outside users in `principals`, to read and create. No staff, ticket, comment or audit access. Used only by [`nava-portal`](../system/nava-portal.md) |
-| `nava_app` | Customer companies, invitations and identities for the administrator's routes; `UPDATE` of `enabled`, `email` and `display_name` on outside users only; reads and ends sessions |
+| `nava_app` | Customer companies, invitations and identities for the administrator's routes; `UPDATE` of `enabled`, `email` and `display_name` on outside users only; reads and ends sessions, and updates when they were last used |
 | `nava_onboard` | Gives and retires support addresses, its transaction's tenant only |
 | `nava_purge` | Reads the key and the expiry of three tables, and deletes [expired rows](../system/nava-purge.md#sign-in-rows-s70) |
-| `nava_erasure` | Deletes a person's identities, invitations, sessions and consents |
+| `nava_erasure` | May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30) |
 
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`

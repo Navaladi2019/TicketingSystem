@@ -19,7 +19,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../system/index.html">system</a> / <span>nava-core</span></nav>
 <article>
 <h1 class="page-title">nava-core</h1>
-<p>The core API service: every tenant-facing <code>/api/v1</code> route. It is the only platform service with a published port.</p>
+<p>The core API service: every tenant-facing <code>/api/v1</code> route. Its port is published on the host; the other platform service with one is <a href="../system/nava-onboard.html">nava-onboard</a>.</p>
 <table>
 <thead>
 <tr>
@@ -77,7 +77,7 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 </ul>
 <p><code>nava.portal.requests</code> counts requests by <code>result</code>. Settings: <a href="../operations/support-portal.html#once-per-installation">Run the support page</a>.</p>
 <h2 id="boundary-it-enforces">Boundary it enforces</h2>
-<p><strong>I2.</strong> The tenant comes from the validated token through <code>tenant_identity_binding</code>, never from the client. <code>TestGetMeIgnoresSuppliedTenant</code> proves a supplied tenant is ignored.</p>
+<p><strong>I2.</strong> The tenant never comes from the client. On a staff address it comes from the validated token through <code>tenant_identity_binding</code>; on a support address, from the session row the platform wrote. <code>TestGetMeIgnoresSuppliedTenant</code> proves the first, <code>TestPortalSessionNeverCrossesTenants</code> the second.</p>
 <p><a href="../system/index.html">Back to the system map</a></p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../system/keycloak.html">&larr; keycloak</a><a class="next" href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot) &rarr;</a></nav>

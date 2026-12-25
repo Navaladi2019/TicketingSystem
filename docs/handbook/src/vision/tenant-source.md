@@ -4,7 +4,7 @@ section: vision
 sources: [docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-001-explained.md, internal/identitystack/ci5_isolation_test.go, internal/platform/cursor/request_test.go, internal/server/me_onboard_integration_test.go, internal/temporalstack/ci6_isolation_test.go]
 adrs: [ADR-001, ADR-017]
 invariants: [I2]
-tests: [TestCI5, TestClaimsForIgnoresClientTenant, TestGetMeIgnoresSuppliedTenant, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning]
+tests: [TestCI5, TestClaimsForIgnoresClientTenant, TestGetMeIgnoresSuppliedTenant, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning, TestPortalSessionNeverCrossesTenants, TestOneAddressAtTwoTenants, TestLogoutNeverCrossesTenants]
 packages: [internal/identity, internal/identity/keycloak, internal/platform/cursor, internal/temporalstack]
 status: delivered
 ---
@@ -25,7 +25,7 @@ The identity port and its Keycloak adapter (`internal/identity`, `internal/ident
 
 Annex B CI-5 (a catalogue of rejected tokens: zero or two organizations, unknown issuer, wrong-realm key, ID token as access token, foreign IdP, duplicate binding) and CI-6 (Temporal).
 
-Tests that prove it, by Go test name: `TestCI5`, `TestClaimsForIgnoresClientTenant`, `TestGetMeIgnoresSuppliedTenant`, `TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning`.
+Tests that prove it, by Go test name: `TestCI5`, `TestClaimsForIgnoresClientTenant`, `TestGetMeIgnoresSuppliedTenant`, `TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning`. For outside users: `TestPortalSessionNeverCrossesTenants`, `TestOneAddressAtTwoTenants`, `TestLogoutNeverCrossesTenants`.
 
 ## Read next
 

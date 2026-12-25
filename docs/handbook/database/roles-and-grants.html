@@ -105,7 +105,7 @@ It cannot read which organization the binding names.</p>
 </tr>
 <tr>
 <td><code>nava_app</code></td>
-<td>Customer companies, invitations and identities for the administrator's routes; <code>UPDATE</code> of <code>enabled</code>, <code>email</code> and <code>display_name</code> on outside users only; reads and ends sessions</td>
+<td>Customer companies, invitations and identities for the administrator's routes; <code>UPDATE</code> of <code>enabled</code>, <code>email</code> and <code>display_name</code> on outside users only; reads and ends sessions, and updates when they were last used</td>
 </tr>
 <tr>
 <td><code>nava_onboard</code></td>
@@ -117,7 +117,7 @@ It cannot read which organization the binding names.</p>
 </tr>
 <tr>
 <td><code>nava_erasure</code></td>
-<td>Deletes a person's identities, invitations, sessions and consents</td>
+<td>May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30)</td>
 </tr>
 </tbody>
 </table>

@@ -40,7 +40,7 @@ inside one tenant.
   cannot change an outside user, create one, or turn staff into one
   ([policies](../database/identity.md#outside-users-and-group-sync-s68)).
 - **An outside user is cut off at once (S70).** Group sync plays no part: the
-  administrator disables the person, their company or their domain, and the next
+  administrator disables the person or their company, or blocks their domain, and the next
   request is refused ([how](14-outside-user-sign-in.md)). Their own employer's
   directory is not asked, so a leaver there keeps access while they can still
   read the mailbox (AR-TICK-176-02).

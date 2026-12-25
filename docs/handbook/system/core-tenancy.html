@@ -85,10 +85,10 @@ app", never "refused".</p>
 <tbody>
 <tr>
 <td>1</td>
-<td>Resolve the tenant from the validated token and the tenant binding; only an <code>active</code> tenant resolves</td>
-<td><code>internal/platform/auth</code>, <code>keycloak.Adapter.Resolve</code>, <code>pgstore.Binding</code></td>
+<td>Resolve the tenant from the validated token and the tenant binding or, on a support address, from the session row (S70); only an <code>active</code> tenant resolves</td>
+<td><code>internal/platform/auth</code>, <code>keycloak.Adapter.Resolve</code>, <code>pgstore.Binding</code>; <code>internal/platform/portalsession</code></td>
 <td>I2: tenant only from a platform-verified source</td>
-<td><code>TestNoTenant</code> (empty tenant), resolution tests listed in tenant-resolution.md</td>
+<td><code>TestNoTenant</code> (empty tenant), resolution tests listed in tenant-resolution.md, <code>TestPortalSessionNeverCrossesTenants</code></td>
 </tr>
 <tr>
 <td>2</td>

@@ -74,7 +74,7 @@ The first sign-in creates the person: an external `principals` row and an `exter
 |---|---|---|
 | Requests from one network | 20 a second, per process | 429 |
 | Codes to one address (a `+tag` doesn't count) | one a minute, ten in 24 hours | the same 202, no mail |
-| Codes a tenant sends to people it doesn't know yet | 2,000 a UTC day; a tenant can lower it | the same 202, no mail. Known and invited people still get theirs |
+| Codes a tenant sends to people it doesn't know yet, including those waiting for approval | 2,000 a UTC day; a tenant can lower it | the same 202, no mail. Known and invited people still get theirs |
 
 ## Mail
 

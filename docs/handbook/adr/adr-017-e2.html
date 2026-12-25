@@ -22,7 +22,7 @@
 <article>
 <h1 class="page-title">ADR-017-E2: clean-up, audit and the admin screen</h1>
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-11, by the Solution Architect (TICK-1517, PR #1253). It corrects <a href="../adr/adr-017.html">ADR-017</a>. Normative text: <a href="../../../docs/adr/ADR-017-E2-cleanup-audit-admin.md">the E2 record</a>; explainer: <a href="../../../docs/adr/ADR-017-E2-explained.html">ADR-017-E2-explained.html</a>.</p>
-<p><a href="../stories/s70.html">S70</a> builds E2-1 for its three tables (<a href="../system/nava-purge.html#sign-in-rows-s70">nava-purge</a>; the two policies for <code>external_login_state</code> come with S71) and E2-2 (<a href="../database/audit.html#outside-access-entries-s70">audit</a>). E2-3 is S74 and E2-4 is S72.</p>
+<p><a href="../stories/s70.html">S70</a> builds E2-1 for its three tables (<a href="../system/nava-purge.html#sign-in-rows-s70">nava-purge</a>; the two policies for <code>external_login_state</code> come with S71) and E2-2 (except <code>external_connection</code>, S71, and guest codes and claims, S72; <a href="../database/audit.html#outside-access-entries-s70">audit</a>). E2-3 is S74 and E2-4 is S72.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>PLAN-017 found four things undecided: who deletes expired sign-in rows, which outside-user tables are audited, whether the admin screen is in release 1, and who stops a guest code after its ticket closes.</p>
