@@ -31,9 +31,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>When a customer's own AI agent finishes its work on a ticket, we want to know soon, without weakening the rules for everyone else who sends us messages.</dd>
 <dt>Today</dt><dd>The receiving service isn't built yet. Its design accepts three strong proofs of identity, and the standard agent software can use none of them. Such agents could never call us. We would only check every 1 to 15 minutes.</dd>
-<dt>What's new</dt><dd>These agents may prove who they are with a fixed secret that we create for them. In return, we never use or keep what their call says. We fetch the result ourselves.</dd>
+<dt>What's new</dt><dd>These agents may prove who they are with a fixed secret that we create for them. A fixed secret is like a password: the same for every call. In return, we don't keep the content of their call. We only note which job it is about, and fetch the result ourselves.</dd>
 <dt>Who is affected</dt><dd>No one today. Later, customers who connect their own agent. Nothing changes for other senders.</dd>
-<dt>Risks</dt><dd>A fixed secret can be stolen. A thief could make us check a job more often than needed. They could not change a result or reach another customer.</dd>
+<dt>Risks</dt><dd>A fixed secret can be stolen. A thief could make us check jobs more often than needed, and fill some extra rows in our database. They could not change a result or reach another customer.</dd>
 <dt>How we'll know it worked</dt><dd>Automatic tests will send a call with a marker text and check that the text is stored nowhere, and that a wrong secret gets the usual refusal.</dd>
 </dl>
 
@@ -49,26 +49,26 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 
 <h2>3. Options considered</h2>
 <table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
-<tr><td><strong>A fixed secret, only for calls whose content we throw away</strong></td><td class="good">Proposed. Security decides.</td></tr>
-<tr><td>No calls from such agents, only regular checks</td><td>Safe, and what we do if Security says no. Answers can be up to 15 minutes late.</td></tr>
+<tr><td><strong>A fixed secret, only for calls whose content we throw away</strong></td><td class="good">Chosen. Security agreed.</td></tr>
+<tr><td>No calls from such agents, only regular checks</td><td>Rejected as the only way, but kept as the fallback: answers can be up to 15 minutes late.</td></tr>
 <tr><td>Check every minute</td><td class="bad">Rejected: up to 43,200 checks for one job of 30 days.</td></tr>
 <tr><td>Allow a fixed secret for every sender</td><td class="bad">Rejected: a thief could then send us false content.</td></tr>
 </tbody></table>
 
 <h2>4. The decision and the work</h2>
 <ol>
-<li><strong>The content is never stored.</strong> The test showed that one of these calls contains the agent's full answer. This rule is needed whatever Security decides about the secret.</li>
-<li><strong>The secret is always made by us,</strong> one for each receiving address, and can be replaced.</li>
+<li><strong>The content is never stored.</strong> The test showed that one of these calls contains the agent's full answer. It also contains the pass that lets the agent use our tools.</li>
+<li><strong>The secret is always made by us,</strong> one for each receiving address, and can be replaced. No screen or program interface ever shows it: we give it to the agent's system ourselves.</li>
 <li><strong>The program refuses to start</strong> if someone allows the fixed secret for a kind of caller whose content we use.</li>
 </ol>
-<p>The work is part of a planned story (S43, agents that answer later). That story starts with regular checks only, so nothing waits for this decision. No data has to be changed.</p>
+<p>The work is part of a planned story (S43, agents that answer later). That story starts with regular checks only, so nothing waits for this change. No data has to be changed.</p>
 
 <h2>5. What we are accepting</h2>
 <ul>
-<li><strong>The secret is stored in the customer's agent system.</strong> If it leaks, the harm is extra checks for that one customer, with a limit on how many.</li>
+<li><strong>The secret is stored in the customer's agent system.</strong> If it leaks, the harm is extra checks and some extra database rows for that one customer, with a limit on how many.</li>
 <li><strong>We looked at one agent software,</strong> the standard one for the Go language. Agents on other software may still depend on the regular checks.</li>
 </ul>
 
 <h2>6. Evidence</h2>
-<p>In the Technical Architect's test (SP-6, on TICK-1341), one job caused four calls, and one held the full result. A call without the secret or with a wrong one was refused. A false call with a stolen secret was accepted, which is why we never use the content. Our own service isn't built, so it hasn't been tested. The details are in <a href="ADR-011-A2-doorbell-only-callers.md">the amendment</a>. The reviews are still open.</p>
+<p>In the Technical Architect's test (SP-6, on TICK-1341), one job caused four calls, and one held the full result. A call without the secret or with a wrong one was refused. A false call with a stolen secret was accepted, which is why we never use the content. Our own service isn't built, so it hasn't been tested. The details are in <a href="ADR-011-A2-doorbell-only-callers.md">the amendment</a>. Security approved, and the Technical Architect has no objection.</p>
 </main></body></html>

@@ -33,7 +33,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dt>Today</dt><dd>This part isn't built yet. A test of the planned design found two mistakes. After a restart, our answer to an agent's question could be sent twice, and the agent would then propose the same comment twice. It could even take the second copy as the answer to its next question. Also, when the agent calls us to say "I'm done", the planned place for naming the job doesn't exist.</dd>
 <dt>What's new</dt><dd>After a restart we first ask the agent's system whether our answer arrived. We send again only if it didn't. The job is named in a field that the agent's software really sends back to us.</dd>
 <dt>Who is affected</dt><dd>No one today. Later, customers who connect their own agent.</dd>
-<dt>Risks</dt><dd>In rare cases the first message arrives late, just after we asked. The step then fails, and people can see it. We chose that over applying a half-finished result.</dd>
+<dt>Risks</dt><dd>In rare cases the first message arrives late, just after we asked. The step then fails, and people can see it. The same happens if an agent's system can't show us which messages it has. We chose that over applying a half-finished result.</dd>
 <dt>How we'll know it worked</dt><dd>Automatic tests will stop our service at the worst moments and check that exactly one proposed comment is on the ticket, or that the step failed visibly.</dd>
 </dl>
 
@@ -46,9 +46,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <rect x="510" y="20" width="180" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="600.0" y="44" text-anchor="middle" font-weight="700">Send the answer</text><text x="600.0" y="62" text-anchor="middle">one time</text>
 <line x1="105" y1="76" x2="105" y2="130" stroke="#59636e"/><text x="115" y="107.0">yes</text>
 <rect x="10" y="130" width="190" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="105.0" y="154" text-anchor="middle" font-weight="700">Send nothing</text><text x="105.0" y="172" text-anchor="middle">wait for the result</text>
-<line x1="600" y1="76" x2="600" y2="130" stroke="#59636e"/><text x="610" y="107.0">refused</text>
+<line x1="600" y1="76" x2="600" y2="130" stroke="#59636e"/><text x="610" y="107.0">wrong copy worked</text>
 <rect x="510" y="130" width="180" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="600.0" y="154" text-anchor="middle" font-weight="700">Step fails visibly</text><text x="600.0" y="172" text-anchor="middle">nothing is applied</text>
-</svg><figcaption>What happens when our service restarts and does not know whether its answer arrived. If the agent’s system can’t be asked, we try again later and send nothing.</figcaption></figure>
+</svg><figcaption>What happens when our service restarts and does not know whether its answer arrived. If the agent’s system can’t be asked, we try again later and send nothing. Every time we look at the job, we check which copy of our answer the agent worked with.</figcaption></figure>
 <p>A <em>pass</em> is the temporary key that lets the agent use our tools for this one ticket. A <em>proposal</em> is a change the agent wants to make. It isn't applied until our checks, or a person, allow it.</p>
 
 <h2>3. Options considered</h2>
@@ -63,7 +63,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>4. The decision and the work</h2>
 <ol>
 <li><strong>Ask, then send,</strong> for the first message and for every answer.</li>
-<li><strong>Every message carries a new pass.</strong> The old pass stops working only when we know the earlier message didn't arrive.</li>
+<li><strong>Every message carries a new pass,</strong> and all older passes stop working.</li>
+<li><strong>We check which copy the agent used.</strong> If it worked with an old pass, its result may be incomplete, so we don't use it.</li>
+<li><strong>We never store the job as the agent's system shows it,</strong> because our pass is in there.</li>
 <li><strong>The agent's call names the job in a header,</strong> a small field sent along with the call. It isn't a proof of identity. That is checked separately.</li>
 <li><strong>Several calls at once cause one look,</strong> and a call that comes while we are looking causes one more.</li>
 </ol>
@@ -76,5 +78,5 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </ul>
 
 <h2>6. Evidence</h2>
-<p>The Technical Architect ran nine tests against the standard software (SP-6, on TICK-1341). The Solution Architect ran three more about sending again: a new pass alone lost the agent's work, and asking first shows whether the answer arrived (<a href="ADR-012/E2/spikes/continue-retry/report.md">report</a>). Our own part isn't built, so it hasn't been tested. The details are in <a href="ADR-012-E2-a2a-retries-and-doorbell-reference.md">the erratum</a>. The reviews are still open.</p>
+<p>The Technical Architect ran nine tests against the standard software (SP-6, on TICK-1341). The Solution Architect tested sending again: a new pass alone lost the agent's work (<a href="ADR-012/E2/spikes/continue-retry/report.md">report</a>). The Technical Architect then found a case that the first version of this rule missed. The revised rule was tested in eight cases, five times each, and noticed every wrong copy (<a href="ADR-012/E2/spikes/continue-retry/revised-rule.md">report</a>). Our own part isn't built, so it hasn't been tested. The details are in <a href="ADR-012-E2-a2a-retries-and-doorbell-reference.md">the erratum</a>. Security approved. The Technical Architect still has to confirm the revised rule.</p>
 </main></body></html>
