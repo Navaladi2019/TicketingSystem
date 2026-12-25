@@ -22,7 +22,7 @@ owner: Technical Lead
 | 1 | TICK-664 **S17** | Counter key expand (M1, M2) and the 3-column upsert, release **R1**; plus the format compiler | §12 step 2, §3.1, §3.3 |
 | 2 | TICK-669 **S18** | M3, then format tables, links, epochs, the admin API, the allocator rendering formats, mandatory purge; release **R2** | §12 step 2 (M3), step 3 |
 | 3 | TICK-678 **S19** | Field tokens (enum only), `x-nava-immutable`, the coupled mask publish and re-check; last task TICK-1137, the handbook update (Technical Lead). Starts after S21 and S12 merge into `main` ([decision 2026-11-25](decisions/2026-11-25-s19-after-s21-and-s12.md)) | §12 step 4 |
-| — | TICK-684 **S20** | Plugin-authored formats. **Parked** in `backlog` on the plugin principal (C11) | §3.2 P-a, §3.7 C11 |
+| — | TICK-684 **S20** | Plugin-authored formats. Was parked on the plugin principal (C11). **Planned since 2026-12-26** in [PLAN-025](plan-adr-025.md), because ADR-025 designs it | §3.2 P-a, §3.7 C11 |
 
 Feature: TICK-662. Everything is created in `backlog`.
 
@@ -158,7 +158,7 @@ gantt
 | S17 | `db/migrations/` (new), the allocator upsert (`internal/records/store/numbering.go`, `internal/tenancy`), `internal/records/pipeline`, new `internal/records/numbering/`, `internal/tenancy/isolation/registry.go`, `docs/data/record-counters-scope-key.md`, `docs/acceptance/S17/`, Bruno `S17` | All of the allocator files are S10's today (TICK-657): S17 starts only after S10 merges into `main`. |
 | S18 | `db/migrations/`, `db/grants.yaml`, `db/audited-tables.yaml`, `internal/records/numbering/`, the allocator, `internal/records/pipeline`, `internal/entitytypes`, a new number-format admin package, `api/`, `internal/purge`, `registry.go`, the S17 runbook, `docs/acceptance/S18/`, Bruno `S18` | Same packages as S17: depends on S17 merged. |
 | S19 | `internal/records/numbering/`, the write pipeline (PATCH, bulk, import, worker writes), `internal/entitytypes`, `internal/authz` (mask and ACL publish), `api/`, `docs/acceptance/S19/`, Bruno `S19` | Same packages as S18 and S10's masks: depends on S18 merged and S10 merged. |
-| S20 | parked | — |
+| S20 | see [PLAN-025](plan-adr-025.md) | — |
 
 Before releasing each story, the Technical Lead re-checks that no other open story touches these files (in particular any open story on `internal/entitytypes` or `internal/authz`).
 
