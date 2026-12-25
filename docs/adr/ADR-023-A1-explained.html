@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-023-A1 explained: how an app calls an outside system without seeing the key</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-023-A1 · issue TICK-704 · adds to ADR-023 (connectors and stored secrets) and ADR-012-A2 (changes to an app that need a second admin)</span>
+<h1>How an app calls an outside system without seeing the key</h1>
+<blockquote><strong>The decision.</strong> An installed app reaches the outside world only through connections that the customer's admin sets up. The app says which action it wants, and our platform adds the address and the key and makes the call. If an action such as "create an issue" can't be repeated safely, we send it at most once.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let a customer's app work with the customer's other systems, such as creating an issue in Jira, without giving the app a password or free access to the internet.</td></tr>
+<tr><td><strong>Today</strong></td><td>Apps can't call other systems. We have already decided how to store a customer's keys safely, but not how an app may use them.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A <em>connection</em>: one address, one key and a list of allowed actions, set up by an admin for one app. The app picks an action and fills in values. It can't choose the address and never sees the key. We expect this to work because the app's code runs in a separate program that has no key and no network of its own.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> set up connections. If the app can read tickets, a second admin must agree, because the connection decides where those tickets can go. <strong>App authors</strong> name an action instead of writing web addresses, and must handle the answer "we don't know if it worked". <strong>People using the product</strong> see no change.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An app that may read tickets can send them to the address the admins approved; that is what they agree to. If the other system's answer gets lost, a person may have to check whether the action happened. An outside system that sends our key back in a disguised form could reveal it to the app.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, a test tries to reach our internal network and other addresses through a connection, and nothing gets out. At the end, a test cuts our service off right after the other system has received a request. That system must have received it exactly once, and the key must appear in no log, screen or history.</td></tr>
+</table>
+
+<h2>2. How a call works</h2>
+<figure>
+<svg viewBox="0 0 780 230" role="img" aria-label="The app's code asks our service for an action. Our service checks the request, adds the address and key, and calls the outside system. The answer is searched for the key before the app gets it.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="60" width="170" height="90" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="95" y="92" font-weight="600">The app's code</text><text x="95" y="112">no key,</text><text x="95" y="129">no network</text>
+<rect x="300" y="60" width="190" height="90" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="395" y="92" font-weight="600">Our service</text><text x="395" y="112">adds address and key,</text><text x="395" y="129">notes what it sends</text>
+<rect x="610" y="60" width="160" height="90" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="690" y="100" font-weight="600">Outside system</text><text x="690" y="120">for example Jira</text>
+<path d="M180,88 L300,88" stroke="#59636e" marker-end="url(#a)"/><text x="240" y="80">action, values</text>
+<path d="M300,124 L180,124" stroke="#59636e" marker-end="url(#a)"/><text x="240" y="142">answer</text>
+<path d="M490,88 L610,88" stroke="#59636e" marker-end="url(#a)"/><text x="550" y="80">secure call</text>
+<path d="M610,124 L490,124" stroke="#59636e" marker-end="url(#a)"/><text x="550" y="142">answer</text>
+<text x="395" y="185" fill="#59636e">Before the app gets the answer, our service searches it for the key.</text>
+<text x="395" y="204" fill="#59636e">If the key is there, the connection is switched off.</text>
+</g></svg>
+<figcaption>Only the middle box ever holds the key.</figcaption>
+</figure>
+
+<h2>3. Sending something at most once</h2>
+<p>Suppose the app creates an issue and our service stops before the answer arrives. Sending it again could create a second issue. So our service writes a note in the database <em>before</em> it sends.</p>
+<figure>
+<svg viewBox="0 0 780 270" role="img" aria-label="Before sending, our service looks for a note. No note, or a note saying never sent: write the note and send. A note without a result: don't send, tell the app the outcome is unknown. A note with a result: don't send, give the stored result.">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="105" width="160" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="90" y="131">Is there a note for</text><text x="90" y="148">this call already?</text>
+<rect x="250" y="15" width="210" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="355" y="39">No note, or a note that</text><text x="355" y="56">it was never sent</text>
+<rect x="250" y="107" width="210" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="355" y="140">A note without a result</text>
+<rect x="250" y="199" width="210" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="355" y="232">A note with a result</text>
+<rect x="540" y="15" width="230" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="655" y="48">Write the note, then send</text>
+<rect x="540" y="107" width="230" height="56" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="655" y="131">Don't send. Tell the app:</text><text x="655" y="148">outcome unknown</text>
+<rect x="540" y="199" width="230" height="56" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="655" y="223">Don't send. Give the app</text><text x="655" y="240">the stored result</text>
+<path d="M170,125 L250,50" stroke="#59636e" marker-end="url(#b)"/><path d="M170,135 L250,135" stroke="#59636e" marker-end="url(#b)"/><path d="M170,145 L250,220" stroke="#59636e" marker-end="url(#b)"/>
+<path d="M460,43 L540,43" stroke="#59636e" marker-end="url(#b)"/><path d="M460,135 L540,135" stroke="#59636e" marker-end="url(#b)"/><path d="M460,227 L540,227" stroke="#59636e" marker-end="url(#b)"/>
+</g></svg>
+<figcaption>Two copies of our service working at the same moment can't both write the note, so only one sends.</figcaption>
+</figure>
+<ul>
+<li>Notes are kept for 7 days. Nothing is sent once 6 days have passed since the event that started the app, so a deleted note can't lead to a second send.</li>
+<li>Our tests showed that the programming language's own network code can send a request again without telling us. For these calls we switch that off by using only the older version of the web's protocol, HTTP/1.1. The cost: such an action can't reach a system that speaks only the newer HTTP/2.</li>
+<li>If the outside system can recognise a repeated request by a number we send along, the admin can say so, and then we may retry.</li>
+<li>The stored result has no content, only whether it worked. An app that needs the new issue's number after a failure can't get it. This must be looked at again before the first app with several steps.</li>
+</ul>
+
+<h2>4. What stops misuse</h2>
+<table>
+<tr><th>What someone could try</th><th>What happens</th></tr>
+<tr><td>App code asks for an address on our internal network</td><td>It can't name an address. Our service also refuses every internal address when it connects.</td></tr>
+<tr><td>App code uses another app's connection, or another customer's</td><td>It gets the same answer as for one that doesn't exist.</td></tr>
+<tr><td>An admin who doesn't know the key changes the address or adds an action, to send the key elsewhere</td><td>The key must be entered again.</td></tr>
+<tr><td>An admin who may not see HR tickets points the HR app at their own server</td><td>A second admin must approve, and sees the address and the actions. This also holds for a new key. If anything changes after the request, the approval no longer works.</td></tr>
+<tr><td>The outside system repeats our key in its answer</td><td>We look for it in the usual spellings. The connection is switched off, and an admin must enter a new key, <strong>not the same one</strong>.</td></tr>
+<tr><td>A key leaks</td><td>One admin can clear it at once. Only the new key needs the second admin. The leak itself ends when the key is revoked at the outside system.</td></tr>
+</table>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Connections as an addition to the accepted design for stored secrets</td><td><span class="good">Proposed</span></td></tr>
+<tr><td>Decide it later, with the apps platform</td><td><span class="bad">Not chosen.</span> It would fit, but sending once and the second admin needed their own security review.</td></tr>
+<tr><td>Let the app give a web address, and check it against a list</td><td><span class="bad">Rejected.</span> One key could reach several systems, and a check can read an address differently from the code that calls it.</td></tr>
+<tr><td>Share one connection among all of a customer's apps</td><td><span class="bad">Rejected.</span> Every app could use every key.</td></tr>
+<tr><td>Always try again after a lost answer</td><td><span class="bad">Rejected.</span> Two issues, or two payments.</td></tr>
+<tr><td>Let one admin replace a leaked key alone</td><td><span class="bad">Rejected.</span> The new key could belong to that admin's own account, which would then receive the tickets.</td></tr>
+</table>
+
+<h2>6. How it ships</h2>
+<p>Nothing needs to be migrated. <strong>Nothing is built until the apps platform is designed</strong> (TICK-706), because no app could use a connection before that. The store for secrets (story S85) comes first too.</p>
+<p>One related fix goes ahead now, as its own task (TICK-1703). Today, code that calls another system must <em>ask</em> for the check that blocks internal addresses, and could forget to. After the fix, every caller must state its choice. No caller is exposed today. Connections may not be released before this is done.</p>
+
+<h2>7. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>A key sent back in a disguised form isn't noticed. An admin who enters the same key again lets the app test more guesses at a weak password</td><td>The outside system must misbehave, and customers know the apps they install</td><td>Customers can install apps written by others</td></tr>
+<tr><td>An admin wrongly says that an action may be repeated, and it happens twice</td><td>Only the admin can know how the outside system behaves. The default is the safe choice</td><td>The first report of a double action</td></tr>
+<tr><td>A call that worked is reported as "unknown"</td><td>It takes a failure at an exact moment, and guessing would be worse</td><td>An app needs to look up the real outcome</td></tr>
+<tr><td>The approver can't see whose account a new key belongs to</td><td>We can't find out either. The screen says so and asks them to check</td><td>A key turns out to be the requester's own</td></tr>
+<tr><td>An app update that adds an action needs the key entered again</td><td>Otherwise the key could be sent to a new place unnoticed</td><td>The design of app updates</td></tr>
+<tr><td>Limits, such as 120 calls a minute per customer, count per running copy of our service</td><td>They only need to limit damage</td><td>More than four copies, or a complaint from an outside system</td></tr>
+<tr><td>An admin pastes a key into the wrong field, where it is stored readable</td><td>We can't recognise it. The screen warns about it</td><td>The first one found</td></tr>
+</table>
+
+<h2>8. Evidence</h2>
+<p>Three reviewers checked the design: technical, security, and database. They found seven problems that had to be fixed. All seven are fixed, and all three reviewers approve. <strong>They found no way for one customer to reach another's data.</strong></p>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Two copies of our service can't both send the same call</td><td>Test on PostgreSQL 16.10, our database version</td><td><span class="good">Yes</span>, only one note was written</td></tr>
+<tr><td>The network code sends a request again by itself</td><td>Two tests with the Go version we use</td><td><span class="bad">Yes</span>: twice in one case, 5 times in another. Both are now ruled out in the design</td></tr>
+<tr><td>Removing an app while a connection is being created leaves a key behind</td><td>Database test, before and after the fix</td><td><span class="bad">Yes</span> before, <span class="good">no</span> after</td></tr>
+<tr><td>The first version could be tricked into sending the key elsewhere</td><td>The security reviewer's test</td><td><span class="bad">Yes.</span> The rules now forbid it, and a test in the build must prove it</td></tr>
+<tr><td>The limits are the right size</td><td>Not measured</td><td><span class="warn">Unknown</span></td></tr>
+<tr><td>The whole design works as built</td><td>Nothing is built yet</td><td><span class="warn">Open</span>, 13 groups of tests are listed for the build</td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-023-A1-connections.md</code>. Proposal: <code>docs/adr/ADR-023/A1/rfc/</code>. Reviews: <code>docs/adr/ADR-023/A1/critique/</code>. Tests: <code>docs/adr/ADR-023/A1/spikes/</code>.</p>
+</main></body></html>
