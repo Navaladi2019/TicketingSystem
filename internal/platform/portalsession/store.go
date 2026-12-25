@@ -28,6 +28,11 @@ type Session struct {
 	TenantState      string
 	AddressLive      bool // the host is this tenant's live portal address
 	CustomerDisabled bool // its customer, or the one its email domain belongs to, is off
+	// ConnectionDisabled: it came through a company connection that is off.
+	ConnectionDisabled bool
+	// CompanyOnly: an emailed-code session at a domain of a customer company
+	// whose people may only sign in through its own connection.
+	CompanyOnly      bool
 	PrincipalKind    string
 	PrincipalEnabled bool
 	Expired          bool // expires_at has passed
@@ -52,6 +57,10 @@ func (s Session) refusal() string {
 		return "domain blocked"
 	case s.CustomerDisabled:
 		return "customer disabled"
+	case s.ConnectionDisabled:
+		return "connection disabled"
+	case s.CompanyOnly:
+		return "company sign-in only"
 	case s.State != stateActive:
 		return "identity not active"
 	case s.PrincipalKind != identity.PrincipalKindExternal:
@@ -81,9 +90,11 @@ type PGStore struct{ Pool *pgxpool.Pool }
 // checkSQL reads everything the recheck needs in one statement: tenant $1,
 // token hash $2, host $3. Row-level security limits every table to the
 // transaction's tenant; the joins on tenant_id hold it too. All times are the
-// database's.
+// database's. A customer has at most one enabled connection
+// (external_connection_one_enabled), so the last join adds no row.
 const checkSQL = `SELECT s.tenant_id, i.id, i.principal_id, i.method, coalesce(i.email_domain, ''), i.state,
 	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE,
+	i.method = 'oidc' AND n.enabled IS NOT TRUE, i.method = 'email' AND o.id IS NOT NULL,
 	p.kind, p.enabled,
 	s.expires_at <= now(), s.idle_at <= now() - interval '12 hours', s.idle_at <= now() - interval '5 minutes',
 	x.doc
@@ -95,6 +106,8 @@ LEFT JOIN portal_address a ON a.tenant_id = s.tenant_id AND a.host = $3 AND a.re
 LEFT JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
 LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
 LEFT JOIN external_customer dc ON dc.tenant_id = d.tenant_id AND dc.id = d.customer_id
+LEFT JOIN external_connection n ON n.tenant_id = i.tenant_id AND n.id = i.connection_id
+LEFT JOIN external_connection o ON o.tenant_id = d.tenant_id AND o.customer_id = d.customer_id AND o.enabled AND o.sso_only
 LEFT JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 WHERE s.tenant_id = $1 AND s.token_hash = $2`
 
@@ -114,7 +127,7 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 		b := &pgx.Batch{}
 		b.Queue(checkSQL, tok.TenantID, tok.TokenHash[:], host).QueryRow(func(row pgx.Row) error {
 			err := row.Scan(&s.TenantID, &s.IdentityID, &s.PrincipalID, &s.Method, &s.EmailDomain, &s.State,
-				&s.TenantState, &s.AddressLive, &s.CustomerDisabled, &s.PrincipalKind, &s.PrincipalEnabled,
+				&s.TenantState, &s.AddressLive, &s.CustomerDisabled, &s.ConnectionDisabled, &s.CompanyOnly, &s.PrincipalKind, &s.PrincipalEnabled,
 				&s.Expired, &s.Idle, &s.Stale, &doc)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil

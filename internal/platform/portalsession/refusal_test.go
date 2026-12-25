@@ -29,6 +29,8 @@ func TestRefusal(t *testing.T) {
 		"another method":     func(s *Session) { s.Method = "guest" },
 		"domain":             func(s *Session) { s.Settings.BlockedDomains = []string{"customer.example"} },
 		"customer":           func(s *Session) { s.CustomerDisabled = true },
+		"connection":         func(s *Session) { s.ConnectionDisabled = true },
+		"company only":       func(s *Session) { s.CompanyOnly = true },
 		"pending":            func(s *Session) { s.State = "pending" },
 		"retired":            func(s *Session) { s.State = "retired" },
 		"unused":             func(s *Session) { s.State = "unused" },
@@ -45,7 +47,7 @@ func TestRefusal(t *testing.T) {
 		}
 		seen[why] = true
 	}
-	if len(seen) != 11 {
-		t.Errorf("%d distinct reasons, want 11", len(seen))
+	if len(seen) != 13 {
+		t.Errorf("%d distinct reasons, want 13", len(seen))
 	}
 }
