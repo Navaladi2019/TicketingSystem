@@ -14,7 +14,7 @@ import (
 func main() {
 	out := flag.String("out", ".devcerts", "output directory")
 	validFor := flag.Duration("valid-for", 30*24*time.Hour, "certificate lifetime")
-	installation := flag.Bool("installation", false, "write only the installation CA, internode CA and the five platform certificates (make dev-ca)")
+	installation := flag.Bool("installation", false, "write only the installation CA, internode CA and the six platform certificates (make dev-ca)")
 	unlisted := flag.Bool("unlisted", false, "with -installation, also write the "+devcerts.UnlistedCN+" certificate (a CN that is no identity) for the CI-6 suite")
 	rogue := flag.Bool("rogue", false, "write only a nava-relay certificate from an unrelated CA, for handshake tests")
 	flag.Parse()
