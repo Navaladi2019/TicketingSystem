@@ -2,7 +2,8 @@
 type: adr-amendment
 id: ADR-019-A2
 title: "Amendment A2 to ADR-019 D2 and D8, ADR-019-A1 and ADR-019-A3: finished and paused states, and what a person's load is; skipping links to finished records is set aside"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-25 (Solution Architect verdict, TICK-1592; lists and load only, the links part is set aside)
 date: 2026-12-25
 issue: TICK-1592
 rfc: RFC-045 rev 2 (docs/adr/ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md)
@@ -13,23 +14,24 @@ evidence: "The part in force changes no table and no trigger; checked by reading
 
 # ADR-019 amendment A2: finished and paused work, and a person's load (links are set aside)
 
-> **Status: PROPOSED.** The design was reviewed on 2026-12-16. This text brings it in line with ADR-019-A1 and ADR-019-A3, which were accepted since.
+> **Status: ACCEPTED** on 2026-12-25, for lists and load. **The links part is set aside and not accepted.** The design was reviewed on 2026-12-16. This text brings it in line with ADR-019-A1 and ADR-019-A3, which were accepted since.
 >
 > | Part | State |
 > |---|---|
-> | **Lists and load** (A2-9, A2-10; parts 2 and 3 of the RFC), for S81 and S82 | Goes ahead when this is accepted |
+> | **Lists and load** (A2-9, A2-10; parts 2 and 3 of the RFC), for S81 and S82 | **Accepted.** Goes ahead |
 > | **Links** (A2-1 to A2-8, A2-11; part 1 of the RFC) | **Set aside.** On 2026-12-16 the owner (vknavaladi) postponed links (TICK-1583, option B). The text is kept [below](#links-part-set-aside) and in the [annex](ADR-019/A2/annex-links.md). **Nothing in S81 or S82 depends on it, and nothing in it may be built** |
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**; this doesn't block acceptance. Checked against ADR-001 I1–I9 instead.
 
 **What changes:** for each kind of record, administrators list which states mean "finished" and which mean "on hold". New work goes to the person with the fewest tickets they can act on now.
 **Why:** nothing of this is built yet. The current design has one list of open states. A ticket on hold doesn't fit it: the work isn't finished, but nobody can do it today. And a state someone forgets to list would silently not count as work.
-**What you'll see when it's done:** put a ticket on hold and its owner looks less busy, so the next ticket can go to them. Take it off hold and it counts again, with the same person.
+**What you'll see when it's done:** an administrator fills in both lists and publishes a rule that picks the least busy person. Then put a ticket on hold and its owner looks less busy, so the next ticket can go to them. Take it off hold and it counts again, with the same person.
 
 **Codes used below:**
-- [**ADR-019**](ADR-019-tenant-ontology.md) = the design for actions, routing rules and links. **Dn** = its parts: D2 record types, D3 links, D7 the condition language, D8 rule sets, D9 workflow steps, D11 starting on a date. [**A1**](ADR-019-A1-assignment-fairness-and-link-cap.md) = its first amendment: A1-1 to A1-4 say who can be assigned, what counts as open, how open records are counted, and how ties are broken. [**A3**](ADR-019-A3-actions-on-the-record-type.md) = its third, which gives each record type its own document. **A2-n** = the rules here, **A2-Tn** = the tests here (T-n in the RFC). **The RFC** = [RFC-045](ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md), the proposal this comes from; its [reviews](ADR-019/A2/critique/) and [checks](ADR-019/A2/spikes/) are archived with it.
-- **S80 to S84** = the stories that build this: S80 actions, S81 and S82 assignment, S83 and S84 links (postponed). **PLAN-019** = their plan, **P19-nn** = its tasks. **I1 to I9** = the invariants in [ADR-001](ADR-001-platform-blueprint.md). **AR-…** = an accepted risk.
-- **Type** = a kind of record, such as incident. **Document** = one type's actions and rule sets, in the format `nava.actions/v1`. Administrators **publish** a new version of it with `PUT /api/v1/entity-types/{key}/actions`; the newest version is the **current** one. **Rule set** = an ordered table "when this, take that action". **`least_open`** = a rule's way of picking a person: the one with the lowest load. **`assignee_state_count`** = A1-3's table, one row per person, type and state, with a count.
+- [**ADR-019**](ADR-019-tenant-ontology.md) = the design for actions, routing rules and links. **Dn** = its parts: D2 record types, D3 links, D7 the condition language, D8 rule sets, D9 workflow steps, D11 starting on a date. [**A1**](ADR-019-A1-assignment-fairness-and-link-cap.md) = its first amendment: A1-1 to A1-4 say who can be assigned, what counts as open, how open records are counted, and how ties are broken; A1-5 is the order in which rows are locked, A1-8 the limit on linked records read. [**A3**](ADR-019-A3-actions-on-the-record-type.md) = its third, which gives each record type its own document. **A2-n** = the rules here, **A2-Tn** = the tests here (T-n in the RFC). **The RFC** = [RFC-045](ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md), the proposal this comes from; its [reviews](ADR-019/A2/critique/) and [checks](ADR-019/A2/spikes/) are archived with it.
+- **S80 to S84** = the stories that build this: S80 actions, S81 and S82 assignment, S83 and S84 links (postponed). [**PLAN-019**](../delivery/plan-adr-019.md) = their plan, **P19-nn** = its tasks, **D-19-nn** = its decisions. **Kit** = the script and data that show a story works, run before it is accepted. **I1 to I9** = the invariants in [ADR-001](ADR-001-platform-blueprint.md). **AR-…** = an accepted risk.
+- **Type** = a kind of record, such as incident. **Document** = one type's actions and rule sets, in the format `nava.actions/v1`. Administrators **publish** a new version of it with `PUT /api/v1/entity-types/{key}/actions`; the newest version is the **current** one. **Rule set** = an ordered table "when this, take that action". **`least_open`** = a rule's way of picking a person: the one with the lowest load. **`assignee_state_count`** = A1-3's table, one row per person, type and state, with a count. It is kept only for a type that is **switched on**, which happens when the type's first `least_open` rule is published. That publish also counts the existing records, the **fill**, or fails with `publish_busy`.
+- **`rules` step** = a workflow step that runs a rule set. **`action` step** = one that runs a named action, in the document version fixed when the workflow was published.
 
 ## Decision: lists and load (S81, S82)
 
@@ -55,7 +57,8 @@ evidence: "The part in force changes no table and no trigger; checked by reading
 ```
 
 - **Which version counts:** `least_open` reads both lists from the same version of the document as its rule. A `rules` step always runs the current version (A3-6), so a changed list takes effect at the next choice, also for workflows already running. An `action` step's fixed version doesn't matter here, because it picks nobody.
-- **How it is counted:** `least_open` adds up the person's rows in `assignee_state_count` **except** those in the two lists. It doesn't build a list of active states first, because a state just added to the type could then be missed. It reads at most one row per state for each person, finished and paused ones included. A1's speed figures don't cover those extra rows; their cost isn't measured.
+- **How it is counted:** `least_open` adds up the person's rows in `assignee_state_count` **except** those in the two lists. It doesn't build a list of active states first, because a state just added to the type could then be missed. It reads at most one row per state for each person, finished and paused ones included. A1's speed figures don't cover those extra rows; their cost isn't measured. `AR-TICK-1583-05` says when to look again: `ApplyStep`, the transaction that runs the step, over 100 ms p95 in production.
+- **A document without `finished_states`** can only come from a bug or a direct insert, because publish refuses it. If `least_open` meets one, the step fails with an error that isn't retried, as A1-3 does for a type that isn't switched on. It never counts every state as load.
 - **A1-3's tables, trigger and first fill don't change,** now or for anything under "Later" below. They already count every state, so a changed list needs no recount. Publishing a list alone switches no type on; only the first `least_open` rule does.
 - **Publish refuses,** as 422 `invalid_actions` with one of these rules:
 
@@ -66,9 +69,9 @@ evidence: "The part in force changes no table and no trigger; checked by reading
 | `unknown_state` | A list names a state the type doesn't have |
 | `not_available` | Either list, until S82 |
 
-- **`paused_states` is never required.** A document may have lists without a `least_open` rule; they then change nothing.
+- **`paused_states` is never required,** and a document with no `least_open` rule needs neither list. If it has them, they change nothing.
 - **Suggested lists,** for the handbook and the S82 kit: incident `resolved, closed, cancelled`; request `fulfilled, closed`; change `closed`. No paused states, because these types have none; an administrator can add one, such as `on_hold`. The lists aren't in the ready-made documents of A3-11: those ship with S80, when publish still refuses them.
-- **Waking** is a state change: by hand, or by a workflow that starts on a date (D11) in a "wake on" field, by day and up to an hour late. The ticket keeps its assignee, even one who is away or busy, and counts as load again from then.
+- **Waking** is a state change: by hand, or by a workflow that starts on a date (D11). The administrator adds a date field for it, such as "wake on". It works by day and can be up to an hour late. The ticket keeps its assignee, even one who is away or busy, and counts as load again from then.
 
 **Later, none of it changing S81's tables:** a maximum per person (first candidate), several types added together, shifts (one new table), weights such as priority (one new table and one fill), waking when someone replies, a "sleep until" button. A maximum needs a second half first: giving out the waiting tickets when someone finishes one.
 
@@ -87,6 +90,8 @@ evidence: "The part in force changes no table and no trigger; checked by reading
 | A3-13 | "A1-2's list is a top-level part of the document. `least_open` reads it from the same version as the rule." | The same for both lists. A3's open point 4 already says that they "take this same place instead. Never both" |
 | A3, the example document | `"open_states": ["new", "in_progress"]` | The example above |
 | A3, `PUT` scenarios | `open_states_required` | `finished_states_required`, `state_lists_overlap` |
+| A1, invariant check, I8 | "`open_states` and availability are data." | "`finished_states`, `paused_states` and availability are data." |
+| A3, API: refusals | "A1's `open_states_required` becomes such a rule." | "A2's `finished_states_required` and `state_lists_overlap` are such rules." |
 
 Every other rule of A1 and A3 stays. **A1-5, the order of locks, is built as A1 says.**
 
@@ -95,10 +100,10 @@ Every other rule of A1 and A3 stays. **A1-5, the order of locks, is built as A1 
 | Story | Work |
 |---|---|
 | **S80** (P19-12) | The document's parser knows `finished_states` and `paused_states` instead of `open_states`, and publish refuses them with `not_available`. `open_states` is now an unknown part, like any other |
-| **S81** (P19-19, P19-20) | Every service reads the two lists. `least_open` counts as above. Publish still refuses them; the kit inserts its document straight into the database, as S81 already plans. Record a known gap: the console's queue has its own fixed list of closed states (`CLOSED` in `console/src/workspace/queue/data.ts`), which leaves out `fulfilled` |
+| **S81** (P19-19, P19-20) | Every service that reads the document knows the two lists, and `least_open` counts as above. Publish still refuses them; the kit inserts its document straight into the database, as S81 already plans. Record a known gap: the console's queue has its own fixed list of closed states (`CLOSED` in `console/src/workspace/queue/data.ts`), which leaves out `fulfilled` |
 | **S82** (P19-22) | `PUT` accepts both lists, with the refusals above. The suggested lists in the kit and the handbook |
 
-P19-18 (tables, trigger, fill) doesn't change. After acceptance the Technical Lead updates PLAN-019 (D-19-17 says S81 doesn't wait for A2) and the texts of S80, S81 and S82, which still name `open_states`.
+P19-18 (tables, trigger, fill) doesn't change. The Technical Lead updates PLAN-019 (D-19-17 says S81 doesn't wait for A2) and the texts of S80, S81 and S82, which still name `open_states`.
 
 ## Options considered
 
@@ -117,6 +122,7 @@ P19-18 (tables, trigger, fill) doesn't change. After acceptance the Technical Le
 |---|---|---|
 | A2-T9 (a) | A paused ticket isn't counted by `least_open`. When it wakes it keeps its assignee, also one who is switched to "not available", and counts again | S81 |
 | A2-T16 | A state on neither list counts as load, also one added to the type after the document was published. **If active states are worked out from the type as it was when the document was published, this must fail** | S81 |
+| A2-T17 | `least_open` on a document without `finished_states`, written straight into the database, fails the step and assigns nobody | S81 |
 | A1-T4, changed | Changing either list changes the next choice without a recount, also in a workflow that is already running | S82 |
 
 ### API test scenarios
@@ -126,7 +132,8 @@ No new operation. These replace the `open_states` cases in A1 and A3, which also
 | Operation | Scenarios | Story |
 |---|---|---|
 | `PUT /api/v1/entity-types/{key}/actions` | 422 `invalid_actions`, rule `not_available`, for either list | S80, S81 |
-| The same, and with `?dry_run=true` | 200 with both lists, and with lists but no `least_open` rule. 422 `invalid_actions`, each with a pointer: rule `finished_states_required` for a `least_open` rule without the list and with an empty one; `state_lists_overlap`; `unknown_state` for each list; a document that still has `open_states` | S82 |
+| `PUT /api/v1/entity-types/{key}/actions` | 422 `invalid_actions`, bad shape, for a document with `open_states` | S80 |
+| The same, and with `?dry_run=true` | 200 with both lists, and with lists but no `least_open` rule. 422 `invalid_actions`, each with a pointer: rule `finished_states_required` for a `least_open` rule without the list and with an empty one; `state_lists_overlap`; `unknown_state` for each list | S82 |
 | `GET /api/v1/entity-types/{key}/actions` | 200 with both lists as published | S82 |
 
 ## Invariant check (ADR-001)
@@ -146,7 +153,7 @@ No new operation. These replace the `open_states` cases in A1 and A3, which also
 |---|---|---|---|---|
 | `AR-TICK-1592-03` | Someone who puts many tickets on hold looks idle and gets more | Low | Technical Lead | A tenant reports it |
 
-It goes into `docs/security/accepted-risks.md` when this is accepted. The links part's risks wait with it.
+It is in [`docs/security/accepted-risks.md`](../security/accepted-risks.md). The links part's risks wait with it.
 
 ---
 

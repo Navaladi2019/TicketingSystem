@@ -21,3 +21,5 @@
 - The two lists live in each record type's document, where A3-13 put `open_states`.
 - The refusals are rules of 422 `invalid_actions`, and the work is split over S80, S81 and S82.
 - New test A2-T16: a state on neither list always counts as load.
+- The Technical Architect's three additions: a document without `finished_states` fails the step (A2-T17), a document with `open_states` is refused from S80 on, and two more A1 and A3 lines that change.
+- Wording changes after the second readability check. No rule changed.

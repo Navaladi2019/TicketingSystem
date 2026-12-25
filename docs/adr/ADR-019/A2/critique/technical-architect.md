@@ -305,3 +305,49 @@ SELECT source_code, target_code FROM record_links;
 
 RESULT: DONE
 VERDICT: CHANGES
+
+---
+
+_2026-12-25T06:59:07Z_
+
+**Commit `762f64f75` fits ADR-019-A1 and ADR-019-A3 as merged. Neither decision breaks.** Three text additions are needed; all are exact replacements, so I don't need to see them again. I checked by reading A1 and A3 on `main` and the code. Nothing was run.
+
+| Your question | Answer |
+|---|---|
+| 1. Which version counts | **Confirmed.** A3-6 runs a `rules` step on the current version, and A3-5 says the pin is only a record for that step. A2 reads the lists from the version the rule comes from, inside the same `ApplyStep` transaction, so a rule and its list can't come from different versions. `least_open` only counts the step's own record type, whose document holds both. The `.html` says the same |
+| 2. Load as "everything except the two lists" | **Confirmed,** with one gap (change 1) |
+| 3. Release order | **Every error can be reached in its story,** with one test row in the wrong story (change 2) |
+| 4. Quoted rules | **All quotes are word for word.** Two places that still name `open_states` are missing from the list (change 3) |
+
+## 2. Load, next to A1-3
+- **A state added later:** A1-3 counts every state of a switched-on type, and a state can't be removed from a type (`internal/metadata/classify.go`, `classifyStates`). Counting "everything except the two lists" therefore includes new states and never meets a state that is gone. A2-T16 guards it.
+- **The switch and the first fill:** these are unchanged and come from the first `least_open` rule, not from the lists. "Publishing a list alone switches no type on" is right.
+- **The extra rows, inferred:** the count table's key is (tenant, person, type, state), so one person's rows sit next to each other in the index. Excluding two lists reads that one range, where the old open list needed one lookup per open state. The number of rows is limited by the type's states and never grows with the number of tickets. **That bound is enough without a test.** If a cell is ever measured, it's the team of 200 that A1 already scores.
+- **The gap:** a type without the lists. Publish refuses that from S82, but in S81 the kit writes the document straight into the database, so nothing checks it. Without a rule, `least_open` would quietly count finished tickets as load.
+
+## Changes
+
+**1. Under "How it is counted", add a bullet:**
+
+> - **A document without `finished_states`** can only come from a bug or a direct insert, because publish refuses it. If `least_open` meets one, the step fails with an error that isn't retried, as A1-3 does for a type that isn't switched on. It never counts every state as load.
+
+Add a test row:
+
+> | A2-T17 | `least_open` on a document without `finished_states`, written straight into the database, fails the step and assigns nobody | S81 |
+
+**2. In the API test scenarios, take "a document that still has `open_states`" out of the S82 row.** Under A3, an unknown part is already refused as "bad shape" in S80, where the parser changes. Add this row:
+
+> | `PUT /api/v1/entity-types/{key}/actions` | 422 `invalid_actions`, bad shape, for a document with `open_states` | S80 |
+
+**3. Add two rows to "Which rules of A1 and A3 this changes",** after the row "A3, `PUT` scenarios":
+
+> | A1, invariant check, I8 | "`open_states` and availability are data." | "`finished_states`, `paused_states` and availability are data." |
+> | A3, API: refusals | "A1's `open_states_required` becomes such a rule." | "A2's `finished_states_required` and `state_lists_overlap` are such rules." |
+
+## Also checked, no change needed
+- **S80, S81 and S82 against A3's release order:** A3-4 refuses the lists until S82. `finished_states_required`, `state_lists_overlap` and `unknown_state` are tested in S82, when publish first accepts the lists. A2-T9 (a) and A2-T16 run in S81 on the kit's document. The changed A1-T4 runs in S82, when the lists can first be changed.
+- **The `.html`:** its example adds up correctly, and its release text matches the `.md`.
+- **The set-aside links part:** its "to settle first at a restart" list covers what A3 broke there.
+
+RESULT: DONE
+VERDICT: CHANGES

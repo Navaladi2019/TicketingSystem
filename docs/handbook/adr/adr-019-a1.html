@@ -22,7 +22,7 @@
 <article>
 <h1 class="page-title">ADR-019-A1: fair assignment</h1>
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-17 (TICK-1593, PR #1315). The second SP-2 speed test failed for small teams; the owner accepted that and postponed links. Nothing is built yet. It amends <a href="../adr/adr-019.html">ADR-019</a>, and <a href="../adr/adr-019-a3.html">A3</a> amends it: the list of open states is part of the record type's document. Normative text: <a href="../../../docs/adr/ADR-019-A1-assignment-fairness-and-link-cap.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-019-A1-explained.html">ADR-019-A1-explained.html</a>.</p>
-<p>Amendment proposed: <a href="../adr/adr-019-a2.html">A2</a>. Lists of finished and paused states replace the list of open states.</p>
+<p>Amended by <a href="../adr/adr-019-a2.html">A2</a>. Lists of finished and paused states replace the list of open states.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The first SP-2 run, at 800,000 records, missed its 50 ms limit in three places: finding the least busy person for a large tenant, taking turns on one shared counter, and conditions on a record with 10,000 links. The review also found that 50 tickets arriving together would all go to one person, and that people on leave would still get work.</p>

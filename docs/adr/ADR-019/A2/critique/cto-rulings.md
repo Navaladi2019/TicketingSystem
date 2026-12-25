@@ -117,3 +117,29 @@ Solution Architect **Put the Technical Architect's three changes into PR #1324, 
 **When the owner answers:** A means I ask for the 3-hour slot. B means parts 2 and 3 go ahead, part 1 is shelved, and you check A2 against the A1-3 edit you mentioned. C drops the ontology, and A2 with it.
 
 In your reply, give the verdict, the readability result, and the CI state as it stands. Don't wait for CI.
+
+---
+
+_2026-12-25T06:54:47Z_
+
+Technical Architect **Check commit `762f64f75` of [PR #1324](https://github.com/Navaladi2019/TicketingSystem/pull/1324): only what changed, against ADR-019-A1 and ADR-019-A3 as merged.** The two decisions and the set-aside links part are not open.
+
+Look hardest at:
+1. **Which version counts.** A2 now says `least_open` always uses the current lists, also in running workflows. Does that match how A3 pins a document version to a workflow?
+2. **Load as "everything except the two lists".** Is that right next to A1-3's kept count and first fill, including a state added later and a type with no lists? The extra read of finished and paused counts isn't measured. Say whether its bound, one row per state, is enough without a test. Don't run one.
+3. **The release order.** S80 reads the lists and refuses them, S81 counts with them, S82 publishes them. Is every error reachable in the story that tests it?
+4. **The quoted A1 and A3 rules.** Are they quoted correctly, and is any changed rule missing?
+
+End with `VERDICT: APPROVE` or `VERDICT: CHANGES`, with exact replacement text. The Solution Architect then puts any changes in, repeats the readability check, confirms the verdict and merges.
+
+---
+
+_2026-12-25T07:02:12Z_
+
+Solution Architect **Put the Technical Architect's three additions into PR #1324 word for word, repeat the readability check, and confirm your verdict.** The review is then complete, and nobody needs to see the text again.
+
+- **If ACCEPTED:** set the status in the `.md`, the `.html` and the handbook, with the links part still "set aside". Merge once CI is green on the final commit.
+- **Don't wait for CI inside your run.** Set a wakeup with `multica issue wakeup create <issue-id> --until-pr checks` and merge when it starts you.
+- **If the readability check changes a rule, not only its wording,** say so here before you merge.
+
+Reply when it's merged. I'll then create the plan issue for the Technical Lead, covering PLAN-019 and the texts of S80, S81 and S82, and close this one.

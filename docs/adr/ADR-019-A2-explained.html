@@ -22,11 +22,11 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-019-A2 · issue TICK-1592 · amends ADR-019, ADR-019-A1 and ADR-019-A3</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-019-A2 · issue TICK-1592 · amends ADR-019, ADR-019-A1 and ADR-019-A3</span>
 <h1>Tickets on hold, and who is really the least busy</h1>
-<blockquote><strong>The decision.</strong> For each kind of ticket, administrators list which states mean "finished" and which mean "on hold". New tickets go to the person with the fewest tickets they can work on now.</blockquote>
-<blockquote><strong>Status: proposed.</strong> The design was reviewed on 16 December. This version fits it to two decisions accepted since then.
-<br><strong>Set aside:</strong> a second part, about closing an account with a million old tickets. It needs rules that look through links (connections between records, such as a ticket and the organization it belongs to), and the owner postponed those on 16 December. Section 7 keeps a summary.</blockquote>
+<blockquote><strong>The decision.</strong> For each kind of ticket, administrators list which states mean "finished" and which mean "on hold". A "least busy" rule, which an administrator sets up, then gives each new ticket to the person with the fewest tickets they can work on now.</blockquote>
+<blockquote><strong>Status: accepted on 25 December 2026,</strong> except the part set aside. The design was reviewed on 16 December. This version fits it to two decisions accepted since then: <a href="ADR-019-A1-explained.html">fair assignment (A1)</a> and <a href="ADR-019-A3-explained.html">actions and rules for each kind of record (A3)</a>.
+<br><strong>Set aside, not accepted:</strong> a second part, about closing an account with a million old tickets. It needs rules that look through links (connections between records, such as a ticket and the organization it belongs to), and the owner postponed those on 16 December. Section 7 keeps a summary.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
@@ -47,7 +47,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>In any other state</td><td>No</td><td>Yes</td></tr>
 </table>
 <p>A state nobody put on a list counts as active work. So a forgotten state can make someone look busier, and an administrator can see that in the lists and correct it.</p>
-<p>A ticket wakes when someone changes its state, or on a date the administrator set up. It stays with the same person, even if they are away, and counts as their work again.</p>
+<p>A ticket wakes when someone changes its state, or when a date in the ticket is reached, if the administrator set up a workflow for that. It stays with the same person, even if they are away, and counts as their work again.</p>
 
 <h2>3. How busy someone is</h2>
 <figure>
@@ -89,19 +89,19 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>6. How it ships</h2>
-<p>In three releases that haven't been started. The first teaches the system the two lists but still refuses them. The second counts with them on a test system. The third lets administrators publish them, together with the "least busy" rules. A "least busy" rule can't be published while the "finished" list is missing or empty.</p>
+<p>In three releases that haven't been started. The first teaches the system the two lists, but an administrator who tries to save them still gets an error. The second counts with them on a test system. The third lets administrators publish them, together with the "least busy" rules. A "least busy" rule can't be published while the "finished" list is missing or empty.</p>
 <p>The lists take the place of the "open" list, which was never built, so no customer has to change over.</p>
 
 <h2>7. Set aside: closing an account with a million old tickets</h2>
 <p><strong>The problem:</strong> a rule such as "close the account only if no ticket is unfinished" would read the finished tickets too and give up after 1,000. An organization with a million closed tickets could never be closed.</p>
 <p><strong>The design we keep:</strong> each connection between two records carries a small mark when the record at one end is finished, so the system can skip it without opening it. The mark is either right or missing, and a missing mark only means the system opens the ticket and looks.</p>
-<p><strong>Why it waits:</strong> the owner postponed rules that look through links until a customer needs one that a field on the ticket can't handle. The design was reviewed, but its speed was never tested, and it must first be fitted to the newer design of one document per kind of record. Nothing in this decision's first part depends on it. When it restarts, a ticket on hold will count as unfinished, so it will stop an account from being closed.</p>
+<p><strong>Why it waits:</strong> the owner postponed rules that look through links until a customer needs one that a field on the ticket can't handle. The design was reviewed, but its speed was never tested, and it must first be fitted to the newer design (A3), in which each kind of record has its own set of rules instead of one set shared by all. Nothing in this decision's first part depends on it. When it restarts, a ticket on hold will count as unfinished, so it will stop an account from being closed.</p>
 
 <h2>8. Evidence</h2>
 <ul>
-<li><strong>Read, not run:</strong> we compared the two lists with the accepted designs for fair assignment and for rules on each kind of record. No table and no database code changes, because the kept count already covers every state.</li>
+<li><strong>Read, not run:</strong> we compared the two lists with A1 and A3. A1 plans a table that keeps, for each person, the number of tickets in every state. It isn't built yet either. The two lists need no change to that plan, because it already covers every state.</li>
 <li><strong>Not measured:</strong> the count now also looks at a person's finished and on-hold totals, at most one more row for each state. We expect that to cost little, but haven't tested it.</li>
-<li><strong>Reviews:</strong> the technical architect, the database specialist and the security reviewer reviewed the design on 16 December. The technical architect still has to check this version's changes.</li>
+<li><strong>Reviews:</strong> the technical architect, the database specialist and the security reviewer reviewed the design on 16 December. The technical architect checked this version against A1 and A3 on 25 December, and the three additions they asked for are in.</li>
 <li><strong>For the part set aside:</strong> tests of correctness are archived with the decision record. Its speed test was not run.</li>
 </ul>
 </main></body></html>

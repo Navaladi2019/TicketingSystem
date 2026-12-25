@@ -2231,6 +2231,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-011-E2-suspended-tenant-state.md#residual">ADR-011-E2</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1592-03 (many tickets on hold)</td>
+<td>🟡 Low</td>
+<td>Someone who puts many tickets on hold looks idle and gets more.</td>
+<td>Accepted with ADR-019-A2 (ACCEPTED 2026-12-25, TICK-1592)</td>
+<td>Technical Lead</td>
+<td>A tenant reports it</td>
+<td><a href="../../../docs/adr/ADR-019-A2-unfinished-links-and-load.md#residual-risk">ADR-019-A2</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1595-01 (tightened criteria miss published workflows)</td>
 <td>🟠 Medium</td>
 <td>Tightening an action's criteria doesn't reach <code>action</code> steps of workflow versions published before, and criteria are their only gate. The report names those versions. <strong>Removing</strong> the action doesn't reach them either. Republishing covers new runs only. No API route stops a run, so an old one can act until it ends. Already so in D9.</td>

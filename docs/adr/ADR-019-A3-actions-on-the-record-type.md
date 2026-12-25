@@ -16,7 +16,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 
 > **Status: ACCEPTED, 2026-12-17,** by the Solution Architect (TICK-1595). The owner (vknavaladi) approved the direction the same day. The Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist approve the revised text, and the CTO settled the one disagreement ([reviews and answers](ADR-019/A3/critique/)). ADR-019-A1, which it also amends, merged first (PR #1315, 2026-12-21).
 >
-> **Amendment proposed: [[ADR-019-A2-unfinished-links-and-load]]** (PROPOSED 2026-12-25, TICK-1592): `finished_states` and `paused_states` take the place of `open_states` in the document (A3-2, A3-4, A3-13), as open point 4 below foresees.
+> **Amended by [[ADR-019-A2-unfinished-links-and-load]]** (ACCEPTED 2026-12-25, TICK-1592): `finished_states` and `paused_states` take the place of `open_states` in the document (A3-2, A3-4, A3-13), as open point 4 below foresees.
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
