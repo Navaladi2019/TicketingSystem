@@ -256,6 +256,10 @@ func TestTwoCallbacksAtOnce(t *testing.T) {
 	if n := strings.Count(strings.Join(to, " "), pageDone); n != 1 || e.count(t, "external_session", e.a) != 1 {
 		t.Errorf("answers %q, %d sessions, want one of each", to, e.count(t, "external_session", e.a))
 	}
+	// The company refuses a code sent twice; ours must not get that far.
+	if n := c.Calls().Token; n != 1 {
+		t.Errorf("the company was asked %d times, want once", n)
+	}
 
 	// Two attempts of a new person at once make one person.
 	var qs [4]url.Values
@@ -634,6 +638,15 @@ func TestOneAddressThroughCompanies(t *testing.T) {
 	}
 	e.refused(t, "the disabled one again", reasonPerson, func() *httptest.ResponseRecorder { return e.throughCompany(t, atA, hostA, idA, c, anaClaims()) })
 	wantRedirect(t, "the one at B again", e.throughCompany(t, atB, hostB, idB, c, anaClaims()), pageDone)
+
+	// Two companies may give the same subject to different people.
+	other := oidctest.New(t)
+	e.reach(t, "", c, other)
+	second := e.connect(t, e.a, other.Issuer, conn{admits: true})
+	wantRedirect(t, "the same subject at another company", e.throughCompany(t, &browser{}, hostA, second, other, anaClaims()), pageDone)
+	if n := scalar[int](t, e, "SELECT count(DISTINCT principal_id) FROM external_identity"); n != 4 {
+		t.Errorf("%d people, want 4", n)
+	}
 }
 
 // The client secret of a connection comes from its own tenant's folder or from
