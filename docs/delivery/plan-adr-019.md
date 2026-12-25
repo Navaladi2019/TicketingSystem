@@ -15,6 +15,8 @@ owner: Technical Lead
 >
 > **Revised 2026-12-25 for ADR-019-A2 (TICK-1650), lists and load only.** A record type's document lists its `finished_states` and its `paused_states`, in place of A1's one list of open states. `least_open` picks the person with the fewest records on neither list (D-19-19). No task is added, moved or released, and the estimate stays. A2-n and A2-Tn are its rules and tests. Its links part is set aside, and nothing here plans it.
 
+> **Order, 2026-12-25 ([PLAN-024](plan-adr-024.md), D-24-1):** the run view (S85, TICK-1677) goes between S80 and S81 if it can start when S80 merges. Whichever of S85 and S81 comes second joins the two up (D-24-5).
+
 ## Summary
 
 **What ships:** five stories under the feature TICK-1565. S77 and S78 are done: a workflow can start on a date, and only when a condition is true. S80 lets people run named actions, and S81 and S82 route tickets by a table of rules. S83 and S84 (typed links) are postponed (D-19-11). S80 to S82 name their tasks here; those are written in full just before each story starts (D-19-4).
