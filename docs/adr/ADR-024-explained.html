@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-024 · issue TICK-1563 · from RFC-050 · if this page and the ADR disagree, the ADR wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-024 · issue TICK-1563 · from RFC-050 · if this page and the ADR disagree, the ADR wins</span>
 
 <h1>Draw a workflow, see what it did, and stop or retry it</h1>
 
@@ -32,10 +32,10 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>Let a customer's administrator build a workflow (a series of automatic steps, such as "assign, wait two days, escalate") on a screen. Let staff see on a ticket what its workflow is doing and how it ended.</dd>
 <dt>Today</dt><dd>A workflow can only be sent to us as a hand-written file. When one fails, nothing says so: it looks as if it is still running. Only our own operators can stop one.</dd>
-<dt>What's new</dt><dd>A drawing screen, with a list view that works by keyboard alone. A check that names every problem before publishing. The workflow's state on each ticket. Buttons for administrators to stop a running workflow, or to retry a failed one.</dd>
+<dt>What's new</dt><dd>A drawing screen, with a list view that works by keyboard alone. A check that names every problem before the workflow is published, that is, before it starts to run. The workflow's state on each ticket. Buttons for administrators to stop a running workflow, or to retry a failed one.</dd>
 <dt>Who is affected</dt><dd>Administrators who set up workflows, and staff who work on tickets. The person who raised a request sees nothing new in this release. No customer uses the product yet, so nothing has to be converted.</dd>
-<dt>Risks</dt><dd>A state such as "failed" can hint at something a person isn't allowed to see. A workflow that our operators end can look as if it is still waiting, for up to 30 days. We haven't yet tested whether the storage is fast enough with 800,000 records.</dd>
-<dt>How we'll know it worked</dt><dd>A whole workflow can be built by keyboard. A stopped workflow never writes again. A retry never makes the same change twice. People see only what they are allowed to see. Each of these gets an automatic test.</dd>
+<dt>Risks</dt><dd>A state such as "failed" can hint that a ticket took a path the reader isn't allowed to see, though never the value behind it; we accept that. If our own staff end a workflow by hand while it waits, it looks as if it is still waiting until that wait is over, at most 30 days. An administrator's stop shows at once. We still have to test whether these screens stay fast with 800,000 tickets.</dd>
+<dt>How we'll know it worked</dt><dd>A whole workflow can be built by keyboard. A stopped workflow never changes a ticket again. A retry goes on from the step that failed and never makes the same change twice. No screen shows a step that would reveal a field the reader may not see. A test for each of these runs with every change to the code.</dd>
 </dl>
 
 <h2>2. The problem in more detail</h2>

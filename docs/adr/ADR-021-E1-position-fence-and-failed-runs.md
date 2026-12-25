@@ -2,7 +2,7 @@
 type: adr-erratum
 id: ADR-021-E1
 title: "Erratum E1 to ADR-021: a late attempt can't move a run's saved position backwards, and a failed run closes its row"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-25
 issue: TICK-1563
 rfc: RFC-050 rev 1, section 15 (docs/adr/ADR-024/rfc/RFC-050-workflow-builder-and-run-view.md), changed by the CTO's ruling of 2026-12-25
@@ -12,7 +12,7 @@ amends: "[[ADR-021-customer-pods]] 'Saving workflow positions' (rows Position an
 
 # ADR-021 erratum E1: the saved position never goes backwards
 
-**Status: PROPOSED, 2026-12-25,** in the same PR as [ADR-024](ADR-024-workflow-builder-and-run-view.md), which decides the rule. The Technical Architect found the gap, and the CTO ruled on the wording. The Postgres reviewer found the first text correct; the ruling changed it afterwards.
+**Status: ACCEPTED, 2026-12-25** by the Solution Architect, in the same PR as [ADR-024](ADR-024-workflow-builder-and-run-view.md), which decides the rule. The Technical Architect found the gap, and the CTO ruled on the wording. The Postgres reviewer found the first text correct; the ruling changed it afterwards.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9: I7 (nothing happens twice) is touched and gets stronger. Nothing else is touched.
 

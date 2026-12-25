@@ -24,18 +24,18 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-021-E1 · issue TICK-1563 · ships with ADR-024 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-021-E1 · issue TICK-1563 · ships with ADR-024 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>A run's saved step never goes backwards</h1>
 
 <h2>1. In plain words</h2>
 <dl>
 <dt>Goal</dt><dd>Always know the right step of every running workflow (a series of automatic steps on a ticket), so that it can carry on from there.</dd>
-<dt>Today</dt><dd>ADR-021 decided to save the step each run is on, so that a customer can be moved to another copy of our platform. It isn't built yet. The text didn't say what happens if a delayed save arrives after a newer one.</dd>
-<dt>What's new</dt><dd>Every save says which step it continues from. If the run has moved on, the save is refused. And a workflow that fails is now recorded as failed, where before it looked open for good.</dd>
-<dt>Who is affected</dt><dd>Nobody notices anything. It adds to one planned task, TICK-1589.</dd>
-<dt>Risks</dt><dd>A run that our operators end by hand still looks open until its current wait ends, at most 30 days.</dd>
-<dt>How we'll know it worked</dt><dd>A test holds one save back, lets newer ones pass, then releases it. The saved step must not change.</dd>
+<dt>Today</dt><dd>An earlier decision (ADR-021) says that our database will store the step each run is on. A run is one workflow working on one ticket. We need this to move a customer to another copy of our platform without losing work. It isn't built yet, and the text didn't say what happens if a delayed save arrives after a newer one. Also, a workflow that fails looks today as if it is still going.</dd>
+<dt>What's new</dt><dd>Every save says which step it continues from. If the run has moved on, the save is refused and thrown away, and the run goes on normally. A workflow that fails will be recorded as failed.</dd>
+<dt>Who is affected</dt><dd>No user sees a change from this alone. The planned task that stores the step (TICK-1589) gets a little bigger.</dd>
+<dt>Risks</dt><dd>If our own staff end a run by hand while it waits, for example for an approval, it looks unfinished until that wait would have ended, at most 30 days.</dd>
+<dt>How we'll know it worked</dt><dd>A test holds one save back, lets newer ones pass, then releases it. The late save must change nothing.</dd>
 </dl>
 
 <h2>2. The problem</h2>

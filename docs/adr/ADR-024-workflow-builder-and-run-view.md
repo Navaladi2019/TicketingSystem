@@ -2,7 +2,7 @@
 type: adr
 id: ADR-024
 title: "Workflow builder and run view: draw and publish a workflow on screen, see what each run did, and stop or retry it"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-25
 issue: TICK-1563
 rfc: RFC-050 rev 1 (docs/adr/ADR-024/rfc/RFC-050-workflow-builder-and-run-view.md; rev 0 in rfc/rev-0/)
@@ -13,22 +13,27 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 # ADR-024: workflow builder and run view
 
-**Status: PROPOSED, 2026-12-25.** The CTO approved RFC-050 and closed the last blocking item. The CTO's five rulings and the reviewers' last points are written in below. SP-3, the storage test, hasn't run yet (TICK-1654). It decides one index and must pass before the step log is built.
+**Status: ACCEPTED, 2026-12-25** by the Solution Architect, after the CTO closed the debate and the comprehension check. The CTO read this text, agreed with four additions beyond the rulings, and tightened the update policy. The CTO's five rulings and the reviewers' last points are written in below. SP-3, the storage test, hasn't run yet (TICK-1654). It decides one index and must pass before the step log is built.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". That number was already taken by the open PR for connectors and stored secrets, so this is ADR-024.
 
-**What changes:** an administrator draws a workflow on a screen instead of sending a file to our API. Staff who can read a record can see where its workflow is and how it ended. An administrator can stop a running workflow, or retry a failed one.
+**What changes:** an administrator draws a workflow (a series of automatic steps) on a screen instead of sending us a hand-written file. Staff who can open a ticket, or any other record, can see whether its workflow is running and how it ended. An administrator can stop a running workflow, or retry a failed one.
 **Why:** today there is no workflow screen at all. When a workflow run fails, we store nothing that says so: it looks as if it is still running. Nobody but our own operators can stop one.
-**What you'll see when it's done:** you draw "new network incident, assign to the network team, wait two days, escalate", check it, and publish it. On a ticket you see whether its workflow is running, waiting, stopped or failed, or how it ended, such as "Finished: Approved". An administrator also sees the step, the reason, and buttons to stop or retry.
+**What you'll see when it's done:** as an administrator, you draw "new network incident, assign to the network team, wait two days, escalate", check it, and publish it, so that it starts to run. On a ticket, staff see whether its workflow is running, waiting, stopped or failed, or how it ended, such as "Finished: Approved". An administrator also sees the step, the reason, and buttons to stop or retry.
 
 **Codes used below:**
 - **Tenant** = one customer. **Definition** = a published workflow. **Run** = one execution of it for one record. **`workflow_ref`** = our table with one row per run. **Mask** = the fields a reader may not see.
 - **Temporal** = the engine that keeps long runs alive. **Interpreter** = our Temporal workflow that executes definitions. **`NextStep`** and **`ApplyStep`** = its two activities: the first decides what comes next, the second writes to the record. **Walk** = one `NextStep` call: it passes conditions and branches until it reaches a step that waits, writes or ends. **Attempt** = one try of an activity. **Way out** = the edge a step leaves by, such as `next` or `on_rejected`. **Continue-as-new** = a long run starting again under the same id with a fresh history.
 - **Position** = the step a run is on, saved in `workflow_ref` ([ADR-021](ADR-021-customer-pods.md), not built). **Fence** = the check that refuses a late write. **Outbox** = the table a change uses to book follow-up work. **Relay** = the process that sends it. **Write key** = the unique value that stops the same change being saved twice.
-- **Action** = a named change with conditions, and **pin** = the version of the actions a workflow was published against ([ADR-019-A3](ADR-019-A3-actions-on-the-record-type.md)). **Loop limit** = the rule that stops workflows from starting each other without end.
-- **`nava_app`**, **`nava_worker`** = the database roles of our API and of the workflow service.
+- **Action** = a named change with conditions, and **pin** = the version of the actions a workflow was published against ([ADR-019-A3](ADR-019-A3-actions-on-the-record-type.md)). **Loop limit** = the rule that stops workflows from starting each other without end; a **loop stop** is a run it ended.
+- **Step types today:** `condition`, `branch`, `timer`, `wait_signal`, `update_record` (writes fields) and `end`. S80 to S82 add `action` (runs an action) and `rules` (picks a team or person from a table).
+- **Start row** = the outbox row that starts a run. It is waiting, sent, or dead (given up after too many tries). **`signal_seq`** = the counter that numbers the messages sent to a run (TICK-1345).
+- **Tenant admin** = the customer's administrator. **Auditor** = a customer's role that may read the audit log. **Requester** = the person who raised the ticket. **Outside user** = someone without a staff account ([ADR-017](ADR-017-outside-users.md)).
+- **`nava-core`**, **`nava-worker`** = our API service and our workflow service. **`nava_app`**, **`nava_worker`** = their database roles.
+- **Guard** = the check that lets only ids into Temporal's history. **`GetVersion`** = Temporal's switch that keeps runs started under old code on the old path. **Replay** = Temporal re-running workflow code over a run's history. **Suspended** = a tenant whose work is paused by our operators. **Purge** = the job that deletes expired rows; a run goes 30 days after it closes.
+- **Board** = the screen that counts one workflow's runs per step. **Stitch** = the tool our screens are designed in.
 - **D-n** decisions, **CI-n** tests, **R-n** risks. **SP-1 to SP-3** = spikes (small experiments). **S38**, **S80 to S82** = stories: AI agent steps; actions and rules. **RFC §n** = a section of the [archived RFC](ADR-024/rfc/RFC-050-workflow-builder-and-run-view.md), which holds the detail. This ADR wins where they differ.
 
 ## Decision
@@ -39,17 +44,17 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 | **D2 · canvas** | `@xyflow/react` 13.1.0 (React Flow) in one console component, `WorkflowCanvas`, with `@dagrejs/dagre` 3.1.5 for the layout. Both are MIT-licensed. |
 | **D3 · outline** | Everything the canvas does can also be done by keyboard in a tree view (RFC §4, "Outline"). |
 | **D4 · forms from the server** | `GET /workflow-step-types` returns the form of each step that publish accepts today. |
-| **D5 · drafts and checks** | One saved draft per workflow. `draft:check` writes nothing and gives a code for each problem. Publishing answers 409 if the workflow or its actions changed meanwhile. A definition can be switched off. **Added:** the check warns `result_hidden_for_some`: "Some people who can open this record won't see the result." |
+| **D5 · drafts and checks** | One saved draft per workflow. `draft:check` writes nothing and gives a code for each problem. Publishing answers 409 if the workflow or its actions changed meanwhile. A definition can be switched off: nothing new starts, and open runs go on. **Added:** the check warns `result_hidden_for_some`: "Some people who can open this record won't see the result." |
 | **D6 · position and log** | The position says where a run is. `workflow_walk_log`, one row per walk, says how it got there. Both hold ids, fixed codes and times, never field values. [A fence](#the-fence-d6) refuses late attempts in both. |
 | **D7 · outcome** | `workflow_ref` gains `outcome` (`completed`, `failed`, `stopped`), the failed step and a fixed code. An hourly check finds [dead runs](#dead-runs-d7). |
-| **D8 · who sees what** | Staff see a run's name, state and result. Tenant admins also see steps, times and codes. A step after a choice the reader can't check is hidden. [Rules](#who-sees-what-d8). |
+| **D8 · who sees what** | Staff see a run's name, state and result. Tenant admins also see steps, times and the reason of a failure (a fixed code). A step after a choice the reader can't check is hidden. [Rules](#who-sees-what-d8). |
 | **D9 · retry** | A person who is a tenant admin and can read the record retries a failed run, once per run, from the failed step, with the first run's write key. Never after a loop stop. [Locks and rights](#stop-and-retry-d9-d11). |
 | **D10 · AI drafting** | Later, with its own amendment. AI may fill a draft; a person publishes. |
 | **D11 · stop** | The same people may stop an open run. PostgreSQL marks it stopped, and every later write is refused. Nothing is undone, and stopping is final. Temporal isn't called. |
 | **D12 · business result** | An `end` step may carry a result such as `approved`. It shows on the ticket and the run page. If it is hidden from the reader, the answer is the same as for an `end` step without a result. |
 | **D13 · one package per step type** | Schema, form, ways out, handler, guard rule, suspension rule and the fields its decision reads are registered in one place; a test fails if one is missing. **Added:** the decision code receives **only** the fields it lists, so an unlisted read finds nothing. The part that workflow code imports never ranges over a Go map, because map order is random and would break replay; a lint rule or test enforces it. The checklist names the guard's `directiveOK`, which a new kind of instruction must extend. |
 | **D14 · a refused `update_record`** | It may take an optional way out, `on_rejected`. A loop stop, a refused right or a technical fault still fails the run. |
-| **D15 · four design rules** | No ticket words in the format or API. D13. The interpreter reaches records only through its three ports. Calls to other applications go through TICK-20's ports. |
+| **D15 · four design rules** | No ticket words in the format or API. D13. The interpreter reaches records only through its three ports: `RecordReader`, `RecordWriter` and `DefinitionStore`. Calls to other applications go through the connector ports that TICK-20 will build, never straight from a step. |
 
 ### The fence (D6)
 
@@ -63,9 +68,9 @@ A **late attempt** is a try that Temporal has given up on, but whose database co
 | The saved step is the one this walk starts from: `from_step_id`, or the walk's own first step if it has none | Every next walk. A continue-as-new |
 | It is the same walk (same `walk_step_id`), and (`ScheduledTime`, `Attempt`) isn't older than the stored pair | A repeat, also one scheduled again after a suspension |
 
-- **One exception to the second row:** the same first step, an **equal** `ScheduledTime` and a lower `Attempt` is refused. Without it, a late attempt would pass when a walk ends at the step where it began. Equal times mean one and the same activity, so this can't refuse a real walk.
+- **One exception to the second row:** the walk begins at the stored `walk_step_id`, with an **equal** `ScheduledTime` and a lower `Attempt`: refused. Without it, a late attempt would pass when a walk ends at the step where it began. Equal times mean one and the same activity, so this can't refuse a real walk.
 - **Why it holds:** definitions have no loops, so the saved step never equals the start of an older walk again. SQL and eleven cases: [check.sql](ADR-024/spikes/solution-architect/adr/check.sql).
-- **The log is written only if the position update changed a row.** If it changed none: run closed → `run_closed`, not retried; late attempt → a retryable error that Temporal no longer waits for; no row → fails, as today.
+- **The log is written only if the position update changed a row.** If it changed none: run closed → `run_closed`, not retried; late attempt → a retryable error that Temporal no longer waits for; no row → `NextStep` fails, as today.
 - **`from_step_id` and `from_exit` in `StepRef` are a second change to workflow code.** They need no `GetVersion`, because replay compares an activity's id and type, not its input. They must ship in the **same release** as the saved position. Otherwise a walk without them would be refused.
 - **A run open at the upgrade** gets its first log row in the middle. If the first row isn't the start step and the run isn't a retry, the page says "Earlier steps not recorded".
 
@@ -79,7 +84,7 @@ closed_at IS NULL AND COALESCE(wait_until, walk_scheduled_at, created_at) < now(
 
 | Temporal says | We do |
 |---|---|
-| Running | Nothing. If its workflow task keeps failing, set `needs_attention_at` and raise an alert. The run's next position write clears it |
+| Running | Nothing. If its workflow task keeps failing, set `needs_attention_at` and alert our operators. The plan sets after how many failures. The run's next position write clears it |
 | Failed or timed out | Close as `failed`, without a step |
 | Terminated or cancelled | Close as `stopped` |
 | Completed | Close **without an outcome**: "result not recorded" |
@@ -97,13 +102,15 @@ closed_at IS NULL AND COALESCE(wait_until, walk_scheduled_at, created_at) < now(
 | **`ApplyStep`** | Right after the record lock and before the write, it reads its run's row `FOR SHARE`. It writes only if the row **exists and is open**. Missing counts as closed: a run stopped while its tenant is suspended could be purged before the tenant comes back. `run_closed` isn't retried |
 | **Stop** | Locks the run row, sets `closed_at` and `outcome = 'stopped'`, and writes the audit entry, in one transaction. An already closed run: 409 `run_closed` |
 | **Retry** | Locks the **record** first, then reads the failed run, checks it, and books the new start |
-| **Rights** | `nava_app` gets `UPDATE (closed_at, outcome)` on `workflow_ref`, plus TICK-1345's `signal_seq`. Its policy allows only its own tenant's **open** runs, and the only way it can close one is as `stopped` |
+| **Rights** | `nava_app` gets `UPDATE (closed_at, outcome)` on `workflow_ref`, plus TICK-1345's `signal_seq`. Its policy allows only its own tenant's **open** runs, and the only way it can close one is as `stopped`. It can't set an outcome on a run that stays open, because a wrong `failed` would put a running workflow among the failed runs |
 | **Audit** | `stop` and `retry` on `workflow_run`: the person, the run ids and the record. No workflow or step, because audit lists aren't filtered by D8 |
 
 ```sql
 CREATE POLICY workflow_ref_app_update ON workflow_ref FOR UPDATE TO nava_app
   USING      (tenant_id = <tenant setting> AND closed_at IS NULL)
-  WITH CHECK (tenant_id = <tenant setting> AND (closed_at IS NULL OR outcome = 'stopped'));
+  WITH CHECK (tenant_id = <tenant setting>
+    AND ((closed_at IS NULL AND outcome IS NULL)
+      OR (closed_at IS NOT NULL AND outcome = 'stopped')));
 ```
 
 **How retry locks a closed run without wider rights: it doesn't lock that row.** PostgreSQL applies the update policy to `FOR UPDATE` and `FOR SHARE` too, so with this policy a closed run can't be row-locked by the API. Three things do the job instead:
@@ -113,18 +120,26 @@ CREATE POLICY workflow_ref_app_update ON workflow_ref FOR UPDATE TO nava_app
 
 I ran this on PostgreSQL 16.10: tenant A can't stop, lock or read tenant B's run; the API can't reopen or change a closed run; of two retries at once, one starts; a late `ApplyStep` and a retry don't deadlock ([output](ADR-024/spikes/solution-architect/adr/output.txt)).
 
-- **`ClaimRetryStart` amends ADR-001-A5 (A5-6).** It is a third way to claim a start. It begins a new loop count, only for a person, once per failed run, and never after a loop stop (code `loop_limit`). A guard test allows it only in this route. It gets no amendment of its own, as `ClaimRootStart` in ADR-019 didn't; A5-6 carries a note.
+- **`ClaimRetryStart` amends ADR-001-A5 (A5-6).** To "claim" a start is to book it once for a record, workflow and origin (the change that set off the chain), which is how the loop limit works (I9). A save uses `ClaimStart` and keeps the origin. The date sweep uses `ClaimRootStart` and begins a new one. A retry uses `ClaimRetryStart` and also begins a new one, only for a person, once per failed run, and never after a loop stop (code `loop_limit`). A guard test allows it only in this route. The change to A5-6 is recorded here and as a note in [ADR-001-A5](ADR-001-A5-i9-cycle-suppress-start.md), without a separate amendment document.
 - **A retry copies its chain of starters** (see D8). If the failed step is hidden from the admin, a refusal gives no reason.
 - **For S38 (AI child runs), as acceptance conditions:** a stop locks the parent and then looks for its children in a **second** statement. Whatever starts a child first reads the parent `FOR SHARE` and refuses if it isn't open. A stop also cancels an external agent's task, and a suggestion of a stopped run can't be accepted.
 
 ### Who sees what (D8)
 
-RFC §4 ("Who sees what") has the table of hidden choices and eleven rules. Added or changed since:
+**A choice** is a condition, a branch, the trigger (what starts the workflow, with its optional condition), or a step with several ways out. **It is hidden from a reader if it depends on a field their mask hides.** If we can't tell which fields it depends on, it is hidden too. The table in RFC §4 ("Who sees what") lists the exact cases, and it stands.
 
-- **The person who raised the request gets no answer about its runs in this release.** `GET /records/{entity}/{id}/runs` answers them 403, and `GET /workflow-runs/{id}` the 404 of an unknown run. Tenant admins and auditors are the exception, since the board shows them the run anyway.
-- **Chain of starters:** each run stores the definition version and step of **every** run above it, not only the last, because older runs are purged. If any link is hidden from a reader, the run is hidden.
-- **Needs attention:** admins see it, if the run isn't hidden from them. Everyone else sees "Status unknown".
-- **Auditors get a new right:** they may read runs and the board, only for records they can read. They can't stop, retry or edit.
+| If a hidden choice is | Then |
+|---|---|
+| On any path from the definition's start to a step | That step is hidden, also in a retried run that began later. So are a result on it, and its failure code |
+| The trigger | The whole run is hidden: missing from lists and counts, and 404 |
+| Anywhere in the definition | "Waiting" shows as "Running", and end times are left out |
+
+A reader must first be able to read the record. Otherwise the answer is the 404 of an unknown run. Added or changed since the RFC:
+
+- **The person who raised the request gets no answer about its runs in this release.** `GET /records/{entity}/{id}/runs` answers them 403, and `GET /workflow-runs/{id}` the 404 of an unknown run. A tenant admin or auditor who raised the request does get an answer, since the board shows them the run anyway.
+- **Chain of starters:** one workflow can start another. Each run stores the definition version and step of **every** run above it, not only the last, because older runs are purged. If any of those steps or runs is hidden from a reader, the run is hidden.
+- **Needs attention** (Temporal keeps failing to continue the run; see [Dead runs](#dead-runs-d7)): admins see it, if the run isn't hidden from them. Everyone else sees "Status unknown".
+- **Auditors get a new right:** they see what a tenant admin sees of runs and the board, only for records they can read. They can't stop, retry or edit.
 
 ### Storage
 
@@ -165,9 +180,9 @@ The run page links to the audit log for who stopped it.
 | **4. AI drafting** | D10 | Its own amendment |
 
 - **TICK-1589 grows:** outcome and codes, the two failed histories first, the fence with `walk_step_id`, `from_*`, `definition_id`, and the closed check. [ADR-021-E1](ADR-021-E1-position-fence-and-failed-runs.md) says so in ADR-021.
-- **Order at the upgrade:** stop all old workers first. The stop route opens only when every worker has the closed check. The retry route opens one release after relays and workers understand the new start row.
+- **Order at the upgrade:** stop all old workers first; open runs wait in Temporal and the outbox meanwhile. The stop route ships in the same release as the closed check, or later, so no old worker is left when it opens. The retry route opens one release after relays and workers understand the new start row.
 
-**Acceptance tests:** CI-1 to CI-16 in RFC §8, changed as follows.
+**Acceptance tests:** CI-1 to CI-16 in RFC §8, which cover the builder, the check, the position and log, outcome, hiding, retry, stop and the hourly check. Changed as follows; the others stand.
 
 | CI | Now also proves |
 |---|---|
@@ -177,7 +192,7 @@ The run page links to the audit log for who stopped it.
 | **11** | The eleven fence cases: a next walk and a continue-as-new, each with a clock that went backwards; the same walk scheduled again after a suspension; every late attempt refused. **Without the fence it must fail** |
 | **13** | A stopped run whose row was purged during a suspension writes nothing. `run_closed` isn't retried |
 | **14** | A run that died on a writing step is found. An unknown id: start waiting → untouched; start sent, dead or purged → closed without an outcome |
-| **Isolation suite** | Tenant A can't stop, lock, retry or read tenant B's run. `nava_app` can't reopen a closed run, close one as anything but `stopped`, or write any other column |
+| **Isolation suite** | Tenant A can't stop, lock, retry or read tenant B's run. `nava_app` can't reopen a closed run, close one as anything but `stopped`, set an `outcome` on a run that stays open, or write any other column |
 
 ## API test scenarios
 
@@ -196,7 +211,7 @@ Routes: RFC §5. For all: another tenant's key or id is 404, an outside user is 
 
 | # | Residual | Owner | Revisit trigger |
 |---|---|---|---|
-| R1 | The log and indexes add work to every walk | Postgres & Data Modeling Specialist | SP-3 misses a limit |
+| R1 | The log and indexes add work to every walk. If SP-3 misses its limits for writes (RFC §9), we take the smaller index, and then leave out the log | Postgres & Data Modeling Specialist | SP-3 misses a limit |
 | R2 | React Flow asks us to keep its small attribution link unless we subscribe. We keep it | Solution Architect | The owner wants it removed |
 | R3 | The canvas invites workflows too big to understand | Technical Lead | Tenants approach 200 steps |
 | R4 | A retry acts on a record that changed since the failure; earlier conditions aren't checked again | Solution Architect | A retry causes a wrong change |
@@ -207,7 +222,7 @@ Routes: RFC §5. For all: another tenant's key or id is 404, an outside user is 
 | R9 | 30 days after a run closes, nobody can tell which workflow was stopped or retried | Security & Multi-Tenancy Reviewer | An auditor needs it |
 | R10 | Many agents may never see a result, because one hidden field can hide it. The warning in D5 tells the author | Solution Architect | Tenants report missing results |
 
-R4 to R9, and two smaller ones, are in the [accepted-risks register](../security/accepted-risks.md) as `AR-TICK-1563-01` to `-08`.
+R4 to R9 are in the [accepted-risks register](../security/accepted-risks.md) as `AR-TICK-1563-01` to `-08`, with two more: a workflow author can already copy a hidden value into a visible field, and `draft:check` counts open runs on records the admin can't read.
 
 **Not verified:** SP-3's limits; the hourly check's load on Temporal; the full CI-11 with a real late commit.
 

@@ -29,10 +29,15 @@ UPDATE 0
 1c reopen or change the failed run: expect UPDATE 0
 UPDATE 0
 1d close an open run as completed: expect a policy error
+1d2 set an outcome on a run that stays open: expect two policy errors
+ERROR:  new row violates row-level security policy for table "workflow_ref"
+ERROR:  new row violates row-level security policy for table "workflow_ref"
+1d3 close an open run without an outcome: expect a policy error
+ERROR:  new row violates row-level security policy for table "workflow_ref"
 ERROR:  new row violates row-level security policy for table "workflow_ref"
 1e write the position: expect permission denied
-ERROR:  permission denied for table workflow_ref
 1f stop, lock and read a run of tenant B: expect UPDATE 0, 0 rows, 0 rows
+ERROR:  permission denied for table workflow_ref
 UPDATE 0
  outcome
 ---------

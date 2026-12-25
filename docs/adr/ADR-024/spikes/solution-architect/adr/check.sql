@@ -16,7 +16,8 @@ CREATE POLICY uw ON workflow_ref FOR UPDATE TO nava_worker USING (tenant_id = NU
 -- the new policy
 CREATE POLICY workflow_ref_app_stop ON workflow_ref FOR UPDATE TO nava_app
   USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid AND closed_at IS NULL)
-  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid AND (closed_at IS NULL OR outcome = 'stopped'));
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid 
+    AND ((closed_at IS NULL AND outcome IS NULL) OR (closed_at IS NOT NULL AND outcome = 'stopped')));
 GRANT SELECT, INSERT ON workflow_ref, records TO nava_app, nava_worker;
 GRANT UPDATE (version) ON records TO nava_app, nava_worker;
 GRANT UPDATE (closed_at, outcome) ON workflow_ref TO nava_app;
@@ -40,6 +41,11 @@ UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE outbox_id::
 UPDATE workflow_ref SET closed_at = NULL, outcome = NULL WHERE outbox_id::text LIKE '%a2';
 \echo 1d close an open run as completed: expect a policy error
 UPDATE workflow_ref SET closed_at = now(), outcome = 'completed' WHERE outbox_id::text LIKE '%a3';
+\echo 1d2 set an outcome on a run that stays open: expect two policy errors
+UPDATE workflow_ref SET outcome = 'failed' WHERE outbox_id::text LIKE '%a3';
+UPDATE workflow_ref SET outcome = 'stopped' WHERE outbox_id::text LIKE '%a3';
+\echo 1d3 close an open run without an outcome: expect a policy error
+UPDATE workflow_ref SET closed_at = now() WHERE outbox_id::text LIKE '%a3';
 \echo 1e write the position: expect permission denied
 UPDATE workflow_ref SET step_id = NULL WHERE outbox_id::text LIKE '%a3';
 \echo 1f stop, lock and read a run of tenant B: expect UPDATE 0, 0 rows, 0 rows
