@@ -5,7 +5,7 @@ title: Implementing ADR-012 (AI in durable workflows)
 adr: "[[ADR-012-ai-in-workflows]] (ACCEPTED 2026-12-08, TICK-1311; docs PR #1166, `main` at `0506faa3d`)"
 amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449)"
 issue: TICK-1327 (plan), TICK-1311 (design record)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, waiting for the plan verdict on TICK-1658
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658)
 date: 2026-12-08
 owner: Technical Lead
 ---

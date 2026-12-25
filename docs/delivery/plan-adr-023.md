@@ -4,7 +4,7 @@ id: PLAN-023
 title: Implementing ADR-023 (connectors and stored secrets)
 adr: "[[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449, `main` at `d3ccc7193`)"
 issue: TICK-1658 (plan), TICK-20 (Epic 17)
-status: PROPOSED, waiting for the Solution Architect's PLAN VERDICT on TICK-1658
+status: APPROVED (Solution Architect, 2026-12-25, on TICK-1658)
 date: 2026-12-25
 owner: Technical Lead
 ---
