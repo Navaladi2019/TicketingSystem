@@ -22,7 +22,9 @@
 #
 # Env: SP3_N (800000), SP3_CPUS (8), SP3_MEM (8g), SP3_CLIENTS (8), SP3_WARMUP
 # (10 s), SP3_SECONDS (20 s a cell), SP3_REPEATS (3), SP3_ID (container suffix;
-# with BENCH_KEEP=1 a later call reuses the seeded container), SP3_OUT.
+# with BENCH_KEEP=1 a later call reuses the seeded container), SP3_OUT. For a
+# small disk: SP3_DATA and SP3_WAL (empty host directories for the databases and
+# the write-ahead log), SP3_MAX_WAL (8GB).
 set -eu
 cd "$(dirname "$0")/../.."
 dir=bench/tick1563-sp3
@@ -48,8 +50,9 @@ trap cleanup EXIT
 
 setup() {
     docker run -d --name "$pg" --cpus "${SP3_CPUS:-8}" --memory "${SP3_MEM:-8g}" --shm-size=3g -p 127.0.0.1::5432 \
+        ${SP3_DATA:+-v "$SP3_DATA:/var/lib/postgresql/data"} ${SP3_WAL:+-v "$SP3_WAL:/wal" -e POSTGRES_INITDB_WALDIR=/wal/pg} \
         -e POSTGRES_USER=pgadmin -e POSTGRES_PASSWORD=bench "postgres:$pgtag" \
-        -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB \
+        -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size="${SP3_MAX_WAL:-8GB}" \
         -c max_connections=200 -c track_io_timing=on >/dev/null
     until docker exec "$pg" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/null 2>&1; do sleep 1; done
     port=$(docker port "$pg" 5432/tcp | head -n 1 | sed 's/.*://')
