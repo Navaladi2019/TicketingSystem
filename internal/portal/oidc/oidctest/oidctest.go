@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -51,6 +52,8 @@ type Company struct {
 
 	settings func(doc map[string]any)
 	hooks    map[string]http.HandlerFunc
+	before   map[string]func()
+	aliases  []string
 	form     url.Values
 	auth     string
 }
@@ -63,12 +66,12 @@ type grant struct {
 // New starts a company that signs with RS256.
 func New(t testing.TB) *Company {
 	t.Helper()
-	c := &Company{codes: map[string]grant{}, hooks: map[string]http.HandlerFunc{}, now: time.Now}
+	c := &Company{codes: map[string]grant{}, hooks: map[string]http.HandlerFunc{}, before: map[string]func(){}, now: time.Now}
 	mux := http.NewServeMux()
 	c.handle(mux, "/.well-known/openid-configuration", func() { c.calls.Settings++ }, c.serveSettings)
 	c.handle(mux, "/token", func() { c.calls.Token++ }, c.serveToken)
 	c.handle(mux, "/keys", func() { c.calls.Keys++ }, c.serveKeys)
-	c.server = httptest.NewTLSServer(mux)
+	c.server = httptest.NewTLSServer(c.unalias(mux))
 	t.Cleanup(c.server.Close)
 	c.Issuer = c.server.URL
 	c.Rotate(t, jwa.RS256().String())
@@ -83,8 +86,11 @@ func (c *Company) handle(mux *http.ServeMux, path string, count func(), serve ht
 		if path == "/token" {
 			c.form, c.auth = r.PostForm, r.Header.Get("Authorization")
 		}
-		hook := c.hooks[path]
+		hook, before := c.hooks[path], c.before[path]
 		c.mu.Unlock()
+		if before != nil {
+			before()
+		}
 		if hook != nil {
 			hook(w, r)
 			return
@@ -165,6 +171,39 @@ func (c *Company) Answer(path string, h http.HandlerFunc) {
 	c.hooks[path] = h
 }
 
+// Before runs f at every request to a path, which then gets its usual answer.
+// nil stops it.
+func (c *Company) Before(path string, f func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.before[path] = f
+}
+
+const aliasHeader = "Test-Alias"
+
+// Alias makes the company answer under prefix too, as the issuer Issuer+prefix
+// unless Issuer already ends in it.
+func (c *Company) Alias(prefix string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.aliases = append(c.aliases, prefix)
+}
+
+func (c *Company) unalias(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		for _, a := range c.aliases {
+			if rest, ok := strings.CutPrefix(r.URL.Path, a+"/"); ok {
+				r.URL.Path = "/" + rest
+				r.Header.Set(aliasHeader, a)
+				break
+			}
+		}
+		c.mu.Unlock()
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Calls returns the requests so far.
 func (c *Company) Calls() Calls {
 	c.mu.Lock()
@@ -220,9 +259,13 @@ func (c *Company) sign(claims map[string]any) (string, error) {
 	return string(out), err
 }
 
-func (c *Company) serveSettings(w http.ResponseWriter, _ *http.Request) {
+func (c *Company) serveSettings(w http.ResponseWriter, r *http.Request) {
+	issuer := c.Issuer
+	if a := r.Header.Get(aliasHeader); !strings.HasSuffix(issuer, a) {
+		issuer += a
+	}
 	doc := map[string]any{
-		"issuer": c.Issuer, "authorization_endpoint": c.Issuer + "/authorize",
+		"issuer": issuer, "authorization_endpoint": c.Issuer + "/authorize",
 		"token_endpoint": c.Issuer + "/token", "jwks_uri": c.Issuer + "/keys",
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
 	}

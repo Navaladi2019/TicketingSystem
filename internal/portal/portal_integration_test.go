@@ -38,6 +38,10 @@ func operations(t *testing.T) map[string]call {
 		"requestPortalCode": {method: http.MethodPost, path: "/portal/code", body: body(t, map[string]string{"email": email, "puzzle": "x", "solution": "1"})},
 		"verifyPortalCode":  {method: http.MethodPost, path: "/portal/code/verify", body: body(t, map[string]string{"email": email, "code": "7KQ4M2XR"})},
 		"logoutPortal":      {method: http.MethodPost, path: "/portal/logout"},
+
+		"startPortalCompanySignIn":    {method: http.MethodGet, path: "/portal/sso/start?connection=" + uuid.NewString()},
+		"continuePortalCompanySignIn": {method: http.MethodPost, path: "/portal/sso/start", body: body(t, map[string]string{"connection": uuid.NewString()})},
+		"finishPortalCompanySignIn":   {method: http.MethodGet, path: "/portal/sso/callback/" + uuid.NewString() + "?state=x&code=y"},
 	}
 }
 
@@ -57,7 +61,7 @@ func TestConfigHasOnlyItsFields(t *testing.T) {
 	}
 	want := map[string]any{
 		"tenant_name": "Acme", "support_contact": "help@acme.example", "terms_url": "https://acme.example/t", "privacy_url": "https://acme.example/p",
-		"consent": map[string]any{"version": "3", "text": "I agree."}, "banner": "Outage", "emailed_code": true, "guest": false, "sign_in_buttons": []any{},
+		"consent": map[string]any{"version": "3", "text": "I agree."}, "banner": "Outage", "emailed_code": true, "company_sign_in": true, "guest": false, "sign_in_buttons": []any{},
 	}
 	if a, b := fmt.Sprint(got), fmt.Sprint(want); a != b {
 		t.Errorf("config = %v\nwant     %v", a, b)
@@ -71,6 +75,9 @@ func TestConfigHasOnlyItsFields(t *testing.T) {
 // covers: requestPortalCode 404
 // covers: verifyPortalCode 404
 // covers: logoutPortal 404
+// covers: startPortalCompanySignIn 404
+// covers: continuePortalCompanySignIn 404
+// covers: finishPortalCompanySignIn 404
 func TestAddressesThatAreNoPortalLookAlike(t *testing.T) {
 	e := newEnv(t)
 	tenant := func(host, state, doc string, retired bool) {
@@ -127,6 +134,9 @@ func TestAddressesThatAreNoPortalLookAlike(t *testing.T) {
 // covers: requestPortalCode 429
 // covers: verifyPortalCode 429
 // covers: logoutPortal 429
+// covers: startPortalCompanySignIn 429
+// covers: continuePortalCompanySignIn 429
+// covers: finishPortalCompanySignIn 429
 func TestNetworkCeiling(t *testing.T) {
 	e := newEnv(t, func(o *Options) { o.Now = func() time.Time { return time.Unix(1_800_000_000, 0) } })
 	for i := range 20 {
@@ -156,6 +166,9 @@ func TestNetworkCeiling(t *testing.T) {
 // covers: requestPortalCode 500
 // covers: verifyPortalCode 500
 // covers: logoutPortal 500
+// covers: startPortalCompanySignIn 500
+// covers: continuePortalCompanySignIn 500
+// covers: finishPortalCompanySignIn 500
 func TestDatabaseDown(t *testing.T) {
 	e := newEnv(t)
 	o := e.opts
@@ -177,6 +190,7 @@ func TestDatabaseDown(t *testing.T) {
 // covers: requestPortalCode 403
 // covers: verifyPortalCode 403
 // covers: logoutPortal 403
+// covers: continuePortalCompanySignIn 403
 func TestWritesNeedThisOrigin(t *testing.T) {
 	e := newEnv(t)
 	b := &browser{}
@@ -202,12 +216,14 @@ func TestWritesNeedThisOrigin(t *testing.T) {
 
 // covers: requestPortalCode 400
 // covers: verifyPortalCode 400
+// covers: continuePortalCompanySignIn 400
 func TestMalformedBodiesWriteNothing(t *testing.T) {
 	e := newEnv(t)
 	before := e.rows(t)
 	for path, bodies := range map[string][]string{
 		"/portal/code":        {"", "{", "[]", `{"email":"a@b.example"}`, `{"email":1,"puzzle":"x","solution":"1"}`, `{"email":"a@b.example","email":"c@b.example","puzzle":"x","solution":"1"}`, `{"email":"a@b.example","puzzle":"x","solution":"1","more":1}`},
 		"/portal/code/verify": {"", "{", `{"email":"a@b.example"}`, `{"email":"a@b.example","code":8}`, `{"email":"a@b.example","code":"7KQ4M2XR","tenant_id":"x"}`},
+		"/portal/sso/start":   {"", "{", "[]", `{"connection":7}`, `{"connection":null}`, `{"consent_version":1}`, `{"connection":"x","return_to":"https://evil.example"}`, `{"connection":"x","connection":"y"}`},
 	} {
 		for _, b := range bodies {
 			wantProblem(t, path+" "+b, e.do(t, e.h, call{method: http.MethodPost, path: path, body: b}), http.StatusBadRequest, "validation_failed")

@@ -130,6 +130,7 @@ func TestNewHandlerRefuses(t *testing.T) {
 		"no domain":      func(o *Options) { o.Hosts.Domain = "" },
 		"no code key":    func(o *Options) { o.CodeKey = CodeKey{} },
 		"no daily limit": func(o *Options) { o.NewCodesPerDay = 0 },
+		"no companies":   func(o *Options) { o.Companies = nil },
 		"no puzzle":      func(o *Options) { o.PuzzleBits = 0 },
 		"endless puzzle": func(o *Options) { o.PuzzleBits = maxPuzzleBits + 1 },
 	} {
