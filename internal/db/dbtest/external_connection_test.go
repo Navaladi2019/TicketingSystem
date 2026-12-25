@@ -205,8 +205,8 @@ func TestTICK1639AuditAtCommit(t *testing.T) {
 	}
 }
 
-// The query that asks whether anyone has signed in through a connection can
-// use its index.
+// The query that asks whether anyone has signed in through a connection finds
+// the connection through its index.
 func TestTICK1639UsedConnectionIndex(t *testing.T) {
 	connectionFixture(t)
 	var plan string
@@ -221,8 +221,13 @@ func TestTICK1639UsedConnectionIndex(t *testing.T) {
 		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		plan = strings.Join(lines, "\n")
 		return err
-	}); err != nil || !strings.Contains(plan, "external_identity_connection") {
-		t.Errorf("plan does not use external_identity_connection (%v):\n%s", err, plan)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, cond, _ := strings.Cut(plan, "Index Cond: ")
+	cond, _, _ = strings.Cut(cond, "\n")
+	if !strings.Contains(plan, "external_identity_connection") || !strings.Contains(cond, "connection_id = ") {
+		t.Errorf("plan does not find the connection through external_identity_connection:\n%s", plan)
 	}
 }
 
