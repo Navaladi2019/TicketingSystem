@@ -25,7 +25,8 @@ flowchart LR
 ## Rules
 
 - **Identity** comes only from the verified client certificate's CN:
-  `nava-relay`, `nava-core`, `nava-worker`, `nava-operator`, `temporal-system`.
+  `nava-relay`, `nava-core`, `nava-worker`, `nava-operator`, `nava-offboard`,
+  `temporal-system`.
   Any other CN, no certificate, or a bearer token gives no identity and is denied.
 - **API**: the per-identity lists in `temporal-server/authz/policy.go`.
   `nava-worker` gets only the task-token forms of `RespondActivityTask*`; the
@@ -129,6 +130,9 @@ prints both sets.
 | D9h-failures | `nava-relay` `StartWorkflowExecution` (`continued_failure`); `nava-worker` `RespondWorkflowTaskFailed`, `RespondActivityTaskFailed`, `RespondQueryTaskCompleted`; `RespondWorkflowTaskCompleted` query results and `FailWorkflowExecution`, `RecordMarker`, `ContinueAsNewWorkflowExecution` commands; the update `messages` of `RespondWorkflowTaskCompleted` and `RespondWorkflowTaskFailed` (`Rejection.failure`, `Response.outcome.failure`; `command=Message`, `command_index` is the message's) | a `ChildWorkflowExecutionFailureInfo` workflow id anywhere along the `cause` chain without `t:<tenant>:` | `workflow_id_no_tenant` |
 | | worker task-token paths (all of the above except the relay's start and `RespondQueryTaskCompleted`, whose token names no workflow) | that workflow id names another tenant than the task's | `command_cross_tenant` |
 | | update `messages` | a body that is not an update `Acceptance`, `Rejection` or `Response`, or does not decode | `protocol_message_not_allowed` |
+| ADR-022 D10 | `nava-offboard` `TerminateWorkflowExecution` | workflow id not under `t:<uuid>:` (lower-case canonical UUID) | `workflow_id_no_tenant` |
+| | | the request has links | `links_not_allowed` |
+| ADR-022 D10 | `nava-offboard` `ListWorkflowExecutions` | query is not exactly `WorkflowId STARTS_WITH 't:<uuid>:' AND ExecutionStatus = 'Running'` | `list_query_not_allowed` |
 
 A missing or mistyped request body is `request_malformed`. The sticky rule
 exists because, at server v1.29.7, a sticky partition and the normal partition
@@ -143,14 +147,29 @@ force-unloading the `nava-tq` root partition. D9e and D9f prove the workflow is
 *a* tenant's, not *which* tenant's: the `nava-core` and `nava-worker`
 certificates carry no tenant. `nava-operator` stays outside D9.
 
+`nava-offboard` is the identity of the command that removes a tenant (ADR-022
+D10). It may call only the two APIs above, not even `GetSystemInfo`, so its
+adapter `internal/offboard/temporalruns` uses the SDK's raw service client. The
+query is one string in two places: `openRunsQuery` there and `offboardListQuery`
+in `authz/policy.go`. This certificate names no tenant either: the adapter
+checks every id against the tenant being removed, and a stolen certificate could
+end any tenant's runs (ADR-022 R5).
+
 D9h and the poll-heartbeat and Kind clauses of D9g and D9c are T27k's
 (TICK-133). They enforce ADR-001-A2 Annex A.2's statement that every workflow id
 and task queue an allow-listed API names is checked. The CI-C drift golden,
 `temporal-server/authz/testdata/request-fields.golden.md`
 (`TestRequestFieldGolden`), lists every request field of the `nava-relay`,
-`nava-core` and `nava-worker` APIs with the rule that checks it. A
+`nava-core`, `nava-worker` and `nava-offboard` APIs with the rule that checks it. A
 `go.temporal.io/api` bump that changes a field, or an id- or queue-shaped field
 with no rule, fails CI until a policy PR classifies it.
+
+## Archival is refused (ADR-022 D10)
+
+The server does not start with any setting under `archival:` or
+`namespaceDefaults.archival:`, a disabled one included (`checkSecurityConfig`).
+Archival copies ended runs to a file or object store, where neither the 7-day
+retention nor a tenant's removal reaches them.
 
 ## Drift checks (run on every Temporal upgrade)
 
@@ -191,7 +210,7 @@ Each API deny logs `Temporal API call denied` (warn) with `identity`, `api`,
 `cert_issuer`. Each command deny logs `Temporal workflow command denied`
 (**error**, `alert=true`) with the same fields plus `workflow_id`,
 `command_index`, `target_workflow_id` (when the command has one) and `detail`.
-Each D9 request deny (D9a, D9b(+), D9d to D9h) logs `Temporal workload denied` the same way (`command`
+Each D9 or ADR-022 D10 request deny (D9a, D9b(+), D9d to D9h, D10) logs `Temporal workload denied` the same way (`command`
 `none`, `command_index` `-1`); the type or queue name is in `detail`.
 Both increment `nava_authz_denied{identity,api,namespace,reason,command}`.
 
@@ -213,7 +232,7 @@ page. The alert rule, once an alerting backend exists (not in M1 compose):
     summary: "nava-worker sent a cross-tenant or unlisted workflow command"
     description: "Find workflow_id and the certificate in the error log line 'Temporal workflow command denied'."
 - alert: TemporalWorkloadDenied
-  expr: sum by (identity, reason) (increase(nava_authz_denied{command="none", reason=~"workflow_type_not_allowed|task_queue_not_allowed|task_queue_kind_not_allowed|sticky_queue_not_allowed|workflow_id_no_tenant|worker_versioning_not_allowed|task_token_invalid|start_cron|start_retry_policy"}[5m])) > 0
+  expr: sum by (identity, reason) (increase(nava_authz_denied{command="none", reason=~"workflow_type_not_allowed|task_queue_not_allowed|task_queue_kind_not_allowed|sticky_queue_not_allowed|workflow_id_no_tenant|worker_versioning_not_allowed|task_token_invalid|start_cron|start_retry_policy|list_query_not_allowed|links_not_allowed"}[5m])) > 0
   labels: {severity: page}
   annotations:
     summary: "a platform certificate named a workflow type, task queue or workflow id off the D9 allow-list"

@@ -59,6 +59,13 @@ var allowList = map[Identity][]string{
 		wf + "GetWorkflowExecutionHistory",
 		wf + "RecordWorkerHeartbeat",
 	},
+	// The nava-offboard command (ADR-022 D10). Both requests are inspected
+	// further (workloadChecks). It has no GetSystemInfo, which the SDK's
+	// high-level client calls first, so its adapter uses the raw service client.
+	Offboard: {
+		wf + "ListWorkflowExecutions",
+		wf + "TerminateWorkflowExecution",
+	},
 	// Reads (Describe*, List*, Count*, Get*) of the three services, and two
 	// operational calls named one by one. The Nexus endpoint reads are denied:
 	// the grooming row denies "the Nexus endpoint calls" and M1 has no Nexus.
@@ -323,6 +330,16 @@ func childOnlyWorkflowTypes() map[string]struct{} {
 // the normal root partition of the same name share a key (common/tqid), so a
 // STICKY name must never be a queue another worker serves.
 var stickyQueueName = regexp.MustCompile(`^[^/]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// offboardWorkflowID and offboardListQuery are all nava-offboard may name
+// (ADR-022 D10): a workflow id under a tenant prefix, and the running workflows
+// under one tenant prefix. The tenant is a lower-case canonical UUID, as the
+// platform writes it in every workflow id. internal/offboard/temporalruns sends
+// exactly this query: a change here needs the same change there.
+var (
+	offboardWorkflowID = regexp.MustCompile(`^t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:`)
+	offboardListQuery  = regexp.MustCompile(`^WorkflowId STARTS_WITH 't:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:' AND ExecutionStatus = 'Running'$`)
+)
 
 func set(items ...string) map[string]struct{} {
 	s := make(map[string]struct{}, len(items))
