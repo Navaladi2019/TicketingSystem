@@ -27,7 +27,7 @@ type Session struct {
 
 	TenantState      string
 	AddressLive      bool // the host is this tenant's live portal address
-	CustomerDisabled bool // the identity has a customer, and it is off
+	CustomerDisabled bool // its customer, or the one its email domain belongs to, is off
 	PrincipalKind    string
 	PrincipalEnabled bool
 	Expired          bool // expires_at has passed
@@ -83,7 +83,7 @@ type PGStore struct{ Pool *pgxpool.Pool }
 // transaction's tenant; the joins on tenant_id hold it too. All times are the
 // database's.
 const checkSQL = `SELECT s.tenant_id, i.id, i.principal_id, i.method, coalesce(i.email_domain, ''), i.state,
-	t.state, a.host IS NOT NULL, i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE,
+	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE,
 	p.kind, p.enabled,
 	s.expires_at <= now(), s.idle_at <= now() - interval '12 hours', s.idle_at <= now() - interval '5 minutes',
 	x.doc
@@ -93,6 +93,8 @@ JOIN external_identity i ON i.tenant_id = s.tenant_id AND i.id = s.identity_id
 JOIN principals p ON p.tenant_id = i.tenant_id AND p.id = i.principal_id
 LEFT JOIN portal_address a ON a.tenant_id = s.tenant_id AND a.host = $3 AND a.retired_at IS NULL
 LEFT JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
+LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
+LEFT JOIN external_customer dc ON dc.tenant_id = d.tenant_id AND dc.id = d.customer_id
 LEFT JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 WHERE s.tenant_id = $1 AND s.token_hash = $2`
 

@@ -56,7 +56,7 @@ type visitor struct {
 	identity  *uuid.UUID
 	principal *uuid.UUID
 	state     string
-	disabled  bool // the person or their customer is switched off
+	disabled  bool // the person, their customer or the one with their domain is switched off
 
 	invitation *uuid.UUID // a live one
 	customer   *uuid.UUID // the identity's; for a new person the invitation's, else the domain's
@@ -65,7 +65,7 @@ type visitor struct {
 
 const visitorSQL = `
 SELECT i.id, i.principal_id, COALESCE(i.state, ''),
-       COALESCE(NOT p.enabled OR p.deleted_at IS NOT NULL, i.id IS NOT NULL) OR COALESCE(NOT c.enabled, false),
+       COALESCE(NOT p.enabled OR p.deleted_at IS NOT NULL, i.id IS NOT NULL) OR COALESCE(NOT c.enabled, false) OR COALESCE(NOT dc.enabled, false),
        v.id, c.id, d.domain IS NOT NULL
 FROM (SELECT $1::uuid AS tenant_id) t
 LEFT JOIN external_identity i ON i.tenant_id = t.tenant_id AND i.method = 'email' AND i.connection_id IS NULL AND i.subject = $2
@@ -73,6 +73,7 @@ LEFT JOIN principals p ON p.tenant_id = i.tenant_id AND p.id = i.principal_id
 LEFT JOIN external_invitation v ON v.tenant_id = t.tenant_id AND v.email = $2
       AND v.used_at IS NULL AND v.withdrawn_at IS NULL AND v.expires_at > now()
 LEFT JOIN external_customer_domain d ON d.tenant_id = t.tenant_id AND d.domain = $3
+LEFT JOIN external_customer dc ON dc.tenant_id = d.tenant_id AND dc.id = d.customer_id
 LEFT JOIN external_customer c ON c.tenant_id = t.tenant_id
       AND c.id = CASE WHEN i.id IS NOT NULL THEN i.customer_id ELSE COALESCE(v.customer_id, d.customer_id) END`
 
