@@ -1,0 +1,170 @@
+tick1325-pgdm
+845b0469f9cc206b7ca35b3b4df9c9f0bb93aa231b7072c8bebe8b4bcdc13db9
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+1s
+## T12 Replace under REPEATABLE READ, snapshot taken before rekey commits
+   app: idle in transaction
+   rk: idle
+   app: idle in transaction (aborted)
+   app: idle in transaction (aborted)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle
+   app errors: ERROR:  update or delete on table "tenant_secret" violates foreign key constraint "tenant_secret_key_tenant_id_secret_id_secret_version_fkey" on table "tenant_secret_key" ERROR:  current transaction is aborted, commands ignored until end of transaction block 
+   rk  errors: 
+   end state: new@v1, old@v1, secret rows 1
+## T14 Replace has inserted new@v2 (uncommitted), rekey then inserts new@v1
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: new@v2, secret rows 1
+## T15a run 1: Replace holds row lock; rekey inserts new@v1; Replace inserts new@v2. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  deadlock detected 
+   end state: new@v2, secret rows 1
+## T15a run 2: Replace holds row lock; rekey inserts new@v1; Replace inserts new@v2. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  deadlock detected 
+   end state: new@v2, secret rows 1
+## T15a run 3: Replace holds row lock; rekey inserts new@v1; Replace inserts new@v2. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  deadlock detected 
+   end state: new@v2, secret rows 1
+## T15b same, rekey SET LOCAL lock_timeout='200ms'
+   app: idle in transaction
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T15c same, both take one advisory xact lock first
+   app: idle in transaction
+   rk: WAITS(advisory)
+   app: idle in transaction
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: new@v2, secret rows 1
+## T16a Delete WITHOUT row lock, rekey wrap in flight
+   rk: idle in transaction
+   app: WAITS(transactionid)
+   rk: idle
+   after 1.6 s: app=idle in transaction (aborted) rk=idle
+   app errors: ERROR:  update or delete on table "tenant_secret" violates foreign key constraint "tenant_secret_key_tenant_id_secret_id_secret_version_fkey" on table "tenant_secret_key" 
+   rk  errors: 
+   end state: new@v1, old@v1, secret rows 1
+## T16b Delete WITH row lock first
+   rk: idle in transaction
+   app: WAITS(transactionid)
+   rk: idle
+   after 1.6 s: app=idle in transaction rk=idle
+   app errors: 
+   rk  errors: 
+   end state: no wraps, secret rows 0
+## T13 stale replica: Replace seals to old while the guarded drop runs
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: old@v2, secret rows 1
+## T17 drop holds wraps of two secrets in one tx; one app tx replaces both in the other order
+   app: idle in transaction
+   rk: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  deadlock detected 
+   end state: new@v2, secret rows 1
+## T18 rekey reads kind (needed by status --by-tenant)
+ERROR:  permission denied for table tenant_secret
+## T19 a secret with no wrap commits
+secret rows 1
+visible to rekey: 0
+## T21 with SELECT(tenant_id,id,kind,version) and a SELECT policy for nava_rekey
+by kind: inbound_hmac|12
+no wrap at all: 1
+ERROR:  permission denied for table tenant_secret
+## P1 plans: 20,000 secrets, 2,000 tenants, 2 wraps of 1,168 B each
+NOTICE:  truncate cascades to table "tenant_secret_key"
+NOTICE:  truncate cascades to table "consumer"
+tenant_secret|3080 kB
+tenant_secret_key|52 MB
+tenant_secret_key_kek|2816 kB
+tenant_secret_key_pkey|3088 kB
+tenant_secret_pkey|1184 kB
+tenant_secret_tenant_id_id_version_key|1344 kB
+-- Load as nava_worker
+Result (actual rows=2 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '8f14e45f-ceea-167a-5a36-dedd4bea2543'::uuid)
+  Buffers: shared hit=7
+  ->  Nested Loop (actual rows=2 loops=1)
+        Join Filter: (s.version = k.secret_version)
+        Buffers: shared hit=7
+        ->  Index Scan using tenant_secret_tenant_id_id_version_key on tenant_secret s (actual rows=1 loops=1)
+              Index Cond: ((tenant_id = '8f14e45f-ceea-167a-5a36-dedd4bea2543'::uuid) AND (id = '32364b7f-2390-3366-b195-8f86bfe51bbb'::uuid))
+              Filter: (kind = 'inbound_hmac'::text)
+              Buffers: shared hit=3
+        ->  Index Scan using tenant_secret_key_pkey on tenant_secret_key k (actual rows=2 loops=1)
+              Index Cond: ((tenant_id = '8f14e45f-ceea-167a-5a36-dedd4bea2543'::uuid) AND (secret_id = '32364b7f-2390-3366-b195-8f86bfe51bbb'::uuid))
+              Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=314
+-- rekey batch, WITH index (kek_id,tenant_id,secret_id)
+Limit (actual rows=100 loops=1)
+  Buffers: shared hit=290
+  ->  Merge Anti Join (actual rows=100 loops=1)
+        Merge Cond: ((o.tenant_id = n.tenant_id) AND (o.secret_id = n.secret_id))
+        Buffers: shared hit=290
+        ->  Index Scan using tenant_secret_key_kek on tenant_secret_key o (actual rows=190 loops=1)
+              Index Cond: ((kek_id = 'old'::text) AND (ROW(tenant_id, secret_id) > ROW('8f14e45f-ceea-167a-5a36-dedd4bea2543'::uuid, '32364b7f-2390-3366-b195-8f86bfe51bbb'::uuid)))
+              Buffers: shared hit=195
+        ->  Index Only Scan using tenant_secret_key_kek on tenant_secret_key n (actual rows=5633 loops=1)
+              Index Cond: (kek_id = 'new'::text)
+              Heap Fetches: 0
+              Buffers: shared hit=95
+Planning:
+  Buffers: shared hit=202
+-- rekey batch, WITHOUT it
+Limit (actual rows=100 loops=1)
+  Buffers: shared hit=418
+  ->  Merge Anti Join (actual rows=100 loops=1)
+        Merge Cond: ((o.tenant_id = n.tenant_id) AND (o.secret_id = n.secret_id))
+        Buffers: shared hit=418
+        ->  Index Scan using tenant_secret_key_pkey on tenant_secret_key o (actual rows=190 loops=1)
+              Index Cond: ((ROW(tenant_id, secret_id) > ROW('8f14e45f-ceea-167a-5a36-dedd4bea2543'::uuid, '32364b7f-2390-3366-b195-8f86bfe51bbb'::uuid)) AND (kek_id = 'old'::text))
+              Buffers: shared hit=196
+        ->  Index Only Scan using tenant_secret_key_pkey on tenant_secret_key n (actual rows=5633 loops=1)
+              Index Cond: (kek_id = 'new'::text)
+              Heap Fetches: 0
+              Buffers: shared hit=222
+Planning:
+  Buffers: shared hit=182
+-- status count WITHOUT it
+HashAggregate (actual rows=2 loops=1)
+  Group Key: kek_id
+  Batches: 1  Memory Usage: 24kB
+  Buffers: shared hit=385
+  ->  Index Only Scan using tenant_secret_key_pkey on tenant_secret_key (actual rows=29943 loops=1)
+        Heap Fetches: 0
+        Buffers: shared hit=385
+Planning:
+  Buffers: shared hit=126
+DONE
