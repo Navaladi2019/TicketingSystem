@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-25: PLAN-024: ADR-024 (workflow builder and run view) lands as S89, S90, S87 and S88, run view first](decisions/2026-12-25-plan-024-adr-024.md)
 - [2026-12-25: PLAN-019 takes in ADR-019-A2: finished and paused states replace the list of open states](decisions/2026-12-25-plan-019-a2.md)
 - [2026-12-24: The CI `stack` job may take 60 minutes on GitHub's runners (TICK-1538)](decisions/2026-12-24-stack-job-60-minutes.md)
 - [2026-12-24: S70 (outside users sign in, TICK-1536): all tenants share one mail queue](decisions/2026-12-24-s70-shared-mail-queue.md)

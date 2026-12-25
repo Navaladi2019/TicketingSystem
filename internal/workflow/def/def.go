@@ -130,7 +130,7 @@ func (t *Trigger) UnmarshalJSON(b []byte) error {
 	}
 	tr, bad := v.trigger()
 	if len(bad) > 0 {
-		return invalid(bad...)
+		return refused(bad)
 	}
 	*t = tr
 	return nil
@@ -139,16 +139,16 @@ func (t *Trigger) UnmarshalJSON(b []byte) error {
 // offsetPattern is schema.json's offset pattern.
 var offsetPattern = regexp.MustCompile(`^[+-]?P(0|[1-9][0-9]{0,3})D$`)
 
-// trigger parses when and the offset and returns the trigger with the pointer
-// of every problem. A when problem is "/trigger/when" followed by
-// condition.Parse's pointer.
-func (v triggerDoc) trigger() (Trigger, []string) {
+// trigger parses when and the offset and returns the trigger with every
+// problem. A when problem is condition.Parse's, with "/trigger/when" before
+// its pointer.
+func (v triggerDoc) trigger() (Trigger, []condition.Problem) {
 	t := Trigger{On: v.On, Entity: v.Entity, Field: v.Field, Offset: v.Offset}
-	var bad []string
+	var bad []condition.Problem
 	if v.When != nil {
 		n, problems := condition.Parse(v.When)
 		for _, p := range problems {
-			bad = append(bad, "/trigger/when"+p)
+			bad = append(bad, condition.Problem{Pointer: "/trigger/when" + p.Pointer, Rule: p.Rule})
 		}
 		if len(problems) == 0 {
 			t.When = &n
@@ -161,7 +161,7 @@ func (v triggerDoc) trigger() (Trigger, []string) {
 			n, _ = strconv.Atoi(m[1]) // at most four digits
 		}
 		if m == nil || n > MaxOffsetDays {
-			bad = append(bad, "/trigger/offset")
+			bad = append(bad, condition.Problem{Pointer: "/trigger/offset", Rule: condition.RuleInvalid})
 		} else {
 			if strings.HasPrefix(t.Offset, "-") {
 				n = -n
@@ -304,6 +304,18 @@ func (d *Definition) SignalNames() []string {
 // whole document. It carries no definition or record values.
 type ErrInvalidDefinition struct {
 	Paths []string
+
+	// rules holds the rule of each path whose rule is not "invalid".
+	rules map[string]string
+}
+
+// Rule is the rule the path broke: condition.RuleNotAvailable for a part of
+// when that is not built yet (linked), condition.RuleInvalid for the rest.
+func (e *ErrInvalidDefinition) Rule(path string) string {
+	if r, ok := e.rules[path]; ok {
+		return r
+	}
+	return condition.RuleInvalid
 }
 
 func (e *ErrInvalidDefinition) Error() string {
@@ -325,6 +337,20 @@ func invalid(paths ...string) *ErrInvalidDefinition {
 	}
 	sort.Strings(out)
 	return &ErrInvalidDefinition{Paths: out}
+}
+
+// refused is invalid for problems that carry a rule.
+func refused(problems []condition.Problem, paths ...string) *ErrInvalidDefinition {
+	rules := map[string]string{}
+	for _, p := range problems {
+		paths = append(paths, p.Pointer)
+		if p.Rule != condition.RuleInvalid {
+			rules[p.Pointer] = p.Rule
+		}
+	}
+	e := invalid(paths...)
+	e.rules = rules
+	return e
 }
 
 // Parse validates b against schema.json, then checks the step graph: unique
@@ -360,11 +386,11 @@ func Parse(b []byte) (*Definition, error) {
 		return nil, fmt.Errorf("workflow definition: decode: %w", err)
 	}
 	d := stored.Definition
-	var paths []string
-	d.Trigger, paths = stored.Trigger.trigger()
-	paths = append(paths, d.check()...)
-	if len(paths) > 0 {
-		return nil, invalid(paths...)
+	trigger, problems := stored.Trigger.trigger()
+	d.Trigger = trigger
+	paths := d.check()
+	if len(problems)+len(paths) > 0 {
+		return nil, refused(problems, paths...)
 	}
 	return &d, nil
 }
