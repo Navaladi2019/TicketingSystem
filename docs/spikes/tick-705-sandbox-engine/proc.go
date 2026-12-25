@@ -33,7 +33,9 @@ type procResp struct {
 	EngineMs  float64 `json:"engine_ms,omitempty"` // runtime start + eval, inside the child
 	HeldMs    float64 `json:"held_ms,omitempty"`   // dispatch to answer, at the supervisor
 	Killed    bool    `json:"killed,omitempty"`
-	SpareWait float64 `json:"spare_wait_ms,omitempty"` // time the next call waited for a spare
+	SpareWait float64 `json:"spare_wait_ms,omitempty"`    // time the next call waited for a spare
+	Started   bool    `json:"started,omitempty"`          // child marker: eval begins
+	OverMs    float64 `json:"over_deadline_ms,omitempty"` // eval start to answer, minus the deadline
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
@@ -55,6 +57,9 @@ func engineMain() {
 			if err != nil {
 				rs.Err = "new: " + err.Error()
 			} else {
+				// Tell the supervisor the script starts now: its backstop
+				// counts from here, not from dispatch (runtime start excluded).
+				_ = enc.Encode(procResp{Started: true})
 				rs.Out, err = inst.Eval(rq.Src)
 				if err != nil {
 					rs.Err = trim(err.Error())
@@ -97,24 +102,35 @@ func startChild(self string) (*engineChild, error) {
 		close(c.resp)
 	}()
 	// Warm it: the first runtime in a process compiles qjs.wasm.
-	if _, err := c.call(`{"src":"1"}`, 30*time.Second); err != nil {
+	if _, _, err := c.call(`{"src":"1"}`, 30*time.Second); err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-func (c *engineChild) call(line string, limit time.Duration) ([]byte, error) {
+// call sends one request. It waits up to 30 s for the "started" marker (runtime
+// start), then up to limit for the answer, and returns when the eval started.
+func (c *engineChild) call(line string, limit time.Duration) ([]byte, time.Time, error) {
 	if _, err := io.WriteString(c.in, line+"\n"); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	select {
-	case b, ok := <-c.resp:
-		if !ok {
-			return nil, fmt.Errorf("engine exited")
+	var started time.Time
+	wait := 30 * time.Second
+	for {
+		select {
+		case b, ok := <-c.resp:
+			if !ok {
+				return nil, started, fmt.Errorf("engine exited")
+			}
+			var m procResp
+			if json.Unmarshal(b, &m) == nil && m.Started {
+				started, wait = time.Now(), limit
+				continue
+			}
+			return b, started, nil
+		case <-time.After(wait):
+			return nil, started, errOverrun
 		}
-		return b, nil
-	case <-time.After(limit):
-		return nil, errOverrun
 	}
 }
 
@@ -125,7 +141,7 @@ func (c *engineChild) kill() { _ = c.cmd.Process.Kill(); _ = c.cmd.Wait() }
 func serveMain(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", ":9000", "listen address")
-	grace := fs.Duration("backstop", 8*time.Millisecond, "kill a call this long after the deadline (counted from dispatch)")
+	grace := fs.Duration("backstop", 8*time.Millisecond, "kill a call this long after the deadline (counted from eval start)")
 	_ = fs.Parse(args)
 	self, _ := os.Executable()
 
@@ -153,13 +169,19 @@ func serveMain(args []string) {
 		defer mu.Unlock()
 		var rs procResp
 		t := time.Now()
-		b, err := cur.call(line, deadline+*grace)
+		b, started, err := cur.call(line, deadline+*grace)
 		rs.HeldMs = ms(time.Since(t))
+		over := func() {
+			if !started.IsZero() {
+				rs.OverMs = ms(time.Since(started)) - ms(deadline)
+			}
+		}
 		switch {
 		case err == errOverrun || (err != nil && strings.Contains(err.Error(), "exited")):
 			cur.kill()
 			rs.Killed = true
 			rs.HeldMs = ms(time.Since(t))
+			over()
 			rs.Err = "killed by supervisor: " + err.Error()
 			w := time.Now()
 			cur = <-spare
@@ -170,6 +192,7 @@ func serveMain(args []string) {
 		default:
 			_ = json.Unmarshal(b, &rs)
 			rs.HeldMs = ms(time.Since(t))
+			over()
 		}
 		return rs
 	}
@@ -199,10 +222,11 @@ func clientMain(args []string) {
 	fs := flag.NewFlagSet("client", flag.ExitOnError)
 	addr := fs.String("addr", "localhost:9000", "supervisor address")
 	n := fs.Int("n", 2000, "handler calls")
+	reps := fs.Int("reps", 5, "runs per escape case")
 	_ = fs.Parse(args)
 	var conn net.Conn
 	var err error
-	for i := 0; i < 100; i++ { // wait for the supervisor
+	for i := 0; i < 1200; i++ { // wait for the supervisor (up to 120 s)
 		if conn, err = net.Dial("tcp", *addr); err == nil {
 			break
 		}
@@ -253,11 +277,11 @@ func clientMain(args []string) {
 		{"std.exit(3)", `std.exit(3)`},
 	}
 	for _, e := range escapes {
-		for i := 0; i < 5; i++ {
+		for i := 0; i < *reps; i++ {
 			rs, d := call(e.src)
 			after, d2 := call("1")
 			fmt.Printf(`{"client":"escape","case":%q,"roundtrip_ms":%.1f,"held_ms":%.1f,"over_deadline_ms":%.1f,"killed":%v,"spare_wait_ms":%.1f,"err":%q,"out":%q,"next_call_ms":%.1f,"next_ok":%v}`+"\n",
-				e.name, ms(d), rs.HeldMs, rs.HeldMs-50, rs.Killed, rs.SpareWait, trim(rs.Err), trim(rs.Out), ms(d2), after.Err == "" && after.Out == "1")
+				e.name, ms(d), rs.HeldMs, rs.OverMs, rs.Killed, rs.SpareWait, trim(rs.Err), trim(rs.Out), ms(d2), after.Err == "" && after.Out == "1")
 		}
 	}
 }

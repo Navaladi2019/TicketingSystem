@@ -2,6 +2,7 @@
 package main
 
 import (
+	"os"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -57,6 +58,9 @@ func newQJS(o Opts) (*qjsInst, error) {
 		DisableFilesystem: true,  // default: read, write and delete in the CWD
 		Stdout:            q.out, // default: the host's os.Stdout
 		Stderr:            q.out, // default: the host's os.Stderr
+		// On-disk wazero compile cache, shared by every engine process in the
+		// container, so a replacement child does not recompile qjs.wasm.
+		CacheDir: os.Getenv("QJS_CACHE_DIR"),
 	}
 	if f := reflect.ValueOf(&opt).Elem().FieldByName("Nanosleep"); f.IsValid() {
 		// Every guest sleep (os.sleep, the timer and await wait) ends at the deadline.
@@ -65,8 +69,12 @@ func newQJS(o Opts) (*qjsInst, error) {
 			if left < 0 {
 				left = 0
 			}
-			if time.Duration(ns) > left {
-				ns = int64(left)
+			if time.Duration(ns) >= left {
+				// Sleeping would reach the deadline: sleep to it, then abort the
+				// call. Returning early instead lets a loop of sleeps run on until
+				// QuickJS's next interrupt check (measured: up to 760 ms over).
+				time.Sleep(left)
+				panic("TICK-705: script deadline reached while sleeping")
 			}
 			time.Sleep(time.Duration(ns))
 		})))
