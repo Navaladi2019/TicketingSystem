@@ -93,6 +93,9 @@ func (t *transport) call(ctx context.Context, method, tenant, path, query, route
 			return external.NewError(external.CodeBadRequest)
 		}
 	}
+	// An agent may require the profile, and looks for it in this header only.
+	// params is the SDK's copy for this one call.
+	params.Append(sdk.SvcParamExtensions, profileURI)
 	raw, err := t.adapter.do(ctx, method, u, route, params, body)
 	if err != nil {
 		return err
