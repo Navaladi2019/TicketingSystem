@@ -92,6 +92,7 @@
           - page: system/nava-db.md
           - page: system/nava-groupsync.md
           - page: system/nava-onboard.md
+          - page: system/nava-portal.md
           - page: system/nava-purge.md
           - page: system/nava-relay.md
           - page: system/nava-worker.md
@@ -152,6 +153,8 @@
             label: "Integration principals"
           - page: security/13-console-sign-in.md
             label: "Console sign-in"
+          - page: security/14-outside-user-sign-in.md
+            label: "Outside-user sign-in"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -535,6 +538,8 @@
             label: "Group sync ignores outside users"
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
+          - page: stories/s70.md
+            label: "Customers sign in on a support page (in progress)"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md
@@ -577,6 +582,8 @@
       label: "Upgrade: move operators"
     - page: operations/outside-users-upgrade.md
       label: "Upgrade: outside users"
+    - page: operations/support-portal.md
+      label: "Run the support page"
     - page: operations/suspend-tenant.md
       label: "Suspend a tenant"
     - page: operations/cancel-setup.md

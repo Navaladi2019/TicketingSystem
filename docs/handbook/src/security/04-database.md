@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019]
+adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019, ADR-017-E2]
 invariants: [I1, I3]
-stories: [S2, S68, S77]
+stories: [S2, S68, S77, S70]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge]
 ---
 
 ## Boundary
@@ -30,14 +30,14 @@ roles):
   policies apply to the table owner as well.
 - **Owner vs app.** `nava_migrator` owns the schema and is granted to no one;
   runtime roles (`nava_app`, `nava_worker`, `nava_relay`, `nava_purge`,
-  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_erasure`, `nava_audit_reader` and
+  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_portal`, `nava_erasure`, `nava_audit_reader` and
   the others) own nothing, cannot run DDL, and none has `SUPERUSER` or
   `BYPASSRLS`.
 - **Per-service roles.** `db/grants.yaml` lists each role's table and column
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. It has 18 policies; these are the
+  a fixed `FOR`, `TO` and predicate. It has 25 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
@@ -77,12 +77,25 @@ roles):
     (AR-TICK-1479-01). Proof: `TestTick1489CI1ListRoleReadsItsColumnsOnly`,
     `TestTenantListPoliciesAllowListed`.
 
+  - `portal_address_lookup` ([S70](../stories/s70.md), ADR-017 D7): `SELECT` by
+    `nava_portal`, `USING (retired_at IS NULL)`. It gives the host and tenant id
+    of every live support address, because the tenant is not known yet when a
+    visitor arrives. Proof: `TestTICK1534AddressLookup`,
+    `TestPortalPoliciesAllowListed`.
+  - `external_challenge_purge`, `external_bot_proof_purge` and
+    `external_session_purge`, each with its `_select` pair (S70, ADR-017-E2
+    E2-1): `DELETE` and `SELECT` by `nava_purge`, `USING` created more than 24
+    hours ago for challenges and `expires_at < now()` for the other two. Proof:
+    `TestTICK1534Purge`.
+
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
   onboarding and group-sync policies (for example the tenant is `provisioning`,
   or its group is tombstoned). For group sync on `principals` it adds
   `kind <> 'external'`, which hides outside users
-  ([S68](../stories/s68.md)).
+  ([S68](../stories/s68.md)). The reverse holds for `nava_portal` and for
+  `nava_app`'s updates: `kind = 'external'`, so they never reach staff (S70,
+  `TestTICK1534PortalReach`).
   A cancel of a failed setup (S75) may delete only its own
   tenant's binding and domains, and only once that tenant is `abandoned`
   ([Tenancy](../database/tenancy.md#a-cancelled-setup-s75)).

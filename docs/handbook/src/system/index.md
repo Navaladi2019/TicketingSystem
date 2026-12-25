@@ -27,6 +27,7 @@ flowchart LR
     relay["nava-relay<br/>:9090"]
     worker["nava-worker<br/>:9090"]
     purge["nava-purge<br/>:9090"]
+    portal["nava-portal<br/>:8082, :9090"]
     pgb["pgbouncer<br/>:5432"]
     migrate["migrate (one-shot)"]
     otel["otel-collector<br/>:4318, :4317"]
@@ -60,6 +61,7 @@ flowchart LR
   relay --> pgb
   worker --> pgb
   purge --> pgb
+  portal --> pgb
   pgb -->|"server pools"| pg
   migrate -->|"direct, nava_migrator"| pg
   kc -->|"direct, db keycloak"| pg
@@ -75,7 +77,7 @@ flowchart LR
   prom -. "scrape :9090" .-> core
 ```
 
-Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all six `nava-*` services (`deploy/compose/prometheus/prometheus.yml`).
+Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all seven `nava-*` services (`deploy/compose/prometheus/prometheus.yml`). `nava-portal` (S70) is not in the SVG yet. Nothing in `compose.yaml` reaches it: it needs a reverse proxy and a mail relay, which the development overlay `deploy/compose/compose.portal.yaml` adds ([how](../operations/support-portal.md#on-a-developers-machine)).
 
 ## Networks
 
@@ -85,6 +87,7 @@ Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `ote
 | `internal` | `internal: true`, no egress | every backing service and every `nava-*` service |
 | `operator-edge` | not internal, so it can publish on 127.0.0.1 (S65) | nava-onboard only |
 | `operator` | not internal, so the UIs can publish on 127.0.0.1 | temporal-ui, temporal (gateway), openobserve, prometheus |
+| `portal-edge` | only in the development overlay (S70) | portal-proxy, mail-catcher |
 | `temporal-backplane` | `internal: true` | postgres, temporal-schema, temporal-server, temporal (gateway) |
 
 No platform process joins `temporal-backplane`, so the server's internode and membership ports have no route from `internal`. `db-roles` has no network (`network_mode: none`); it reaches PostgreSQL only over the Unix socket on the `pgsocket` volume, which only `postgres` and `db-roles` mount. `nava-onboard` is on both `internal` and `operator-edge`, and never on `operator`, whose Temporal UI asks for no login. `deploy/compose/compose.internal.yaml` makes `default`, `operator` and `operator-edge` internal as well.
@@ -92,7 +95,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 ## Rules every edge follows
 
 - Every `nava-*` service reaches PostgreSQL only through PgBouncer. The direct connections are `migrate` (as `nava_migrator`, which PgBouncer refuses), `db-roles` (the superuser, over the socket), Temporal's persistence (`temporal-schema`, `temporal-server`) and Keycloak's own database.
-- Clients reach Temporal only through the `temporal` gateway at `temporal:7233`, which forwards to `temporal-server`. The workflow edges are `nava-relay` (start and signal) and `nava-worker` (poll `nava-tq`). `nava-core` dials the gateway only for its readiness probe. `nava-onboard`, `nava-groupsync` and `nava-purge` have no Temporal edge.
+- Clients reach Temporal only through the `temporal` gateway at `temporal:7233`, which forwards to `temporal-server`. The workflow edges are `nava-relay` (start and signal) and `nava-worker` (poll `nava-tq`). `nava-core` dials the gateway only for its readiness probe. `nava-onboard`, `nava-groupsync`, `nava-purge` and `nava-portal` have no Temporal edge.
 - Among the `nava-*` services, only `nava-core` (`127.0.0.1:18080`, the tenant ingress) and `nava-onboard` (`127.0.0.1:18082`, the operators' web app and API, S65) publish a port. No `:9090` admin listener is published. The other published ports are Keycloak (`127.0.0.1:18081`) and, with the `operator` profile, OpenObserve (`127.0.0.1:5080`) and Prometheus (`127.0.0.1:9091`), all on loopback.
 - Everything else is reached from the host through `docs/acceptance/guide/tools/tunnels.sh` (local forwards on 127.0.0.1) or `docker compose exec`.
 
@@ -115,6 +118,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [nava-worker](nava-worker.md) | platform | `:9090` admin | none | `nava_worker` | PLAN-001 T31b (TICK-159) |
 | [nava-relay](nava-relay.md) | platform | `:9090` admin | none | `nava_relay` | PLAN-001 T30b (TICK-85) |
 | [nava-purge](nava-purge.md) | platform | `:9090` admin | none | `nava_purge` | PLAN-001 T13 (TICK-143) |
+| [nava-portal](nava-portal.md) | platform | `:8082` behind a proxy, `:9090` admin | none (overlay: proxy on `127.0.0.1:18083`) | `nava_portal` | S70 (TICK-1536) |
 | [nava-onboard](nava-onboard.md) | platform | `:8081` operator web app and API, `:9090` admin | `127.0.0.1:18082` | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
 | [nava-groupsync](nava-groupsync.md) | platform | `:9090` admin | none | `nava_groupsync` | PLAN-001 T21b (TICK-234) |
 
@@ -129,6 +133,9 @@ Runs `setup-schema.sh` from the `nava/temporal-server` image once per `up`. It c
 The browser console has no container of its own: [nava-core](nava-core.md)
 serves it from its binary when `NAVA_CONSOLE_ISSUER` is set. See [The
 console](console.md) and its [design system](design-system.md) (S46).
+
+The support page for outside users is the same kind of app, served by
+[nava-portal](nava-portal.md#the-page) (S70).
 
 ## Binaries that are not services
 

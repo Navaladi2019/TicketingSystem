@@ -6,7 +6,7 @@ sources: [docs/architecture/tenant-resolution.md, internal/platform/auth, intern
 evidence: [docs/security/identity-ci5.md]
 adrs: [ADR-001, ADR-007, ADR-016, ADR-017]
 invariants: [I2]
-stories: [S2, S3, S23, S67, S69]
+stories: [S2, S3, S23, S67, S69, S70]
 tables: [tenant_identity_binding, principals, tenants]
 packages: [internal/platform/auth, internal/identity, internal/identity/pgstore]
 tests: [TestResolveRefusals, TestResolveTenantNotActive, TestT17RefusalsAgainstPostgres, TestT17aRefusesNonActiveTenant, TestMeIgnoresForgedTenant, TestGetMeIgnoresSuppliedTenant, TestGetMeSameSubjectInTwoTenants, TestForgedBaggageIsNotInTheContext, TestRefusalLogsNoToken, TestMetricHasNoTenantAttribute, TestServerSpanCarriesTenantOnlyAfterAuth, TestT09DuplicateBindingRejected, TestOrganizationScopeCannotNameAnotherTenant, TestBrokerCannotTakeOverUserOfAnotherTenant, TestCI5, TestRegisteredPaths, TestClientIDComesFromVerifiedAzp, TestSuspendedTenantIsRefusedUntilReactivated, TestSuspensionIsHiddenFromTokensThatFailAnotherCheck, TestResolveSuspensionHiddenFromFailingTokens, TestSuspendedTenantTokenIsForbiddenOnEveryOperatorRoute, TestSuspendingALeavesBWorking, TestResolveCarriesTheKind, TestPrincipalOfCarriesKindAndNoExternalGroups]
@@ -20,6 +20,10 @@ query, body, header, W3C baggage) can name or change it. A token that maps to
 no tenant, to two tenants, to a tenant still being set up, or to a principal
 whose federated identity is not bound to that tenant gets 401. A real member of
 a suspended tenant gets 403.
+
+**Outside users (S70)** have no token. Their tenant comes from a session row the
+platform wrote; before sign-in, a tenant's support address chooses it for the
+sign-in steps only. See [Outside-user sign-in](14-outside-user-sign-in.md).
 
 ## Enforcement point
 

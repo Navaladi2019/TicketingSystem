@@ -2,7 +2,7 @@
 
 Story TICK-1505 · design [ADR-017](../../adr/ADR-017-outside-users.md) · plan [PLAN-017](../../delivery/plan-adr-017.md).
 
-**Result: not run yet.** The kit needs one end-to-end run on a fresh stack.
+**Result: PASS**, 24 December 2026, on a fresh stack in GitHub Actions ([run 51684161099](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51684161099), workflow `acceptance-s70`, PR #1437 at `41617db8c`, merged as `c396ede9b`). All 33 API requests and both browser tests pass. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt), ending in `s70: PASS`.
 
 > From this story on, an outside user can exist. Once one does, the previous version cannot be restored. If something goes wrong, switch outside access off and fix forward.
 

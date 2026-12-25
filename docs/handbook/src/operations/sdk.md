@@ -2,9 +2,9 @@
 title: "Using the TypeScript SDK"
 section: operations
 status: in-progress
-sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md]
+sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md, sdk/ts/src/portal.ts, api/portal.openapi.yaml]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S49, S51, S76]
+stories: [S25, S21, S47, S48, S49, S51, S76, S70]
 operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries]
 packages: [sdk/ts]
 ---
@@ -31,6 +31,19 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 ```
 
 `getToken` is called before every request and once more after a `401`, and the request is retried once with the new token. The SDK never stores the token. The tenant comes from the token, as for every caller (I2); the SDK cannot choose one. The token comes from your own Keycloak sign-in; `examples/sdk-node/dev-token.mjs` is a local-stack helper only.
+
+## Cookie mode and the sign-in client (S70)
+
+For a page on a tenant's support address, where a [customer signs in](../stories/s70.md):
+
+```js
+import { createClient, createPortalClient } from "@nava/sdk";
+
+const signIn = createPortalClient({ baseUrl: location.origin }); // config, puzzle, requestCode, verifyCode, logout
+const client = createClient({ baseUrl: location.origin, cookie: true });
+```
+
+With `cookie: true` the SDK sends the browser's session cookie and no `Authorization` header, and does not retry a 401. A client takes either `getToken` or `cookie`, never both. The sign-in types are generated from `api/portal.openapi.yaml`, a separate contract from the main API.
 
 ## Records
 

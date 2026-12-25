@@ -1,0 +1,11 @@
+## 2026-12-11: S70 (outside users sign in, TICK-1505): registration, removed domains and the bot puzzle
+- **Decided by:** the Solution Architect on TICK-1517, confirming the Technical Lead's proposals. They fit ADR-017, so there is no erratum.
+- **What each registration setting does.** Invited people and people at an accepted domain always become `active`. For everyone else, `invite_only` sends no code, `approval` makes them `pending`, and `open` makes them `active`.
+  - The rules are checked again when the code is entered. If the address may no longer sign in, the answer is the usual 401 `code_refused` and nobody is created.
+  - `public_domains` only controls which domains a customer company may accept. It does not limit `approval` or `open`.
+- **What removing an accepted domain does.** Everyone at it without a personal invitation loses their session and goes back to `pending`, in every registration mode. An invitation counts while it is live or once used, but not when withdrawn. Accepting the domain again reactivates nobody.
+  - Inviting someone who is `pending` approves them, with both audit entries.
+  - The change and a first sign-in take the same lock, so neither can slip past the other.
+  - The change writes one audit entry on the customer company, with the number of people moved.
+- **`GET /portal/puzzle`** is its own operation, because `/portal/config` may return only its named fields. The puzzle's signature covers the tenant, and what we store is the hash of the puzzle alone. Without that, one solved puzzle would work once at every tenant.
+- **Dissent:** none.

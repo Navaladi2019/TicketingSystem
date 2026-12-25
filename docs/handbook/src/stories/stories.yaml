@@ -644,6 +644,14 @@ stories:
       - docs/acceptance/S69/README.md
       - docs/acceptance/S69/fresh-stack-run.txt
       - docs/acceptance/S69/s69-tests-run.txt
+  - id: S70
+    issue: TICK-1505
+    title: Customers sign in on a support page with an emailed code
+    status: in-progress
+    bruno: S70
+    evidence:
+      - docs/acceptance/S70/README.md
+      - docs/acceptance/S70/fresh-stack-run.txt
   - id: S75
     issue: TICK-1521
     title: Cancel a customer setup that failed halfway

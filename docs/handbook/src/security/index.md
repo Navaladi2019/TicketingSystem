@@ -32,6 +32,7 @@ flowchart TD
   X --> D[4 Database<br/>RLS FORCE, roles and grants]
   X --> O[6 Opaque tokens<br/>cursors, idempotency keys]
   D --> W[5 Temporal<br/>workflow id, workerguard, Authorizer]
+  S[14 Outside-user sign-in<br/>support address, code, session cookie] --> X
   R --> I[7 Identity boundary<br/>deprovisioning, no self-service escalation]
   D --> A[9 ACL and masks on reads<br/>read, list, explain, errors]
   D --> E[8 Exports and erasure]
@@ -55,6 +56,7 @@ flowchart TD
 | 11 | Host apps: client gate and origin check | [Host apps](11-host-apps.md) |
 | 12 | Host backends as integration principals, one tenant each | [Integration principals](12-integration-principals.md) |
 | 13 | Console sign-in: PKCE, memory-only tokens, logout in every tab | [Console sign-in](13-console-sign-in.md) |
+| 14 | Outside users: support address, emailed code, session cookie | [Outside-user sign-in](14-outside-user-sign-in.md) |
 | | Every accepted risk | [Accepted-risk register](accepted-risks.md) |
 
 ## How isolation is proven

@@ -6,7 +6,7 @@ sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
 adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001, ADR-017]
 invariants: [I1, I2]
-stories: [S23, S50, S51, S69]
+stories: [S23, S50, S51, S69, S70]
 tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
 tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn, TestPortalClientIDPairings, TestPortalHalfUsedUpStaffStillGetThrough, TestOnlyPortalsessionAssignsThePortalClientID, TestValidateRegistrationRefusesThePortalClientID, TestFirstPartyClientsRefusesThePortalClientID]
@@ -84,8 +84,8 @@ Delivered by [S50](../stories/s50.md). The new routes sit behind the same reques
 
 ## S69: the reserved client id `nava-portal`
 
-[S69](../stories/s69.md), [ADR-017](../adr/adr-017.md) D16. Outside users will
-come through a portal of our own (S70), under the client id `nava-portal`. The
+[S69](../stories/s69.md), [ADR-017](../adr/adr-017.md) D16. Outside users
+come through a support page of our own ([S70](../stories/s70.md)), under the client id `nava-portal`. The
 gate ties the id and the kind of caller together:
 
 | Caller | Client id | Answer |

@@ -2,11 +2,11 @@
 title: "nava-core"
 section: system
 status: delivered
-sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml]
-adrs: [ADR-001, ADR-004-A1, ADR-013]
-packages: [cmd/nava-core, internal/server, internal/consolebundle]
+sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml, internal/platform/portalsession/portalsession.go, internal/platform/config/portal.go, internal/server/externalaccess.go, docs/architecture/portal-session.md]
+adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017]
+packages: [cmd/nava-core, internal/server, internal/consolebundle, internal/platform/portalsession]
 invariants: [I2]
-tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort]
+tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour]
 ---
 
 The core API service: every tenant-facing `/api/v1` route. It is the only platform service with a published port.
@@ -35,6 +35,18 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 
 `NAVA_FIRST_PARTY_CLIENTS` must hold the same list as on
 [nava-onboard](nava-onboard.md#first-party-clients-s46).
+
+## Portal addresses (S70)
+
+[S70](../stories/s70.md) (TICK-1535, `internal/platform/portalsession`). With `NAVA_PORTAL_DOMAIN` set, `nava-core` also answers on every tenant's support address, for customers who signed in at [nava-portal](nava-portal.md). Off by default, and staff addresses don't change.
+
+- **What it serves there:** `/api/v1` without the operator routes. `/` redirects to `/portal/`; anything else is 404.
+- **Who gets in:** only the session cookie counts, never a token. One query checks the session and everything it depends on, on every request ([the checks](../security/14-outside-user-sign-in.md#enforcement-point)).
+- **If the database is down,** the answer is 503 `retry_later` and the session stays.
+- **Limits, per replica:** 20 requests a second from one network, 10 a second (burst 20) with one cookie, and 10 new tickets an hour per person. Past them, 429.
+- **It also serves the administrator's routes** for settings, customer companies, invitations and people (TICK-1537). They work without a portal domain.
+
+`nava.portal.requests` counts requests by `result`. Settings: [Run the support page](../operations/support-portal.md#once-per-installation).
 
 ## Boundary it enforces
 

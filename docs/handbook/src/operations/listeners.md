@@ -12,7 +12,8 @@ Only `nava-core` (`127.0.0.1:18080`), Keycloak (`127.0.0.1:18081`), `nava-onboar
 
 | Listener | Serves | Why it stays off the host |
 |---|---|---|
-| Admin `:9090` on `nava-core`, `nava-worker`, `nava-relay`, `nava-purge`, `nava-onboard`, `nava-groupsync` (`NAVA_ADMIN_ADDR`) | `/metrics`, `/healthz`, `/readyz` | `/metrics` has no authentication of its own. Anything that reaches `:9090` can read it. `:8080/metrics` on nava-core answers 404 |
+| Admin `:9090` on `nava-core`, `nava-worker`, `nava-relay`, `nava-purge`, `nava-onboard`, `nava-groupsync`, `nava-portal` (`NAVA_ADMIN_ADDR`) | `/metrics`, `/healthz`, `/readyz` | `/metrics` has no authentication of its own. Anything that reaches `:9090` can read it. `:8080/metrics` on nava-core answers 404 |
+| `nava-portal:8082` | The [support page](support-portal.md) and its sign-in API (S70) | Only a reverse proxy may reach it. The development overlay publishes one on `127.0.0.1:18083`, and its mail catcher on `127.0.0.1:18084`. No tunnel exists |
 | `temporal-ui:8080` | The Temporal web UI, as `nava-operator` | It acts with the operator's certificate |
 | `postgres:5432`, `pgbouncer:5432`, `temporal:7233` | Database, pooler, Temporal gateway | Platform traffic only |
 

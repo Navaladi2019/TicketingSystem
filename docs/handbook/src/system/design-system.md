@@ -2,9 +2,9 @@
 title: "Design system: tokens, components and the form model"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs, ui/src/forms/index.ts]
 adrs: [ADR-013, ADR-007-A2, ADR-007-E1, ADR-007-E2, ADR-015]
-stories: [S46, S47, S51, S52, S60]
+stories: [S46, S47, S51, S52, S60, S70]
 ---
 
 Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
@@ -101,11 +101,15 @@ The rules (ADR-013 D1):
 4. **No `sidebar_state` cookie.** The side menu's open state lives in memory.
 5. **CSP-clean.** Every component renders under the console's exact CSP (`style-src 'self'`) with zero `<style>` elements, because of the empty `csp-nonce` meta tag. Spike S2 proved it before anything was built on it, and `ui/e2e/csp.spec.ts` keeps it as a guard for every later `ui/` change.
 
+## Forms shared by the console and the support page (S70)
+
+`@nava/ui/forms` (`ui/src/forms`, TICK-1538) holds what both apps need to show a ticket: `SchemaForm`, `ValueText`, and the time and theme code. It moved out of `console/src`. `SchemaForm`'s optional `offForm` prop is for a refusal about a field that is not on the form; only the support page passes it.
+
 ## Pins
 
 The exact versions are in [`docs/pins.md`](../../../pins.md#frontend-npm-workspaces) (section "Frontend"), locked in the root `package-lock.json`. `scripts/ci/check-ui-pins.mjs` (CI-C15, run by `make lint`) fails if the lockfile holds any other `@ui-sdk/*` version, or if `cn`, `class-variance-authority`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite` or `tw-animate-css` is not an exact pin. UI SDK is a beta with no WCAG conformance claim or support policy (AR-TICK-1366-05): it is upgraded only by a gated PR.
 
-The npm workspaces are `tokens`, `sdk/ts`, `widget`, `ui`, `forms-core` and `console`.
+The npm workspaces are `tokens`, `sdk/ts`, `widget`, `ui`, `forms-core`, `console` and `portal` (S70).
 
 ## Where the look comes from
 

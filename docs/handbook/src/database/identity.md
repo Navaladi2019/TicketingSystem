@@ -2,10 +2,10 @@
 title: "Identity and directory"
 section: database
 status: delivered
-tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings]
-adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1]
-stories: [S24, S46, S58, S68, S53, S69]
-sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go]
+tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings, portal_address, external_customer, external_customer_domain, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1, ADR-017-E2]
+stories: [S24, S46, S58, S68, S53, S69, S70]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -114,25 +114,27 @@ Migration `20261210205000` (TICK-1510) splits the policies on `principals`.
 ## Outside users (S69)
 
 Built by [S69](../stories/s69.md) (TICK-1512, ADR-017 D1 and D14), migrations
-`20261221170000` and `20261221170100`. The schema now accepts outside users,
-but **no role can create one yet**: `principals_insert` is the only INSERT
-policy and refuses the kind (`TestTICK1512NobodyCreatesAnExternalPrincipal`).
-S70 adds the role that can.
+`20261221170000` and `20261221170100`. **Only `nava_portal` can
+create an outside user** (since S70, policy `principals_external_insert`).
+`principals_insert`, group sync's policy, refuses the kind
+(`TestTICK1512NobodyCreatesAnExternalPrincipal`).
 
 | Rule | Enforced by |
 |---|---|
 | An outside user has no Keycloak id; everyone else has one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
 | `kind` is `user`, `integration` or `external`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
 | A tenant can hold any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
-| They have no groups, even if a `group_members` row exists | `pgstore.Principal`, `authz.PrincipalOf` |
+| They are in no group and no org unit | Since S70 `group_members_insert` and `org_unit_members_insert` refuse the kind, for every role (`TestTICK1534OutsideUsersJoinNoGroup`); `pgstore.Principal` and `authz.PrincipalOf` give them no groups either |
 | They are never an assignee | The record pipeline answers as for an unknown user (`TestExternalAssigneeAnswersAsAnUnknownUser`) |
 
 `nava_worker` may now read `principals.kind`, so a caller it builds carries the
 right kind.
 
 **`external_access_settings`** holds what a tenant opens to its outside users:
-at most one row per tenant, and **no row means everything is off**. S69 reads
-this part of `doc`:
+at most one row per tenant, and **no row means everything is off**. `doc` also
+holds the sign-in methods, who may register, blocked domains, the support name
+and the page's texts (S70, `externalaccess.Settings`). This part opens types and
+fields:
 
 ```json
 {"enabled": false, "types": {"<entity type key>": {"read": ["<field>"], "write": ["<field>"]}}}
@@ -141,13 +143,50 @@ this part of `doc`:
 - **Read on every outside user's request, never cached** (`externalaccess.Load`).
   While `enabled` is false, no type is open. The two publish checks still apply
   ([metadata engine](../system/core-metadata.md#types-outside-users-can-reach-s69)).
-- A key the code does not read is ignored; a value of the wrong type is an error.
-- Only `nava_app` has a grant: `SELECT`, `INSERT`, and `UPDATE` of `version`
-  and `doc`. No role may `DELETE`: access is switched off in `doc`. RLS is
-  forced. No API writes it until S70.
+- A stored key the code does not read is ignored; the API refuses an unknown key.
+- `nava_app` has `SELECT`, `INSERT`, and `UPDATE` of `version` and `doc`;
+  `nava_portal` has `SELECT` (S70). No role may `DELETE`: access is switched off
+  in `doc`. RLS is forced. Administrators write it with
+  `PUT /api/v1/tenant/settings/external-access` (S70).
 - Every write needs an [audit entry](audit.md) with subject type
   `external_access_settings`, checked at commit
   (`TestTICK1512SettingsIsolationAndAudit`).
+
+## Sign-in tables (S70)
+
+Built by [S70](../stories/s70.md) (TICK-1534, [ADR-017](../adr/adr-017.md) D3, D4
+and D7, [E2](../adr/adr-017-e2.md)). Columns are in the tables below; the full
+grant list and every rule are in
+[`docs/data/identity.md`](../../../data/identity.md#portal-tables-tick-1534).
+
+| Table | One row is | Kept |
+|---|---|---|
+| `portal_address` | a tenant's support address. One live per tenant; a host is never reused | for ever |
+| `external_customer`, `external_customer_domain` | a customer company, and an email domain accepted for it | until the administrator removes the domain; a company is only switched off |
+| `external_identity` | how one outside user proves who they are, in one tenant. State `unused`, `pending`, `active` or `retired` | until erasure |
+| `external_invitation` | an invited address. One open per address | until erasure |
+| `external_challenge` | a request for a code. Holds an HMAC of the code | 24 hours, because it counts the ten codes a day |
+| `external_bot_proof` | a used puzzle, as a hash | until it expires |
+| `external_session` | a session, as a hash of the cookie's secret | until it expires, at most 168 hours |
+| `external_code_day` | how many codes a tenant sent on one day. No address | for ever |
+| `external_consent` | which consent text a person accepted, and when | until erasure |
+
+- **An identity never points at staff.** Its foreign key includes the kind
+  `external` (`TestTICK1534IdentityNeverPointsAtStaff`). People are never linked
+  or merged by email.
+- **One person per address,** even when two first sign-ins arrive at once
+  (`TestTICK1534TwoFirstSignIns`).
+- **The database keeps the clock.** No role may set `created_at` on a challenge
+  or a session, so nobody can stretch a limit or a session
+  (`TestTICK1536SessionCap`).
+- **Removing an accepted domain** ends the sessions of everyone at it who has no
+  personal invitation, and moves them back to `pending`. Accepting it again
+  brings nobody back
+  ([decision](../../../delivery/decisions/2026-12-11-s70-registration-domains-puzzle.md)).
+- **`nava-core` may change three columns of an outside user:** `enabled`, `email`
+  and `display_name` (`principals_external_update`), and never of staff
+  (`TestTICK1534AppUpdatesOutsideUsersOnly`).
+- **Clean-up** is [nava-purge](../system/nava-purge.md#sign-in-rows-s70)'s.
 
 **No rollback after the first outside user:** see
 [Upgrade: outside users](../operations/outside-users-upgrade.md#going-back).
