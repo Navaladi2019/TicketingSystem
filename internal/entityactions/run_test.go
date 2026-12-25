@@ -63,6 +63,92 @@ func TestReferences(t *testing.T) {
 	}
 }
 
+// Every id a criterion or an enum names is looked up too, not only edits'.
+func TestReferencesInCriteriaAndEnums(t *testing.T) {
+	const a, b, c, e = "7f0a1c9e-0000-4000-8000-00000000000a", "7f0a1c9e-0000-4000-8000-00000000000b", "7f0a1c9e-0000-4000-8000-00000000000c", "7f0a1c9e-0000-4000-8000-00000000000e"
+	s := doc(`"params":` + params(`"g":{"type":"string","format":"uuid","x-nava-ref":"group","enum":["`+strings.ToUpper(a)+`"]},
+"u":{"type":"string","format":"uuid","x-nava-ref":"principal"},"plain":{"type":"string","format":"uuid","enum":["`+e+`"]}`, ``) + `,"edits":` + oneEdit + `,
+"criteria":{"all":[{"field":{"path":"/assignment_group","op":"in","value":["` + b + `",null,"` + a + `"]}},{"field":{"path":"/assignee","op":"ne","value":"` + userID + `"}},
+{"not":{"field":{"path":"/requester","op":"eq","value":"` + otherUserID + `"}}},{"param":{"name":"u","op":"in","value":["` + c + `","kim"]}},
+{"param":{"name":"plain","op":"eq","value":"` + e + `"}},{"field":{"path":"/title","op":"eq","value":"` + e + `"}},{"field":{"path":"/assignee/x","op":"eq","value":"` + e + `"}}]}`)
+	got := mustParse(t, s).References(incident(t))
+	want := References{Groups: []uuid.UUID{id(a), id(b)}, Principals: []uuid.UUID{id(userID), id(otherUserID), id(c)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("References = %+v, want %+v", got, want)
+	}
+}
+
+// An id means the same in capitals: in a param leaf, in an enum and in the
+// values given. All other text is compared exactly.
+func TestIDsIgnoreLetterCase(t *testing.T) {
+	const lower, other = "7f0a1c9e-0000-4000-8000-00000000abcd", "7f0a1c9e-0000-4000-8000-00000000abce"
+	upper := strings.ToUpper(lower)
+	document := func(schema, op, value string) string {
+		return doc(`"params":` + params(`"v":`+schema, `"v"`) + `,"edits":[{"set":{"field":"assignment_group","param":"v"}}],
+"criteria":{"param":{"name":"v","op":"` + op + `","value":` + value + `}}`)
+	}
+	const uuidInput = `{"type":"string","format":"uuid"}`
+	for _, literal := range []string{lower, upper} {
+		for _, given := range []string{lower, upper} {
+			for _, tc := range []struct {
+				op, value string
+				want      bool
+			}{
+				{"eq", `"` + literal + `"`, true},
+				{"ne", `"` + literal + `"`, false},
+				{"in", `["` + other + `","` + literal + `"]`, true},
+				{"in", `["` + other + `"]`, false},
+			} {
+				a := parseAction(t, document(uuidInput, tc.op, tc.value), "a")
+				values := map[string]any{"v": given}
+				in, bad := a.ValidateInputs(values)
+				if len(bad) > 0 {
+					t.Fatal(bad)
+				}
+				if got := a.Evaluate(in, Facts{}); got != tc.want {
+					t.Errorf("%s %s, given %s: %v, want %v", tc.op, tc.value, given, got, tc.want)
+				}
+				if got := a.Patch(in)["assignment_group"]; got != lower {
+					t.Errorf("Patch writes %v, want the id in lower case", got)
+				}
+				if values["v"] != given {
+					t.Error("the caller's map was changed")
+				}
+			}
+			a := parseAction(t, document(`{"type":"string","format":"uuid","enum":["`+literal+`"]}`, "ne", `null`), "a")
+			if _, bad := a.ValidateInputs(map[string]any{"v": given}); len(bad) > 0 {
+				t.Errorf("enum %s, given %s: %+v", literal, given, bad)
+			}
+			if _, bad := a.ValidateInputs(map[string]any{"v": other}); !slices.Equal(bad, []Problem{{"/inputs/v", RuleEnum}}) {
+				t.Errorf("an id outside the enum: %+v", bad)
+			}
+			if !strings.Contains(string(a.Params), literal) {
+				t.Error("Params is not as written")
+			}
+		}
+	}
+
+	// A plain string, also one that holds an id, and a date-time.
+	for _, tc := range []struct{ schema, literal, given string }{
+		{`{"type":"string"}`, "New", "new"},
+		{`{"type":"string"}`, upper, lower},
+		{`{"type":"string","format":"date-time"}`, "2026-02-28T10:00:00Z", "2026-02-28t10:00:00z"},
+		{`{"type":"string","format":"date-time"}`, "2026-02-28T10:00:00Z", "2026-02-28T10:00:00.0Z"},
+	} {
+		a := parseAction(t, document(tc.schema, "eq", `"`+tc.literal+`"`), "a")
+		in, bad := a.ValidateInputs(map[string]any{"v": tc.given})
+		if len(bad) > 0 {
+			t.Fatal(bad)
+		}
+		if a.Evaluate(in, Facts{}) {
+			t.Errorf("%s equals %s", tc.given, tc.literal)
+		}
+		if got := a.Patch(in)["assignment_group"]; got != tc.given {
+			t.Errorf("Patch writes %v, want %s", got, tc.given)
+		}
+	}
+}
+
 func TestCheck(t *testing.T) {
 	const (
 		a     = "/actions/a"
@@ -73,6 +159,23 @@ func TestCheck(t *testing.T) {
 	state := func(enum string) string {
 		return doc(`"params":` + params(`"to":{"type":"string"`+enum+`}`, ``) + `,"edits":[{"set":{"field":"state","param":"to"}}]`)
 	}
+	leaf := func(name, op, value string) string {
+		return criteria(`{"field":{"path":"/` + name + `","op":"` + op + `","value":` + value + `}}`)
+	}
+	param := func(name, op, value string) string {
+		return criteria(`{"param":{"name":"` + name + `","op":"` + op + `","value":` + value + `}}`)
+	}
+	// from sets a field from the optional input "to" of this schema.
+	from := func(name, schema string) string {
+		return doc(`"params":` + params(`"to":`+schema, ``) + `,"edits":[{"set":{"field":"` + name + `","param":"to"}}]`)
+	}
+	const (
+		inField  = a + "/criteria/field/value"
+		inParam  = a + "/criteria/param/value"
+		setParam = a + "/edits/0/set/param"
+		group    = `{"type":"string","format":"uuid","x-nava-ref":"group"`
+		person   = `{"type":"string","format":"uuid","x-nava-ref":"principal"`
+	)
 	known := Known{Groups: map[uuid.UUID]bool{id(teamID): true}, Principals: map[uuid.UUID]bool{id(userID): true}, Workflows: map[string]bool{"onboard": true}}
 	for _, tc := range []struct {
 		name, doc string
@@ -122,6 +225,37 @@ func TestCheck(t *testing.T) {
 			{a + "/criteria/member_of/groups/1", RuleUnknownReference}, {a + "/criteria/member_of/users/0", RuleUnknownReference}}},
 		{"unknown workflow", effects(`[{"start_workflow":{"workflow":"onboard"}},{"start_workflow":{"workflow":"Other type's"}}]`), []Problem{
 			{a + "/side_effects/1/start_workflow/workflow", RuleUnknownWorkflow}}},
+
+		{"states in a criterion", leaf("state", "in", `["new","closed"]`), nil},
+		{"below the state is not the state", leaf("state/x", "eq", `"closd"`), nil},
+		{"any text on another field", leaf("title", "eq", `"closd"`), nil},
+		{"misspelt state", leaf("state", "ne", `"closd"`), []Problem{{inField, RuleUnknownState}}},
+		{"misspelt state in a list", leaf("state", "in", `["new","closd",null]`), []Problem{{inField + "/1", RuleUnknownState}, {inField + "/2", RuleUnknownState}}},
+		{"no state", leaf("state", "eq", `null`), []Problem{{inField, RuleUnknownState}}},
+		{"state in capitals", leaf("state", "eq", `"New"`), []Problem{{inField, RuleUnknownState}}},
+		{"known team in a criterion", leaf("assignment_group", "eq", `"`+teamID+`"`), nil},
+		{"no team in a criterion", leaf("assignment_group", "eq", `null`), nil},
+		{"known person or none", leaf("assignee", "in", `[null,"`+userID+`"]`), nil},
+		{"another tenant's team", leaf("assignment_group", "ne", `"`+otherTeamID+`"`), []Problem{{inField, RuleUnknownReference}}},
+		{"another tenant's person in a list", leaf("requester", "in", `["`+userID+`","`+otherUserID+`"]`), []Problem{{inField + "/1", RuleUnknownReference}}},
+		{"a team is no person", leaf("assignee", "eq", `"`+teamID+`"`), []Problem{{inField, RuleUnknownReference}}},
+		{"a known team in capitals", leaf("assignment_group", "ne", `"`+strings.ToUpper(teamID)+`"`), []Problem{{inField, RuleUnknownReference}}},
+		{"a number for a team", leaf("assignment_group", "eq", `1`), []Problem{{inField, RuleUnknownReference}}},
+		{"a list for a team", leaf("assignment_group", "eq", `["`+teamID+`"]`), []Problem{{inField, RuleUnknownReference}}},
+		{"known team of an input", param("team", "eq", `"`+strings.ToUpper(teamID)+`"`), nil},
+		{"unknown team of an input", param("opt", "eq", `"`+otherTeamID+`"`), []Problem{{inParam, RuleUnknownReference}}},
+		{"unknown person of an input", param("person", "in", `["`+userID+`","`+teamID+`","kim"]`), []Problem{{inParam + "/1", RuleUnknownReference}, {inParam + "/2", RuleUnknownReference}}},
+		{"no input is null", param("team", "ne", `null`), []Problem{{inParam, RuleUnknownReference}}},
+		{"an input that names nobody", param("p", "eq", `"`+otherTeamID+`"`), nil},
+		{"team enum", from("assignment_group", group+`,"enum":["`+strings.ToUpper(teamID)+`"]}`), nil},
+		{"unknown in a team enum", from("assignment_group", group+`,"enum":["`+teamID+`","`+otherTeamID+`"]}`), []Problem{{enum + "1", RuleUnknownReference}}},
+		{"unknown in an enum of an input that sets another field", from("title", person+`,"enum":["`+teamID+`"]}`), []Problem{{enum + "0", RuleUnknownReference}}},
+		{"optional team input", from("assignment_group", group+`}`), nil},
+		{"optional person input", from("requester", person+`}`), nil},
+		{"team from plain text", from("assignment_group", `{"type":"string"}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
+		{"person from an unmarked id", from("assignee", `{"type":"string","format":"uuid"}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
+		{"requester from a team", from("requester", group+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
+		{"team from a person", from("assignment_group", person+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := mustParse(t, tc.doc).Check(incident(t), known); !slices.Equal(got, tc.want) {
@@ -267,6 +401,7 @@ func TestValidateInputs(t *testing.T) {
 "s":{"type":"string","minLength":2,"maxLength":3},"e":{"type":"string","enum":["a","b"]},
 "n":{"type":"number","minimum":1,"maximum":5},"i":{"type":"integer"},"b":{"type":"boolean"},
 "u":{"type":"string","format":"uuid"},"d":{"type":"string","format":"date"},"dt":{"type":"string","format":"date-time"},
+"free":{"type":"array"},
 "l":{"type":"array","minItems":1,"maxItems":2,"items":{"type":"string","maxLength":1}},
 "o":{"type":"object","additionalProperties":false,"required":["x"],"properties":{"x":{"type":"number"},"y":{"type":"string"}}}`,
 		`"s"`)+`,"edits":`+oneEdit), "a")
@@ -292,6 +427,14 @@ func TestValidateInputs(t *testing.T) {
 		{"too small", `{"s":"abc","n":0.5}`, []Problem{{"/inputs/n", RuleRange}}},
 		{"too large", `{"s":"abc","n":6}`, []Problem{{"/inputs/n", RuleRange}}},
 		{"no number we can store", `{"s":"abc","l":[1e999999999],"o":{"x":1e-99999}}`, []Problem{{"/inputs/l/0", RuleRange}, {"/inputs/o/x", RuleRange}}},
+		{"NUL in a string", `{"s":"a\u0000"}`, []Problem{{"/inputs/s", RuleFormat}}},
+		{"NUL in an id", `{"s":"abc","u":"\u0000"}`, []Problem{{"/inputs/u", RuleFormat}}},
+		{"NUL in a list", `{"s":"abc","l":["a","\u0000"]}`, []Problem{{"/inputs/l/1", RuleFormat}}},
+		{"NUL in an object", `{"s":"abc","o":{"x":1,"y":"a\u0000b"}}`, []Problem{{"/inputs/o/y", RuleFormat}}},
+		{"NUL deep in a list without items", `{"s":"abc","free":[{"k":[{"z":"\u0000"}]}]}`, []Problem{{"/inputs/free/0/k/0/z", RuleFormat}}},
+		{"NUL in a name", `{"s":"abc","free":[{"a\u0000":1}]}`, []Problem{{"/inputs/free/0", RuleFormat}}},
+		{"NUL in an input's name", `{"s":"abc","a\u0000":1}`, []Problem{{"/inputs", RuleFormat}}},
+		{"the text \\u0000 is no NUL", `{"s":"abc","free":["\\u0000"]}`, nil},
 		{"no items", `{"s":"abc","l":[]}`, []Problem{{"/inputs/l", RuleItems}}},
 		{"three items, one bad", `{"s":"abc","l":["a","bb","c"]}`, []Problem{{"/inputs/l", RuleItems}, {"/inputs/l/1", RuleLength}}},
 	} {
