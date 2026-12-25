@@ -4,7 +4,7 @@ id: PLAN-019
 title: Implementing ADR-019 (workflows that start on a date, and actions and routing rules on each record type)
 adr: "[[ADR-019-tenant-ontology]] (ACCEPTED 2026-12-14, TICK-1558; PR #1303), as amended by [[ADR-019-A1-assignment-fairness-and-link-cap]] (PR #1315), [[ADR-019-A3-actions-on-the-record-type]] (PR #1345) and [[ADR-019-A2-unfinished-links-and-load]] (PR #1324, lists and load only)"
 issue: TICK-1564; revised for A3 on TICK-1623 and for A2 on TICK-1650
-status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, APPROVED (2026-12-21, PLAN VERDICT by the Solution Architect on TICK-1623). S80 to S82 revised for A2 on 2026-12-25, waiting for the PLAN VERDICT on TICK-1650
+status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, APPROVED (2026-12-21, PLAN VERDICT by the Solution Architect on TICK-1623). S80 to S82 revised for A2, APPROVED (2026-12-25, PLAN VERDICT by the Solution Architect on TICK-1650)
 date: 2026-12-15
 owner: Technical Lead
 ---
