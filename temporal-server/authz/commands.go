@@ -259,7 +259,7 @@ func checkCommand(cmd *commandpb.Command, tenant, workflowID string) (reason, ta
 		if reason, detail := checkCommandWorkload(a.GetWorkflowType(), a.GetTaskQueue(), workflowID); reason != "" {
 			return reason, a.GetWorkflowId(), detail
 		}
-		if reason, detail := checkChildOnlyParent(a.GetWorkflowType().GetName(), workflowID, tenant, false); reason != "" {
+		if reason, detail := checkChildOnlyParent(a.GetWorkflowType().GetName(), workflowID, a.GetWorkflowId(), tenant, false); reason != "" {
 			return reason, a.GetWorkflowId(), detail
 		}
 		if reason, detail := checkReservedID(a.GetWorkflowId(), a.GetWorkflowType().GetName()); reason != "" {
@@ -291,7 +291,7 @@ func checkCommand(cmd *commandpb.Command, tenant, workflowID string) (reason, ta
 		if reason, detail := checkCommandWorkload(a.GetWorkflowType(), a.GetTaskQueue(), workflowID); reason != "" {
 			return reason, "", detail
 		}
-		if reason, detail := checkChildOnlyParent(a.GetWorkflowType().GetName(), workflowID, tenant, true); reason != "" {
+		if reason, detail := checkChildOnlyParent(a.GetWorkflowType().GetName(), workflowID, workflowID, tenant, true); reason != "" {
 			return reason, "", detail
 		}
 		if reason, detail := checkReservedID(workflowID, a.GetWorkflowType().GetName()); reason != "" {
@@ -358,10 +358,15 @@ func checkCommandWorkload(wt *commonpb.WorkflowType, tq *taskqueuepb.TaskQueue, 
 // workflow's. A task token names no queue, so it is read from the workflow
 // id. Only a schema.backfill id (t:<tenant>:schema.backfill:...) runs on
 // schema-backfill: a relay start of the type must name the queue, and only
-// with that id (checkStartRequest). Every other workflow runs on nava-tq.
+// with that id (checkStartRequest). A nava.agent id is a nava.agent run
+// (checkReservedID), which runs on its pin's queue. Every other workflow runs
+// on nava-tq.
 func inheritedQueue(workflowID string) string {
 	if isSchemaBackfillID(workflowID) {
 		return workflowTypeQueue(schemaBackfillWorkflowType)
+	}
+	if tenant, ok := tenantOf(workflowID); ok && idKind(workflowID, tenant) == agentWorkflowType {
+		return workflowTypeQueue(agentWorkflowType)
 	}
 	return workflowTypeQueue("")
 }
@@ -382,9 +387,11 @@ func isSchemaBackfillID(workflowID string) bool {
 // t:<tenant>:field_index.coordinator, may start one as a child, and only a run
 // of the same type, t:<tenant>:<type>:..., may continue as one. An interpreter
 // run of the same tenant cannot run a backfill or a removal around the
-// coordinator's one-at-a-time queue (D10.5, PLAN-007 D-7-12). Any other type
-// passes.
-func checkChildOnlyParent(name, workflowID, tenant string, continueAsNew bool) (reason, detail string) {
+// coordinator's one-at-a-time queue (D10.5, PLAN-007 D-7-12). nava.agent is
+// started by an interpreter run instead (TICK-1339): the parent's id names no
+// other platform type, so no agent, sealer, sweep or backfill run starts an
+// agent. Any other type passes.
+func checkChildOnlyParent(name, workflowID, target, tenant string, continueAsNew bool) (reason, detail string) {
 	if !inSet(childOnlyWorkflowTypes(), name) {
 		return "", ""
 	}
@@ -394,10 +401,32 @@ func checkChildOnlyParent(name, workflowID, tenant string, continueAsNew bool) (
 		}
 		return ReasonWorkflowType, "workflow type " + strconv.Quote(name) + " is child-only: only a run of it may continue as it"
 	}
+	if name == agentWorkflowType {
+		kind := idKind(workflowID, tenant)
+		if kind == interpreterWorkflowType || !inSet(platformWorkflowTypes(), kind) {
+			return checkAgentID(target, tenant)
+		}
+		return ReasonWorkflowType, "workflow type " + strconv.Quote(name) + " is child-only: only an interpreter run may start it"
+	}
 	if workflowID == "t:"+tenant+":"+fieldIndexCoordinatorWorkflowType {
 		return "", ""
 	}
 	return ReasonWorkflowType, "workflow type " + strconv.Quote(name) + " is child-only: only the tenant's coordinator may start it"
+}
+
+// checkAgentID: a nava.agent child has a t:<tenant>:nava.agent:<rest> id, so
+// inheritedQueue and the parent rule can read the type from the id.
+func checkAgentID(target, tenant string) (reason, detail string) {
+	if after, ok := strings.CutPrefix(target, "t:"+tenant+":"+agentWorkflowType+":"); ok && after != "" {
+		return "", ""
+	}
+	return ReasonWorkflowType, "workflow type " + strconv.Quote(agentWorkflowType) + " does not match the workflow id's nava.agent form"
+}
+
+// idKind is <kind> of a t:<tenant>:<kind>[:<rest>] id.
+func idKind(workflowID, tenant string) string {
+	kind, _, _ := strings.Cut(strings.TrimPrefix(workflowID, "t:"+tenant+":"), ":")
+	return kind
 }
 
 // checkReservedID binds the field-index ids to their types on every run
