@@ -280,29 +280,52 @@ var deniedByDefault = []string{
 // start it as a child or continue as it, and no run can start another
 // outside the lock.
 //
+// nava.agent is the agent loop (ADR-012 D1a, RFC-030 D3-ADK, TICK-1339): a
+// child of an interpreter run, never a relay start, so it is in
+// childOnlyWorkflowTypes with its own parent rule (checkChildOnlyParent). It
+// runs on a queue per live ADK pin, agentTaskQueue: a pin bump is a workflow
+// definition change, so an old run stays on its own pin's workers (D3-ADK
+// (5)). Adding or removing a pin is a policy PR.
+//
 // The sets are built by functions, not held in package variables
 // (gochecknoglobals, TICK-610): each call returns a fresh set, so no caller can
 // widen the allow-list for another.
-func platformTaskQueues() map[string]struct{} { return set("nava-tq", "schema-backfill") }
+func platformTaskQueues() map[string]struct{} {
+	return set("nava-tq", "schema-backfill", agentTaskQueue)
+}
 
 // workflowTypeQueue is the one queue each platform type runs on: schema.backfill
-// on schema-backfill, every other type on nava-tq. A start, child or
+// on schema-backfill, nava.agent on its pin's queue, every other type on
+// nava-tq. A start, child or
 // continue-as-new that names another queue is denied (task_queue_not_allowed),
 // so schema-backfill is no side door for another type, and schema.backfill
 // never runs outside the worker that caps it (TICK-920, TICK-753 S29).
 func workflowTypeQueue(workflowType string) string {
-	if workflowType == schemaBackfillWorkflowType {
+	switch workflowType {
+	case schemaBackfillWorkflowType:
 		return "schema-backfill"
+	case agentWorkflowType:
+		return agentTaskQueue
 	}
 	return "nava-tq"
 }
 
-// schemaBackfillWorkflowType is the one type bound to its own queue.
-const schemaBackfillWorkflowType = "schema.backfill"
+// The types bound to their own queue.
+const (
+	schemaBackfillWorkflowType = "schema.backfill"
+	agentWorkflowType          = "nava.agent"
+)
+
+// interpreterWorkflowType is the one parent type of nava.agent.
+const interpreterWorkflowType = "nava.interpreter"
+
+// agentTaskQueue is nava-agent-<pin> for the one live pin:
+// go.temporal.io/googleadk v1.0.0 with google.golang.org/adk/v2 v2.8.0.
+const agentTaskQueue = "nava-agent-gadk1.0.0-adk2.8.0"
 
 func platformWorkflowTypes() map[string]struct{} {
 	return set("nava.interpreter", "audit.seal", "field_index.coordinator", "field_index.backfill.run", "field_index.remove.run",
-		"field_index.promote.run", "field_index.demote.run", "schema.backfill", "date.sweep")
+		"field_index.promote.run", "field_index.demote.run", "schema.backfill", "date.sweep", agentWorkflowType)
 }
 
 // startOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
@@ -314,15 +337,16 @@ func startOnlyWorkflowTypes() map[string]struct{} {
 // childOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
 // worker command (a child or continue-as-new) may name; a relay start or
 // signal-with-start of one is denied. It is disjoint from
-// startOnlyWorkflowTypes. Its parent is the tenant's field_index.coordinator
-// and nothing else, and only a run of the type may continue as it
-// (checkChildOnlyParent, TICK-750).
+// startOnlyWorkflowTypes. A field-index type's parent is the tenant's
+// field_index.coordinator and nothing else, nava.agent's is an interpreter
+// run, and only a run of the type may continue as it (checkChildOnlyParent,
+// TICK-750, TICK-1339).
 // fieldIndexCoordinatorWorkflowType is the one parent a child-only type may
 // have (checkChildOnlyParent).
 const fieldIndexCoordinatorWorkflowType = "field_index.coordinator"
 
 func childOnlyWorkflowTypes() map[string]struct{} {
-	return set("field_index.backfill.run", "field_index.remove.run", "field_index.promote.run", "field_index.demote.run")
+	return set("field_index.backfill.run", "field_index.remove.run", "field_index.promote.run", "field_index.demote.run", agentWorkflowType)
 }
 
 // stickyQueueName is the SDK's own sticky queue name, `<host>:<uuid>`
