@@ -89,7 +89,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 | **TICK-702, TICK-705** (scripts) | **D9 matters most here: TICK-705 is testing engines on the opposite assumption, that the engine runs inside `nava-worker`.** It can't. The engine runs in its own program and container, with no key file mounted, and never receives a secret or its id. TICK-705 must therefore also measure the call to that separate process. The chosen engine joins D9's list |
 | **TICK-706** (apps) | The same rule for app code. Uninstalling an app deletes its secrets |
 | **TICK-704** (connections) | A connection holds a `credential_ref` to this store, adds the kind `connection`, and follows D4. It checks that an app's installation is enabled before loading a secret |
-| **ADR-011-A2** (proposed, PR #1442), S43 | It gives an external agent a fixed secret to call us back with. That secret is both checked by `nava-inbound` and sent out by `nava-worker`. Under D3 no single wrap serves both, so it is stored as two secrets, one per pair, written in one transaction. *Added after round 2* |
+| **[ADR-011-A2](ADR-011-A2-doorbell-only-callers.md)** (accepted the same day), S43 | It gives an external agent a fixed secret to call us back with. That secret is both checked by `nava-inbound` and sent out by `nava-worker`. Under D3 no single wrap serves both, so it is stored as two secrets, one per pair, written in one transaction. *Added after round 2* |
 
 **Amendments**
 
