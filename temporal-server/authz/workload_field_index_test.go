@@ -43,7 +43,7 @@ func fieldIndexSignalWithStart(wfID, wt string) *workflowservice.SignalWithStart
 // promotion and the demotion (TICK-1220), a subset of the platform types, and
 // disjoint from the start-only set: a type in both could never run.
 func TestChildOnlyWorkflowTypes(t *testing.T) {
-	want := []string{fieldIndexBackfillType, fieldIndexDemoteType, fieldIndexPromoteType, fieldIndexRemoveType}
+	want := []string{fieldIndexBackfillType, fieldIndexDemoteType, fieldIndexPromoteType, fieldIndexRemoveType, agentType}
 	if got := sortedKeys(childOnlyWorkflowTypes()); !slices.Equal(got, want) {
 		t.Fatalf("childOnlyWorkflowTypes = %v, want exactly %v", got, want)
 	}

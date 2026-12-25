@@ -225,6 +225,8 @@
             label: "E4: when the vulnerability scan runs, and what a failure blocks"
           - page: adr/adr-001-a7.md
             label: "A7: the vulnerability scan runs without make"
+          - page: adr/adr-001-a8.md
+            label: "A8: the row behind an app key names the tenant"
       - page: adr/adr-002.md
         label: "ADR-002 /me shows group paths"
         children:
@@ -268,6 +270,8 @@
             label: "E1: the first create of a type can fail between M2 and M3"
           - page: adr/adr-005-e2.md
             label: "E2: grow is refused when a digit touches {seq:N}"
+          - page: adr/adr-005-a1.md
+            label: "A1: an app writes number formats with our key"
       - page: adr/adr-006.md
         label: "ADR-006 Filterable tenant fields"
         children:
@@ -360,10 +364,14 @@
         children:
           - page: adr/adr-012-a1.md
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
+          - page: adr/adr-012-a2.md
+            label: "A2: two admins for an app that reaches records"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
           - page: adr/adr-012-e2.md
             label: "E2: a retry to an external agent looks before it sends"
+          - page: adr/adr-012-e3.md
+            label: "E3: an agent's run token carries its tenant"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -420,11 +428,22 @@
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
         label: "ADR-021 Customer pods, and moving a customer"
+        children:
+          - page: adr/adr-021-e1.md
+            label: "E1: a saved position never goes backwards"
       - page: adr/adr-022.md
         label: "ADR-022 Removing a tenant and its data"
         children:
           - page: adr/adr-022-a1.md
             label: "A1: the fence covers background jobs only"
+          - page: adr/adr-022-e1.md
+            label: "E1: ending a tenant's workflow runs"
+      - page: adr/adr-023.md
+        label: "ADR-023 Connectors and stored secrets"
+      - page: adr/adr-024.md
+        label: "ADR-024 Workflow builder and run view"
+      - page: adr/adr-025.md
+        label: "ADR-025 App accounts and keys"
     - page: stories/index.md
       label: "Stories"
       children:
