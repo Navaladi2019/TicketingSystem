@@ -2,16 +2,18 @@
 type: plan
 id: PLAN-019
 title: Implementing ADR-019 (workflows that start on a date, and actions and routing rules on each record type)
-adr: "[[ADR-019-tenant-ontology]] (ACCEPTED 2026-12-14, TICK-1558; PR #1303), as amended by [[ADR-019-A1-assignment-fairness-and-link-cap]] (PR #1315) and [[ADR-019-A3-actions-on-the-record-type]] (PR #1345)"
-issue: TICK-1564; revised for A3 on TICK-1623
-status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, APPROVED (2026-12-21, PLAN VERDICT by the Solution Architect on TICK-1623)
+adr: "[[ADR-019-tenant-ontology]] (ACCEPTED 2026-12-14, TICK-1558; PR #1303), as amended by [[ADR-019-A1-assignment-fairness-and-link-cap]] (PR #1315), [[ADR-019-A3-actions-on-the-record-type]] (PR #1345) and [[ADR-019-A2-unfinished-links-and-load]] (PR #1324, lists and load only)"
+issue: TICK-1564; revised for A3 on TICK-1623 and for A2 on TICK-1650
+status: APPROVED (2026-12-15, TICK-1564). Phases 2 and 3 revised for A3, APPROVED (2026-12-21, PLAN VERDICT by the Solution Architect on TICK-1623). S80 to S82 revised for A2 on 2026-12-25, waiting for the PLAN VERDICT on TICK-1650
 date: 2026-12-15
 owner: Technical Lead
 ---
 
 # PLAN-019: ADR-019, date starts, and actions and routing rules on each record type
 
-> **Revised 2026-12-21 for ADR-019-A3 (TICK-1623).** Each record type now has its own document with its actions and rules; there is no shared document. S79 is merged into S80. A3-n and A3-Tn are the amendment's rules and tests, A1-n and A1-Tn those of the first amendment. **S80 to S84 are on the owner's hold: approving this revision releases nothing.**
+> **Revised 2026-12-21 for ADR-019-A3 (TICK-1623).** Each record type now has its own document with its actions and rules; there is no shared document. S79 is merged into S80. A3-n and A3-Tn are the amendment's rules and tests, A1-n and A1-Tn those of the first amendment. **S80 to S84 are on the owner's hold: approving this revision releases nothing.** (Since then the owner released S80, on 2026-12-25.)
+>
+> **Revised 2026-12-25 for ADR-019-A2 (TICK-1650), lists and load only.** A record type's document lists its `finished_states` and its `paused_states`, in place of A1's one list of open states. `least_open` picks the person with the fewest records on neither list (D-19-19). No task is added, moved or released, and the estimate stays. A2-n and A2-Tn are its rules and tests. Its links part is set aside, and nothing here plans it.
 
 ## Summary
 
@@ -55,10 +57,10 @@ owner: Technical Lead
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
 | P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, stored way out of a step, worker rights | — |
-| P19-19 | S81 | `core-dev` | Both steps, `ApplyStep`, the three strategies | P19-18 |
-| P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets are read but refused at publish; S81 kit | P19-18, P19-19 |
+| P19-19 | S81 | `core-dev` | Both steps, `ApplyStep`, the three strategies; load from the two state lists | P19-18 |
+| P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets and the two state lists are read but refused at publish; S81 kit | P19-18, P19-19 |
 | P19-21 | S81 | Technical Lead | Handbook, S81 | P19-18 to P19-20 |
-| P19-22 | S82 | `backend-dev` | The document accepts rule sets and open states; first fill of the counts | — |
+| P19-22 | S82 | `backend-dev` | The document accepts rule sets, `finished_states` and `paused_states`; first fill of the counts | — |
 | P19-31 | S82 | `core-dev` | Workflow publish accepts both steps and sets the pin, under the lock; real workflows in the report | P19-22 |
 | P19-23 | S82 | `qa` | Whole-path tests, S82 kit | P19-31 |
 | P19-24 | S82 | Technical Lead | Handbook, S82 | P19-22, P19-23, P19-31 |
@@ -108,7 +110,7 @@ gantt
 
 | # | Decision |
 |---|---|
-| **D-19-1** | **Every new step or trigger is two stories** (D14): one that reads it and refuses to publish it, one that publishes it. The second one's PR into `main` waits until the first is deployed. **Exception while no installation exists** (ruling on TICK-1567): D14 protects a rollback, and with no installation there is no older release to go back to and nothing stored, so the second story may merge without the first being deployed. This covers S78 and S81 to S82, and ends when the first installation exists. S81 and S82 stay two stories either way. Until their story, publish of a record type's document refuses rule sets, `open_states`, links and any side effect but `start_workflow` with `not_available` (A3-4). |
+| **D-19-1** | **Every new step or trigger is two stories** (D14): one that reads it and refuses to publish it, one that publishes it. The second one's PR into `main` waits until the first is deployed. **Exception while no installation exists** (ruling on TICK-1567): D14 protects a rollback, and with no installation there is no older release to go back to and nothing stored, so the second story may merge without the first being deployed. This covers S78 and S81 to S82, and ends when the first installation exists. S81 and S82 stay two stories either way. Until their story, publish of a record type's document refuses rule sets, `finished_states`, `paused_states`, links and any side effect but `start_workflow` with `not_available` (A3-4). |
 | **D-19-2** | **P19-01 goes straight into `main`.** It carries the Temporal server's list of allowed workflow types, which must be deployed before S77. No open story touches its files. |
 | **D-19-3** | **Phase 1 goes right after S53 and before S63.** S77 and S78 have high priority on the board, S63 has medium. The cost: the stories from S63 on, including outside users (S70), start 15 to 21 days later. vknavaladi can turn this around any time before S53 merges, without a change to this plan. **Phases 2 to 4 have medium priority and follow S75.** |
 | **D-19-4** | **Tasks of S80 to S84 are written just before each story starts.** Their bodies would be stale by then, and other stories change the same files first (D-19-3). The same goes for the tasks' fresh-reader checks; the stories' own check is done now. Each story already names its tasks, roles and tests. |
@@ -124,8 +126,9 @@ gantt
 | **D-19-14** | **The first story that publishes a step with a pin builds the pin and the lock.** That is S82 (P19-31), or S40 (TICK-1362) if the AI work is released first. The other one extends it. Both issues say so. |
 | **D-19-15** | **`nava_worker` gets `principals.kind` and `principals.enabled` in the first story whose worker code reads them:** S81 (P19-18), or S40 (TICK-1360) if it comes first. S80 doesn't need them, because its actions run in the API as `nava_app`. |
 | **D-19-16** | **Tenant removal (S64, ADR-022) and this plan can be built in either order; the second one joins them up.** For `entity_action_versions` (S80, P19-11, or S64, TICK-1606): the rights and policies of `nava_offboard`, A3-T1 for that role, and the entry in `db/tenant-tables.yaml`. For A1's three tables (S81, P19-18, or S64, TICK-1606 and TICK-1610): the same, and the delete job removes the tenant's `assignee_count_types` rows before its `records`, with a test. |
-| **D-19-17** | **S81 no longer waits for TICK-1592 (A2).** A1 settles who can be assigned and what counts as open. A2 is on hold and isn't planned for. If it is accepted before P19-18 is written, that task takes it in; later it is a change of its own. |
+| **D-19-17** | **S81 takes in A2's lists and load** (accepted 2026-12-25, TICK-1592). A1 still settles who can be assigned, and A2 settles what counts as load. P19-18 doesn't change: its tables, trigger and first fill already count every state. A2's links part stays set aside with its speed test (D-19-11). |
 | **D-19-18** | **S81 needs one CPU slot,** to time the first fill of the counts once at 400,000 records (A1-3). P19-18 asks the owner for it when the code is ready. A fill over 1 second goes back to `AR-TICK-1583-06` in that same task. |
+| **D-19-19** | **How A2's lists are spread over the stories** (TICK-1650). S80 (P19-12, P19-13): the parser knows both lists, and publish refuses a filled one with `not_available`; an absent or empty list is accepted, as for `rule_sets`. The dropped list is refused as an unknown member. S81 (P19-19): `least_open` adds up a person's counts except those in the two lists, and never builds a list of active states. **A missing and an empty `finished_states` both fail the step,** with no retry and nobody assigned; A2-T17 names only the missing one, so the test runs both. S82 (P19-22): publish accepts both lists, with `finished_states_required`, `state_lists_overlap` and `unknown_state`. The suggested lists go into the S82 kit (P19-23) and handbook (P19-24). |
 
 ## Confirmed by the Solution Architect
 
@@ -202,7 +205,7 @@ S63 gives each worker activity a "held" or "exempt" mark, checked by a test. Bec
 | 19 | P19-03, P19-04 |
 | 21 | P19-25 |
 
-**The amendments' tests** (A1-T5, T6 and T7b wait with the links):
+**The amendments' tests** (A1-T5, T6 and T7b, and A2's other tests, wait with the links):
 
 | Test | Task |
 |---|---|
@@ -220,8 +223,11 @@ S63 gives each worker activity a "held" or "exempt" mark, checked by a test. Bec
 | A3-T14 | TICK-1361 (the list), TICK-1354 (what the step does with it) |
 | A1-T1, T2, T7a, T8 | P19-19 |
 | A1-T3 | P19-18 |
-| A1-T4 | P19-22 |
+| A1-T4, as A2 changes it | P19-22 |
 | A1-T9 | P19-19 (step), P19-22 (publish) |
+| A2-T9 (a), A2-T16 | P19-19 |
+| A2-T17 | P19-19, with `finished_states` missing and with it empty |
+| A2, API scenarios for `PUT` and `GET` | P19-12 and P19-13 (S80), P19-20 (S81), P19-22 (S82) |
 
 ## Invariants check (ADR-001)
 
