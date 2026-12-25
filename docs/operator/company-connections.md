@@ -40,8 +40,9 @@ You need the operator's token ([onboarding.md](onboarding.md)) and `nava-onboard
 
 Repeating the same call is safe: it answers 200 and writes nothing.
 
-- **`issuer`** is stored exactly as you send it, and must be exactly what the company's system calls itself, trailing slash included. Copy the `issuer` value from its `/.well-known/openid-configuration` page. It must be `https`, with no query, fragment or user name, on a host with public addresses only. We don't read the company's settings here, so a wrong address shows at the first sign-in.
+- **`issuer`** is stored exactly as you send it, and must be exactly what the company's system calls itself, trailing slash included. Copy the `issuer` value from its `/.well-known/openid-configuration` page. It must be `https`, in ASCII characters only, with no query, fragment or user name, on a host with public addresses only. We don't read the company's settings here, so a wrong address shows at the first sign-in.
 - **`client_secret_ref` is the secret's name, never the secret:** lower-case letters, digits, `.`, `_` and `-`, at most 100. The API answers and stores that name. The audit log says only that it changed.
+- **Who can see what in the audit log:** people in the tenant with `audit.read` can see a connection's issuer and client id there, but never the secret's name.
 
 ## Issuers shared by many organisations
 
@@ -65,13 +66,15 @@ For a company on Microsoft Entra ID, use the issuer with that company's own tena
 | End emailed codes for a company | `"sso_only": true` | Everyone at its domains who signed in with a code is out at their next request |
 | Move to another issuer or client id | Possible until someone has signed in; then 409 `connection_in_use` | Disable this one and add another |
 
+**Disabling an `sso_only` connection lets that company's people use emailed codes again.** To cut everyone at the company off, switch the customer company off.
+
 A connection never moves to another customer company, and is never deleted.
 
 ## If it is refused
 
 | Code | Meaning |
 |---|---|
-| 422 `invalid_external_connection` | `errors[].pointer` names the field. `/issuer`: not public `https`, or the name did not resolve within 5 seconds |
+| 422 `invalid_external_connection` | `errors[].pointer` names the field. `/issuer`: not public `https`, not ASCII, or the name did not resolve within 5 seconds |
 | 422 `shared_issuer` | See above |
 | 409 `connection_exists` | The same customer company, issuer and client id are there with other values. Change that one with `PUT` |
 | 409 `connection_already_enabled` | Disable the company's other connection first |

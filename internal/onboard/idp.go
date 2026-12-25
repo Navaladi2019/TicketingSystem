@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 )
@@ -135,6 +136,9 @@ func checkPublicHTTPS(ctx context.Context, res Resolver, raw string) error {
 func CheckIssuer(ctx context.Context, res Resolver, devHosts []string, issuer string) error {
 	if strings.ContainsAny(issuer, "?# ") {
 		return errors.New("a query, a fragment or a space")
+	}
+	if strings.ContainsFunc(issuer, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return errors.New("not ASCII")
 	}
 	if keycloak.DevIdPHostAllowed(strings.TrimSuffix(issuer, "/")+"/.well-known/openid-configuration", devHosts) {
 		return nil

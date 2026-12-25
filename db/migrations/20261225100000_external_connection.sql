@@ -27,10 +27,16 @@
 --     tenant_limits' do. audit_log_subject_type_check mirrors
 --     internal/audit/subjects.
 --
--- Locks: short ACCESS EXCLUSIVE on audit_log, and SHARE ROW EXCLUSIVE and
--- SHARE on external_identity for its foreign key and its index, bounded by
--- lock_timeout. The index reads external_identity once; no
--- identity has a connection yet, so it starts empty.
+-- Locks, all held to COMMIT; lock_timeout bounds each wait for one, not how
+-- long it is held:
+--   * ACCESS EXCLUSIVE on audit_log, taken first. Every audited write waits
+--     while this migration waits for external_identity and builds its index.
+--   * SHARE ROW EXCLUSIVE on tenants and external_customer, for the new
+--     tables' foreign keys: their writes wait, reads go on.
+--   * external_identity: SHARE ROW EXCLUSIVE for its foreign key, SHARE for its
+--     index, then ACCESS EXCLUSIVE for ALTER POLICY, which stops reads too.
+-- The index reads external_identity once. That table came with S70 and is
+-- small; no identity has a connection yet, so the index starts empty.
 -- The CHECK on audit_log and the foreign key are NOT VALID here and validated
 -- by the next migration.
 --

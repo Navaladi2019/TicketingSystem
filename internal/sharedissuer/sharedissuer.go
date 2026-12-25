@@ -23,8 +23,8 @@ var claims = map[string]string{
 
 // Lookup reports whether issuer is shared by many organisations, and the ID
 // token claim that names the one managing the account, "" if none is known. A
-// trailing slash and the host's case are ignored here; everywhere else an
-// issuer is compared exactly.
+// trailing slash, the host's case, and an empty port or 443 are ignored here;
+// everywhere else an issuer is compared exactly.
 func Lookup(issuer string) (claim string, shared bool) {
 	claim, shared = claims[normal(issuer)]
 	return claim, shared
@@ -36,5 +36,8 @@ func normal(issuer string) string {
 		return ""
 	}
 	u.Host = strings.ToLower(u.Host)
+	if p := u.Port(); p == "" || p == "443" {
+		u.Host = strings.TrimSuffix(strings.TrimSuffix(u.Host, p), ":")
+	}
 	return strings.TrimSuffix(u.String(), "/")
 }
