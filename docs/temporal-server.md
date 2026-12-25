@@ -130,7 +130,6 @@ prints both sets.
 | D9h-failures | `nava-relay` `StartWorkflowExecution` (`continued_failure`); `nava-worker` `RespondWorkflowTaskFailed`, `RespondActivityTaskFailed`, `RespondQueryTaskCompleted`; `RespondWorkflowTaskCompleted` query results and `FailWorkflowExecution`, `RecordMarker`, `ContinueAsNewWorkflowExecution` commands; the update `messages` of `RespondWorkflowTaskCompleted` and `RespondWorkflowTaskFailed` (`Rejection.failure`, `Response.outcome.failure`; `command=Message`, `command_index` is the message's) | a `ChildWorkflowExecutionFailureInfo` workflow id anywhere along the `cause` chain without `t:<tenant>:` | `workflow_id_no_tenant` |
 | | worker task-token paths (all of the above except the relay's start and `RespondQueryTaskCompleted`, whose token names no workflow) | that workflow id names another tenant than the task's | `command_cross_tenant` |
 | | update `messages` | a body that is not an update `Acceptance`, `Rejection` or `Response`, or does not decode | `protocol_message_not_allowed` |
-
 | ADR-022 D10 | `nava-offboard` `TerminateWorkflowExecution` | workflow id not under `t:<uuid>:` (lower-case canonical UUID) | `workflow_id_no_tenant` |
 | | | the request has links | `links_not_allowed` |
 | ADR-022 D10 | `nava-offboard` `ListWorkflowExecutions` | query is not exactly `WorkflowId STARTS_WITH 't:<uuid>:' AND ExecutionStatus = 'Running'` | `list_query_not_allowed` |
