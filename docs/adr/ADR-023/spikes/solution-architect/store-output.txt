@@ -1,0 +1,37 @@
+## T1 app writes A's hmac secret, B's ai key
+## T2 app reads ciphertext -> denied
+ERROR:  permission denied for table tenant_secret
+ERROR:  permission denied for table tenant_secret_key
+## T3 tenant A asks for B's id, then an unknown id (worker): both 0 rows
+0
+0
+## T4 no tenant set (worker)
+0
+## T5 inbound sees hmac of A (1), not B's ai key even under B (0)
+1
+0
+## T6 A's row naming B's secret -> FK refuses
+ERROR:  insert or update on table "consumer" violates foreign key constraint "consumer_tenant_id_credential_ref_fkey"
+DETAIL:  Key is not present in table "tenant_secret".
+## T7 delete a secret in use -> FK refuses
+ERROR:  update or delete on table "tenant_secret" violates foreign key constraint "consumer_tenant_id_credential_ref_fkey" on table "consumer"
+DETAIL:  Key is still referenced from table "consumer".
+## T8 rekey: no access to tenant_secret; sees all tenants' wraps
+ERROR:  permission denied for table tenant_secret
+2
+## T9 replace commits between rekey's read and its insert -> stale wrap refused
+1
+replace done, version=2
+ERROR:  insert or update on table "tenant_secret_key" violates foreign key constraint "tenant_secret_key_tenant_id_secret_id_secret_version_fkey"
+DETAIL:  Key is not present in table "tenant_secret".
+## T10 rekey has inserted (uncommitted) when replace starts, replace WITHOUT row lock first
+
+ERROR:  update or delete on table "tenant_secret" violates foreign key constraint "tenant_secret_key_tenant_id_secret_id_secret_version_fkey" on table "tenant_secret_key"
+DETAIL:  Key is still referenced from table "tenant_secret_key".
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+replace done, version=2
+## T11 same, replace takes the row lock first
+
+1
+replace done, version=3
+3|k1|new
