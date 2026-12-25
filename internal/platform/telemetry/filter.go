@@ -37,6 +37,17 @@ const (
 	temporalRunIDKey      = attribute.Key("temporalRunID")
 )
 
+// The OpenTelemetry GenAI keys of a model call (RFC-030 D30). The keys of the
+// same convention that hold prompts and answers are not declared.
+const (
+	// GenAIModelKey is the model's name, which a tenant may have typed, so it
+	// is exported only in the shape of modelName.
+	GenAIModelKey = attribute.Key("gen_ai.request.model")
+	// GenAIInputTokensKey and GenAIOutputTokensKey are counts.
+	GenAIInputTokensKey  = attribute.Key("gen_ai.usage.input_tokens")
+	GenAIOutputTokensKey = attribute.Key("gen_ai.usage.output_tokens")
+)
+
 // spanAttributeAllowed is the span attribute allow-list, applied to span,
 // event and link attributes. Any other key is dropped, so a key a new library
 // or a library upgrade emits never leaves the process until someone adds it
@@ -73,6 +84,7 @@ func spanAttributeAllowed(kv attribute.KeyValue) bool {
 		"db.operation.name",
 		"db.operation.batch.size",
 		TenantIDKey, RequestIDKey, OutboxIDKey,
+		GenAIModelKey, GenAIInputTokensKey, GenAIOutputTokensKey,
 		temporalWorkflowIDKey, temporalRunIDKey:
 		return true
 	}
@@ -88,12 +100,22 @@ const otherValue = "_OTHER"
 // stack trace there produces something else, which becomes _OTHER.
 var boundedToken = regexp.MustCompile(`^[A-Za-z0-9_.*/\[\]-]{1,64}$`)
 
+// modelName is the shape a model name must have to be exported. It is wider
+// than boundedToken: names hold ':' (llama3:8b) and can pass 64 characters. It
+// keeps out free text, not a secret pasted into the model field.
+var modelName = regexp.MustCompile(`^[A-Za-z0-9_.:/@-]{1,128}$`)
+
 // boundAttribute returns an allowed attribute with any value that must be a
 // bounded token, and is not, replaced by _OTHER.
 func boundAttribute(kv attribute.KeyValue) attribute.KeyValue {
 	switch kv.Key {
 	case semconv.ErrorTypeKey, semconv.ExceptionTypeKey, semconv.ExceptionStacktraceKey:
 		if kv.Value.Type() == attribute.STRING && boundedToken.MatchString(kv.Value.AsString()) {
+			return kv
+		}
+		return kv.Key.String(otherValue)
+	case GenAIModelKey:
+		if kv.Value.Type() == attribute.STRING && modelName.MatchString(kv.Value.AsString()) {
 			return kv
 		}
 		return kv.Key.String(otherValue)

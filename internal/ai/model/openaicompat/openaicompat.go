@@ -52,29 +52,22 @@ func New(tel *telemetry.Telemetry) (*Adapter, error) {
 	}, nil
 }
 
-// Chat implements model.Provider. Its span carries the model, tokens, latency
-// and outcome, never text (RFC-030 D30).
+// Chat implements model.Provider. Its span carries the model and tokens, never
+// text (RFC-030 D30). The span's duration is the latency, and error.type is the
+// outcome: a span without it succeeded.
 func (a *Adapter) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
-	start := time.Now()
-	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(attribute.String("gen_ai.request.model", req.Model.Name)))
+	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(telemetry.GenAIModelKey.String(req.Model.Name)))
 	defer span.End()
 
 	resp, err := a.chat(ctx, req)
-	outcome := "ok"
-	if err != nil {
-		resp = model.ChatResponse{Usage: resp.Usage}
-		outcome = string(err.Code)
-		span.SetStatus(codes.Error, outcome)
-		span.SetAttributes(attribute.String("error.type", outcome))
-	}
 	span.SetAttributes(
-		attribute.Int64("gen_ai.usage.input_tokens", resp.Usage.InputTokens),
-		attribute.Int64("gen_ai.usage.output_tokens", resp.Usage.OutputTokens),
-		attribute.Int64("nava.ai.latency_ms", time.Since(start).Milliseconds()),
-		attribute.String("nava.ai.outcome", outcome),
+		telemetry.GenAIInputTokensKey.Int64(resp.Usage.InputTokens),
+		telemetry.GenAIOutputTokensKey.Int64(resp.Usage.OutputTokens),
 	)
 	if err != nil {
-		return resp, err
+		span.SetStatus(codes.Error, string(err.Code))
+		span.SetAttributes(attribute.String("error.type", string(err.Code)))
+		return model.ChatResponse{Usage: resp.Usage}, err
 	}
 	return resp, nil
 }
