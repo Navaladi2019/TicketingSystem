@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-022 erratum E1 explained: ending a departing customer's automations</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--accbg:#ddf4ff;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--accbg:#0c2d6b;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pill{font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left;overflow-wrap:break-word}
+th{background:var(--soft)}
+table.front th{width:120px}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px;margin-top:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:44px}
+h3{font-size:18px;margin-top:28px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--bd);border-radius:6px;padding:10px 12px;overflow-x:auto}
+pre code{background:none;padding:0}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure.diagram{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure.diagram svg{width:100%;min-width:600px;height:auto;display:block;margin:0 auto;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.tag.red{color:var(--bad);background:var(--badbg);border:1px solid var(--bad)}
+.tag.green{color:var(--good);background:var(--goodbg);border:1px solid var(--good)}
+.tag.amber{color:var(--warn);background:var(--warnbg);border:1px solid var(--warn)}
+.verbatim{border:1px solid var(--acc);border-left:5px solid var(--acc);background:var(--accbg);border-radius:6px;padding:8px 14px;margin:12px 0}
+.vlabel{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.callout{border:1px solid var(--warn);background:var(--warnbg);border-radius:8px;padding:10px 14px;margin:14px 0}
+dl.gloss{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:6px 18px}
+dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
+@media (max-width:640px){dl.gloss{grid-template-columns:minmax(0,1fr)} dl.gloss dd{margin-bottom:8px}}
+@media print{table{display:table}}
+</style></head>
+<body><main>
+<div class="banner"><span class="pill" id="status">PROPOSED &middot; 2026-12-25</span>
+<span class="src">Explains <code>docs/adr/ADR-022-E1-ending-workflow-runs.md</code>. If this page and the erratum disagree, the erratum wins. Issue TICK-1609.</span></div>
+<h1>Ending a departing customer's automations: the date we promise, and what a stolen key could do</h1>
+<table class="front"><tbody>
+<tr><th>Question</th><td>When we delete a customer, how do we know all its automations have stopped, and from when do we count the date their history is gone?</td></tr>
+<tr><th>Decision</th><td>We count from the moment we confirmed that nothing was running, not from the last automation we stopped ourselves.</td></tr>
+<tr><th>Changes</th><td>Three statements in the decision on removing a customer (ADR-022) are corrected. The deletion command isn't finished yet, so no customer has received a wrong date.</td></tr>
+<tr><th>Status</th><td id="status-text"><b>PROPOSED</b> on 2026-12-25, waiting for the Technical Architect's critique.</td></tr>
+</tbody></table>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><b>Goal</b></td><td>Give a departing customer a deletion report whose dates are true, and be honest about the one key that can stop automations.</td></tr>
+<tr><td><b>Today</b></td><td>Automations are the background processes that move a customer's tickets along. The deletion command stops them all. The engine that runs them then keeps a history of each one for 7 days, plus up to 30 minutes. Our design counted that time from the last automation the command stopped. If the command was interrupted and another automation then ended by itself, the date in the report would be too early.</td></tr>
+<tr><td><b>What's new</b></td><td>The time counts from the moment the command confirmed that nothing was running: two checks, at least 5 seconds apart, that both found none. Nothing can start after that, so no history can be younger.</td></tr>
+<tr><td><b>Who is affected</b></td><td><b>Departing customers</b> get a date they can rely on. <b>Our staff</b> do nothing differently. <b>Other customers</b> are not touched: the command checks that each automation belongs to the departing customer before stopping it.</td></tr>
+<tr><td><b>Risks</b></td><td>After an interrupted deletion the date can be later than needed, which is harmless. If the key that stops automations were stolen, the thief could stop any customer's automations and see their ids, types and times, but not their content.</td></tr>
+<tr><td><b>How we'll know it worked</b></td><td>A test interrupts a deletion, lets an automation end by itself, runs the deletion again, and checks that the date counts from the second run.</td></tr>
+</table>
+
+<h2>2. The date: old rule and new rule</h2>
+<figure class="diagram"><svg viewBox="0 0 760 230" role="img" aria-label="Monday: the command stops one automation, then is interrupted. Wednesday: another automation ends by itself. Thursday: the command runs again and confirms nothing is running. The old rule counts from Monday, which is too early. The new rule counts from Thursday.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<line x1="60" y1="95" x2="720" y2="95" stroke="#57606a" stroke-width="2"/>
+<circle cx="130" cy="95" r="7" fill="#cf222e"/><circle cx="370" cy="95" r="7" fill="#9a6700"/><circle cx="610" cy="95" r="7" fill="#1a7f37"/>
+<text x="130" y="30" font-weight="700">Monday</text><text x="130" y="50">Stops one automation,</text><text x="130" y="67">then is interrupted</text>
+<text x="370" y="30" font-weight="700">Wednesday</text><text x="370" y="50">Another automation</text><text x="370" y="67">ends by itself</text>
+<text x="610" y="30" font-weight="700">Thursday</text><text x="610" y="50">Runs again: confirms</text><text x="610" y="67">nothing is running</text>
+<rect x="30" y="130" width="200" height="60" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="130" y="155">Old rule counts from here:</text><text x="130" y="173">2 days too early</text>
+<rect x="510" y="130" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="155">New rule counts from here:</text><text x="610" y="173">never too early</text>
+</g></svg><figcaption>History is kept for 7 days and up to 30 minutes after an automation ends. The Wednesday one is what the old rule missed.</figcaption></figure>
+
+<h2>3. The decision</h2>
+<ul>
+<li><b>Who checks what.</b> The key says "deletion command", not which customer is being deleted. So the automation engine's server (Temporal) can only check that an automation belongs to <em>some</em> customer. The command itself checks that it is the right one, before it asks for anything to be stopped. Anything else stops the command.</li>
+<li><b>When it is finished.</b> Our own table of automations keeps showing a stopped one as open, because only the automation can close its own entry. So an entry stops counting once the command has stopped that automation. The old wording would have waited forever.</li>
+<li><b>The date.</b> The time of the last successful confirmation, plus 7 days and 30 minutes.</li>
+<li><b>The key.</b> The decision said a stolen key could only interrupt service. It can also list automations: ids, types and times.</li>
+</ul>
+
+<h2>4. Options considered</h2>
+<table><tr><th>Option</th><th>Verdict</th></tr>
+<tr><td><b>Count from the last confirmation that nothing is running</b></td><td><b>Chosen.</b> One time to save, with no special cases.</td></tr>
+<tr><td>Count from the last automation we stopped</td><td>Rejected. Too early in the case drawn above.</td></tr>
+<tr><td>Ask the engine when each automation ended</td><td>Rejected. The key may list only running automations; this would widen what it can do.</td></tr>
+<tr><td>A separate short-lived key for each customer</td><td>Deferred. The server could then check the customer too. We look again if this key gets a second use.</td></tr></table>
+
+<h2>5. What is being accepted</h2>
+<table><tr><th>Risk</th><th>Why we accept it</th></tr>
+<tr><td>A stolen key could stop any customer's automations and list their ids, types and times (<code>AR-TICK-38-04</code> in the accepted-risks register, low)</td><td>The key is kept only on the machine our team runs operator commands from. The thief must also know the customer's internal id. Another staff key can already do more. The Security &amp; Multi-Tenancy Reviewer accepted it.</td></tr>
+<tr><td>After an interruption the date may be later than needed</td><td>A late date is still true: the history is gone by then.</td></tr></table>
+
+<h2>6. How it ships</h2>
+<p>There is no migration. The code that stops automations (PR #1447) already works this way and needs no change. The task that builds the rest of the command (TICK-1610) saves the new time and has the test from section 1.</p>
+
+<h2>7. Evidence</h2>
+<table><tr><th>Claim</th><th>How it was checked</th></tr>
+<tr><td>The server checks the form of the id, not which customer</td><td>Read in the code of PR #1447, by the Security &amp; Multi-Tenancy Reviewer and the author</td></tr>
+<tr><td>Another customer's automations are not touched</td><td>Automated test on a real engine in PR #1447: all five kept running</td></tr>
+<tr><td>Some automations are missing from our own table, so the old date could be too early</td><td>Read in the code. The case was not reproduced; the test in TICK-1610 will do that</td></tr>
+<tr><td>History is kept for 7 days and up to 30 minutes</td><td>Checked by the Technical Architect for ADR-022</td></tr></table>
+
+<h2>8. Competitive Gate</h2>
+<p>The <b>Competitive Gate</b> (ADR-008) checks that a decision does not leave the product behind its competitors. <b>Result: N/A.</b> This corrects an internal deletion step.</p>
+</main></body></html>

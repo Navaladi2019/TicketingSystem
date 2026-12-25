@@ -425,6 +425,8 @@
         children:
           - page: adr/adr-022-a1.md
             label: "A1: the fence covers background jobs only"
+          - page: adr/adr-022-e1.md
+            label: "E1: ending a tenant's workflow runs"
     - page: stories/index.md
       label: "Stories"
       children:
