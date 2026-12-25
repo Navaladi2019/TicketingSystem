@@ -53,8 +53,8 @@ func New(tel *telemetry.Telemetry) (*Adapter, error) {
 }
 
 // Chat implements model.Provider. Its span carries the tokens and an
-// installation model's name, never text (RFC-030 D30). The span's duration is the latency, and error.type is the
-// outcome: a span without it succeeded.
+// installation model's name, never text (RFC-030 D30). The span's duration is
+// the latency, and error.type is the outcome: a span without it succeeded.
 func (a *Adapter) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
 	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(telemetry.GenAIModelKey.String(spanModel(req.Model))))
 	defer span.End()
