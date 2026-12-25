@@ -68,9 +68,10 @@ func TestAdversarialOffboardOtherCallsDenied(t *testing.T) {
 		"DescribeWorkflowExecution":      &workflowservice.DescribeWorkflowExecutionRequest{Namespace: Namespace, Execution: exec},
 		"GetWorkflowExecutionHistory":    &workflowservice.GetWorkflowExecutionHistoryRequest{Namespace: Namespace, Execution: exec},
 		"CountWorkflowExecutions":        &workflowservice.CountWorkflowExecutionsRequest{Namespace: Namespace, Query: offboardQuery},
-		"ScanWorkflowExecutions":         &workflowservice.ScanWorkflowExecutionsRequest{Namespace: Namespace, Query: offboardQuery},
-		"StartBatchOperation":            &workflowservice.StartBatchOperationRequest{Namespace: Namespace, VisibilityQuery: offboardQuery},
-		"GetSystemInfo":                  &workflowservice.GetSystemInfoRequest{},
+		// The Scan message is deprecated; List has the same fields.
+		"ScanWorkflowExecutions": &workflowservice.ListWorkflowExecutionsRequest{Namespace: Namespace, Query: offboardQuery},
+		"StartBatchOperation":    &workflowservice.StartBatchOperationRequest{Namespace: Namespace, VisibilityQuery: offboardQuery},
+		"GetSystemInfo":          &workflowservice.GetSystemInfoRequest{},
 	} {
 		t.Run(name, func(t *testing.T) {
 			called, err := callUnary(t, ctx, wf+name, req)

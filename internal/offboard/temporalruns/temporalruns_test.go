@@ -32,10 +32,8 @@ import (
 
 const tenantText = "0b9f4c1e-7a52-4d3b-9c68-2f1e5a7d8b90"
 
-var (
-	tenantA = uuid.MustParse(tenantText)
-	tenantB = uuid.MustParse("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f")
-)
+func tenantA() uuid.UUID { return uuid.MustParse(tenantText) }
+func tenantB() uuid.UUID { return uuid.MustParse("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f") }
 
 var _ offboard.TenantRuns = (*temporalruns.Runs)(nil)
 
@@ -154,7 +152,7 @@ func ctx(t *testing.T) context.Context {
 func TestListOpenSendsTheAllowListedQueryAndReadsEveryPage(t *testing.T) {
 	a := "t:" + tenantText + ":"
 	f := &frontend{pages: [][]string{{a + "1", a + "2"}, {a + "2", a + "3"}, {}}}
-	got, err := start(t, f).ListOpen(ctx(t), tenantA)
+	got, err := start(t, f).ListOpen(ctx(t), tenantA())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,8 +175,8 @@ func TestListOpenSendsTheAllowListedQueryAndReadsEveryPage(t *testing.T) {
 
 // A listed id of another tenant means the list is wrong: an error, not a skip.
 func TestListOpenRefusesAForeignID(t *testing.T) {
-	f := &frontend{pages: [][]string{{"t:" + tenantText + ":1", "t:" + tenantB.String() + ":1"}}}
-	if got, err := start(t, f).ListOpen(ctx(t), tenantA); !errors.Is(err, offboard.ErrForeignWorkflowID) || got != nil {
+	f := &frontend{pages: [][]string{{"t:" + tenantText + ":1", "t:" + tenantB().String() + ":1"}}}
+	if got, err := start(t, f).ListOpen(ctx(t), tenantA()); !errors.Is(err, offboard.ErrForeignWorkflowID) || got != nil {
 		t.Errorf("ListOpen = %v, %v; want nil, ErrForeignWorkflowID", got, err)
 	}
 }
@@ -186,7 +184,7 @@ func TestListOpenRefusesAForeignID(t *testing.T) {
 func TestTerminateNamesTheIDWithNoRunID(t *testing.T) {
 	f := &frontend{}
 	id := "t:" + tenantText + ":nava.interpreter:1"
-	if err := start(t, f).Terminate(ctx(t), tenantA, id, "offboarding"); err != nil {
+	if err := start(t, f).Terminate(ctx(t), tenantA(), id, "offboarding"); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.terminates) != 1 {
@@ -208,7 +206,7 @@ func TestTerminateRefusesAForeignIDWithoutACall(t *testing.T) {
 	f := &frontend{}
 	r := start(t, f)
 	for name, id := range map[string]string{
-		"other tenant (t:<B>:)":    "t:" + tenantB.String() + ":1",
+		"other tenant (t:<B>:)":    "t:" + tenantB().String() + ":1",
 		"longer tenant (t:<A>x:)":  "t:" + tenantText + "x:1",
 		"upper-case tenant":        "t:" + strings.ToUpper(tenantText) + ":1",
 		"no rest separator":        "t:" + tenantText,
@@ -216,7 +214,7 @@ func TestTerminateRefusesAForeignIDWithoutACall(t *testing.T) {
 		"prefix not at the start":  "x:t:" + tenantText + ":1",
 		"empty (a whole-list try)": "",
 	} {
-		if err := r.Terminate(ctx(t), tenantA, id, "offboarding"); !errors.Is(err, offboard.ErrForeignWorkflowID) {
+		if err := r.Terminate(ctx(t), tenantA(), id, "offboarding"); !errors.Is(err, offboard.ErrForeignWorkflowID) {
 			t.Errorf("%s: err = %v, want ErrForeignWorkflowID", name, err)
 		}
 	}
@@ -237,7 +235,7 @@ func TestTerminateOnAnEndedRunSucceeds(t *testing.T) {
 	id := "t:" + tenantText + ":1"
 	for _, msg := range []string{"workflow execution already completed", "workflow execution not found"} { // server v1.29.7 history consts
 		f.err = serviceerror.NewNotFound(msg)
-		if err := r.Terminate(ctx(t), tenantA, id, "offboarding"); err != nil {
+		if err := r.Terminate(ctx(t), tenantA(), id, "offboarding"); err != nil {
 			t.Errorf("%s: err = %v, want nil", msg, err)
 		}
 	}
@@ -255,16 +253,16 @@ func TestOtherErrorsAreReturned(t *testing.T) {
 		"failed precondion": serviceerror.NewFailedPrecondition("no"),
 	} {
 		f.err = e
-		if err := r.Terminate(ctx(t), tenantA, "t:"+tenantText+":1", "offboarding"); err == nil {
+		if err := r.Terminate(ctx(t), tenantA(), "t:"+tenantText+":1", "offboarding"); err == nil {
 			t.Errorf("%s: Terminate returned nil", name)
 		}
-		if _, err := r.ListOpen(ctx(t), tenantA); err == nil {
+		if _, err := r.ListOpen(ctx(t), tenantA()); err == nil {
 			t.Errorf("%s: ListOpen returned nil", name)
 		}
 	}
 	f.err = serviceerror.NewPermissionDenied("Request unauthorized.", "")
 	var denied *serviceerror.PermissionDenied
-	if err := r.Terminate(ctx(t), tenantA, "t:"+tenantText+":1", "offboarding"); !errors.As(err, &denied) {
+	if err := r.Terminate(ctx(t), tenantA(), "t:"+tenantText+":1", "offboarding"); !errors.As(err, &denied) {
 		t.Errorf("the cause is lost: %v", err)
 	}
 }

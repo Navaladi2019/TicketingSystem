@@ -14,12 +14,10 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/offboard"
 )
 
-var (
-	tenantA = uuid.MustParse("0b9f4c1e-7a52-4d3b-9c68-2f1e5a7d8b90")
-	tenantB = uuid.MustParse("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f")
-)
+func tenantA() uuid.UUID { return uuid.MustParse("0b9f4c1e-7a52-4d3b-9c68-2f1e5a7d8b90") }
+func tenantB() uuid.UUID { return uuid.MustParse("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f") }
 
-func idA(rest string) string { return offboard.WorkflowIDPrefix(tenantA) + rest }
+func idA(rest string) string { return offboard.WorkflowIDPrefix(tenantA()) + rest }
 
 // fakeClock moves only when the code under test sleeps. wake, when set, says
 // how long a sleep really lasts.
@@ -130,7 +128,7 @@ func requireQuietEnd(t *testing.T, r *fakeRuns) {
 func TestEndAllRunsEndsEveryListedRun(t *testing.T) {
 	clock := newClock()
 	runs := newRuns(clock, idA("held"), idA("timer"))
-	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA, clock)
+	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA(), clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +150,7 @@ func TestEndAllRunsEndsEveryListedRun(t *testing.T) {
 func TestEndAllRunsWithNothingOpenStillListsTwice(t *testing.T) {
 	clock := newClock()
 	runs := newRuns(clock)
-	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA, clock)
+	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA(), clock)
 	if err != nil || ended != 0 || !last.IsZero() {
 		t.Fatalf("got %d, %v, %v; want 0, the zero time, nil", ended, last, err)
 	}
@@ -172,7 +170,7 @@ func TestEndAllRunsCatchesARunBetweenTwoLists(t *testing.T) {
 			runs.open[idA("late")] = true
 		}
 	}
-	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA, clock)
+	ended, last, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA(), clock)
 	if err != nil || ended != 2 || len(runs.open) != 0 {
 		t.Fatalf("ended = %d, open = %v, err = %v; want 2, none, nil", ended, runs.open, err)
 	}
@@ -188,7 +186,7 @@ func TestEndAllRunsTwoEmptyListsTooCloseDoNotStop(t *testing.T) {
 	clock := newClock()
 	clock.wake = func(time.Duration) time.Duration { return 2 * time.Second } // every sleep ends early
 	runs := newRuns(clock)
-	if _, _, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA, clock); err != nil {
+	if _, _, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA(), clock); err != nil {
 		t.Fatal(err)
 	}
 	// Lists at 0, 2 and 4 s are too close to the first; the one at 6 s is not.
@@ -204,7 +202,7 @@ func TestEndAllRunsEndsRunsOnlyWorkflowRefNames(t *testing.T) {
 	clock := newClock()
 	runs := newRuns(clock, idA("listed"))
 	refs := fakeRefs{ids: []string{idA("listed"), idA("unlisted")}}
-	ended, last, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA, clock)
+	ended, last, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA(), clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +229,7 @@ func TestEndAllRunsCountsALaggingRunOnce(t *testing.T) {
 			delete(runs.open, idA("slow"))
 		}
 	}
-	ended, _, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA, clock)
+	ended, _, err := offboard.EndAllRuns(context.Background(), runs, fakeRefs{}, tenantA(), clock)
 	if err != nil || ended != 1 || len(runs.terminated) != 2 {
 		t.Errorf("ended = %d, terminated %v, err = %v; want 1, twice, nil", ended, runs.terminated, err)
 	}
@@ -244,10 +242,10 @@ func TestEndAllRunsTwiceEndsNothingTheSecondTime(t *testing.T) {
 	clock := newClock()
 	runs := newRuns(clock, idA("one"), idA("two"))
 	refs := fakeRefs{ids: []string{idA("one")}}
-	if ended, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA, clock); err != nil || ended != 2 {
+	if ended, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA(), clock); err != nil || ended != 2 {
 		t.Fatalf("first: ended = %d, err = %v; want 2, nil", ended, err)
 	}
-	if ended, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA, clock); err != nil || ended != 0 {
+	if ended, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA(), clock); err != nil || ended != 0 {
 		t.Errorf("second: ended = %d, err = %v; want 0, nil", ended, err)
 	}
 }
@@ -255,8 +253,8 @@ func TestEndAllRunsTwiceEndsNothingTheSecondTime(t *testing.T) {
 // Another tenant's id, from either source, stops the job before any run ends.
 func TestEndAllRunsRefusesAForeignID(t *testing.T) {
 	for name, id := range map[string]string{
-		"other tenant":  offboard.WorkflowIDPrefix(tenantB) + "x",
-		"longer tenant": "t:" + tenantA.String() + "x:1",
+		"other tenant":  offboard.WorkflowIDPrefix(tenantB()) + "x",
+		"longer tenant": "t:" + tenantA().String() + "x:1",
 		"no prefix":     "temporal-sys-scheduler:nightly",
 		"empty":         "",
 	} {
@@ -267,7 +265,7 @@ func TestEndAllRunsRefusesAForeignID(t *testing.T) {
 			t.Run(name+" from "+source, func(t *testing.T) {
 				clock := newClock()
 				runs, refs := build(clock)
-				_, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA, clock)
+				_, _, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA(), clock)
 				if !errors.Is(err, offboard.ErrForeignWorkflowID) {
 					t.Errorf("err = %v, want ErrForeignWorkflowID", err)
 				}
@@ -291,7 +289,7 @@ func TestEndAllRunsStopsOnAnError(t *testing.T) {
 			clock := newClock()
 			runs, refs := newRuns(clock, idA("a")), fakeRefs{}
 			set(clock, runs, &refs)
-			ended, last, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA, clock)
+			ended, last, err := offboard.EndAllRuns(context.Background(), runs, refs, tenantA(), clock)
 			if !errors.Is(err, boom) {
 				t.Fatalf("err = %v, want boom", err)
 			}

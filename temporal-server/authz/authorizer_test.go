@@ -99,7 +99,7 @@ func TestOperatorDeniedDestructiveCalls(t *testing.T) {
 
 func TestHealthCheckAllowedForAnyCaller(t *testing.T) {
 	a := NewAuthorizer(log.NewNoopLogger(), metrics.NoopMetricsHandler)
-	for _, id := range matrixIdentities {
+	for _, id := range matrixIdentities() {
 		res, _ := a.Authorize(context.Background(), claimsFor(id), &authorization.CallTarget{APIName: healthCheck})
 		if res.Decision != authorization.DecisionAllow {
 			t.Errorf("health check denied for %q", id)

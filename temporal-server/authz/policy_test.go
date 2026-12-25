@@ -207,10 +207,13 @@ func TestNamespaceScopeAgreesWithServerMetadata(t *testing.T) {
 	}
 }
 
-var (
-	matrixIdentities = []Identity{Relay, Core, Worker, Operator, Offboard, System, "", "nava-unknown"}
-	matrixNamespaces = []string{Namespace, "", "default", "temporal-system", "NAVA"}
-)
+func matrixNamespaces() []string {
+	return []string{Namespace, "", "default", "temporal-system", "NAVA"}
+}
+
+func matrixIdentities() []Identity {
+	return []Identity{Relay, Core, Worker, Operator, Offboard, System, "", "nava-unknown"}
+}
 
 // TestAuthorizeMatrix: every (identity, API, namespace) triple over every
 // descriptor method gets the decision the ADR rules give.
@@ -220,8 +223,8 @@ func TestAuthorizeMatrix(t *testing.T) {
 	allowed, denied := 0, 0
 	for _, m := range descriptorMethods(t) {
 		hasNS := testRequestHasNamespace(t, m)
-		for _, id := range matrixIdentities {
-			for _, ns := range matrixNamespaces {
+		for _, id := range matrixIdentities() {
+			for _, ns := range matrixNamespaces() {
 				want := false
 				switch {
 				case id == System:
@@ -435,7 +438,7 @@ func joinIDs(ids []Identity) string {
 const notIDOrQueue = "not an id or queue"
 
 // d9Identities are the identities whose allow-listed requests the golden walks.
-var d9Identities = []Identity{Relay, Core, Worker, Offboard}
+func d9Identities() []Identity { return []Identity{Relay, Core, Worker, Offboard} }
 
 // Field classes, as `<rule>: <what must hold>`. The rule part must be one the
 // Authorizer runs on that API (workloadChecks, or inspectCommands for
@@ -755,7 +758,7 @@ type allowedRequest struct {
 func d9AllowedRequests(t testing.TB) []allowedRequest {
 	t.Helper()
 	byAPI := map[string]*allowedRequest{}
-	for _, id := range d9Identities {
+	for _, id := range d9Identities() {
 		for _, full := range allowList[id] {
 			r := byAPI[full]
 			if r == nil {
