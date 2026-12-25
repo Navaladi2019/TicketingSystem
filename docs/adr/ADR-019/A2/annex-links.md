@@ -1,6 +1,8 @@
-# ADR-019-A2 annex: the links part in detail, and its speed test
+# ADR-019-A2 annex: the links part in detail, and its speed test (set aside)
 
-This annex holds the detail behind the **links part** of [ADR-019-A2](../../ADR-019-A2-unfinished-links-and-load.md). The amendment decides; if the two differ, it wins. Codes are explained there; **p95** = 95% of calls are faster than this. **Nothing here is built unless the owner chooses option A on TICK-1583 and the speed test below passes.** The S81 part needs nothing from this file.
+> **Set aside on 2026-12-16; don't build it, and don't run the speed test.** The owner chose option B on TICK-1583: links are postponed. The text is kept as it was reviewed and is older than ADR-019-A3. The amendment says [when it restarts, and what must be settled first](../../ADR-019-A2-unfinished-links-and-load.md#links-part-set-aside). Nothing in S81 or S82 depends on it.
+
+This annex holds the detail behind the **links part** of [ADR-019-A2](../../ADR-019-A2-unfinished-links-and-load.md). The amendment decides; if the two differ, it wins. Codes are explained there; **p95** = 95% of calls are faster than this. **Nothing here is built unless links restart and the speed test below passes.**
 
 ## Tables and rights
 
@@ -106,7 +108,7 @@ A throwaway PostgreSQL 16.10, forced row security, whole-number ids. Scripts and
 
 ## Speed test
 
-**Not run, and not asked for yet.** It needs a CPU slot, which the CTO asks for only if the owner chooses option A. Label: `Design spike`. It decides whether this design is fast enough. It doesn't decide correctness.
+**Not run.** The owner cancelled its preparation when links were postponed. At a restart it needs a CPU slot from the owner. Label: `Design spike`. It decides whether this design is fast enough. It doesn't decide correctness.
 
 **Before the slot starts:** the scripts are finished, and have run once on 20,000 records.
 

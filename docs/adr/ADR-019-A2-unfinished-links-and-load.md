@@ -1,62 +1,172 @@
 ---
 type: adr-amendment
 id: ADR-019-A2
-title: "Amendment A2 to ADR-019 D2, D3, D7, D8 and D9, and to ADR-019-A1: finished and paused states, what a person's load is, and conditions that skip finished linked records"
+title: "Amendment A2 to ADR-019 D2 and D8, ADR-019-A1 and ADR-019-A3: finished and paused states, and what a person's load is; skipping links to finished records is set aside"
 status: PROPOSED
-date: 2026-12-16
+date: 2026-12-25
 issue: TICK-1592
 rfc: RFC-045 rev 2 (docs/adr/ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md)
 supersedes: none
-amends: "[[ADR-019-tenant-ontology]] D2 (state lists), D3 (columns and indexes of `record_links`), D7 (the `unfinished` test), D8 (load), D9 (lock order); annex sections 1 and 4. [[ADR-019-A1-assignment-fairness-and-link-cap]] A1-2, A1-3, A1-5, A1-6, A1-8, A1-T4, A1-T5, AR-TICK-1583-03"
-evidence: "Correctness checks on PostgreSQL 16.10 without timing (docs/adr/ADR-019/A2/spikes/). Speed is not measured: see the annex, docs/adr/ADR-019/A2/annex-links.md."
+amends: "[[ADR-019-tenant-ontology]] D2 (state lists), D8 (load). [[ADR-019-A1-assignment-fairness-and-link-cap]] A1-2, A1-3 (which states are added up), A1-T4 and its publish scenarios. [[ADR-019-A3-actions-on-the-record-type]] A3-2, A3-4, A3-13, its example document and its `PUT` scenarios. Only if the set-aside links part restarts: D3, D7, D9, A1-5, A1-6, A1-8, A1-T5, AR-TICK-1583-03"
+evidence: "The part in force changes no table and no trigger; checked by reading ADR-019-A1, ADR-019-A3 and the record types on main at e70524348, 2026-12-25. The set-aside part: correctness checks on PostgreSQL 16.10 without timing (docs/adr/ADR-019/A2/spikes/)."
 ---
 
-# ADR-019 amendment A2: finished and paused work, load, and links to finished records
+# ADR-019 amendment A2: finished and paused work, and a person's load (links are set aside)
 
-> **Status: PROPOSED.** It has two parts that can go ahead separately.
+> **Status: PROPOSED.** The design was reviewed on 2026-12-16. This text brings it in line with ADR-019-A1 and ADR-019-A3, which were accepted since.
 >
-> | Part | Waits for |
+> | Part | State |
 > |---|---|
-> | **S81 part** (A2-9, A2-10; parts 2 and 3 of the RFC): the two lists, and load | ADR-019-A1 being accepted. It needs nothing from the links part |
-> | **Links part** (A2-1 to A2-8, A2-11; part 1 of the RFC) | ADR-019-A1 being accepted, **and both** of these: the owner choosing option A (build everything, links included) on TICK-1583, and the speed test in the [annex](ADR-019/A2/annex-links.md#speed-test) passing (its main cells must answer within 50 ms). **S83's tasks wait for both** |
->
-> If the owner chooses B (postpone links), the links part is set aside as written and the S81 part goes ahead. If they choose C (no ontology), the whole amendment is withdrawn.
+> | **Lists and load** (A2-9, A2-10; parts 2 and 3 of the RFC), for S81 and S82 | Goes ahead when this is accepted |
+> | **Links** (A2-1 to A2-8, A2-11; part 1 of the RFC) | **Set aside.** On 2026-12-16 the owner (vknavaladi) postponed links (TICK-1583, option B). The text is kept [below](#links-part-set-aside) and in the [annex](ADR-019/A2/annex-links.md). **Nothing in S81 or S82 depends on it, and nothing in it may be built** |
 >
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**; this doesn't block acceptance. Checked against ADR-001 I1–I9 instead.
 
-**What changes:** administrators list which states mean "finished" and which mean "on hold". New work goes to the person with the fewest tickets they can act on now. A condition, which is a check that must pass before an action is allowed or a rule applies, such as "this organization has no unfinished tickets", goes straight to the unfinished ones and skips the finished ones.
-**Why:** nothing of this is built yet. The current design has one list of open states, but a ticket on hold needs two answers: it still blocks closing the customer's account, and it isn't work anyone can do today. And in that design a condition reads finished tickets too and gives up after 1,000, so an organization with a million closed tickets could never be closed.
-**What you'll see when it's done:** put a ticket on hold and its owner looks less busy, but the account still can't be closed. With 1,000,000 closed tickets and none unfinished, "Close account" works. Reopen one, and it is refused.
+**What changes:** for each kind of record, administrators list which states mean "finished" and which mean "on hold". New work goes to the person with the fewest tickets they can act on now.
+**Why:** nothing of this is built yet. The current design has one list of open states. A ticket on hold doesn't fit it: the work isn't finished, but nobody can do it today. And a state someone forgets to list would silently not count as work.
+**What you'll see when it's done:** put a ticket on hold and its owner looks less busy, so the next ticket can go to them. Take it off hold and it counts again, with the same person.
 
 **Codes used below:**
-- **ADR-019** = one shared description (the **ontology**) of a customer's business; administrators edit a draft and **publish** it. **Dn** = its parts: D2 record types, D3 links, D7 the condition language, D8 rule sets, D9 workflow steps, D11 starting on a date. [**ADR-019-A1**](ADR-019-A1-assignment-fairness-and-link-cap.md) = its first amendment, also still proposed; **A1-n** = its rules. A1-1 to A1-4 say who can be assigned, what counts as open, how open records are counted, and how ties are broken. **A2-n** = the rules here, **A2-Tn** = the tests here (T-n in the RFC). **The RFC** = [RFC-045](ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md), the proposal this comes from; its [reviews](ADR-019/A2/critique/) and [checks](ADR-019/A2/spikes/) are archived with it.
-- **S81 to S84** = the stories that build this: S81 and S82 assignment, S83 and S84 links. **SP-2** = the first speed test. **I1 to I9** = the invariants in [ADR-001](ADR-001-platform-blueprint.md). **AR-…** = an accepted risk.
-- **Link** = a connection between two records; each has two **ends**. **`linked`** = a condition on linked records, at most two **levels** away. **`relates_to`** = the built-in link type that can join any two records. **Single link** = a link of a type where that record can have only one. **`least_open`** = give work to the person with the fewest open records. **Copy** = a number kept on a link that says "the record at this end is finished". **Candidate** = a link whose record must be read.
-- **Action** = a named change people, AI or workflows can make; its conditions must pass. **Rule set** = an ordered table "when this, take that action"; its **default** applies when no rule does. **Cursor** = a rule's stored position when people take turns. **`assignee_state_count`** = A1-3's table, one row per person, record type and state, with a count. **The `finished_states` list** = what an administrator writes; **the `finished_states` table** = the number given to each type and state on that list.
-- **Write pipeline** = the one code path that saves a record. **Worker guard** = the check that fixes which tenant a background job works for. **Console** = our web app for support staff.
-- **Outbox** = the table that queues follow-up work in the same transaction as a change. **Fill** = the background job that writes missing copies. **Mask** = the fields a reader may not see. **Row security** = PostgreSQL itself hides other tenants' rows. **`nava_app`**, **`nava_worker`**, **`nava_migrator`** = the database roles of the API, the workers and the migrations. **`FOR …` locks** = how strongly PostgreSQL holds a row; `SKIP LOCKED` passes over a held row instead of waiting.
+- [**ADR-019**](ADR-019-tenant-ontology.md) = the design for actions, routing rules and links. **Dn** = its parts: D2 record types, D3 links, D7 the condition language, D8 rule sets, D9 workflow steps, D11 starting on a date. [**A1**](ADR-019-A1-assignment-fairness-and-link-cap.md) = its first amendment: A1-1 to A1-4 say who can be assigned, what counts as open, how open records are counted, and how ties are broken. [**A3**](ADR-019-A3-actions-on-the-record-type.md) = its third, which gives each record type its own document. **A2-n** = the rules here, **A2-Tn** = the tests here (T-n in the RFC). **The RFC** = [RFC-045](ADR-019/A2/rfc/RFC-045-open-links-sleeping-load.md), the proposal this comes from; its [reviews](ADR-019/A2/critique/) and [checks](ADR-019/A2/spikes/) are archived with it.
+- **S80 to S84** = the stories that build this: S80 actions, S81 and S82 assignment, S83 and S84 links (postponed). **PLAN-019** = their plan, **P19-nn** = its tasks. **I1 to I9** = the invariants in [ADR-001](ADR-001-platform-blueprint.md). **AR-…** = an accepted risk.
+- **Type** = a kind of record, such as incident. **Document** = one type's actions and rule sets, in the format `nava.actions/v1`. Administrators **publish** a new version of it with `PUT /api/v1/entity-types/{key}/actions`; the newest version is the **current** one. **Rule set** = an ordered table "when this, take that action". **`least_open`** = a rule's way of picking a person: the one with the lowest load. **`assignee_state_count`** = A1-3's table, one row per person, type and state, with a count.
 
-## Decision, S81 part: lists and load
+## Decision: lists and load (S81, S82)
 
 | # | Rule |
 |---|---|
-| **A2-9 · two lists (replaces A1-2's `open_states`)** | For each record type the ontology may list **`finished_states`** (the work is over) and **`paused_states`** (nobody can act on it now). Both are subsets of its states, with none in common. Every other state, including one added later, is **unfinished and active**. |
+| **A2-9 · two lists (replaces `open_states`)** | A type's document may list **`finished_states`** (the work is over) and **`paused_states`** (nobody can act on it now). Both are top-level parts, in the place A3-13 gave `open_states`, which goes. Both are subsets of the type's states, with none in common. Every other state, including one added to the type later, is **unfinished and active**. |
 | **A2-10 · load** | Load is the number of records of the type being assigned that are neither finished nor paused. It is A1-1 to A1-4 with the two lists, and nothing else in the first version. |
 
-| State | Blocks "nothing unfinished"? | Counts as load? |
+| State | Is the work over? | Counts as load? |
 |---|---|---|
-| Finished | No | No |
-| Paused | **Yes** | **No** |
-| Anything else | Yes | Yes |
+| Finished | Yes | No |
+| Paused | **No** | **No** |
+| Anything else | No | Yes |
 
-- **A1-3's table and trigger don't change,** now or for anything under "Later" below. `assignee_state_count` already counts per state; `least_open` adds up the states in neither list. A list change takes effect at the next choice, with no recount.
-- **Publish refuses** a `least_open` rule on a type without `finished_states`, or with an empty list: 422 `finished_states_required`, which replaces `open_states_required`. A state in both lists: 422 `state_lists_overlap`.
-- **Suggested lists for our templates,** which an administrator can change: incident `resolved, closed, cancelled`; request `fulfilled, closed`; change `closed`. No paused states, because the templates have none.
-- **Waking** is a state change: by hand, or by a date trigger (D11) on a "wake on" field, by day and up to an hour late. The ticket keeps its assignee, even one who is away or busy, and counts as load again from then.
+```json
+{
+  "format": "nava.actions/v1",
+  "finished_states": ["resolved", "closed", "cancelled"],
+  "paused_states": [],
+  "actions": {},
+  "rule_sets": {}
+}
+```
+
+- **Which version counts:** `least_open` reads both lists from the same version of the document as its rule. A `rules` step always runs the current version (A3-6), so a changed list takes effect at the next choice, also for workflows already running. An `action` step's fixed version doesn't matter here, because it picks nobody.
+- **How it is counted:** `least_open` adds up the person's rows in `assignee_state_count` **except** those in the two lists. It doesn't build a list of active states first, because a state just added to the type could then be missed. It reads at most one row per state for each person, finished and paused ones included. A1's speed figures don't cover those extra rows; their cost isn't measured.
+- **A1-3's tables, trigger and first fill don't change,** now or for anything under "Later" below. They already count every state, so a changed list needs no recount. Publishing a list alone switches no type on; only the first `least_open` rule does.
+- **Publish refuses,** as 422 `invalid_actions` with one of these rules:
+
+| Rule | When |
+|---|---|
+| `finished_states_required` | A `least_open` rule in a document without `finished_states`, or with an empty list. Replaces `open_states_required` |
+| `state_lists_overlap` | A state is in both lists |
+| `unknown_state` | A list names a state the type doesn't have |
+| `not_available` | Either list, until S82 |
+
+- **`paused_states` is never required.** A document may have lists without a `least_open` rule; they then change nothing.
+- **Suggested lists,** for the handbook and the S82 kit: incident `resolved, closed, cancelled`; request `fulfilled, closed`; change `closed`. No paused states, because these types have none; an administrator can add one, such as `on_hold`. The lists aren't in the ready-made documents of A3-11: those ship with S80, when publish still refuses them.
+- **Waking** is a state change: by hand, or by a workflow that starts on a date (D11) in a "wake on" field, by day and up to an hour late. The ticket keeps its assignee, even one who is away or busy, and counts as load again from then.
 
 **Later, none of it changing S81's tables:** a maximum per person (first candidate), several types added together, shifts (one new table), weights such as priority (one new table and one fill), waking when someone replies, a "sleep until" button. A maximum needs a second half first: giving out the waiting tickets when someone finishes one.
 
-## Decision, links part: skip what is finished
+**What waits with links:** "nothing unfinished may be linked to this record", such as closing an account only when no ticket is unfinished. No condition can ask that until S84. The two lists already give the answer it will need: a paused ticket is unfinished.
+
+## Which rules of A1 and A3 this changes
+
+| Rule | Text today | With A2 |
+|---|---|---|
+| A1-2 | "lists `open_states`, a subset of the type's states. `least_open` counts a person's records **of the type being assigned** in those states. Publish refuses a `least_open` rule on a type without `open_states`: 422 `open_states_required`." | The document lists `finished_states` and `paused_states`. `least_open` counts records in the states on **neither** list. The refusal is `finished_states_required` |
+| A1-3 | "`least_open` adds up the open states, so changing `open_states` needs no recount." | It adds up the states on neither list. Still no recount. Everything else in A1-3 stays: tables, trigger, switch, fill, `publish_busy` |
+| A1-T4 | "Changing `open_states` changes the next choice without a recount" | "Changing either list …" |
+| A1, publish scenarios | "rule `open_states_required`"; "rule `unknown_state` for an open state the type doesn't have" | `finished_states_required`; `unknown_state` for a state on either list; and `state_lists_overlap` |
+| A3-2 | "`actions`, `rule_sets`, `open_states`" | `actions`, `rule_sets`, `finished_states`, `paused_states`. The format stays `nava.actions/v1`, because no document with `open_states` was ever published |
+| A3-4 | "Parts not built yet are refused (`not_available`): rule sets and `open_states` until S82" | Rule sets and **the two lists** until S82 |
+| A3-13 | "A1-2's list is a top-level part of the document. `least_open` reads it from the same version as the rule." | The same for both lists. A3's open point 4 already says that they "take this same place instead. Never both" |
+| A3, the example document | `"open_states": ["new", "in_progress"]` | The example above |
+| A3, `PUT` scenarios | `open_states_required` | `finished_states_required`, `state_lists_overlap` |
+
+Every other rule of A1 and A3 stays. **A1-5, the order of locks, is built as A1 says.**
+
+## Work by story
+
+| Story | Work |
+|---|---|
+| **S80** (P19-12) | The document's parser knows `finished_states` and `paused_states` instead of `open_states`, and publish refuses them with `not_available`. `open_states` is now an unknown part, like any other |
+| **S81** (P19-19, P19-20) | Every service reads the two lists. `least_open` counts as above. Publish still refuses them; the kit inserts its document straight into the database, as S81 already plans. Record a known gap: the console's queue has its own fixed list of closed states (`CLOSED` in `console/src/workspace/queue/data.ts`), which leaves out `fulfilled` |
+| **S82** (P19-22) | `PUT` accepts both lists, with the refusals above. The suggested lists in the kit and the handbook |
+
+P19-18 (tables, trigger, fill) doesn't change. After acceptance the Technical Lead updates PLAN-019 (D-19-17 says S81 doesn't wait for A2) and the texts of S80, S81 and S82, which still name `open_states`.
+
+## Options considered
+
+| Option | Verdict |
+|---|---|
+| **One list of open states** (A1-2) | Rejected: it can't say "not finished" and "isn't load" together, and a state someone forgets to list would silently not count as load |
+| **The lists in the type's own state model** | Rejected in A3, open point 4: each change would make a new schema version, and a rule and its list could be out of step |
+| Keep `open_states` and add `paused_states` | Rejected: a forgotten state would still not count, and a list of open states beside a list of paused ones leaves unclear what the rest is |
+| A "sleeping" field beside the state | Rejected: two places could disagree, and the count would need a new key |
+| A formula or script per customer for load | Rejected: it breaks I8, and an administrator can't see why someone was chosen |
+| A weight per priority now | Rejected: each customer defines priority and can change its weights, so the count would be kept per priority for customers who never use it |
+
+## Acceptance tests
+
+| # | Proves | Story |
+|---|---|---|
+| A2-T9 (a) | A paused ticket isn't counted by `least_open`. When it wakes it keeps its assignee, also one who is switched to "not available", and counts again | S81 |
+| A2-T16 | A state on neither list counts as load, also one added to the type after the document was published. **If active states are worked out from the type as it was when the document was published, this must fail** | S81 |
+| A1-T4, changed | Changing either list changes the next choice without a recount, also in a workflow that is already running | S82 |
+
+### API test scenarios
+
+No new operation. These replace the `open_states` cases in A1 and A3, which also cover 401, 403, 404, 409, 412 and 428. Every refusal writes nothing.
+
+| Operation | Scenarios | Story |
+|---|---|---|
+| `PUT /api/v1/entity-types/{key}/actions` | 422 `invalid_actions`, rule `not_available`, for either list | S80, S81 |
+| The same, and with `?dry_run=true` | 200 with both lists, and with lists but no `least_open` rule. 422 `invalid_actions`, each with a pointer: rule `finished_states_required` for a `least_open` rule without the list and with an empty one; `state_lists_overlap`; `unknown_state` for each list; a document that still has `open_states` | S82 |
+| `GET /api/v1/entity-types/{key}/actions` | 200 with both lists as published | S82 |
+
+## Invariant check (ADR-001)
+
+| Inv. | Result |
+|---|---|
+| I8 · configuration, not code | Holds. Both lists are data |
+| I1 to I7, I9 | Not engaged. No table, right, trigger, lock or write path changes |
+
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. It corrects ADR-019 and moves no product axis.
+
+## Residual risk
+
+| Id | Risk | Rating | Owner | Revisit when |
+|---|---|---|---|---|
+| `AR-TICK-1592-03` | Someone who puts many tickets on hold looks idle and gets more | Low | Technical Lead | A tenant reports it |
+
+It goes into `docs/security/accepted-risks.md` when this is accepted. The links part's risks wait with it.
+
+---
+
+## Links part: set aside
+
+> **Set aside on 2026-12-16; don't build it.** The owner postponed links, and the speed test was not run. This text is kept as it was reviewed, so the work isn't repeated. **It is older than A3.** It restarts when a customer needs a rule that a field on the record can't handle (PLAN-019, D-19-11). Then the speed test in the [annex](ADR-019/A2/annex-links.md#speed-test) must pass and the owner must accept A1-8's total limit. **S83's tasks wait for both.**
+>
+> **To settle first at a restart, because A3 dropped the shared document this was written for:**
+> - Below, "ontology version" and "publish" mean one shared description with one version. Now each type has its own. A condition on linked records reads the lists of **other** types, so decide which version of their documents it uses. "The highest number given out so far", kept per version (A2-5), depends on that.
+> - The numbers in the `finished_states` table are unique per tenant, given out under one lock on the shared draft. Two types can now publish at once, so it needs another lock, or numbers per type.
+> - A1-3 now takes a shared lock on the type before the count rows. Place it in the lock order below.
+> - Its refusals become rules of 422 `invalid_actions`, and link types get their own publish route (A3-15).
+
+**More codes, for this part only:**
+- **SP-2** = the first speed test. **Link** = a connection between two records; each has two **ends**. **`linked`** = a condition on linked records, at most two **levels** away. **`relates_to`** = the built-in link type that can join any two records. **Single link** = a link of a type where that record can have only one. **Copy** = a number kept on a link that says "the record at this end is finished". **Candidate** = a link whose record must be read.
+- **Outbox** = the table that queues follow-up work in the same transaction as a change. **Fill** = the background job that writes missing copies. **Mask** = the fields a reader may not see. **Row security** = PostgreSQL itself hides other tenants' rows. **`nava_app`**, **`nava_worker`**, **`nava_migrator`** = the database roles of the API, the workers and the migrations. **`FOR …` locks** = how strongly PostgreSQL holds a row; `SKIP LOCKED` passes over a held row instead of waiting.
+- **Action** = a named change people, AI or workflows can make; its conditions must pass. A rule set's **default** applies when no rule does. **Cursor** = a rule's stored position when people take turns. **The `finished_states` list** = what an administrator writes; **the `finished_states` table** = the number given to each type and state on that list.
+- **Write pipeline** = the one code path that saves a record. **Worker guard** = the check that fixes which tenant a background job works for.
+
+### Rules
 
 | # | Rule |
 |---|---|
@@ -89,7 +199,7 @@ flowchart LR
 | "No ticket over 1 lakh", in any state | 1,001, then "too many" | the same | Refused. The copy can't help |
 | "None **awaiting approval**", 1,001 unfinished | 1,001, then "too many" | the same | Refused. Accepted by the CTO for the first version |
 
-### Lock order (replaces A1-5's when S83 ships)
+#### Lock order (replaces A1-5's when S83 ships)
 
 1. Look up the idempotency key.
 2. Lock the step's own record `FOR NO KEY UPDATE`.
@@ -107,37 +217,25 @@ flowchart LR
 
 Tables, rights, migration order, the fill job and the cases behind this order are in the [annex](ADR-019/A2/annex-links.md).
 
-## What changes in A1
+### What it would change in A1
 
-| A1 rule | Change | Part |
-|---|---|---|
-| A1-2 | `open_states` becomes `finished_states` and `paused_states` (A2-9) | S81 |
-| A1-3 | Table and trigger unchanged. `least_open` adds up the states in neither list | S81 |
-| `amends` line (D2), the I8 row, the publish scenarios, A1-T4 | Use the two lists and the new error codes | S81 |
-| A1-5 | **S81 builds A1-5 as written.** S83 replaces it with the order above | Links |
-| A1-6, A1-8 | The limits count candidates. A1-8's number stays the owner's decision on TICK-1583 (5,000 proposed) | Links |
-| A1-T5 | Its 10,000 links must be unfinished, or the limit isn't reached | Links |
-| A1-1, A1-4, A1-7, A1-9 to A1-11 | Unchanged | |
+| A1 rule | Change |
+|---|---|
+| A1-5 | S83 replaces it with the order above |
+| A1-6, A1-8 | The limits count candidates. A1-8's number is not decided |
+| A1-T5 | Its 10,000 links must be unfinished, or the limit isn't reached |
 
-`open_states` was never built, so nothing needs migrating. If A1 changes before it's accepted, this follows it.
-
-## Work by story
+### Work by story
 
 | Story | Work |
 |---|---|
-| **S81** | The two lists in the ontology document, and `least_open` using them. **No table, trigger or lock from the links part.** Record a known gap: the console's queue has its own fixed list of closed states (`CLOSED` in `console/src/workspace/queue/data.ts`), which leaves out `fulfilled` |
-| **S82** | Publish refuses a `least_open` rule without `finished_states` |
-| **S83** (waits for option A and the speed test) | Columns, the `finished_states` table, the highest number on each ontology version, triggers, indexes, grants, the fill job, and the command an operator uses to start the fill again for one tenant. The new lock order, and `FOR UPDATE` becoming `FOR NO KEY UPDATE` in `internal/outbox/outbox.go:181` and `internal/records/cascade/cascade.go:99`. **S83 doesn't ship unless A2-T4 passes, run as both `nava_app` and `nava_worker`.** It is the only test that notices a missing select policy on `record_links` |
+| **S83** (waits for the restart above) | Columns, the `finished_states` table, the highest number on each ontology version, triggers, indexes, grants, the fill job, and the command an operator uses to start the fill again for one tenant. The new lock order, and `FOR UPDATE` becoming `FOR NO KEY UPDATE` in `internal/outbox/outbox.go:181` and `internal/records/cascade/cascade.go:99`. **S83 doesn't ship unless A2-T4 passes, run as both `nava_app` and `nava_worker`.** It is the only test that notices a missing select policy on `record_links` |
 | **S84** | Publish writes the `finished_states` table and the highest number, and starts the fill. The `unfinished` test, the candidate query and the publish warning. **From Security:** the fill is a new outbox kind, so list its payload keys in `kindPayloadKeys` (`internal/outbox/outbox.go:733`), because an unlisted kind gets a weaker check. Take the tenant from the worker guard, never from the payload, also when an operator restarts the fill |
 
-## Options considered
+### Options considered
 
 | Option | Verdict |
 |---|---|
-| **One list of open states** (A1-2) | Rejected: it can't say "blocks closing" and "isn't load" together, and a state someone forgets to list would count as finished |
-| A "sleeping" field beside the state | Rejected: two places could disagree, and the count would need a new key |
-| A formula or script per customer for load | Rejected: it breaks I8, and an administrator can't see why someone was chosen |
-| A weight per priority now | Rejected: each customer defines priority and can change its weights, so the count would be kept per priority for customers who never use it |
 | **Copy the state at all times** (RFC revision 1) | Rejected: 50,000 link rows rewritten in the [Postgres review's check](ADR-019/A2/critique/postgres.md), against 20,000 here. In its favour: no fill, and "none awaiting approval" is exact past 1,000 |
 | A yes/no "unfinished" mark | Rejected: after a list change, conditions must be refused until every link is rewritten |
 | The state's name instead of a number | Safe, but `closed` can mean finished for a ticket and "closed for the season" for a site. One type without a list would stop the skipping for all |
@@ -147,7 +245,7 @@ Tables, rights, migration order, the fill job and the cases behind this order ar
 | A higher limit | Rejected: 20,000 links already took 114 ms in SP-2 |
 | **For the fill against an unlink: lock the other record `FOR NO KEY UPDATE` in step 4** | Not needed. It also had 0 deadlocks (9 runs), but two people unlinking from the same organization would wait for each other |
 
-## Acceptance tests
+### Acceptance tests
 
 | # | Proves | Story |
 |---|---|---|
@@ -159,7 +257,7 @@ Tables, rights, migration order, the fill job and the cases behind this order ar
 | A2-T6 | With any mix of empty and filled copies, the answer is the same as with none filled, or exact where that was "too many". **Including past the cap:** "at least one finished related record" over `relates_to`, with five types of three finished states each (15 numbers) and a cap of 10, on a record with 3 links gives the exact answer | S84 |
 | A2-T7 | A reader whose state field is masked gets the same answer as without copies, and a masked state counts as unfinished. No place in A2-7's list contains a copy | S84 |
 | A2-T8 | Tenant A's state change, publish or fill never changes or reads tenant B's links or `finished_states`. `nava_app` can't update any other column of a link. No Go code names the copy columns in a write | S83; publish in S84 |
-| A2-T9 | (a) A paused ticket isn't counted by `least_open`; when it wakes it keeps its assignee and counts again. (b) It blocks "no unfinished ticket" | (a) S81, (b) S84 |
+| A2-T9 (b) | A paused ticket blocks "no unfinished ticket" | S84 |
 | A2-T10 | The publish warning appears for "none", "fewer than", "exactly", the same inside "not", and at the second level, for people and for AI, and not for a workflow-only action. It is the same whether or not hidden records exist | S84 |
 | A2-T11 | Two types share the state name `closed`. Taken off the ticket's list but left on the site's, a closed ticket counts as unfinished and a closed site doesn't | S84 |
 | A2-T12 | A state change by `nava_migrator`, or with the wrong tenant set, fails and changes nothing. With the select policy on `record_links` of either role removed, A2-T4 fails | S83 |
@@ -167,19 +265,17 @@ Tables, rights, migration order, the fill job and the cases behind this order ar
 | A2-T14 | A ticket with 150 other links, its organization link added last, then finished: the organization link's copy is filled | S83 |
 | A2-T15 | A single link left empty because its ticket was being edited, or because the fill skipped it, is a candidate, and is filled when the ticket next finishes or the fill runs | S83 |
 
-### API test scenarios
+#### API test scenarios
 
 No new operation. Each row adds to the lists of ADR-019 and A1, which cover 401, 403 and another tenant's id. Every refusal writes nothing.
 
 | Operation | Added scenarios | Story |
 |---|---|---|
-| `PUT /api/v1/ontology/draft`, `POST …/draft:publish` | 422 `state_lists_overlap`; 422 `ontology_reference` for a state the type doesn't have | S81 |
-| `POST …/draft:publish` | 422 `finished_states_required` for a `least_open` rule on a type without `finished_states`, or with an empty list | S82 |
-| The same | 422 `finished_states_required` for the `unfinished` test; 200 with the A2-8 warning in the impact report | S84 |
+| Publish | 422 `finished_states_required` for the `unfinished` test; 200 with the A2-8 warning in the impact report | S84 |
 | `POST …/actions/{key}` | 200 with over 1,000 finished links and none unfinished; 422 `action_criteria_failed` with one unfinished; the same 422 with over 1,000 unfinished | S84 |
 | `GET …/{id}/links` | 200 without the copies | S83 |
 
-## Invariant check (ADR-001)
+### Invariant check (ADR-001)
 
 | Inv. | Result |
 |---|---|
@@ -192,20 +288,13 @@ No new operation. Each row adds to the lists of ADR-019 and A1, which cover 401,
 | I8 · configuration, not code | Holds. Both lists are data |
 | I2, I9 | Not engaged |
 
-The S81 part engages only I8.
-
-## Competitive Gate (ADR-008)
-
-**Result:** N/A. It corrects ADR-019 and moves no product axis.
-
-## Residual risks
+### Residual risks
 
 | Id | Risk | Rating | Owner | Revisit when |
 |---|---|---|---|---|
 | `AR-TICK-1592-01` | A ticket reopened at the same moment can slip past a condition that just found none unfinished. Already true in A1 | Low | Solution Architect | An action that can't be undone depends on such a condition |
 | `AR-TICK-1592-02` | Still refused: a record with over 1,000 links to finished records whose copies are empty. Either each of those has over 100 links that aren't single, or someone held its record or the link when the copy would have been written | Low | Technical Lead | A tenant reports it. For the second case an operator starts the fill again |
-| `AR-TICK-1592-03` | Someone who puts many tickets on hold looks idle and gets more (S81 part) | Low | Technical Lead | A tenant reports it |
 | `AR-TICK-1592-04` | Two actions that each **unlink** from the other's record at the same moment can deadlock. PostgreSQL stops one: a workflow step retries, a person gets an error and can retry. No data is wrong. Avoiding it would mean locking both records before the rules are evaluated, when the second isn't known yet | Low, accepted by the CTO | Solution Architect | It shows up in production logs |
 | `AR-TICK-1583-03`, widened | A user who can add thousands of links to a record can use refusals past the total limit to work out how many hidden linked records are in the states a condition asks about, and when that changes. It never shows which records, and never reaches another tenant. | Low, accepted by Security | Security & Multi-Tenancy Reviewer | The limit goes below 5,000, or a tenant treats the number of open records as confidential |
 
-They go into `docs/security/accepted-risks.md` when the part they belong to is accepted: `AR-TICK-1592-03` with the S81 part, the others with the links part.
+They go into `docs/security/accepted-risks.md` if this part is accepted after a restart.
