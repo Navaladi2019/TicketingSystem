@@ -130,7 +130,7 @@ func New(ctx context.Context, cfg config.Telemetry, opts ...Option) (_ *Telemetr
 	mp := sdkmetric.NewMeterProvider(
 		sdkmetric.WithResource(res),
 		sdkmetric.WithReader(reader),
-		sdkmetric.WithView(httpServerMetricsView()),
+		sdkmetric.WithView(httpServerMetricsView(), httpClientMetricsView()),
 	)
 	built = append(built, mp.Shutdown)
 	if err := runtime.Start(runtime.WithMeterProvider(mp)); err != nil {

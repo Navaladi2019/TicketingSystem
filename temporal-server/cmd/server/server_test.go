@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	commonpb "go.temporal.io/api/common/v1"
+	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/operatorservice/v1"
 	taskqueuepb "go.temporal.io/api/taskqueue/v1"
 	"go.temporal.io/api/workflowservice/v1"
@@ -138,6 +140,8 @@ func TestServerEndToEnd(t *testing.T) {
 		wantCode(t, c.name, c.err, c.want)
 	}
 
+	checkOffboard(ctx, t, relay, wf("nava-offboard"), operator)
+
 	// A certificate from another CA, or none, fails at the handshake.
 	for _, cn := range []string{devcerts.RogueCN, ""} {
 		c := workflowservice.NewWorkflowServiceClient(dial(t, addr, certDir, cn))
@@ -163,6 +167,65 @@ func TestServerEndToEnd(t *testing.T) {
 			}
 			return fmt.Errorf("no %s sample for nava-core", authz.DeniedMetric)
 		})
+	}
+}
+
+// checkOffboard is ADR-022 D10 on a real server: the one allow-listed query
+// really lists tenant A's running workflow and only that, Terminate with no run
+// id ends it, a repeat is NotFound, and B's workflow keeps running.
+func checkOffboard(ctx context.Context, t *testing.T, relay, offboard, operator workflowservice.WorkflowServiceClient) {
+	t.Helper()
+	// The last id characters differ, so a longer prefix cannot match by luck.
+	base := fmt.Sprintf("0b9f4c1e-7a52-4d3b-9c68-%011x", time.Now().UnixMicro()&(1<<44-1))
+	tenantA, tenantB := base+"a", base+"b"
+	idOf := func(tenant string) string { return "t:" + tenant + ":nava.interpreter:1" }
+	for _, tenant := range []string{tenantA, tenantB} {
+		if _, err := relay.StartWorkflowExecution(ctx, &workflowservice.StartWorkflowExecutionRequest{
+			Namespace: authz.Namespace, WorkflowId: idOf(tenant), RequestId: tenant,
+			WorkflowType: &commonpb.WorkflowType{Name: "nava.interpreter"}, TaskQueue: &taskqueuepb.TaskQueue{Name: "nava-tq"},
+		}); err != nil {
+			t.Fatalf("start %s: %v", idOf(tenant), err)
+		}
+	}
+	list := func(ctx context.Context, tenant string) ([]string, error) {
+		resp, err := offboard.ListWorkflowExecutions(ctx, &workflowservice.ListWorkflowExecutionsRequest{Namespace: authz.Namespace,
+			Query: "WorkflowId STARTS_WITH 't:" + tenant + ":' AND ExecutionStatus = 'Running'"})
+		var ids []string
+		for _, e := range resp.GetExecutions() {
+			ids = append(ids, e.GetExecution().GetWorkflowId())
+		}
+		return ids, err
+	}
+	wantListed := func(tenant string, want ...string) {
+		t.Helper()
+		eventually(t, ctx, fmt.Sprintf("nava-offboard lists %v", want), func(ctx context.Context) error {
+			got, err := list(ctx, tenant)
+			if err == nil && !slices.Equal(got, want) {
+				err = fmt.Errorf("listed %v, want %v", got, want)
+			}
+			return err
+		})
+	}
+	terminate := func(id string) error {
+		_, err := offboard.TerminateWorkflowExecution(ctx, &workflowservice.TerminateWorkflowExecutionRequest{Namespace: authz.Namespace,
+			WorkflowExecution: &commonpb.WorkflowExecution{WorkflowId: id}, Reason: "offboarding"})
+		return err
+	}
+	wantListed(tenantA, idOf(tenantA))
+	wantListed(tenantB, idOf(tenantB))
+	wantCode(t, "offboard Terminate A", terminate(idOf(tenantA)), codes.OK)
+	wantCode(t, "offboard Terminate A again", terminate(idOf(tenantA)), codes.NotFound)
+	wantCode(t, "offboard Terminate t:<A>x:", terminate("t:"+tenantA+"x:1"), codes.PermissionDenied)
+	wantCode(t, "offboard Terminate a system id", terminate("temporal-sys-scheduler:nightly"), codes.PermissionDenied)
+	_, err := offboard.ListWorkflowExecutions(ctx, &workflowservice.ListWorkflowExecutionsRequest{Namespace: authz.Namespace})
+	wantCode(t, "offboard List with no query", err, codes.PermissionDenied)
+	_, err = offboard.GetSystemInfo(ctx, &workflowservice.GetSystemInfoRequest{})
+	wantCode(t, "offboard GetSystemInfo", err, codes.PermissionDenied)
+	wantListed(tenantA)
+	desc, err := operator.DescribeWorkflowExecution(ctx, &workflowservice.DescribeWorkflowExecutionRequest{Namespace: authz.Namespace,
+		Execution: &commonpb.WorkflowExecution{WorkflowId: idOf(tenantB)}})
+	if err != nil || desc.GetWorkflowExecutionInfo().GetStatus() != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING {
+		t.Errorf("tenant B's workflow: %v, %v; want RUNNING", desc.GetWorkflowExecutionInfo().GetStatus(), err)
 	}
 }
 
