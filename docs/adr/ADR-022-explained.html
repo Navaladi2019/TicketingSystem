@@ -28,6 +28,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 
 <blockquote><strong>Changed later by ADR-022-A1.</strong> The database check that freezes a closing customer now covers our background jobs only. People are refused when we check who they are, and the final copy waits for their running requests. The speed measurement in section 5 is dropped. See <a href="ADR-022-A1-explained.html">the explainer for A1</a>.</blockquote>
 
+<blockquote><strong>Corrected by ADR-022-E1</strong> (<span id="e1-status">ACCEPTED, 2026-12-25</span>). What the key that ends automations can do if stolen (section 6), and how the report works out when their history is gone (section 4). See <a href="ADR-022-E1-explained.html">the explainer for E1</a>.</blockquote>
+
 <blockquote><strong>Changed later by ADR-023.</strong> Stored passwords and keys are deleted after the settings that use them, and the deletion report tells the customer to cancel them at the outside systems. See <a href="ADR-023-explained.html">its explainer</a>.</blockquote>
 
 <h2>1. In plain words</h2>
@@ -81,7 +83,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>When the data goes</td><td><span class="good">At once, after approval</span></td><td><span class="bad">Mark as deleted and clean up later.</span> The data would stay readable, with no clear moment to prove deletion.</td></tr>
 <tr><td>Who approves the copy and the deletion</td><td><span class="good">A second staff member, both times</span></td><td><span class="bad">One staff member.</span> Security review: one insider could copy a live customer's data and then switch it back on.</td></tr>
 <tr><td>What happens to the audit trail</td><td><span class="good">It is handed to the customer, then deleted; we keep its final fingerprint (hash)</span></td><td><span class="bad">Keep it forever.</span> It contains the customer's content, which the law lets the customer have erased.</td></tr>
-<tr><td>Running automations</td><td><span class="good">End them directly, with a key that can do nothing else</span></td><td><span class="bad">Wait for them to wake up.</span> One waiting on a 30-day timer would hold up deletion for weeks.</td></tr>
+<tr><td>Running automations</td><td><span class="good">End them directly, with a key that can only list and end them</span></td><td><span class="bad">Wait for them to wake up.</span> One waiting on a 30-day timer would hold up deletion for weeks.</td></tr>
 <tr><td>Making the copy consistent</td><td><span class="good">Freeze the customer, then recount every table after the copy</span></td><td><span class="bad">One long database snapshot.</span> It slows clean-up for every customer while it lasts.</td></tr>
 </table>
 
@@ -97,7 +99,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h3>When rules collide</h3>
 <p><strong>Erasure wins over keeping the audit trail unchanged; a legal hold wins over erasure.</strong> The customer's audit trail is chained by hashes so that tampering shows. It was designed from the start so that erasing one person's details leaves the chain checkable. For a whole customer, the chain goes with the data after the customer has its copy. A <strong>legal hold</strong> (an order to keep data, from a court or regulator) blocks the deletion. If one arrives mid-deletion, the command stops at its next batch.</p>
 <h3>The deletion report contains</h3>
-<p>Who asked and who approved; the reason; the fingerprint of the copy (or why it was waived); the audit trail's final fingerprint; how many rows were deleted and kept in each table; what was removed from the sign-in server; how many automations were ended; the date their engine's history disappears (7 days and 30 minutes later); and the date the last backup copy expires. It contains counts only: no names, emails or record ids.</p>
+<p>Who asked and who approved; the reason; the fingerprint of the copy (or why it was waived); the audit trail's final fingerprint; how many rows were deleted and kept in each table; what was removed from the sign-in server; how many automations were ended; the date by which their engine's history is gone (7 days and 30 minutes after we confirmed that none was running); and the date the last backup copy expires. It contains counts only: no names, emails or record ids.</p>
 
 <h2>5. How it ships</h2>
 <ul>
@@ -114,7 +116,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>The final copy travels through a staff member, unencrypted</td><td>Two staff members must approve it; encryption to a customer's key is planned later</td><td>A customer asks, or the first regulated customer leaves</td></tr>
 <tr><td>Our staff log keeps the customer's name, email domains and login-link names</td><td>They identify a company, not a person</td><td>Legal advice that they are personal data</td></tr>
 <tr><td>Server logs and sign-in events keep ids and IP addresses until their own expiry</td><td>Separate systems with their own retention</td><td>Their retention set above 30 days</td></tr>
-<tr><td>The staff key that ends automations could end any customer's automations if stolen</td><td>It cannot read data; an existing staff key can already do more</td><td>Any second use of that key</td></tr>
+<tr><td>The staff key that ends automations could end any customer's automations if stolen, and list their ids, types and times</td><td>It cannot read what the automations contain or did; an existing staff key can already do more</td><td>Any second use of that key</td></tr>
 </table>
 <p class="warn">Waiting for the owner's answers. The decision is written on these assumptions: (1) no forced waiting period between closing and deletion, because contracts set it; (2) a legal hold arriving mid-deletion stops it, leaving the customer partly deleted and frozen; (3) the backup retention period is a required setting, value to be supplied.</p>
 
