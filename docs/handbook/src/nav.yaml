@@ -394,6 +394,8 @@
             label: "E2: clean-up, audit and the admin screen"
           - page: adr/adr-017-e3.md
             label: "E3: the steps of company sign-in"
+          - page: adr/adr-017-e4.md
+            label: "E4: which ticket a guest's code opens"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:

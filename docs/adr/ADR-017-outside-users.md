@@ -22,6 +22,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 > **Corrected by [[ADR-017-E2-cleanup-audit-admin]]** (ACCEPTED 2026-12-11): D4, D12, D14, the Annex and RFC-039 §3 and S15.
 >
 > **Corrected by [[ADR-017-E3-company-sign-in-steps]]** (ACCEPTED 2026-12-24): D5, D10, D11 and the API test scenarios for `POST /portal/code`, `GET /portal/config` and `/portal/sso/*`.
+>
+> **Corrected by [[ADR-017-E4-which-ticket-a-guest-code-opens]]** (ACCEPTED 2026-12-25): D8 and D12 for guests, and which ticket a claim moves.
 
 ## In plain words
 
