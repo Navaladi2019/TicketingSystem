@@ -7,7 +7,9 @@ means, and every reason it can be refused.
 Code: `internal/entityactions` (the document) and `internal/condition` (the
 condition tree, shared with a workflow trigger's `when`). Both are pure Go:
 they never query. Decisions:
-[ADR-019-A3](../adr/ADR-019-A3-actions-on-the-record-type.md).
+[ADR-019-A3](../adr/ADR-019-A3-actions-on-the-record-type.md), and
+[ADR-019-A2](../adr/ADR-019-A2-unfinished-links-and-load.md) for the two state
+lists.
 
 **Words used here.** "Input" = a value the person gives when running an action.
 "Criteria" = conditions that must hold. "Caller" = who runs it.
@@ -30,6 +32,9 @@ flowchart TB
 ```json
 {
   "format": "nava.actions/v1",
+  "finished_states": [],
+  "paused_states": [],
+  "rule_sets": {},
   "actions": {
     "assign_to_person": {
       "title": "Assign to a person",
@@ -56,7 +61,7 @@ flowchart TB
 
 | Part | Rule |
 |---|---|
-| Top level | `format` and `actions` are required; `actions` may be `{}`. `rule_sets` may only be absent or `{}`, and `open_states` absent or `[]`, until S82 |
+| Top level | `format` and `actions` are required; `actions` may be `{}`. Until S82, `rule_sets` may only be absent or `{}`, and `finished_states` and `paused_states` (ADR-019-A2) only absent or `[]`. `open_states` is not part of the format |
 | Action key, input name | `^[a-z][a-z0-9_]{0,47}$` |
 | Action | `params` and `edits` are required. `title` (1 to 120 characters), `description` (1 to 1,000), `criteria` and `side_effects` are optional. It needs at least one edit or side effect |
 | `params` | `type: object`, `additionalProperties: false`, `properties`, and optionally `required`. Nothing else |
@@ -117,7 +122,7 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 | `required_reference_input` | An input of `in_group_param` is optional, or has another `x-nava-ref` | The leaf's `principal` or `group` |
 | `input_field_comparison` | A `field` leaf with `param`, or a `param` leaf with `field` or `path` | The leaf |
 | `condition_not_allowed` | `cmp`, `ref`, `under`, `shared` | That key |
-| `not_available` | `linked`, `link`, `unlink`, another side effect, another `x-nava-ref`, anything in `rule_sets` or `open_states` | The refused member |
+| `not_available` | `linked`, `link`, `unlink`, another side effect, another `x-nava-ref`, anything in `rule_sets`, `finished_states` or `paused_states` | The refused member |
 
 Bytes that have no single meaning (not JSON, a repeated member, `\u0000`, half a
 surrogate pair, a number that can't be stored, nesting or a name over its limit)

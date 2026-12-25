@@ -110,16 +110,18 @@ func (p parser) document(root *node) *Document {
 	if !p.is(root, '{') {
 		return d
 	}
-	p.only(root, RuleUnknownMember, "format", "actions", "rule_sets", "open_states")
+	p.only(root, RuleUnknownMember, "format", "actions", "rule_sets", "finished_states", "paused_states")
 	if f := p.required(root, "format"); p.is(f, '"') && f.text != Format {
 		p.add(f.pointer(), RuleInvalid)
 	}
-	// Both arrive with S82; until then only "none" is accepted.
+	// These arrive with S82; until then only "none" is accepted.
 	if n := root.member("rule_sets"); p.is(n, '{') && len(n.members) > 0 {
 		p.add(n.pointer(), RuleNotAvailable)
 	}
-	if n := root.member("open_states"); p.is(n, '[') && len(n.items) > 0 {
-		p.add(n.pointer(), RuleNotAvailable)
+	for _, list := range []string{"finished_states", "paused_states"} {
+		if n := root.member(list); p.is(n, '[') && len(n.items) > 0 {
+			p.add(n.pointer(), RuleNotAvailable)
+		}
 	}
 	actions := p.required(root, "actions")
 	if !p.is(actions, '{') || !p.within(actions, MaxActions) {

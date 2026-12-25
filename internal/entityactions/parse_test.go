@@ -10,11 +10,13 @@ import (
 	"testing"
 )
 
-// adrExample is the document of ADR-019-A3 "The document", but for its
-// open_states, which publish refuses until S82.
+// adrExample is the document of ADR-019-A3 "The document", with the two lists
+// of ADR-019-A2 for its open_states, empty because publish refuses them until
+// S82.
 const adrExample = `{
   "format": "nava.actions/v1",
-  "open_states": [],
+  "finished_states": [],
+  "paused_states": [],
   "actions": {
     "assign_to_person": {
       "description": "Give the record to one person in a team.",
@@ -180,8 +182,13 @@ func TestParseRefuses(t *testing.T) {
 		{"actions not an object", `{"format":"nava.actions/v1","actions":[]}`, one("/actions", RuleInvalid)},
 		{"rule sets", `{"format":"nava.actions/v1","actions":{},"rule_sets":{"r":[]}}`, one("/rule_sets", RuleNotAvailable)},
 		{"rule sets of another type", `{"format":"nava.actions/v1","actions":{},"rule_sets":[]}`, one("/rule_sets", RuleInvalid)},
-		{"open states", `{"format":"nava.actions/v1","actions":{},"open_states":["new"]}`, one("/open_states", RuleNotAvailable)},
-		{"open states of another type", `{"format":"nava.actions/v1","actions":{},"open_states":null}`, one("/open_states", RuleInvalid)},
+		// ADR-019-A2 A2-9: two lists in the place of open_states.
+		{"finished states", `{"format":"nava.actions/v1","actions":{},"finished_states":["closed"]}`, one("/finished_states", RuleNotAvailable)},
+		{"finished states of another type", `{"format":"nava.actions/v1","actions":{},"finished_states":null}`, one("/finished_states", RuleInvalid)},
+		{"paused states", `{"format":"nava.actions/v1","actions":{},"paused_states":["on_hold"]}`, one("/paused_states", RuleNotAvailable)},
+		{"paused states of another type", `{"format":"nava.actions/v1","actions":{},"paused_states":{}}`, one("/paused_states", RuleInvalid)},
+		{"open states are gone", `{"format":"nava.actions/v1","actions":{},"open_states":["new"]}`, one("/open_states", RuleUnknownMember)},
+		{"open states are gone, empty too", `{"format":"nava.actions/v1","actions":{},"open_states":[]}`, one("/open_states", RuleUnknownMember)},
 		{"duplicate key", `{"format":"nava.actions/v1","actions":{"a":{},"a":{}}}`, one("/actions/a", RuleDuplicateKey)},
 		{"duplicate key, spelled otherwise", `{"format":"nava.actions/v1","actions":{},"\u0061ctions":{}}`, one("/actions", RuleDuplicateKey)},
 		{"duplicate key in a literal", literal("o", `[{"x":1,"x":2}]`), one(value+"/0/x", RuleDuplicateKey)},
