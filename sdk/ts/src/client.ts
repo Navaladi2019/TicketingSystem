@@ -5,16 +5,29 @@ import { SDK_VERSION } from "./version.ts";
 
 export type NavaRecord = components["schemas"]["Record"];
 
-export interface ClientOptions {
+interface BaseOptions {
   baseUrl: string;
-  /**
-   * Called before each request, and once more after a 401, then with `{ rejected }`: the token the
-   * server refused, so a provider can refresh instead of returning it again. The token is never kept
-   * beyond the call.
-   */
-  getToken: (ctx?: { rejected: string }) => Promise<string>;
   fetch?: typeof globalThis.fetch;
 }
+
+/** A bearer token on every request (staff), or the outside user's session cookie (ADR-017 D6). */
+export type ClientOptions = BaseOptions &
+  (
+    | {
+        /**
+         * Called before each request, and once more after a 401, then with `{ rejected }`: the token the
+         * server refused, so a provider can refresh instead of returning it again. The token is never kept
+         * beyond the call.
+         */
+        getToken: (ctx?: { rejected: string }) => Promise<string>;
+        cookie?: never;
+      }
+    | {
+        /** Cookie mode: same-origin credentials and no `Authorization` header. A 401 is not retried. */
+        cookie: true;
+        getToken?: never;
+      }
+  );
 
 type Scalar = string | number | boolean;
 /** Range bounds for a number or date field (ADR-006 D6): `{ gte: 1, lt: 10 }` becomes `filter[f][gte]=1&filter[f][lt]=10`. */
@@ -219,10 +232,17 @@ export function createClient(opts: ClientOptions): NavaClient {
   // Wraps every request: token before it, one retry after a 401 with a fresh token, SDK header always.
   // The retry is a clone of the original, so it carries the same Idempotency-Key.
   const authedFetch = async (input: Request): Promise<Response> => {
+    if (opts.cookie) {
+      input.headers.set("Nava-SDK", `ts/${SDK_VERSION}`);
+      const res = await baseFetch(new Request(input, { credentials: "same-origin" }));
+      if (!res.ok) throw await problemFromResponse(res);
+      return res;
+    }
+    const { getToken } = opts;
     const retry = input.clone();
     let used = "";
     const send = async (req: Request, rejected?: string) => {
-      used = await (rejected === undefined ? opts.getToken() : opts.getToken({ rejected }));
+      used = await (rejected === undefined ? getToken() : getToken({ rejected }));
       req.headers.set("Authorization", `Bearer ${used}`);
       req.headers.set("Nava-SDK", `ts/${SDK_VERSION}`);
       return baseFetch(req);

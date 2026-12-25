@@ -20,7 +20,7 @@ const loadSQL = `SELECT doc FROM external_access_settings WHERE tenant_id = $1`
 // Load reads the outside-access settings of the tenant tx runs as
 // (tenancy.InTenantTx), exactly as stored: Enabled and every listed type,
 // also while access is off, so the publish checks (Check) keep applying. No
-// row is the zero Settings. It is never cached: an outside user's request
+// row is ParseSettings of nothing: all off. It is never cached: an outside user's request
 // reads it every time, so switching access off holds from the next request.
 // A request that serves an outside user asks ExposedTypes or Type, never
 // Types, which ignores Enabled.
@@ -35,7 +35,7 @@ func Load(ctx context.Context, tx pgx.Tx) (Settings, error) {
 	var doc []byte
 	switch err := tx.QueryRow(ctx, loadSQL, tenant).Scan(&doc); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return Settings{}, nil
+		return ParseSettings(nil)
 	case err != nil:
 		return Settings{}, fmt.Errorf("externalaccess: read settings: %w", err)
 	}

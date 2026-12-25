@@ -13,7 +13,7 @@
   },
   "files": ["dist"],
   "scripts": {
-    "gen": "openapi-typescript ../../api/openapi.bundled.yaml -o src/generated/schema.ts",
+    "gen": "openapi-typescript ../../api/openapi.bundled.yaml -o src/generated/schema.ts && openapi-typescript ../../api/portal.openapi.yaml -o src/generated/portal.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts",

@@ -6,7 +6,7 @@ sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/ident
 evidence: [docs/security/deprovisioning-identity-boundary.md]
 adrs: [ADR-001, ADR-013-A1, ADR-017, ADR-016, ADR-018]
 invariants: [I2]
-stories: [S3, S4, S5, S58, S68, S67, S75]
+stories: [S3, S4, S5, S58, S68, S67, S75, S70]
 tables: [principals, principal_preferences, groups]
 packages: [internal/groupsync, internal/identitystack, internal/tenancy/isolation]
 tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestNavaTokenShapedLikeAnOperatorCannotChangeOrReadTenantState, TestSyncRemovesAUserOfASuspendedTenant, TestAccountRule, TestRemoveTenantLeavesTheNeighbourAlone, TestRemoveTenantStopsAtAnAccountTiedElsewhere, TestCancelRepeatLeavesTheCorrectedTenantLive, TestAbandonTenantRefusesNonOperators]
@@ -39,6 +39,11 @@ inside one tenant.
   access. The current build also skips rows with no Keycloak id. Group sync also
   cannot change an outside user, create one, or turn staff into one
   ([policies](../database/identity.md#outside-users-and-group-sync-s68)).
+- **An outside user is cut off at once (S70).** Group sync plays no part: the
+  administrator disables the person or their company, or blocks their domain, and the next
+  request is refused ([how](14-outside-user-sign-in.md)). Their own employer's
+  directory is not asked, so a leaver there keeps access while they can still
+  read the mailbox (AR-TICK-176-02).
 - **A user deleted while a tenant is read (TICK-1113).** Group sync reads the
   member lists first, then each user. It leaves a user out of the snapshot, and
   so tombstones the user in that tenant, only when two reads answer 404: the

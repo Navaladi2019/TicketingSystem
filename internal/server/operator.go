@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -70,9 +71,19 @@ type options struct {
 	// abandoner serves the operator's cancel of a failed setup
 	// (WithOperatorAbandon).
 	abandoner Abandoner
+	// addressPool and portalDomain serve the operator's support address routes
+	// (WithOperatorPortalAddresses).
+	addressPool  *pgxpool.Pool
+	portalDomain string
+	// newCodesPerDay is WithPortalNewCodesPerDay.
+	newCodesPerDay *int
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
+	// portal serves outside users on portal addresses (WithPortal); clock is
+	// its limits' clock, set by tests only.
+	portal portalsession.Config
+	clock  func() time.Time
 	// firstParty is NAVA_FIRST_PARTY_CLIENTS (WithFirstPartyClients).
 	firstParty []string
 	// clientStore replaces the PostgreSQL embedding_client lookup of the client

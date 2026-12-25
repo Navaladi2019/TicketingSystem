@@ -156,35 +156,41 @@ func integrationCoverMarkers(t *testing.T) ([]coverMarker, []string) {
 }
 
 func TestIntegrationTestsCoverEveryOperationAndStatus(t *testing.T) {
-	data, err := api.Files.ReadFile(api.SpecFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var spec struct {
-		Paths map[string]map[string]struct {
-			OperationID string               `yaml:"operationId"`
-			Responses   map[string]yaml.Node `yaml:"responses"`
-		} `yaml:"paths"`
-	}
-	if err := yaml.Unmarshal(data, &spec); err != nil {
-		t.Fatal(err)
-	}
 	// documented[op][status] = "METHOD /path"
 	documented := map[string]map[string]string{}
-	for path, item := range spec.Paths {
-		for method, op := range item {
-			method = strings.ToUpper(method)
-			if method == "PARAMETERS" || method == "SUMMARY" || method == "DESCRIPTION" {
-				continue
-			}
-			documented[op.OperationID] = map[string]string{}
-			for s := range op.Responses {
-				documented[op.OperationID][s] = method + " " + path
+	for _, file := range []string{api.SpecFile, api.PortalSpecFile} {
+		data, err := api.Files.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var spec struct {
+			Paths map[string]map[string]struct {
+				OperationID string               `yaml:"operationId"`
+				Responses   map[string]yaml.Node `yaml:"responses"`
+			} `yaml:"paths"`
+		}
+		if err := yaml.Unmarshal(data, &spec); err != nil {
+			t.Fatal(err)
+		}
+		before := len(documented)
+		for path, item := range spec.Paths {
+			for method, op := range item {
+				method = strings.ToUpper(method)
+				if method == "PARAMETERS" || method == "SUMMARY" || method == "DESCRIPTION" {
+					continue
+				}
+				if documented[op.OperationID] != nil {
+					t.Fatalf("%s: operation %s is in two contracts", file, op.OperationID)
+				}
+				documented[op.OperationID] = map[string]string{}
+				for s := range op.Responses {
+					documented[op.OperationID][s] = method + " " + path
+				}
 			}
 		}
-	}
-	if len(documented) == 0 {
-		t.Fatal("no operations in the bundle")
+		if len(documented) == before {
+			t.Fatalf("no operations in %s", file)
+		}
 	}
 
 	raw, err := os.ReadFile(integrationExemptFile)

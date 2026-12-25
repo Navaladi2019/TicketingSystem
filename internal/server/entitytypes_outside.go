@@ -93,7 +93,8 @@ func pruneSchema(raw json.RawMessage, visible func(string) bool) (json.RawMessag
 }
 
 // pruneMembers filters the "properties" object and the "required" list of m
-// to the visible names, in place, and each property kept to what view shows.
+// to the visible names, in place and in written order, and each property kept
+// to what view shows.
 func pruneMembers(m map[string]json.RawMessage, view *metadata.VisibleSchema, visible func(string) bool) error {
 	if raw, ok := m["properties"]; ok {
 		var props map[string]json.RawMessage
@@ -108,7 +109,8 @@ func pruneMembers(m map[string]json.RawMessage, view *metadata.VisibleSchema, vi
 			}
 			props[k] = p
 		}
-		b, err := json.Marshal(props)
+		// A form is drawn in this order.
+		b, err := metadata.InWrittenOrder(raw, props)
 		if err != nil {
 			return err
 		}

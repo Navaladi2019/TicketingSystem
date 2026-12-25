@@ -6,7 +6,7 @@ normative: docs/architecture/record-write-pipeline.md
 sources: [internal/server/history_outside.go, internal/server/person_labels.go, docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go, internal/records/pipeline/category.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6, ADR-015, ADR-010-A7, ADR-017-E1]
-stories: [S29, S12, S19, S50, S59, S69]
+stories: [S29, S12, S19, S50, S59, S69, S70]
 invariants: [I1, I4, I5, I6, I7, I9]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks, listRecordTransitions, transitionRecord]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
@@ -195,11 +195,13 @@ always present and may be null.
 | Staff or an integration | anyone's | the id | null |
 | An outside user | their own | their id | null |
 | An outside user | the system's | null | null |
-| An outside user | anyone else's | null | the tenant's display name, else `Support` |
+| An outside user | staff's or an integration's | null | the tenant's support name, else its display name, else `Support` |
+| An outside user | another outside user's | null | `Another person` |
 
-The label "Guest" waits for S70. Until then another outside user's entry carries
-the tenant's name too. The console and the widget accept a null id but do not
-show the label yet.
+The support name and `Another person` came with [S70](../stories/s70.md)
+(TICK-1537, `TestOutsideLabelsAfterATicketMoves`). Guests get their own label in
+S72. The console and the widget accept a null id but do not show the label; the
+support page does.
 
 **History for an outside user** (`server.outsideHistory`) keeps only fields they
 may read. It also drops every field that **any** version of the type used for the

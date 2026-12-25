@@ -161,7 +161,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 
 | Job | `main`, min / max | Story branch, min / max | Image build, min / max | Cases, min / max | `timeout-minutes` |
 |---|---|---|---|---|---|
-| `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 50 (was 40, TICK-1472; 35; 25) |
+| `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 60 (was 50, TICK-1538; 40, TICK-1472; 35; 25) |
 | `stack-db` | 381 s / 793 s | 409 s / 789 s | 254 s / 652 s | 43 s / 55 s | 25 |
 | `stack-internal` | 432 s / 795 s | 356 s / 742 s | 256 s / 684 s | 34 s / 47 s | 25 |
 | `lint` | under 5 min | | | | 20 (was 10, TICK-1379) |
@@ -252,7 +252,7 @@ stayed at 20 for both until TICK-1472.
   42 s to 7 min 16 s in these runs and keeps its limits.
 - **`stack`:** downloading 155 MB of Ubuntu packages for Firefox and WebKit took
   6 min 44 s at 383 kB/s; the 36 MB for Chromium had taken under 1 s a minute
-  before. The limit is now 50 minutes on GitHub's runners. Before the browser
+  before. The limit is now 60 minutes on GitHub's runners (50 until TICK-1538). Before the browser
   install, `scripts/ci/playwright-deps.sh` runs `apt-get update` and downloads those
   packages, upgrades included, with at most 3 tries of 90 s each. A stopped try keeps what it has. It only downloads, so
   stopping it cannot leave a half-installed package; Playwright then installs, and

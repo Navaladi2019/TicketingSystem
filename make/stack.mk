@@ -136,7 +136,7 @@ PULL_SERVICES = $(if $(OPENOBSERVE_REPO),$$(docker compose config --services | g
 # (TICK-400). Every other ref reads main's layers. A cache written by a task
 # branch or a pull request can be read by no other ref, and those caches
 # filled the repository's 10 GB and evicted main's.
-BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker otel-collector temporal-server
+BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker otel-collector temporal-server
 # Every compose.yaml service with a build: (TestBakeTargetsCoverCompose).
 BAKE_TARGETS := $(BAKE_CACHED) migrate
 # Published CI images (TICK-641, TICK-693; docs/quality/ci-pipeline.md
@@ -178,8 +178,8 @@ PULL_POLICY := --policy missing
 # --build when NAVA_INTERPTEST_PREBUILT=1 (the stack job sets it with
 # IMAGE_THIN=1), so a thin run does no go build in Docker at all.
 CI_BIN_DIR := .ci-bin
-CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-purge nava-relay nava-worker
-CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
+CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker
+CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-portal=nava-portal nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
 BAKE_THIN := $(foreach m,$(CI_THIN_SERVICES),--set $(word 1,$(subst =, ,$(m))).dockerfile=deploy/compose/Dockerfile.ci --set $(word 1,$(subst =, ,$(m))).target=$(word 2,$(subst =, ,$(m))))
 # The base images are fetched one at a time before the bake, and both builds are
 # retried when a registry refuses or the network fails, never on a build error
@@ -205,6 +205,7 @@ ci-binaries:
 	$(MAKE) --no-print-directory widget-embed
 	$(MAKE) --no-print-directory console-embed
 	$(MAKE) --no-print-directory operator-console-embed
+	$(MAKE) --no-print-directory portal-embed
 	go version
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -o $(CI_BIN_DIR)/ $(addprefix ./cmd/,$(CI_BINARIES))
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -tags interptest -o $(CI_BIN_DIR)/nava-worker-interptest ./cmd/nava-worker

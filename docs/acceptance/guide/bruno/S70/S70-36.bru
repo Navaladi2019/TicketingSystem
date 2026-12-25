@@ -1,0 +1,27 @@
+meta {
+  name: S70.36 putExternalCustomer 422: a public mail domain
+  type: http
+  seq: 36
+}
+
+put {
+  url: {{core_url}}/api/v1/external-customers/{{s70_customer}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s70_cv}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":["gmail.com"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('public_domain', 422);
+}

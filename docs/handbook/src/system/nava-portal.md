@@ -1,0 +1,97 @@
+---
+title: "nava-portal"
+section: system
+status: in-progress
+sources: [compose.yaml, cmd/nava-portal/main.go, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/portal/code.go, internal/portal/role.go, internal/mail/mail.go, internal/mail/smtp/smtp.go, internal/portalbundle/portalbundle.go, internal/platform/config/portal_service.go, internal/platform/config/portal.go, internal/portalcookie/portalcookie.go, internal/portalhost, api/portal.openapi.yaml, deploy/compose/compose.portal.yaml, docs/operator/support-portal.md, portal/src/App.tsx, portal/src/solver.ts, sdk/ts/src/portal.ts]
+adrs: [ADR-017, ADR-017-E1, ADR-017-E2]
+stories: [S70]
+tables: [portal_address, external_access_settings, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent]
+packages: [cmd/nava-portal, internal/portal, internal/portalbundle, internal/mail, internal/portalcookie, internal/portalhost]
+invariants: [I2, I3]
+tests: [TestConfigHasOnlyItsFields, TestAddressesThatAreNoPortalLookAlike, TestNetworkCeiling, TestDailyCap, TestAddressLimits, TestFiveTries, TestWhereACodeWorks, TestConsent, TestWrongRoleServesNobody, TestQueueIsBounded, TestMailFollowsTheReply, TestSendRefusesARelayWithoutTLS, TestEmbeddedServes, TestSignInLog, TestTICK1534GrantsAreExactlyThese]
+---
+
+The sign-in service of [outside users](../stories/s70.md), and the support page they use. It proves who someone is with an emailed code and starts a session. It cannot read a ticket: after sign-in the browser calls [nava-core](nava-core.md#portal-addresses-s70) on the same address.
+
+| | |
+|---|---|
+| Network | `internal` |
+| Listeners | `:8082` for the reverse proxy only (`NAVA_PORTAL_ADDR`), `:9090` admin |
+| Host port | none. The development overlay adds a proxy on `127.0.0.1:18083` |
+| DB role | `nava_portal` through PgBouncer, 5 connections |
+| Talks to | pgbouncer; the operator's SMTP relay; otel-collector |
+| Introduced by | S70, TICK-1536 |
+
+```mermaid
+flowchart LR
+  b["Customer's browser<br/>acme.portal.example.com"] --> p["Operator's reverse proxy"]
+  p -->|"/portal, /portal/…"| n["nava-portal :8082"]
+  p -->|"everything else"| c["nava-core :8080"]
+  n -->|nava_portal| d[("PostgreSQL")]
+  c -->|nava_app| d
+  n -->|SMTP| m["mail relay"]
+```
+
+## What it serves
+
+The contract is `api/portal.openapi.yaml`, apart from the main API's.
+
+| Operation | Route | What it does |
+|---|---|---|
+| `getPortalConfig` | `GET /portal/config` | What the page shows: tenant name, support contact, links, consent text, banner and which methods are on. Never the accepted domains |
+| `getPortalPuzzle` | `GET /portal/puzzle` | A small calculation for the browser, against bots |
+| `requestPortalCode` | `POST /portal/code` | Asks for a code. The answer is 202 for every address |
+| `verifyPortalCode` | `POST /portal/code/verify` | `signed_in` with a session cookie, or `pending` with none |
+| `logoutPortal` | `POST /portal/logout` | Ends the session |
+
+Every other `GET` under `/portal/` is the page itself, built from `portal/` and embedded in the image. It loads nothing from another address (`internal/portalbundle`).
+
+**Checks on every request, in order:** the host is a support address and the peer is a trusted proxy (else 404); the network is under its limit (429); the database role is confirmed (500); a write carries this address as its `Origin` (403). Then, for the five operations, the tenant must have a live address, be active and have outside access on. Otherwise the answer is one identical 404, and the page says it isn't available.
+
+## The puzzle
+
+The browser looks for a value whose SHA-256, together with the puzzle, starts with 18 zero bits (`NAVA_PORTAL_PUZZLE_BITS`). A puzzle:
+
+- lives 5 minutes, by the database's clock;
+- works once. Its hash is stored, so a second solution of the same puzzle is a replay;
+- works at one tenant. The signature covers the tenant.
+
+## The code
+
+| Rule | Value |
+|---|---|
+| Form | 8 characters from 32, with no look-alikes. Case, spaces and hyphens don't matter |
+| Life | 10 minutes, one use, 5 tries |
+| Where it works | Only in the browser that asked, at that tenant, for that exact address |
+| What we store | An HMAC of the code, never the code |
+| Session | At most 168 hours, and 12 idle hours. The database holds only a hash of the cookie's secret |
+
+The first sign-in creates the person: an external `principals` row and an `external_identity`. Two first sign-ins at once make one person.
+
+## Limits
+
+| Limit | Value | Past it |
+|---|---|---|
+| Requests from one network | 20 a second, per process | 429 |
+| Codes to one address (a `+tag` doesn't count) | one a minute, ten in 24 hours | the same 202, no mail |
+| Codes a tenant sends to people it doesn't know yet, including those waiting for approval | 2,000 a UTC day; a tenant can lower it | the same 202, no mail. Known and invited people still get theirs |
+
+## Mail
+
+`internal/mail` is a port with one SMTP adapter. A mail is queued **after** the visitor has the answer, so a slow relay can't show who is known. The queue holds 1,000 mails and has 4 senders, per process and shared by all tenants. A failed mail is not retried, and queued mails are lost when the process stops: the visitor asks again after a minute.
+
+`nava_mail_messages_total{result}` counts `sent`, `failed` and `dropped`. What to do about each: [Run the support page](../operations/support-portal.md#what-to-watch).
+
+## The page
+
+`portal/` is a separate small app: sign in, enter code, waiting for approval, not available, my tickets, raise, and ticket. It uses `@nava/ui`, `@nava/forms-core` and `@nava/sdk`, and shares its form code with the console through [`@nava/ui/forms`](design-system.md#forms-shared-by-the-console-and-the-support-page-s70). It has no Keycloak code and never holds a token: the browser keeps the session in a cookie that scripts can't read ([SDK cookie mode](../operations/sdk.md#cookie-mode-and-the-sign-in-client-s70)). Its screens were built from the Stitch designs of TICK-1631.
+
+## Boundary it enforces
+
+**I3.** `nava_portal` sees outside users only, never staff, tickets, comments or audit (`TestTICK1534GrantsAreExactlyThese`). With any other database role the service answers nobody (`TestWrongRoleServesNobody`).
+
+**I2.** The address chooses the tenant **only** for the steps before sign-in. After that, the session row does. See [Outside-user sign-in](../security/14-outside-user-sign-in.md).
+
+**What is left:** someone who takes over `nava-portal` can act as any outside user of any tenant, never as staff (AR-TICK-176-05, High, accepted).
+
+[Back to the system map](index.md)

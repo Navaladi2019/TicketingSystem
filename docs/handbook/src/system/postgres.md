@@ -16,7 +16,7 @@ PostgreSQL 16, the one database server of the stack. It holds the platform datab
 | Networks | `internal`, `temporal-backplane` |
 | Listeners | `:5432` (TCP), Unix socket in the `pgsocket` volume |
 | Host port | none |
-| Roles that log in | through PgBouncer: `nava_app`, `nava_audit_reader`, `nava_worker`, `nava_relay`, `nava_purge`, `nava_onboard`, `nava_tenant_list`, `nava_groupsync`. Direct: `nava_migrator` (migrate), `keycloak`, `temporal`, and the bootstrap superuser over the socket only (db-roles). `nava_erasure` and `nava_backup` exist, but no service in the stack runs as them |
+| Roles that log in | through PgBouncer: `nava_app`, `nava_audit_reader`, `nava_worker`, `nava_relay`, `nava_purge`, `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_portal` (S70). Direct: `nava_migrator` (migrate), `keycloak`, `temporal`, and the bootstrap superuser over the socket only (db-roles). `nava_erasure` and `nava_backup` exist, but no service in the stack runs as them |
 | Introduced by | PLAN-001 T02 (TICK-51) |
 
 ## What talks to it

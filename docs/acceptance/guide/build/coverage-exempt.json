@@ -4,7 +4,8 @@
     "429": "Asserted in S6.12 on the burst's own 429 sample (pre-request calls), not on S6.12's own response, which is tenant B's 200.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Unit tests cover the mapping (internal/platform/apihttp).",
     "501": "getMe is implemented; 501 is the generated default for an unimplemented operation.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "onboardTenant": {
     "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter (ADR-001 D6) does not wrap them (internal/server/api.go). Kept in the contract because removing a response breaks the additive-only rule (check-openapi). TICK-516.",
@@ -59,7 +60,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "createEntityType": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -70,7 +72,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "getEntityTypeVersion": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -104,7 +107,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "patchRecord": {
     "403": "Not reachable in S9: the interim authorizer allows every tenant member. Unit tests cover the mapping (internal/server).",
@@ -123,7 +127,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "getEntityTypeAccess": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -150,7 +155,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "exportAuditEntries": {
     "409": "export_in_progress needs two exports running at once; the guide runs one request at a time. TestExportEntryFirstLeaseAndPageTransactions (internal/server) starts the second inside the first's first page.",
@@ -235,7 +241,8 @@
     "403": "Comes from the client gate only, for a host app's token (client_not_enabled, origin_not_allowed), which the seed does not provision; internal/server TestClientGateFrontsTheThemeRead asserts it.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "putTenantTheme": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -264,7 +271,8 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
-    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "listRecordLinks": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -301,13 +309,15 @@
     "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the kit's tokens are first-party. TestConsoleReadsNeedAnEnabledClient asserts it.",
     "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestConsoleReadsRefusals asserts it here.",
     "500": "Needs an internal failure; TestConsoleReadsDatabaseDownIs500 asserts it.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "listRecordTransitions": {
     "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
   "transitionRecord": {
     "200": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
@@ -323,53 +333,134 @@
     "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
   },
   "getAccessChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
   "approveAccessChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
-      "200": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
-      "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
-      "422": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+    "200": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
+    "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it.",
+    "422": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
   },
   "createAccessChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
   "createAccessSettingChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
-      "201": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+    "201": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
   },
   "getTenantAccessTwoPerson": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
   "listAccessChangeRequests": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
   "putTenantAccessTwoPerson": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
-      "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation.",
+    "409": "Needs a second administrator; tenant A of tools/seed.sh has one. The S53 kit (docs/acceptance/S53) and internal/server/accessrequests_integration_test.go assert it."
   },
   "rejectAccessChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
   "withdrawAccessChangeRequest": {
-      "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
-      "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-      "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+    "429": "Not asserted in this folder: the limiter is route-agnostic (S6.11-S6.13 drive it on a stack; internal/server/accessrequests_integration_test.go asserts it on every route of TICK-1422).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "getExternalAccessSettings": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "putExternalAccessSettings": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalCustomers": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "createExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "getExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "putExternalCustomer": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalInvitations": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "createExternalInvitation": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "withdrawExternalInvitation": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listExternalUsers": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "approveExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "409": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "disableExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "enableExternalUser": {
+    "200": "Needs an outside user, and none exists until nava-portal signs one in (TICK-1536); the S70 kit adds the live step (TICK-1538). TestExternalUsers asserts it.",
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12; TestOutsideAccessOperationsRefusedAllowedAndReplayed asserts it on this operation.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/externalaccess_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+  },
+  "listPortalAddresses": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
+  },
+  "createPortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
+  },
+  "retirePortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
   }
 }

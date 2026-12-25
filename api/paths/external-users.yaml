@@ -1,0 +1,223 @@
+# Path group /api/v1/external-users (ADR-017 D7, D13; TICK-1537).
+# Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/external-users:
+    get:
+      operationId: listExternalUsers
+      summary: List the tenant's outside users (tenant admin)
+      description: >
+        Tenant admins only. Newest first. Staff are never listed.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: after
+          in: query
+          required: false
+          description: The `next_after` of the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: One page of people.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalUserList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/external-users/{id}:approve:
+    post:
+      operationId: approveExternalUser
+      summary: Approve a waiting person (tenant admin)
+      description: >
+        Tenant admins only. `{id}` is the person's principal id; a
+        staff id is 404. 409 `not_pending` when nothing waits for
+        approval. A disabled person stays disabled. No mail is sent.
+        `Idempotency-Key` is required.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The person as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalUser"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/external-users/{id}:disable:
+    post:
+      operationId: disableExternalUser
+      summary: Disable a person and end their sessions (tenant admin)
+      description: >
+        Tenant admins only. `{id}` is the person's principal id; a
+        staff id is 404. A person already disabled stays so, with no
+        new audit entry. `Idempotency-Key` is required.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The person as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalUser"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/external-users/{id}:enable:
+    post:
+      operationId: enableExternalUser
+      summary: Enable a disabled person (tenant admin)
+      description: >
+        Tenant admins only. `{id}` is the person's principal id; a
+        staff id is 404. It does not approve a waiting person.
+        `Idempotency-Key` is required.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The person as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalUser"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    ExternalUser:
+      type: object
+      required: [id, email, display_name, enabled, identities]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The person's principal id.
+        email:
+          type: [string, "null"]
+        display_name:
+          type: [string, "null"]
+        enabled:
+          type: boolean
+        identities:
+          type: array
+          description: The ways the person signs in, oldest first.
+          items:
+            type: object
+            required: [method, state, customer_id, created_at]
+            properties:
+              method:
+                type: string
+                enum: [email, oidc, guest]
+              state:
+                type: string
+                enum: [unused, pending, active, retired]
+              customer_id:
+                type: [string, "null"]
+                format: uuid
+              created_at:
+                type: string
+                format: date-time
+    ExternalUserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalUser"
+        next_after:
+          type: string
+          format: uuid
+          description: Pass as `after` for the next page. Absent on the last page.

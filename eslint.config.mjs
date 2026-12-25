@@ -24,7 +24,7 @@ const LITERALS = [
 export default [
   { ignores: ["**/dist/**", "**/dist-canary/**", "**/dist-drafts/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**", "**/.next/**", "**/.nuxt/**", "**/.output/**", "widget/e2e/hosts/build/**"] },
   {
-    files: ["{ui,console,operator-console,forms-core}/**/*.{ts,tsx,js,jsx,mjs}"],
+    files: ["{ui,console,operator-console,portal,forms-core}/**/*.{ts,tsx,js,jsx,mjs}"],
     languageOptions: { parser: tseslint.parser },
     // Vendored files carry disable comments for rules we do not load.
     linterOptions: { reportUnusedDisableDirectives: "off" },
@@ -44,7 +44,7 @@ export default [
     rules: { "no-restricted-imports": ["error", { patterns: [AGENT, AXIOS] }] },
   },
   {
-    files: ["{ui,console,operator-console}/**/*.{ts,tsx,js,jsx,mjs}"],
+    files: ["{ui,console,operator-console,portal}/**/*.{ts,tsx,js,jsx,mjs}"],
     // The gate tests hold the banned literals on purpose.
     ignores: ["ui/test/**"],
     rules: {
@@ -58,7 +58,7 @@ export default [
   {
     // Components of the console and the vendored @nava/ui: strings come from the catalog. The gallery
     // page and the tests are not product UI.
-    files: ["{ui,console,operator-console}/src/**/*.tsx"],
+    files: ["{ui,console,operator-console,portal}/src/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",

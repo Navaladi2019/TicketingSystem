@@ -1,0 +1,35 @@
+meta {
+  name: 2.6 Staff add an internal note
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{ticket}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+body:json {
+  {
+    "visibility": "internal",
+    "body": "S70 INTERNAL: do not show this."
+  }
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setHeader('Idempotency-Key', K.key('internal'));
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 201', () => expect(res.getStatus(), K.body()).to.eql(201));
+  bru.setVar('staff_id', res.getBody().author_id);
+  bru.setVar('staff_label', res.getBody().author_label);
+}
+

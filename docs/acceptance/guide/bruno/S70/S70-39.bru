@@ -1,0 +1,28 @@
+meta {
+  name: S70.39 putExternalCustomer 200: its domain is removed
+  type: http
+  seq: 39
+}
+
+put {
+  url: {{core_url}}/api/v1/external-customers/{{s70_customer}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s70_cv}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Acme {{s70_run}}","domains":[]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('no domain', () => expect(N.json().domains).to.eql([]));
+}

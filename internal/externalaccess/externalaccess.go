@@ -11,6 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
@@ -29,28 +32,99 @@ type TypeSettings struct {
 	Write []string `json:"write"`
 }
 
-// Settings is the part of the external_access_settings document the check
-// reads. The zero value is "no row": everything off and no type listed.
-type Settings struct {
-	Enabled bool                    `json:"enabled"`
-	Types   map[string]TypeSettings `json:"types"`
+// Sign-in methods, as external_identity.method holds them.
+const (
+	MethodEmail = "email"
+	MethodOIDC  = "oidc"
+	MethodGuest = "guest"
+)
+
+// Who may register (Settings.Registration).
+const (
+	RegistrationInviteOnly = "invite_only"
+	RegistrationApproval   = "approval"
+	RegistrationOpen       = "open"
+)
+
+// Methods says which sign-in methods are on.
+type Methods struct {
+	Email bool `json:"email"`
+	OIDC  bool `json:"oidc"`
+	Guest bool `json:"guest"`
 }
 
-// ParseSettings reads a settings document. An empty doc is no settings. Keys
-// it does not read are ignored: S70 adds keys, and its own write refuses an
-// unknown one.
+// Support is how the tenant's staff appear to outside users.
+type Support struct {
+	Name    string `json:"name"`
+	Contact string `json:"contact"`
+}
+
+// Consent is the text an outside user accepts when signing in. Empty text asks
+// for none.
+type Consent struct {
+	Version string `json:"version"`
+	Text    string `json:"text"`
+}
+
+// Settings is one tenant's external_access_settings document (TICK-1537 has
+// the contract), read by nava-core and nava-portal. No row is everything off,
+// invite-only and no type listed.
+type Settings struct {
+	Enabled        bool                    `json:"enabled"`
+	Methods        Methods                 `json:"methods"`
+	Registration   string                  `json:"registration"`
+	BlockedDomains []string                `json:"blocked_domains"`
+	PublicDomains  bool                    `json:"public_domains"`
+	Types          map[string]TypeSettings `json:"types"`
+	Support        Support                 `json:"support"`
+	TermsURL       string                  `json:"terms_url"`
+	PrivacyURL     string                  `json:"privacy_url"`
+	Consent        Consent                 `json:"consent"`
+	Banner         string                  `json:"banner"`
+	// RegistrationNoticeGroup is the group told about new registrations.
+	RegistrationNoticeGroup *uuid.UUID `json:"registration_notice_group"`
+	// NewCodesPerDay is nil for the operator's limit.
+	NewCodesPerDay *int `json:"new_codes_per_day"`
+}
+
+// ParseSettings reads a settings document. A missing key, or an empty doc,
+// takes the contract's default. An unknown key is ignored: the settings write
+// refuses one.
 func ParseSettings(doc []byte) (Settings, error) {
+	s := Settings{Registration: RegistrationInviteOnly}
 	if len(bytes.TrimSpace(doc)) == 0 {
-		return Settings{}, nil
+		return s, nil
 	}
 	if !bytes.HasPrefix(bytes.TrimSpace(doc), []byte("{")) {
 		return Settings{}, errors.New("externalaccess: settings document is not an object")
 	}
-	var s Settings
 	if err := json.Unmarshal(doc, &s); err != nil {
 		return Settings{}, fmt.Errorf("externalaccess: settings document: %w", err)
 	}
 	return s, nil
+}
+
+// MethodOn reports whether outside users may sign in, and stay signed in, by
+// method: access is on and so is the method.
+func (s Settings) MethodOn(method string) bool {
+	if !s.Enabled {
+		return false
+	}
+	switch method {
+	case MethodEmail:
+		return s.Methods.Email
+	case MethodOIDC:
+		return s.Methods.OIDC
+	case MethodGuest:
+		return s.Methods.Guest
+	}
+	return false
+}
+
+// DomainBlocked reports whether the mail domain is on the tenant's block list.
+// It matches the whole domain, ignoring case; a subdomain is another domain.
+func (s Settings) DomainBlocked(domain string) bool {
+	return slices.ContainsFunc(s.BlockedDomains, func(b string) bool { return strings.EqualFold(b, domain) })
 }
 
 // Violation is one refusal. Field is the schema property it is about; it is

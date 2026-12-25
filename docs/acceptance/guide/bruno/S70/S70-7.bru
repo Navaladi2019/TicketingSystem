@@ -1,0 +1,33 @@
+meta {
+  name: S70.7 putExternalAccessSettings 200
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s70_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"blocked_domains":["{{s70_run}}.invalid"]}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s70_etag', res.getHeader('etag'));
+  test('off, invite only', () => { expect(N.json().settings.enabled).to.eql(false); expect(N.json().settings.registration).to.eql('invite_only'); });
+}
+
+docs {
+  Outside access stays off; one domain is blocked.
+}

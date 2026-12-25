@@ -383,6 +383,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          $ref: "../openapi.yaml#/components/responses/Problem"
     put:
       operationId: putTenantTheme
       summary: Set or change the tenant's brand theme (tenant admin)
@@ -474,8 +476,238 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/tenant/settings/external-access:
+    get:
+      operationId: getExternalAccessSettings
+      summary: Read the tenant's outside-access settings (tenant admin)
+      description: >
+        Tenant admins only. A tenant that never set them reads the
+        defaults at `ETag` `W/"0"`: everything off, invite-only.
+        `warnings` names what the settings allow but probably do not
+        mean; a warning never blocks a write.
+      responses:
+        "200":
+          description: The settings now in force.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalAccess"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putExternalAccessSettings
+      summary: Replace the tenant's outside-access settings (tenant admin)
+      description: >
+        Tenant admins only. The body is the whole settings document: a
+        missing key takes its default and an unknown key is 422. Check
+        order: tenant admin (403), `If-Match` (428), the document
+        (422), the version (412), then the ticket types, fields and
+        group it names (422). 422 `invalid_external_access` names each
+        problem with a pointer and a rule; `method_not_available` is a
+        sign-in method this release does not serve;
+        `external_unique_field` and `external_requester_missing` are
+        the refusals of a publish of an exposed type, and apply while
+        access is off too. Newly blocking a domain ends the sessions
+        of everyone at it. The change and its audit entry are one
+        transaction; the entry says that a free text changed, never
+        what it says. Unchanged settings write nothing.
+        `Idempotency-Key` is required.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so
+            that its absence is the registered 428. `*` counts as missing.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutExternalAccessRequest"
+      responses:
+        "200":
+          description: The settings now in force.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalAccess"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The row is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current version.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   schemas:
+    PutExternalAccessRequest:
+      type: object
+      description: >
+        The `settings` object of ExternalAccess. Deliberately unconstrained
+        here: the server checks the body after the admin check and `If-Match`
+        and answers 422 with `errors[].pointer`. Kept as the request bytes
+        (`json.RawMessage`).
+      x-go-type: json.RawMessage
+    ExternalAccess:
+      type: object
+      required: [settings, warnings]
+      properties:
+        settings:
+          $ref: "#/components/schemas/ExternalAccessSettings"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalAccessWarning"
+    ExternalAccessWarning:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: >
+            `no_method` (access is on and no sign-in method is), `no_org_unit`
+            (types are listed: tickets from outside have no org unit, so staff
+            whose access is only by org unit will not see them),
+            `required_field_not_writable` (a type always requires a field
+            outside users may read and not write, so they cannot create one) or
+            `required_field_not_listed` (the field is on neither list). A new
+            code may be added.
+        type:
+          type: string
+          description: The entity type the warning is about.
+        fields:
+          type: array
+          items:
+            type: string
+    ExternalAccessSettings:
+      type: object
+      required: [enabled, methods, registration, blocked_domains, public_domains, types, support, terms_url, privacy_url, consent, banner, registration_notice_group, new_codes_per_day]
+      properties:
+        enabled:
+          type: boolean
+        methods:
+          type: object
+          description: The ways to sign in. Only `email` can be on in this release.
+          required: [email, oidc, guest]
+          properties:
+            email:
+              type: boolean
+            oidc:
+              type: boolean
+            guest:
+              type: boolean
+        registration:
+          type: string
+          enum: [invite_only, approval, open]
+        blocked_domains:
+          type: array
+          description: Mail domains nobody may sign in from, sorted, in lower case; punycode for others than ASCII.
+          items:
+            type: string
+        public_domains:
+          type: boolean
+          description: >
+            Whether a public mail domain can be accepted for a customer. It
+            does not limit `approval` or `open` registration.
+        types:
+          type: object
+          description: By entity type key, the fields outside users may read and may write.
+          additionalProperties:
+            type: object
+            required: [read, write]
+            properties:
+              read:
+                type: array
+                items:
+                  type: string
+              write:
+                type: array
+                items:
+                  type: string
+        support:
+          type: object
+          description: What outside users see in place of staff. An empty name shows the tenant's display name.
+          required: [name, contact]
+          properties:
+            name:
+              type: string
+            contact:
+              type: string
+        terms_url:
+          type: string
+          description: An https address, or empty.
+        privacy_url:
+          type: string
+          description: An https address, or empty.
+        consent:
+          type: object
+          description: The text a person accepts at sign-in. A text needs a version.
+          required: [version, text]
+          properties:
+            version:
+              type: string
+            text:
+              type: string
+        banner:
+          type: string
+        registration_notice_group:
+          type: [string, "null"]
+          format: uuid
+          description: The group told about new registrations.
+        new_codes_per_day:
+          type: [integer, "null"]
+          description: Sign-in codes a day to people not seen before. `null` is the operator's limit, which is also the highest value.
     PutTenantAccessTwoPersonRequest:
       type: object
       description: >

@@ -19,6 +19,11 @@ measured before and after on the same seed.
 | `idempotency_keys_purge_expires` `(expires_at)` | `expires_at < now()` | 11 MB | 1.4–1.6 s → 0.95–1.15 s |
 | `record_counters_period_end` `(period_end) WHERE period_end IS NOT NULL` (S17, `20261112193300`) | `period_end < now() - 2 d` (P6-10, TICK-675) | 3.4 MB at 500k period rows | sparse batch 127.8 ms → 7.3 ms; empty last batch 218 ms → 0.07 ms ([below](#record_counters-p6-10-tick-675)) |
 
+TICK-1534 (`20261224100000`) adds one plain index for each of
+`external_challenge` `(created_at)`, `external_bot_proof` `(expires_at)` and
+`external_session` `(expires_at)`. `TestT146PurgeStatementsUseTheirIndexes`
+checks that each batch can use its index; nothing has been timed at volume.
+
 `outbox` needs both of its indexes. Its predicate is
 `dispatched_at < … OR dead_at < …`, and only a `BitmapOr` of two indexes
 serves an `OR`. Without `outbox_purge_dead`, the planner seq-scans. The

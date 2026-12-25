@@ -3,7 +3,7 @@
 # (maps merge, so the deny-lists and pipelines of the first file stay as they
 # are). It
 #   - sends traces and logs to the shared OpenObserve through the port forward,
-#   - scrapes the six nava admin ports and remote-writes to the shared
+#   - scrapes the seven nava admin ports and remote-writes to the shared
 #     Prometheus through the other forward (a box cannot scrape the laptop).
 # Both exporters keep a small bounded queue and give up after 5s: a paused or
 # unreachable box drops telemetry; it never blocks a service or the Collector's
@@ -22,6 +22,7 @@ receivers:
                 - nava-groupsync:9090
                 - nava-purge:9090
                 - nava-onboard:9090
+                - nava-portal:9090
 exporters:
   otlphttp/openobserve:
     endpoint: http://host.docker.internal:${env:OBS_OO_PORT}/api/default

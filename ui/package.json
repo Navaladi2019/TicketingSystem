@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./forms": "./src/forms/index.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
@@ -18,6 +19,7 @@
     "e2e": "vite build && playwright test"
   },
   "dependencies": {
+    "@nava/forms-core": "*",
     "@nava/tokens": "*",
     "@tanstack/react-table": "8.21.3",
     "@ui-sdk/core": "0.1.0-beta.24",

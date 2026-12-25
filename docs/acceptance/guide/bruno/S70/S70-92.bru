@@ -1,0 +1,26 @@
+meta {
+  name: S70.92 retirePortalAddress 200
+  type: http
+  seq: 92
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses/{{s70_host}}:retire
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id":"00000000-0000-4000-8000-0000000000a1"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('retired', () => expect(N.json().retired_at).to.be.a('string'));
+}

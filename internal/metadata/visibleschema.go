@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -24,6 +25,7 @@ type VisibleSchema struct {
 	anchors map[string]string // anchor name -> pointer of its subschema
 	visible func(string) bool
 	budget  int // bytes of referenced subschemas it may still copy in
+	order   memberOrder
 }
 
 // NewVisibleSchema reads schema, a stored version's (it compiled once).
@@ -39,10 +41,13 @@ func NewVisibleSchema(schema json.RawMessage, visible func(string) bool) (*Visib
 	}
 	w := walker{bad: &problems{}, schemas: map[string]bool{}, anchors: map[string]bool{}, anchorAt: map[string]string{}, marked: map[string]bool{}}
 	w.walk(root, []string{"schema"})
-	return &VisibleSchema{root: root, anchors: w.anchorAt, visible: visible, budget: MaxSchemaBytes}, nil
+	order := memberOrder{}
+	order.read(schema, doc)
+	return &VisibleSchema{root: root, anchors: w.anchorAt, visible: visible, budget: MaxSchemaBytes, order: order}, nil
 }
 
-// Property returns the subschema of a visible top-level property:
+// Property returns the subschema of a visible top-level property, the members
+// of every "properties" object in the order they were written:
 //
 //   - an x-nava-rule stays only when its field may be named: a visible
 //     top-level property or, inside a nested object, one of its own members;
@@ -55,6 +60,7 @@ func (s *VisibleSchema) Property(raw json.RawMessage) (json.RawMessage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("metadata: visible schema: %w", err)
 	}
+	s.order.read(raw, node)
 	return json.Marshal(s.prune(node, s.visible, nil))
 }
 
@@ -108,13 +114,18 @@ func (s *VisibleSchema) pruneApplicator(kw string, v any, named func(string) boo
 		if subschemaKind(kw) != subschemaByName {
 			return s.prune(v, named, open)
 		}
+		var names []string
 		if kw == "properties" { // a rule in a nested object names its siblings
 			members := v
+			names = s.order[reflect.ValueOf(members).Pointer()]
 			named = func(name string) bool { _, ok := members[name]; return ok }
 		}
 		out := make(map[string]any, len(v))
 		for _, name := range slices.Sorted(maps.Keys(v)) { // in order: they share the budget
 			out[name] = s.prune(v[name], named, open)
+		}
+		if kw == "properties" {
+			return orderedObject{names, out}
 		}
 		return out
 	default:

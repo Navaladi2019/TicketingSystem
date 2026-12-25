@@ -10,7 +10,8 @@ SDK_DIR := sdk/ts
 sdk-deps:
 	cd $(SDK_DIR) && npm ci
 
-## CI-E10: regenerate the client from api/openapi.bundled.yaml and fail when
+## CI-E10: regenerate the client from api/openapi.bundled.yaml and
+## api/portal.openapi.yaml, and fail when
 ## the committed sdk/ts/src/generated differs or gains an untracked file.
 check-sdk-generated: sdk-deps
 	cd $(SDK_DIR) && npm run gen

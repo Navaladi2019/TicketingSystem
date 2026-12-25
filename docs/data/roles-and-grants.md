@@ -25,6 +25,7 @@ erDiagram
 | `nava_migrator` | LOGIN | `nava` (datdba), every platform object | owner | refused |
 | `nava_app`, `nava_worker`, `nava_relay`, `nava_purge`, `nava_onboard`, `nava_groupsync` | LOGIN | nothing | CONNECT, USAGE on `public`; tables as T09/T16 list them | yes |
 | `nava_tenant_list` | LOGIN | nothing | CONNECT, USAGE on `public`; SELECT on five columns of `tenants` and two of `tenant_email_domain`, every tenant (TICK-1489, [`tenant-states.md`](tenant-states.md)) | yes |
+| `nava_portal` | LOGIN | nothing | CONNECT, USAGE on `public`; the outside users' sign-in only, listed in [`identity.md`](identity.md#who-may-do-what) (TICK-1534, ADR-017 D3) | yes, `pool_size` 5 |
 | `nava_backup` | LOGIN REPLICATION | nothing | nothing; `pg_hba` refuses every SQL session and logical walsender | refused |
 | `keycloak`, `temporal` | LOGIN | their own databases | nothing (no CONNECT) | refused |
 | `pgbouncer_auth` | LOGIN | nothing | CONNECT, USAGE on `pgbouncer`, EXECUTE on `get_auth` | n/a (auth_file) |

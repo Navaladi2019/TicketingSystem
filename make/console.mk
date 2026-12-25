@@ -2,7 +2,7 @@
 # Mirrors `task console:embed`. It fails when the bundle, or the csp-nonce meta tag
 # in its index.html, is missing, so a binary never ships an empty site. Until the
 # console has a build (P14-05) the committed placeholder index.html is kept.
-.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack operator-console-embed operator-console-build operator-console-airgap operator-console-hashed operator-console-test operator-console-e2e
+.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack operator-console-embed operator-console-build operator-console-airgap operator-console-hashed operator-console-test operator-console-e2e portal-embed portal-build portal-test portal-e2e portal-airgap portal-hashed
 console-embed:
 	npm run build --if-present -w @nava/console
 	go run ./tools/ci/consoleembed
@@ -90,3 +90,27 @@ console-drafts-check: console-build
 	node console/scripts/check-no-drafts.mjs console/dist
 	cd console && npx vite build --mode drafts
 	node console/scripts/check-no-drafts.mjs --expect console/dist-drafts
+
+## TICK-1538 (ADR-017 D6): the support page, embedded by nava-portal. Mirrors `task portal:embed`. Its lint is
+## in make lint (eslint and scripts/ci/ui-lint.sh), its checks are in the console job.
+portal-embed:
+	npm run build -w @nava/portal
+	go run ./tools/ci/consoleembed -dist portal/dist -out internal/portalbundle/assets
+
+portal-build: console-deps
+	npm run build -w @nava/portal
+
+portal-test: console-deps console-browsers
+	npm run typecheck -w @nava/portal
+	npm test -w @nava/portal
+	npm run test:component -w @nava/portal
+
+## The built page under the policy nava-portal sends: no violation on any screen.
+portal-e2e: portal-build console-browsers
+	npm run e2e -w @nava/portal
+
+portal-airgap: portal-build
+	node console/scripts/airgap.mjs portal/dist
+
+portal-hashed: portal-build
+	go run ./tools/ci/consoleembed -check-hashed -dist portal/dist

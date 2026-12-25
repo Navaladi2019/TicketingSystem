@@ -1,0 +1,22 @@
+meta {
+  name: 4.7 Sam's session has ended
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'sam');
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 401', () => expect(res.getStatus(), K.body()).to.eql(401));
+}
+

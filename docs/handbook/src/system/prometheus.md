@@ -14,7 +14,7 @@ Local metrics and alert rules. Local development only, in the `operator` profile
 | Networks | `internal`, `operator` |
 | Listener | `:9091` |
 | Host port | `127.0.0.1:9091` (`PROMETHEUS_PORT`) |
-| Scrapes | `/metrics` on `:9090` of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge and nava-onboard, every 15 s; one-shot jobs are not scraped |
+| Scrapes | `/metrics` on `:9090` of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge, nava-onboard and nava-portal, every 15 s; one-shot jobs are not scraped |
 | DB role | none |
 | Introduced by | commit `4a9f3788` (names no ticket) |
 | Alert rules | every file in `deploy/compose/prometheus/rules/` (`audit.yml`, `authz.yml`, `groupsync.yml`, `numbering.yml`, `operator.yml`, `records.yml`); tests in `deploy/compose/prometheus/tests/`, run by `lineage.TestAlertRules` |

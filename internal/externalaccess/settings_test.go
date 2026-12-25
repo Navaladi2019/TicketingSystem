@@ -93,7 +93,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || s.Enabled || len(s.Types) != 0 || len(s.ExposedTypes()) != 0 {
 		t.Errorf("no row = %+v, %v; want the zero settings", s, err)
 	}
-	s, err = Load(t.Context(), rowTx{doc: []byte(`{"enabled": true, "methods": ["code"], "types": {"ticket": {"read": ["state"]}, "change": {}}}`)})
+	s, err = Load(t.Context(), rowTx{doc: []byte(`{"enabled": true, "a_later_key": ["code"], "types": {"ticket": {"read": ["state"]}, "change": {}}}`)})
 	if err != nil {
 		t.Fatalf("a row with a key S70 adds: %v, want it ignored", err)
 	}
@@ -112,5 +112,69 @@ func TestLoad(t *testing.T) {
 	}
 	if _, err := Load(t.Context(), rowTx{doc: []byte(`{"enabled": 1}`)}); err == nil {
 		t.Error("a document with a wrong type loaded")
+	}
+}
+
+// The document of TICK-1537: every key is read, and a missing one takes the
+// contract's default, so the shorter document of S69 still loads.
+func TestParseSettingsReadsTheWholeDocument(t *testing.T) {
+	t.Parallel()
+	group := "11111111-2222-4333-8444-555555555555"
+	s, err := ParseSettings([]byte(`{"enabled": true, "methods": {"email": true, "oidc": false, "guest": false},
+		"registration": "approval", "blocked_domains": ["bad.example"], "public_domains": true,
+		"types": {"ticket": {"read": ["a"], "write": ["b"]}}, "support": {"name": "Acme Help", "contact": "+1"},
+		"terms_url": "https://t", "privacy_url": "https://p", "consent": {"version": "2", "text": "ok"},
+		"banner": "Down", "registration_notice_group": "` + group + `", "new_codes_per_day": 5}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Enabled || !s.Methods.Email || s.Registration != RegistrationApproval || !s.PublicDomains || s.Support != (Support{Name: "Acme Help", Contact: "+1"}) ||
+		s.TermsURL != "https://t" || s.PrivacyURL != "https://p" || s.Consent != (Consent{Version: "2", Text: "ok"}) || s.Banner != "Down" ||
+		s.RegistrationNoticeGroup == nil || s.RegistrationNoticeGroup.String() != group || s.NewCodesPerDay == nil || *s.NewCodesPerDay != 5 {
+		t.Errorf("ParseSettings = %+v", s)
+	}
+	for _, doc := range []string{"", `{"enabled": true, "types": {}}`} {
+		s, err := ParseSettings([]byte(doc))
+		if err != nil || s.Registration != RegistrationInviteOnly || s.Methods != (Methods{}) || s.PublicDomains || s.NewCodesPerDay != nil {
+			t.Errorf("ParseSettings(%q) = %+v, %v, want the defaults", doc, s, err)
+		}
+	}
+}
+
+func TestMethodOn(t *testing.T) {
+	t.Parallel()
+	all := Methods{Email: true, OIDC: true, Guest: true}
+	for method, only := range map[string]Methods{MethodEmail: {Email: true}, MethodOIDC: {OIDC: true}, MethodGuest: {Guest: true}} {
+		if !(Settings{Enabled: true, Methods: only}).MethodOn(method) {
+			t.Errorf("%s is on alone and MethodOn is false", method)
+		}
+		if (Settings{Enabled: false, Methods: all}).MethodOn(method) {
+			t.Errorf("%s is on while access is off", method)
+		}
+		off := all
+		switch method {
+		case MethodEmail:
+			off.Email = false
+		case MethodOIDC:
+			off.OIDC = false
+		case MethodGuest:
+			off.Guest = false
+		}
+		if (Settings{Enabled: true, Methods: off}).MethodOn(method) {
+			t.Errorf("%s is off and MethodOn is true", method)
+		}
+	}
+	if (Settings{Enabled: true, Methods: all}).MethodOn("password") {
+		t.Error("an unknown method is on")
+	}
+}
+
+func TestDomainBlocked(t *testing.T) {
+	t.Parallel()
+	s := Settings{BlockedDomains: []string{"Bad.example"}}
+	for domain, want := range map[string]bool{"bad.example": true, "BAD.EXAMPLE": true, "good.example": false, "": false, "notbad.example": false} {
+		if got := s.DomainBlocked(domain); got != want {
+			t.Errorf("DomainBlocked(%q) = %v, want %v", domain, got, want)
+		}
 	}
 }

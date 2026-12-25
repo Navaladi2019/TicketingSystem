@@ -338,8 +338,8 @@ that list can't be created or published when:
 - A type that is not on the list is never refused. A unique field that outside
   users may only read is fine.
 - **One lock:** the check takes a per-tenant advisory lock before it reads the
-  settings. S70's settings API will take the same one, so a publish and a settings
-  change can't pass each other.
+  settings. The settings API takes the same one (S70), so a publish and a settings
+  change can't pass each other. It refuses the same two things.
 
 ## Notes
 

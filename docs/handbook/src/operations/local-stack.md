@@ -48,7 +48,8 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 | `prometheus` | Scrapes every admin `/metrics`, evaluates alert rules, profile `operator` | `internal`, `operator` | UI on `127.0.0.1:9091` (`PROMETHEUS_PORT`) |
 | `nava-core` | The public API | `default`, `internal` | `127.0.0.1:18080` (`NAVA_CORE_PORT`) |
 | `nava-worker`, `nava-relay`, `nava-purge`, `nava-groupsync` | Workflow worker, outbox relay, retention and seal checks, Keycloak group sync | `internal` | No |
-| `nava-onboard` | Operator onboarding API on `:8081` | `internal` | No: [tunnel or `exec`](listeners.md) |
+| `nava-onboard` | Operators' web app and API on `:8081` | `internal`, `operator-edge` | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`) |
+| `nava-portal` | Outside users' sign-in on `:8082` (S70) | `internal` | No: add the support page overlay, below |
 
 Every published port binds `127.0.0.1` only. Each component has its own page in the [system section](../system/index.md).
 
@@ -56,6 +57,7 @@ Every published port binds `127.0.0.1` only. Each component has its own page in 
 
 - **Ports taken.** Set `NAVA_CORE_PORT`, `KEYCLOAK_PORT` and `KEYCLOAK_PUBLIC_URL=http://localhost:<KEYCLOAK_PORT>` in `.env` together. A token's issuer must match `KEYCLOAK_PUBLIC_URL`, or every call answers 401.
 - **No egress.** `docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d` makes every network internal. Published ports stop working; use `docker compose exec`.
+- **The support page.** `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build` adds a proxy on `127.0.0.1:18083` and a mail catcher on `127.0.0.1:18084`, and gives `nava-core` and `nava-onboard` the portal domain. Without it, `nava-portal` runs but nothing reaches it ([more](support-portal.md#on-a-developers-machine)).
 - **A second stack on the same host** (`COMPOSE_PROJECT_NAME`, `NAVA_IMAGE_TAG` and the port variables) is what the isolated CI runs use; see `docs/quality/ci-pipeline.md`.
 - **Group sync on demand:** `docker compose run --rm --no-deps nava-groupsync --once` runs one cycle instead of waiting for `NAVA_GROUPSYNC_INTERVAL` (default 5 minutes).
 

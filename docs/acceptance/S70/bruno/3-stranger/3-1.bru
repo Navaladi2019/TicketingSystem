@@ -1,0 +1,31 @@
+meta {
+  name: 3.1 A stranger asks for a code
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{portal_url}}/portal/code
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'stranger');
+  const p = await K.puzzle('a');
+  bru.setVar('mail_before_stranger', String(await K.mails(bru.getVar('stranger_email') || bru.getEnvVar('stranger_email'))));
+  req.setBody({ email: K.v('stranger_email'), puzzle: p.puzzle, solution: p.solution });
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 202', () => expect(res.getStatus(), K.body()).to.eql(202));
+  K.keep('stranger');
+  test('the same answer as Pat got, byte for byte', () => expect(K.body()).to.eql(bru.getVar('pat_answer')));
+}
+
