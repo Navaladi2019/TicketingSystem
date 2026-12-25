@@ -2680,6 +2680,78 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A config scope can change who has access</td>
 <td><a href="../../../docs/adr/ADR-005-A1-app-principal-contract.md#residual">ADR-005-A1</a></td>
 </tr>
+<tr>
+<td>AR-TICK-704-01 (C1, a key that comes back in disguise)</td>
+<td>🟠 Medium †</td>
+<td>An outside system can return a connection's key in a form we don't search for. If an admin enters the same key again after a suspension, the app can test one more batch of guesses at a weak password. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant can install apps it didn't write</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-02 (C2, a wrongly declared repeat mode)</td>
+<td>🟡 Low †</td>
+<td>An operation declared <code>keyed</code> or <code>repeatable</code> can act twice if the outside system doesn't behave that way, or forgets keys sooner than our last retry. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Solution Architect</td>
+<td>First report of a double action</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-03 (C3, connection limits count per worker)</td>
+<td>🟡 Low †</td>
+<td>With n worker processes a tenant can reach n times the rate and in-flight limits. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Technical Architect</td>
+<td>More than four workers, or a complaint from an outside system</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-04 (C4, whose account a new key belongs to)</td>
+<td>🟠 Medium †</td>
+<td>The second admin sees a connection's address, not the account behind a new key, which could be the requester's own. The screen says so. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A key turns out to be the requester's own</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-05 (C5, tickets sent to an approved address)</td>
+<td>🟡 Low †</td>
+<td>An app that may read tickets can send them to its connection's address. That is what the second admin approves. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant asks for limits per field</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-06 (C6, a key pasted into the wrong field)</td>
+<td>🟠 Medium †</td>
+<td>A key pasted into a path or fixed header is stored in clear and shown to every admin of that tenant. The API docs and the screen warn about it. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>First such key found</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-07 (C7, a success reported as unknown)</td>
+<td>🟡 Low †</td>
+<td>If the result of a <code>once</code> call can't be stored, the app later gets <code>outcome_unknown</code> for a call that succeeded. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Solution Architect</td>
+<td>An app needs to look up the real outcome</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-704-08 (C8, app updates need the key again)</td>
+<td>⚪ Info †</td>
+<td>Adding an operation to a connection needs its key entered again. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Technical Lead</td>
+<td>TICK-706 designs app updates</td>
+<td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -2689,7 +2761,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ c6b3cffdf665 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 6afb51b82495 (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
