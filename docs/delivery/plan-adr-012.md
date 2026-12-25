@@ -225,13 +225,20 @@ type ChatRequest struct {
 type ChatResponse struct {
     Message   Message
     ToolCalls []ToolCall           // id, name, JSON arguments
-    Usage     Usage                // input, output tokens; cost micro-units
+    Usage     Usage                // input, output tokens; cost micro-units; Estimated
     Finish    FinishReason         // enum
 }
 // Every error is *ProviderError{Code ErrorCode}; ErrorCode is an enum
 // (timeout, rate_limited, auth, bad_request, schema, too_large, upstream).
 // No provider text is ever in Error(). Retryable() is false for schema, 4xx, budget.
 ```
+
+Settled while building P13-11 (Technical Lead, TICK-1349, 2026-12-25):
+
+- **`Usage.Estimated`** is true when a token count is our own estimate, because the provider reported none or an implausible one. The call then does not look free to the cost cap.
+- **Failed calls** return their `Usage` with the error when the provider may have billed them: once the request is sent, on a timeout, a cancellation, a dropped connection or any failure after a 200. It is zero for a call never sent, a refused endpoint or a non-200 status.
+- **Response cap:** 1 MiB per call. A larger response is `too_large`.
+- **Cancelled call:** `timeout`, matching `context.Canceled` with `errors.Is`, and not retryable. A passed deadline is also `timeout`, and is retryable.
 
 SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch into the S37 story branch, never as a new issue.
 
