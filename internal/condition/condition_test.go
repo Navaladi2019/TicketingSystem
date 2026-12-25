@@ -162,7 +162,18 @@ func TestParseRefuses(t *testing.T) {
 			[]string{"/all/0/cmp", "/all/1/field/op", "/all/1/field/path"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, got := Parse(json.RawMessage(tc.node))
+			_, problems := Parse(json.RawMessage(tc.node))
+			var got []string
+			for _, p := range problems {
+				got = append(got, p.Pointer)
+				rule := RuleInvalid
+				if strings.HasSuffix(p.Pointer, "/linked") {
+					rule = RuleNotAvailable
+				}
+				if p.Rule != rule {
+					t.Errorf("%s: rule %q, want %q", p.Pointer, p.Rule, rule)
+				}
+			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("problems = %q, want %q", got, tc.want)
 			}
@@ -176,7 +187,8 @@ func TestParseProblemsCarryNoValues(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("no problems")
 	}
-	for _, p := range got {
+	for _, problem := range got {
+		p := problem.Pointer
 		if strings.Contains(p, "secret_path") || strings.Contains(p, "secret_op") || strings.Contains(p, "secret_value") {
 			t.Errorf("problem %q carries a value", p)
 		}
