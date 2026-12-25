@@ -26,7 +26,8 @@ linters:
     depguard:
       rules:
         # CI-11 import rule (D-P6, TICK-94 item 15): only the Keycloak adapter
-        # imports a Keycloak client or a JWT/JWKS library; everything else
+        # and the company sign-in adapter below import a JWT library, and only
+        # the first a Keycloak client or the JWKS cache; everything else
         # goes through the identity port. depguard sees direct imports only,
         # so a re-exporting wrapper gets around it; the contract suite
         # (internal/identity/contracttest) is the backstop.
@@ -34,6 +35,8 @@ linters:
           files:
             - "$all"
             - "!**/internal/identity/keycloak/**"
+            # The sign-in of outside users through their company (ADR-017 D11).
+            - "!**/internal/portal/oidc/**"
           deny:
             - pkg: github.com/lestrrat-go/jwx
               desc: tokens are validated only in internal/identity/keycloak; use identity.IdentityResolver or identity.OperatorResolver
