@@ -15,6 +15,7 @@ import (
 type node struct {
 	parent *node
 	token  string // the name or index under parent
+	ptr    string // see pointer
 
 	kind    byte // '{', '[', '"', '0', 't' (either boolean) or 'n'
 	raw     json.RawMessage
@@ -24,18 +25,12 @@ type node struct {
 }
 
 // pointer is the node's RFC 6901 pointer. It is worked out only when a
-// problem needs it.
+// problem needs it, and kept: thousands of problems may share one long parent.
 func (n *node) pointer() string {
-	var tokens []string
-	for ; n.parent != nil; n = n.parent {
-		tokens = append(tokens, n.token)
+	if n.parent != nil && n.ptr == "" {
+		n.ptr = n.parent.at(n.token)
 	}
-	var sb strings.Builder
-	for i := len(tokens) - 1; i >= 0; i-- {
-		sb.WriteByte('/')
-		sb.WriteString(escape(tokens[i]))
-	}
-	return sb.String()
+	return n.ptr
 }
 
 func (n *node) at(member string) string { return n.pointer() + "/" + escape(member) }

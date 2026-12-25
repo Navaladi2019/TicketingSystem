@@ -319,6 +319,9 @@ func TestValidateInputs(t *testing.T) {
 	if _, bad := a.ValidateInputs(nil); !slices.Equal(bad, []Problem{{"/inputs/s", RuleRequired}}) {
 		t.Errorf("no values: %+v", bad)
 	}
+	if _, bad := a.ValidateInputs(map[string]any{"s": struct{}{}}); !slices.Equal(bad, []Problem{{"/inputs/s", RuleType}}) {
+		t.Errorf("a Go value that is no JSON value: %+v", bad)
+	}
 }
 
 func TestPatchAndFields(t *testing.T) {

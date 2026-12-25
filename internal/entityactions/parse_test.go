@@ -197,6 +197,8 @@ func TestParseRefuses(t *testing.T) {
 		{"name too long", literal("o", `{"`+strings.Repeat("k", MaxName+1)+`":1}`), one(value, RuleInvalid)},
 		{"65 levels", literal("o", strings.Repeat("[", 59)+strings.Repeat("]", 59)), one(value+strings.Repeat("/0", 58), RuleInvalid)},
 
+		{"65 levels, brackets in a string below", literal("o", strings.Repeat("[", 59)+`"]\"[",{"a":[1]}`+strings.Repeat("]", 59)), one(value+strings.Repeat("/0", 58), RuleInvalid)},
+
 		// Actions.
 		{"action key", strings.Replace(edits(oneEdit), `"a"`, `"A"`, 1), one("/actions/A", RuleInvalid)},
 		{"action key of 49", strings.Replace(edits(oneEdit), `"a"`, `"`+strings.Repeat("a", 49)+`"`, 1), one("/actions/"+strings.Repeat("a", 49), RuleInvalid)},
@@ -260,6 +262,7 @@ func TestParseRefuses(t *testing.T) {
 		{"set with both", edits(`[{"set":{"field":"title","param":"p","value":1}}]`), one(value, RuleInvalid)},
 		{"set member", edits(`[{"set":{"field":"title","param":"p","op":1}}]`), one(a+"/edits/0/set/op", RuleUnknownMember)},
 		{"set field not a string", edits(`[{"set":{"field":1,"value":1}}]`), one(a+"/edits/0/set/field", RuleInvalid)},
+		{"set field empty", edits(`[{"set":{"field":"","value":1}}]`), one(a+"/edits/0/set/field", RuleInvalid)},
 		{"set param not a string", edits(`[{"set":{"field":"title","param":null}}]`), one(a+"/edits/0/set/param", RuleInvalid)},
 		{"unknown input in an edit", edits(`[{"set":{"field":"title","param":"ghost"}}]`), one(a+"/edits/0/set/param", RuleUnknownInput)},
 		{"one field twice", edits(`[{"set":{"field":"title","value":"x"}},{"set":{"field":"title","param":"p"}}]`), one(a+"/edits/1/set/field", RuleDuplicateField)},
@@ -297,6 +300,9 @@ func TestParseRefuses(t *testing.T) {
 		{"member_of null", criteria(`{"member_of":{"users":null}}`), one(a+"/criteria/member_of/users", RuleInvalid)},
 		{"member_of member", criteria(`{"member_of":{"users":["` + userID + `"],"roles":[]}}`), one(a+"/criteria/member_of/roles", RuleUnknownMember)},
 		{"member_of not an object", criteria(`{"member_of":[]}`), one(a+"/criteria/member_of", RuleInvalid)},
+		{"criteria leaf that names nothing", criteria(`{"param":{"name":"","op":"eq","value":1}}`), one(a+"/criteria/param/name", RuleInvalid)},
+		{"inputs that can't be read name nothing unknown", doc(`"params":1,"edits":[{"set":{"field":"title","param":"p"}}],"criteria":` + inPair), one(a+"/params", RuleInvalid)},
+		{"a wrong input is reported once", doc(`"params":` + params(`"person":{"type":"string","x-nava-ref":"principal"},"team":{"type":"string","format":"uuid","x-nava-ref":"group"}`, `"team"`) + `,"edits":` + oneEdit + `,"criteria":` + inPair), one(a+"/params/properties/person/x-nava-ref", RuleInvalid)},
 		{"in_group_param not an object", criteria(`{"in_group_param":1}`), one(a+"/criteria/in_group_param", RuleInvalid)},
 		{"in_group_param with nothing", criteria(`{"in_group_param":{}}`), []Problem{{a + "/criteria/in_group_param/group", RuleRequired}, {a + "/criteria/in_group_param/principal", RuleRequired}}},
 		{"in_group_param unknown", criteria(`{"in_group_param":{"principal":"ghost","group":"team"}}`), one(a+"/criteria/in_group_param/principal", RuleUnknownInput)},
@@ -375,6 +381,19 @@ func TestProblemListIsStable(t *testing.T) {
 		if _, again := Parse([]byte(s)); !slices.Equal(first, again) {
 			t.Fatal("a repeat gave another list")
 		}
+	}
+}
+
+// Thousands of problems below one long path must not cost a long pointer
+// built from nothing each: this took 27 seconds.
+func TestManyDeepProblemsAreCheap(t *testing.T) {
+	deep := strings.Repeat(`{"`+strings.Repeat("k", MaxName)+`":`, 50) + `[` + repeat(25000, func(int) string { return `"\u0000"` }) + `]` + strings.Repeat(`}`, 50)
+	var bad []Problem
+	if n := testing.AllocsPerRun(1, func() { _, bad = Parse([]byte(literal("o", deep))) }); n > 500_000 {
+		t.Errorf("%.0f allocations for 25,000 problems", n)
+	}
+	if len(bad) != 100 {
+		t.Errorf("%d problems, want 100", len(bad))
 	}
 }
 

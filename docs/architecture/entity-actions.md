@@ -67,7 +67,7 @@ flowchart TB
 | Side effect | `{"start_workflow": {"workflow": key}}`, each workflow once |
 
 **Limits.** 262,144 bytes as received and 50 actions; per action 20 inputs, 20
-edits and 5 side effects. Also 64 levels of nesting and 512 bytes per member name.
+edits and 5 side effects. Also 64 levels of nesting and 128 bytes per member name.
 
 **An edit is a merge patch** (RFC 7396), as `PATCH` is: an object value is
 merged into the stored object, and a list replaces the stored list.

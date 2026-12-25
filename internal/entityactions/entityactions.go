@@ -44,7 +44,7 @@ const (
 	// document itself is level 1.
 	MaxNesting = 64
 	// MaxName is the longest member name, in bytes.
-	MaxName = 512
+	MaxName = 128
 	// MaxProblems is the most problems one call returns.
 	MaxProblems = 100
 )
