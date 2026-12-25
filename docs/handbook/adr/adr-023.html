@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-023: connectors and stored secrets</h1>
-<p>Status: <strong>ACCEPTED</strong>, 2026-12-25 (TICK-1325), from RFC-049. Nothing is built yet. Normative text: <a href="../../../docs/adr/ADR-023-adapters-and-secrets.md">the ADR-023 record</a>; explainer: <a href="../../../docs/adr/ADR-023-explained.html">ADR-023-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-25 (TICK-1325), from RFC-049. Nothing is built yet. The plan is <a href="../../../docs/delivery/plan-adr-023.md">PLAN-023</a>: S85 (TICK-1661) builds the store and the connector registry, S86 (TICK-1662) customers' own AI model keys. Normative text: <a href="../../../docs/adr/ADR-023-adapters-and-secrets.md">the ADR-023 record</a>; explainer: <a href="../../../docs/adr/ADR-023-explained.html">ADR-023-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>Webhooks and customers' own AI models need passwords and keys, and there is nowhere safe to keep them. Nothing says which connectors exist or which ones a tenant has switched on.</p>
