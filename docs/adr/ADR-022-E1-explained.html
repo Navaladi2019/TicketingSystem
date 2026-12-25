@@ -38,14 +38,14 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 @media print{table{display:table}}
 </style></head>
 <body><main>
-<div class="banner"><span class="pill" id="status">PROPOSED &middot; 2026-12-25</span>
+<div class="banner"><span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED &middot; 2026-12-25</span>
 <span class="src">Explains <code>docs/adr/ADR-022-E1-ending-workflow-runs.md</code>. If this page and the erratum disagree, the erratum wins. Issue TICK-1609.</span></div>
 <h1>Ending a departing customer's automations: the date we promise, and what a stolen key could do</h1>
 <table class="front"><tbody>
 <tr><th>Question</th><td>When we delete a customer, how do we know all its automations have stopped, and from when do we count the date their history is gone?</td></tr>
 <tr><th>Decision</th><td>We count from the moment we confirmed that nothing was running, not from the last automation we stopped ourselves.</td></tr>
 <tr><th>Changes</th><td>Three statements in the decision on removing a customer (ADR-022) are corrected. The deletion command isn't finished yet, so no customer has received a wrong date.</td></tr>
-<tr><th>Status</th><td id="status-text"><b>PROPOSED</b> on 2026-12-25, waiting for the Technical Architect's critique.</td></tr>
+<tr><th>Status</th><td id="status-text"><b>ACCEPTED</b> on 2026-12-25 (Solution Architect verdict; the Technical Architect's two additions are included).</td></tr>
 </tbody></table>
 
 <h2>1. In plain words</h2>
@@ -53,9 +53,9 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><b>Goal</b></td><td>Give a departing customer a deletion report whose dates are true, and be honest about the one key that can stop automations.</td></tr>
 <tr><td><b>Today</b></td><td>Automations are the background processes that move a customer's tickets along. The deletion command stops them all. The engine that runs them then keeps a history of each one for 7 days, plus up to 30 minutes. Our design counted that time from the last automation the command stopped. If the command was interrupted and another automation then ended by itself, the date in the report would be too early.</td></tr>
-<tr><td><b>What's new</b></td><td>The time counts from the moment the command confirmed that nothing was running: two checks, at least 5 seconds apart, that both found none. Nothing can start after that, so no history can be younger.</td></tr>
+<tr><td><b>What's new</b></td><td>The time counts from the moment the command confirmed that nothing was running: two checks, at least 5 seconds apart, that both found none. Before those checks it waits 30 seconds, so that anything already on its way to start has started and is found. At the very end it checks once more. If something turns up, it stops that automation and confirms again.</td></tr>
 <tr><td><b>Who is affected</b></td><td><b>Departing customers</b> get a date they can rely on. <b>Our staff</b> do nothing differently. <b>Other customers</b> are not touched: the command checks that each automation belongs to the departing customer before stopping it.</td></tr>
-<tr><td><b>Risks</b></td><td>After an interrupted deletion the date can be later than needed, which is harmless. If the key that stops automations were stolen, the thief could stop any customer's automations and see their ids, types and times, but not their content.</td></tr>
+<tr><td><b>Risks</b></td><td>After an interrupted deletion the date can be later than needed, which is harmless. In one rare case it could still be too early: if the engine's own list of running automations is far behind (section 5). If the key that stops automations were stolen, a thief who also knows a customer's internal id could stop that customer's automations and see their ids, types and times, but not their content.</td></tr>
 <tr><td><b>How we'll know it worked</b></td><td>A test interrupts a deletion, lets an automation end by itself, runs the deletion again, and checks that the date counts from the second run.</td></tr>
 </table>
 
@@ -68,7 +68,7 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <text x="370" y="30" font-weight="700">Wednesday</text><text x="370" y="50">Another automation</text><text x="370" y="67">ends by itself</text>
 <text x="610" y="30" font-weight="700">Thursday</text><text x="610" y="50">Runs again: confirms</text><text x="610" y="67">nothing is running</text>
 <rect x="30" y="130" width="200" height="60" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="130" y="155">Old rule counts from here:</text><text x="130" y="173">2 days too early</text>
-<rect x="510" y="130" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="155">New rule counts from here:</text><text x="610" y="173">never too early</text>
+<rect x="510" y="130" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="155">New rule counts from here:</text><text x="610" y="173">after the last one ended</text>
 </g></svg><figcaption>History is kept for 7 days and up to 30 minutes after an automation ends. The Wednesday one is what the old rule missed.</figcaption></figure>
 
 <h2>3. The decision</h2>
@@ -76,6 +76,7 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <li><b>Who checks what.</b> The key says "deletion command", not which customer is being deleted. So the automation engine's server (Temporal) can only check that an automation belongs to <em>some</em> customer. The command itself checks that it is the right one, before it asks for anything to be stopped. Anything else stops the command.</li>
 <li><b>When it is finished.</b> Our own table of automations keeps showing a stopped one as open, because only the automation can close its own entry. So an entry stops counting once the command has stopped that automation. The old wording would have waited forever.</li>
 <li><b>The date.</b> The time of the last successful confirmation, plus 7 days and 30 minutes.</li>
+<li><b>Late starters.</b> Our sender may already hold a start when the deletion begins. It sends it within 15 seconds or not at all, so the command waits 30 seconds before its first check. If the last check of the whole deletion still finds an automation running, the command stops it, confirms again and uses the new time. After three rounds it stops with an error instead of writing a report.</li>
 <li><b>The key.</b> The decision said a stolen key could only interrupt service. It can also list automations: ids, types and times.</li>
 </ul>
 
@@ -89,10 +90,11 @@ dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
 <h2>5. What is being accepted</h2>
 <table><tr><th>Risk</th><th>Why we accept it</th></tr>
 <tr><td>A stolen key could stop any customer's automations and list their ids, types and times (<code>AR-TICK-38-04</code> in the accepted-risks register, low)</td><td>The key is kept only on the machine our team runs operator commands from. The thief must also know the customer's internal id. Another staff key can already do more. The Security &amp; Multi-Tenancy Reviewer accepted it.</td></tr>
-<tr><td>After an interruption the date may be later than needed</td><td>A late date is still true: the history is gone by then.</td></tr></table>
+<tr><td>After an interruption the date may be later than needed</td><td>A late date is still true: the history is gone by then.</td></tr>
+<tr><td>The engine's list of running automations is updated a moment after the fact. One that stays off the list through all three checks would be missed, and the date could be too early for it</td><td>The third check comes after the rest of the deletion, so the list would have to be behind for that whole time. We have not measured the delay. We look again if the list is ever seen more than 5 seconds behind.</td></tr></table>
 
 <h2>6. How it ships</h2>
-<p>There is no migration. The code that stops automations (PR #1447) already works this way and needs no change. The task that builds the rest of the command (TICK-1610) saves the new time and has the test from section 1.</p>
+<p>There is no migration. The code that stops automations (PR #1447) already works this way and needs no change. The task that builds the rest of the command (TICK-1610) saves the new time, adds the wait and the last check, and tests each of them.</p>
 
 <h2>7. Evidence</h2>
 <table><tr><th>Claim</th><th>How it was checked</th></tr>
