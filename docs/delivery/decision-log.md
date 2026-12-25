@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-24: The CI `stack` job may take 60 minutes on GitHub's runners (TICK-1538)](decisions/2026-12-24-stack-job-60-minutes.md)
+- [2026-12-24: S70 (outside users sign in, TICK-1536): all tenants share one mail queue](decisions/2026-12-24-s70-shared-mail-queue.md)
 - [2026-12-21: S67 (suspend a tenant, TICK-1488): the index for a tenant's history is deferred](decisions/2026-12-21-s67-history-index-deferred.md)
 - [2026-12-21: PLAN-019 follows ADR-019-A3: actions and routing rules on each record type, S79 merged into S80](decisions/2026-12-21-plan-019-a3.md)
 - [2026-12-20: S55 (layout and access approval screens, TICK-1427): what is left out, and what is accepted](decisions/2026-12-20-s55-layout-and-approval-screens.md)
@@ -19,6 +21,7 @@ Delivery decisions that change a task's contract, newest first.
 - [2026-12-15: PLAN-019: ADR-019 (date starts, named actions, rules, typed links) lands as S77 to S84, phase 1 right after S53](decisions/2026-12-15-plan-019-adr-019.md)
 - [2026-12-14: PLAN-011-E5: ADR-010-E5 (create forms send only set fields) lands as three tasks under TICK-1559](decisions/2026-12-14-plan-011-e5-adr-010-e5.md)
 - [2026-12-12: PLAN-011-A7: ADR-010-A7 (write-field allow-list) lands as three tasks under TICK-1546](decisions/2026-12-12-plan-011-a7-adr-010-a7.md)
+- [2026-12-11: S70 (outside users sign in, TICK-1505): registration, removed domains and the bot puzzle](decisions/2026-12-11-s70-registration-domains-puzzle.md)
 - [2026-12-11: S49 (admin console, TICK-1372) runs alongside S76 and S51, a one-time exception to D-14-4](decisions/2026-12-11-s49-alongside-s76.md)
 - [2026-12-11: PLAN-018: ADR-018 (cancelling a failed customer setup) lands as S75 (TICK-1521), after S67](decisions/2026-12-11-plan-018-adr-018.md)
 - [2026-12-11: PLAN-017: ADR-017 (outside users) lands as S68 to S74 (TICK-1503 to TICK-1509)](decisions/2026-12-11-plan-017-adr-017.md)

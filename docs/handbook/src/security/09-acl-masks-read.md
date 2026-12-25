@@ -6,7 +6,7 @@ sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, conso
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7, ADR-012-A1, ADR-017, ADR-017-E1]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55, S69]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76, S60, S61, S53, S55, S69, S70]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding, access_change_request, external_access_settings]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead, TestAccessVersionsAreInsertedBehindTheGate, TestClassifyIsSound, TestApproveChangeRequestRefusals, TestSharedEmail, TestSharedLink, TestMissingEmailIsNotSeparate, TestIntegrationRequesterIsNotASecondPerson, TestStoredRequestOfAnIntegrationIsNotApproved, TestApproveAndWithdrawRace, TestEvaluateAccessReadsNoRecordAndWritesNothing, TestImpactCountsOnlyTheTransactionsTenant, TestReadsMaskedFieldCoversTheTrace]
@@ -445,7 +445,8 @@ another's tickets. An outside user passes these checks in order:
 | Read another person's ticket under a rule that lets everyone read | The missing-record 404; absent from lists and totals | `TestExternalReadsOwnTicketOnly`, `TestExternalCallerSeesOnlyItsOwnRecords`, `TestI5FloorAgreement` |
 | Read another tenant's tickets | Nothing | `TestExternalCallerStaysInItsTenant` |
 | Call any operation that is not marked | `403 external_not_allowed`, body not read, nothing written | `TestExternalCallerIsRefusedEveryUnmarkedOperation`, `TestExternalUnmarkedWritesWriteNothing` |
-| Filter or sort on a hidden field | `400 masked_field` | `TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields` |
+| Filter or sort on a hidden field | `400 masked_field`, the same as for a field that doesn't exist (S70) | `TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields`, `TestExternalListTellsNoHiddenNameFromUnknown` |
+| Learn a hidden field's name from a refused create or transition (S70) | One error, `/data` with rule `refused` | `TestExternalRefusalsNameNoHiddenField` |
 | Write a field that is not listed | `422 field_not_writable` | `TestExternalUnlistedFieldsAreHiddenAndRefused` |
 | Find out that a type exists but is closed | The same answer as an unknown type | `TestExternalUnlistedTypeAnswersAsUnknown` |
 | Learn a hidden field's name from the type's definition | Not named anywhere in it | `TestExternalEntityTypeNamesNoHiddenField` |
@@ -458,13 +459,10 @@ another's tickets. An outside user passes these checks in order:
 **Turned red by** taking the floor out, or adding it after the "all rows" check:
 `TestFloorMutantsAreCaught` does both.
 
-**Two residuals:**
-
-- **RR10 (Low):** a ticket's version and time of change still move when staff
-  change something hidden.
-- **Another outside user's reply reads as support's.** On a ticket moved from one
-  outside user to another, the first one's replies carry the tenant's name. Nobody
-  can hit this before S70, which must fix it before anyone signs in.
+**One residual, RR10 (Low):** a ticket's version and time of change still move when
+staff change something hidden. The second one S69 left is fixed: on a ticket moved
+from one outside user to another, the first one's replies read "Another person",
+not the tenant's name (S70, `TestOutsideLabelsAfterATicketMoves`).
 
 <!-- gen:accepted-risks ids=AR-TICK-176-11 -->
 

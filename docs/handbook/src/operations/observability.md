@@ -54,7 +54,7 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 ## Metrics and alerts
 
-- **Targets.** Prometheus, Status > Targets, job `nava`: the admin listeners of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge and nava-onboard. A target that is down means the service is down or its admin listener is unreachable.
+- **Targets.** Prometheus, Status > Targets, job `nava`: the admin listeners of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge, nava-onboard and nava-portal. A target that is down means the service is down or its admin listener is unreachable.
 - **Labels are bounded.** Metrics carry the HTTP method, status, route pattern (never the raw path), scheme, protocol and `error.type`. Tenant and user ids are never labels: to find the tenant, follow the log line.
 - **Alert rules** live in `deploy/compose/prometheus/rules/`. There is no Alertmanager locally, so a firing alert shows on Prometheus's Alerts page.
 

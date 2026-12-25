@@ -6,7 +6,7 @@ sources: [internal/identity/keycloak/keycloak.go, docs/security/identity-ci5.md,
 evidence: [docs/security/identity-ci5.md]
 adrs: [ADR-001, ADR-016, ADR-017]
 invariants: [I2]
-stories: [S3, S67, S69]
+stories: [S3, S67, S69, S70]
 packages: [internal/identity/keycloak, internal/identitystack]
 tests: [TestVerifyMatrix, TestIDTokenRejected, TestRealmKeyCannotSignForAnotherIssuer, TestUnknownIssuerMakesNoRequest, TestUnknownKidsFetchAtMostOncePer30s, TestConcurrentUnknownKidsShareOneFetch, TestRotatedKeyAcceptedWithoutRestart, TestDiscoveryDocumentChecked, TestJWKSURIUnderIssuer, TestDiscoveryJWKSOnOtherHostNotFetched, TestErrorsCarryNoTokenValues, TestOperatorAllowList, TestTenantCannotRequestOperatorAudience, TestTenantCannotExchangeForOperatorAudience, TestForgedIssuerTokenRejectedByAPI, TestCI5, TestKC2612FixtureOrgPickerTamperSucceeds, TestTwoPinnedIssuersLoadKeysThroughOneFetchBase, TestEachRealmsTokenIsRefusedAtTheOtherService, TestNavaTokenShapedLikeAnOperatorIsRefusedByOnboard]
 ---
@@ -36,7 +36,8 @@ applies:
 - `typ` must be `Bearer` and `azp` set, so an ID token is refused.
 - `azp` must not be `nava-portal` (S69, [ADR-017](../adr/adr-017.md) D16). That
   client id is [reserved](11-host-apps.md#s69-the-reserved-client-id-nava-portal);
-  Keycloak never issues it.
+  Keycloak never issues it. Outside users have no token at all: they carry a
+  [session cookie](14-outside-user-sign-in.md) (S70).
 - One audience per resolver: `nava-api` for tenants, `nava-operator-api` for
   operators. An operator must also be on `Config.Operators`, so a role
   mapping alone never makes anyone an operator.
