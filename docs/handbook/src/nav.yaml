@@ -353,6 +353,8 @@
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
           - page: adr/adr-011-e2.md
             label: "E2: messages for a suspended customer are refused"
+          - page: adr/adr-011-a2.md
+            label: "A2: callers that only ring (doorbells), with a fixed secret"
       - page: adr/adr-012.md
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
         children:
@@ -360,6 +362,8 @@
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
+          - page: adr/adr-012-e2.md
+            label: "E2: a retry to an external agent looks before it sends"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -406,6 +410,8 @@
         children:
           - page: adr/adr-019-a1.md
             label: "A1: fair assignment"
+          - page: adr/adr-019-a2.md
+            label: "A2: finished and paused work, and load"
           - page: adr/adr-019-e1.md
             label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
