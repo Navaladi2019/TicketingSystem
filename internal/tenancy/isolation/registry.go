@@ -559,6 +559,35 @@ func Paths() []Path {
 			"UPDATE external_customer SET enabled = false, version = version + 1 WHERE tenant_id = $1", TenantB),
 		sql("external_customer_domain: tenant A stops accepting tenant B's domain", "nava_app", Denied,
 			"DELETE FROM external_customer_domain WHERE tenant_id = $1", TenantB),
+		// TICK-1639 (ADR-017 D11, E3-6): company sign-ins. Both tenants' rows
+		// share a state hash.
+		sql("external_connection: read tenant B's connections", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection WHERE tenant_id = $1", TenantB),
+		sql("external_connection: read every tenant's connections", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection"),
+		sql("external_connection: an administrator reads a secret's name", "nava_app", Denied,
+			"SELECT client_secret_ref FROM external_connection WHERE tenant_id = $1", TenantA),
+		sql("external_connection: the portal reads tenant B's connections", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection WHERE tenant_id = $1", TenantB),
+		sql("external_connection: the operator route reads tenant B's connections from tenant A", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection"),
+		sql("external_connection: the operator route points tenant B's connection elsewhere", "nava_onboard", Denied,
+			"UPDATE external_connection SET issuer = 'https://evil.example.test', version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("external_connection: the operator route writes a row for tenant B", "nava_onboard", Denied,
+			"INSERT INTO external_connection (tenant_id, id, label, issuer, client_id, admits_new_people) VALUES ($1, $2, 'x', 'https://evil.example.test', 'x', true)", TenantB, NewID),
+		// CI-10: tenant A's tenant_id with tenant B's customer; refused by the
+		// composite foreign key (class 23).
+		sql("external_connection: tenant A's connection for tenant B's customer", "nava_onboard", Denied,
+			"INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id) VALUES ($1, $2, '0b000000-0000-4000-8000-0000000023b1', 'x', 'https://evil.example.test', 'x')", TenantA, NewID),
+		sql("external_identity: the operator route reads tenant B's identities", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id FROM external_identity"),
+		sql("external_login_state: a state both tenants hold is tenant A's only", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM external_login_state WHERE state_hash = sha256('state')"),
+		sql("external_login_state: tenant A uses up tenant B's sign-in", "nava_portal", Denied,
+			"UPDATE external_login_state SET used_at = now() WHERE tenant_id = $1", TenantB),
+		sql("external_login_state: tenant A starts a sign-in under tenant B", "nava_portal", Denied,
+			"INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, expires_at) "+
+				"VALUES ($1, sha256('other'), '0b000000-0000-4000-8000-0000000027b1', sha256('b'), 'n', 'v', now())", TenantB),
 		sql("portal_address: read tenant B's address", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM portal_address WHERE tenant_id = $1", TenantB),
 		// platform-entry: refused (0 rows; Denied probe, always rolled back)

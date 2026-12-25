@@ -1,6 +1,7 @@
 // Package purge deletes expired rows from idempotency_keys, outbox,
 // workflow_ref, record_counters and the outside users' sign-in tables
-// (external_challenge, external_bot_proof, external_session), connected as
+// (external_challenge, external_bot_proof, external_session,
+// external_login_state), connected as
 // nava_purge (ADR-001 A.3, D28; ADR-005 §4.3; ADR-017-E2 E2-1). The role can
 // select only the key and expiry columns and delete only the rows its paired
 // *_purge policies match, so the windows here can narrow what is deleted but
@@ -33,6 +34,7 @@ const (
 	TableExternalChallenge = "external_challenge"
 	TableExternalBotProof  = "external_bot_proof"
 	TableExternalSession   = "external_session"
+	TableExternalLogin     = "external_login_state"
 )
 
 // Beginner starts the transaction of one batch. *pgxpool.Pool and *pgx.Conn
@@ -154,7 +156,7 @@ func targetList() []target {
 		{
 			// TICK-1534 (ADR-017-E2 E2-1): a challenge counts against the
 			// daily code limits for 24 hours, whenever its code expired. This
-			// window and the two below are fixed, as their policies are.
+			// window and the three below are fixed, as their policies are.
 			table: TableExternalChallenge,
 			sql: `DELETE FROM external_challenge WHERE (tenant_id, id) IN (
 			        SELECT tenant_id, id FROM external_challenge
@@ -172,6 +174,13 @@ func targetList() []target {
 			table: TableExternalSession,
 			sql: `DELETE FROM external_session WHERE (tenant_id, token_hash) IN (
 			        SELECT tenant_id, token_hash FROM external_session
+			        WHERE expires_at < now() LIMIT $1)`,
+			args: func(batch int, _ Windows) []any { return []any{batch} },
+		},
+		{
+			table: TableExternalLogin, // TICK-1639
+			sql: `DELETE FROM external_login_state WHERE (tenant_id, state_hash) IN (
+			        SELECT tenant_id, state_hash FROM external_login_state
 			        WHERE expires_at < now() LIMIT $1)`,
 			args: func(batch int, _ Windows) []any { return []any{batch} },
 		},

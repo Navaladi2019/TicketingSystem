@@ -33,6 +33,7 @@ const (
 	SubjectExternalCustomer       = subjects.ExternalCustomer
 	SubjectExternalUser           = subjects.ExternalUser
 	SubjectExternalInvitation     = subjects.ExternalInvitation
+	SubjectExternalConnection     = subjects.ExternalConnection
 )
 
 // SubjectTypes returns every registered subject type, sorted.

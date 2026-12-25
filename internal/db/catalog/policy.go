@@ -69,6 +69,9 @@ func AllowList() map[string]Policy {
 		"public.external_bot_proof.external_bot_proof_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
 		"public.external_session.external_session_purge":            {"DELETE", "nava_purge", keyExpired, ""},
 		"public.external_session.external_session_purge_select":     {"SELECT", "nava_purge", keyExpired, ""},
+		// TICK-1639 (ADR-017-E2 E2-1): expired company sign-ins under way.
+		"public.external_login_state.external_login_state_purge":        {"DELETE", "nava_purge", keyExpired, ""},
+		"public.external_login_state.external_login_state_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
 		// TICK-1534 (ADR-017 D3): nava_portal finds the tenant of a live host,
 		// before any tenant is set; host and tenant_id only (db/grants.yaml).
 		"public.portal_address.portal_address_lookup": {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
@@ -123,6 +126,9 @@ func AllowList() map[string]Policy {
 // (TICK-751, AR-TICK-916-01) let the operator route, as nava_onboard, write
 // and read back the tenant_limits entries of an active tenant, whose limits
 // row only nava_onboard writes.
+// audit_log_connection_onboard_insert and audit_log_connection_onboard_select
+// (ADR-017-E2 E2-2, TICK-1639) do the same for the operator's company
+// sign-ins, external_connection.
 // schema_backfills_insert_app_pending (PLAN-010 D-10-11, TICK-916) lets the
 // publish transaction insert its tenant's schema backfill job only as a fresh
 // pending row: no counts, never started or finished.
@@ -144,11 +150,13 @@ func PinnedTenantPolicies() map[string]Policy {
 //
 //nolint:gochecknoglobals // read-only, set once
 var pinnedRequires = map[string]string{
-	"public.audit_log.audit_log_limits_onboard_insert": "public.tenant_limits",
-	"public.audit_log.audit_log_limits_onboard_select": "public.tenant_limits",
-	"public.principals.principals_external_select":     portalDueTable,
-	"public.principals.principals_external_insert":     portalDueTable,
-	"public.principals.principals_external_update":     portalDueTable,
+	"public.audit_log.audit_log_limits_onboard_insert":     "public.tenant_limits",
+	"public.audit_log.audit_log_limits_onboard_select":     "public.tenant_limits",
+	"public.audit_log.audit_log_connection_onboard_insert": "public.external_connection",
+	"public.audit_log.audit_log_connection_onboard_select": "public.external_connection",
+	"public.principals.principals_external_select":         portalDueTable,
+	"public.principals.principals_external_insert":         portalDueTable,
+	"public.principals.principals_external_update":         portalDueTable,
 }
 
 // portalDueTable is the table whose policies show that the portal tables'
@@ -225,6 +233,10 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'tenant_limits'::text))"},
 		"public.audit_log.audit_log_limits_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'tenant_limits'::text))", ""},
+		"public.audit_log.audit_log_connection_onboard_insert": {"INSERT", "nava_onboard", "", "(" + TenantPred("tenant_id") +
+			" AND (subject_type = 'external_connection'::text))"},
+		"public.audit_log.audit_log_connection_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
+			" AND (subject_type = 'external_connection'::text))", ""},
 		"public.principals.principals_groupsync_select":   {"SELECT", "nava_groupsync", notExternal, ""},
 		"public.principals.principals_insert":             {"INSERT", "nava_groupsync", "", notExternal},
 		"public.principals.principals_update":             {"UPDATE", "nava_groupsync", notExternal, notExternal},
