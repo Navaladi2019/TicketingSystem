@@ -52,11 +52,11 @@ func New(tel *telemetry.Telemetry) (*Adapter, error) {
 	}, nil
 }
 
-// Chat implements model.Provider. Its span carries the model and tokens, never
-// text (RFC-030 D30). The span's duration is the latency, and error.type is the
+// Chat implements model.Provider. Its span carries the tokens and an
+// installation model's name, never text (RFC-030 D30). The span's duration is the latency, and error.type is the
 // outcome: a span without it succeeded.
 func (a *Adapter) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
-	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(telemetry.GenAIModelKey.String(req.Model.Name)))
+	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(telemetry.GenAIModelKey.String(spanModel(req.Model))))
 	defer span.End()
 
 	resp, err := a.chat(ctx, req)
@@ -70,6 +70,15 @@ func (a *Adapter) Chat(ctx context.Context, req model.ChatRequest) (model.ChatRe
 		return model.ChatResponse{Usage: resp.Usage}, err
 	}
 	return resp, nil
+}
+
+// spanModel is the model name for the span. A tenant-entered name is free text
+// (it could hold a pasted key or an email), so it is not exported.
+func spanModel(m model.ModelRef) string {
+	if m.Origin == model.OriginInstallation {
+		return m.Name
+	}
+	return "_OTHER"
 }
 
 func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, *model.ProviderError) {

@@ -40,10 +40,14 @@ const (
 // The OpenTelemetry GenAI keys of a model call (RFC-030 D30). The keys of the
 // same convention that hold prompts and answers are not declared.
 const (
-	// GenAIModelKey is the model's name, which a tenant may have typed, so it
-	// is exported only in the shape of modelName.
+	// GenAIModelKey is the model's name. Only internal/ai/model/openaicompat
+	// sets it, and only for a model the operator configured: a tenant types its
+	// model's name, and no pattern tells a name from a pasted key. A GenAI
+	// instrumentation library would set it from tenant input, so adding one is
+	// a cross-cutting choice (review-standard-core, rule 2).
 	GenAIModelKey = attribute.Key("gen_ai.request.model")
-	// GenAIInputTokensKey and GenAIOutputTokensKey are counts.
+	// GenAIInputTokensKey and GenAIOutputTokensKey are counts, exported only
+	// as integers.
 	GenAIInputTokensKey  = attribute.Key("gen_ai.usage.input_tokens")
 	GenAIOutputTokensKey = attribute.Key("gen_ai.usage.output_tokens")
 )
@@ -84,9 +88,11 @@ func spanAttributeAllowed(kv attribute.KeyValue) bool {
 		"db.operation.name",
 		"db.operation.batch.size",
 		TenantIDKey, RequestIDKey, OutboxIDKey,
-		GenAIModelKey, GenAIInputTokensKey, GenAIOutputTokensKey,
+		GenAIModelKey,
 		temporalWorkflowIDKey, temporalRunIDKey:
 		return true
+	case GenAIInputTokensKey, GenAIOutputTokensKey:
+		return kv.Value.Type() == attribute.INT64
 	}
 	return false
 }
@@ -100,9 +106,9 @@ const otherValue = "_OTHER"
 // stack trace there produces something else, which becomes _OTHER.
 var boundedToken = regexp.MustCompile(`^[A-Za-z0-9_.*/\[\]-]{1,64}$`)
 
-// modelName is the shape a model name must have to be exported. It is wider
-// than boundedToken: names hold ':' (llama3:8b) and can pass 64 characters. It
-// keeps out free text, not a secret pasted into the model field.
+// modelName is the shape a model name must have to be exported, a backstop to
+// the rule at GenAIModelKey. It is wider than boundedToken: names hold ':'
+// (llama3:8b) and can pass 64 characters.
 var modelName = regexp.MustCompile(`^[A-Za-z0-9_.:/@-]{1,128}$`)
 
 // boundAttribute returns an allowed attribute with any value that must be a

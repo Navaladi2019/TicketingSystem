@@ -128,7 +128,7 @@ func TestSpikeFilterBypass(t *testing.T) {
 }
 
 // TestGenAIAttributes: a model call's token counts are exported, and its model
-// name, which a tenant types, only in the shape of a model name (TICK-1349).
+// name only in the shape of a model name (TICK-1349).
 // Message content under the same convention never is.
 func TestGenAIAttributes(t *testing.T) {
 	t.Parallel()
