@@ -2368,7 +2368,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-38-04 (R5, the Terminate-only Temporal identity)</td>
 <td>🟡 Low</td>
-<td>The <code>nava-offboard</code> certificate on the operator host can terminate any tenant-prefixed workflow (availability only; it reads nothing). The existing <code>nava-operator</code> identity already can do more.</td>
+<td>The <code>nava-offboard</code> certificate on the operator host can end any tenant's prefixed runs and list their ids, types and times; no history or payloads. The existing <code>nava-operator</code> identity already can do more.</td>
 <td>Accepted with ADR-022 (ACCEPTED 2026-12-18, TICK-38)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Any second use of that host credential</td>
@@ -2599,6 +2599,69 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>TICK-705 chooses an engine</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
 </tr>
+<tr>
+<td>AR-TICK-703-01 (R1, a leaked app key)</td>
+<td>🟡 Low †</td>
+<td>A leaked key works until it is revoked, at most 90 days, in one tenant and within its scopes.</td>
+<td>Accepted with ADR-025 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>First leaked key, or a scope that can change access</td>
+<td><a href="../../../docs/adr/ADR-025-app-principal-and-scoped-tokens.md#risks-and-residuals">ADR-025</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-02 (R3, an outside app can loop on our events)</td>
+<td>🟡 Low †</td>
+<td>Only its rate limit stops it, because each of its calls starts a new causation chain. No event reaches an outside app today.</td>
+<td>Accepted with ADR-025 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Solution Architect</td>
+<td>TICK-706, before it delivers any event</td>
+<td><a href="../../../docs/adr/ADR-025-app-principal-and-scoped-tokens.md#risks-and-residuals">ADR-025</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-03 (R4 and A2-R2, an expired key stops the app)</td>
+<td>🟡 Low †</td>
+<td>There is no reminder in v1, and renewing a key that reaches records waits for a second admin.</td>
+<td>Accepted with ADR-025 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Technical Lead</td>
+<td>First outage from an expired key</td>
+<td><a href="../../../docs/adr/ADR-025-app-principal-and-scoped-tokens.md#risks-and-residuals">ADR-025</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-04 (R5, a key outlives the admin who installed the app)</td>
+<td>🟡 Low †</td>
+<td>The list shows who installed the app, who issued each key and when it was last used.</td>
+<td>Accepted with ADR-025 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant asks for keys to end with their installer</td>
+<td><a href="../../../docs/adr/ADR-025-app-principal-and-scoped-tokens.md#risks-and-residuals">ADR-025</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-05 (R6, a key shows its tenant id)</td>
+<td>⚪ Info †</td>
+<td>Whoever holds an app key or a run token can read the id. It grants nothing.</td>
+<td>Accepted with ADR-025 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant id becomes secret anywhere</td>
+<td><a href="../../../docs/adr/ADR-025-app-principal-and-scoped-tokens.md#risks-and-residuals">ADR-025</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-06 (A2-R1, a key passed on)</td>
+<td>🟡 Low †</td>
+<td>The approval screen shows who received each key from us, not whom they gave it to.</td>
+<td>Accepted with ADR-012-A2 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A key turns up with someone who isn't on the list</td>
+<td><a href="../../../docs/adr/ADR-012-A2-app-keys-need-second-admin.md#risks-and-residuals">ADR-012-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-703-07 (an app publishes number formats without a second admin)</td>
+<td>🟡 Low †</td>
+<td>It is limited to formats. A person must still link one to a ticket type.</td>
+<td>Accepted with ADR-005-A1 (ACCEPTED 2026-12-25, TICK-703)</td>
+<td>Solution Architect</td>
+<td>A config scope can change who has access</td>
+<td><a href="../../../docs/adr/ADR-005-A1-app-principal-contract.md#residual">ADR-005-A1</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -2608,7 +2671,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 08a445c487b5 (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ ba70774bb1b9 (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
