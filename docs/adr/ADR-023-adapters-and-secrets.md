@@ -63,6 +63,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 | # | Decision |
 |---|---|
 | **D15 · built in and tested** | Adapters are Go packages listed in `internal/adapter/catalog`; nothing loads at run time. CI runs the port's conformance suite on every entry, and each rule has a broken fixture that must fail. |
+| **D15a · doorbell-only adapters** | The `inbound.webhook` declaration (RFC §3) gains **`DoorbellOnly() bool`**. True means that the adapter's content is never used, so **no part of the body is stored or logged** ([ADR-011-A2](ADR-011-A2-doorbell-only-callers.md) A2-1). **The registry refuses at start-up any adapter whose `Schemes()` contains `a2a-bearer` while `DoorbellOnly()` is false** (A2-3). `a2a-bearer` is a fixed secret that doesn't protect the message, so it is safe only where the content is ignored. |
 | **D16 · registry** | `tenant_adapter` holds enabled, pin and configuration. No row means the adapter's default at its newest version that isn't deprecated; first use writes a pinned row. Only a tenant admin who is a person may change it, with `If-Match` and an audit entry. |
 | **D17 · pins don't move** | A breaking version ships beside the old one, which stays for at least two releases. The pre-upgrade check (`internal/preupgrade`) stops an upgrade that would remove a version in use, and names the tenants. |
 | **D18 · one call path** | Outbound calls go through `adapter.Invoke`: timeout, retry only with an idempotency key, egress guard, one log line. We never test a connector with a customer's credential unasked. |
@@ -95,7 +96,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 | Document | Change |
 |---|---|
-| **[PLAN-012](../delivery/plan-adr-011.md) C1** | `Put` takes the open transaction. `Resolve` becomes `Load` (inside it) and `Open` (after it). `Enabled` returns the pin and an error |
+| **[PLAN-012](../delivery/plan-adr-011.md) C1** | `Put` takes the open transaction. `Resolve` becomes `Load` (inside it) and `Open` (after it). `Enabled` returns the pin and an error. The adapter declaration has `DoorbellOnly()` and the registry the start-up rule of D15a (already in PR #1450) |
 | **[PLAN-013](../delivery/plan-adr-012.md) C5** | The same signatures, `Expose`, and D4's destination rule. Both plans change before S34, or S37 with customer keys, is released (Technical Lead) |
 | **ADR-021** | One extra step per move: the old pod's `nava-secrets` adds wraps for the new pod, once per pair, to a `kek_id` the operator types in, and again after the pause. Cancelling a move deletes the new pod's wraps |
 | **ADR-022** | Its D9 step 4 deletes **owners, then wraps, then secrets**; its present order, secrets first, fails on the foreign keys. Its D13 report adds "revoke these credentials at the provider", with a count per kind |
@@ -117,6 +118,7 @@ All of RFC §12 applies (CI-K1 to K10, CI-A1 to A4), with these additions:
 - **CI-K5:** T28c (two drops in `REPEATABLE READ` lose every wrap, so the check must refuse them), and a `nava-secrets` session killed or frozen mid-transaction while a `Replace` waits (T29).
 - **CI-K7:** deleting an owner whose versions used several destinations leaves none of their secrets.
 - **CI-K9:** a change of path only.
+- **CI-D9** (ADR-011-A2's row, built in S34, TICK-1319): a fake adapter with `a2a-bearer` and `DoorbellOnly()` false is refused at start-up; with true it is accepted.
 
 **Evidence** is in RFC §9 and [`ADR-023/spikes`](ADR-023/spikes/README.md). Not measured: the time to open a secret (budget 1 ms at p99, checked in S34).
 
