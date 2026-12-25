@@ -4,7 +4,7 @@ id: PLAN-025
 title: Implementing ADR-025 (an installed app gets its own account and its own limited key)
 adr: "[[ADR-025-app-principal-and-scoped-tokens]] (ACCEPTED 2026-12-25, TICK-703; PR #1457), with [[ADR-001-A8-app-key-as-tenant-source]], [[ADR-005-A1-app-principal-contract]], [[ADR-012-A2-app-keys-need-second-admin]] and [[ADR-012-E3-run-token-carries-tenant]] (same PR)"
 issue: TICK-1681
-status: PROPOSED (waits for the Solution Architect's PLAN VERDICT on TICK-1681)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1681, three edits folded in)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -37,8 +37,8 @@ flowchart LR
   end
   S20 --> S91
   subgraph S91["S91 tickets"]
-    P7["P25-07<br/>requests"] --> P9["P25-09<br/>second admin<br/>for keys"]
-    P8["P25-08<br/>planner and<br/>classifier"] --> P9
+    P7["P25-07<br/>requests"] --> P8["P25-08<br/>planner and<br/>classifier"]
+    P8 --> P9["P25-09<br/>second admin<br/>for keys"]
     P9 --> P10["P25-10<br/>open tickets"]
     P9 --> P11["P25-11<br/>approval screens"]
     P10 --> P12["P25-12, 13<br/>kit, handbook"]
@@ -60,8 +60,8 @@ flowchart LR
 | P25-03 | TICK-1686 | S20 | `backend-dev` | Install, change, uninstall; issue, rotate, revoke | P25-01, P25-02 |
 | P25-04 | TICK-1687 | S20 | `backend-dev` | Number formats open to apps; the audit log names the app; rules refuse app ids | P25-02 |
 | P25-05, 06 | TICK-1688, 1689 | S20 | `qa`, Technical Lead | Kit, handbook | all of S20 |
-| P25-07 | TICK-1690 | S91 | `postgres-dev` | Request kind `app_access`; the trigger allows `used_at` once | S20 |
-| P25-08 | TICK-1691 | S91 | `core-dev` | D13 and D14 in one PR | S20 |
+| P25-07 | TICK-1690 | S91 | `postgres-dev` | Request kind `app_access`; the trigger allows `used_at` once; the database accepts app ids in rules again | S20 |
+| P25-08 | TICK-1691 | S91 | `core-dev` | D13 and D14 in one PR | P25-07 |
 | P25-09 | TICK-1692 | S91 | `backend-dev` | D16; apps may hold ticket scopes; data for the approval screen | P25-07, P25-08 |
 | P25-10 | TICK-1693 | S91 | `core-dev` | Ticket operations open to apps; the 21 places by hand | P25-08, P25-09 |
 | P25-11 | TICK-1694 | S91 | `frontend-dev` | Approval screens | P25-09, P25-17 |
@@ -71,28 +71,28 @@ flowchart LR
 | P25-17 | TICK-1700 | — | UX Design Lead | Stitch screens, S91's first | released when S20 starts |
 | P25-18 | TICK-1701 | — | `qa`, `Performance pending` | Cost of the key check, 3.2 ms p95 | S20 merged; a CPU slot from the owner |
 
-**Critical path to apps that reach tickets:** S85, P25-01, 02, 03, 05, 06, then P25-08, 09, 10, 12, 13. P25-02 and P25-08 are the least certain. No dates: the start depends on the queue in front of S85.
+**Critical path to apps that reach tickets:** S85, P25-01, 02, 03, 05, 06, then P25-07, 08, 09, 10, 12, 13. P25-02 and P25-08 are the least certain. No dates: the start depends on the queue in front of S85.
 
 ## Decisions this plan makes
 
 | # | Decision |
 |---|---|
 | **D-25-1** | **S20 (TICK-684) is unparked and becomes the first story** instead of a new one beside it. Its goal, a plugin that writes number formats, is exactly what can be tried without any ticket scope. |
-| **D-25-2** | **S20 closes three doors that S91 opens.** Ticket scopes are refused by the API and by a CHECK in the database. App ids are refused in access rules, on every route that takes one. The access planner gives kind `app` nothing. S91 opens them in this order: D13 with D14 (P25-08), D16 (P25-09), the ticket operations (P25-10); all reach `main` in one merge. |
+| **D-25-2** | **S20 closes three doors that S91 opens.** Ticket scopes are refused by the API and by a CHECK in the database. App ids are refused in access rules, on every route that takes one **and by the database** (`acl2_tenant_ids()`), because an old `nava-core` would still accept them during a rollout or after a rollback. The access planner gives kind `app` nothing. S91 opens them in this order: the database's block on app ids (P25-07), D13 with D14 (P25-08), D16 (P25-09), the ticket operations (P25-10); all reach `main` in one merge. |
 | **D-25-3** | **`entity_type:read` moves to S91.** It reaches no ticket, but its capabilities route asks the access planner, which learns about apps only there. Number formats don't need it. |
 | **D-25-4** | **S20 waits for S85.** The rule "a reply with a secret is never stored for replay" (D10) is what TICK-1666 builds, with a CI check. Building it twice would leave two mechanisms. |
 | **D-25-5** | **After S85, S20 keeps its place in the queue by board priority.** It is medium and planned last, so S89, S81, S82, S90, S87, S88 and S86, which are medium and planned earlier, go first unless one of them is blocked. The stories marked high go before all of them. S91 must be merged before S41 (a customer's own agent), which uses the same key format and sign-in. **The owner can move S20 forward by raising its priority; no task changes.** |
 | **D-25-6** | **The Apps page is its own story.** It changes only the console, so it doesn't hold up S91. The approval screens can't wait: ADR-025 D16 makes it a condition that the approver sees who holds the keys, so they are in S91. |
 | **D-25-7** | **The key check is measured in an issue of its own** (P25-18), as TICK-1681 asks: no story waits for its CPU slot. A miss is fixed there. |
-| **D-25-8** | **Details the ADR leaves open:** the secret is 64 hex digits and the checksum a CRC-32, so that `_` can separate the parts. The per-network ceiling is 120 failed lookups a minute, a guess held in one constant. |
+| **D-25-8** | **Details the ADR leaves open:** the secret is 64 hex digits and the checksum a CRC-32, so that `_` can separate the parts. Failed lookups have two limits: 120 different failing keys a minute per network, and 10 failures a minute per key and network. Both are guesses, held in constants. |
 | **D-25-9** | **No grooming meeting** (as D-23-14, D-24-11): three reviewers checked the design twice and the CTO ruled on it. Fresh readers checked the three stories (no blocker) and S20's four build tasks (twelve blockers, all answered in the texts). S91's and S92's tasks get that check just before their story is released. |
 
-## To confirm by the Solution Architect
+## Confirmed by the Solution Architect
 
-| # | Question | This plan's answer |
+| # | Question | Answer |
 |---|---|---|
-| **C1** | Two live keys, one has leaked, and the admin rotates it with an overlap of 0. The ADR says "409 with two live keys" | Allowed: the old key is ended first, then live keys are counted. Any longer overlap gets 409 |
-| **C2** | Above the ceiling of failed lookups, does a **valid** key from the same network get through? | No: 429. Telling them apart needs the lookup that the ceiling avoids. A key with a wrong checksum isn't counted, so typing errors don't lock anyone out |
+| **C1** | Two live keys, one has leaked, and the admin rotates it with an overlap of 0. The ADR says "409 with two live keys" | Allowed: the old key is ended first, then live keys are counted. Any longer overlap gets 409. For a key that reaches tickets, rotating still needs the approved request; revoking stops a leak at once |
+| **C2** | Above the ceiling of failed lookups, does a **valid** key from the same network get through? | No: 429. Telling them apart needs the lookup that the ceiling avoids. The same key failing again within the minute counts once, and above 10 failures only that key gets 429, so one broken app doesn't lock out the others behind its address. A wrong checksum isn't counted. **Accepted for v1:** someone who floods from the same network can block its apps while the flood lasts |
 | **C3** | What does an app with `entity_type:read` learn if no rule names it? | The ticket types and their fields, as staff do, and no right in the capabilities. This follows from D1 (staff path) and D8 |
 | **C4** | D-25-2 and D-25-3: S20 refuses app ids in rules, and `entity_type:read` comes later than the ADR's list "scopes in v1" | Both are only an order; at the end of S91 everything is as decided |
 
@@ -121,8 +121,8 @@ No two open stories change the same file, so these three run one after another, 
 
 ## Upgrade
 
-1. **S20:** migrations first; group sync's narrower policies are among them, so they are there before the first app row can be. An old `nava-core` answers a key with 401.
-2. **S91:** migrations, then `nava-core`. An S20 replica still running refuses ticket scopes on install and has no ticket operation open, so a mixed fleet gives an app too little, never too much.
+1. **S20:** migrations first; group sync's narrower policies are among them, so they are there before the first app row can be. An old `nava-core` answers a key with 401, and the database stops it from storing a rule that names an app. **Before the first install,** `nava-core` needs `NAVA_INBOUND_FINGERPRINT_PEPPER_FILE` (from S85); without it, installing an app and issuing a key get 422 `secret_store_not_available`.
+2. **S91:** migrations, then `nava-core`. An S20 replica still running refuses ticket scopes on install and app ids in rules, and has no ticket operation open, so a mixed fleet gives an app too little, never too much.
 
 ## The cut
 
