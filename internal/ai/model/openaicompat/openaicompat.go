@@ -3,19 +3,179 @@
 package openaicompat
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
 
+// callTimeout bounds one call (RFC-030 D34). A step with a smaller budget
+// sets a deadline on ctx.
+const callTimeout = 120 * time.Second
+
+const route = "/chat/completions"
+
 // Adapter implements model.Provider.
-type Adapter struct{}
+type Adapter struct {
+	tenant       *telemetry.OutboundClient
+	installation *telemetry.OutboundClient
+	tracer       trace.Tracer
+}
 
-// New returns an Adapter.
-func New(*telemetry.Telemetry) (*Adapter, error) { return &Adapter{}, nil }
+var _ model.Provider = (*Adapter)(nil)
 
-// Chat implements model.Provider.
-func (a *Adapter) Chat(context.Context, model.ChatRequest) (model.ChatResponse, error) {
-	return model.ChatResponse{}, nil
+// New returns an Adapter. It builds its own outbound clients, so no caller
+// can pair a tenant's URL with a client that reaches private addresses.
+func New(tel *telemetry.Telemetry) (*Adapter, error) {
+	tenant, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: callTimeout, Egress: telemetry.EgressPublicOnly})
+	if err != nil {
+		return nil, err
+	}
+	installation, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: callTimeout, Egress: telemetry.EgressAny})
+	if err != nil {
+		return nil, err
+	}
+	return &Adapter{
+		tenant: tenant, installation: installation,
+		tracer: tel.TracerProvider.Tracer("github.com/Navaladi2019/TicketingSystem/internal/ai/model/openaicompat"),
+	}, nil
+}
+
+// Chat implements model.Provider. Its span carries the model, tokens, latency
+// and outcome, never text (RFC-030 D30).
+func (a *Adapter) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
+	start := time.Now()
+	ctx, span := a.tracer.Start(ctx, "ai.model.chat", trace.WithAttributes(attribute.String("gen_ai.request.model", req.Model.Name)))
+	defer span.End()
+
+	resp, err := a.chat(ctx, req)
+	outcome := "ok"
+	if err != nil {
+		resp = model.ChatResponse{Usage: resp.Usage}
+		outcome = string(err.Code)
+		span.SetStatus(codes.Error, outcome)
+		span.SetAttributes(attribute.String("error.type", outcome))
+	}
+	span.SetAttributes(
+		attribute.Int64("gen_ai.usage.input_tokens", resp.Usage.InputTokens),
+		attribute.Int64("gen_ai.usage.output_tokens", resp.Usage.OutputTokens),
+		attribute.Int64("nava.ai.latency_ms", time.Since(start).Milliseconds()),
+		attribute.String("nava.ai.outcome", outcome),
+	)
+	if err != nil {
+		return resp, err
+	}
+	return resp, nil
+}
+
+func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, *model.ProviderError) {
+	var none model.ChatResponse
+	if err := req.Validate(); err != nil {
+		return none, asProviderError(err)
+	}
+	endpoint, ok := endpointURL(req.Model.BaseURL)
+	if !ok {
+		return none, model.NewError(model.CodeBadRequest, nil)
+	}
+	payload, err := encode(req)
+	if err != nil {
+		return none, model.NewError(model.CodeBadRequest, nil)
+	}
+	ctx = telemetry.WithRoute(telemetry.WithoutRedirects(ctx), route)
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return none, model.NewError(model.CodeBadRequest, nil)
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	hreq.Header.Set("Accept", "application/json")
+
+	client := a.tenant
+	if req.Model.Origin == model.OriginInstallation {
+		client = a.installation
+	}
+	hresp, err := client.Do(hreq)
+	if err != nil {
+		return none, transportError(ctx, err)
+	}
+	defer func() { _ = hresp.Body.Close() }()
+	if perr := statusError(hresp.StatusCode); perr != nil {
+		return none, perr // the body is provider text, so it is never read
+	}
+	body, err := io.ReadAll(io.LimitReader(hresp.Body, model.MaxResponseBytes+1))
+	if err != nil {
+		return none, transportError(ctx, err)
+	}
+	if len(body) > model.MaxResponseBytes {
+		return none, model.NewError(model.CodeTooLarge, nil)
+	}
+	resp, ok := decode(body, req)
+	if !ok {
+		return none, model.NewError(model.CodeUpstream, nil)
+	}
+	if err := req.CheckResponse(resp); err != nil {
+		return resp, asProviderError(err)
+	}
+	return resp, nil
+}
+
+// endpointURL appends the route to base. A base with credentials, a query or
+// a fragment is refused: a secret belongs in none of them.
+func endpointURL(base string) (string, bool) {
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", false
+	}
+	return u.JoinPath(route).String(), true
+}
+
+func statusError(status int) *model.ProviderError {
+	switch {
+	case status == http.StatusOK:
+		return nil
+	case status >= 300 && status < 400:
+		return model.NewError(model.CodeBadRequest, model.ErrEndpointRefused)
+	case status == http.StatusUnauthorized, status == http.StatusForbidden:
+		return model.NewError(model.CodeAuth, nil)
+	case status == http.StatusRequestEntityTooLarge:
+		return model.NewError(model.CodeTooLarge, nil)
+	case status == http.StatusTooManyRequests:
+		return model.NewError(model.CodeRateLimited, nil)
+	case status >= 400 && status < 500: // 408 too: no 4xx is retried (RFC-030 D6)
+		return model.NewError(model.CodeBadRequest, nil)
+	case status == http.StatusGatewayTimeout:
+		return model.NewError(model.CodeTimeout, nil)
+	}
+	return model.NewError(model.CodeUpstream, nil)
+}
+
+func transportError(ctx context.Context, err error) *model.ProviderError {
+	if ctx.Err() != nil {
+		return model.NewError(model.CodeTimeout, ctx.Err())
+	}
+	if errors.Is(err, telemetry.ErrEgressRefused) || errors.Is(err, telemetry.ErrRedirectRefused) {
+		return model.NewError(model.CodeBadRequest, model.ErrEndpointRefused)
+	}
+	if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
+		return model.NewError(model.CodeTimeout, context.DeadlineExceeded)
+	}
+	return model.NewError(model.CodeUpstream, nil)
+}
+
+func asProviderError(err error) *model.ProviderError {
+	if pe, ok := errors.AsType[*model.ProviderError](err); ok {
+		return pe
+	}
+	return model.NewError(model.CodeUpstream, nil)
 }
