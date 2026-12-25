@@ -375,7 +375,7 @@ func writeWorkloadTable(b *strings.Builder) {
 	b.WriteString("\n## D9 workload allow-list\n\n")
 	b.WriteString("A request to one of these APIs is allowed only if every workflow type, task queue and workflow id it names is allow-listed. ")
 	b.WriteString("`nava-worker` `RespondWorkflowTaskCompleted` commands, query results and `StickyAttributes` are checked the same way (E1, D9c, D9h-failures). ")
-	b.WriteString("`temporal-system` is exempt, and `nava-operator` is outside D9.\n\n")
+	b.WriteString("`nava-offboard` is checked by ADR-022 D10. `temporal-system` is exempt, and `nava-operator` is outside D9.\n\n")
 	b.WriteString("| Identity | Method | Rule |\n|---|---|---|\n")
 	var rows []string
 	for id, apis := range workloadChecks {

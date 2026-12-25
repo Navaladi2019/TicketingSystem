@@ -59,6 +59,13 @@ var allowList = map[Identity][]string{
 		wf + "GetWorkflowExecutionHistory",
 		wf + "RecordWorkerHeartbeat",
 	},
+	// The nava-offboard command (ADR-022 D10). Both requests are inspected
+	// further (workloadChecks). It has no GetSystemInfo, which the SDK's
+	// high-level client calls first, so its adapter uses the raw service client.
+	Offboard: {
+		wf + "ListWorkflowExecutions",
+		wf + "TerminateWorkflowExecution",
+	},
 	// Reads (Describe*, List*, Count*, Get*) of the three services, and two
 	// operational calls named one by one. The Nexus endpoint reads are denied:
 	// the grooming row denies "the Nexus endpoint calls" and M1 has no Nexus.
