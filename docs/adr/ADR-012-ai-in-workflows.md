@@ -19,6 +19,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Invariants source.** [[ADR-001-platform-blueprint]] §1, I1–I9 (CTO ruling on TICK-1311).
 
+> **Amended by [[ADR-024-workflow-builder-and-run-view]] D11:** what S38 must do when a run is stopped: stop its open child runs too, let no child start under a closed run, cancel an external agent's task, and refuse a suggestion of a stopped run.
+
 > **Corrected by [[ADR-012-E2-a2a-retries-and-doorbell-reference]] (ACCEPTED 2026-12-25).** D4 and D5: a retry to an external agent reads its task before it sends, `run_ref` travels in a header, and doorbells are merged instead of deduplicated by task id. Agents on stock A2A software can ring with [[ADR-011-A2-doorbell-only-callers]].
 
 ## In plain words

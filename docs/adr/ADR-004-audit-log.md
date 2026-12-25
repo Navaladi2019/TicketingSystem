@@ -52,7 +52,7 @@ deciders: Solution Architect (author); Technical Architect (round 1 CHANGES; rou
 - **R2 · closed vocabularies**, checked by CHECK constraints.
   - `action` ∈ {create, update, publish, enable, disable, delete, promote, rollback, state_change, export, erase, reseed}.
   - `source` ∈ {user, ai, change_set, onboarding, plugin, rule, workflow, function, system}.
-  - `subject_type` comes from `internal/audit/subjects.go`, mirrored by a CHECK. A new type is a platform migration (I8). *(Amended by [ADR-019](ADR-019-tenant-ontology.md) D12: subject type `action_run` with action `run`, whose inputs are masked per reader and redacted in the audit list and export.)*
+  - `subject_type` comes from `internal/audit/subjects.go`, mirrored by a CHECK. A new type is a platform migration (I8). *(Amended by [ADR-019](ADR-019-tenant-ontology.md) D12: subject type `action_run` with action `run`, whose inputs are masked per reader and redacted in the audit list and export; and by [ADR-024](ADR-024-workflow-builder-and-run-view.md) D9 and D11: subject type `workflow_run` with actions `stop` and `retry`, naming the run and record but no workflow or step.)*
 - **R3 · configuration is versioned.** Every audited configuration type keeps immutable `*_versions` rows with a content hash. A config entry carries `version_after` and its `content_sha256`; the diff is for human reading.
 - **R4 · who and through which channel.** For AI changes, `source = ai` and `source_ref` points to the AI decision record (I8). Every item a promotion writes carries `change_set_id`, and the change set gets its own `promote` or `rollback` entry.
 

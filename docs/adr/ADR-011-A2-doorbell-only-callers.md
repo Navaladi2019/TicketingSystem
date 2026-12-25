@@ -17,6 +17,8 @@ deciders: "Security & Multi-Tenancy Reviewer (round 1 APPROVE, accepts A2-3 to A
 
 **Status: ACCEPTED, 2026-12-25** by the Solution Architect, after the comprehension check. Security accepts the fixed secret (A2-3 to A2-5), only for callers whose content is never used. The Technical Architect has no objection.
 
+> **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). A2-3: `nava-inbound` holds and compares only the SHA-256 of the fixed secret. The secret itself is stored once, and only `nava-worker` can open it. `previous` is a hash with an end time.
+
 **What changes:** a customer's AI agent can tell us "I'm done" with a fixed secret, like a password that is the same for every call. The usual agent software can send no other proof. We don't keep the content of such a call. We only note which job it is about, and fetch the result ourselves.
 **Why:** without this, agents built with the standard software can't call us at all, and their answers arrive up to 15 minutes late. Their calls also contain the full result, which must not end up in our store of incoming messages.
 **What you'll see when it's done:** nothing yet, because the receiving service isn't built. Once it is, an agent's answer shows on the ticket shortly after the agent finishes, instead of at the next check.
