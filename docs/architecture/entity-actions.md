@@ -1,0 +1,138 @@
+# Actions of a record type: the document `nava.actions/v1` (ADR-019-A3, TICK-1643)
+
+A record type has one document of named actions, such as "assign to person".
+This page is the reference for that document: its format, what each condition
+means, and every reason it can be refused.
+
+Code: `internal/entityactions` (the document) and `internal/condition` (the
+condition tree, shared with a workflow trigger's `when`). Both are pure Go:
+they never query. Decisions:
+[ADR-019-A3](../adr/ADR-019-A3-actions-on-the-record-type.md).
+
+**Words used here.** "Input" = a value the person gives when running an action.
+"Criteria" = conditions that must hold. "Caller" = who runs it.
+
+```mermaid
+flowchart TB
+  subgraph publish [Publish]
+    B[bytes] --> P["Parse"] --> R["References"] --> L1[(look up teams,<br/>people, workflows)] --> C["Check"]
+  end
+  subgraph run [Run]
+    V["ValidateInputs"] --> L2[(look up InputReferences<br/>and Pairs)] --> E["Evaluate"] --> M["Patch"] --> W[write pipeline]
+  end
+  C -. "stored version" .-> V
+  H["HiddenFields"] --- C
+  H --- E
+```
+
+## Format
+
+```json
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "assign_to_person": {
+      "title": "Assign to a person",
+      "description": "Give the record to one person in a team.",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["team", "person"],
+        "properties": {
+          "team": { "type": "string", "format": "uuid", "x-nava-ref": "group" },
+          "person": { "type": "string", "format": "uuid", "x-nava-ref": "principal" }
+        }
+      },
+      "criteria": { "in_group_param": { "principal": "person", "group": "team" } },
+      "edits": [
+        { "set": { "field": "assignment_group", "param": "team" } },
+        { "set": { "field": "assignee", "param": "person" } }
+      ],
+      "side_effects": []
+    }
+  }
+}
+```
+
+| Part | Rule |
+|---|---|
+| Top level | `format` and `actions` are required; `actions` may be `{}`. `rule_sets` may only be absent or `{}`, and `open_states` absent or `[]`, until S82 |
+| Action key, input name | `^[a-z][a-z0-9_]{0,47}$` |
+| Action | `params` and `edits` are required. `title` (1 to 120 characters), `description` (1 to 1,000), `criteria` and `side_effects` are optional. It needs at least one edit or side effect |
+| `params` | `type: object`, `additionalProperties: false`, `properties`, and optionally `required`. Nothing else |
+| Input schema | One `type`: string, integer, number, boolean, array or object. Also `title`, `description`, `enum` (1 to 25), `format` (`uuid`, `date`, `date-time`), `minLength`, `maxLength`, `minimum`, `maximum`, `items`, `minItems`, `maxItems`, `properties`, `required`, `additionalProperties`. A nested object must have `additionalProperties: false`. Lengths and counts are whole numbers from 0 to 2,147,483,647. As in JSON Schema, a keyword that doesn't concern the type has no effect |
+| `default` | Refused at any depth. An input may be *named* `default` |
+| `x-nava-ref` | `group` or `principal`, only on a top-level input with `type: string` and `format: uuid` |
+| Edit | `{"set": {"field": F, "param": P}}` or `{"set": {"field": F, "value": literal}}`. `F` is a top-level field, never a path. A literal `null` clears the field. A field may be set once per action. An edit from an optional input that wasn't given is skipped |
+| Side effect | `{"start_workflow": {"workflow": key}}`, each workflow once |
+
+**Limits.** 262,144 bytes as received and 50 actions; per action 20 inputs, 20
+edits and 5 side effects. Also 64 levels of nesting and 512 bytes per member name.
+
+**An edit is a merge patch** (RFC 7396), as `PATCH` is: an object value is
+merged into the stored object, and a list replaces the stored list.
+
+## Criteria
+
+`all` and `any` hold 1 to 16 conditions, `not` holds one. A tree has at most 64
+leaves and 8 levels.
+
+| Leaf | True when |
+|---|---|
+| `{"field": {"path", "op", "value"}}` | The record's value at `path` compares so with the literal. `eq`, `ne`, or `in` (1 to 100 values). Numbers compare by value, and nothing is converted. A missing field: `eq` and `in` are false, `ne` is true |
+| `{"param": {"name", "op", "value"}}` | The same for the input `name`. An optional input that wasn't given is as a missing field |
+| `{"member_of": {"groups", "users"}}` | The caller is one of `users`, or is in one of `groups`. 1 to 100 ids in all |
+| `{"in_group_param": {"principal", "group"}}` | The person in the one input is in the team in the other. Both must be required inputs with the matching `x-nava-ref`. The caller of this package looks the pair up and decides who counts as a member (A3-9) |
+
+Only `field` reads the record. So `Action.HiddenFields` finds every field the
+criteria depend on by name. If the caller's mask hides one of them, `Evaluate`
+is false whatever the rest says (A3-8). Without that check a hidden field would
+be a missing one, and "legal hold is not true" would pass. A path inside a
+hidden field counts as hidden.
+
+**In a workflow's `when`,** only `all`, `any`, `not` and `field` are accepted.
+`linked` answers `not_available`, and every other key `invalid`.
+
+## Problems
+
+A problem is an RFC 6901 pointer into the document and a rule, never a value.
+Problems are sorted by pointer, then by rule, and the first 100 are returned.
+
+`Parse` answers these:
+
+| Rule | When | Pointer |
+|---|---|---|
+| `invalid` | Not JSON in UTF-8, a wrong JSON type, a bad key or name, a length or count outside the tables above, an unknown `op`, a wrong `type` or `format`, a tree over its limits, `param` and `value` in one edit (at `value`), half a surrogate pair, a number PostgreSQL can't store | The member; `""` if it isn't JSON |
+| `required` | A required member is missing. An edit with neither `param` nor `value` reports `value` | Where the member would be |
+| `unknown_member` | A member the format lacks | That member |
+| `unsupported_keyword` | The same, in `params` or an input schema | That keyword |
+| `unknown_condition` | A criteria key that is no condition | That key |
+| `duplicate_key` | A JSON object repeats a member | The repeated member |
+| `nul_character` | `\u0000` in a string or a name | The string, or the object that holds the name |
+| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params/properties`, `edits` or `side_effects` |
+| `empty` | No edit and no side effect | The action |
+| `duplicate_field`, `duplicate_workflow` | The second use | The second `field` or `workflow` |
+| `input_default` | A `default` | The `default` |
+| `unknown_input` | An edit, a leaf or `params/required` names an input the action lacks | The member that holds the name |
+| `required_reference_input` | An input of `in_group_param` is optional, or has another `x-nava-ref` | The leaf's `principal` or `group` |
+| `input_field_comparison` | A `field` leaf with `param`, or a `param` leaf with `field` or `path` | The leaf |
+| `condition_not_allowed` | `cmp`, `ref`, `under`, `shared` | That key |
+| `not_available` | `linked`, `link`, `unlink`, another side effect, another `x-nava-ref`, anything in `rule_sets` or `open_states` | The refused member |
+
+Bytes that have no single meaning (not JSON, a repeated member, `\u0000`, half a
+surrogate pair, a number that can't be stored, nesting or a name over its limit)
+are reported alone. The rest is checked once they are gone.
+
+`Document.Check` compares with the record type and with what the caller looked up:
+
+| Rule | When |
+|---|---|
+| `unknown_field`, `secret_field` | An edit or a criterion names a field the type lacks, or a secret one |
+| `unknown_state` | A literal set on the state field, or an `enum` value of the input that sets it, isn't a state of the type. `null` isn't one either |
+| `invalid_value` | A literal's JSON type doesn't fit the field. Only edits are checked; a criterion of another type is never equal |
+| `unknown_reference` | An id in `member_of`, or a literal on the type's team or person fields, isn't this tenant's. The answer is the same for another tenant's |
+| `unknown_workflow` | The workflow isn't this tenant's, or belongs to another record type |
+
+`Action.ValidateInputs` points to `/inputs/<name>` or below, with `unknown_input`,
+`required`, `type` (also for `null`), `enum`, `format`, `length`, `range` or
+`items`.
