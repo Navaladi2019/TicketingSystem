@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-021: groundwork for customer pods
 
+> **Updated 2026-12-25 by [PLAN-024](plan-adr-024.md) (TICK-1660).** S36 is no longer parked: it starts when S71 is merged (vknavaladi, 2026-12-25, TICK-1563). Closing failed runs (R10) moved from TICK-1589 to a new task in S36, TICK-1676. TICK-1589 gained the rule against late attempts from ADR-021-E1. The load test's trigger is unchanged.
+
 ## Summary
 
 **What ships:** running workflows number their signals and save their position (story S36), the address rule is written into ADR-011, and a load test says how many customers fit in one copy of the platform. **Building pods and moves is not planned here.**
@@ -82,7 +84,7 @@ gantt
 | **D-21-2** | **Positions join S36 instead of getting their own story.** They need TICK-1345, change the same tables, and share its kit and handbook task. That adds one task instead of three. PLAN-013 D-13-3 still holds: S36 ships before any AI story. |
 | **D-21-3** | **S36 may run beside S53: an exception to "no two open stories change the same file", agreed by the CTO on TICK-1588.** S53 changes nothing in the outbox, the workflows or purge. **It covers four files only:** `db/grants.yaml`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` and `docs/handbook/src/database/migration-history.json` (regenerated, never merged by hand). Any other shared file needs a new decision. **Conditions:** (1) S36 changes only the `outbox` and `workflow_ref` entries and adds its own tests and seed rows; new database tests go in new files. (2) The second story to reach `main` merges `main` first, gives its unmerged migrations new timestamps if they sort before `main`'s newest, and reruns full CI, isolation suite included, before its verdict. |
 | **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first. **Corrected 2026-12-20:** this said S36 follows before S63. S36 is parked, so S63 goes first, and S36 follows when its trigger fires (D-21-1). If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority. **If a customer date makes this order too slow, the Technical Lead asks the CTO.** |
-| **D-21-5** | **The fix for R10 is in TICK-1589.** A failing workflow closes its own row before it ends. It is the same code and the same replay test. |
+| **D-21-5** | **The fix for R10 is in TICK-1589.** A failing workflow closes its own row before it ends. It is the same code and the same replay test. **Changed 2026-12-25:** now in TICK-1676, also in S36 (PLAN-024, D-24-2). |
 | **D-21-6** | **`signal_taken_seq` survives a continue-as-new in the row, not in the workflow's input.** RFC-044 says the run carries it. A run continues only right after `NextStep` has saved the number, and the update never lowers it, so the result is the same. It also avoids a field that an older worker would refuse. |
 | **D-21-7** | **The list of tenant tables waits for TICK-38.** It is optional in ADR-021, and its categories depend on how TICK-38 exports and deletes. Writing it now would probably mean writing it twice. Waiting costs the same work for a few more tables. |
 | **D-21-8** | **The load test's cells are set in TICK-1590,** because RFC-044 leaves the baselines, the request mix and the order open. They add up to about 6 hours, or 7 with 5,000 tenants, plus setup. The RFC said about 4. |
