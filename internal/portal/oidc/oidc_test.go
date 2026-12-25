@@ -3,6 +3,7 @@ package oidc_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -404,6 +405,42 @@ func TestSigningKeys(t *testing.T) {
 	calls("a remembered failure", 4)
 	r.clock.advance(31 * time.Second)
 	works("after 30 seconds")
+}
+
+// A key its company marks for something else signs nothing.
+func TestKeyMarkedForAnotherUse(t *testing.T) {
+	t.Parallel()
+	for use, ok := range map[string]bool{"sig": true, "enc": false} {
+		r := newRig(t)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.company.Issuer+"/keys", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := oidctest.Client(t, r.company).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var set struct {
+			Keys []map[string]any `json:"keys"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&set)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range set.Keys {
+			k["use"] = use
+		}
+		body, err := json.Marshal(set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.company.Answer("/keys", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) })
+		_, err = r.signIn(t, ana(nil))
+		if ok && err != nil || !ok && (err == nil || !strings.Contains(err.Error(), "unknown key")) {
+			t.Errorf("a key for %q: %v", use, err)
+		}
+	}
 }
 
 // How the client proves itself at the token address.

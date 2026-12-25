@@ -7,8 +7,10 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,7 +139,13 @@ func TestRunRefusesABadSetting(t *testing.T) {
 // and the local stack's exception opens only the host it names.
 func TestCompaniesArePublicOnly(t *testing.T) {
 	t.Parallel()
-	for name, dev := range map[string]string{"production": "", "with a stand-in company": "standin.test:8443=127.0.0.1:1"} {
+	var asked atomic.Int32
+	standIn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer standIn.Close()
+	for name, dev := range map[string]string{"production": "", "with a stand-in company": "standin.test:8443=" + standIn.Listener.Addr().String()} {
 		m := settings(t)
 		if dev != "" {
 			m["NAVA_PORTAL_ORIGIN_SCHEME"], m["NAVA_PORTAL_DEV_IDP_HOSTS"] = "http", dev
@@ -164,8 +172,8 @@ func TestCompaniesArePublicOnly(t *testing.T) {
 			}
 		}
 		if dev != "" {
-			if err := at("http://standin.test:8443"); err == nil || errors.Is(err, telemetry.ErrEgressRefused) {
-				t.Errorf("the stand-in company: err = %v, want a failed connection", err)
+			if err := at("http://standin.test:8443/realms/standin-company"); err == nil || asked.Load() != 1 {
+				t.Errorf("the stand-in company was asked %d times, want once: err = %v", asked.Load(), err)
 			}
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"math/big"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,6 +22,11 @@ import (
 const (
 	skew            = 30 * time.Second // as for staff tokens
 	maxSubjectBytes = 255              // OpenID Connect Core section 2
+
+	// maxRSABits is crypto/tls's limit too. A check's time grows with the square
+	// of the key's length and no deadline stops it, so without a limit one
+	// company could keep this service busy for every tenant (E3-7).
+	maxRSABits = 8192
 )
 
 type keySet struct{ set jwk.Set }
@@ -152,8 +158,12 @@ func fits(k jwk.Key, alg jwa.SignatureAlgorithm) bool {
 		crv, _ := ec.Crv()
 		return crv == jwa.P256()
 	}
-	_, ok := k.(jwk.RSAPublicKey)
-	return ok
+	pub, ok := k.(jwk.RSAPublicKey)
+	if !ok {
+		return false
+	}
+	n, ok := pub.N()
+	return ok && new(big.Int).SetBytes(n).BitLen() <= maxRSABits
 }
 
 func claimCause(err error) string {

@@ -123,8 +123,8 @@ The page never says why. The log line `company sign-in refused` has `tenant_id`,
 |---|---|
 | `state` | the attempt is unknown, already used, older than ten minutes, from another browser, or came back for another connection |
 | `company_error` | the company's page sent the person back with an error, for example because they pressed Cancel |
-| `token` | the company's answer failed a check; `cause` names it |
-| `connection_off` | the connection, its customer company or company sign-in is off, or the connection was changed meanwhile |
+| `token` | the company's answer failed a check; `cause` names it. Also when the connection's issuer or client id was changed while the person was at the company (`company_error` if the company names its old issuer in its answer) |
+| `connection_off` | the connection, its customer company or company sign-in is off, or the connection's issuer or client id was changed during the callback itself |
 | `domain` | the person's mail domain is not accepted there, or is blocked |
 | `person` | the person is disabled, or nobody we know and new people are not let in |
 | `consent` | the tenant's consent text changed meanwhile |
