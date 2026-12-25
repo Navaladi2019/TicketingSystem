@@ -18,6 +18,8 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 >
 > **Amended by [[ADR-019-A3-actions-on-the-record-type]]** (ACCEPTED 2026-12-17, TICK-1595): there is no shared document and no `ontology_versions`. Each record type has its own document with its actions and rule sets (D1, D2, D4, D8), and a workflow version pins one version of it (D9). A hidden field in an action's criteria refuses (D5, D6), a new condition checks that a person is in the chosen team (D7), and an AI step is checked against two versions of the action (D13). D3 and D12 change slightly. Where they differ, A3 wins. Below, read "the ontology" as "the record type's document".
 
+> **Amended by [[ADR-019-A2-unfinished-links-and-load]]** (ACCEPTED 2026-12-25, TICK-1592): two lists, finished and paused states, replace the list of open states (D2), and a person's load is what is on neither (D8). Its part on links (D3, D7, D9) is set aside and changes nothing here.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
 **What changes:** a customer's administrator describes their business once: which kinds of records exist, how they relate, and which named actions may be taken on them. Workflows (automatic steps that run after a change), ticket assignment and AI steps (where an AI model suggests what to do inside a workflow) all use that one description. Workflows can also start on a date, such as 30 days before a contract ends.

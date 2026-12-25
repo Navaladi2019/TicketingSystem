@@ -410,6 +410,8 @@
         children:
           - page: adr/adr-019-a1.md
             label: "A1: fair assignment"
+          - page: adr/adr-019-a2.md
+            label: "A2: finished and paused work, and load"
           - page: adr/adr-019-e1.md
             label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
