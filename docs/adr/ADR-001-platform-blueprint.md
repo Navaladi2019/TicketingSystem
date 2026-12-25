@@ -182,6 +182,8 @@ temporal custom server module: go.temporal.io/server v1.28.4 + go.temporal.io/ap
 
 **Command inspection (TA-B3, adopted as written; its continue-as-new clause is replaced by erratum E1, below):**
 
+> **Amended by [[ADR-024-workflow-builder-and-run-view]] D7:** `nava-worker` may also call `DescribeWorkflowExecution`, on an id with the `t:<tenant>:` prefix.
+
 > "The Authorizer also inspects `CallTarget.Request` for `RespondWorkflowTaskCompleted` from `nava-worker`. It decodes the task token's `WorkflowId`. It denies the call if any `StartChildWorkflowExecution`, `SignalExternalWorkflowExecution` or `RequestCancelExternalWorkflowExecution` command targets a workflow id whose tenant prefix differs, or if a `ContinueAsNewWorkflowExecution` command changes the workflow id. CI-6 asserts both the deny and the allow path."
 
 A denied task retries until someone acts, so **each deny raises an alert** that includes the certificate, the workflow id and the command.
@@ -225,6 +227,8 @@ A denied task retries until someone acts, so **each deny raises an alert** that 
 > **Amended by [[ADR-017-outside-users]].**
 >
 > **Amended by [[ADR-016-operator-tenant-management]] D1:** adds the role `nava_tenant_list` and the allow-listed policies `tenants_list` and `email_domain_list`, both `FOR SELECT`.
+>
+> **Amended by [[ADR-024-workflow-builder-and-run-view]]:** `nava_app` may update `closed_at` and `outcome` of its own tenant's open `workflow_ref` rows, and close one only as `stopped`.
 
 **Global settings (first migration):**
 - `REVOKE ALL ON DATABASE nava FROM PUBLIC`

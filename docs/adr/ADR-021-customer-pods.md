@@ -14,6 +14,8 @@ amends: "ADR-001 A.2 and A.3 (one Temporal namespace per pod; a restart kind; ne
 
 **Status: ACCEPTED, 2026-12-16** by the Solution Architect, after the CTO closed the debate and the comprehension check. Security and Postgres approved with conditions, and the Technical Architect asked for three text fixes. The CTO ruled on signal order. Every condition is included ("Conditions", below).
 
+> **Corrected by [ADR-021-E1](ADR-021-E1-position-fence-and-failed-runs.md):** a late attempt can't move a saved position backwards, and a failed run closes its row. Changes "Saving workflow positions" and R10.
+
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md), A1-5 and A1-6.** D7: user requests take the fence only for a tenant that is being moved, not on every transaction. The 5% speed gate (P5) is dropped.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
@@ -71,7 +73,7 @@ This may ship before the first customer, so it is specified here in full.
 
 | Rule | Detail |
 |---|---|
-| **Position** | Each time `NextStep` returns a step, it also writes to the run's `workflow_ref` row: the step, its cause, when the wait ends, `definition_version_id` and `signal_taken_seq`. The database sets the time. `position_tracked` marks rows that have this. **A move can't open while the tenant has an open run without it** |
+| **Position** | Each time `NextStep` returns a step, it also writes to the run's `workflow_ref` row: the step, its cause, when the wait ends, `definition_version_id` and `signal_taken_seq`. The database sets the time. `position_tracked` marks rows that have this. *(ADR-021-E1: the write also stores where its walk began and its time and attempt, and a late attempt changes nothing.)* **A move can't open while the tenant has an open run without it** |
 | **Definition version** | Today it is only in the start row, which purge deletes after 7 days |
 | **Last signal taken** | `signal_taken_seq` is the number of the last signal the run **used or dropped**. A continue-as-new (a long run starting again under the same id) keeps it |
 | **Every signal has its own number** | TICK-1345 numbers them from a counter in the run's own row, `workflow_ref.signal_seq`, and a start is 0. Its migration sets the counter for runs that are already open. **New here:** a unique index on `outbox (tenant_id, target_key, target_seq)` for rows that target an interpreter run, so the database refuses a repeated number |
@@ -136,7 +138,7 @@ RFC §10 has all of them. These guard the conditions:
 | R7 | Every pod holds the key for `*.in.<domain>`, so one leaked key can impersonate all webhook addresses | Security & Multi-Tenancy Reviewer | Pods are built |
 | R8 | The 5 and 4 minutes are estimates | Solution Architect | SP-M3 or SP-M5 misses |
 | R9 | If the job dies between steps 6 and 8, the tenant is down until an operator starts the job again. An alert fires after a minute. All reviewers accept this: down is safer than open in two pods | Technical Lead | It happens once |
-| R10 | Runs that failed in Temporal never close their `workflow_ref` row, so their untaken signals are kept | Technical Lead | Any row open for over 31 days |
+| R10 | Runs that failed in Temporal never close their `workflow_ref` row, so their untaken signals are kept. *(Replaced by ADR-021-E1: a failed run closes its row; a run ended from outside does so when its wait ends, at most 30 days later)* | Technical Lead | Any row open for over 31 days |
 
 ## Rejected options
 

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 explained: workflow builder and run view</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-024 · issue TICK-1563 · from RFC-050 · if this page and the ADR disagree, the ADR wins</span>
+
+<h1>Draw a workflow, see what it did, and stop or retry it</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Let a customer's administrator build a workflow (a series of automatic steps, such as "assign, wait two days, escalate") on a screen. Let staff see on a ticket what its workflow is doing and how it ended.</dd>
+<dt>Today</dt><dd>A workflow can only be sent to us as a hand-written file. When one fails, nothing says so: it looks as if it is still running. Only our own operators can stop one.</dd>
+<dt>What's new</dt><dd>A drawing screen, with a list view that works by keyboard alone. A check that names every problem before publishing. The workflow's state on each ticket. Buttons for administrators to stop a running workflow, or to retry a failed one.</dd>
+<dt>Who is affected</dt><dd>Administrators who set up workflows, and staff who work on tickets. The person who raised a request sees nothing new in this release. No customer uses the product yet, so nothing has to be converted.</dd>
+<dt>Risks</dt><dd>A state such as "failed" can hint at something a person isn't allowed to see. A workflow that our operators end can look as if it is still waiting, for up to 30 days. We haven't yet tested whether the storage is fast enough with 800,000 records.</dd>
+<dt>How we'll know it worked</dt><dd>A whole workflow can be built by keyboard. A stopped workflow never writes again. A retry never makes the same change twice. People see only what they are allowed to see. Each of these gets an automatic test.</dd>
+</dl>
+
+<h2>2. The problem in more detail</h2>
+<figure><svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="From drawing a workflow to seeing and controlling its runs" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="120" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="70.0" y="44.0" text-anchor="middle" font-weight="700">Draw</text><text x="70.0" y="62.0" text-anchor="middle">screen or list</text><line x1="130" y1="48" x2="165" y2="48" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="165" y="20" width="120" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="225.0" y="44.0" text-anchor="middle" font-weight="700">Check</text><text x="225.0" y="62.0" text-anchor="middle">every problem</text><line x1="285" y1="48" x2="320" y2="48" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="320" y="20" width="120" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="380.0" y="44.0" text-anchor="middle" font-weight="700">Publish</text><text x="380.0" y="62.0" text-anchor="middle">a new version</text><line x1="440" y1="48" x2="475" y2="48" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="475" y="20" width="215" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="582.5" y="44.0" text-anchor="middle" font-weight="700">Runs</text><text x="582.5" y="62.0" text-anchor="middle">one per ticket or record</text><line x1="582" y1="76" x2="582" y2="125" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="475" y="125" width="215" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="582.5" y="149.0" text-anchor="middle" font-weight="700">Where is it? How did it end?</text><text x="582.5" y="167.0" text-anchor="middle">on the ticket</text><line x1="475" y1="153" x2="440" y2="153" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="320" y="125" width="120" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="380.0" y="149.0" text-anchor="middle" font-weight="700">Stop</text><text x="380.0" y="167.0" text-anchor="middle">an open run</text><rect x="165" y="125" width="120" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="225.0" y="149.0" text-anchor="middle" font-weight="700">Retry</text><text x="225.0" y="167.0" text-anchor="middle">a failed run</text><line x1="320" y1="165" x2="285" y2="165" stroke="#59636e" stroke-width="1.5"/></svg><figcaption>Drawing and publishing are for administrators. Staff see the state on the ticket. Only administrators can stop or retry.</figcaption></figure>
+<ul>
+<li><strong>Failures are invisible.</strong> Our workflow engine (Temporal, open-source software that keeps long work alive) knows that a run failed. Our own database doesn't, and that is what screens read. We reproduced this.</li>
+<li><strong>A wrong workflow can't be stopped</strong> by the customer. It may act for up to 30 more days.</li>
+<li><strong>Showing progress can leak.</strong> If a workflow takes the path "salary above 100,000", showing that path tells the reader something about a salary they may not see.</li>
+</ul>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Our own screen, drawn with React Flow</strong> (a free drawing library), on our own engine</td><td><span class="good">Chosen.</span> It worked under our browser security rules with 200 steps.</td></tr>
+<tr><td>The ready-made Workflow Builder editor</td><td><span class="bad">Rejected.</span> It broke our browser security rules 48 times, is more than twice as large, and brings a second file format.</td></tr>
+<tr><td>Its engine instead of ours</td><td><span class="bad">Rejected.</span> It copies customers' data into the engine's history. Ours keeps only ids there.</td></tr>
+<tr><td>GoRules, an engine for decision tables</td><td><span class="bad">Not now.</span> It needs a kind of software base we don't use. We look again when our own tables can't express a rule.</td></tr>
+<tr><td>A list only, no drawing</td><td><span class="bad">Rejected.</span> Branches are hard to follow in a list. The list is still there as a second view.</td></tr>
+<tr><td>Stop a run through the engine, not the database</td><td><span class="bad">Rejected.</span> A change already on its way could still be saved after the screen said "stopped".</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<h3>What each person sees</h3>
+<table><thead><tr><th>Person</th><th>Sees</th><th>Can do</th></tr></thead><tbody>
+<tr><td>Staff who can read the ticket</td><td>Name, state and result, such as "Finished: Approved"</td><td>Nothing</td></tr>
+<tr><td>Administrator</td><td>Also the steps, times and reasons. Steps that would reveal a hidden field are left out</td><td>Stop, retry, build and publish</td></tr>
+<tr><td>Auditor</td><td>The same as an administrator, for records they can read. <strong>This is a new right</strong></td><td>Nothing</td></tr>
+<tr><td>The person who raised the request</td><td>Nothing in this release</td><td>Nothing</td></tr>
+</tbody></table>
+
+<p>If a result is hidden from someone, the ticket says "Finished", exactly as if there were no result. The builder warns the author when that will happen to some readers.</p>
+
+<h3>Stopping a run</h3>
+<figure><svg viewBox="0 0 700 215" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stopping while a step is writing: two possible orders" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">The step came first</text><rect x="10" y="32" width="210" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="115.0" y="62.0" text-anchor="middle" font-weight="700">Step saves its change</text><line x1="220" y1="57" x2="250" y2="57" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="250" y="32" width="210" height="50" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="355.0" y="62.0" text-anchor="middle" font-weight="700">Stop waits, then applies</text><line x1="460" y1="57" x2="490" y2="57" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="490" y="32" width="200" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="590.0" y="62.0" text-anchor="middle" font-weight="700">Change stays, run stopped</text><text x="10" y="122" font-weight="700">The stop came first</text><rect x="10" y="134" width="210" height="50" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="115.0" y="164.0" text-anchor="middle" font-weight="700">Stop applies</text><line x1="220" y1="159" x2="250" y2="159" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="250" y="134" width="210" height="50" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="355.0" y="164.0" text-anchor="middle" font-weight="700">Step finds the run closed</text><line x1="460" y1="159" x2="490" y2="159" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="490" y="134" width="200" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="590.0" y="164.0" text-anchor="middle" font-weight="700">Nothing is written</text></svg><figcaption>The database puts the two in order. There is no third case in which a change appears after "stopped".</figcaption></figure>
+<p>Stopping is final, and nothing is undone. Changes already made stay, and so do other workflows it started. The confirmation says so.</p>
+
+<h3>Retrying a failed run</h3>
+<p>The retry starts at the step that failed. It uses the first run's key, a unique value the database accepts only once, so a change that was already saved isn't made again. Each failed run can be retried once, only by a person, and never if it was stopped for starting other workflows without end.</p>
+
+<h3>Two safeguards behind the screens</h3>
+<ul>
+<li><strong>An old, delayed save can't overwrite a newer one.</strong> Each save says which step it continues from. If the run has moved on, the save is refused. We don't rely on clocks for this, because a clock can be set back.</li>
+<li><strong>An hourly check finds runs that died silently.</strong> If we can't know how a run ended, we say "result not recorded". We don't guess that it failed.</li>
+</ul>
+
+<h2>5. How we get there</h2>
+<table><thead><tr><th>Phase</th><th>What</th><th>Waits for</th></tr></thead><tbody>
+<tr><td>1</td><td>See and stop runs</td><td>Two tasks on saving a run's step; the storage test; the screen design</td></tr>
+<tr><td>2</td><td>The builder</td><td>Three stories on actions and rules; the screen design</td></tr>
+<tr><td>3</td><td>An overview of all runs, and retry</td><td>Phase 1</td></tr>
+<tr><td>4</td><td>AI writes a first draft, a person publishes</td><td>Its own decision</td></tr>
+</tbody></table>
+<p><strong>At the upgrade,</strong> all old workflow programs are stopped before new ones start. The stop button appears only when every program respects it, and retry one release later.</p>
+
+<h2>6. What we accept</h2>
+<table><thead><tr><th>Risk</th><th>Why it is acceptable</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>A state can hint at something hidden</td><td>Only that a run failed or can't be retried, never a value. Rated low by the security reviewer</td><td>A customer treats that as confidential</td></tr>
+<tr><td>A run ended by our operators may show "waiting" for up to 30 days</td><td>Finding it sooner would need a call that can't be limited to one customer</td><td>Operators do this regularly</td></tr>
+<tr><td>A stopped run may sleep in the engine for up to 30 days</td><td>It can't change anything</td><td>More than 5% of open runs there are stopped ones</td></tr>
+<tr><td>A retry acts on a ticket that may have changed</td><td>The screen says so first</td><td>A retry causes a wrong change</td></tr>
+<tr><td>An administrator can't stop a run that is hidden from them</td><td>They can switch the workflow off, and our operators can end the run</td><td>It happens once</td></tr>
+<tr><td>After 30 days, an audit entry no longer tells which workflow was stopped</td><td>It still names the person and the ticket</td><td>An auditor needs it</td></tr>
+</tbody></table>
+<p>The full list is in the ADR and in the project's register of accepted risks. No new cost is proposed.</p>
+
+<h2>7. The evidence</h2>
+<table><thead><tr><th>What we tested</th><th>Result</th></tr></thead><tbody>
+<tr><td>Drawing 200 steps under our browser security rules</td><td>React Flow: no violation. Workflow Builder: 48</td></tr>
+<tr><td>Recording a failed run without breaking runs that are already going</td><td>Works, with two conditions, both now part of the decision</td></tr>
+<tr><td>Stopping and writing at the same moment, in both orders</td><td>As in the picture above (PostgreSQL 16.10)</td></tr>
+<tr><td>Whether one customer could stop, lock or read another's run through the database</td><td>No. The program can't reopen a finished run either</td></tr>
+<tr><td>Two retries at the same moment</td><td>One starts</td></tr>
+<tr><td>Eleven cases of late and repeated saves</td><td>Every late one is refused, every real one accepted</td></tr>
+<tr><td><strong>Speed with 800,000 records</strong></td><td><strong>Not tested yet.</strong> It must pass before the step history is built. If it fails, we keep only the current step</td></tr>
+</tbody></table>
+<p>These were small checks of behaviour, not speed tests. The code isn't written yet, so there are no tests turned from red to green. The ADR lists the tests the code must pass.</p>
+</main></body></html>

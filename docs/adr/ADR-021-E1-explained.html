@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-021 erratum E1 explained: a saved step never goes backwards</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-021-E1 · issue TICK-1563 · ships with ADR-024 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>A run's saved step never goes backwards</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Always know the right step of every running workflow (a series of automatic steps on a ticket), so that it can carry on from there.</dd>
+<dt>Today</dt><dd>ADR-021 decided to save the step each run is on, so that a customer can be moved to another copy of our platform. It isn't built yet. The text didn't say what happens if a delayed save arrives after a newer one.</dd>
+<dt>What's new</dt><dd>Every save says which step it continues from. If the run has moved on, the save is refused. And a workflow that fails is now recorded as failed, where before it looked open for good.</dd>
+<dt>Who is affected</dt><dd>Nobody notices anything. It adds to one planned task, TICK-1589.</dd>
+<dt>Risks</dt><dd>A run that our operators end by hand still looks open until its current wait ends, at most 30 days.</dd>
+<dt>How we'll know it worked</dt><dd>A test holds one save back, lets newer ones pass, then releases it. The saved step must not change.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<p>If a save gets no answer in time, it is tried again. The first try may still arrive later. Without a rule, it would overwrite the newer step. A customer moved to another copy of the platform at that moment would continue at the wrong step.</p>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Compare steps: a save must continue from the saved step</strong></td><td><span class="good">Chosen.</span> Times are compared only between tries of the same piece of work.</td></tr>
+<tr><td>Compare times only</td><td><span class="bad">Rejected.</span> A computer's clock can be set back. The real next save would then look old, be refused ten times, and a healthy run would fail.</td></tr>
+<tr><td>Leave it to the task that builds it</td><td><span class="bad">Rejected.</span> ADR-021 is the text that later work on moving customers relies on.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 700 235" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A late save is refused because the run has moved on" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">What the run does</text><rect x="10" y="32" width="150" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="85.0" y="62.0" text-anchor="middle" font-weight="700">Step A saved</text><line x1="160" y1="57" x2="200" y2="57" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="200" y="32" width="190" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="295.0" y="53.0" text-anchor="middle" font-weight="700">Step B saved</text><text x="295.0" y="71.0" text-anchor="middle">continues from A</text><line x1="390" y1="57" x2="430" y2="57" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="430" y="32" width="190" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="525.0" y="53.0" text-anchor="middle" font-weight="700">Step C saved</text><text x="525.0" y="71.0" text-anchor="middle">continues from B</text><text x="10" y="135" font-weight="700">A delayed first try of "step B" arrives now</text><rect x="200" y="150" width="190" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="295.0" y="174.0" text-anchor="middle" font-weight="700">Save "step B"</text><text x="295.0" y="192.0" text-anchor="middle">continues from A</text><line x1="390" y1="178" x2="430" y2="178" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="430" y="150" width="260" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="560.0" y="174.0" text-anchor="middle" font-weight="700">Refused: the run is at C, not at A</text><text x="560.0" y="192.0" text-anchor="middle">nothing changes</text></svg><figcaption>Workflows have no loops, so a run is never at A again. An old save can't fit.</figcaption></figure>
+<ul>
+<li><strong>A refused save changes nothing,</strong> including the note of which messages the run has used. It never reports success.</li>
+<li><strong>After a move,</strong> the run starts again at its saved step, so its first save fits.</li>
+<li><strong>A failed run is closed as failed.</strong> An hourly check closes runs that ended without telling us.</li>
+</ul>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. The task that saves the step builds this at the same time. We accept that a run ended by hand keeps its unused messages, which hold only ids, until its wait ends. We look again if any run stays open for more than 31 days.</p>
+
+<h2>6. The evidence</h2>
+<p>We checked the rule in the database (PostgreSQL 16.10) on eleven cases: late tries, repeats, a clock set back, and a run that was paused in between. Every late save was refused and every real one accepted. The full test with a really delayed save comes with the code.</p>
+</main></body></html>
