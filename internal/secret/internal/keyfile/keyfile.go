@@ -37,7 +37,7 @@ func Encode(blockType string, b Block) []byte {
 // anything in it except blocks of blockType, as Encode writes them, and white
 // space around them.
 func Read(path, blockType string) ([]Block, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the operator configures the path
 	if err != nil {
 		return nil, fmt.Errorf("key file: %w", err) // names the path
 	}

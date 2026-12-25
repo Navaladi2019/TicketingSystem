@@ -68,7 +68,7 @@ func Seal(pub PublicKey, tenant uuid.UUID, id Ref, kind Kind, version int, v Val
 	}
 	return Sealed{
 		Tenant: tenant, ID: id, Kind: kind, Version: version,
-		Ciphertext: aead.Seal(nil, nil, *v.p.b, ValueAAD(tenant, id, version, kind)),
+		Ciphertext: aead.Seal(nil, nil, *v.p.b, ValueAAD(tenant, id, version, kind)), //nolint:gosec // G407: this AEAD makes a random nonce itself and takes none
 		Wraps:      []Wrap{wrap},
 	}, nil
 }
@@ -88,7 +88,7 @@ func WrapInfo(tenant uuid.UUID, id Ref, version int, kekID string) []byte {
 func bind(fields ...string) []byte {
 	var b []byte
 	for _, f := range fields {
-		b = binary.BigEndian.AppendUint32(b, uint32(len(f)))
+		b = binary.BigEndian.AppendUint32(b, uint32(len(f))) //nolint:gosec // G115: ids and short names, far below 4 GiB
 		b = append(b, f...)
 	}
 	return b

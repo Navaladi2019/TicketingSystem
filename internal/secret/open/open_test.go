@@ -356,7 +356,7 @@ func TestOpenerNeverPrints(t *testing.T) {
 				if strings.Contains(out, strings.Trim(fmt.Sprintf(format, seed), "[]")) && c != 'T' && c != 'p' {
 					t.Errorf("%s of a %s shows the key", format, name)
 				}
-				if strings.Contains(out, strings.Trim(fmt.Sprint(seed), "[]")) {
+				if strings.Contains(out, strings.Trim(fmt.Sprintf("%d", seed), "[]")) {
 					t.Errorf("%s of a %s shows the key as numbers", format, name)
 				}
 			}

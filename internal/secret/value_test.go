@@ -142,7 +142,7 @@ func holders(v secret.Value) map[string]any {
 // leaked reports whether out shows the marker the way fmt would print its bytes
 // with the same format, as text, or as a list of numbers.
 func leaked(out, format string) bool {
-	forms := []string{marker, strings.Trim(fmt.Sprint([]byte(marker)), "[]")}
+	forms := []string{marker, strings.Trim(fmt.Sprintf("%d", []byte(marker)), "[]")}
 	for _, a := range []any{marker, []byte(marker)} {
 		if s := strings.Trim(fmt.Sprintf(format, a), "[]"); s != "" {
 			forms = append(forms, s)
