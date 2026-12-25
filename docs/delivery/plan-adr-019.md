@@ -15,7 +15,7 @@ owner: Technical Lead
 >
 > **Revised 2026-12-25 for ADR-019-A2 (TICK-1650), lists and load only.** A record type's document lists its `finished_states` and its `paused_states`, in place of A1's one list of open states. `least_open` picks the person with the fewest records on neither list (D-19-19). No task is added, moved or released, and the estimate stays. A2-n and A2-Tn are its rules and tests. Its links part is set aside, and nothing here plans it.
 
-> **Order, 2026-12-25 ([PLAN-024](plan-adr-024.md), D-24-1):** the run view (S85, TICK-1677) goes between S80 and S81 if it can start when S80 merges. Whichever of S85 and S81 comes second joins the two up (D-24-5).
+> **Order, 2026-12-25 ([PLAN-024](plan-adr-024.md), D-24-1):** the run view (S89, TICK-1677) goes between S80 and S81, after the secret store (S85, TICK-1661, PLAN-023). Whichever of S89 and S81 comes second joins the two up (D-24-5).
 
 ## Summary
 
