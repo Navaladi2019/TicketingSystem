@@ -2,6 +2,7 @@ package a2a_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -192,6 +193,22 @@ func TestOversizedResponse(t *testing.T) {
 	_, _, err := a.FetchCard(t.Context(), url)
 	wantCode(t, err, external.CodeTooLarge)
 
+	// A small gzip answer that unpacks to more than the cap.
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	_, _ = io.WriteString(zw, big)
+	if err := zw.Close(); err != nil || packed.Len() >= limit {
+		t.Fatalf("packed to %d bytes, want under the cap: %v", packed.Len(), err)
+	}
+	url = serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(packed.Bytes())
+	})
+	for _, call := range calls(a, cardFor(url)) {
+		_, err := call(t.Context())
+		wantCode(t, err, external.CodeTooLarge)
+	}
+
 	exact := `{"id":"t-1","contextId":"c","status":{"state":"TASK_STATE_WORKING"}}`
 	exact += strings.Repeat(" ", limit-len(exact))
 	must[external.Snapshot](t)(a.Get(t.Context(), cardFor(answer(t, http.StatusOK, exact)), "t-1"))
@@ -208,7 +225,7 @@ func TestRedirectNotFollowed(t *testing.T) {
 			w.Header().Set("Location", target+"/"+remote)
 			w.WriteHeader(status)
 		})
-		a, _ := local(t, as("reg-A"))
+		a, _ := local(t, as("reg-A", url))
 		for op, call := range calls(a, cardFor(url)) {
 			_, err := call(t.Context())
 			wantCode(t, err, external.CodeEndpointRefused)
@@ -297,7 +314,7 @@ func TestRunTokenDoesNotComeBack(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 
 	ref := newReference(t)
-	a, spans := local(t, as("reg-A"))
+	a, spans := local(t, as("reg-A", ref.url))
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, start("ask", "m-1")))
 	noLeak(t, "Start", s, runToken)
 	s = must[external.Snapshot](t)(a.Continue(t.Context(), ref.card, external.ContinueRequest{
@@ -314,8 +331,8 @@ func TestRunTokenDoesNotComeBack(t *testing.T) {
 	task := `{"id":"t-1","contextId":"` + runKey + `",` + meta + `,"history":[` + message + `],
 		"status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{"messageId":"q-1","role":"ROLE_AGENT",` + meta + `,"parts":[{"text":"question",` + meta + `}]}},
 		"artifacts":[{"artifactId":"a-1","description":"` + runToken + `",` + meta + `,"parts":[{"text":"result","filename":"` + runToken + `",` + meta + `}]}]}`
-	cards := []*external.Card{ref.card,
-		cardFor(serve(t, func(w http.ResponseWriter, r *http.Request) {
+	urls := []string{ref.url,
+		serve(t, func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/message:send":
 				_, _ = io.WriteString(w, `{"task":`+task+`}`)
@@ -324,13 +341,15 @@ func TestRunTokenDoesNotComeBack(t *testing.T) {
 			default:
 				_, _ = io.WriteString(w, task)
 			}
-		})),
-		cardFor(answer(t, http.StatusInternalServerError, `{"error":{"message":"`+runToken+`"}}`)),
-		cardFor(answer(t, http.StatusBadGateway, runToken)),
-		cardFor(answer(t, http.StatusOK, `{"`+runToken+`":`)),
+		}),
+		answer(t, http.StatusInternalServerError, `{"error":{"message":"`+runToken+`"}}`),
+		answer(t, http.StatusBadGateway, runToken),
+		answer(t, http.StatusOK, `{"`+runToken+`":`),
 	}
-	for i, card := range cards {
-		for op, call := range calls(a, card) {
+	noSpanLeak(t, spans, runToken)
+	for i, url := range urls {
+		a, spans := local(t, as("reg-A", url))
+		for op, call := range calls(a, cardFor(url)) {
 			v, err := call(t.Context())
 			if i == 1 && err != nil {
 				t.Errorf("%s: %v", op, err)
@@ -340,8 +359,8 @@ func TestRunTokenDoesNotComeBack(t *testing.T) {
 				noLeak(t, op+"'s error", err, runToken)
 			}
 		}
+		noSpanLeak(t, spans, runToken)
 	}
-	noSpanLeak(t, spans, runToken)
 	noLeak(t, "the log", logs.String(), runToken)
 }
 
@@ -370,5 +389,18 @@ func TestNewRefusesANegativeCap(t *testing.T) {
 	tel, _ := newTelemetry(t)
 	if _, err := a2a.New(tel, a2a.Config{MaxBodyBytes: -1}); err == nil {
 		t.Error("no error")
+	}
+}
+
+func TestNewRefusesACredentialWithoutItsAddress(t *testing.T) {
+	t.Parallel()
+	tel, _ := newTelemetry(t)
+	for _, url := range []string{"", "agent.example.com", "https://u:p@agent.example.com", "https://agent.example.com?q=1"} {
+		if _, err := a2a.New(tel, as("reg-A", url)); err == nil {
+			t.Errorf("%q: no error", url)
+		}
+	}
+	if _, err := a2a.New(tel, a2a.Config{Credential: &a2a.Credential{BaseURL: "https://agent.example.com"}}); err == nil {
+		t.Error("no Wrap: no error")
 	}
 }

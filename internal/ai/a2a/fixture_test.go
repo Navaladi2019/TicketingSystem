@@ -195,8 +195,9 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.next.RoundTrip(r)
 }
 
-func as(name string) a2a.Config {
-	return a2a.Config{Credential: func(next http.RoundTripper) http.RoundTripper { return bearer{name, next} }}
+// as sends the bearer credential name to the agent at url.
+func as(name, url string) a2a.Config {
+	return a2a.Config{Credential: &a2a.Credential{BaseURL: url, Wrap: func(next http.RoundTripper) http.RoundTripper { return bearer{name, next} }}}
 }
 
 // local returns an adapter that may reach the test's servers on loopback. It

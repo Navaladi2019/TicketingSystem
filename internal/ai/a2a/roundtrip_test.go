@@ -21,7 +21,7 @@ import (
 func TestSync(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, start("sync", "m-1")))
 
 	if s.TaskID == "" || s.ContextID != runKey || s.State != external.StateCompleted {
@@ -41,7 +41,7 @@ func TestSync(t *testing.T) {
 func TestAsyncIsPolled(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	req := start("slow", "m-1")
 	req.Async = true
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, req))
@@ -66,7 +66,7 @@ func TestAsyncIsPolled(t *testing.T) {
 func TestInputRequiredRounds(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, start("ask", "m-0")))
 	sent, asked := []string{"m-0"}, []string{}
 	for _, round := range []string{"1", "2"} {
@@ -106,7 +106,7 @@ func TestInputRequiredRounds(t *testing.T) {
 func TestCancel(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	req := start("slow", "m-1")
 	req.Async = true
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, req))
@@ -116,7 +116,7 @@ func TestCancel(t *testing.T) {
 			t.Fatalf("%s cancel = %+v", call, got)
 		}
 	}
-	b, _ := local(t, as("reg-B"))
+	b, _ := local(t, as("reg-B", ref.url))
 	_, err := b.Cancel(t.Context(), ref.card, s.TaskID)
 	wantCode(t, err, external.CodeTaskNotFound)
 }
@@ -150,7 +150,7 @@ func TestCancelOfAnEndedTaskReadsIt(t *testing.T) {
 func TestFindByRunKey(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	s := must[external.Snapshot](t)(a.Start(t.Context(), ref.card, start("ask", "m-1")))
 	other := start("ask", "m-2")
 	other.RunKey = "another-run"
@@ -160,7 +160,7 @@ func TestFindByRunKey(t *testing.T) {
 	if len(found) != 1 || found[0].TaskID != s.TaskID || !slices.Contains(found[0].MessageIDs, "m-1") {
 		t.Errorf("found = %+v, want task %s with m-1", found, s.TaskID)
 	}
-	b, _ := local(t, as("reg-B"))
+	b, _ := local(t, as("reg-B", ref.url))
 	if found = must[[]external.Snapshot](t)(b.FindByRunKey(t.Context(), ref.card, runKey)); len(found) != 0 {
 		t.Errorf("another caller found %+v", found)
 	}
@@ -217,8 +217,9 @@ func TestRequiredProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	rest := a2asrv.NewRESTHandler(a2asrv.NewHandler(agent{}, a2asrv.WithCallInterceptors(callers{}, enforcer)))
-	card := cardFor(serve(t, rest.ServeHTTP))
-	a, _ := local(t, as("reg-A"))
+	url := serve(t, rest.ServeHTTP)
+	card := cardFor(url)
+	a, _ := local(t, as("reg-A", url))
 
 	s, err := a.Start(t.Context(), card, start("ask", "m-1"))
 	if err != nil {
@@ -246,7 +247,7 @@ func TestRequiredProfile(t *testing.T) {
 func TestStartOnTheWire(t *testing.T) {
 	t.Parallel()
 	ref := newReference(t)
-	a, _ := local(t, as("reg-A"))
+	a, _ := local(t, as("reg-A", ref.url))
 	req := start("ask", "m-1")
 	req.Async = true
 	req.Parts = append(req.Parts, external.Part{Data: json.RawMessage(`{"n":12345678901234567890}`)})

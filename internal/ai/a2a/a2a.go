@@ -44,12 +44,22 @@ const (
 
 // Config tunes an Adapter. The zero value is valid.
 type Config struct {
-	// Credential adds our outbound credential to the requests of one agent: it
-	// wraps the transport every request goes through, card fetches included.
-	// Nil sends none.
-	Credential func(http.RoundTripper) http.RoundTripper
+	// Credential is our outbound credential for one agent. Nil sends none.
+	Credential *Credential
 	// MaxBodyBytes caps one answer. Default 4 MiB.
 	MaxBodyBytes int64
+}
+
+// Credential is an outbound credential with the one address it belongs to
+// (ADR-023 D4).
+type Credential struct {
+	// BaseURL is the agent's address: external.Card's URL as it was when the
+	// credential was entered. A call to any other scheme, host, port or path
+	// is refused.
+	BaseURL string
+	// Wrap adds the credential to every request to BaseURL. Card fetches go
+	// without it.
+	Wrap func(http.RoundTripper) http.RoundTripper
 }
 
 // Adapter implements external.Agent.
@@ -79,7 +89,7 @@ func newAdapter(out *telemetry.OutboundClient, cfg Config) (*Adapter, error) {
 		a.maxBody = defaultMaxBodyBytes
 	}
 	if cfg.Credential != nil {
-		a.http = cfg.Credential(a.http)
+		a.http = cfg.Credential.Wrap(a.http)
 	}
 	return a, nil
 }

@@ -35,8 +35,8 @@ func TestFetchCard(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", base, err)
 		}
-		if string(card.Raw) != v1 || !card.PushNotifications || sum != sha256.Sum256([]byte(v1)) {
-			t.Errorf("%s: card = %s, push %v, sum %x", base, card.Raw, card.PushNotifications, sum)
+		if string(card.Raw) != v1 || !card.PushNotifications || card.URL != "https://agent.example.com" || sum != sha256.Sum256([]byte(v1)) {
+			t.Errorf("%s: card = %s, push %v, url %s, sum %x", base, card.Raw, card.PushNotifications, card.URL, sum)
 		}
 		first = sum
 	}

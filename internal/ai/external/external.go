@@ -35,6 +35,10 @@ type Agent interface {
 // pinned Raw is enough for every call.
 type Card struct {
 	Raw json.RawMessage
+	// URL is the address the card names, where every call but FetchCard goes.
+	// It may be on another host than the card. FetchCard sets it; the calls
+	// read the address from Raw.
+	URL string
 	// PushNotifications reports whether the agent says it can call us back.
 	// FetchCard sets it; the calls do not read it.
 	PushNotifications bool
