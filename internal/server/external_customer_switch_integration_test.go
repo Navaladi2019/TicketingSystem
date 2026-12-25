@@ -25,7 +25,8 @@ func (e *sessionEnv) switchCustomerOff(t *testing.T, c oaCustomer) {
 }
 
 func TestCustomerOffCutsOffEveryoneAtItsDomains(t *testing.T) {
-	for name, late := range map[string]bool{"signed in after the domain was accepted": false, "signed in before the domain was accepted": true} {
+	const after, before, invited = "signed in after the domain was accepted", "signed in before the domain was accepted", "invited under another company"
+	for _, name := range []string{after, before, invited} {
 		t.Run(name, func(t *testing.T) {
 			e := newSessionEnv(t)
 			p := uuid.New()
@@ -34,10 +35,15 @@ func TestCustomerOffCutsOffEveryoneAtItsDomains(t *testing.T) {
 				s outsideSession
 				c oaCustomer
 			)
-			if late { // registered under open registration or approval: no customer yet
+			switch name {
+			case before: // registered under open registration or approval: no customer yet
 				s = e.signIn(t, e.a.id, p, nil)
 				c = e.oaAddCustomer(t, "Customer Ltd", "customer.test")
-			} else {
+			case invited: // stored under a company that stays on
+				c = e.oaAddCustomer(t, "Customer Ltd", "customer.test")
+				other := uuid.MustParse(e.oaAddCustomer(t, "Other Ltd", "other.test").ID)
+				s = e.signIn(t, e.a.id, p, &other)
+			default:
 				c = e.oaAddCustomer(t, "Customer Ltd", "customer.test")
 				id := uuid.MustParse(c.ID)
 				s = e.signIn(t, e.a.id, p, &id)
