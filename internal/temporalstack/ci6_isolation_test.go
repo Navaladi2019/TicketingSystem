@@ -185,7 +185,7 @@ func TestCI6_PlatformCertificateRejectedAtInternodeHandshake(t *testing.T) {
 			"-ca", "/c/ca.pem", "-cert", "/c/client.pem", "-key", "/c/client.key", "-timeout", "5s")
 	}
 	ports := []string{"7234", "7235", "7239"}
-	cns := []string{"internode", "nava-worker", "nava-relay", "nava-core", "nava-operator", "temporal-system"}
+	cns := []string{"internode", "nava-worker", "nava-relay", "nava-core", "nava-operator", "nava-offboard", "temporal-system"}
 	// Every probe is its own throwaway container and reads nothing another
 	// changes, so all of them run at once (TICK-153 O9): one at a time they
 	// took most of the CI-6 suite's time.
