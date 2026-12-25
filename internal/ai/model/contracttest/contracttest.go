@@ -1,0 +1,159 @@
+// Package contracttest is the suite every model.Provider must pass.
+package contracttest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model/fake"
+)
+
+// Factory returns a provider that answers with the scripted steps, and the
+// model to call through it.
+type Factory func(t *testing.T, steps ...fake.Step) (model.Provider, model.ModelRef)
+
+// Run runs the suite.
+func Run(t *testing.T, newProvider Factory) {
+	t.Helper()
+	request := func(ref model.ModelRef) model.ChatRequest {
+		ref.Price = model.Price{Input: 1_000_000, Output: 2_000_000}
+		return model.ChatRequest{Model: ref, Messages: []model.Message{
+			{Role: model.RoleSystem, Text: "Triage the ticket."},
+			{Role: model.RoleUser, Text: "The printer <3rd floor> is on fire"},
+		}}
+	}
+	wantCode := func(t *testing.T, resp model.ChatResponse, err error, code model.ErrorCode) {
+		t.Helper()
+		pe, ok := errors.AsType[*model.ProviderError](err)
+		if !ok || pe.Code != code {
+			t.Fatalf("error = %v, want code %s", err, code)
+		}
+		if resp.Usage = (model.Usage{}); !reflect.DeepEqual(resp, model.ChatResponse{}) {
+			t.Errorf("a failed call returned more than usage: %+v", resp)
+		}
+	}
+
+	t.Run("text and usage", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{
+			Expect: fake.Expect{Model: "contract", LastRole: model.RoleUser, LastContains: "<3rd floor>"},
+			Reply:  fake.Reply{Text: "hardware", InputTokens: 100, OutputTokens: 7},
+		})
+		got, err := p.Chat(t.Context(), request(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := model.ChatResponse{
+			Message: model.Message{Role: model.RoleAssistant, Text: "hardware"},
+			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: 114},
+			Finish:  model.FinishStop,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("response = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("usage is estimated when none is reported", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Text: "hardware"}})
+		got, err := p.Chat(t.Context(), request(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u := got.Usage; !u.Estimated || u.InputTokens == 0 || u.OutputTokens == 0 || u.CostMicros == 0 {
+			t.Errorf("usage = %+v, want non-zero estimates", u)
+		}
+	})
+
+	t.Run("tool call round trip", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t,
+			fake.Step{
+				Expect: fake.Expect{Tools: []string{"get_ticket", "ping"}},
+				Reply:  fake.Reply{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "get_ticket", Arguments: json.RawMessage(`{"key":"INC-1"}`)}}},
+			},
+			fake.Step{
+				Expect: fake.Expect{LastRole: model.RoleTool, LastContains: "on fire"},
+				Reply:  fake.Reply{Text: "P1"},
+			})
+		req := request(ref)
+		req.Tools = []model.ToolSpec{
+			{Name: "get_ticket", Description: "Reads a ticket", Parameters: json.RawMessage(`{"type":"object"}`)},
+			{Name: "ping"},
+		}
+		got, err := p.Chat(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Finish != model.FinishToolCalls || len(got.ToolCalls) != 1 || !reflect.DeepEqual(got.ToolCalls, got.Message.ToolCalls) {
+			t.Fatalf("response = %+v, want one tool call", got)
+		}
+		if c := got.ToolCalls[0]; c.ID != "c1" || c.Name != "get_ticket" || string(c.Arguments) != `{"key":"INC-1"}` {
+			t.Fatalf("call = %+v", c)
+		}
+		req.Messages = append(req.Messages, got.Message, model.Message{Role: model.RoleTool, ToolCallID: "c1", Text: "printer on fire"})
+		if got, err = p.Chat(t.Context(), req); err != nil || got.Message.Text != "P1" {
+			t.Fatalf("second turn = %+v, %v", got, err)
+		}
+	})
+
+	t.Run("output schema", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t,
+			fake.Step{Reply: fake.Reply{Text: `{"priority":"P1"}`}},
+			fake.Step{Reply: fake.Reply{Text: `{"priority":"P9"}`, InputTokens: 10, OutputTokens: 5}})
+		req := request(ref)
+		req.OutputSchema = json.RawMessage(`{"type":"object","required":["priority"],"properties":{"priority":{"enum":["P1","P2"]}}}`)
+		if got, err := p.Chat(t.Context(), req); err != nil || got.Message.Text != `{"priority":"P1"}` {
+			t.Fatalf("matching answer = %+v, %v", got, err)
+		}
+		got, err := p.Chat(t.Context(), req)
+		if got.Usage.InputTokens != 10 || got.Usage.OutputTokens != 5 {
+			t.Errorf("usage of the failed attempt = %+v, want 10 and 5", got.Usage)
+		}
+		wantCode(t, got, err, model.CodeSchema)
+	})
+
+	for _, code := range []model.ErrorCode{
+		model.CodeTimeout, model.CodeRateLimited, model.CodeAuth, model.CodeBadRequest,
+		model.CodeSchema, model.CodeTooLarge, model.CodeUpstream,
+	} {
+		t.Run("error "+string(code), func(t *testing.T) {
+			t.Parallel()
+			p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Error: code}})
+			got, err := p.Chat(t.Context(), request(ref))
+			wantCode(t, got, err, code)
+		})
+	}
+
+	// No step is scripted, so a request that is sent fails the test.
+	t.Run("refused before sending", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t)
+		req := request(ref)
+		req.MaxOutputTokens = model.MaxOutputTokens + 1
+		got, err := p.Chat(t.Context(), req)
+		wantCode(t, got, err, model.CodeBadRequest)
+		req = request(ref)
+		req.Messages[1].Text = strings.Repeat("word ", model.MaxInputTokens)
+		got, err = p.Chat(t.Context(), req)
+		wantCode(t, got, err, model.CodeTooLarge)
+	})
+
+	t.Run("cancelled", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		got, err := p.Chat(ctx, request(ref))
+		wantCode(t, got, err, model.CodeTimeout)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("error = %v, want context.Canceled", err)
+		}
+	})
+}
