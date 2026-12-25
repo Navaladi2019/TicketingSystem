@@ -1,6 +1,7 @@
 package a2a_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/a2aproject/a2a-go/v2/a2asrv"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/a2a"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/external"
@@ -200,6 +204,42 @@ func TestFindByRunKeyEndlessPages(t *testing.T) {
 	a, _ := local(t, a2a.Config{})
 	_, err := a.FindByRunKey(t.Context(), cardFor(answer(t, http.StatusOK, `{"tasks":[],"nextPageToken":"again"}`)), runKey)
 	wantCode(t, err, external.CodeTooLarge)
+}
+
+// An agent whose card marks our profile as required refuses every call that
+// does not name it in the A2A-Extensions header.
+func TestRequiredProfile(t *testing.T) {
+	t.Parallel()
+	enforcer, err := a2asrv.NewAgentCardEnforcer(&sdk.AgentCard{Capabilities: sdk.AgentCapabilities{
+		Extensions: []sdk.AgentExtension{{URI: "urn:nava:a2a:arp:v1", Required: true}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest := a2asrv.NewRESTHandler(a2asrv.NewHandler(agent{}, a2asrv.WithCallInterceptors(callers{}, enforcer)))
+	card := cardFor(serve(t, rest.ServeHTTP))
+	a, _ := local(t, as("reg-A"))
+
+	s, err := a.Start(t.Context(), card, start("ask", "m-1"))
+	if err != nil {
+		t.Errorf("Start: %v", err)
+	}
+	// Without a task each call below still shows its own refusal.
+	id := cmp.Or(s.TaskID, "t-1")
+	if _, err = a.Continue(t.Context(), card, external.ContinueRequest{
+		TaskID: id, RunKey: runKey, MessageID: "m-2", RunToken: runToken, Parts: []external.Part{{Text: "answer"}},
+	}); err != nil {
+		t.Errorf("Continue: %v", err)
+	}
+	if _, err = a.Get(t.Context(), card, id); err != nil {
+		t.Errorf("Get: %v", err)
+	}
+	if found, err := a.FindByRunKey(t.Context(), card, runKey); err != nil || len(found) != 1 {
+		t.Errorf("FindByRunKey: %+v, %v", found, err)
+	}
+	if s, err = a.Cancel(t.Context(), card, id); err != nil || s.State != external.StateCanceled {
+		t.Errorf("Cancel: %+v, %v", s, err)
+	}
 }
 
 // The bytes we send, read without the SDK.
