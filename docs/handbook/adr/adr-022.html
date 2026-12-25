@@ -22,6 +22,7 @@
 <article>
 <h1 class="page-title">ADR-022: removing a tenant and its data</h1>
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-18 (TICK-38), from RFC-047. Nothing is built yet; story S64 (TICK-1481) builds it. Normative text: <a href="../../../docs/adr/ADR-022-tenant-offboarding.md">the ADR-022 record</a>; explainer: <a href="../../../docs/adr/ADR-022-explained.html">ADR-022-explained.html</a>.</p>
+<p>Amended by <a href="../adr/adr-023.html">ADR-023</a>: stored secrets are deleted after the rows that use them, and the report asks the customer to revoke them.</p>
 <p>Corrected by <a href="../adr/adr-018-e1.html">ADR-018-E1</a>: the Keycloak step finds the organization by its saved id first, then by name and domain.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
@@ -84,7 +85,7 @@
 <h3>ADR ADR-021</h3><ul><li><a href="../adr/adr-011-a1.html">ADR-011-A1: webhook and mailbox addresses carry a permanent label per customer</a></li><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li><li><a href="../adr/adr-022-a1.html">ADR-022-A1: the fence covers background jobs only</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li></ul>
 <h3>ADR ADR-022</h3><ul><li><a href="../adr/adr-018-e1.html">ADR-018-E1: finding a tenant&#x27;s Keycloak organization by name and domain</a></li><li><a href="../adr/adr-022-a1.html">ADR-022-A1: the fence covers background jobs only</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 63f81e314f63 (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ dd6ddcde9caa (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

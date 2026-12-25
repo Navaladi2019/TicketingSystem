@@ -2468,16 +2468,16 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-01 (K1, a taken-over service can read every tenant's secrets)</td>
 <td>🔴 High</td>
 <td>Whoever controls <code>nava-worker</code>, or root on its host, can read every tenant's outbound secrets; the same on <code>nava-inbound</code> gives every webhook secret and nothing else. D3 (two key pairs) and D9 (no tenant code in a program that can unlock) limit it. A separate unlocking service would stop copying a key, not using it.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>Tenant code or a third-party adapter is planned, or a customer requires a key that can't be copied</td>
+<td>A plan to run tenant code or a third-party adapter inside one of these services, or a customer requires a key that can't be copied</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1325-02 (K2, key and database on one disk)</td>
 <td>🟠 Medium</td>
 <td>On a single-server on-premise site, one stolen disk image holds both the private key file and the database.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Solution Architect</td>
 <td>The on-premise packaging design</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2486,7 +2486,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-03 (K3, old backups open with old keys)</td>
 <td>🟠 Medium</td>
 <td>A backup made before a key rotation still opens with the old private half until the backup expires. After a leak, every affected credential must also be changed at its provider.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Solution Architect</td>
 <td>A leaked key</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2495,7 +2495,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-04 (K4, a planted secret)</td>
 <td>🟡 Low</td>
 <td>The public half isn't secret, so someone who can already write to the database could plant a secret of their own. They couldn't read one.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A database write path outside the services</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2504,7 +2504,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-05 (K5, plaintext in memory)</td>
 <td>🟡 Low</td>
 <td>Go can't guarantee that a decrypted secret is wiped from process memory.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Technical Architect</td>
 <td>Go offers a stable way to do it</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2513,7 +2513,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-06 (K6, key rotation isn't in the audit log)</td>
 <td>🟡 Low</td>
 <td>Rotation is recorded in the command's log, kept at least a year, and a metric. <code>nava-secrets status</code> shows the result.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>An auditor or customer asks for rotation evidence</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2522,7 +2522,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1325-07 (K7, the engine check is a list)</td>
 <td>🟠 Medium</td>
 <td>The CI check behind D9 knows only the script engines on its list; a new one that nobody adds would pass.</td>
-<td>Accepted with ADR-023 (PROPOSED 2026-12-25, TICK-1325)</td>
+<td>Accepted with ADR-023 (ACCEPTED 2026-12-25, TICK-1325)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>TICK-705 chooses an engine</td>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md#risks-and-residuals">ADR-023</a></td>
@@ -2536,7 +2536,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 63f81e314f63 (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ dd6ddcde9caa (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
