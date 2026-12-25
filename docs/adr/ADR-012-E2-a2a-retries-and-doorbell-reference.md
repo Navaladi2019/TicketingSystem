@@ -9,7 +9,7 @@ rfc: "none (found by spike SP-6)"
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D4 and D5; RFC-030 D11, D12, D13, D14"
 evidence: "SP-6 report (TICK-1341, docs/quality/a2a-spike.md); docs/adr/ADR-012/E2/spikes/continue-retry/report.md"
-deciders: "Technical Architect (SP-6, found the gaps); Solution Architect (author). Pending: Technical Architect critique, Security & Multi-Tenancy Reviewer"
+deciders: "Technical Architect (SP-6, found the gaps); Technical Lead (rerun; the answer's stable messageId); Solution Architect (author). Pending: Technical Architect critique, Security & Multi-Tenancy Reviewer"
 ---
 
 # ADR-012 erratum E2: retries to an external agent, and how its doorbell names the run
@@ -31,7 +31,7 @@ deciders: "Technical Architect (SP-6, found the gaps); Solution Architect (autho
 
 ## What was wrong
 
-1. RFC D13 protects a retried *start* only. A retried *answer* runs the agent again with the same token, so it can stage an action twice. If the agent has asked its next question by then, the old answer is accepted as the answer to that one (SP-6 test 07).
+1. RFC D13 protects a retried *start* only. A retried *answer* runs the agent again with the same token, so it can stage an action twice. If the agent has asked its next question by then, the old answer is accepted as the answer to that one, and nobody ever sees the question (SP-6 test 07, and the Technical Lead's rerun).
 2. A new token on every retry, SP-6's cheapest fix, is not enough alone. If the first send did arrive, its token is now dead, the server refuses the second send, and the task ends `COMPLETED` with the action **lost** (follow-up test B2, B3).
 3. RFC D12 puts `run_ref` in the doorbell's body. A2A fixes that body, so there is no place for it.
 4. RFC D12 discards repeated doorbells by remote task id. In 19 of 20 runs the doorbell came before we knew that id.
@@ -40,9 +40,9 @@ deciders: "Technical Architect (SP-6, found the gaps); Solution Architect (autho
 
 | # | Decision |
 |---|---|
-| **E2-1 · look, then send** (RFC D13) | Every message that hands over work (`ext_start`, `ext_continue`) opens an attempt with a **new run token**, because we store only the token's hash and can't send the old one again. The attempt row is committed **before** the send. If a row for this input round already exists, this is a retry, and it **reads the remote task before it changes anything**:<br/>• **Start:** `ListTasks(contextId = run_key)`. A task whose history holds the attempt's `messageId` is ours: keep it, its attempt and its token. Cancel any other task found.<br/>• **Answer:** `GetTask`. The answer **landed** if the state is no longer `input-required`, or the question's message id differs from the one stored for this round, or the history holds the attempt's `messageId`. Then nothing is sent, and the token and staged actions stay.<br/>• **Not landed:** one transaction opens a new attempt, revokes the old token and voids the actions staged **in this input round**. Then it sends. Actions from earlier rounds stay, because the agent won't repeat them.<br/>• **The read fails:** the activity fails as retryable. It never sends blind. |
+| **E2-1 · look, then send** (RFC D13) | Every message that hands over work (`ext_start`, `ext_continue`) opens an attempt with a **new run token**, because we store only the token's hash and can't send the old one again. The attempt row is committed **before** the send. If a row for this input round already exists, this is a retry, and it **reads the remote task before it changes anything**:<br/>• **Start:** `ListTasks(contextId = run_key)`. A task whose history holds the attempt's `messageId` is ours: keep it, its attempt and its token. Cancel any other task found.<br/>• **Answer:** `GetTask`. The answer **landed** if the state is no longer `input-required`, or the question's message id differs from the one stored for this round, or the history holds this round's `messageId`. Any one of the three is enough, so an agent that returns no history still works. Then nothing is sent, and the token and staged actions stay.<br/>• **Not landed:** one transaction opens a new attempt, revokes the old token and voids the actions staged **in this input round**. Then it sends. Actions from earlier rounds stay, because the agent won't repeat them.<br/>• **The read fails:** the activity fails as retryable. It never sends blind. |
 | **E2-2 · refused after a new attempt** | If the first send arrives between the read and the resend, the server refuses the resend (`ErrUnsupportedOperation`: already running, or finished). The first execution's token is then dead, so its result may lack actions. The run is cancelled and leaves through `on_error`, with reason `external_retry_conflict`. It is never applied as if complete. |
-| **E2-3 · ids** | `messageId = uuidv5(ns, run_key ‖ attempt ‖ input_round)`. It serves to recognize our message in the history, never to prevent a second execution. `agent_run_token` and `agent_action` carry `input_round`, and `agent_run` stores the current question's message id. The tables don't exist yet, so nothing is migrated. |
+| **E2-3 · ids** | **Start:** `messageId = uuidv5(ns, run_key ‖ attempt ‖ 0)`, so that two tasks from two attempts can be told apart. **Answer:** `uuidv5(ns, run_key ‖ input_round)`, without the attempt, so that a retry recognizes any earlier send of the same answer. The id serves to recognize our message in the history, never to prevent a second execution. `agent_run_token` and `agent_action` carry `input_round`, and `agent_run` stores the current question's message id. The tables don't exist yet, so nothing is migrated. |
 | **E2-4 · where `run_ref` travels** (RFC D12) | In A2A's `PushConfig.token`, which comes back as the header `A2A-Notification-Token`. There is one 128-bit random `run_ref` per start attempt, committed before the send. It is looked up under the tenant's row-level security and filtered by the endpoint. It is **not** the credential: the endpoint's own credential is still checked first. A wrong or changed `run_ref` can only cause an extra poll of another run on the same endpoint. |
 | **E2-5 · repeated doorbells** (RFC D12) | Not discarded by a key, but merged. A doorbell sets `poll_due` and writes a wake-up row **only if `poll_due` is empty**. `ext_poll` clears `poll_due` **before** it calls `GetTask`, so a doorbell during the call isn't lost. Doorbell polls of one run are at least 5 s apart (proposed). A key of run and round would be used up by a late copy from the round before, and the real doorbell would be dropped. |
 | **E2-6 · which states ring** | `input-required`, `auth-required` and the terminal states. The state in the doorbell is only a hint. `auth-required` ends the run through `on_error`, because we have no way to sign in for the agent. |
@@ -85,7 +85,7 @@ flowchart TD
 
 | # | Residual | Owner | Revisit trigger |
 |---|---|---|---|
-| **E2-R1** | A send that arrives late makes the step fail visibly instead of finishing (E2-2) | Technical Lead | `external_retry_conflict` above 0.1 % of external runs |
+| **E2-R1** | A send that arrives late makes the step fail visibly instead of finishing (E2-2). If the agent has also asked its next question in that moment, the resend is taken as the answer to it | Technical Lead | `external_retry_conflict` above 0.1 % of external runs |
 | **E2-R2** | Look-then-send is measured on a2a-go only. An agent that omits the question's id or the history can look "not landed", and then E2-2 or the dead token applies: work may be lost, never doubled | Solution Architect | The first agent on another SDK |
 
 Both become rows in `docs/security/accepted-risks.md` on acceptance.
