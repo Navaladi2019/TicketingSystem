@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 **Status: ACCEPTED, 2026-12-25**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-049 rev 1, with no tenant-isolation gap. Their round 2 wording and the CTO's rulings are folded in. One owner decision is needed before go-live, not before building: **Q1**, below.
 
-> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (PROPOSED, 2026-12-26). It designs TICK-704's connections: a new connector `connection.http`, off by default, and the secret kind `connection` under the outbound pair. No decision here changes.
+> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (ACCEPTED, 2026-12-26). It designs TICK-704's connections: a new connector `connection.http`, off by default, and the secret kind `connection` under the outbound pair. No decision here changes.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9: all hold. Touched are I1 (tenants walled off in the database), I2 (the tenant comes only from a verified source), I3 (least-privilege roles), I4 (a write commits with its audit entry) and I6 (only references in workflow history).
 

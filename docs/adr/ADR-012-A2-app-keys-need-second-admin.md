@@ -17,7 +17,7 @@ deciders: "Security & Multi-Tenancy Reviewer (wrote D16; confirmed D14); CTO (pu
 
 **Status: ACCEPTED, 2026-12-25**, by the Solution Architect, after the comprehension check, with [ADR-025](ADR-025-app-principal-and-scoped-tokens.md). The CTO approved the text and ruled on three points that Security's text doesn't spell out: A2-4 (name the action), A2-5 (approve, then use) and A2-8 (list everyone who holds or may take a key).
 
-> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (PROPOSED, 2026-12-26). A2-3 and A2-4: a third action, `connection`, for an app's connections to outside systems. A2-7 and A2-8: an `add_scope` approval also covers, and shows, the version of every connection of the app.
+> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (ACCEPTED, 2026-12-26). A2-3 and A2-4: a third action, `connection`, for an app's connections to outside systems. A2-7 and A2-8: an `add_scope` approval also covers, and shows, the version of every connection of the app.
 
 **What changes:** today a second admin must approve a change that gives people more access. The same now holds for an access rule that names an installed app, and for a new key with which an app can read or write tickets, except the first key, made when the app is installed. No rule names the app yet, so that key reads nothing.
 **Why:** otherwise an admin who may not see HR cases could make a key for the HR app and read them alone.

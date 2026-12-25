@@ -9,7 +9,6 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
 .pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
-.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
 .src{color:var(--muted);font-size:13px}
 table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
 th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
@@ -24,19 +23,19 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-023-A1 · issue TICK-704 · adds to ADR-023 (connectors and stored secrets) and ADR-012-A2 (changes to an app that need a second admin)</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-023-A1 · issue TICK-704 · adds to ADR-023 (connectors and stored secrets) and ADR-012-A2 (changes to an app that need a second admin)</span>
 <h1>How an app calls an outside system without seeing the key</h1>
-<blockquote><strong>The decision.</strong> An installed app reaches the outside world only through connections that the customer's admin sets up. The app says which action it wants, and our platform adds the address and the key and makes the call. If an action such as "create an issue" can't be repeated safely, we send it at most once.</blockquote>
+<blockquote><strong>The decision.</strong> An installed app reaches the outside world only through connections that the customer's admin sets up. The app says which action it wants, and our platform adds the address and the key and makes the call. An action that creates or changes something, such as "create an issue", is sent at most once, unless the admin says that the outside system can recognise a repeat.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>Let a customer's app work with the customer's other systems, such as creating an issue in Jira, without giving the app a password or free access to the internet.</td></tr>
-<tr><td><strong>Today</strong></td><td>Apps can't call other systems. We have already decided how to store a customer's keys safely, but not how an app may use them.</td></tr>
-<tr><td><strong>What's new</strong></td><td>A <em>connection</em>: one address, one key and a list of allowed actions, set up by an admin for one app. The app picks an action and fills in values. It can't choose the address and never sees the key. We expect this to work because the app's code runs in a separate program that has no key and no network of its own.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> set up connections. If the app can read tickets, a second admin must agree, because the connection decides where those tickets can go. <strong>App authors</strong> name an action instead of writing web addresses, and must handle the answer "we don't know if it worked". <strong>People using the product</strong> see no change.</td></tr>
-<tr><td><strong>Risks</strong></td><td>An app that may read tickets can send them to the address the admins approved; that is what they agree to. If the other system's answer gets lost, a person may have to check whether the action happened. An outside system that sends our key back in a disguised form could reveal it to the app.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, a test tries to reach our internal network and other addresses through a connection, and nothing gets out. At the end, a test cuts our service off right after the other system has received a request. That system must have received it exactly once, and the key must appear in no log, screen or history.</td></tr>
+<tr><td><strong>Goal</strong></td><td>Our product handles a customer's support tickets. A customer can install <em>apps</em>, small programs that add to it. We want such an app to work with the customer's other systems, such as creating an issue in Jira (a tool for tracking work), without giving the app a password or free access to the internet.</td></tr>
+<tr><td><strong>Today</strong></td><td>Apps can't call other systems. An earlier decision (ADR-023) says how we store a customer's <em>keys</em>, the passwords and tokens for other systems: encrypted, and never shown again. It doesn't say how an app may use them. Neither is built yet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A <em>connection</em>: one address, one key and a list of allowed actions, set up by a customer's admin for one app, in that app's settings. The app picks an action and fills in values. It can't choose the address and never sees the key. We expect this to work because the app's code will run in a separate program, still to be built, that has no key and no network of its own. It can only ask our service, which makes the call.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> set up connections. If the app can read or change tickets, a second admin must approve the connection on screen, because the connection decides where those tickets can go. <strong>App authors</strong> name an action instead of writing web addresses, and must decide what their app does when the answer is "we don't know if it worked", such as asking a person to look. <strong>People using the product</strong> see no change, unless an app asks them to do that.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An app that may read tickets can send them to the address the admins approved; that is what they agree to. If the other system's answer gets lost, someone may have to look in that system to see whether the action happened. If the other system sends the key back in its answer, we notice and block it, but not if the key is changed first, for example written backwards. Then the app could see it.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Half-way through building it, a test tries to use a connection to reach our own internal servers and addresses that weren't approved. No such request may be sent. At the end, a test stops our service right after the other system has received a request, and lets it try again. The other system must still have received only that one request. The key must not be found on any screen or in any record that our service keeps.</td></tr>
 </table>
 
 <h2>2. How a call works</h2>
@@ -96,7 +95,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>5. Options considered</h2>
 <table>
 <tr><th>Option</th><th>Result</th></tr>
-<tr><td>Connections as an addition to the accepted design for stored secrets</td><td><span class="good">Proposed</span></td></tr>
+<tr><td>Connections as an addition to the accepted design for stored secrets</td><td><span class="good">Chosen</span></td></tr>
 <tr><td>Decide it later, with the apps platform</td><td><span class="bad">Not chosen.</span> It would fit, but sending once and the second admin needed their own security review.</td></tr>
 <tr><td>Let the app give a web address, and check it against a list</td><td><span class="bad">Rejected.</span> One key could reach several systems, and a check can read an address differently from the code that calls it.</td></tr>
 <tr><td>Share one connection among all of a customer's apps</td><td><span class="bad">Rejected.</span> Every app could use every key.</td></tr>

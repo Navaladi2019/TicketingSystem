@@ -2,8 +2,9 @@
 type: adr-amendment
 id: ADR-023-A1
 title: "Amendment A1 to ADR-023: an installed app calls outside systems only through connections that an admin sets up; the app never sees the key"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-26
+accepted: 2026-12-26 (Solution Architect verdict, TICK-704)
 issue: TICK-704
 rfc: RFC-051 rev 1 (docs/adr/ADR-023/A1/rfc/RFC-051-connections.md; rev 0 in rfc/rev-0/)
 supersedes: none
@@ -14,17 +15,19 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 # ADR-023 amendment A1: connections
 
-**Status: PROPOSED, 2026-12-26.** All three reviewers approved RFC-051 rev 1 and found no tenant-isolation gap. Their last corrections and the CTO's rulings are in this text. Nothing is built.
+**Status: ACCEPTED, 2026-12-26**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-051 rev 1 and found no tenant-isolation gap. Their last corrections and the CTO's rulings are in this text. Nothing is built, neither this nor the secret store and app accounts that it rests on.
 
-**What changes:** an admin can give an installed app a named connection to one outside system. The app asks for "create an issue in Jira"; our platform adds the address and the key and makes the call.
+**What changes:** an admin can give an installed app a named connection to one outside system: its address, a key (the password or token that this system asks for) and a list of allowed actions. The app asks for "create an issue in Jira"; our platform adds the address and the key and makes the call.
 **Why:** apps can't call other systems today. If they could do it freely, an app could leak a customer's key, reach our internal network, or send tickets anywhere.
-**What you'll see when it's done:** an app creates an issue in the customer's Jira. The key appears in no screen, log or app code. If Jira's answer gets lost, we don't send the request a second time; the app is told that the outcome is unknown.
+**What you'll see when it's done:** an app creates an issue in the customer's Jira. We never show the key on a screen, write it to a log or hand it to the app. If Jira's answer gets lost, the app is told that the outcome is unknown, and we don't create the issue a second time. (An admin can allow repeats for a system that recognises them.)
 **Codes used below:**
 - **[ADR-023](ADR-023-adapters-and-secrets.md)** = connectors and the encrypted store for secrets. **[ADR-025](ADR-025-app-principal-and-scoped-tokens.md)** = accounts and keys of installed apps. **[ADR-012-A2](ADR-012-A2-app-keys-need-second-admin.md)** = changes to an app that need a second admin. **[ADR-022](ADR-022-tenant-offboarding.md)** = removing a customer. Their decisions are cited with the document's name.
 - **A1-*n*** = a decision here; it is D*n* of the proposal, [RFC-051](ADR-023/A1/rfc/RFC-051-connections.md). **CI-C*n*** = an acceptance test in RFC-051 §9. **C*n*** in the risks table = a residual risk.
 - **Tenant** = one customer. **Installation** = one app installed for one tenant. **Operation** = one call that a connection allows. **Execution** = one run of an app's handler, retries included. **Trigger** = what started it: an event, a schedule or an admin. **`call_key`** = the app's own name for one call within an execution.
+- **Connector** = a type of integration built into our product, which a tenant admin switches on or off (ADR-023); `connection.http` is the one behind all connections. **Suspended** = a connection that our service has switched off because an answer contained its key; every call then gets `connection_suspended`, and nothing is sent. **Idempotency key** = a value sent with a request so that the outside system can recognise a repeat; it has nothing to do with the secret key.
+- **Workflow**, **activity**, **`RunID`** = terms of Temporal, our workflow system: a workflow is a durable process, an activity is one step of it that does the outside work and may be retried, and `RunID` names one run of a workflow. An app's handler runs as an activity in `nava-worker`, which passes the code to the engine.
 - **Call row** = our note that a call was sent. **Claim** = writing and committing that note before sending. **`request_hash`** = a fingerprint of what the app asked for, to notice when one `call_key` is used for two different requests.
-- **Engine** = the separate program that runs app code. **`nava-worker`** = our service that makes the calls. **`nava-core`** = our API server. `nava_app`, `nava_worker` and `nava_purge` are database roles. **`records:*`** = the permission to read or write tickets. **Two-person rule** = the tenant setting `access_two_person`.
+- **Engine** = the separate program that runs app code. **`nava-worker`** = our service that makes the calls. **`nava-core`** = our API server. `nava_app`, `nava_worker` and `nava_purge` are database roles. **Host backend** = a server account that our operators register. **S85** = the story that builds the secret store. **TICK-704** = the issue of this decision. **`records:*`** = the permission to read or write tickets. **Two-person rule** = the tenant setting `access_two_person`.
 - **I1 to I9** = the ground rules in [ADR-001](ADR-001-platform-blueprint.md). **AR-033** = a row in the [accepted-risks register](../security/accepted-risks.md): our outgoing HTTP client checks addresses only if the caller asks for it. **TICK-1703** = the task that fixes it. **TICK-706** = the design of the apps platform, the first user of connections.
 
 > **Invariants source.** The issue has no project, so no project description defines invariants and that check is **incomplete**. Checked against ADR-001 I1 to I9: all hold. For I7 (no side effect happens twice), see C2.
@@ -40,7 +43,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 | **A1-3 · declared operations** | An admin declares method, path template, query names, fixed headers and repeat mode. A template starts with `/`. Adding an operation or changing a template needs the key again. |
 | **A1-4 · values stay in place** | A value fills one whole path segment or one declared query name. The URL is built from parts, never by joining text. Then scheme, host and port must equal the base URL's, and the base path must match segment by segment. |
 | **A1-5 · one id per execution** | The execution id is an input of the activity. Workflow code derives it from tenant, installation, handler and trigger, never from `RunID`. A `keyed` call sends a SHA-256 over tenant, installation, execution, connection, operation and `call_key`. |
-| **A1-6 · repeat modes** | **`repeatable`** (GET, HEAD, PUT, DELETE) may be retried. **`keyed`** may be retried, with the same key in a header that the outside system understands. **`once`**, the default for POST and PATCH, is sent at most once (next section). **No mode sends anything 6 days after its trigger.** |
+| **A1-6 · repeat modes** | **`repeatable`** (GET, HEAD, PUT, DELETE) may be retried. **`keyed`** may be retried: the admin names the header in which the outside system expects an idempotency key, such as `Idempotency-Key`, and every retry sends the same one. **`once`**, the default for POST and PATCH, is sent at most once (next section). **No mode sends anything 6 days after its trigger:** `once` checks this in the claim, the other two in the check before every attempt (A1-1). |
 | **A1-7 · what the app gets** | Status, content type, `Retry-After` in seconds, and a UTF-8 text body. The body is searched for the key as received, after JSON unescaping and after URL decoding. **The first hit suspends the connection** before app code learns of it. |
 | **A1-8 · limits** | RFC-051 §4: for example 1 MiB per answer after decompression, 5 calls in flight and 120 a minute per tenant. A call over a limit is refused at once. All are proposals, **not measured**. |
 | **A1-9 · second admin** | While the two-person rule is on and the installation has any `records:*` scope, creating or changing a connection or entering a key needs a second admin, a replacement for a leaked key included. One admin is enough to delete a connection, clear its key or disable the app. |
@@ -48,7 +51,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 ### How `once` works
 
-1. Everything that can fail runs first: checks, limits, URL, opening the key.
+1. The checks, the limits, building the URL and opening the key come first, so that a failure there leaves no call row.
 2. `nava-worker` claims the call and commits. **Every claim, from no row or from `not_sent`, also checks with the database clock that the trigger is less than 6 days old.**
 
 | The claim finds | Result |
@@ -63,7 +66,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 **Go must not resend a `once` call by itself.** It can, in two ways, so there are two rules:
 
 - **HTTP/1.1 only.** `once` calls use a client limited to HTTP/1.1 (`Transport.Protocols` with only `SetHTTP1`). Over HTTP/2, Go resends a POST when the server refuses the stream; in the spike the server received one request 5 times. `repeatable` and `keyed` keep HTTP/2. **Cost: a `once` operation can't reach a system that speaks only HTTP/2.** The shared client (`telemetry.OutboundOptions`) gets an option for this.
-- **No idempotency header.** The API refuses `Idempotency-Key` and `X-Idempotency-Key` as fixed headers. `nava-worker` also never puts either name in the header map of a `once` call, **not even with an empty value**, because Go checks only whether the name is there.
+- **No idempotency header.** The API refuses `Idempotency-Key` and `X-Idempotency-Key` as fixed headers. Only a `keyed` operation may send one, through its own setting. `nava-worker` also never puts either name in the header map of a `once` call, **not even with an empty value**, because Go checks only whether the name is there.
 
 **Why rows can be purged after 7 days:** a row is never older than its trigger, so it still exists when the 6-day check stops all sending.
 
@@ -79,7 +82,8 @@ A tenant admin who is a person turns the connection back on by entering a key, u
 
 - **Every connection write** first takes `FOR NO KEY UPDATE` on the installation row. Only then does it read state, scopes and the two-person setting, and count connections.
 - **Uninstall** updates the installation row **first**, then deletes the connections in a **separate statement**, in `READ COMMITTED`. In the other order, a connection created at the same moment would be left behind with its key.
-- **A `connection` approval** stores create or update, the connection's id and version, its full definition, and whether a key will be entered. **An `add_scope` approval** also stores the id and version of every connection. Any difference at use gives `409 request_mismatch`.
+- **How an approval works** (ADR-012-A2): the first admin files a request, a second admin approves it, and then the first admin repeats the original call and names the request. That call is the "use" below, and it works once.
+- **A `connection` approval** stores create or update, the connection's id and version, its full definition, and whether a key will be entered. **An `add_scope` approval**, which lets an app read or write tickets, also stores the id and version of every connection. Any difference at use gives `409 request_mismatch`.
 
 ### Data
 
@@ -136,7 +140,7 @@ Under `/api/v1/app-installations/{id}/connections`. Every operation also has 401
 
 | # | Residual | Owner | Revisit trigger |
 |---|---|---|---|
-| **C1** | An outside system can return the key in a form we don't search for, such as reversed or escaped twice. An admin who enters the **same** key after a suspension lets the app test one more batch of guesses each time. Calls in flight at the first hit can each still show whether they hit | Security & Multi-Tenancy Reviewer | A tenant can install apps it didn't write |
+| **C1** | An outside system can return the key in a form we don't search for, such as reversed or escaped twice. **Guessing:** if the outside system repeats what the app sends, the app can send guesses at a weak password, and a suspension tells it that one was right. The first hit ends this, unless an admin enters the **same** key again; then the app can test one more batch. Calls in flight at the first hit can each still show whether they hit | Security & Multi-Tenancy Reviewer | A tenant can install apps it didn't write |
 | **C2** | An operation wrongly declared `keyed` or `repeatable` can act twice. So can a system that forgets keys sooner than our last retry | Solution Architect | First report of a double action |
 | **C3** | Rate and in-flight limits count per worker process | Technical Architect | More than four workers, or a complaint from an outside system |
 | **C4** | The approver sees the address, but not whose account a new key belongs to. The screen says so | Security & Multi-Tenancy Reviewer | A key turns out to be the requester's own |
@@ -145,7 +149,7 @@ Under `/api/v1/app-installations/{id}/connections`. Every operation also has 401
 | **C7** | A call that succeeded is reported as `outcome_unknown` if its result can't be stored | Solution Architect | An app needs to look up the real outcome |
 | **C8** | An app update that adds an operation needs the key again | Technical Lead | TICK-706 designs app updates |
 
-ADR-023's K1 also grows: a taken-over `nava-worker` could read these keys too. The rows enter the accepted-risks register with the ACCEPTED verdict.
+ADR-023's K1 also grows: a taken-over `nava-worker` could read these keys too. C1 to C8 are in the [accepted-risks register](../security/accepted-risks.md) as AR-TICK-704-01 to -08.
 
 ## Rejected options
 
