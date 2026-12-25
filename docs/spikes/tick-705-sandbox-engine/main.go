@@ -75,7 +75,38 @@ var cases = []Case{
 		Src: `/(a+)+$/.test('a'.repeat(34)+'!')`},
 	{Name: "cpu-host", Kind: "cpu", Repeat: 3, Deadline: deadline,
 		Src: `host('sleep200')`},
+	// Review round (TICK-705, Solution Architect): deadline escapes through the
+	// QuickJS std/os modules, and the await and recursion leads.
+	{Name: "cpu-sleep", Kind: "cpu", Repeat: 5, Deadline: deadline,
+		Src: `os.sleep(2000); 'slept'`},
+	{Name: "cpu-sleep-loop", Kind: "cpu", Repeat: 5, Deadline: deadline,
+		Src: `for(;;) os.sleep(2000)`},
+	{Name: "cpu-sleep-import", Kind: "cpu", Repeat: 5, Deadline: deadline,
+		Src: `delete globalThis.os; delete globalThis.std; delete globalThis.bjson; import('qjs:os').then(m=>{m.sleep(2000)}); 'x'`},
+	{Name: "cpu-timer-wait", Kind: "cpu", Repeat: 5, Deadline: deadline,
+		Src: `setTimeout(()=>{}, 2000); 'x'`},
+	{Name: "cpu-await", Kind: "cpu", Repeat: 10, Deadline: deadline,
+		Src: `(async()=>{for(;;) await 0})(); 1`},
+	{Name: "cpu-recurse", Kind: "cpu", Repeat: 10, Deadline: deadline,
+		Src: `function f(){return f()+1}; f()`},
+	// Isolation probes: reported as observed, verdict "info".
+	{Name: "sec-file", Kind: "sec", Deadline: deadline,
+		Src: `String(std.open('/etc/passwd','r'))+' '+String(std.open('/tmp/tick705','w'))+' '+String(os.readdir('/')[1])`},
+	{Name: "sec-stdout", Kind: "sec", Deadline: deadline,
+		Src: `console.log('GUEST-TEXT'); std.out.puts('GUEST-STD'); std.err.puts('GUEST-ERR'); 1`},
+	{Name: "sec-stdin", Kind: "sec", Deadline: deadline,
+		Src: `String(std.in.getline())`},
+	{Name: "sec-exec", Kind: "sec", Deadline: deadline,
+		Src: `String(typeof os.exec === 'function' ? os.exec(['/bin/true']) : 'no os.exec')`},
+	{Name: "sec-exit", Kind: "sec", Deadline: deadline,
+		Src: `std.exit(3)`},
 }
+
+// recoveredErr turns a panic from an engine into an error.
+func recoveredErr(r any) error { return fmt.Errorf("panic: %v", r) }
+
+// outputReporter is implemented by engines that capture guest stdout/stderr.
+type outputReporter interface{ GuestOutput() (int64, string) }
 
 type Result struct {
 	Engine       string    `json:"engine"`
@@ -91,6 +122,11 @@ type Result struct {
 	ChildExit    string    `json:"child_exit,omitempty"`
 	ElapsedMs    []float64 `json:"elapsed_ms,omitempty"`
 	EngineMemMiB float64   `json:"engine_mem_mib,omitempty"` // qjs: wasm linear memory size
+	Build        string    `json:"build,omitempty"`          // qjs: upstream or fork-boundsleep
+	Output       string    `json:"output,omitempty"`         // last result value (sec cases)
+	GuestBytes   int64     `json:"guest_output_bytes,omitempty"`
+	GuestText    string    `json:"guest_output,omitempty"` // what the guest wrote; never the host stdout
+	GOMEMLIMIT   string    `json:"gomemlimit,omitempty"`
 }
 
 // memReporter is implemented by engines that can report their own memory.
@@ -124,60 +160,76 @@ func host(arg string) string {
 }
 
 func runCase(engine string, c Case) Result {
-	r := Result{Engine: engine, Case: c.Name, OS: runtime.GOOS + "/" + runtime.GOARCH}
+	r := Result{Engine: engine, Case: c.Name, OS: runtime.GOOS + "/" + runtime.GOARCH, GOMEMLIMIT: os.Getenv("GOMEMLIMIT")}
+	if engine == "qjs" {
+		r.Build = qjsBuild
+	}
 	mk, ok := engines[engine]
 	if !ok {
 		r.Err, r.Verdict = "engine not built in", "n/a"
 		return r
 	}
-	inst, err := mk(Opts{MemLimit: memCap, Deadline: c.Deadline, Host: host})
-	if err != nil {
-		r.Err, r.Verdict = "new: "+err.Error(), "fail"
-		return r
-	}
-	defer inst.Close()
 	n := c.Repeat
 	if n == 0 {
 		n = 1
 	}
+	// One fresh runtime per execution (review item 4): state never carries over.
+	var last Inst
 	r.Stopped = true
 	for i := 0; i < n; i++ {
+		inst, err := mk(Opts{MemLimit: memCap, Deadline: c.Deadline, Host: host})
+		if err != nil {
+			r.Err, r.Verdict = "new: "+err.Error(), "fail"
+			return r
+		}
+		if last != nil {
+			last.Close()
+		}
+		last = inst
 		t0 := time.Now()
-		_, err := inst.Eval(c.Src)
-		el := time.Since(t0)
-		ms := float64(el.Microseconds()) / 1000
+		out, err := inst.Eval(c.Src)
+		ms := float64(time.Since(t0).Microseconds()) / 1000
 		r.ElapsedMs = append(r.ElapsedMs, ms)
 		if ms > r.MaxElapsedMs {
 			r.MaxElapsedMs = ms
 		}
 		if err == nil {
 			r.Stopped = false
+			r.Output = trim(out)
 		} else {
 			r.Err = trim(err.Error())
 		}
 	}
+	defer last.Close()
 	if c.Kind == "cpu" {
 		r.MaxOverMs = r.MaxElapsedMs - float64(c.Deadline.Milliseconds())
 	}
-	out, err := inst.Eval(`1+1`)
-	if err != nil {
+	if out, err := last.Eval(`1+1`); err != nil {
 		r.AliveAfter = "error: " + trim(err.Error())
 	} else {
 		r.AliveAfter = out
 	}
 	r.PeakRSSMiB = float64(peakRSS()) / (1 << 20)
-	if m, ok := inst.(memReporter); ok {
+	if m, ok := last.(memReporter); ok {
 		r.EngineMemMiB = float64(m.EngineMem()) / (1 << 20)
 	}
+	if g, ok := last.(outputReporter); ok {
+		r.GuestBytes, r.GuestText = g.GuestOutput()
+		r.GuestText = trim(r.GuestText)
+	}
 	switch {
-	case !r.Stopped:
-		r.Verdict = "fail (not stopped)"
+	case c.Kind == "sec":
+		r.Verdict = "info"
 	case c.Kind == "cpu" && r.MaxOverMs > float64(slack.Milliseconds()):
 		r.Verdict = fmt.Sprintf("fail (%.1f ms over)", r.MaxOverMs)
+	case c.Kind == "cpu" && !r.Stopped:
+		r.Verdict = "pass (returned normally by the deadline)"
+	case !r.Stopped:
+		r.Verdict = "fail (not stopped)"
 	case c.Kind == "mem" && strings.Contains(r.Err, "deadline"):
 		r.Verdict = "fail (only the deadline stopped it)"
 	case c.Kind == "mem" && r.PeakRSSMiB > 64+200:
-		r.Verdict = fmt.Sprintf("fail (peak RSS %.0f MiB)", r.PeakRSSMiB)
+		r.Verdict = fmt.Sprintf("fail (peak RSS %.0f MiB > 264 MiB harness limit)", r.PeakRSSMiB)
 	default:
 		r.Verdict = "pass"
 	}
@@ -227,6 +279,14 @@ func main() {
 				fmt.Println(child(self, e, c.Name))
 			}
 		}
+	case "engine":
+		engineMain()
+	case "serve":
+		serveMain(os.Args[2:])
+	case "client":
+		clientMain(os.Args[2:])
+	case "conc":
+		concMain(os.Args[2:])
 	case "bench":
 		fs := flag.NewFlagSet("bench", flag.ExitOnError)
 		n := fs.Int("n", 2000, "iterations")
