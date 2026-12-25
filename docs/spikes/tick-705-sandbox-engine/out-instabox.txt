@@ -1,0 +1,77 @@
+== host: 4 vCPU, 7962 MiB,  AMD EPYC, load: 0.00 0.00 0.00, containers running: 0
+Unable to find image 'public.ecr.aws/docker/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f' locally
+public.ecr.aws/docker/library/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f: Pulling from docker/library/golang
+4f4fb700ef54: Pulling fs layer
+95be4dd212a1: Pulling fs layer
+1e6e7ca511b9: Pulling fs layer
+bdae095a5e19: Pulling fs layer
+db1d5603818e: Pulling fs layer
+690722e8f1df: Pulling fs layer
+9f2118ea6240: Pulling fs layer
+4f4fb700ef54: Download complete
+9f2118ea6240: Download complete
+bdae095a5e19: Download complete
+1e6e7ca511b9: Download complete
+db1d5603818e: Download complete
+95be4dd212a1: Download complete
+85dc25378219: Download complete
+153a2e18e8fb: Download complete
+690722e8f1df: Download complete
+1e6e7ca511b9: Pull complete
+bdae095a5e19: Pull complete
+db1d5603818e: Pull complete
+95be4dd212a1: Pull complete
+4f4fb700ef54: Pull complete
+9f2118ea6240: Pull complete
+690722e8f1df: Pull complete
+Digest: sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+Status: Downloaded newer image for public.ecr.aws/docker/library/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+go: downloading github.com/dlclark/regexp2/v2 v2.11.0
+go: downloading github.com/dop251/goja v0.0.0-20261224144934-61795315d335
+go: downloading github.com/fastschema/qjs v0.0.7
+go: downloading github.com/google/pprof v0.0.0-20230207041349-798e818bf904
+go: downloading golang.org/x/text v0.43.0
+go: downloading github.com/go-sourcemap/sourcemap v2.1.3+incompatible
+go: downloading github.com/tetratelabs/wazero v1.9.0
+{"engine":"none","case":"ctl-timer","os":"linux/amd64","stopped":true,"max_elapsed_ms":50.64,"max_over_deadline_ms":0.6400000000000006,"peak_rss_mib":0,"alive_after":"","verdict":"control","elapsed_ms":[50.224,50.19,50.377,50.226,50.64,50.314,50.195,50.214,50.246,50.218]}
+{"engine":"goja","case":"mem-loop","os":"linux/amd64","stopped":true,"err":"memory cap (watchdog) at \u003ceval\u003e:1:26(14)","max_elapsed_ms":165.602,"peak_rss_mib":64.62109375,"alive_after":"2","verdict":"pass","elapsed_ms":[165.602]}
+{"engine":"goja","case":"mem-string","os":"linux/amd64","stopped":true,"err":"memory cap (watchdog) at \u003ceval\u003e:1:5(7)","max_elapsed_ms":804.264,"peak_rss_mib":269.73046875,"alive_after":"2","verdict":"fail (peak RSS 270 MiB)","elapsed_ms":[804.264]}
+{"engine":"goja","case":"mem-buffer","os":"linux/amd64","stopped":false,"max_elapsed_ms":0.44,"peak_rss_mib":12.66796875,"alive_after":"2","verdict":"fail (not stopped)","elapsed_ms":[0.44]}
+{"engine":"goja","case":"cpu-loop","os":"linux/amd64","stopped":true,"err":"deadline at \u003ceval\u003e:1:1(2)","max_elapsed_ms":51.08,"max_over_deadline_ms":1.0799999999999983,"peak_rss_mib":11.79296875,"alive_after":"2","verdict":"pass","elapsed_ms":[51.08,50.08,50.094,50.2,50.623,50.389,50.258,50.466,50.254,50.632]}
+{"engine":"goja","case":"cpu-regex","os":"linux/amd64","stopped":false,"max_elapsed_ms":0,"peak_rss_mib":0,"alive_after":"","verdict":"fail (worker died)","child_exit":"killed by harness after 60 s "}
+{"engine":"goja","case":"cpu-host","os":"linux/amd64","stopped":true,"err":"deadline at \u003ceval\u003e:1:5(3)","max_elapsed_ms":200.867,"max_over_deadline_ms":150.867,"peak_rss_mib":11.8125,"alive_after":"2","verdict":"fail (150.9 ms over)","elapsed_ms":[200.24,200.867,200.148]}
+{"engine":"qjs","case":"mem-loop","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:48) ","max_elapsed_ms":327.667,"peak_rss_mib":298.44140625,"alive_after":"2","verdict":"fail (peak RSS 298 MiB)","elapsed_ms":[327.667],"engine_mem_mib":65.75}
+{"engine":"qjs","case":"mem-string","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.094,"peak_rss_mib":70.64453125,"alive_after":"2","verdict":"pass","elapsed_ms":[0.094],"engine_mem_mib":1.5625}
+{"engine":"qjs","case":"mem-buffer","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.091,"peak_rss_mib":72.3671875,"alive_after":"2","verdict":"pass","elapsed_ms":[0.091],"engine_mem_mib":1.5625}
+{"engine":"qjs","case":"cpu-loop","os":"linux/amd64","stopped":true,"err":"InternalError: interrupted     at \u003ceval\u003e (t.js:1:1) ","max_elapsed_ms":51.158,"max_over_deadline_ms":1.1580000000000013,"peak_rss_mib":72.91015625,"alive_after":"2","verdict":"pass","elapsed_ms":[51.158,50.952,51.032,50.958,51.002,51,50.996,50.987,50.994,51.038],"engine_mem_mib":1.5625}
+{"engine":"qjs","case":"cpu-regex","os":"linux/amd64","stopped":true,"err":"InternalError: interrupted     at exec (native)     at test (native)     at \u003ceval\u003e (t.js:1:18) ","max_elapsed_ms":51.603,"max_over_deadline_ms":1.6030000000000015,"peak_rss_mib":72.48046875,"alive_after":"2","verdict":"pass","elapsed_ms":[51.33,51.603,50.87,51.021,51.057,51.043,51.028,50.82,51.245,50.769],"engine_mem_mib":1.5625}
+{"engine":"qjs","case":"cpu-host","os":"linux/amd64","stopped":false,"max_elapsed_ms":200.616,"max_over_deadline_ms":150.616,"peak_rss_mib":70.21875,"alive_after":"2","verdict":"fail (not stopped)","elapsed_ms":[200.602,200.616,200.569],"engine_mem_mib":1.5625}
+{"engine":"goja","case":"mem-loop","os":"linux/amd64","stopped":true,"err":"memory cap (watchdog) at \u003ceval\u003e:1:26(14)","max_elapsed_ms":155.551,"peak_rss_mib":63.875,"alive_after":"2","verdict":"pass","elapsed_ms":[155.551]}
+{"exit":0,"engine":"goja","case":"mem-loop","cap":"256m","gomemlimit":"off"}
+{"exit":137,"engine":"goja","case":"mem-string","cap":"256m","gomemlimit":"off"}
+Killed
+{"engine":"goja","case":"mem-buffer","os":"linux/amd64","stopped":false,"max_elapsed_ms":0.504,"peak_rss_mib":12.20703125,"alive_after":"2","verdict":"fail (not stopped)","elapsed_ms":[0.504]}
+{"exit":0,"engine":"goja","case":"mem-buffer","cap":"256m","gomemlimit":"off"}
+Killed
+{"exit":137,"engine":"qjs","case":"mem-loop","cap":"256m","gomemlimit":"off"}
+{"engine":"qjs","case":"mem-string","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.102,"peak_rss_mib":72.02734375,"alive_after":"2","verdict":"pass","elapsed_ms":[0.102],"engine_mem_mib":1.5625}
+{"exit":0,"engine":"qjs","case":"mem-string","cap":"256m","gomemlimit":"off"}
+{"engine":"qjs","case":"mem-buffer","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.073,"peak_rss_mib":71.37890625,"alive_after":"2","verdict":"pass","elapsed_ms":[0.073],"engine_mem_mib":1.5625}
+{"exit":0,"engine":"qjs","case":"mem-buffer","cap":"256m","gomemlimit":"off"}
+{"engine":"goja","case":"mem-loop","os":"linux/amd64","stopped":true,"err":"memory cap (watchdog) at \u003ceval\u003e:1:26(14)","max_elapsed_ms":161.289,"peak_rss_mib":64.37109375,"alive_after":"2","verdict":"pass","elapsed_ms":[161.289]}
+{"exit":0,"engine":"goja","case":"mem-loop","cap":"256m","gomemlimit":"192MiB"}
+Killed
+{"exit":137,"engine":"goja","case":"mem-string","cap":"256m","gomemlimit":"192MiB"}
+{"engine":"goja","case":"mem-buffer","os":"linux/amd64","stopped":false,"max_elapsed_ms":0.454,"peak_rss_mib":12.69921875,"alive_after":"2","verdict":"fail (not stopped)","elapsed_ms":[0.454]}
+{"exit":0,"engine":"goja","case":"mem-buffer","cap":"256m","gomemlimit":"192MiB"}
+{"engine":"qjs","case":"mem-loop","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:48) ","max_elapsed_ms":330.237,"peak_rss_mib":214.09375,"alive_after":"2","verdict":"pass","elapsed_ms":[330.237],"engine_mem_mib":65.75}
+{"exit":0,"engine":"qjs","case":"mem-loop","cap":"256m","gomemlimit":"192MiB"}
+{"engine":"qjs","case":"mem-string","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.087,"peak_rss_mib":72.140625,"alive_after":"2","verdict":"pass","elapsed_ms":[0.087],"engine_mem_mib":1.5625}
+{"exit":0,"engine":"qjs","case":"mem-string","cap":"256m","gomemlimit":"192MiB"}
+{"engine":"qjs","case":"mem-buffer","os":"linux/amd64","stopped":true,"err":"InternalError: out of memory     at \u003ceval\u003e (t.js:1:10) ","max_elapsed_ms":0.096,"peak_rss_mib":71.8671875,"alive_after":"2","verdict":"pass","elapsed_ms":[0.096],"engine_mem_mib":1.5625}
+{"exit":0,"engine":"qjs","case":"mem-buffer","cap":"256m","gomemlimit":"192MiB"}
+== bench, load before: 1.20 0.54 0.20
+goja fresh-runtime n=200 p50=22.73µs p95=45.04µs | handler n=2000 p50=64.51µs p95=118.91µs p99=278.98µs
+qjs fresh-runtime n=200 p50=2.571011ms p95=3.317312ms | handler n=2000 p50=189.64µs p95=403.081µs p99=682.171µs
+== load after: 1.20 0.54 0.20
+exit=0
