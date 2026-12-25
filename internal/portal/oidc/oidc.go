@@ -34,7 +34,7 @@ const (
 	maxBodyBytes = 1 << 20
 
 	settingsRoute = "/.well-known/openid-configuration"
-	tokenRoute    = "/{token_endpoint}" //nolint:gosec // G101: a route template, not a credential
+	tokenRoute    = "/{token_endpoint}"
 	keysRoute     = "/{jwks_uri}"
 )
 
@@ -227,8 +227,8 @@ func (a *Adapter) exchange(ctx context.Context, c portal.Company, s settings, t 
 	const step = "token"
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {t.RedirectURI}, "code_verifier": {t.Verifier}}
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}
-	switch {
-	case c.SecretRef == "":
+	switch c.SecretRef {
+	case "":
 		form.Set("client_id", c.ClientID)
 	default:
 		secret, err := a.secrets.read(c.TenantID, c.SecretRef)
