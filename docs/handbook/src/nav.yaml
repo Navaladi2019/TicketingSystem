@@ -353,6 +353,8 @@
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
           - page: adr/adr-011-e2.md
             label: "E2: messages for a suspended customer are refused"
+          - page: adr/adr-011-a2.md
+            label: "A2: callers that only ring (doorbells), with a fixed secret"
       - page: adr/adr-012.md
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
         children:
@@ -360,6 +362,8 @@
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
+          - page: adr/adr-012-e2.md
+            label: "E2: a retry to an external agent looks before it sends"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -406,6 +410,8 @@
         children:
           - page: adr/adr-019-a1.md
             label: "A1: fair assignment"
+          - page: adr/adr-019-a2.md
+            label: "A2: finished and paused work, and load"
           - page: adr/adr-019-e1.md
             label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
@@ -414,11 +420,18 @@
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
         label: "ADR-021 Customer pods, and moving a customer"
+        children:
+          - page: adr/adr-021-e1.md
+            label: "E1: a saved position never goes backwards"
       - page: adr/adr-022.md
         label: "ADR-022 Removing a tenant and its data"
         children:
           - page: adr/adr-022-a1.md
             label: "A1: the fence covers background jobs only"
+      - page: adr/adr-023.md
+        label: "ADR-023 Connectors and stored secrets"
+      - page: adr/adr-024.md
+        label: "ADR-024 Workflow builder and run view"
     - page: stories/index.md
       label: "Stories"
       children:

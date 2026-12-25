@@ -202,6 +202,60 @@ func TestCheckSecurityConfigD6K(t *testing.T) {
 	})
 }
 
+// ADR-022 D10: the server refuses to start with archival configured, even one
+// that is switched off, so an ended run is never copied out of the database.
+// Each fixture is the shipped development config plus the block, read the way
+// the server reads it.
+func TestCheckSecurityConfigRefusesArchival(t *testing.T) {
+	shipped, err := os.ReadFile(filepath.Join(shippedConfigDir, "development.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	certDir := t.TempDir()
+	if err := devcerts.WriteInstallation(certDir, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NAVA_TEMPORAL_CERT_DIR", filepath.ToSlash(certDir))
+	check := func(t *testing.T, block string) error {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "development.yaml"), []byte(string(shipped)+"\n"+block), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return checkSecurityConfig(mustLoad(t, "development", dir), shippedDC())
+	}
+	if err := check(t, ""); err != nil {
+		t.Fatalf("control: the shipped config is refused: %v", err)
+	}
+	for name, tc := range map[string]struct{ key, block string }{
+		"history enabled": {"archival", `archival:
+  history:
+    state: "enabled"
+    enableRead: true
+    provider:
+      filestore: {fileMode: "0666", dirMode: "0766"}
+namespaceDefaults:
+  archival:
+    history: {state: "enabled", URI: "file:///tmp/history"}
+`},
+		"visibility enabled": {"archival", `archival:
+  visibility:
+    state: "enabled"
+    provider:
+      filestore: {fileMode: "0666", dirMode: "0766"}
+namespaceDefaults:
+  archival:
+    visibility: {state: "disabled", URI: "file:///tmp/visibility"}
+`},
+		"disabled":                     {"archival", "archival:\n  history: {state: \"disabled\"}\n"},
+		"paused":                       {"archival", "archival:\n  visibility: {state: \"paused\"}\n"},
+		"namespace defaults only":      {"namespaceDefaults.archival", "namespaceDefaults:\n  archival:\n    history: {state: \"disabled\"}\n"},
+		"namespace visibility default": {"namespaceDefaults.archival", "namespaceDefaults:\n  archival:\n    visibility: {state: \"disabled\"}\n"},
+	} {
+		t.Run(name, func(t *testing.T) { requireRefused(t, check(t, tc.block), tc.key) })
+	}
+}
+
 // The shipped dynamic config files, read the way the server reads them, start,
 // and set every D6-K key explicitly to its shipped value.
 func TestShippedDynamicConfigStarts(t *testing.T) {

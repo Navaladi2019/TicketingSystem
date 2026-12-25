@@ -3,9 +3,9 @@ type: plan
 id: PLAN-012
 title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
-amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338)"
+amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338), [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25, TICK-1341; PR #1442)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591); updated for ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653)
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -13,6 +13,8 @@ owner: Technical Lead
 # PLAN-012: ADR-011 inbound caller identity
 
 > **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
+
+> **Updated 2026-12-25 for ADR-011-A2** (TICK-1653). Some callers only ring: they tell us that something changed, and we fetch the result ourselves. What such a call contains is never stored. No new task, no new order. See [What ADR-011-A2 changes](#what-adr-011-a2-changes).
 
 ## Summary
 
@@ -95,12 +97,13 @@ gantt
 **C1 · consumed from Epic 17 (input to the D21 RFC).** S34 needs, and the D21 ADR must provide or explicitly change (then this plan is amended before S34 is released):
 - **Secrets port:** `Put(ctx, kind, value) (SecretRef, error)` and `Resolve(ctx, ref) ([]byte, error)`, tenant taken from the RLS context, a foreign or unknown ref failing identically. `nava-core` puts and rotates; `nava-inbound` resolves only (IR4: it needs KEK access). `SecretRef` is a column type `inbound_endpoint` can store (uuid expected).
 - **Adapter registry:** `Enabled(ctx, adapterKey) (version string, ok bool)` under the tenant's RLS, readable by `nava-core` and `nava-inbound`.
-- **Inbound adapter declaration** (an extension of the Epic 17 adapter declaration): `Schemes() []Scheme`; `Window() time.Duration` (0 = 300 s, capped 900 s); `RetryHorizon() time.Duration`; `DiscriminatorClaim() string` and canonical-form validators for `iss`/`aud`/discriminator (used by Epic 21 only); `Parse(headers, body) ([]Event, error)` pure; per-event JSON Schemas.
+- **Inbound adapter declaration** (an extension of the Epic 17 adapter declaration): `Schemes() []Scheme`; `Window() time.Duration` (0 = 300 s, capped 900 s); `RetryHorizon() time.Duration`; `DiscriminatorClaim() string` and canonical-form validators for `iss`/`aud`/discriminator (used by Epic 21 only); **`DoorbellOnly() bool`** (ADR-011-A2-1: the adapter's content is never used, so no part of the body is stored or logged); `Parse(headers, body) ([]Event, error)` pure; per-event JSON Schemas.
+- **Registry rule (ADR-011-A2-3):** at start-up, the registry refuses an adapter whose `Schemes()` contains `a2a-bearer` while `DoorbellOnly()` is false.
 - **Conformance harness:** a hook where CI-D9's inbound checks (Parse purity, schema validity, declared schemes) run.
 
 **C2 · `internal/inbound/verify`** (P12-02 → P12-04, P12-05, S35): exact signatures in TICK-1316's body.
 
-**C3 · tables, role, grants** (P12-03 → P12-04, P12-05, P12-06): columns in TICK-1317's body; ADR-011 D4, D8 and the Tables section are normative.
+**C3 · tables, role, grants** (P12-03 → P12-04, P12-05, P12-06): columns in TICK-1317's body; ADR-011 D4, D8 and the Tables section are normative. For ADR-011-A2, `inbound_event` has `doorbell_only` (no default), `body_sha256` and `body_size`, and one `CHECK` that refuses a doorbell-only event with a body; the allowed schemes include `a2a-bearer`.
 
 **C4 · request path** (P12-05 → P12-07, P12-08): tx1 / verify / tx2 and the 401, 200 `duplicate`, 202, 413, 429 responses as in TICK-1319's body; the 401 body is one constant RFC 9457 document, `type` `inbound_unauthenticated`.
 
@@ -126,6 +129,28 @@ Normative text: [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md).
 **Q1 (vknavaladi) gets one more condition:** a mail vendor that can't accept every name under `in.<domain>`, or that shows senders whether a mailbox exists, isn't eligible.
 
 **Not in S34 or S35:** the `503` for a paused tenant and CI-D17. They need ADR-021's fence and belong to "Moves" (PLAN-021).
+
+## What ADR-011-A2 changes
+
+Normative text: [ADR-011-A2](../adr/ADR-011-A2-doorbell-only-callers.md). S34 builds the storage rule. S43 (TICK-1336, PLAN-013) adds the A2A adapter and the `a2a-bearer` scheme that use it.
+
+| Task | Change |
+|---|---|
+| TICK-1317 schema | `inbound_event.doorbell_only`, `body_sha256`, `body_size` and the `CHECK`; `a2a-bearer` in the allowed schemes (D-12-15, D-12-16) |
+| TICK-1318 endpoint API | Registering `a2a-bearer` returns `422 scheme_not_available` until S43 |
+| TICK-1319 `nava-inbound` | `DoorbellOnly` in the adapter declaration; a failed `Parse` of such an adapter stores only hash and size; the registry rule. Tested with a fake adapter |
+| TICK-1320 events, re-drive | Re-driving a doorbell-only event returns `409 body_not_stored` |
+
+**Who owns each test in ADR-011-A2's table:**
+
+| Test | Owner |
+|---|---|
+| CI-D8, no content, secret or `run_ref` in tables or logs | S43. S34 tests the storage rule with a fake adapter |
+| CI-D1, wrong or missing secret | S43 |
+| CI-D2, the same call twice | S43 |
+| CI-D7, tenant A's secret with B's `run_ref` | S43. CI-D7 for Epic 21's callbacks stays in Epic 21 (D-12-4) |
+| CI-D9, `a2a-bearer` without `DoorbellOnly` is refused | **S34**, TICK-1319 |
+| CI-D11, no API shows the secret, and a tenant can't supply one | S43 |
 
 ## Files each story is expected to change
 
@@ -155,12 +180,15 @@ Normative text: [ADR-011-A1](../adr/ADR-011-A1-customer-labels-in-addresses.md).
 | **D-12-10** | **Handbook:** the ADR-011 page is already on `main` (PR #1161). This plan's PR adds a pointer to PLAN-012 on it. Each story's last task is its Handbook update (P12-09 for S34; S35's created with its tasks). |
 | **D-12-13** | **The 29-character limit (A1-6) is set in TICK-1317, in the CHECK and in `maxMailboxKeyLen` together.** A1 puts all changes to `verify` in TICK-1319, and the Solution Architect suggested TICK-1318 for this constant. Both start after TICK-1317 and run in parallel, so neither has to wait for the other. The other functions of A1-7 stay in TICK-1319. |
 | **D-12-14** | **A suspended tenant's messages are refused from S34 on** ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md)). TICK-1317 gives `nava_inbound` `SELECT (id, state)` on its own tenant; TICK-1319 lets only `active` through, and anything else gets the uniform `401`. Whichever of S34 and S67 (TICK-1488) reaches `main` second changes the answer for `suspended` to `403 tenant_suspended`, with CI-D19: TICK-1319 and TICK-1321, or TICK-1494. S35 drops and counts such mail; whether to keep it is decided again before S35 is planned (AR-TICK-1591-04). |
+| **D-12-15** | **The tables accept `a2a-bearer` from S34 on, and the API refuses it until S43** (as D-12-4 does for `provider-jwt`). S43 then needs no migration of `inbound_endpoint` for it. Trigger to lift the refusal: S43's doorbell slice. |
+| **D-12-16** | **The storage rule of ADR-011-A2 is built in S34, in the database too.** A2-1's `CHECK` needs a column that marks the event, and the ADR names none, so TICK-1317 adds `doorbell_only`, without a default: a writer that forgets it fails instead of storing a body. The refusal to re-drive is `409 body_not_stored`, and the `CHECK` also refuses the state `redriven` for such an event. |
 
 ## The cut, said out loud
 
 - `provider-jwt` and callback correlation: Epic 21 plan (D-12-4).
 - CI-D14 at activity time: first Epic 18 consumer story (D-12-5).
 - Spike S2: Epic 21, as ADR-011 says.
+- `a2a-bearer`, its verifier and the A2A adapter: S43 in PLAN-013 (D-12-15).
 - Nothing from I1-I9 is cut. In S34: CI-D1, CI-D2, CI-D3, CI-D4, CI-D8, CI-D9, CI-D11 (less the discriminator case), CI-D12, CI-D13. In S35: CI-D6 and the mail half of CI-D12. Epic 21: CI-D5, CI-D7. First Epic 18 consumer story: CI-D14.
 
 ## Open items

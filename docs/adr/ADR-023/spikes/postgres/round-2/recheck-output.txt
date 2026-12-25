@@ -1,0 +1,35 @@
+70679a1421c46e3db9c5c22fd032e35dacd20050ce2099f03dcd4a79497ee4f7
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+## T28a opposite drops, READ COMMITTED, second waits longer than 200 ms
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: idle
+   rk2 errors: ERROR:  canceling statement due to lock timeout
+   end state: new@v1
+## T28b same, second run allowed to wait, so it really runs after the first
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: new@v1
+## T28c same as b, but both runs in REPEATABLE READ
+ERROR:  duplicate key value violates unique constraint "tenant_secret_pkey"
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: new@v1
+## T29 rekey client freezes after inserting its wrap; Replace waits; SET LOCAL idle_in_transaction_session_timeout='5s'
+   rk: idle in transaction
+   after 1 s: app=WAITS(transactionid) rk=idle in transaction
+   Replace finished after about 4853 ms
+lock free again
+   app errors: 0  end state: new@v2
+## T30a two opposite rekey+drop runs and a Replace loop, 150 secrets x 3, WITH the lock
+   customer errors: 0 of 450 replaces; Replaces applied: 450
+   rotation errors: 
+   secrets with no wrap: 0 of 150
+## T30b control, WITHOUT the lock
+   customer errors: 0 of 450 replaces; Replaces applied: 450
+   rotation errors:      18 canceling statement due to lock timeout;
+   secrets with no wrap: 0 of 150
+DONE
