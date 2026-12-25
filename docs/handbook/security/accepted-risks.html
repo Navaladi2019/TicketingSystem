@@ -2663,6 +2663,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-012-A2-app-keys-need-second-admin.md#risks-and-residuals">ADR-012-A2</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1681-01 (a flood of made-up app keys blocks a network's apps)</td>
+<td>🟡 Low †</td>
+<td>Above 120 different failing keys a minute from one network, every app key from that network gets 429, valid ones too, while the flood lasts. One app retrying a bad key doesn't cause it. Not built yet (TICK-1685).</td>
+<td>Accepted with PLAN-025 (Solution Architect, 2026-12-26, TICK-1681)</td>
+<td>Technical Lead</td>
+<td>A customer's apps are blocked this way</td>
+<td><a href="../../../docs/delivery/plan-adr-025.md#confirmed-by-the-solution-architect">PLAN-025</a></td>
+</tr>
+<tr>
 <td>AR-TICK-703-07 (an app publishes number formats without a second admin)</td>
 <td>🟡 Low †</td>
 <td>It is limited to formats. A person must still link one to a ticket type.</td>
@@ -2680,7 +2689,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 5557e5c89c20 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ c6b3cffdf665 (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
