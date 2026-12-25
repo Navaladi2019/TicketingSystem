@@ -3,9 +3,9 @@ type: plan
 id: PLAN-012
 title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
-amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338), [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25, TICK-1341; PR #1442)"
+amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338), [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25, TICK-1341; PR #1442), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591); updated for ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591); updated for ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, waiting for the plan verdict on TICK-1658
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -15,6 +15,8 @@ owner: Technical Lead
 > **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
 
 > **Updated 2026-12-25 for ADR-011-A2** (TICK-1653). Some callers only ring: they tell us that something changed, and we fetch the result ourselves. What such a call contains is never stored. No new task, no new order. See [What ADR-011-A2 changes](#what-adr-011-a2-changes).
+
+> **Updated 2026-12-25 for ADR-023** (TICK-1658). The secret store and the connector registry that S34 waits for now have a design and a story: **S85** (TICK-1661), planned in [PLAN-023](plan-adr-023.md). Where this plan says "Epic 17", read S85. Contracts C1 and C3 and D-12-15 changed.
 
 ## Summary
 
@@ -28,7 +30,7 @@ owner: Technical Lead
 | 3 | TICK-1314 **S35** | Inbound email. **Waits for Q1 (owner), spike S3 (TICK-1324 P12-10) and S34 merged** | D11, D12 |
 | — | Epic 21 plan | `provider-jwt`, `inbound_correlation`, callbacks. **Cut from this plan** (D-12-4) | D7, D10 |
 
-**The one risk that matters most: Epic 17 does not exist yet.** ADR-011 consumes Epic 17's secrets port and tenant-local adapter registry (ADR-011 Consequences: "Implementation cannot start before Epic 17's secrets port and registry exist"). Epic 17 (TICK-20) is in `backlog` with no ADR: the D21 RFC is not opened and the key-custody RFC (TICK-41) is in `backlog`. Until they land, only P12-01 and P12-02 can run; S34 and S35 stay parked. Unblock owner: the CTO (open the D21 RFC with the Architecture squad), and the owner sets its priority (Epic 17/18 are "Later wave"). Contract C1 below is what S34 needs from Epic 17, handed to the D21 RFC as an input so the two designs meet.
+**The one risk that matters most: Epic 17 is not built yet.** Since 2026-12-25 it is designed ([ADR-023](../adr/ADR-023-adapters-and-secrets.md)) and planned as S85 (TICK-1661); S34 starts when S85 is merged. *As written on 2026-12-08:* ADR-011 consumes Epic 17's secrets port and tenant-local adapter registry (ADR-011 Consequences: "Implementation cannot start before Epic 17's secrets port and registry exist"). Epic 17 (TICK-20) is in `backlog` with no ADR: the D21 RFC is not opened and the key-custody RFC (TICK-41) is in `backlog`. Until they land, only P12-01 and P12-02 can run; S34 and S35 stay parked. Unblock owner: the CTO (open the D21 RFC with the Architecture squad), and the owner sets its priority (Epic 17/18 are "Later wave"). Contract C1 below is what S34 needs from Epic 17, handed to the D21 RFC as an input so the two designs meet.
 
 **Second risk:** the uniform 401 (D6, D12). Any path that writes a row, returns a different body or leaks a status before tx2 commits breaks I2's guarantee silently. Defence: CI-D1 in TICK-1321 P12-07, including the forced `23503` race, each test shown to fail when its guarded line is reverted.
 
@@ -94,16 +96,17 @@ gantt
 
 ## Interface contracts
 
-**C1 · consumed from Epic 17 (input to the D21 RFC).** S34 needs, and the D21 ADR must provide or explicitly change (then this plan is amended before S34 is released):
-- **Secrets port:** `Put(ctx, kind, value) (SecretRef, error)` and `Resolve(ctx, ref) ([]byte, error)`, tenant taken from the RLS context, a foreign or unknown ref failing identically. `nava-core` puts and rotates; `nava-inbound` resolves only (IR4: it needs KEK access). `SecretRef` is a column type `inbound_endpoint` can store (uuid expected).
-- **Adapter registry:** `Enabled(ctx, adapterKey) (version string, ok bool)` under the tenant's RLS, readable by `nava-core` and `nava-inbound`.
+**C1 · consumed from S85** (as decided by ADR-023; exact code in TICK-1663, TICK-1665, TICK-1667):
+- **Secret store, `nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)` and `Delete(ctx, tx, ref) error`, in the endpoint's own transaction. The tenant comes from the transaction. The kind is `inbound_hmac`. A webhook rotates with `Put` into `current`, never `Replace`; the secret pushed out of `previous` is deleted in the same transaction. `Ref` is a uuid with a foreign key. Without a key file: `ErrNoSealingKey`, answered `422 secret_store_not_available`.
+- **Secret store, `nava-inbound`:** `Load(ctx, tx, KindInboundHMAC, refs...) ([]Sealed, error)` in tx1, both slots in one statement; then `(*Opener).Open(ctx, sealed) (Value, error)` with no connection held, `previous` only if `current` doesn't verify. The bytes come out only through `Value.Expose`. A foreign, an unknown and a wrong-kind ref all give `ErrNotFound`. `ErrKeyUnavailable` gives the uniform 401 and an alert. It holds the inbound private key only.
+- **Adapter registry:** `adapter.Enabled(ctx, tx, key) (Pin, bool, error)` under the tenant's RLS, `Pin{Version int, Config}`, readable by `nava-core` and `nava-inbound`. An error is never read as "disabled". `adapter.EnsurePinned(ctx, tx, key)` in `nava-core` when an endpoint is created. The connector's key is `webhook.generic`.
 - **Inbound adapter declaration** (an extension of the Epic 17 adapter declaration): `Schemes() []Scheme`; `Window() time.Duration` (0 = 300 s, capped 900 s); `RetryHorizon() time.Duration`; `DiscriminatorClaim() string` and canonical-form validators for `iss`/`aud`/discriminator (used by Epic 21 only); **`DoorbellOnly() bool`** (ADR-011-A2-1: the adapter's content is never used, so no part of the body is stored or logged); `Parse(headers, body) ([]Event, error)` pure; per-event JSON Schemas.
 - **Registry rule (ADR-011-A2-3):** at start-up, the registry refuses an adapter whose `Schemes()` contains `a2a-bearer` while `DoorbellOnly()` is false.
-- **Conformance harness:** a hook where CI-D9's inbound checks (Parse purity, schema validity, declared schemes) run.
+- **Conformance suite:** `webhook.Conformance`, run for every catalogue entry. `webhook.generic` and the registry rule are built in S85 (TICK-1667); CI-D9 against `nava-inbound` stays in TICK-1319.
 
 **C2 · `internal/inbound/verify`** (P12-02 → P12-04, P12-05, S35): exact signatures in TICK-1316's body.
 
-**C3 · tables, role, grants** (P12-03 → P12-04, P12-05, P12-06): columns in TICK-1317's body; ADR-011 D4, D8 and the Tables section are normative. For ADR-011-A2, `inbound_event` has `doorbell_only` (no default), `body_sha256` and `body_size`, and one `CHECK` that refuses a doorbell-only event with a body; the allowed schemes include `a2a-bearer`.
+**C3 · tables, role, grants** (P12-03 → P12-04, P12-05, P12-06): columns in TICK-1317's body; ADR-011 D4, D8 and the Tables section are normative. For ADR-011-A2, `inbound_event` has `doorbell_only` (no default), `body_sha256` and `body_size`, and one `CHECK` that refuses a doorbell-only event with a body; the allowed schemes include `a2a-bearer`. **For ADR-023,** `inbound_endpoint` has `secret_current_sha256`, `secret_previous_sha256` and `credential_ref` for `a2a-bearer`, with Security's `CHECK`; every secret column has a foreign key to `tenant_secret`; and `nava_inbound` may read the three tables of the store and registry, limited to `inbound_hmac` and inbound wraps.
 
 **C4 · request path** (P12-05 → P12-07, P12-08): tx1 / verify / tx2 and the 401, 200 `duplicate`, 202, 413, 429 responses as in TICK-1319's body; the 401 body is one constant RFC 9457 document, `type` `inbound_unauthenticated`.
 
@@ -180,7 +183,7 @@ Normative text: [ADR-011-A2](../adr/ADR-011-A2-doorbell-only-callers.md). S34 bu
 | **D-12-10** | **Handbook:** the ADR-011 page is already on `main` (PR #1161). This plan's PR adds a pointer to PLAN-012 on it. Each story's last task is its Handbook update (P12-09 for S34; S35's created with its tasks). |
 | **D-12-13** | **The 29-character limit (A1-6) is set in TICK-1317, in the CHECK and in `maxMailboxKeyLen` together.** A1 puts all changes to `verify` in TICK-1319, and the Solution Architect suggested TICK-1318 for this constant. Both start after TICK-1317 and run in parallel, so neither has to wait for the other. The other functions of A1-7 stay in TICK-1319. |
 | **D-12-14** | **A suspended tenant's messages are refused from S34 on** ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md)). TICK-1317 gives `nava_inbound` `SELECT (id, state)` on its own tenant; TICK-1319 lets only `active` through, and anything else gets the uniform `401`. Whichever of S34 and S67 (TICK-1488) reaches `main` second changes the answer for `suspended` to `403 tenant_suspended`, with CI-D19: TICK-1319 and TICK-1321, or TICK-1494. S35 drops and counts such mail; whether to keep it is decided again before S35 is planned (AR-TICK-1591-04). |
-| **D-12-15** | **The tables accept `a2a-bearer` from S34 on, and the API refuses it until S43** (as D-12-4 does for `provider-jwt`). S43 then needs no migration of `inbound_endpoint` for it. Trigger to lift the refusal: S43's doorbell slice. |
+| **D-12-15** | **The tables accept `a2a-bearer` from S34 on, and the API refuses it until S43** (as D-12-4 does for `provider-jwt`). **Corrected 2026-12-25 for ADR-023:** such an endpoint holds a SHA-256 of the current and the previous secret, the previous one's end time and a `credential_ref`, not a `secret_current_ref`. TICK-1317 adds these columns and the `CHECK` (agreed by the Solution Architect and the CTO). S43 then still needs no migration of `inbound_endpoint`, only the new kind `a2a_callback` on `tenant_secret`. Trigger to lift the refusal: S43's doorbell slice. |
 | **D-12-16** | **The storage rule of ADR-011-A2 is built in S34, in the database too.** A2-1's `CHECK` needs a column that marks the event, and the ADR names none, so TICK-1317 adds `doorbell_only`, without a default: a writer that forgets it fails instead of storing a body. The refusal to re-drive is `409 body_not_stored`, and the `CHECK` also refuses the state `redriven` for such an event. |
 
 ## The cut, said out loud
@@ -195,7 +198,7 @@ Normative text: [ADR-011-A2](../adr/ADR-011-A2-doorbell-only-callers.md). S34 bu
 
 | Item | Owner | Needed for |
 |---|---|---|
-| D21 RFC (TICK-1325, parked) starts: option A (pull forward) or B (keep later wave) | Owner (vknavaladi), CTO recommends B | S34 |
+| ~~D21 RFC (TICK-1325)~~ **ADR-023 accepted 2026-12-25.** S85 (TICK-1661) merged | Technical Lead | S34 |
 | Should mail that arrives during a suspension be kept instead of dropped? ([ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) E2-R1) | Solution Architect | Planning S35 |
 | Q1: self-hosted SMTP receiver or signing vendor | Owner (vknavaladi) | S35 (spike S3) |
-| Replace "Epic 17 …" in TICK-1317/1318/1319 `Depends on:` with real issue ids | Technical Lead | Releasing S34 |
+| ~~Replace "Epic 17 …" in TICK-1317/1318/1319 `Depends on:`~~ **Done 2026-12-25** (TICK-1661) | Technical Lead | Closed |
