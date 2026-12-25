@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,7 @@ const (
 type DB struct {
 	Pool         *pgxpool.Pool
 	Loads, Saves atomic.Int64
+	Slow         time.Duration // delays every blob read and write
 }
 
 func (d *DB) tx(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx) error) error {
@@ -47,6 +49,7 @@ func (d *DB) exec(ctx context.Context, tenant uuid.UUID, sql string, args ...any
 // writes no new row. The encoding is part of the hash.
 func (d *DB) SavePayload(ctx context.Context, tenant uuid.UUID, encoding string, data []byte) ([32]byte, error) {
 	d.Saves.Add(1)
+	time.Sleep(d.Slow)
 	sum := PayloadHash(encoding, data)
 	return sum, d.exec(ctx, tenant, `INSERT INTO agent_payload (tenant_id, sha256, encoding, data)
 VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, tenant, sum[:], encoding, data)
@@ -58,6 +61,7 @@ func PayloadHash(encoding string, data []byte) [32]byte {
 
 func (d *DB) LoadPayload(ctx context.Context, tenant uuid.UUID, sum [32]byte) (encoding string, data []byte, err error) {
 	d.Loads.Add(1)
+	time.Sleep(d.Slow)
 	err = d.tx(ctx, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT encoding, data FROM agent_payload WHERE tenant_id = $1 AND sha256 = $2`,
 			tenant, sum[:]).Scan(&encoding, &data)

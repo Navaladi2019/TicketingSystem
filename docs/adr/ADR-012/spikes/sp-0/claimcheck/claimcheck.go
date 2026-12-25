@@ -34,8 +34,8 @@ const Encoding = "json/nava-claim-check"
 // history as a workflow task failure.
 var ErrClaimCheck = errors.New("nava.ClaimCheck: payload refused")
 
-// storeTimeout bounds one store or load, below the workflow task timeout.
-const storeTimeout = 5 * time.Second
+// StoreTimeout bounds one store or load, below the workflow task timeout.
+const StoreTimeout = 5 * time.Second
 
 // Ref is a claim-check reference. The hash is written as two UUID-shaped
 // halves, so the unmodified guard's references-only rule accepts it.
@@ -152,7 +152,7 @@ func (c *Converter) Encode(v any) (any, error) {
 	if c.tenant == uuid.Nil {
 		return nil, c.refuse("no verified tenant")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), StoreTimeout)
 	defer cancel()
 	sum, err := c.db.SavePayload(ctx, c.tenant, string(p.GetMetadata()[converter.MetadataEncoding]), p.GetData())
 	if err != nil {
@@ -192,7 +192,7 @@ func (c *Converter) FromPayload(p *commonpb.Payload, ptr any) error {
 	if json.Unmarshal(p.GetData(), &r) != nil || r.Tenant != c.tenant {
 		return c.refuse("reference of another tenant")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), StoreTimeout)
 	defer cancel()
 	enc, data, err := c.db.LoadPayload(ctx, c.tenant, r.sum())
 	if err != nil {

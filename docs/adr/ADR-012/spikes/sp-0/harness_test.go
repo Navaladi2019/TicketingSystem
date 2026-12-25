@@ -6,7 +6,8 @@
 //
 // It needs Docker, or NAVA_SPIKE_PG set to a superuser URL of a throwaway
 // PostgreSQL. NAVA_SPIKE_CUR and NAVA_SPIKE_PREV name worker binaries already
-// built from go.mod and go.prev.mod. docs/quality/ai-loop-host-spike.md maps each test to a
+// built from go.mod and go.prev.mod. NAVA_SPIKE_SERVER runs the tests against
+// our own Temporal server and its Authorizer instead (server_test.go). docs/quality/ai-loop-host-spike.md maps each test to a
 // criterion.
 package spike
 
@@ -48,8 +49,8 @@ const (
 	hostADK  = "adk"
 	hostLoop = "loop"
 	// One queue per pin (D3-ADK (5)).
-	queueCur  = "nava-agent-cur"
-	queuePrev = "nava-agent-prev"
+	queueCur  = "nava-agent-gadk1.0.0-adk2.8.0"
+	queuePrev = "nava-agent-gadk1.0.0-adk2.7.1"
 )
 
 type stack struct {
@@ -59,6 +60,8 @@ type stack struct {
 	relay     client.Client // carries the header, as nava-relay does
 	bare      client.Client // no propagator: no header
 	cur, prev string        // worker binaries, one per ADK pin
+	certs     string        // devcerts directory; set only against the real server
+	server    *syncBuf      // the real server's log
 }
 
 var st stack
@@ -146,6 +149,14 @@ func setup(m *testing.M) (int, error) {
 	}
 
 	quiet := log.NewStructuredLogger(nopSlog())
+	if bin := os.Getenv("NAVA_SPIKE_SERVER"); bin != "" {
+		stop, err := startServer(bin, quiet)
+		if err != nil {
+			return 1, err
+		}
+		defer stop()
+		return m.Run(), nil
+	}
 	srv, err := testsuite.StartDevServer(ctx, testsuite.DevServerOptions{
 		ExistingPath:  os.Getenv("NAVA_TEMPORAL_CLI"),
 		ClientOptions: &client.Options{Namespace: "nava", Logger: quiet},
@@ -186,7 +197,8 @@ type proc struct {
 func startWorker(t *testing.T, bin, host, queue string, extra ...string) *proc {
 	t.Helper()
 	p := &proc{done: make(chan struct{})}
-	p.cmd = exec.Command(bin, append([]string{"-host", host, "-addr", st.addr, "-pg", st.pg, "-queue", queue}, extra...)...)
+	args := []string{"-host", host, "-addr", st.addr, "-pg", st.pg, "-queue", queue, "-certs", st.certs}
+	p.cmd = exec.Command(bin, append(args, extra...)...)
 	p.cmd.Stdout, p.cmd.Stderr = &p.out, &p.log
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -273,7 +285,7 @@ type sample struct {
 func start(t *testing.T, host string, r rows.Run) sample {
 	t.Helper()
 	s := sample{host: host, tenant: uuid.New(), id: uuid.New()}
-	s.parent = "t:" + s.tenant.String() + ":wf:" + uuid.NewString()
+	s.parent = "t:" + s.tenant.String() + ":nava.interpreter:" + uuid.NewString()
 	s.target = s.parent
 	if host == hostADK {
 		s.target = adkhost.ChildID(s.tenant, s.id)

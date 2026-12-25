@@ -233,7 +233,8 @@ func newRunner() (*runner.Runner, session.Service, error) {
 	root, err := llmagent.New(llmagent.Config{
 		Name: "triage", Description: "triage", Instruction: model.Instruction, Tools: tools,
 		Model: googleadk.NewModel(modelName, googleadk.WithModelActivityOptions(workflow.ActivityOptions{
-			StartToCloseTimeout: modelTimeout, HeartbeatTimeout: 2 * time.Second,
+			// Both include one blob read and one write, during which nothing heartbeats.
+			StartToCloseTimeout: modelTimeout + 2*claimcheck.StoreTimeout, HeartbeatTimeout: 2*time.Second + 2*claimcheck.StoreTimeout,
 			RetryPolicy: &temporal.RetryPolicy{InitialInterval: 200 * time.Millisecond, MaximumInterval: time.Second, MaximumAttempts: 3},
 		})),
 	})

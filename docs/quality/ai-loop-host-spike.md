@@ -14,11 +14,12 @@ author: Principal Software Engineer
 
 **Result so far: ADK.** ADK passed TA-N9 and criteria (a) to (h), and the Technical Architect ruled on 2026-12-25 that it meets the GA rule (TICK-1339). The final `SP-0 RESULT` waits for one more run, against the real Temporal authorizer. The fallback also passed every test it was given, so it is a tested way out.
 
-Three things to know before building on it:
+Four things to know before building on it:
 
 1. **We cannot take new ADK versions.** v2.8.0 is the newest ADK that compiles with the GA integration. v2.9.0 does not (`TemporalModel` lacks the new `Capabilities` method). ADK is at v2.11.0 today. The Technical Architect accepts this, with the conditions under F1.
 2. **An approval gate can be lost without any error.** Our first version wrapped the write tool and forgot one method. ADK then registered the bare tool, and the run finished without asking anyone. The write activity must check the decision row itself (`TestLostGateWritesNothing`).
 3. **ADK turns our panics into ordinary errors.** A payload refusal must be remembered outside ADK (the latch), or one missing blob ends the run for good instead of being retried.
+4. **A slow database stops an ADK run unless two settings are right.** ADK's payloads are read from PostgreSQL inside the workflow code, where Temporal allows one second by default (F10). Our loop is not affected.
 
 ## Results
 
@@ -54,7 +55,7 @@ For the whole sample (4 model calls, 1 tool call, 2 writes proposed):
 | Insert-or-get calls that write nothing | 9 | 0 |
 | `agent_payload` rows for the run | 19 to 20 | 0 |
 
-The range is over three runs: how often the workflow wakes varies. Each replay on ADK reads and re-offers its blobs inside the workflow task, so the database is on the path of every cache miss. This is a count, not a timing.
+The range is over three runs: how often the workflow wakes varies. Each replay on ADK reads and re-offers its blobs inside the workflow task, so the database is on the path of every cache miss (F10). This is a count, not a timing.
 
 ## GA evidence
 
@@ -94,8 +95,17 @@ The one ADK advisory after v2.8.0 that the review found, GHSA-v8g9-9ph5-xcxr (fi
 
 **F9. The server's parent rule refuses known kinds, it does not require the interpreter (same review).** A parent id such as `t:<tenant>:wf:1` or `t:<tenant>:nava.agent.x:1` may start an agent in its own tenant. Tenant isolation does not depend on this rule. Security rates it Low and does not block on it.
 
+**F10. Blob reads run into Temporal's deadlock detector.** The converter reads and writes blobs on the workflow goroutine. The SDK fails a workflow task whose goroutine does not yield for one second (`[TMPRL1101] Potential deadlock detected`), but our store timeout is five seconds. It first showed up when replays failed on a busy machine. `TestSlowBlobStore` makes it repeatable by delaying every blob call by 1.2 seconds. Before the fix the run never got as far as asking for approval. Two changes fix it:
+
+- Wrap the converter in `workflow.DataConverterWithoutDeadlockDetection`. Our interceptor also encodes arguments outside the SDK's own converter calls, so it needs the same wrapper.
+- Give the model activity's heartbeat and start-to-close timeouts room for one blob read and one write. Nothing heartbeats during those, and with a two-second heartbeat the activity timed out on all three attempts. RFC-030 D6's 15-second heartbeat is long enough for two store calls of up to five seconds each.
+
+One limit stays: a replay reads all its blobs (11 to 12 here) in one workflow task, and that task has 10 seconds by default. If a blob read takes about a second, a full replay will not fit. We have not tested that case.
+
 ## What P13-15 (TICK-1353, converter) must do
 
+- Wrap the converter, and every blob call the interceptor makes, in `DataConverterWithoutDeadlockDetection`, and keep the slow-store test (F10).
+- Bound the total blob time of one replay, not only of one call: for example, read a run's blobs in one query, or set a longer workflow task timeout (F10).
 - Keep the latch, and test it with `-no-latch` as the negative case (F2).
 - Add an explicit claim-check form to the guard. Do not keep the two-UUID form used here: it passes only by accident of a shape check (F3, Technical Architect review).
 - Allow plain references-only JSON in a `nava.agent` context. The child's start input, its signals and its result are that. RFC D37 (5) should say so.
@@ -117,6 +127,7 @@ The one ADK advisory after v2.8.0 that the review found, GHSA-v8g9-9ph5-xcxr (fi
 **If ADK:**
 - Register the wrapper itself in `ProcessRequest`, and keep a test that fails if the bare tool is registered.
 - Refuse a turn that repeats a call id (F6).
+- Keep the model activity's 15-second heartbeat (RFC-030 D6), and leave room in its start-to-close timeout for one blob read and one write (F10).
 - Run one queue and one worker per live pin. A bump is a policy PR that adds the queue, a drain, then a policy PR that removes it.
 - Keep recorded histories together with their blobs for the replay gate, and replay with `OriginalExecution` (F7).
 - Do not use streaming or `tool.WithConfirmation`. Both are marked experimental.
@@ -147,3 +158,13 @@ go test -count=1 -p 1 -v .
 ```
 
 It needs Docker, or `NAVA_SPIKE_PG` set to a superuser URL of a throwaway PostgreSQL.
+
+To run it against our own Temporal server and its authorizer instead of the dev server (written, not run yet), build `temporal-server`, make development certificates with its `devcerts` command, and set:
+
+| Variable | Value |
+|---|---|
+| `NAVA_SPIKE_SERVER` | the server binary |
+| `NAVA_SPIKE_SERVER_CONFIG` | `temporal-server/config` |
+| `NAVA_SPIKE_CERTS` | the certificate directory |
+
+This adds `TestServerPolicy`: which identities may start, signal and poll `nava.agent`, and which children the server refuses. It skips the pin-bump tests, because the policy allows one pin, and the two `TestGuards` cases whose starts the server itself refuses. Port 7233 must be free.

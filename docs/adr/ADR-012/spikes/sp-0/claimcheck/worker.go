@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/workflow"
@@ -142,16 +143,39 @@ type workflowOut struct {
 
 func (o *workflowOut) encode(ctx workflow.Context, args []any) []any {
 	o.latch.Check()
-	c := o.c.WithWorkflowContext(ctx).(*Converter)
-	out := make([]any, len(args))
-	for i, a := range args {
-		e, err := c.Encode(a)
-		if err != nil {
-			panic(err)
-		}
-		out[i] = e
+	h := &encodeHook{DataConverter: o.c, c: o.c.WithWorkflowContext(ctx).(*Converter)}
+	// The SDK pauses its deadlock detector only around converter calls, so the
+	// blob writes run inside one.
+	dc := workflow.DataConverterWithoutDeadlockDetection(h).(workflow.ContextAware).WithWorkflowContext(ctx)
+	if _, err := dc.ToPayloads(args...); err != nil {
+		panic(err)
 	}
-	return out
+	return h.out
+}
+
+type encodeHook struct {
+	converter.DataConverter
+	c   *Converter
+	out []any
+}
+
+// WithWorkflowContext implements workflow.ContextAware; c already has it.
+func (h *encodeHook) WithWorkflowContext(workflow.Context) converter.DataConverter { return h }
+
+// WithContext implements workflow.ContextAware.
+func (h *encodeHook) WithContext(context.Context) converter.DataConverter { return h }
+
+// ToPayloads encodes args into out and returns no payload.
+func (h *encodeHook) ToPayloads(args ...any) (*commonpb.Payloads, error) {
+	h.out = make([]any, len(args))
+	for i, a := range args {
+		e, err := h.c.Encode(a)
+		if err != nil {
+			return nil, err
+		}
+		h.out[i] = e
+	}
+	return nil, nil //nolint:nilnil // the caller reads out
 }
 
 func (o *workflowOut) ExecuteActivity(ctx workflow.Context, name string, args ...any) workflow.Future {

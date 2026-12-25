@@ -4,12 +4,14 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,6 +28,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/claimcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/loophost"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/rows"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/temporaltls"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -53,6 +57,8 @@ func run() error {
 		parent  = flag.Bool("parent", true, "serve nava-tq as well")
 		crash   = flag.String("crash", "", "exit the process at this point")
 		noLatch = flag.Bool("no-latch", false, "show ADK swallowing a converter failure")
+		certs   = flag.String("certs", "", "devcerts directory; connect as nava-worker over mTLS")
+		slow    = flag.Duration("slow-store", 0, "delay every blob read and write")
 		replay  = flag.String("replay", "", "replay this history file and print a report")
 	)
 	flag.BoolVar(&adkhost.Ungated, "ungated", false, "register the bare write tools, without the approval gate")
@@ -67,8 +73,10 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	db := &rows.DB{Pool: pool}
+	db := &rows.DB{Pool: pool, Slow: *slow}
 	conv := claimcheck.New(db, func(reason string) { lg.Error("ALERT claim-check refused", "reason", reason) })
+	// Blob reads and writes may take longer than the one-second deadlock detector.
+	sdkConv := workflow.DataConverterWithoutDeadlockDetection(conv)
 	guard, err := workerguard.New(lg, sdkmetric.NewMeterProvider())
 	if err != nil {
 		return err
@@ -91,7 +99,7 @@ func run() error {
 
 	if *replay != "" {
 		rp, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{
-			DataConverter: conv, FailureConverter: claimcheck.NewFailures(conv), ContextPropagators: props,
+			DataConverter: sdkConv, FailureConverter: claimcheck.NewFailures(conv), ContextPropagators: props,
 			Interceptors: chain, Plugins: []worker.Plugin{plugin},
 		})
 		if err != nil {
@@ -121,9 +129,19 @@ func run() error {
 		return json.NewEncoder(os.Stdout).Encode(rep)
 	}
 
+	tc := (*tls.Config)(nil)
+	if *certs != "" {
+		if tc, err = temporaltls.Load(config.TemporalTLS{
+			CertFile: filepath.Join(*certs, "nava-worker.pem"), KeyFile: filepath.Join(*certs, "nava-worker.key"),
+			CAFile: filepath.Join(*certs, "ca.pem"), ServerName: "localhost",
+		}); err != nil {
+			return err
+		}
+	}
 	c, err := client.Dial(client.Options{
-		HostPort: *addr, Namespace: "nava", Logger: log.NewStructuredLogger(lg), WorkerHeartbeatInterval: -1,
-		DataConverter: conv, FailureConverter: claimcheck.NewFailures(conv), ContextPropagators: props,
+		ConnectionOptions: client.ConnectionOptions{TLS: tc},
+		HostPort:          *addr, Namespace: "nava", Logger: log.NewStructuredLogger(lg), WorkerHeartbeatInterval: -1,
+		DataConverter: sdkConv, FailureConverter: claimcheck.NewFailures(conv), ContextPropagators: props,
 	})
 	if err != nil {
 		return err

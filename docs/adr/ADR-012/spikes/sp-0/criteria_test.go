@@ -165,6 +165,27 @@ func TestContinueAsNewWhilePending(t *testing.T) {
 	}
 }
 
+// F10: a blob store slower than the SDK's one-second deadlock detector, but
+// inside StoreTimeout, delays the run and fails no workflow task.
+func TestSlowBlobStore(t *testing.T) {
+	w := startWorker(t, st.cur, hostADK, queueCur, "-slow-store", "1200ms")
+	s := start(t, hostADK, rows.Run{})
+	s.decide(t, model.Escalate, rows.Approved)
+	s.decide(t, model.Comment, rows.Rejected)
+	s.waitStatus(t, "done")
+	if n := s.effects(t, model.Escalate); n != 1 {
+		t.Errorf("escalate applied %d times, want 1", n)
+	}
+	for _, h := range chain(t, s.target) {
+		for _, e := range h.Events {
+			if a := e.GetWorkflowTaskFailedEventAttributes(); a != nil {
+				t.Errorf("workflow task failed: %s", a.GetFailure().GetMessage())
+			}
+		}
+	}
+	requireClean(t, w)
+}
+
 // CI-5: with the workflow's gate lost, the write activity's own read of the
 // decision row still applies nothing.
 func TestLostGateWritesNothing(t *testing.T) {
@@ -211,6 +232,7 @@ func TestProviderErrorText(t *testing.T) {
 func TestGuards(t *testing.T) {
 	w := startWorker(t, st.cur, hostADK, queueCur)
 	t.Run("missing header fails the run", func(t *testing.T) {
+		devServerOnly(t, "the server refuses a direct start, see TestServerPolicy")
 		id := adkhost.ChildID(uuid.New(), uuid.New())
 		run, err := st.bare.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{ID: id, TaskQueue: queueCur},
 			claimcheck.WorkflowType, adkhost.Start{RunID: uuid.New()})
@@ -240,9 +262,10 @@ func TestGuards(t *testing.T) {
 		eventually(t, "own signal wakes", func() bool { return scheduled(chain(t, s.target), "agent.Decisions") > n })
 	})
 	t.Run("cross-tenant child is denied", func(t *testing.T) {
+		devServerOnly(t, "spike.probe is not allow-listed, see TestServerPolicy")
 		// Start a nava.agent child of tenant B under a parent of tenant A.
 		a, b := uuid.New(), uuid.New()
-		id := "t:" + a.String() + ":wf:" + uuid.NewString()
+		id := "t:" + a.String() + ":nava.interpreter:" + uuid.NewString()
 		ctx := workerguard.ContextWithTenant(t.Context(), a)
 		run, err := st.relay.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: "nava-tq"},
 			adkhost.ProbeType, adkhost.Probe{Tenant: b, RunID: uuid.New()})
@@ -262,6 +285,7 @@ func TestGuards(t *testing.T) {
 // replay is allowed: the bump then drains. What may not happen is silence, so
 // the verdict is printed and the drain is what TestPinBump proves.
 func TestReplayAcrossPins(t *testing.T) {
+	devServerOnly(t, "the allow-list has one pin")
 	startWorker(t, st.prev, hostADK, queuePrev, "-parent=false")
 	p := startWorker(t, st.cur, hostADK, queuePrev+"-unused")
 	_ = p
@@ -281,6 +305,7 @@ func TestReplayAcrossPins(t *testing.T) {
 // old queue; the old worker drains the run; an approval after the bump applies
 // once. With no old worker left the run is failed by the operator, loudly.
 func TestPinBump(t *testing.T) {
+	devServerOnly(t, "the allow-list has one pin")
 	t.Run("old worker drains", func(t *testing.T) {
 		old := startWorker(t, st.prev, hostADK, queuePrev, "-parent=false")
 		s := startOn(t, queuePrev)
