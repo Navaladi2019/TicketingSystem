@@ -334,6 +334,9 @@ func TestLockHeldTooLong(t *testing.T) {
 	if d := time.Since(start); d > 9*time.Second {
 		t.Errorf("waited %s", d)
 	}
+	if !strings.Contains(e.log.String(), "lock timeout") {
+		t.Error("the log does not say why")
+	}
 	if after := e.rows(t); after != before {
 		t.Errorf("a try was used:\n%s\nbefore\n%s", after, before)
 	}

@@ -195,7 +195,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		h.Registry.Write(w, r, problem.CodeRefused)
 	case lockTimedOut(err):
 		w.Header().Set("Retry-After", lockRetryAfter)
-		h.Registry.Write(w, r, problem.RetryLater)
+		h.Registry.WriteError(w, r, h.Log, problem.RetryLater, err, slog.String("route", r.Pattern))
 	default:
 		h.Registry.WriteError(w, r, h.Log, problem.InternalError, err, slog.String("route", r.Pattern))
 	}

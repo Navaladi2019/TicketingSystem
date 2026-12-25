@@ -106,6 +106,7 @@ The limit of 20 requests a second and the mail alert are counted in each process
 | log `more mails today than the alert level` | unusual volume. `external_code_day` holds each tenant's count for the day |
 | log `the client secret of a company connection cannot be read` | the file is missing or empty, leads out of the tenant's folder, or cannot be read by the service's user. Nobody at that company can sign in |
 | log `company sign-in refused` | one company sign-in did not go through; `reason` says why (below) |
+| log `api error` with `lock timeout` on `/portal/code/verify` | an administrator's change held a tenant's rules for more than 2 seconds. The visitor was asked to try again |
 | `/readyz` is 503 | the database cannot be reached, or the role is wrong. Until the right role has been confirmed once, every visitor gets a 500 and the log names the role |
 
 Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `result`. No log line holds an address, a code or a cookie.
