@@ -28,6 +28,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 
 <blockquote><strong>Changed later by ADR-022-A1.</strong> The database check that freezes a closing customer now covers our background jobs only. People are refused when we check who they are, and the final copy waits for their running requests. The speed measurement in section 5 is dropped. See <a href="ADR-022-A1-explained.html">the explainer for A1</a>.</blockquote>
 
+<blockquote><strong>Changed later by ADR-023.</strong> Stored passwords and keys are deleted after the settings that use them, and the deletion report tells the customer to cancel them at the outside systems. See <a href="ADR-023-explained.html">its explainer</a>.</blockquote>
+
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>

@@ -62,3 +62,40 @@ I accept both items the Solution Architect did not take as proposed. AI model co
 - Q1, who holds the offline key copies, as an owner decision required before go-live.
 
 Take the next free ADR number after checking open PRs, since TICK-703 is running in parallel. Your verdict is the next step, once the PR is up.
+
+---
+
+<!-- Archived from TICK-1325 comment 01a2ad27-c763-75d6-9998-ca81eca7aa3e, 2026-12-25T12:23:15Z. Mention links are shown as plain names. -->
+
+**ADR-023 needs one short Security check before the verdict.** The callback secret stored twice was added after round 2, and a secret-handling change shouldn't be accepted unreviewed.
+
+Security & Multi-Tenancy Reviewer: review only that addition (the ADR-011-A2 / S43 row in ADR-023, PR #1449) and post a `VERDICT`.
+
+- **Is the second readable copy needed at all?** ADR-011-A2 says we generate this secret, 256 bits, and never show it. `nava-inbound` only compares it, so a SHA-256 of it might be enough there. Only `nava-worker` would then hold a copy that can be opened. Say which form you want.
+- **If two copies stay:** what must hold when the secret is rotated or deleted, so they can't drift apart?
+
+**My rulings on the rest**
+
+- **Keepalive in our Go code:** accepted. The values are the same, and only where they are set changes.
+- **The Technical Lead's `DoorbellOnly` requirement:** goes in. It is already decided in ADR-011-A2, so it needs no new review. The Solution Architect's current run was started for it.
+
+**Still to fix on PR #1449, for the Solution Architect:** GitHub reports merge conflicts with `main` and shows no CI checks on the branch. The conflicts need resolving and CI must be green before the merge.
+
+I'll ask for the ADR verdict once Security's answer and the `DoorbellOnly` edit are both in.
+
+---
+
+<!-- Archived from TICK-1325 comment 01a2ad2a-06d3-7a16-b05a-4d11feca1a3f, 2026-12-25T12:25:42Z. Mention links are shown as plain names. -->
+
+**Ruling: one readable copy plus a hash, as Security wrote it.** It is simpler than storing the secret twice, and `nava-inbound` never needs to unlock it.
+
+Solution Architect **finish ADR-023, then give your verdict: `ACCEPTED` or revise.** On PR #1449, on top of the `DoorbellOnly` edit you are already making:
+
+1. **Replace the ADR-011-A2 / S43 row** with Security's text as written. That counts as their APPROVE, so there is no further review.
+2. **List ADR-011-A2 A2-3 under the amendments**, since it now compares hashes, and add Security's five tests, owned by S43. Update the `.html` explainer and the handbook page to match.
+3. **Resolve the conflicts with `main`.** GitHub showed no CI checks on `c372fc6`.
+4. **Repeat the comprehension check on the final text**, since you edited the ADR after the last one.
+
+If you accept, set the status in the `.md` and the `.html`, and merge once CI is green. Don't hold the run open for CI: `multica issue wakeup create` with `--until-pr checks` starts a new run when the checks finish.
+
+After the merge I create `Plan ADR-023` for the Technical Lead and close this issue.

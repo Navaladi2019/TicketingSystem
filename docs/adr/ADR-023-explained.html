@@ -22,7 +22,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-023 · issue TICK-1325 · RFC-049 rev 1</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-25</span> <span class="src">ADR-023 · issue TICK-1325 · RFC-049 rev 1</span>
 <h1>Connectors, and a safe place for their secrets</h1>
 <blockquote><strong>The decision.</strong> Connectors to outside systems are built into our product, and each customer switches on the ones it wants. The passwords and keys they need are stored encrypted in our own database. The server that customers talk to can lock a secret away but can't open it again. The keys that open secrets are files on our own servers, so there is nothing to buy.</blockquote>
 <blockquote><strong>Needed from the owner before go-live:</strong> the names of two people who will each keep an offline copy of the master keys. Building can start without this.</blockquote>
@@ -35,7 +35,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>What's new</strong></td><td>An admin switches a connector on and enters its key once. We encrypt it straight away. Encrypting means scrambling it so that only a matching key can read it. Two of our internal services can open secrets, each only the ones it needs, at the moment of use. Our own key replacement tool can too, while it runs. If the admin changes the address the connector talks to, they must enter the key again, so a stored key can't be sent to a stranger's server.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> get the new settings. <strong>Our operations staff</strong> look after the master keys (the keys that open all the others) and replace them once a year. <strong>Developers</strong> of the planned script feature (customers' own small programs) must run it separately from any service that can open secrets.</td></tr>
 <tr><td><strong>Risks</strong></td><td>Someone who takes over one of the two services that open secrets can read the secrets that service handles, for every customer. If every copy of a master key is lost, customers must enter their secrets again. Section 6 lists the rest.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>An automated test enters a marked secret, uses it and makes it fail. It then searches every log, export, history and reply for the mark and finds it nowhere. Another test replaces the master keys while customers are working, and no request fails, though a few may take slightly longer.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>An automated test enters a marked secret, uses it and makes it fail. It then searches every log, export, history and reply for the mark and finds it nowhere. Another test replaces the master keys while customers are working, and no request fails, though a few may take up to about 5 seconds longer.</td></tr>
 </table>
 
 <h2>2. How it works</h2>
@@ -73,6 +73,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <p><strong>A program that can open secrets never runs a customer's code.</strong> We are currently testing engines for customers' scripts on the assumption that they run inside our worker. The worker will be able to open secrets, so that can't happen: one flaw in the engine would expose every customer's secrets. Scripts get their own separate program, with no access to the key files. Automatic checks on every code change enforce this.</p>
 <h3>A secret belongs to one address</h3>
 <p>If an admin changes any part of a connector's address, the key must be entered again. Otherwise an admin, or someone using their session, could point the connector at their own server and receive the key. Deleting a connector's settings deletes all of its secrets.</p>
+<h3>When an outside AI agent calls us back</h3>
+<p>An outside agent needs a password to tell us that its work is done. We make that password ourselves and send it to the agent. We keep one encrypted copy, which only the worker can open. The webhook service keeps just a fingerprint of it (a hash: a value that can check the password but can't be turned back into it). So stealing the webhook service's stored data and key reveals no such password. This is allowed only for agents whose message content we ignore: the call is just a signal to go and look.</p>
 <h3>Replacing the master keys</h3>
 <p>We do this once a year, when someone with access leaves, or on any suspicion. The new key is added beside the old one, and the old one is removed only when nothing depends on it. A customer changing a secret at that moment waits at most about 0.2 seconds, or about 5 seconds if our replacement tool freezes. If a master key leaks, replacing it isn't enough, because old backups still open with it. The affected passwords must then also be changed at the outside systems.</p>
 <h3>Five older questions, now answered</h3>
@@ -91,7 +93,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li>The list of connectors and the on/off settings, with the first connector: incoming messages (webhooks).</li>
 <li>Customers' own AI models, which need only step 1.</li>
 </ol>
-<p>Small changes to four earlier decisions and two plans come with it. When a customer moves to another copy of the platform, its secrets are locked again for the new copy. When a customer leaves, its secrets are deleted in a fixed order, and the deletion report tells it to cancel those passwords at the outside systems.</p>
+<p>Small changes to five earlier decisions and two plans come with it. When a customer moves to another copy of the platform, its secrets are locked again for the new copy. When a customer leaves, its secrets are deleted in a fixed order, and the deletion report tells it to cancel those passwords at the outside systems.</p>
 
 <h2>6. What we accept</h2>
 <table>
