@@ -5,171 +5,171 @@ go.temporal.io/api v1.53.0, go.temporal.io/server v1.29.7. `Y` = allowed in name
 
 ## temporal.api.workflowservice.v1.WorkflowService
 
-| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `temporal-system` |
-|---|---|---|---|---|---|---|
-| CountWorkflowExecutions | nava | | | | Y | Y |
-| CreateSchedule | nava | | | | | Y |
-| CreateWorkflowRule | nava | | | | | Y |
-| DeleteSchedule | nava | | | | | Y |
-| DeleteWorkerDeployment | nava | | | | | Y |
-| DeleteWorkerDeploymentVersion | nava | | | | | Y |
-| DeleteWorkflowExecution | nava | | | | | Y |
-| DeleteWorkflowRule | nava | | | | | Y |
-| DeprecateNamespace | nava | | | | | Y |
-| DescribeBatchOperation | nava | | | | Y | Y |
-| DescribeDeployment | nava | | | | Y | Y |
-| DescribeNamespace | nava | | | Y | Y | Y |
-| DescribeSchedule | nava | | | | Y | Y |
-| DescribeTaskQueue | nava | | | | Y | Y |
-| DescribeWorker | nava | | | | | Y |
-| DescribeWorkerDeployment | nava | | | | Y | Y |
-| DescribeWorkerDeploymentVersion | nava | | | | Y | Y |
-| DescribeWorkflowExecution | nava | | Y | | Y | Y |
-| DescribeWorkflowRule | nava | | | | Y | Y |
-| ExecuteMultiOperation | nava | | | | | Y |
-| FetchWorkerConfig | nava | | | | | Y |
-| GetClusterInfo | - | | | | Y | Y |
-| GetCurrentDeployment | nava | | | | Y | Y |
-| GetDeploymentReachability | nava | | | | Y | Y |
-| GetSearchAttributes | - | | | | Y | Y |
-| GetSystemInfo | - | Y | Y | Y | Y | Y |
-| GetWorkerBuildIdCompatibility | nava | | | | Y | Y |
-| GetWorkerTaskReachability | nava | | | | Y | Y |
-| GetWorkerVersioningRules | nava | | | | Y | Y |
-| GetWorkflowExecutionHistory | nava | | Y | Y | Y | Y |
-| GetWorkflowExecutionHistoryReverse | nava | | | | Y | Y |
-| ListArchivedWorkflowExecutions | nava | | | | Y | Y |
-| ListBatchOperations | nava | | | | Y | Y |
-| ListClosedWorkflowExecutions | nava | | | | Y | Y |
-| ListDeployments | nava | | | | Y | Y |
-| ListNamespaces | - | | | | Y | Y |
-| ListOpenWorkflowExecutions | nava | | | | Y | Y |
-| ListScheduleMatchingTimes | nava | | | | Y | Y |
-| ListSchedules | nava | | | | Y | Y |
-| ListTaskQueuePartitions | nava | | | | Y | Y |
-| ListWorkerDeployments | nava | | | | Y | Y |
-| ListWorkers | nava | | | | Y | Y |
-| ListWorkflowExecutions | nava | | | | Y | Y |
-| ListWorkflowRules | nava | | | | Y | Y |
-| PatchSchedule | nava | | | | | Y |
-| PauseActivity | nava | | | | | Y |
-| PollActivityTaskQueue | nava | | | Y | | Y |
-| PollNexusTaskQueue | nava | | | | | Y |
-| PollWorkflowExecutionUpdate | nava | | | | | Y |
-| PollWorkflowTaskQueue | nava | | | Y | | Y |
-| QueryWorkflow | nava | | Y | | | Y |
-| RecordActivityTaskHeartbeat | nava | | | Y | | Y |
-| RecordActivityTaskHeartbeatById | nava | | | | | Y |
-| RecordWorkerHeartbeat | nava | | | Y | | Y |
-| RegisterNamespace | nava | | | | | Y |
-| RequestCancelWorkflowExecution | nava | | Y | | | Y |
-| ResetActivity | nava | | | | | Y |
-| ResetStickyTaskQueue | nava | | | | | Y |
-| ResetWorkflowExecution | nava | | | | | Y |
-| RespondActivityTaskCanceled | nava | | | Y | | Y |
-| RespondActivityTaskCanceledById | nava | | | | | Y |
-| RespondActivityTaskCompleted | nava | | | Y | | Y |
-| RespondActivityTaskCompletedById | nava | | | | | Y |
-| RespondActivityTaskFailed | nava | | | Y | | Y |
-| RespondActivityTaskFailedById | nava | | | | | Y |
-| RespondNexusTaskCompleted | nava | | | | | Y |
-| RespondNexusTaskFailed | nava | | | | | Y |
-| RespondQueryTaskCompleted | nava | | | Y | | Y |
-| RespondWorkflowTaskCompleted | nava | | | Y | | Y |
-| RespondWorkflowTaskFailed | nava | | | Y | | Y |
-| ScanWorkflowExecutions | nava | | | | | Y |
-| SetCurrentDeployment | nava | | | | | Y |
-| SetWorkerDeploymentCurrentVersion | nava | | | | | Y |
-| SetWorkerDeploymentManager | nava | | | | | Y |
-| SetWorkerDeploymentRampingVersion | nava | | | | | Y |
-| ShutdownWorker | nava | | | Y | | Y |
-| SignalWithStartWorkflowExecution | nava | Y | | | | Y |
-| SignalWorkflowExecution | nava | Y | | | | Y |
-| StartBatchOperation | nava | | | | | Y |
-| StartWorkflowExecution | nava | Y | | | | Y |
-| StopBatchOperation | nava | | | | | Y |
-| TerminateWorkflowExecution | nava | | | | Y | Y |
-| TriggerWorkflowRule | nava | | | | | Y |
-| UnpauseActivity | nava | | | | | Y |
-| UpdateActivityOptions | nava | | | | | Y |
-| UpdateNamespace | nava | | | | | Y |
-| UpdateSchedule | nava | | | | | Y |
-| UpdateTaskQueueConfig | nava | | | | | Y |
-| UpdateWorkerBuildIdCompatibility | nava | | | | | Y |
-| UpdateWorkerConfig | nava | | | | | Y |
-| UpdateWorkerDeploymentVersionMetadata | nava | | | | | Y |
-| UpdateWorkerVersioningRules | nava | | | | | Y |
-| UpdateWorkflowExecution | nava | | Y | | | Y |
-| UpdateWorkflowExecutionOptions | nava | | | | | Y |
+| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `nava-offboard` | `temporal-system` |
+|---|---|---|---|---|---|---|---|
+| CountWorkflowExecutions | nava | | | | Y | | Y |
+| CreateSchedule | nava | | | | | | Y |
+| CreateWorkflowRule | nava | | | | | | Y |
+| DeleteSchedule | nava | | | | | | Y |
+| DeleteWorkerDeployment | nava | | | | | | Y |
+| DeleteWorkerDeploymentVersion | nava | | | | | | Y |
+| DeleteWorkflowExecution | nava | | | | | | Y |
+| DeleteWorkflowRule | nava | | | | | | Y |
+| DeprecateNamespace | nava | | | | | | Y |
+| DescribeBatchOperation | nava | | | | Y | | Y |
+| DescribeDeployment | nava | | | | Y | | Y |
+| DescribeNamespace | nava | | | Y | Y | | Y |
+| DescribeSchedule | nava | | | | Y | | Y |
+| DescribeTaskQueue | nava | | | | Y | | Y |
+| DescribeWorker | nava | | | | | | Y |
+| DescribeWorkerDeployment | nava | | | | Y | | Y |
+| DescribeWorkerDeploymentVersion | nava | | | | Y | | Y |
+| DescribeWorkflowExecution | nava | | Y | | Y | | Y |
+| DescribeWorkflowRule | nava | | | | Y | | Y |
+| ExecuteMultiOperation | nava | | | | | | Y |
+| FetchWorkerConfig | nava | | | | | | Y |
+| GetClusterInfo | - | | | | Y | | Y |
+| GetCurrentDeployment | nava | | | | Y | | Y |
+| GetDeploymentReachability | nava | | | | Y | | Y |
+| GetSearchAttributes | - | | | | Y | | Y |
+| GetSystemInfo | - | Y | Y | Y | Y | | Y |
+| GetWorkerBuildIdCompatibility | nava | | | | Y | | Y |
+| GetWorkerTaskReachability | nava | | | | Y | | Y |
+| GetWorkerVersioningRules | nava | | | | Y | | Y |
+| GetWorkflowExecutionHistory | nava | | Y | Y | Y | | Y |
+| GetWorkflowExecutionHistoryReverse | nava | | | | Y | | Y |
+| ListArchivedWorkflowExecutions | nava | | | | Y | | Y |
+| ListBatchOperations | nava | | | | Y | | Y |
+| ListClosedWorkflowExecutions | nava | | | | Y | | Y |
+| ListDeployments | nava | | | | Y | | Y |
+| ListNamespaces | - | | | | Y | | Y |
+| ListOpenWorkflowExecutions | nava | | | | Y | | Y |
+| ListScheduleMatchingTimes | nava | | | | Y | | Y |
+| ListSchedules | nava | | | | Y | | Y |
+| ListTaskQueuePartitions | nava | | | | Y | | Y |
+| ListWorkerDeployments | nava | | | | Y | | Y |
+| ListWorkers | nava | | | | Y | | Y |
+| ListWorkflowExecutions | nava | | | | Y | Y | Y |
+| ListWorkflowRules | nava | | | | Y | | Y |
+| PatchSchedule | nava | | | | | | Y |
+| PauseActivity | nava | | | | | | Y |
+| PollActivityTaskQueue | nava | | | Y | | | Y |
+| PollNexusTaskQueue | nava | | | | | | Y |
+| PollWorkflowExecutionUpdate | nava | | | | | | Y |
+| PollWorkflowTaskQueue | nava | | | Y | | | Y |
+| QueryWorkflow | nava | | Y | | | | Y |
+| RecordActivityTaskHeartbeat | nava | | | Y | | | Y |
+| RecordActivityTaskHeartbeatById | nava | | | | | | Y |
+| RecordWorkerHeartbeat | nava | | | Y | | | Y |
+| RegisterNamespace | nava | | | | | | Y |
+| RequestCancelWorkflowExecution | nava | | Y | | | | Y |
+| ResetActivity | nava | | | | | | Y |
+| ResetStickyTaskQueue | nava | | | | | | Y |
+| ResetWorkflowExecution | nava | | | | | | Y |
+| RespondActivityTaskCanceled | nava | | | Y | | | Y |
+| RespondActivityTaskCanceledById | nava | | | | | | Y |
+| RespondActivityTaskCompleted | nava | | | Y | | | Y |
+| RespondActivityTaskCompletedById | nava | | | | | | Y |
+| RespondActivityTaskFailed | nava | | | Y | | | Y |
+| RespondActivityTaskFailedById | nava | | | | | | Y |
+| RespondNexusTaskCompleted | nava | | | | | | Y |
+| RespondNexusTaskFailed | nava | | | | | | Y |
+| RespondQueryTaskCompleted | nava | | | Y | | | Y |
+| RespondWorkflowTaskCompleted | nava | | | Y | | | Y |
+| RespondWorkflowTaskFailed | nava | | | Y | | | Y |
+| ScanWorkflowExecutions | nava | | | | | | Y |
+| SetCurrentDeployment | nava | | | | | | Y |
+| SetWorkerDeploymentCurrentVersion | nava | | | | | | Y |
+| SetWorkerDeploymentManager | nava | | | | | | Y |
+| SetWorkerDeploymentRampingVersion | nava | | | | | | Y |
+| ShutdownWorker | nava | | | Y | | | Y |
+| SignalWithStartWorkflowExecution | nava | Y | | | | | Y |
+| SignalWorkflowExecution | nava | Y | | | | | Y |
+| StartBatchOperation | nava | | | | | | Y |
+| StartWorkflowExecution | nava | Y | | | | | Y |
+| StopBatchOperation | nava | | | | | | Y |
+| TerminateWorkflowExecution | nava | | | | Y | Y | Y |
+| TriggerWorkflowRule | nava | | | | | | Y |
+| UnpauseActivity | nava | | | | | | Y |
+| UpdateActivityOptions | nava | | | | | | Y |
+| UpdateNamespace | nava | | | | | | Y |
+| UpdateSchedule | nava | | | | | | Y |
+| UpdateTaskQueueConfig | nava | | | | | | Y |
+| UpdateWorkerBuildIdCompatibility | nava | | | | | | Y |
+| UpdateWorkerConfig | nava | | | | | | Y |
+| UpdateWorkerDeploymentVersionMetadata | nava | | | | | | Y |
+| UpdateWorkerVersioningRules | nava | | | | | | Y |
+| UpdateWorkflowExecution | nava | | Y | | | | Y |
+| UpdateWorkflowExecutionOptions | nava | | | | | | Y |
 
 ## temporal.api.operatorservice.v1.OperatorService
 
-| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `temporal-system` |
-|---|---|---|---|---|---|---|
-| AddOrUpdateRemoteCluster | - | | | | | Y |
-| AddSearchAttributes | nava | | | | Y | Y |
-| CreateNexusEndpoint | - | | | | | Y |
-| DeleteNamespace | nava | | | | | Y |
-| DeleteNexusEndpoint | - | | | | | Y |
-| GetNexusEndpoint | - | | | | | Y |
-| ListClusters | - | | | | Y | Y |
-| ListNexusEndpoints | - | | | | | Y |
-| ListSearchAttributes | nava | | | | Y | Y |
-| RemoveRemoteCluster | - | | | | | Y |
-| RemoveSearchAttributes | nava | | | | | Y |
-| UpdateNexusEndpoint | - | | | | | Y |
+| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `nava-offboard` | `temporal-system` |
+|---|---|---|---|---|---|---|---|
+| AddOrUpdateRemoteCluster | - | | | | | | Y |
+| AddSearchAttributes | nava | | | | Y | | Y |
+| CreateNexusEndpoint | - | | | | | | Y |
+| DeleteNamespace | nava | | | | | | Y |
+| DeleteNexusEndpoint | - | | | | | | Y |
+| GetNexusEndpoint | - | | | | | | Y |
+| ListClusters | - | | | | Y | | Y |
+| ListNexusEndpoints | - | | | | | | Y |
+| ListSearchAttributes | nava | | | | Y | | Y |
+| RemoveRemoteCluster | - | | | | | | Y |
+| RemoveSearchAttributes | nava | | | | | | Y |
+| UpdateNexusEndpoint | - | | | | | | Y |
 
 ## temporal.server.api.adminservice.v1.AdminService
 
-| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `temporal-system` |
-|---|---|---|---|---|---|---|
-| AddOrUpdateRemoteCluster | - | | | | | Y |
-| AddSearchAttributes | nava | | | | | Y |
-| AddTasks | - | | | | | Y |
-| CancelDLQJob | - | | | | | Y |
-| CloseShard | - | | | | | Y |
-| DeepHealthCheck | - | | | | | Y |
-| DeleteWorkflowExecution | nava | | | | | Y |
-| DescribeCluster | - | | | | Y | Y |
-| DescribeDLQJob | - | | | | Y | Y |
-| DescribeHistoryHost | nava | | | | Y | Y |
-| DescribeMutableState | nava | | | | Y | Y |
-| DescribeTaskQueuePartition | nava | | | | Y | Y |
-| ForceUnloadTaskQueuePartition | nava | | | | | Y |
-| GenerateLastHistoryReplicationTasks | nava | | | | | Y |
-| GetDLQMessages | - | | | | Y | Y |
-| GetDLQReplicationMessages | - | | | | | Y |
-| GetDLQTasks | - | | | | Y | Y |
-| GetNamespace | nava | | | | Y | Y |
-| GetNamespaceReplicationMessages | - | | | | | Y |
-| GetReplicationMessages | - | | | | | Y |
-| GetSearchAttributes | nava | | | | Y | Y |
-| GetShard | - | | | | Y | Y |
-| GetTaskQueueTasks | nava | | | | Y | Y |
-| GetWorkflowExecutionRawHistory | - | | | | | Y |
-| GetWorkflowExecutionRawHistoryV2 | - | | | | | Y |
-| ImportWorkflowExecution | nava | | | | | Y |
-| ListClusterMembers | - | | | | Y | Y |
-| ListClusters | - | | | | Y | Y |
-| ListHistoryTasks | - | | | | Y | Y |
-| ListQueues | - | | | | Y | Y |
-| MergeDLQMessages | - | | | | | Y |
-| MergeDLQTasks | - | | | | | Y |
-| PurgeDLQMessages | - | | | | | Y |
-| PurgeDLQTasks | - | | | | | Y |
-| ReapplyEvents | - | | | | | Y |
-| RebuildMutableState | nava | | | | | Y |
-| RefreshWorkflowTasks | - | | | | | Y |
-| RemoveRemoteCluster | - | | | | | Y |
-| RemoveSearchAttributes | nava | | | | | Y |
-| RemoveTask | - | | | | | Y |
-| ResendReplicationTasks | - | | | | | Y |
-| StreamWorkflowReplicationMessages (stream) | - | | | | | Y |
-| SyncWorkflowState | - | | | | | Y |
+| Method | ns | `nava-relay` | `nava-core` | `nava-worker` | `nava-operator` | `nava-offboard` | `temporal-system` |
+|---|---|---|---|---|---|---|---|
+| AddOrUpdateRemoteCluster | - | | | | | | Y |
+| AddSearchAttributes | nava | | | | | | Y |
+| AddTasks | - | | | | | | Y |
+| CancelDLQJob | - | | | | | | Y |
+| CloseShard | - | | | | | | Y |
+| DeepHealthCheck | - | | | | | | Y |
+| DeleteWorkflowExecution | nava | | | | | | Y |
+| DescribeCluster | - | | | | Y | | Y |
+| DescribeDLQJob | - | | | | Y | | Y |
+| DescribeHistoryHost | nava | | | | Y | | Y |
+| DescribeMutableState | nava | | | | Y | | Y |
+| DescribeTaskQueuePartition | nava | | | | Y | | Y |
+| ForceUnloadTaskQueuePartition | nava | | | | | | Y |
+| GenerateLastHistoryReplicationTasks | nava | | | | | | Y |
+| GetDLQMessages | - | | | | Y | | Y |
+| GetDLQReplicationMessages | - | | | | | | Y |
+| GetDLQTasks | - | | | | Y | | Y |
+| GetNamespace | nava | | | | Y | | Y |
+| GetNamespaceReplicationMessages | - | | | | | | Y |
+| GetReplicationMessages | - | | | | | | Y |
+| GetSearchAttributes | nava | | | | Y | | Y |
+| GetShard | - | | | | Y | | Y |
+| GetTaskQueueTasks | nava | | | | Y | | Y |
+| GetWorkflowExecutionRawHistory | - | | | | | | Y |
+| GetWorkflowExecutionRawHistoryV2 | - | | | | | | Y |
+| ImportWorkflowExecution | nava | | | | | | Y |
+| ListClusterMembers | - | | | | Y | | Y |
+| ListClusters | - | | | | Y | | Y |
+| ListHistoryTasks | - | | | | Y | | Y |
+| ListQueues | - | | | | Y | | Y |
+| MergeDLQMessages | - | | | | | | Y |
+| MergeDLQTasks | - | | | | | | Y |
+| PurgeDLQMessages | - | | | | | | Y |
+| PurgeDLQTasks | - | | | | | | Y |
+| ReapplyEvents | - | | | | | | Y |
+| RebuildMutableState | nava | | | | | | Y |
+| RefreshWorkflowTasks | - | | | | | | Y |
+| RemoveRemoteCluster | - | | | | | | Y |
+| RemoveSearchAttributes | nava | | | | | | Y |
+| RemoveTask | - | | | | | | Y |
+| ResendReplicationTasks | - | | | | | | Y |
+| StreamWorkflowReplicationMessages (stream) | - | | | | | | Y |
+| SyncWorkflowState | - | | | | | | Y |
 
 ## D9 workload allow-list
 
-A request to one of these APIs is allowed only if every workflow type, task queue and workflow id it names is allow-listed. `nava-worker` `RespondWorkflowTaskCompleted` commands, query results and `StickyAttributes` are checked the same way (E1, D9c, D9h-failures). `temporal-system` is exempt, and `nava-operator` is outside D9.
+A request to one of these APIs is allowed only if every workflow type, task queue and workflow id it names is allow-listed. `nava-worker` `RespondWorkflowTaskCompleted` commands, query results and `StickyAttributes` are checked the same way (E1, D9c, D9h-failures). `nava-offboard` is checked by ADR-022 D10. `temporal-system` is exempt, and `nava-operator` is outside D9.
 
 | Identity | Method | Rule |
 |---|---|---|
@@ -178,6 +178,8 @@ A request to one of these APIs is allowed only if every workflow type, task queu
 | `nava-core` | QueryWorkflow | D9f |
 | `nava-core` | RequestCancelWorkflowExecution | D9f, D9h-links |
 | `nava-core` | UpdateWorkflowExecution | D9f |
+| `nava-offboard` | ListWorkflowExecutions | ADR-022 D10 |
+| `nava-offboard` | TerminateWorkflowExecution | ADR-022 D10 |
 | `nava-relay` | SignalWithStartWorkflowExecution | D9a, D9h-links |
 | `nava-relay` | SignalWorkflowExecution | D9a, D9h-links |
 | `nava-relay` | StartWorkflowExecution | D9a, D9h-links, D9h-failures |
@@ -211,4 +213,5 @@ A STICKY queue name must match `^[^/]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 | D9c | A command's task queue has Kind NORMAL or UNSPECIFIED and an empty name or one in `platformTaskQueues`; a child or continue-as-new names a type in `platformWorkflowTypes` and not in `startOnlyWorkflowTypes`; a relay start or signal-with-start names no type in `childOnlyWorkflowTypes`; a child of a `childOnlyWorkflowTypes` type is started only by `t:<tenant>:field_index.coordinator`, and only a run of that type continues as it; a start, signal-with-start, child or continue-as-new under `t:<tenant>:field_index.coordinator` or `t:<tenant>:<childOnlyWorkflowTypes type>:` names that type. |
 | D9g | `StickyTaskQueue` is empty or sticky-shaped and not in `platformTaskQueues`; every `WorkerHeartbeat.TaskQueue`, on polls too, is in `platformTaskQueues`. |
 | D9h-links | Every link is a workflow event link whose `WorkflowId` has a `t:<tenant>:` prefix. |
+| ADR-022 D10 | `TerminateWorkflowExecution`: the workflow id matches `^t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:` and the request has no links. `ListWorkflowExecutions`: the query matches `^WorkflowId STARTS_WITH 't:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:' AND ExecutionStatus = 'Running'$`. |
 | D9h-failures | Every `ChildWorkflowExecutionFailureInfo` workflow id along a failure's `cause` chain has a `t:<tenant>:` prefix. |

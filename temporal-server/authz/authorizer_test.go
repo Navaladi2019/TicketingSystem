@@ -32,6 +32,7 @@ func TestClaimMapper(t *testing.T) {
 		{"core", subject("nava-core"), "nava-core"},
 		{"worker", subject("nava-worker"), "nava-worker"},
 		{"operator", subject("nava-operator"), "nava-operator"},
+		{"offboard", subject("nava-offboard"), "nava-offboard"},
 		{"system", subject("temporal-system"), "temporal-system"},
 		{"unknown CN", subject("nava-unknown"), ""},
 		{"case differs", subject("NAVA-RELAY"), ""},
@@ -98,7 +99,7 @@ func TestOperatorDeniedDestructiveCalls(t *testing.T) {
 
 func TestHealthCheckAllowedForAnyCaller(t *testing.T) {
 	a := NewAuthorizer(log.NewNoopLogger(), metrics.NoopMetricsHandler)
-	for _, id := range matrixIdentities {
+	for _, id := range matrixIdentities() {
 		res, _ := a.Authorize(context.Background(), claimsFor(id), &authorization.CallTarget{APIName: healthCheck})
 		if res.Decision != authorization.DecisionAllow {
 			t.Errorf("health check denied for %q", id)
