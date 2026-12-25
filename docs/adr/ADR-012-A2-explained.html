@@ -23,7 +23,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-012-A2 · issue TICK-703 · part of ADR-025</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-012-A2 · issue TICK-703 · part of ADR-025</span>
 <h1>Two admins for an app that reaches tickets</h1>
 <blockquote><strong>The decision.</strong> Naming an app in an access rule, or taking a key that can reach tickets, needs a second admin. Switching either off never does.</blockquote>
 
@@ -32,9 +32,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>No single admin can use an app to read tickets that are hidden from them.</td></tr>
 <tr><td><strong>Today</strong></td><td>Changes that give people more access already need a second admin, unless the customer switched that off. The rule doesn't know about apps, because there are none yet. One admin could name an app in a rule in a way that looks harmless, or take a key for an approved app and read what it reads.</td></tr>
-<tr><td><strong>What's new</strong></td><td>Two more things need a second admin: naming an app in an access rule, however it is written, and taking a key that can read or write tickets. The same goes for giving the app that permission.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Two more things need a second admin: naming an app in an access rule, however it is written, and taking a key that can read or write tickets, other than the app's first one. The same goes for giving the app that permission.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Admins:</strong> ask a colleague before taking such a key. The colleague sees the app, the permissions and who is asking, but never the key. <strong>Customers with one admin:</strong> our operators can switch the rule off for them. <strong>Other users:</strong> no change.</td></tr>
-<tr><td><strong>Risks</strong></td><td>If no second admin is around when a key runs out, the app stops. And the screen names who installed the app, not everyone who took a key later.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If no second admin is around when a key runs out, the app stops. And the screen shows who got each key from us, not whom they passed it on to.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, every known way of naming an app asks for approval. At the end, an admin who may not see HR cases tries all three routes alone and gets nothing, while switching a key off still works alone.</td></tr>
 </table>
 <h2>2. How an approval works</h2>
@@ -60,17 +60,18 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>3. What needs whom</h2>
 <table>
 <tr><th>Action</th><th>People</th></tr>
-<tr><td>Name an app in an access rule</td><td>Two</td></tr>
+<tr><td>Name an app in an access rule</td><td>Two, except in the first access rules a ticket type ever gets</td></tr>
 <tr><td>Take or replace a key that can reach tickets</td><td>Two, except the first key, made when the app is installed</td></tr>
 <tr><td>Let an app reach tickets</td><td>Two</td></tr>
 <tr><td>Switch off a key or app, remove a permission, take a key that can't reach tickets</td><td>One</td></tr>
 </table>
-<p>The first key is free because no rule can name the app yet, so it reads no tickets. When a rule later names the app, the approval screen shows who installed it.</p>
-<h2>4. Two details we added</h2>
-<p>The Security reviewer wrote the rule. While writing down how to build it, we found two gaps, which the CTO will check:</p>
+<p>The first key is free because no rule can name the app yet, so it reads no tickets. When a rule later names the app, the approval screen shows who installed it, who took each working key that reaches tickets, and who holds an approval for a key but hasn't used it yet.</p>
+<h2>4. Three details we added</h2>
+<p>The Security reviewer wrote the rule. While writing down how to build it, we found three gaps. The CTO decided each one:</p>
 <ul>
 <li><strong>The approval also names the action.</strong> Otherwise, approval to give the app a permission could be spent on a key for the person asking.</li>
 <li><strong>Approving and making the key are two steps.</strong> Today an approved change takes effect at once, and a decided request can't be touched again. We allow exactly one later change: marking it as used.</li>
+<li><strong>The approver sees everyone with a key.</strong> The installer isn't always the only one: another admin may have taken a key later. So we record who took each key, and the screen lists them, along with approvals not yet used.</li>
 </ul>
 <h2>5. Options considered</h2>
 <table>
@@ -84,7 +85,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>6. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
-<tr><td>The approver of a rule sees who installed the app, not who took a key later. Showing every key holder would close this. <strong>Open question for the CTO</strong></td><td>Security reviewer</td><td>The CTO checks this text</td></tr>
+<tr><td>The approver sees who got each key from us, but not whom they passed it on to</td><td>Security reviewer</td><td>A key turns up with someone who isn't on the list</td></tr>
 <tr><td>A key runs out while no second admin is available, and the app stops</td><td>Technical Lead</td><td>The first such outage</td></tr>
 <tr><td>One person with two separate admin accounts can approve their own request. This is already accepted for access changes</td><td>Security reviewer</td><td>An incident, or a customer asks</td></tr>
 </table>

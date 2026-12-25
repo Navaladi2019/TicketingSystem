@@ -20,7 +20,7 @@ supersedes: none
 
 > **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.
 
-> **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (PROPOSED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies. Not in force until accepted.
+> **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (ACCEPTED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies.
 
 The body is the decision. **Annex A** holds the binding contracts that Epics 02, 03, 07 and 08 implement against. **Annex B** is the acceptance tests.
 

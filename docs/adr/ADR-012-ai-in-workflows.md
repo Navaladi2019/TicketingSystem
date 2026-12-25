@@ -23,7 +23,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Corrected by [[ADR-012-E2-a2a-retries-and-doorbell-reference]] (ACCEPTED 2026-12-25).** D4 and D5: a retry to an external agent reads its task before it sends, `run_ref` travels in a header, and doorbells are merged instead of deduplicated by task id. Agents on stock A2A software can ring with [[ADR-011-A2-doorbell-only-callers]].
 
-> **Erratum [ADR-012-E3](ADR-012-E3-run-token-carries-tenant.md) (PROPOSED 2026-12-25).** D6: the run token carries its tenant id, so the `agent_run_token` lookup policy isn't needed. Not in force until accepted.
+> **Erratum [ADR-012-E3](ADR-012-E3-run-token-carries-tenant.md) (ACCEPTED 2026-12-25).** D6: the run token carries its tenant id, so the `agent_run_token` lookup policy isn't needed.
 
 ## In plain words
 

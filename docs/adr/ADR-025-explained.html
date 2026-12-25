@@ -23,7 +23,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-025 · issue TICK-703</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-025 · issue TICK-703</span>
 <h1>Installed apps get their own account and their own limited key</h1>
 <blockquote><strong>The decision.</strong> An app that a customer installs gets its own account and key inside that customer. It can do only what its admin ticked, and it sees no tickets until an access rule names it, which by default needs a second admin.</blockquote>
 
@@ -32,7 +32,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Let a customer install an app, such as one that makes ticket numbers or reads HR cases, and stay in control of what it can do.</td></tr>
 <tr><td><strong>Today</strong></td><td>Only people can call us, plus server accounts that our own operators set up by hand. An installed app has no identity of its own. We can't limit it, name it in the history, or switch it off by itself.</td></tr>
-<tr><td><strong>What's new</strong></td><td>Each installed app gets its own account inside that one customer, a list of permissions, and a key that lasts at most 90 days. It sees no tickets until an access rule names it. Naming it needs a second admin, and so does taking a new key that can read tickets.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Each installed app gets its own account inside that one customer, a list of permissions, and a key that lasts at most 90 days. It sees no tickets until an access rule names it. Unless the customer turned this off, naming it needs a second admin, and so does any later key that can read tickets.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Admins:</strong> can install, limit and switch off apps themselves, and sometimes need a colleague's approval. <strong>Other users:</strong> see the app's name in the history of what it changed. <strong>App makers:</strong> get one key per customer. <strong>Engineers:</strong> two new tables and one shared check.</td></tr>
 <tr><td><strong>Risks</strong></td><td>A stolen key works until someone switches it off or it runs out. A key that runs out unnoticed stops the app. If a key leaks, switching it off takes one person, but a new key that can read tickets takes two, so the app may wait.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, an app with every permission still gets no tickets from a rule open to everybody. At the end, an admin who may not see HR cases tries to get a key for the HR app alone and is refused, and switching an app off stops its very next request.</td></tr>
@@ -61,7 +61,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Action</th><th>People</th></tr>
 <tr><td>Install an app, and get its first key</td><td>One. No rule can name the app yet, so that key reads no tickets</td></tr>
-<tr><td>Name the app in an access rule</td><td><strong>Two.</strong> The second admin sees who installed the app, and so who holds the first key</td></tr>
+<tr><td>Name the app in an access rule</td><td><strong>Two,</strong> except in the first access rules a ticket type ever gets. The second admin sees who installed the app, who took each working key that reaches tickets, and who has approval to take one</td></tr>
 <tr><td>Take or replace a key that can read or write tickets</td><td><strong>Two</strong></td></tr>
 <tr><td>Let the app read or write tickets when it couldn't before</td><td><strong>Two</strong></td></tr>
 <tr><td>Take a key that can't touch tickets, such as one for number formats</td><td>One</td></tr>
