@@ -1493,6 +1493,42 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-012-ai-in-workflows.md#risks-and-residuals">ADR-012</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1341-01 (E2-R1, an unclear send to an external agent fails the step)</td>
+<td>🟡 Low</td>
+<td>When a message arrives late, or an agent returns no history, the AI step ends with <code>external_retry_conflict</code> and nothing is applied, although the agent may have done its work.</td>
+<td>Accepted with ADR-012-E2 (ACCEPTED 2026-12-25, TICK-1341)</td>
+<td>Technical Lead</td>
+<td><code>external_retry_conflict</code> above 0.1 % of external runs</td>
+<td><a href="../../../docs/adr/ADR-012-E2-a2a-retries-and-doorbell-reference.md#residuals">ADR-012-E2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1341-02 (E2-R2, retry check measured on a2a-go only)</td>
+<td>🟡 Low</td>
+<td>An agent whose task shows a wrong state or history can defeat the check of which send arrived. Its actions still need our gates or an approval.</td>
+<td>Accepted with ADR-012-E2 (ACCEPTED 2026-12-25, TICK-1341)</td>
+<td>Solution Architect</td>
+<td>The first agent on another SDK</td>
+<td><a href="../../../docs/adr/ADR-012-E2-a2a-retries-and-doorbell-reference.md#residuals">ADR-012-E2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1341-03 (A2-R1, fixed doorbell secret)</td>
+<td>🟡 Low</td>
+<td>The <code>a2a-bearer</code> secret is fixed and stored in the agent's system. A leak allows extra polls, event rows and outbox rows for one tenant, bounded by the endpoint's rate limit. It can't choose a result.</td>
+<td>Accepted with ADR-011-A2 (ACCEPTED 2026-12-25, TICK-1341)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>Any proposal to use a doorbell's content, or a leaked secret</td>
+<td><a href="../../../docs/adr/ADR-011-A2-doorbell-only-callers.md#residuals">ADR-011-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1341-04 (A2-R2, only a2a-go's doorbell was checked)</td>
+<td>⚪ Info</td>
+<td>Other agent software may send another proof and is then poll-only, or send no timestamp, so that a second doorbell is dropped as a copy. The poll finds the result up to 15 min later.</td>
+<td>Accepted with ADR-011-A2 (ACCEPTED 2026-12-25, TICK-1341)</td>
+<td>Solution Architect</td>
+<td>The first agent on another SDK</td>
+<td><a href="../../../docs/adr/ADR-011-A2-doorbell-only-callers.md#residuals">ADR-011-A2</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1366-01 (principal names by id within a tenant)</td>
 <td>🟡 Low</td>
 <td>Any tenant user can resolve the display name of any same-tenant principal or group whose id they hold (<code>GET /api/v1/principals</code>; UUIDv7, 74 random bits). Never another tenant, never email.</td>
@@ -2437,7 +2473,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ e70524348eb3 (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ fc9395a105df (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
