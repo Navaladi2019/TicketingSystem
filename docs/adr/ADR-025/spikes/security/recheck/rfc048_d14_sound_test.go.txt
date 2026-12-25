@@ -1,0 +1,144 @@
+package authz
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+)
+
+const (
+	d14App1  = "0c0c0c0c-0000-4000-8000-000000000001"
+	d14App2  = "0c0c0c0c-0000-4000-8000-000000000002"
+	d14Group = "0b0b0b0b-0000-4000-8000-000000000001"
+)
+
+// d14Named is D13's test: a member_of.users entry outside any not, refs expanded.
+func d14Named(d Document, n Node, app uuid.UUID) bool {
+	switch n.Kind() {
+	case NodeAll, NodeAny:
+		for _, k := range append(append([]Node{}, n.All...), n.Any...) {
+			if d14Named(d, k, app) {
+				return true
+			}
+		}
+	case NodeRef:
+		for _, c := range d.Conditions {
+			if c.Name == n.Ref {
+				return d14Named(d, c.Expr, app)
+			}
+		}
+	case NodeMemberOf:
+		for _, u := range n.MemberOf.Users {
+			if u == app {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func d14Only(p *Prepared, app uuid.UUID) *Prepared {
+	q := *p
+	q.Document.Policies = nil
+	for _, np := range p.Document.Policies {
+		if d14Named(p.Document, np.When, app) {
+			q.Document.Policies = append(q.Document.Policies, np)
+		}
+	}
+	return &q
+}
+
+func d14Expr(r *rand.Rand, d int) string {
+	if d > 0 {
+		switch r.IntN(6) {
+		case 0, 1:
+			return clAll(d14Expr(r, d-1), d14Expr(r, d-1))
+		case 2, 3:
+			return clAny(d14Expr(r, d-1), d14Expr(r, d-1))
+		case 4:
+			return `{"not":` + d14Expr(r, d-1) + `}`
+		}
+	}
+	return []string{clOpen, clOpenN, clG(d14Group), `{"ref":"apps"}`,
+		`{"member_of":{"users":["` + d14App1 + `"]}}`, `{"member_of":{"users":["` + d14App2 + `"]}}`,
+		`{"member_of":{"users":["` + d14App1 + `","` + d14App2 + `"]}}`}[r.IntN(7)]
+}
+
+func d14Doc(ps []string) string {
+	return `{"rules":{"format":2,"conditions":[{"name":"apps","expr":{"any":[{"member_of":{"users":["` + d14App1 + `"]}},` + clOpen + `]}}],"policies":` + clList(ps...) + `},"masks":[]}`
+}
+
+func TestRFC048D14IsSound(t *testing.T) {
+	r := rand.New(rand.NewPCG(48, 1))
+	var today, d14, narrow, narrowToday int
+	var firstD14 string
+	for i := 0; i < 1500; i++ {
+		var o []string
+		for k := 0; k < 1+r.IntN(2); k++ {
+			o = append(o, d14Expr(r, 2))
+		}
+		n := append([]string{}, o...)
+		switch r.IntN(4) {
+		case 0:
+			n = append(n, clAll(o[0], d14Expr(r, 2)))
+		case 1:
+			n[0] = clAll(o[0], d14Expr(r, 2))
+		case 2:
+			n = append(n, d14Expr(r, 2))
+		case 3:
+			n = n[1:]
+			n = append(n, clAll(o[len(o)-1], d14Expr(r, 1)))
+		}
+		mk := func(ws []string) (*Prepared, bool) {
+			var ps []string
+			for j, w := range ws {
+				ps = append(ps, clPol(fmt.Sprintf("p%d", j), `["read"]`, w))
+			}
+			p, bad := Prepare([]byte(d14Doc(ps)), DefaultMaxDocumentBytes)
+			return p, len(bad) == 0
+		}
+		a, ok1 := mk(o)
+		b, ok2 := mk(n)
+		if !ok1 || !ok2 || ClassifyChange(a, b).Kind != ChangeNarrowing {
+			continue
+		}
+		narrowToday++
+		covered, gain := true, false
+		for _, id := range []string{d14App1, d14App2} {
+			app := uuid.MustParse(id)
+			ao, bo := d14Only(a, app), d14Only(b, app)
+			if ClassifyChange(ao, bo).Kind != ChangeNarrowing {
+				covered = false
+			}
+			p := identity.Principal{PrincipalID: app, Kind: identity.PrincipalKindIntegration}
+			for _, st := range []string{"open", "new", "closed"} {
+				row := Row{ID: uuid.New(), State: st}
+				_, _, was := Allows(&Policy{Version: 1, Document: ao.Document}, p, OpRead, row)
+				_, _, is := Allows(&Policy{Version: 1, Document: bo.Document}, p, OpRead, row)
+				gain = gain || (is && !was)
+			}
+		}
+		if gain {
+			today++
+		}
+		if covered {
+			narrow++
+			if gain {
+				d14++
+				if firstD14 == "" {
+					firstD14 = strings.Join(o, " ; ") + "  =>  " + strings.Join(n, " ; ")
+				}
+			}
+		}
+	}
+	t.Logf("narrowing under today's classifier: %d, of which an app gained access: %d", narrowToday, today)
+	t.Logf("narrowing with D14 added: %d, of which an app gained access: %d", narrow, d14)
+	if d14 > 0 {
+		t.Errorf("D14 unsound: %s", firstD14)
+	}
+}

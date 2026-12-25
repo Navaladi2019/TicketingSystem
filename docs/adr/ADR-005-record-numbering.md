@@ -20,6 +20,8 @@ deciders: Solution Architect (author); Technical Architect (rev 1 APPROVE with f
 >
 > **Erratum E2 (ACCEPTED 2026-11-13, TICK-775):** §3.5 `grow` is also refused when a digit comes directly **before** `{seq:N}`, not only after it; `{prefix}{yy}{seq:3}` and `{prefix}-{yyyy}{MM}{seq:4}` need `refuse`. See [[ADR-005-E2-grow-refused-when-digit-touches-seq]].
 >
+> **Amendment [ADR-005-A1](ADR-005-A1-app-principal-contract.md) (PROPOSED 2026-12-25, TICK-703):** §3.7 C11 points 1, 3 and 4 and C12: a plugin has an installation with our own key, not a Keycloak client. Not in force until accepted.
+>
 > **Invariants source.** The project description defines no invariants, so this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9 (`main` at `89e0f84d`).
 >
 > Reviewer conditions are written as rules and tagged: **[TA-n]** Technical Architect finding n, **[Sec Cn]** Security condition n (C8 and C11 are **High if missed**), **[PG n]** Postgres item n, **[CTO]** chair ruling.

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E3 explained: an AI agent's key names its customer</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-012-E3 · issue TICK-703 · part of ADR-025</span>
+<h1>An AI agent's key says which customer to search</h1>
+<blockquote><strong>The decision.</strong> The key of an outside AI agent contains the customer's id, so the database never has to search across customers.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Keep each customer's data behind the same wall when outside AI agents call us.</td></tr>
+<tr><td><strong>Today</strong></td><td>The design gives an outside AI agent a short-lived key for one piece of work. The key is fully random, so the database would have to search across all customers to find it. This isn't built yet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The key now contains the customer's id, in the same format as an app's key. The search stays inside that customer.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Nobody notices. <strong>Engineers</strong> build one key format instead of two, and need one database exception fewer.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Whoever holds the key can read the customer's id in it. The id opens nothing.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, the automatic check of database rules shows no exception for this table. At the end, an agent's key with another customer's id written into it is refused.</td></tr>
+</table>
+<h2>2. Before and after</h2>
+<figure>
+<svg viewBox="0 0 760 190" role="img" aria-label="Before: a random key is searched for across all customers. After: the key names the customer and only that customer's keys are searched.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<text x="40" y="50">Before</text><rect x="90" y="20" width="150" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="165" y="50">Random key</text>
+<path d="M240,45 L320,45" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="320" y="20" width="420" height="50" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="530" y="50">Search the keys of all customers (an exception)</text>
+<text x="40" y="140">After</text><rect x="90" y="110" width="150" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="165" y="140">Id and secret</text>
+<path d="M240,135 L320,135" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="320" y="110" width="420" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="530" y="140">Search one customer's keys (the normal rule)</text>
+</g></svg>
+<figcaption>The id only says where to look. Our record there decides.</figcaption>
+</figure>
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Put the customer's id in the key</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Keep it fully random</td><td><span class="bad">Rejected.</span> One more exception, and we couldn't send the call to the right copy of the platform once customers are spread over several</td></tr>
+<tr><td>Store agent keys together with app keys</td><td><span class="bad">Rejected.</span> Background services would then be able to write to the table of 90-day keys</td></tr>
+</table>
+<h2>4. What stays the same</h2>
+<p>The key still works for one customer, one run, one ticket and a fixed list of tools. It is checked on every call and stops when the run stops.</p>
+<h2>5. Evidence</h2>
+<p>The same search was attacked on a real database for app keys, directly and through its connection pooler, and nothing crossed between customers. Agent keys get their own tests when they are built.</p>
+<p class="src">Full text: <code>docs/adr/ADR-012-E3-run-token-carries-tenant.md</code>. Main decision: <a href="ADR-025-explained.html">ADR-025</a>.</p>
+</main></body></html>
