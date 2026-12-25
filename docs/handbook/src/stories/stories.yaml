@@ -647,7 +647,10 @@ stories:
   - id: S70
     issue: TICK-1505
     title: Customers sign in on a support page with an emailed code
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-25
+    verdict_comment: "TICK-1505 VERDICT: ACCEPTED; fresh-stack run 51684161099"
     bruno: S70
     evidence:
       - docs/acceptance/S70/README.md
