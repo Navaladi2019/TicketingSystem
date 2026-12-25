@@ -393,6 +393,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>external_connection</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>id</code>, <code>customer_id</code>, <code>label</code>, <code>listed</code>, <code>enabled</code>, <code>sso_only</code>, <code>admits_new_people</code></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>external_consent</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
@@ -975,6 +983,22 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>external_connection</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>label</code>, <code>issuer</code>, <code>client_id</code>, <code>client_secret_ref</code>, <code>listed</code>, <code>sso_only</code>, <code>enabled</code>, <code>admits_new_people</code>, <code>version</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>external_identity</code></td>
+<td><a href="../database/identity.html">identity</a></td>
+<td><code>tenant_id</code>, <code>connection_id</code></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>groups</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td><code>tenant_id</code>, <code>id</code>, <code>keycloak_group_id</code>, <code>deleted_at</code></td>
@@ -1064,7 +1088,7 @@ holds the whole list.</p>
 </tr>
 </tbody>
 </table>
-<p>Writes audited tables <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>tenant_limits</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
+<p>Writes audited tables <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>external_connection</code>, <code>tenant_limits</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
 <h4 id="navaportal"><code>nava_portal</code></h4>
 <table>
 <thead>
@@ -1111,6 +1135,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>external_connection</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>external_consent</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
@@ -1147,6 +1179,14 @@ holds the whole list.</p>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
 <td>-</td>
+<td><code>used_at</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>external_login_state</code></td>
+<td>-</td>
+<td>all columns</td>
+<td><code>tenant_id</code>, <code>state_hash</code>, <code>connection_id</code>, <code>browser_hash</code>, <code>nonce</code>, <code>code_verifier</code>, <code>consent_version</code>, <code>expires_at</code>, <code>used_at</code></td>
 <td><code>used_at</code></td>
 <td>-</td>
 </tr>
@@ -1225,6 +1265,14 @@ holds the whole list.</p>
 <td><code>external_challenge</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td><code>tenant_id</code>, <code>id</code>, <code>created_at</code></td>
+<td>-</td>
+<td>-</td>
+<td>all columns</td>
+</tr>
+<tr>
+<td><code>external_login_state</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>state_hash</code>, <code>expires_at</code></td>
 <td>-</td>
 <td>-</td>
 <td>all columns</td>
@@ -1756,6 +1804,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td>true</td>
 </tr>
 <tr>
+<td><code>external_connection</code></td>
+<td>audited</td>
+<td><code>nava_onboard</code></td>
+<td><code>external_connection</code></td>
+<td>true</td>
+</tr>
+<tr>
 <td><code>external_customer</code></td>
 <td>audited</td>
 <td><code>nava_app</code></td>
@@ -1927,6 +1982,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td><code>external_invitation</code></td>
 <td>exempt</td>
 <td>nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2).</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>external_login_state</code></td>
+<td>exempt</td>
+<td>Sign-in state, purged at expiry (ADR-017-E2 E2-1, E2-2).</td>
 <td>-</td>
 <td>-</td>
 </tr>
@@ -2178,7 +2240,7 @@ and shows CI-A3 fail, and the real manifest and grants pass.</p>
 <h3>ADR ADR-017-E2</h3><ul><li><a href="../adr/adr-017-e2.html">ADR-017-E2: clean-up, audit and the admin screen</a></li><li><a href="../adr/adr-017-e3.html">ADR-017-E3: the steps of company sign-in</a></li><li><a href="../adr/adr-017-e4.html">ADR-017-E4: which ticket a guest&#x27;s code opens</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../operations/support-portal.html">Run the support page</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code and session</a></li><li><a href="../stories/s70.html">S70: Customers sign in on a support page with an emailed code</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li></ul>
 <h3>ADR ADR-018</h3><ul><li><a href="../adr/adr-001-e3.html">ADR-001-E3: the onboarding role reads its own tenant row</a></li><li><a href="../adr/adr-001.html">ADR-001: Platform blueprint</a></li><li><a href="../adr/adr-004-a3.html">ADR-004-A3: a platform audit log tenants can never read</a></li><li><a href="../adr/adr-016.html">ADR-016: operator tenant management</a></li><li><a href="../adr/adr-018-e1.html">ADR-018-E1: finding a tenant&#x27;s Keycloak organization by name and domain</a></li><li><a href="../adr/adr-018.html">ADR-018: cancelling a failed setup</a></li><li><a href="../adr/adr-022.html">ADR-022: removing a tenant and its data</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../operations/cancel-setup.html">Cancel a failed setup</a></li><li><a href="../operations/finish-stuck-setups.html">Upgrade: finish stuck setups</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../stories/s75.html">S75: Cancel a customer setup that failed halfway</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../tour/01-onboard-a-tenant.html">1. Onboard a tenant</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ bcec2b1a6155 (2026-12-25)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ e70524348eb3 (2026-12-25)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
