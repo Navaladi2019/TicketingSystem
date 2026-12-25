@@ -22,7 +22,7 @@ flowchart TD
     F -- yes --> K{Signature}
     K -- bad --> U[401]
     K -- good --> C{Cookie limit} -- over --> X
-    C --> Q[(One query: session, address, tenant, settings, identity, customer, person)]
+    C --> Q[(One query: session, address, tenant, settings, identity, customer, connection, person)]
     Q -- "any check fails" --> U
     Q -- "database fails" --> E[503, session kept]
     Q -- ok --> T[Operation gate, client gate, tenant limit, idempotency, validator, handler]
@@ -39,6 +39,11 @@ flowchart TD
   signed, and the session, the address and the tenant must all agree.
 - Nothing is cached: disabling a person, a customer, a method or the tenant ends access at the
   next request.
+- While a customer company is switched off, nobody at one of its domains has a session, whoever
+  invited them and whichever company they are stored under (ADR-017 D13).
+- Two switches of a company sign-in end sessions at the next request (ADR-017-E3 E3-6). A
+  disabled connection ends the sessions made through it. An enabled connection with `sso_only`
+  ends the emailed-code sessions at its company's domains; other domains keep theirs.
 - `idle_at` is written at most every 5 minutes. A session ends after 12 idle hours.
 - Every 401 has the same body. The reason is only in the log.
 

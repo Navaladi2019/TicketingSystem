@@ -91,6 +91,8 @@ Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `r
 
 "I got no code": the page gives everyone the same answer on purpose, so it cannot say why. Check the relay's log first. Then check the tenant's settings: a blocked domain, a disabled person or company, registration by invitation only, or the day's limit. One address gets at most one code a minute and ten in 24 hours.
 
+To let people at one company sign in with their work account: [company-connections.md](company-connections.md).
+
 ## On a developer's machine
 
 ```sh
