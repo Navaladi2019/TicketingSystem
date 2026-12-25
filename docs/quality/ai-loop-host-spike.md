@@ -41,7 +41,7 @@ Each test runs worker processes that the test kills, against a Temporal dev serv
 | (b), server policy | The real authorizer allows the sample and denies the rest | **not run yet** | n/a | Waits for step 1 in `main` |
 | GA | Docs and release notes mark it GA | pass (Technical Architect ruling, TICK-1339) | n/a | See "GA evidence" |
 
-**Not run yet: the real authorizer.** The issue forbids it until the allow-list PR (step 1) is in `main`, and that PR waits for TICK-1609. The tests here use a dev server with no authorizer, so (b) proves the worker's guard, not the server's policy. The policy has its own unit tests in step 1's branch. The sample must pass against the real authorizer before this spike closes.
+**Not run yet: the real authorizer.** The issue forbids it until the allow-list PR (step 1) is in `main`, PR #1459, which Security has approved. The tests here use a dev server with no authorizer, so (b) proves the worker's guard, not the server's policy. The policy has its own unit tests in step 1's branch. The sample must pass against the real authorizer before this spike closes.
 
 ## Cost of one replay
 
@@ -90,6 +90,10 @@ The one ADK advisory after v2.8.0 that the review found, GHSA-v8g9-9ph5-xcxr (fi
 
 **F7. Replays need the run's own workflow id.** `ReplayWorkflowHistory` uses the id `ReplayId`, which names no tenant, so the guard fails the replay. Use `ReplayWorkflowHistoryWithOptions` with `OriginalExecution`.
 
+**F8. The relay cannot signal the agent id the RFC gives (found in Security's review of PR #1459).** RFC-030 D3-ADK sets `target_key = nava.agent:<parent ref>:<step>`. The relay's `WorkflowID` (`internal/relay/dispatch.go`) sends only to `<kind>:<uuid>`, so an approval would never reach such a run. The sample did not show this: it uses `nava.agent:<run uuid>`, which the relay accepts, and it signals through its own client, not through the relay.
+
+**F9. The server's parent rule refuses known kinds, it does not require the interpreter (same review).** A parent id such as `t:<tenant>:wf:1` or `t:<tenant>:nava.agent.x:1` may start an agent in its own tenant. Tenant isolation does not depend on this rule. Security rates it Low and does not block on it.
+
 ## What P13-15 (TICK-1353, converter) must do
 
 - Keep the latch, and test it with `-no-latch` as the negative case (F2).
@@ -104,6 +108,11 @@ The one ADK advisory after v2.8.0 that the review found, GHSA-v8g9-9ph5-xcxr (fi
 
 **Whichever host is used:**
 - Check the approved decision row in the tool executor, in the same statement as the write, and keep a negative test. The workflow gate is for the person, not for safety, and our own loop could lose it too.
+- Use an id the relay can signal (F8): one UUID after the kind, as the sample does, or a wider check in the relay's `WorkflowID`. Security must review a wider check.
+
+**If ADK, before any production code starts an agent (F9, Security review):**
+- Require the parent id to start with `t:<tenant>:nava.interpreter:` in `checkChildOnlyParent`, and reserve that prefix for the interpreter type in `checkReservedID` (`temporal-server/authz/commands.go`).
+- Add `t:tenantA:wf:1`, `t:tenantA:nava.agent.x:1` and `t:tenantA:` as denied parents to `TestAgentParentIsTheInterpreter`.
 
 **If ADK:**
 - Register the wrapper itself in `ProcessRequest`, and keep a test that fails if the bare tool is registered.
