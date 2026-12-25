@@ -1,6 +1,6 @@
 # Spike TICK-705: Tier 1 sandbox engine (QuickJS on wazero vs Goja vs v8go)
 
-Owner: Technical Architect. Parent: TICK-702 (step 3). Run on 2026-12-25.
+Owner: Technical Architect. Parent: TICK-702 (step 3). Run on 2026-12-25: laptop (Windows and Docker Linux), then the CPU slot on InstaBox `nava-dev-2` (Linux).
 Code and raw output: [`tick-705-sandbox-engine/`](tick-705-sandbox-engine/). It is throwaway code: nothing imports it, and it builds only as its own module (`go.mod.txt`).
 
 ## 1. Question
@@ -9,7 +9,7 @@ Does QuickJS on wazero (`fastschema/qjs`, pure Go) enforce a hard 64 MiB memory 
 
 ## 2. Verdict
 
-**Partly confirmed.** This part of the spike covers the memory cap, the deadline and the two platforms. The p95 timings are built but not run, because they need a CPU slot.
+**Partly confirmed.** qjs holds the cap and the deadline where Goja does not, provided the worker sets `GOMEMLIMIT` and the adapter turns the filesystem off. The price is speed: on the InstaBox slot, qjs is about 3.4× slower per handler call (p95 403 µs vs 119 µs) and about 74× slower to start a fresh runtime (p95 3.3 ms vs 45 µs). Both are far inside a 50 ms handler budget.
 
 | Criterion | Goja | qjs (QuickJS on wazero) | v8go |
 |---|---|---|---|
@@ -19,7 +19,8 @@ Does QuickJS on wazero (`fastschema/qjs`, pure Go) enforce a hard 64 MiB memory 
 | 50 ms deadline, catastrophic regex | **fail**: never stops; killed after 60 s | pass on Linux (≤ 2.7 ms over); 10.3 and 33.7 ms over on the loaded Windows host | inconclusive |
 | Deadline inside a Go host call | fail (≈152 ms over) | fail (≈153 ms over) | not run |
 | Builds and runs on Windows and in the Linux image | pass | pass | **fail** on both |
-| p95 handler time and fresh-runtime time | built, needs a CPU slot | built, needs a CPU slot | — |
+| p95 handler call (InstaBox, `--cpus=2`) | 119 µs (p50 65, p99 279) | 403 µs (p50 190, p99 682) | — |
+| p95 fresh runtime + load handler (InstaBox) | 45 µs (p50 23) | 3.32 ms (p50 2.57) | — |
 
 ## 3. Method
 
@@ -46,17 +47,18 @@ cd docs/spikes/tick-705-sandbox-engine
 cp go.mod.txt go.mod && cp go.sum.txt go.sum
 go run . all goja qjs          # Windows or any host
 go run . run goja-rx cpu-regex # Goja with a regexp2 match timeout
-sh run-linux.sh                # Linux, pinned golang:1.27.5-bookworm image, 1 GiB and 256 MiB containers
-go run . bench goja -n 2000; go run . bench qjs -n 2000   # p95, ONLY inside a CPU slot
+sh run-linux.sh                # Linux, pinned image: limit cases, 256 MiB containers, then the p95 benches (CPU slot only)
+# v8go: cp engine_v8.go.txt engine_v8.go, then build with -tags v8 and CGo (did not build, see 4)
 ```
 
 ## 4. Results (measured)
 
-Raw output: `out-windows-run1.jsonl`, `out-windows-run2.jsonl`, `out-windows-goja-rx.jsonl`, `out-linux.txt`.
+Raw output: `out-windows-run1.jsonl`, `out-windows-run2.jsonl`, `out-windows-goja-rx.jsonl`, `out-linux.txt` (laptop Docker), `out-instabox.txt` (CPU slot).
 
 Environment:
 - Windows 11 on an i7-1260P (12 cores, 16 threads, 40 GB). The host was shared with other agents' builds, and Windows run 1 was noticeably slower.
-- Linux: Docker Desktop with `golang:1.27.5-bookworm@sha256:d4287285…`, `--cpus=2`, and `--memory=1g` or `--memory=256m --memory-swap=256m`.
+- InstaBox `nava-dev-2` (the CPU slot): 4 vCPU AMD EPYC, 7,962 MiB, kernel 6.18.60, Docker 29.8.2, no other containers, load 0.00 at start and 1.20 / 0.54 / 0.20 before and after the benches. It is a shared cloud box, not our hardware. Same image and container limits as below.
+- Linux on the laptop: Docker Desktop with `golang:1.27.5-bookworm@sha256:d4287285…`, `--cpus=2`, and `--memory=1g` or `--memory=256m --memory-swap=256m`.
 
 ### Memory
 
@@ -112,10 +114,28 @@ I stopped there, at the end of the timebox. Its numbers are **inconclusive**, no
 
 **Inferred (not measured)**
 - The 303 MiB peak would fall if wazero preallocated memory (`WithMemoryCapacityFromMax`, `WithMemoryLimitPages`). qjs does not expose `RuntimeConfig` (`runtime.go:74-79`), so this needs an upstream option or a fork.
-- Windows deadline overshoots above 10 ms (qjs regex 33.7 ms, Goja loop 20.2 ms) appeared only in the run on the loaded host. The timer control stayed within 1.4 ms. They need a rerun inside a CPU slot before they count against either engine.
+- Windows deadline overshoots above 10 ms (qjs regex 33.7 ms, Goja loop 20.2 ms) appeared only in the run on the loaded host. The timer control stayed within 1.4 ms. The CPU slot was Linux only, so they were not rerun. Revisit them if Tier 1 handlers ever have to meet the deadline on Windows.
 
 **What would change the verdict:** a qjs or wazero option that removes the grow churn (then `GOMEMLIMIT` stops being required), or a v8go build that works with a toolchain we can pin (then v8go becomes a measured baseline).
 
-## 7. Still to run (CPU slot)
+## 7. p95 timings (CPU slot, InstaBox)
 
-`bench` runs the handler representative of Tier 1: parse a 50-field record, map all 50 fields, make one host call, and stringify. It measures 2,000 warm calls (after 100 warm-up calls) and 200 fresh runtimes per engine, and reports p50, p95 and p99. The numbers go in a follow-up comment on TICK-705 and in this file.
+`bench` runs the handler representative of Tier 1: parse a 50-field JSON record, map all 50 fields, make one host call, and stringify the result. It runs 2,000 warm calls (after 100 warm-up calls) on one runtime, plus 200 fresh runtimes (create + load the handler + close), in the pinned image with `--cpus=2 --memory=1g`. Each call passes its input inside the source string, so every call also parses a small script, the same for both engines.
+
+| Engine | Handler p50 | Handler p95 | Handler p99 | Fresh runtime p50 | Fresh runtime p95 |
+|---|---|---|---|---|---|
+| goja | 64.5 µs | 118.9 µs | 279.0 µs | 22.7 µs | 45.0 µs |
+| qjs | 189.6 µs | 403.1 µs | 682.2 µs | 2.57 ms | 3.32 ms |
+
+The InstaBox limit cases reproduced the laptop Linux run. Every verdict is the same:
+- qjs `mem-loop` peaked at 298 MiB without `GOMEMLIMIT` and was OOM-killed at 256 MiB; with `GOMEMLIMIT=192MiB` it peaked at 214 MiB and survived.
+- Goja `mem-string` exited 137 in both containers.
+- Goja `mem-buffer` was not stopped in any container.
+- qjs deadline overshoot: ≤ 1.6 ms; the timer control: ≤ 0.6 ms.
+
+Not rerun: Windows timings. InstaBox is Linux only, so the two Windows overshoots above 10 ms (qjs regex 33.7 ms, Goja loop 20.2 ms) stay as "seen on a loaded laptop, not rerun".
+
+**Proposed budget lines** (for `docs/budgets.md`; measured 2026-12-25 on InstaBox, 4 vCPU EPYC, qjs v0.0.7 / wazero v1.9.0, Go 1.27.5):
+- Tier 1 handler call (50-field map + one host call), warm qjs runtime: p95 ≤ 0.5 ms (measured 403 µs).
+- Fresh qjs runtime + handler load: p95 ≤ 5 ms (measured 3.32 ms). Pool runtimes if a handler budget is tighter than about 10 ms.
+- Script memory cap 64 MiB per runtime; the worker sets `GOMEMLIMIT` to ≤ 75% of its container limit, and the container is sized at about 250 MiB peak per concurrently running sandbox.

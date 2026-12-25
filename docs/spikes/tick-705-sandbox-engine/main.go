@@ -11,7 +11,8 @@
 //	go run . run  <engine> <case>      one case in this process (used by "all")
 //	go run . bench <engine> [-n N]     p95 handler + fresh-runtime timings (needs a CPU slot)
 //
-// Engines: goja, qjs, v8 (v8 only with -tags v8, needs CGo).
+// Engines: goja, goja-rx, qjs. v8 is kept as engine_v8.go.txt (its build tag would
+// break the repo's vet-tags check): copy it to engine_v8.go and build with -tags v8 (CGo).
 package main
 
 import (
