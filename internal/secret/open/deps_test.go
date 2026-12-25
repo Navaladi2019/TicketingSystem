@@ -1,7 +1,6 @@
 package open_test
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -26,12 +25,58 @@ const (
 
 // checkDeps applies ADR-023 D9 to one program and everything it links.
 func checkDeps(program string, deps []string) error {
+	contains := func(module string) bool {
+		return slices.ContainsFunc(deps, func(d string) bool {
+			return d == module || strings.HasPrefix(d, module+"/")
+		})
+	}
+	if !contains(openPackage) {
+		return nil
+	}
+	if !slices.Contains([]string{"nava-inbound", "nava-worker", "nava-secrets"}, program) {
+		return fmt.Errorf("%s contains %s, but may not unlock secrets (ADR-023 D3, D9)", program, openPackage)
+	}
+	for _, engine := range []string{ // TICK-705's choice joins this list
+		"plugin",
+		"github.com/dop251/goja",
+		"rogchap.com/v8go",
+		"github.com/tetratelabs/wazero",
+		"github.com/bytecodealliance/wasmtime-go",
+		"modernc.org/quickjs",
+		"github.com/robertkrimen/otto",
+		"github.com/yuin/gopher-lua",
+		"go.starlark.net",
+	} {
+		if contains(engine) {
+			return fmt.Errorf("%s contains both %s and the engine %s: tenant code would run beside a private key (ADR-023 D9)", program, openPackage, engine)
+		}
+	}
 	return nil
 }
 
 // checkBuildTags reports a Dockerfile that builds with tags, so that the plain
 // go list below would no longer describe what ships.
 func checkBuildTags(dockerfile string) error {
+	var lines []string
+	for line := range strings.Lines(dockerfile) {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			lines = append(lines, strings.TrimRight(line, "\r\n"))
+		}
+	}
+	text := strings.ReplaceAll(strings.Join(lines, "\n"), "\\\n", " ")
+
+	for _, m := range regexp.MustCompile(`-tags(?:=|[ \t]+)(\S*)`).FindAllStringSubmatch(text, -1) {
+		switch strings.Trim(m[1], `"'`) {
+		case "", "$NAVA_BUILD_TAGS", "${NAVA_BUILD_TAGS}":
+		default:
+			return fmt.Errorf("builds with -tags %s", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?m)^\s*(?:ARG|ENV)\s.*\bNAVA_BUILD_TAGS(?:=|[ \t]+)(\S*)`).FindAllStringSubmatch(text, -1) {
+		if strings.Trim(m[1], `"'`) != "" {
+			return fmt.Errorf("sets NAVA_BUILD_TAGS to %s", m[1])
+		}
+	}
 	return nil
 }
 
@@ -138,15 +183,15 @@ func TestOnlyListedProgramsUnlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roots := []string{"cmd", "internal"} // directories that the programs are built from
-	programs := 0
+	var programs []string
 	for _, e := range entries {
-		if !e.IsDir() {
-			continue
+		if e.IsDir() {
+			programs = append(programs, e.Name())
 		}
-		programs++
-		deps := listDeps(t, e.Name())
-		if err := checkDeps(e.Name(), deps); err != nil {
+	}
+	roots := []string{"cmd", "internal"} // directories that the programs are built from
+	for program, deps := range listDeps(t, programs) {
+		if err := checkDeps(program, deps); err != nil {
 			t.Error(err)
 		}
 		for _, d := range deps {
@@ -157,29 +202,39 @@ func TestOnlyListedProgramsUnlock(t *testing.T) {
 			}
 		}
 	}
-	if programs == 0 {
-		t.Fatal("no programs in cmd")
-	}
 	touchSources(t, roots)
 }
 
-func listDeps(t *testing.T, program string) []string {
+// listDeps returns what each program links: what go list -deps prints for it,
+// but from one call for all of them, which is many times faster.
+func listDeps(t *testing.T, programs []string) map[string][]string {
 	t.Helper()
 	// -tags= also overrides a -tags in the caller's GOFLAGS.
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-tags=", "./cmd/"+program)
+	args := []string{"list", "-tags=", "-f", `{{.ImportPath}}{{range .Deps}} {{.}}{{end}}`}
+	for _, p := range programs {
+		args = append(args, "./cmd/"+p)
+	}
+	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			t.Fatalf("go list ./cmd/%s: %v\n%s", program, err, exit.Stderr)
+			t.Fatalf("go list: %v\n%s", err, exit.Stderr)
 		}
-		t.Fatalf("go list ./cmd/%s: %v", program, err)
+		t.Fatalf("go list: %v", err)
 	}
-	deps := strings.Fields(string(out))
-	if !slices.Contains(deps, path.Join(modulePath, "cmd", program)) {
-		t.Fatalf("go list ./cmd/%s didn't list the program itself", program)
+	deps := map[string][]string{}
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) > 1 {
+			deps[path.Base(f[0])] = f[1:]
+		}
+	}
+	for _, p := range programs {
+		if !slices.Contains(deps[p], "runtime") {
+			t.Fatalf("go list gave no dependencies for ./cmd/%s", p)
+		}
 	}
 	return deps
 }
@@ -210,5 +265,3 @@ func touchSources(t *testing.T, roots []string) {
 		}
 	}
 }
-
-var _ = []any{bufio.ScanLines, fmt.Sprint, regexp.MustCompile} // red commit only

@@ -12,6 +12,8 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/secret/internal/keyfile"
 )
 
 // Errors of this package; test for them with errors.Is.
@@ -23,7 +25,7 @@ var (
 	// ErrNotEncodable is what every encoder of a Value returns.
 	ErrNotEncodable = errors.New("secret: a value can't be encoded")
 	// ErrWrongPair means a key belongs to the other key pair.
-	ErrWrongPair = errors.New("secret: key of the wrong pair")
+	ErrWrongPair = keyfile.ErrWrongPair
 	// ErrInvalidArgument means an unknown kind or pair, an unusable key, a nil
 	// tenant or id, or a version below 1.
 	ErrInvalidArgument = errors.New("secret: invalid argument")
@@ -51,6 +53,12 @@ const (
 // Pair returns the key pair that locks secrets of this kind, and false for an
 // unknown kind.
 func (k Kind) Pair() (Pair, bool) {
+	switch k {
+	case KindInboundHMAC:
+		return PairInbound, true
+	case KindAIModelKey:
+		return PairOutbound, true
+	}
 	return "", false
 }
 

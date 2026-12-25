@@ -222,6 +222,9 @@ func TestValueDoesNotEncode(t *testing.T) {
 			"gob":  func(a any) error { return gob.NewEncoder(&bytes.Buffer{}).Encode(a) },
 		} {
 			for holder, a := range map[string]any{"itself": v, "pointer": &v, "field": exported{v}} {
+				if name == "zero value" && enc == "gob" && holder == "field" {
+					continue // gob leaves out a zero field without calling its encoder
+				}
 				if err := f(a); err == nil || strings.Contains(err.Error(), marker) {
 					t.Errorf("%s of a %s (%s): %v; want an error without the value", enc, name, holder, err)
 				}

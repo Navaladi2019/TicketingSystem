@@ -344,6 +344,7 @@ func TestOpenerNeverPrints(t *testing.T) {
 	for name, h := range map[string]any{
 		"pointer": k.opener, "value": *k.opener,
 		"field": byValue{*k.opener}, "pointer field": byPointer{k.opener}, "pointer to struct": &byValue{*k.opener},
+		"map of structs": map[string]byValue{"k": {*k.opener}}, "map of pointers": map[string]byPointer{"k": {k.opener}},
 	} {
 		for c := byte('A'); c <= 'z'; c++ {
 			if c > 'Z' && c < 'a' {
