@@ -72,17 +72,19 @@ func TestCredentialDestination(t *testing.T) {
 		"tenant":           {bound, "other", false},
 		"tenant with dots": {bound, "..", false},
 	} {
-		sent = 0
-		card := &external.Card{Raw: json.RawMessage(strings.Replace(cardJSON(tc.url, restBound, "1.0"), `"url"`, `"tenant":"`+tc.tenant+`","url"`, 1))}
-		_, err := a.Get(t.Context(), card, "t-1")
-		if tc.ok {
-			wantCode(t, err, external.CodeUnavailable)
-		} else {
-			wantCode(t, err, external.CodeEndpointRefused)
-		}
-		if (sent == 1) != tc.ok {
-			t.Errorf("%s: %d requests with the credential, want sent = %v", name, sent, tc.ok)
-		}
+		t.Run(name, func(t *testing.T) {
+			sent = 0
+			card := &external.Card{Raw: json.RawMessage(strings.Replace(cardJSON(tc.url, restBound, "1.0"), `"url"`, `"tenant":"`+tc.tenant+`","url"`, 1))}
+			_, err := a.Get(t.Context(), card, "t-1")
+			want := external.CodeEndpointRefused
+			if tc.ok {
+				want = external.CodeUnavailable
+			}
+			wantCode(t, err, want)
+			if (sent == 1) != tc.ok {
+				t.Errorf("%d requests with the credential, want sent = %v", sent, tc.ok)
+			}
+		})
 	}
 }
 

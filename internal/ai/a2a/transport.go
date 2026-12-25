@@ -26,12 +26,12 @@ func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { retur
 type transport struct {
 	a2aclient.Transport
 	adapter *Adapter
-	base    *url.URL
+	base    *url.URL // the card's tenant is already in its path, so the requests' own is ignored
 }
 
 func (t *transport) SendMessage(ctx context.Context, params a2aclient.ServiceParams, req *sdk.SendMessageRequest) (sdk.SendMessageResult, error) {
 	var res sdk.StreamResponse
-	if err := t.call(ctx, http.MethodPost, req.Tenant, "/message:send", "", "/message:send", params, req, &res); err != nil {
+	if err := t.call(ctx, http.MethodPost, "/message:send", "", "/message:send", params, req, &res); err != nil {
 		return nil, err
 	}
 	switch e := res.Event.(type) {
@@ -45,7 +45,7 @@ func (t *transport) SendMessage(ctx context.Context, params a2aclient.ServicePar
 
 func (t *transport) GetTask(ctx context.Context, params a2aclient.ServiceParams, req *sdk.GetTaskRequest) (*sdk.Task, error) {
 	var res sdk.Task
-	if err := t.call(ctx, http.MethodGet, req.Tenant, "/tasks/"+url.PathEscape(string(req.ID)), "", "/tasks/{id}", params, nil, &res); err != nil {
+	if err := t.call(ctx, http.MethodGet, "/tasks/"+url.PathEscape(string(req.ID)), "", "/tasks/{id}", params, nil, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -53,7 +53,7 @@ func (t *transport) GetTask(ctx context.Context, params a2aclient.ServiceParams,
 
 func (t *transport) CancelTask(ctx context.Context, params a2aclient.ServiceParams, req *sdk.CancelTaskRequest) (*sdk.Task, error) {
 	var res sdk.Task
-	if err := t.call(ctx, http.MethodPost, req.Tenant, "/tasks/"+url.PathEscape(string(req.ID))+":cancel", "", "/tasks/{id}:cancel", params, nil, &res); err != nil {
+	if err := t.call(ctx, http.MethodPost, "/tasks/"+url.PathEscape(string(req.ID))+":cancel", "", "/tasks/{id}:cancel", params, nil, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -68,7 +68,7 @@ func (t *transport) ListTasks(ctx context.Context, params a2aclient.ServiceParam
 		sdk.ListTasksResponse
 		Error json.RawMessage `json:"error"`
 	}
-	if err := t.call(ctx, http.MethodGet, req.Tenant, "/tasks", query.Encode(), "/tasks", params, nil, &res); err != nil {
+	if err := t.call(ctx, http.MethodGet, "/tasks", query.Encode(), "/tasks", params, nil, &res); err != nil {
 		return nil, err
 	}
 	if res.Error != nil { // an error sent as a 200 would read as "no tasks"
@@ -79,12 +79,8 @@ func (t *transport) ListTasks(ctx context.Context, params a2aclient.ServiceParam
 
 // call sends one request and decodes the answer into out. path is escaped;
 // route is its template, the only part of it that telemetry sees.
-func (t *transport) call(ctx context.Context, method, tenant, path, query, route string, params a2aclient.ServiceParams, in, out any) error {
-	u := t.base
-	if tenant != "" {
-		u = u.JoinPath(url.PathEscape(tenant))
-	}
-	u = u.JoinPath(path)
+func (t *transport) call(ctx context.Context, method, path, query, route string, params a2aclient.ServiceParams, in, out any) error {
+	u := t.base.JoinPath(path)
 	u.RawQuery = query
 	var body []byte
 	if in != nil {
@@ -96,7 +92,7 @@ func (t *transport) call(ctx context.Context, method, tenant, path, query, route
 	// An agent may require the profile, and looks for it in this header only.
 	// params is the SDK's copy for this one call.
 	params.Append(sdk.SvcParamExtensions, profileURI)
-	raw, err := t.adapter.do(ctx, method, u, route, params, body)
+	raw, err := do(ctx, t.adapter.calls, t.adapter.maxBody, method, u, route, params, body)
 	if err != nil {
 		return err
 	}
@@ -108,7 +104,7 @@ func (t *transport) call(ctx context.Context, method, tenant, path, query, route
 
 // do is the one place that talks to an agent. It returns the body of a 200,
 // and for everything else an *external.Error.
-func (a *Adapter) do(ctx context.Context, method string, u *url.URL, route string, params a2aclient.ServiceParams, body []byte) ([]byte, error) {
+func do(ctx context.Context, rt http.RoundTripper, maxBody int64, method string, u *url.URL, route string, params a2aclient.ServiceParams, body []byte) ([]byte, error) {
 	ctx = telemetry.WithRoute(telemetry.WithoutRedirects(ctx), route)
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
 	if err != nil {
@@ -123,19 +119,19 @@ func (a *Adapter) do(ctx context.Context, method string, u *url.URL, route strin
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := a.http.RoundTrip(req)
+	resp, err := rt.RoundTrip(req)
 	if err != nil {
 		return nil, transportError(ctx, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, a.maxBody+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if resp.StatusCode != http.StatusOK {
 		return nil, statusError(resp.StatusCode, raw) // the status counts even when the body broke off
 	}
 	if err != nil {
 		return nil, transportError(ctx, err)
 	}
-	if int64(len(raw)) > a.maxBody {
+	if int64(len(raw)) > maxBody {
 		return nil, external.NewError(external.CodeTooLarge)
 	}
 	return raw, nil

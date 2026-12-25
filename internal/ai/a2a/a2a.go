@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,7 +65,9 @@ type Credential struct {
 
 // Adapter implements external.Agent.
 type Adapter struct {
-	http    http.RoundTripper
+	plain   http.RoundTripper // without our credential, for card fetches
+	calls   http.RoundTripper
+	boundTo string // the only address calls may go to; empty without a credential
 	maxBody int64
 }
 
@@ -84,12 +87,16 @@ func newAdapter(out *telemetry.OutboundClient, cfg Config) (*Adapter, error) {
 	if cfg.MaxBodyBytes < 0 {
 		return nil, errors.New("a2a: MaxBodyBytes must not be negative")
 	}
-	a := &Adapter{http: roundTripper(out.Do), maxBody: cfg.MaxBodyBytes}
+	a := &Adapter{plain: roundTripper(out.Do), calls: roundTripper(out.Do), maxBody: cfg.MaxBodyBytes}
 	if a.maxBody == 0 {
 		a.maxBody = defaultMaxBodyBytes
 	}
-	if cfg.Credential != nil {
-		a.http = cfg.Credential.Wrap(a.http)
+	if c := cfg.Credential; c != nil {
+		u, ok := parseURL(c.BaseURL)
+		if !ok || c.Wrap == nil {
+			return nil, errors.New("a2a: a credential needs a valid BaseURL and Wrap")
+		}
+		a.calls, a.boundTo = c.Wrap(a.plain), address(u)
 	}
 	return a, nil
 }
@@ -105,15 +112,15 @@ func (a *Adapter) FetchCard(ctx context.Context, baseURL string) (*external.Card
 	if u.Path == "" || u.Path == "/" {
 		u.Path = wellKnownCardPath
 	}
-	raw, err := a.do(ctx, http.MethodGet, u, wellKnownCardPath, nil, nil)
+	raw, err := do(ctx, a.plain, a.maxBody, http.MethodGet, u, wellKnownCardPath, nil, nil)
 	if err != nil {
 		return nil, none, asError(err)
 	}
-	card, _, _, err := parseCard(raw)
+	card, _, base, err := parseCard(raw)
 	if err != nil {
 		return nil, none, asError(err)
 	}
-	return &external.Card{Raw: raw, PushNotifications: card.Capabilities.PushNotifications}, sha256.Sum256(raw), nil
+	return &external.Card{Raw: raw, URL: base.String(), PushNotifications: card.Capabilities.PushNotifications}, sha256.Sum256(raw), nil
 }
 
 // Start implements external.Agent.
@@ -250,6 +257,9 @@ func (a *Adapter) client(ctx context.Context, card *external.Card) (*a2aclient.C
 	if err != nil {
 		return nil, err
 	}
+	if a.boundTo != "" && address(base) != a.boundTo {
+		return nil, external.NewError(external.CodeEndpointRefused)
+	}
 	c, err := a2aclient.NewFromEndpoints(ctx, []*sdk.AgentInterface{iface},
 		a2aclient.WithDefaultsDisabled(),
 		a2aclient.WithTransport(sdk.TransportProtocolHTTPJSON, a2aclient.TransportFactoryFn(
@@ -263,7 +273,8 @@ func (a *Adapter) client(ctx context.Context, card *external.Card) (*a2aclient.C
 }
 
 // parseCard returns the card and the first interface in it that we can speak:
-// HTTP+JSON, protocol major 1, and a URL that parseURL accepts.
+// HTTP+JSON, protocol major 1, and a URL that parseURL accepts. The URL it
+// returns is the address of every call: the interface's tenant is in its path.
 func parseCard(raw []byte) (*sdk.AgentCard, *sdk.AgentInterface, *url.URL, error) {
 	var card sdk.AgentCard
 	if json.Unmarshal(raw, &card) != nil {
@@ -282,6 +293,9 @@ func parseCard(raw []byte) (*sdk.AgentCard, *sdk.AgentInterface, *url.URL, error
 		if !ok {
 			return nil, nil, nil, external.NewError(external.CodeEndpointRefused)
 		}
+		if i.Tenant != "" {
+			base = base.JoinPath(url.PathEscape(i.Tenant))
+		}
 		return &card, i, base, nil
 	}
 	return nil, nil, nil, external.NewError(code)
@@ -297,6 +311,15 @@ func parseURL(raw string) (*url.URL, bool) {
 		return nil, false
 	}
 	return u, true
+}
+
+// address is u in one spelling, for comparing: scheme, host, port and path.
+func address(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port) + "/" + strings.Trim(u.JoinPath().EscapedPath(), "/")
 }
 
 func sendRequest(taskID, runKey, messageID, runToken string, parts []external.Part, async bool) (*sdk.SendMessageRequest, bool) {
