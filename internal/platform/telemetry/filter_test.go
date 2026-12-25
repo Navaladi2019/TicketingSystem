@@ -127,6 +127,43 @@ func TestSpikeFilterBypass(t *testing.T) {
 	})
 }
 
+// TestGenAIAttributes: a model call's token counts are exported, and its model
+// name, which a tenant types, only in the shape of a model name (TICK-1349).
+// Message content under the same convention never is.
+func TestGenAIAttributes(t *testing.T) {
+	t.Parallel()
+	const key = attribute.Key("gen_ai.request.model")
+	for _, tc := range []struct {
+		name  string
+		model attribute.KeyValue
+		want  string
+	}{
+		{"tag", key.String("llama3:8b"), "llama3:8b"},
+		{"path", key.String("meta-llama/Llama-3.1_8B@v1"), "meta-llama/Llama-3.1_8B@v1"},
+		{"128 characters", key.String(strings.Repeat("m", 128)), strings.Repeat("m", 128)},
+		{"129 characters", key.String(strings.Repeat("m", 129)), "_OTHER"},
+		{"empty", key.String(""), "_OTHER"},
+		{"free text", key.String("ask alice about it"), "_OTHER"},
+		{"trailing newline", key.String("llama3\n"), "_OTHER"},
+		{"not a string", key.Int(7), "_OTHER"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tel, exp := newExported(t)
+			_, span := tel.TracerProvider.Tracer("ai").Start(t.Context(), "ai.model.chat")
+			span.SetAttributes(tc.model,
+				attribute.Int64("gen_ai.usage.input_tokens", 12), attribute.Int64("gen_ai.usage.output_tokens", 3),
+				attribute.String("gen_ai.input.messages", "alice@tenant-a.test"), attribute.String("gen_ai.output.messages", "alice@tenant-a.test"))
+			span.End()
+			want := []attribute.KeyValue{key.String(tc.want),
+				attribute.Int64("gen_ai.usage.input_tokens", 12), attribute.Int64("gen_ai.usage.output_tokens", 3)}
+			if got := exp.GetSpans()[0].Attributes; !slices.Equal(got, want) {
+				t.Errorf("exported %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // TestDBSpanNames: an otelpgx span keeps a SQL keyword or one of otelpgx's
 // fixed names; any other name becomes _OTHER. Other libraries' span names are
 // left alone.

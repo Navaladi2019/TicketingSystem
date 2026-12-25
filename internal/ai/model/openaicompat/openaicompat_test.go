@@ -6,14 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -386,37 +389,42 @@ func TestSpan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, outcome := range []string{"ok", "rate_limited"} {
+	call := func() (tracetest.SpanStub, map[attribute.Key]attribute.Value) {
+		t.Helper()
 		spans.Reset()
 		req := request(model.OriginInstallation, f.URL+"/v1")
 		req.Messages[0].Text = secret
 		_, _ = a.Chat(t.Context(), req)
-		var got map[attribute.Key]attribute.Value
-		for _, s := range spans.GetSpans() {
-			if s.Name == "ai.model.chat" {
-				got = map[attribute.Key]attribute.Value{}
-				for _, kv := range s.Attributes {
-					got[kv.Key] = kv.Value
-				}
-			}
-		}
-		if got == nil {
-			t.Fatal("no ai.model.chat span")
-		}
-		if v := got["nava.ai.outcome"].AsString(); v != outcome {
-			t.Errorf("outcome = %q, want %q", v, outcome)
-		}
-		if v := got["gen_ai.request.model"].AsString(); v != "contract" {
-			t.Errorf("model = %q", v)
-		}
-		if _, ok := got["nava.ai.latency_ms"]; !ok {
-			t.Error("no latency")
-		}
-		if outcome == "ok" && (got["gen_ai.usage.input_tokens"].AsInt64() != 12 || got["gen_ai.usage.output_tokens"].AsInt64() != 3) {
-			t.Errorf("tokens = %v", got)
-		}
-		if strings.Contains(fmt.Sprintf("%+v", spans.GetSpans()), secret) {
+		all := spans.GetSpans()
+		if strings.Contains(fmt.Sprintf("%+v", all), secret) {
 			t.Error("prompt or answer text in a span")
 		}
+		i := slices.IndexFunc(all, func(s tracetest.SpanStub) bool { return s.Name == "ai.model.chat" })
+		if i < 0 {
+			t.Fatal("no ai.model.chat span")
+		}
+		attrs := map[attribute.Key]attribute.Value{}
+		for _, kv := range all[i].Attributes {
+			attrs[kv.Key] = kv.Value
+		}
+		return all[i], attrs
+	}
+
+	span, attrs := call()
+	want := map[attribute.Key]attribute.Value{
+		"gen_ai.request.model":       attribute.StringValue("contract"),
+		"gen_ai.usage.input_tokens":  attribute.Int64Value(12),
+		"gen_ai.usage.output_tokens": attribute.Int64Value(3),
+	}
+	if !maps.Equal(attrs, want) || span.Status.Code != codes.Unset {
+		t.Errorf("successful call: attributes %v, status %v; want %v and no status", attrs, span.Status, want)
+	}
+	if !span.EndTime.After(span.StartTime) {
+		t.Error("the span has no duration")
+	}
+
+	span, attrs = call()
+	if got := attrs["error.type"].AsString(); got != "rate_limited" || span.Status.Code != codes.Error {
+		t.Errorf("failed call: error.type %q, status %v", got, span.Status)
 	}
 }
