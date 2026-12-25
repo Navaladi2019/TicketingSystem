@@ -155,7 +155,7 @@ func TestInvalidResponses(t *testing.T) {
 		})
 	}
 	a, _ := local(t, a2a.Config{})
-	for _, body := range []string{remote, "null", "{}", `{"tasks":[{"id":"t-1","contextId":"` + runKey + `","status":{"state":"` + remote + `"}}]}`} {
+	for _, body := range []string{remote, "", "[]", `{"tasks":[{"id":"t-1","contextId":"` + runKey + `","status":{"state":"` + remote + `"}}]}`} {
 		_, err := a.FindByRunKey(t.Context(), cardFor(answer(t, http.StatusOK, body)), runKey)
 		wantCode(t, err, external.CodeInvalidResponse)
 	}
@@ -352,6 +352,7 @@ func echoed(t *testing.T, ref *reference, taskID string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("A2A-Version", "1.0")
 	resp, err := bearer{"reg-A", http.DefaultTransport}.RoundTrip(req)
 	if err != nil {
 		t.Fatal(err)

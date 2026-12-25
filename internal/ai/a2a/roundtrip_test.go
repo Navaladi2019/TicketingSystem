@@ -182,6 +182,17 @@ func TestFindByRunKeyDropsOtherRuns(t *testing.T) {
 	}
 }
 
+// Servers write "no tasks" in three ways.
+func TestFindByRunKeyNone(t *testing.T) {
+	t.Parallel()
+	a, _ := local(t, a2a.Config{})
+	for _, body := range []string{`{"tasks":[]}`, `{"tasks":null}`, `{}`} {
+		if found := must[[]external.Snapshot](t)(a.FindByRunKey(t.Context(), cardFor(answer(t, http.StatusOK, body)), runKey)); len(found) != 0 {
+			t.Errorf("%s: found %+v", body, found)
+		}
+	}
+}
+
 // Pages without end are an error, never a partial answer: the caller would
 // take a missing task for one that was never started.
 func TestFindByRunKeyEndlessPages(t *testing.T) {

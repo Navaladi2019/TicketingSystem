@@ -32,7 +32,7 @@ const (
 // cannot list tasks, so that the caller uses its fallback for a retried start.
 var ErrLookupUnsupported = errors.New("external agent: task lookup not supported")
 
-// Error is the only error an ExternalAgent returns. It never holds text from
+// Error is the only error an Agent returns. It never holds text from
 // the agent: not in Error, and not in what it unwraps to.
 type Error struct {
 	Code  Code

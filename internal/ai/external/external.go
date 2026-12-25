@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 )
 
-// ExternalAgent reaches one external agent. It is a pure client: which send
-// attempt landed, and whether a result counts, is decided by the run
-// (ADR-012-E2, E2-2), never here. Every error is an *Error.
-type ExternalAgent interface {
+// Agent is the ExternalAgent port of RFC-030 D8: one external agent. It is a
+// pure client: which send attempt landed, and whether a result counts, is
+// decided by the run (ADR-012-E2, E2-2), never here. Every error is an *Error.
+type Agent interface {
 	// FetchCard reads the agent's card. The SHA-256 is over the bytes as
 	// served, so a card that changed in any way has another hash.
 	FetchCard(ctx context.Context, baseURL string) (card *Card, sha256 [32]byte, err error)
