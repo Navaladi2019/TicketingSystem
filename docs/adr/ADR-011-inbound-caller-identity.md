@@ -18,6 +18,8 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 **Status: ACCEPTED** on 2026-12-08 by the Solution Architect (TICK-37), under the merge and close policy set by vknavaladi. The comprehension Goldfish was run twice; the second paraphrase was correct. All three reviewers approved RFC-029 rev 1 in round 2. Security's B2 approval depends on the mailbox canonical form in **D11**. The CTO's round-2 fold-ins (mailbox canonical form, `provider-jwt` fingerprint encoding, discriminator rule, Postgres notes, squatting residual) are written in. No tie-break was needed.
 
 > **Amended by [[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17).** Addresses carry a label per tenant, bindings are keyed by it, mailbox names are unique per tenant, and HTTP/2 is off.
+>
+> **Amended by [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25).** D7 to D10: an adapter whose content is never used stores no body, and only such an adapter may use the fixed-secret scheme `a2a-bearer`.
 
 > **Invariants source.** The project description defines no invariants. As in ADR-004-A3 and ADR-007, this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
