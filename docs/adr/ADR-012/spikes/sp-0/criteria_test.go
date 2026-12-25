@@ -35,6 +35,7 @@ func requireClean(t *testing.T, ps ...*proc) {
 // CI-5, calls visible), (a), (b converter), (c), (g zero denials), (h).
 func TestSample(t *testing.T) {
 	hosts(t, func(t *testing.T, host string) {
+		requireNoServerDenial(t)
 		w := startWorker(t, st.cur, host, queueCur)
 		s := start(t, host, rows.Run{})
 		s.waitPending(t, model.Escalate)

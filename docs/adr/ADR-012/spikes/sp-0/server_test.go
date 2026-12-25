@@ -120,6 +120,24 @@ func deniedFor(t *testing.T, id, reason string) {
 	})
 }
 
+// requireNoServerDenial fails t if the Authorizer refused any call while t ran.
+func requireNoServerDenial(t *testing.T) {
+	t.Helper()
+	if st.server == nil {
+		return
+	}
+	before := len(st.server.String())
+	t.Cleanup(func() {
+		lines := strings.Split(st.server.String()[before:], "\n")
+		t.Logf("SERVER %d log lines while the sample ran", len(lines))
+		for _, l := range lines {
+			if strings.Contains(l, "Temporal API call denied") {
+				t.Errorf("server denial: %s", l)
+			}
+		}
+	})
+}
+
 func exists(t *testing.T, id string) bool {
 	t.Helper()
 	_, err := st.bare.DescribeWorkflowExecution(t.Context(), id, "")

@@ -4,7 +4,7 @@ spike: SP-0 (RFC-030 §10)
 issue: TICK-1339 (P13-01)
 adr: ADR-012 D1, D1a (RFC-030 D3-ADK, D3, D37)
 measured: 2026-12-25
-versions: "go.temporal.io/googleadk v1.0.0, google.golang.org/adk/v2 v2.8.0 (previous pin v2.7.1), go.temporal.io/sdk v1.49.0, Temporal CLI dev server, PostgreSQL 16.10"
+versions: "go.temporal.io/googleadk v1.0.0, google.golang.org/adk/v2 v2.8.0 (previous pin v2.7.1), go.temporal.io/sdk v1.49.0, Temporal CLI dev server, our temporal-server at main 30adf3136, PostgreSQL 16.10"
 author: Principal Software Engineer
 ---
 
@@ -12,7 +12,7 @@ author: Principal Software Engineer
 
 **What this decides.** An AI step in a workflow needs something that runs the "ask the model, run a tool, ask a person, repeat" loop and survives a crash. We tried two: Google's Agent Development Kit (ADK) through Temporal's Go integration, and a small loop of our own. Both ran the same sample.
 
-**Result so far: ADK.** ADK passed TA-N9 and criteria (a) to (h), and the Technical Architect ruled on 2026-12-25 that it meets the GA rule (TICK-1339). The final `SP-0 RESULT` waits for one more run, against the real Temporal authorizer. The fallback also passed every test it was given, so it is a tested way out.
+**Result: ADK.** ADK passed TA-N9 and criteria (a) to (h), on a Temporal dev server and on our own server with its real authorizer. The Technical Architect ruled on 2026-12-25 that it meets the GA rule (TICK-1339). The fallback also passed every test it was given, so it is a tested way out.
 
 Four things to know before building on it:
 
@@ -23,7 +23,7 @@ Four things to know before building on it:
 
 ## Results
 
-Each test runs worker processes that the test kills, against a Temporal dev server and PostgreSQL with FORCE RLS. "Both" means ADK and our loop.
+The workers are real processes, which some tests kill. PostgreSQL runs with FORCE RLS. Every test ran on a Temporal dev server, and all but the four listed under "The real authorizer" also ran on our own server. "Both" means ADK and our loop.
 
 | # | Criterion | ADK | Loop | Evidence |
 |---|---|---|---|---|
@@ -39,10 +39,25 @@ Each test runs worker processes that the test kills, against a Temporal dev serv
 | (f) | Minor bump with a run in flight | pass | n/a | `TestPinBump`: the new pin does not touch the old run, and the old pin's worker drains it with the late approval applied once. With no old worker, the operator ends the run: `agent_run = failed` and an alert |
 | (g) | No guard denials, no `MutableSideEffect`, missing blob fails closed | pass | n/a | `TestSample`: no ERROR line, no marker event. `TestMissingBlobFailsClosed`: alert, no write, and the run finishes once the blob is back |
 | (h) | A replay writes no new `agent_payload` rows | pass | pass (it has none) | `TestSample`; costs below |
-| (b), server policy | The real authorizer allows the sample and denies the rest | **not run yet** | n/a | Waits for step 1 in `main` |
+| (b), server policy | The real authorizer allows the sample and denies the rest | pass | pass (sample only) | `TestSample`: no server denial while it ran. `TestServerPolicy`: every other start, signal, poll and child tried was refused |
 | GA | Docs and release notes mark it GA | pass (Technical Architect ruling, TICK-1339) | n/a | See "GA evidence" |
 
-**Not run yet: the real authorizer.** The issue forbids it until the allow-list PR (step 1) is in `main`, PR #1459, which Security has approved. The tests here use a dev server with no authorizer, so (b) proves the worker's guard, not the server's policy. The policy has its own unit tests in step 1's branch. The sample must pass against the real authorizer before this spike closes.
+**The real authorizer.** This run used the server production runs, `temporal-server` built from the tree in `main` at `30adf3136` (step 1, PR #1459), with mTLS, one certificate per service, and the real pin queue `nava-agent-gadk1.0.0-adk2.8.0`. Storage was in-memory SQLite. `TestServerPolicy` uses workers without our guard, so only the server can refuse:
+
+| Attempt | Server |
+|---|---|
+| Interpreter starts an agent child of its own tenant, on the pin's queue | allowed |
+| Child of another tenant | refused, `command_cross_tenant` |
+| Child on another pin's queue, or on `nava-tq` | refused, `task_queue_not_allowed` |
+| Child whose id is not a `nava.agent` id | refused, `workflow_type_not_allowed` |
+| `nava-core`, `nava-operator`, `nava-offboard`, `nava-worker` or an unknown identity starts or signals an agent | refused |
+| `nava-relay` starts one, or signals with start | refused, `workflow_type_not_allowed` |
+| `nava-worker` polls another pin's queue | refused |
+
+Four tests ran only on the dev server:
+
+- `TestReplayAcrossPins` and `TestPinBump` need two pins, and the policy allows one. A real bump first adds the second queue to the policy.
+- Two cases of `TestGuards` (a missing header, a cross-tenant child) need starts that the server itself refuses. `TestServerPolicy` covers the server's side.
 
 ## Cost of one replay
 
@@ -50,12 +65,12 @@ For the whole sample (4 model calls, 1 tool call, 2 writes proposed):
 
 | | ADK child | Loop |
 |---|---|---|
-| History events | 101 to 107 | 131 |
+| History events | 101 to 107 | 128 to 131 |
 | Blob reads | 11 to 12 | 0 |
 | Insert-or-get calls that write nothing | 9 | 0 |
 | `agent_payload` rows for the run | 19 to 20 | 0 |
 
-The range is over three runs: how often the workflow wakes varies. Each replay on ADK reads and re-offers its blobs inside the workflow task, so the database is on the path of every cache miss (F10). This is a count, not a timing.
+The ranges are over all recorded runs: how often the workflow wakes varies. Each replay on ADK reads and re-offers its blobs inside the workflow task, so the database is on the path of every cache miss (F10). This is a count, not a timing.
 
 ## GA evidence
 
@@ -159,7 +174,7 @@ go test -count=1 -p 1 -v .
 
 It needs Docker, or `NAVA_SPIKE_PG` set to a superuser URL of a throwaway PostgreSQL.
 
-To run it against our own Temporal server and its authorizer instead of the dev server (written, not run yet), build `temporal-server`, make development certificates with its `devcerts` command, and set:
+To run it against our own Temporal server and its authorizer instead of the dev server, build `temporal-server`, make development certificates with its `devcerts` command, and set:
 
 | Variable | Value |
 |---|---|
@@ -167,4 +182,4 @@ To run it against our own Temporal server and its authorizer instead of the dev 
 | `NAVA_SPIKE_SERVER_CONFIG` | `temporal-server/config` |
 | `NAVA_SPIKE_CERTS` | the certificate directory |
 
-This adds `TestServerPolicy`: which identities may start, signal and poll `nava.agent`, and which children the server refuses. It skips the pin-bump tests, because the policy allows one pin, and the two `TestGuards` cases whose starts the server itself refuses. Port 7233 must be free.
+This adds `TestServerPolicy`: which identities may start, signal and poll `nava.agent`, and which children the server refuses. It skips the four tests listed under "The real authorizer". Port 7233 must be free.
