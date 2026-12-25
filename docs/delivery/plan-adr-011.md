@@ -5,7 +5,7 @@ title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
 amended_by: "[[ADR-011-A1-customer-labels-in-addresses]] (ACCEPTED 2026-12-17, TICK-1591; PR #1335), [[ADR-011-E2-suspended-tenant-state]] (ACCEPTED 2026-12-17; PR #1338), [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25, TICK-1341; PR #1442)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591); update for ADR-011-A2 of 2026-12-25 awaits the plan verdict on TICK-1653
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12); updated for ADR-011-A1 on 2026-12-17 (TICK-1591); updated for ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653)
 date: 2026-12-08
 owner: Technical Lead
 ---
