@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-E3 explained: the steps of company sign-in</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-24</span> <span class="src">ADR-017 erratum E3 · issue TICK-1636</span>
+<h1>Outside users: the steps of company sign-in</h1>
+<blockquote><strong>The decision.</strong> We ask for consent on our own page, before sending someone to their company's sign-in page. Typing an email address is enough to get there, even when emailed codes are off. People always come back to our page, and a refused sign-in never says why. Each company gets its own return address, so that one company can't sign in as another's employee.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let people sign in to an organisation's support page (its web page for customers to ask for help) through their own company, and settle the open steps before we build it.</td></tr>
+<tr><td><strong>Today</strong></td><td>Company sign-in is not built. Signing in with a code we email is built, but not yet released. The company sign-in screens are drawn, but nobody had decided when people agree to the consent text (words an organisation can require people to accept), how the page knows whose company has its own sign-in, or how those people get in when the organisation has switched emailed sign-in codes off.</td></tr>
+<tr><td><strong>What's new</strong></td><td>One path for everyone whose company is connected (its sign-in system is linked to the support page): our page, the consent text if there is one, the company's page, then back to our page. The email box stays on the page whenever company sign-in is switched on. We also close a security flaw in the earlier design: a dishonest connected company could have signed in as someone from another company.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Customers whose company has its own sign-in, and the organisations that serve them. Signing in with an emailed code does not change for anyone else.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Typing an address shows whether that company is connected, which we had already accepted. It never shows whether a person is known. Someone whose address is at a connected company, but who has no account there, can't sign in with that address.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before release, tests try all three ways in (typing an address, a button, a link from another site) and every refusal. In a browser: type an address at a connected company, agree, sign in there, and see your tickets. Cancel instead, and the message is the same as for any other refusal.</td></tr>
+</table>
+<h2>2. The path</h2>
+<figure><svg viewBox="0 0 860 290" role="img" aria-label="Three ways in lead to our start step, then consent if the organisation has a consent text, then the company's own page, then one of four results on our page"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="150" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85.0" y="44" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Typed address</text><text x="85.0" y="62" font-size="12" text-anchor="middle" fill="#59636e">at a connected company</text><rect x="10" y="116" width="150" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85.0" y="140" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Button</text><text x="85.0" y="158" font-size="12" text-anchor="middle" fill="#59636e">on the support page</text><rect x="10" y="212" width="150" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85.0" y="236" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Direct link</text><text x="85.0" y="254" font-size="12" text-anchor="middle" fill="#59636e">from another site</text><rect x="220" y="116" width="160" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="300.0" y="140" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Consent page</text><text x="300.0" y="158" font-size="12" text-anchor="middle" fill="#59636e">only if there is a text</text><rect x="440" y="116" width="160" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="520.0" y="140" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Company's page</text><text x="520.0" y="158" font-size="12" text-anchor="middle" fill="#59636e">the person signs in</text><rect x="690" y="5" width="160" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="770.0" y="29" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Signed in</text><text x="770.0" y="47" font-size="12" text-anchor="middle" fill="#59636e">own tickets</text><rect x="690" y="79" width="160" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="770.0" y="103" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Waiting</text><text x="770.0" y="121" font-size="12" text-anchor="middle" fill="#59636e">for approval</text><rect x="690" y="153" width="160" height="56" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="770.0" y="177" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Could not sign in</text><text x="770.0" y="195" font-size="12" text-anchor="middle" fill="#59636e">never says why</text><rect x="690" y="227" width="160" height="56" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="770.0" y="251" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Page unreachable</text><text x="770.0" y="269" font-size="12" text-anchor="middle" fill="#59636e">try again</text><line x1="160" y1="48" x2="218" y2="130" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="160" y1="144" x2="218" y2="144" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="160" y1="240" x2="218" y2="158" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="380" y1="144" x2="438" y2="144" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="600" y1="130" x2="688" y2="33" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="600" y1="140" x2="688" y2="107" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="600" y1="150" x2="688" y2="181" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="600" y1="158" x2="688" y2="255" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/></svg><figcaption>All three ways in pass the same consent page, so no link can skip it.</figcaption></figure>
+
+<h2>3. What we decided</h2>
+<table>
+<tr><th>Question</th><th>Decision</th></tr>
+<tr><td>When do people agree to the consent text?</td><td>Before they leave our page, every time they sign in, and only if the organisation has such a text. A link from another site can't tick the box for them. If the text changes while they are away, they start again.</td></tr>
+<tr><td>How does a typed address lead to the company?</td><td>Our server tells the page to go there when the part after the @ belongs to a connected company. The answer is the same for everyone at that company. Every other address gets one identical answer.</td></tr>
+<tr><td>What if emailed codes are off?</td><td>The email box stays, with a “Continue” button. An address with no connected company gets one message: it can't be used here.</td></tr>
+<tr><td>Where do people land afterwards?</td><td>On one of four pages: signed in, waiting for approval, could not sign in, or the company's page can't be reached. The reason for a refusal is only in our technical log.</td></tr>
+<tr><td>What about a link to a connection that is switched off?</td><td>The “could not sign in” page, which has a way back to the start.</td></tr>
+<tr><td>How do we stop one company posing as another?</td><td>Each company sends people back to its own address on our side. If someone comes back to a different company's address than the one they set out for, we stop, and nothing is passed on.</td></tr>
+<tr><td>What happens when a connection is switched off?</td><td>Everyone signed in through it is signed out on their next click.</td></tr>
+<tr><td>What if a company's system is slow or down?</td><td>Its own people see “can't be reached”. Nobody else is held up.</td></tr>
+<tr><td>Who gets in through an organisation's own sign-in button?</td><td>Whoever sets the button up must say whether it lets new people in. “Yes” is refused for systems that anyone can join, such as Google. The organisation's administrator can see the choice.</td></tr>
+<tr><td>What if a customer company signs in with Google?</td><td>That works for accounts the company manages. A personal Google account made with a work address is refused, because it would keep working after the person leaves.</td></tr>
+<tr><td>Can a company have two connections?</td><td>Only one switched on at a time. Otherwise an address could lead to two places.</td></tr>
+</table>
+<h2>4. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>Ask for consent after coming back</td><td>We would already hold a verified person who had agreed to nothing.</td></tr>
+<tr><td>Put the agreement in the link</td><td>Anyone could send a link that agrees for you.</td></tr>
+<tr><td>Give every address the same answer and email a link</td><td>It hides which companies are connected, but fails without mail, and mail scanners open links.</td></tr>
+<tr><td>Offer an emailed code as well as the company's page</td><td>One person would have two separate accounts, and someone who left the company could still get in.</td></tr>
+<tr><td>One shared return address for all companies</td><td>A dishonest company could use it to sign in as another company's employee.</td></tr>
+<tr><td>Let every sign-in button admit anyone</td><td>A Google button would open an invitation-only organisation to everyone.</td></tr>
+<tr><td>Show the email box only when a hidden connection exists</td><td>That would tell every visitor that there is one.</td></tr>
+</table>
+<h2>5. What we accept</h2>
+<ul>
+<li><strong>Someone at a connected company without an account there</strong>, such as an invited contractor, can't sign in with that address. The organisation can invite another address of theirs. We look again at the first report.</li>
+<li><strong>Junk visits can leave unfinished sign-in records</strong>, at most about 84,000 from one network before the hourly clean-up. We look again if there are ever 1 million.</li>
+<li><strong>Our list of sign-in systems that anyone can join can't be complete.</strong> People let in that way would see only their own tickets.</li>
+</ul>
+
+<h2>6. Evidence</h2>
+<p>A reading of the emailed-code sign-in as built on its story branch, the 16 drawn screens, and reviews by the Technical Architect and the security reviewer, who found the flaw. Company sign-in is not built, so no tests have run. The erratum lists five new tests and extends four. One of them replays the attack.</p>
+</main></body></html>
