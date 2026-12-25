@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-023 explained: connectors, and a safe place for their secrets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-25</span> <span class="src">ADR-023 · issue TICK-1325 · RFC-049 rev 1</span>
+<h1>Connectors, and a safe place for their secrets</h1>
+<blockquote><strong>The decision.</strong> Connectors to outside systems are built into our product, and each customer switches on the ones it wants. The passwords and keys they need are stored encrypted in our own database. The server that customers talk to can lock a secret away but can't open it again. The keys that open secrets are files on our own servers, so there is nothing to buy.</blockquote>
+<blockquote><strong>Needed from the owner before go-live:</strong> the names of two people who will each keep an offline copy of the master keys. Building can start without this.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let a customer connect outside systems, and give us the password or key for each one, without that secret ever being shown again or leaking.</td></tr>
+<tr><td><strong>Today</strong></td><td>There is nowhere safe to keep such a secret. Two planned features wait for this: receiving automatic messages from other systems, and using the customer's own AI model.</td></tr>
+<tr><td><strong>What's new</strong></td><td>An admin switches a connector on and enters its key once. We encrypt it straight away. Encrypting means scrambling it so that only a matching key can read it. Two of our internal services can open secrets, each only the ones it needs, at the moment of use. Our own key replacement tool can too, while it runs. If the admin changes the address the connector talks to, they must enter the key again, so a stored key can't be sent to a stranger's server.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> get the new settings. <strong>Our operations staff</strong> look after the master keys (the keys that open all the others) and replace them once a year. <strong>Developers</strong> of the planned script feature (customers' own small programs) must run it separately from any service that can open secrets.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Someone who takes over one of the two services that open secrets can read the secrets that service handles, for every customer. If every copy of a master key is lost, customers must enter their secrets again. Section 6 lists the rest.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>An automated test enters a marked secret, uses it and makes it fail. It then searches every log, export, history and reply for the mark and finds it nowhere. Another test replaces the master keys while customers are working, and no request fails, though a few may take slightly longer.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<p>Every secret gets its own random key. That key is then locked with a <strong>master key pair</strong>: one half can only lock, the other half can unlock. There are two pairs. The <strong>inbound</strong> pair is for checking messages that come in, and the <strong>outbound</strong> pair is for calling other systems.</p>
+<figure>
+<svg viewBox="0 0 760 270" role="img" aria-label="The admin gives a secret to the API server, which can only lock. The locked secret goes to the database. The webhook service opens inbound secrets only and the worker opens outbound secrets only, each with a key file from its own server.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="100" width="100" height="54" rx="8" fill="#eaeef2" stroke="#59636e"/><text x="60" y="132">Admin</text>
+<rect x="170" y="100" width="130" height="54" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="235" y="123">API server</text><text x="235" y="141" font-size="12">can only lock</text>
+<rect x="365" y="100" width="120" height="54" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="425" y="123">Database</text><text x="425" y="141" font-size="12">locked secrets</text>
+<rect x="570" y="20" width="180" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="660" y="43">Webhook service</text><text x="660" y="61" font-size="12">opens inbound secrets only</text>
+<rect x="570" y="180" width="180" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="660" y="203">Worker</text><text x="660" y="221" font-size="12">opens outbound secrets only</text>
+<path d="M110,127 L168,127" stroke="#59636e" marker-end="url(#a)"/><text x="139" y="118" font-size="12">once</text>
+<path d="M300,127 L363,127" stroke="#59636e" marker-end="url(#a)"/><text x="331" y="118" font-size="12">locked</text>
+<path d="M485,115 L568,55" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<path d="M485,140 L568,200" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="600" y="104" width="120" height="46" rx="8" fill="#fff" stroke="#59636e" stroke-dasharray="4 3"/><text x="660" y="123" font-size="12">key files, one per</text><text x="660" y="139" font-size="12">service, not in backups</text>
+<path d="M660,104 L660,76" stroke="#59636e" stroke-dasharray="4 3" marker-end="url(#a)"/><path d="M660,150 L660,178" stroke="#59636e" stroke-dasharray="4 3" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>A stolen database, or a break-in at the API server alone, opens nothing.</figcaption>
+</figure>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>Where the master keys live</td><td><span class="good">In files on our own servers</span>: free, and works without internet</td><td><span class="bad">A self-hosted key service (OpenBao):</span> no licence fee, but one more critical service to run at every site. <span class="bad">A cloud key service:</span> paid, and no use at offline sites. We would reconsider either if a customer requires a key that nobody can copy.</td></tr>
+<tr><td>How many master key pairs</td><td><span class="good">Two</span>, one per direction</td><td><span class="bad">One.</span> A key stolen from the service that faces the internet would have opened customers' AI keys too.</td></tr>
+<tr><td>What the API server can do</td><td><span class="good">Only lock</span></td><td><span class="bad">The usual method, with one key that both locks and unlocks.</span> Our most exposed server could then open everything.</td></tr>
+<tr><td>Where connectors come from</td><td><span class="good">Built and tested by us</span></td><td><span class="bad">Loaded while the product runs.</span> Code nobody has reviewed would run next to opened secrets.</td></tr>
+</table>
+
+<h2>4. The decision in detail</h2>
+<h3>The rule that matters most to other plans</h3>
+<p><strong>A program that can open secrets never runs a customer's code.</strong> We are currently testing engines for customers' scripts on the assumption that they run inside our worker. The worker will be able to open secrets, so that can't happen: one flaw in the engine would expose every customer's secrets. Scripts get their own separate program, with no access to the key files. Automatic checks on every code change enforce this.</p>
+<h3>A secret belongs to one address</h3>
+<p>If an admin changes any part of a connector's address, the key must be entered again. Otherwise an admin, or someone using their session, could point the connector at their own server and receive the key. Deleting a connector's settings deletes all of its secrets.</p>
+<h3>Replacing the master keys</h3>
+<p>We do this once a year, when someone with access leaves, or on any suspicion. The new key is added beside the old one, and the old one is removed only when nothing depends on it. A customer changing a secret at that moment waits at most about 0.2 seconds, or about 5 seconds if our replacement tool freezes. If a master key leaks, replacing it isn't enough, because old backups still open with it. The affected passwords must then also be changed at the outside systems.</p>
+<h3>Five older questions, now answered</h3>
+<table>
+<tr><th>Question (TICK-41)</th><th>Answer</th></tr>
+<tr><td>Where is the master key, and who holds it?</td><td>In files on the services that need it, plus two offline copies held by two named people</td></tr>
+<tr><td>How is it replaced?</td><td>Yearly or when needed, without downtime</td></tr>
+<tr><td>Does each customer have its own key?</td><td>Each secret has its own. The master pairs are shared across one installation</td></tr>
+<tr><td>Can customers bring their own master key?</td><td>Not yet. There is room for it when a signed customer requires it</td></tr>
+<tr><td>Do we encrypt hidden ticket fields too?</td><td>No. Filters, sorting and automations would stop working on them</td></tr>
+</table>
+
+<h2>5. How it ships</h2>
+<ol>
+<li>The secret store and the key replacement tool.</li>
+<li>The list of connectors and the on/off settings, with the first connector: incoming messages (webhooks).</li>
+<li>Customers' own AI models, which need only step 1.</li>
+</ol>
+<p>Small changes to four earlier decisions and two plans come with it. When a customer moves to another copy of the platform, its secrets are locked again for the new copy. When a customer leaves, its secrets are deleted in a fixed order, and the deletion report tells it to cancel those passwords at the outside systems.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>Taking over a service that opens secrets exposes the secrets it handles, for every customer</td><td>The worker can already read every customer's data. A separate opening service would stop a key being copied, not being used</td><td>Plans to run customers' code there, or a customer who requires a key that can't be copied</td></tr>
+<tr><td>At a customer site with one server, one stolen disk image holds both the key and the database</td><td>There is no second machine to put the key on</td><td>The design of our on-site installation package</td></tr>
+<tr><td>Old backups open with old keys until they expire</td><td>Backups can't be re-encrypted after the fact</td><td>A leaked key</td></tr>
+<tr><td>Someone who can already write to our database could plant a secret, but not read one</td><td>They would already have broken in further than this protects</td><td>A new way to write to the database from outside our services</td></tr>
+<tr><td>An opened secret may stay in a program's memory for a while</td><td>Our programming language can't guarantee wiping it</td><td>The language adds this</td></tr>
+<tr><td>Key replacement is recorded in the tool's own log, not in the audit log</td><td>A dishonest key holder could avoid either. A check command shows the real result</td><td>An auditor asks for it</td></tr>
+<tr><td>The check for customers' code knows only the script engines we list</td><td>We choose the engines ourselves and add each one</td><td>The choice of a script engine</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>A locked secret copied to another customer or another secret doesn't open</td><td>Test of the encryption, Go 1.27.5</td><td><span class="good">Passes</span></td></tr>
+<tr><td>One customer can't see or use another's secret, and the API server can't read locked values</td><td>Test on PostgreSQL 16.10; security review, two rounds</td><td><span class="good">Passes; no gap between customers found</span></td></tr>
+<tr><td>Customers can change secrets while master keys are being replaced</td><td>Two sessions at once, first design and revised design</td><td><span class="bad">First design: some changes failed</span>; <span class="good">revised design: all succeeded</span></td></tr>
+<tr><td>Two key replacements at once can't lose a secret</td><td>The same, in opposite directions</td><td><span class="bad">Without a lock, or at a stricter database setting: the secret was lost</span>; <span class="good">with the lock and the normal setting: safe</span>. The tool must refuse the stricter setting</td></tr>
+<tr><td>A frozen replacement tool doesn't block customers for long</td><td>One session frozen on purpose</td><td><span class="good">The customer's change went through after about 5 seconds</span></td></tr>
+<tr><td>The address rule, the ban on customers' code, and the search for leaked secrets</td><td>Reviewed on paper only</td><td><span class="warn">Not built yet</span>. Each has an acceptance test</td></tr>
+<tr><td>Time to open a secret</td><td>Not measured</td><td><span class="warn">Target: 1 millisecond for 99 of 100 uses</span>, checked when webhooks are built</td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-023-adapters-and-secrets.md</code>. Proposal, reviews and tests: <code>docs/adr/ADR-023/</code>.</p>
+</main></body></html>
