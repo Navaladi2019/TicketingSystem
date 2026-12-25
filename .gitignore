@@ -49,6 +49,15 @@ __pycache__/
 /internal/consolebundle/operatorbundle/assets/*
 !/internal/consolebundle/operatorbundle/assets/index.html
 
+# TICK-1538: the support page's build, test folder and go:embed copy (task
+# portal:embed); only the placeholder index.html is tracked.
+/portal/dist/
+/portal/.vitest/
+/portal/test-results/
+/portal/playwright-report/
+/internal/portalbundle/assets/*
+!/internal/portalbundle/assets/index.html
+
 # S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
 .s26-kit/
 # S51 acceptance kit work folder (TICK-1409): the sample site's config.json and setup.json.

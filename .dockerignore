@@ -9,6 +9,7 @@ deploy/compose/certs
 widget/dist
 console/dist
 operator-console/dist
+portal/dist
 console/.vitest
 sdk/ts/dist
 internal/embedbundle/assets/nava-records.*.js

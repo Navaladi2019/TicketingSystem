@@ -1,9 +1,10 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { isRecord, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem } from "@nava/sdk"
 import { Button, Skeleton, Textarea } from "@nava/ui"
+import { ValueText } from "@nava/ui/forms"
 
 import { useApi } from "~/api/context"
 import { useIdempotencyKey } from "~/admin/common"
@@ -12,38 +13,14 @@ import { isBlocking } from "~/states/blocking"
 import { useMe } from "~/hooks/useMe"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
-import { useI18n, useT, type Translate } from "~/i18n/i18n"
+import { useI18n, useT } from "~/i18n/i18n"
 import { ACTOR, ActorSentence, CopyIdButton } from "~/shared/CopyIdButton"
 import { ApiErrorState, NotFoundState, Spinner } from "~/states/states"
 import { LIVE, useTypeSchema } from "./data"
 import { RequestActions } from "./RequestActions"
 import { labelOfProperty } from "./SchemaForm"
 
-/** A value as text. Only keys the response carries reach here: a masked field is absent, never a placeholder. */
-function ValueText({ schema, value, t }: { schema: JsonSchema | undefined; value: unknown; t: Translate }) {
-  if (typeof value === "boolean") return <>{value ? t("portal.request.yes") : t("portal.request.no")}</>
-  if (typeof value === "string" && schema && fieldKind(schema) === "date-time") return <TenantDateTime value={value} />
-  if (schema) {
-    const opt = optionsOf(schema)?.find((o) => o.value === value)
-    if (opt) return <>{opt.label}</>
-  }
-  if (isRecord(value)) {
-    const props = isRecord(schema?.properties) ? schema.properties : {}
-    return (
-      <dl className="ml-3 flex flex-col gap-1">
-        {Object.entries(value).map(([k, v]) => (
-          <div key={k}>
-            <dt className="text-sm text-muted-foreground">{labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {})}</dt>
-            <dd>
-              <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={v} t={t} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-    )
-  }
-  return <>{typeof value === "string" || typeof value === "number" ? String(value) : JSON.stringify(value)}</>
-}
+const tenantDateTime = (value: string) => <TenantDateTime value={value} />
 
 /** Fixed columns of an entity type that hold a principal id: shown by name, as the history does. */
 const PRINCIPAL_KEYS = ["requester", "assignee"]
@@ -60,7 +37,7 @@ function Details({ schema, data, tenantId }: { schema: JsonSchema | undefined; d
         <div key={k}>
           <dt className="text-sm text-muted-foreground">{labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {})}</dt>
           <dd className="whitespace-pre-wrap break-words">
-            {PRINCIPAL_KEYS.includes(k) && typeof data[k] === "string" && data[k] ? names.nameOf(data[k]) : <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={data[k]} t={t} />}
+            {PRINCIPAL_KEYS.includes(k) && typeof data[k] === "string" && data[k] ? names.nameOf(data[k]) : <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={data[k]} yes={t("portal.request.yes")} no={t("portal.request.no")} dateTime={tenantDateTime} />}
           </dd>
         </div>
       ))}

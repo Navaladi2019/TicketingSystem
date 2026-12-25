@@ -1,0 +1,31 @@
+meta {
+  name: 4.6 A's administrator switches outside access off
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/external-access
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  const g = await K.send({ url: K.url('{{core_url}}/api/v1/tenant/settings/external-access'), method: 'GET',
+    headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+  req.setHeader('If-Match', g.headers.etag);
+  req.setHeader('Idempotency-Key', K.key('settings-a-off'));
+  req.setBody({ ...K.settings(), enabled: false });
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+}
+

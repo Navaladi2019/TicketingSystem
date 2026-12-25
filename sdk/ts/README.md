@@ -15,3 +15,7 @@ Pass the `TotalView` of an earlier page as `best` so a known total is not replac
 - Keep tokens in memory, renew the access token with the refresh token before it expires, and return the current one from `getToken`. When renewing fails, sign the user in again from your page.
 
 A complete browser example, with a PKCE helper whose type requires both members: `examples/host-app/` (`pkce.js`, "Signing in" in its README).
+
+## Outside users (the support page)
+
+`createClient({ baseUrl, cookie: true })` sends the session cookie (same-origin) and no `Authorization` header, on a tenant's support address only. A 401 is not retried. `createPortalClient({ baseUrl })` is the sign-in API served under `/portal` (`api/portal.openapi.yaml`).

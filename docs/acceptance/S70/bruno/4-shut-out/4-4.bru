@@ -1,0 +1,22 @@
+meta {
+  name: 4.4 Pat's next click is refused
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident/{{ticket}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 401', () => expect(res.getStatus(), K.body()).to.eql(401));
+}
+

@@ -35,6 +35,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/portal"
+	"github.com/Navaladi2019/TicketingSystem/internal/portalbundle"
 )
 
 // poolMaxConns matches nava_portal's pool_size at PgBouncer (docs/budgets.md).
@@ -157,7 +158,12 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 	if err != nil {
 		return nil, err
 	}
+	page, err := portalbundle.Handler(portalbundle.Embedded())
+	if err != nil {
+		return nil, err
+	}
 	s.handler, err = portal.NewHandler(portal.Options{
+		Page:       page,
 		Pool:       s.pool,
 		Hosts:      cfg.Portal.Rules,
 		SessionKey: cfg.Portal.Key, CodeKey: code, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,

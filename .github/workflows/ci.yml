@@ -113,7 +113,7 @@
 # the images first (4 to 13 minutes, by how much of the image cache survives),
 # then runs about 10 to 12 minutes of stack cases and 2 to 3 of database and
 # overlay cases on a full run (about 2 to 3 of smoke cases and no other phase
-# on a fast run, TICK-652), so its timeout-minutes is 50 (TICK-400, TICK-563, TICK-1472);
+# on a fast run, TICK-652), so its timeout-minutes is 60 (TICK-400, TICK-563, TICK-1472, TICK-1538: the cases take 32 to 40 min, by runner);
 # integration is at 20 (TICK-1199), integration-solo at 28 (TICK-1472), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
 # or 5. Each job keeps its
 # own Go build cache (key per job, refreshed every run on main), the CI tools
@@ -904,13 +904,15 @@ jobs:
     # of cases. Each phase starts from a fresh stack, as those jobs did, and
     # runs even when an earlier phase failed, so one red run still reports all
     # three.
-    # 50 on GitHub-hosted, was 40 (TICK-1472): a green full run takes about
-    # 32 min, and run 49932345125 was cancelled at 40 in its stack cases, after
-    # 6 min 44 s of downloading Ubuntu packages for Firefox and WebKit.
+    # 60 on both kinds of runner, was 50 on GitHub-hosted (TICK-1538): the
+    # stack cases take 32 min on most GitHub runners and 40 on a slow one, and
+    # a real image build 5 to 8 more, so runs 51622681079 (first attempt) and
+    # 51658424136 were cancelled at 50 with no test failed. The limit stops a
+    # hung job; it doesn't measure speed. Over 60, cut time from the job.
     needs: [runner, changes]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 60 || 50 }}
+    timeout-minutes: 60
     env:
       # gha on GitHub-hosted; on self-hosted the BuildKit cache of the
       # persistent nava-ci builder (TICK-641).
@@ -1436,6 +1438,18 @@ jobs:
         run: make operator-console-hashed
       - name: Operator console embed check
         run: make operator-console-embed
+      # TICK-1538 (ADR-017 D6): the support page nava-portal serves: its tests, the built page under its content
+      # policy, the air-gap guard, the hashed-asset and embed checks.
+      - name: Support page typecheck, unit and component tests
+        run: make portal-test
+      - name: Support page under its content security policy
+        run: make portal-e2e
+      - name: Support page air-gap guard
+        run: make portal-airgap
+      - name: Support page assets carry a content hash
+        run: make portal-hashed
+      - name: Support page embed check
+        run: make portal-embed
       # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
       # data-nava-draft marker; the drafts build has both.
       - name: Console release build has no drafts

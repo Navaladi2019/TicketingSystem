@@ -103,6 +103,10 @@ func TestRunWithoutADatabase(t *testing.T) {
 	if got := get("http://"+m["NAVA_PORTAL_ADDR"]+"/portal/config", "acme.portal.test"); got != http.StatusInternalServerError {
 		t.Errorf("config = %d, want 500", got)
 	}
+	// The support page is mounted behind the same checks.
+	if got := get("http://"+m["NAVA_PORTAL_ADDR"]+"/portal/", "nava.test"); got != http.StatusNotFound {
+		t.Errorf("the page on a host that is no portal = %d, want 404", got)
+	}
 	if got := get("http://"+m["NAVA_PORTAL_ADDR"]+"/portal/config", "nava.test"); got != http.StatusNotFound {
 		t.Errorf("a host that is no portal = %d, want 404", got)
 	}

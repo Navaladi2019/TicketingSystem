@@ -1,0 +1,34 @@
+meta {
+  name: 4.2 Sam opens the mail catcher and enters the code
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{portal_url}}/portal/code/verify
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  const code = await K.code(K.v('sam_email'), Number(bru.getVar('mail_before_sam')));
+  K.visit('a', 'sam');
+  req.setBody({ email: K.v('sam_email'), code });
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  K.keep('sam');
+  test('signed in', () => expect(res.getBody().status).to.eql('signed_in'));
+}
+
+
+docs {
+  The mails are at {{mail_url}}: open it in a browser to read the same mail.
+}

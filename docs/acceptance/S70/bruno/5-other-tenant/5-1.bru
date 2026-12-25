@@ -1,0 +1,27 @@
+meta {
+  name: 5.1 B's administrator signs in
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: none
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  req.setBody(K.passwordForm('admin_b_username', 'admin_b_password', 'nava-test', false));
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  bru.setVar('admin_b_token', res.getBody().access_token);
+}
+
