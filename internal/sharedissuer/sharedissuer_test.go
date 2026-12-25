@@ -9,12 +9,15 @@ func TestLookup(t *testing.T) {
 		claim  string
 		shared bool
 	}{
-		"https://accounts.google.com":  {"hd", true},
-		"https://accounts.google.com/": {"hd", true},
-		"https://Accounts.Google.COM":  {"hd", true},
-		"HTTPS://accounts.google.com":  {"hd", true},
-		personal:                       {"", true},
-		personal + "/":                 {"", true},
+		"https://accounts.google.com":      {"hd", true},
+		"https://accounts.google.com/":     {"hd", true},
+		"https://Accounts.Google.COM":      {"hd", true},
+		"HTTPS://accounts.google.com":      {"hd", true},
+		"https://accounts.google.com:443":  {"hd", true},
+		"https://accounts.google.com:":     {"hd", true},
+		"https://accounts.google.com:8443": {"", false},
+		personal:                           {"", true},
+		personal + "/":                     {"", true},
 		"https://LOGIN.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0": {"", true},
 		// The path is compared as written: another case is another issuer.
 		"https://login.microsoftonline.com/9188040D-6c67-4c5b-b112-36a304b66dad/v2.0": {"", false},

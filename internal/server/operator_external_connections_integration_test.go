@@ -316,6 +316,16 @@ func TestExternalConnectionInvalid(t *testing.T) {
 	own := c.add(t, c.doc(map[string]any{"client_id": "own"}))
 	theirs := c.add(t, c.customerDoc(map[string]any{"client_id": "theirs"}))
 	long := func(n int) string { return strings.Repeat("a", n) }
+	// Varied, so that PostgreSQL cannot compress them: too long together for
+	// external_connection_same_key.
+	chinese := func(n int) string {
+		r := make([]rune, n)
+		for i := range r {
+			r[i] = rune(0x4e00 + i*7919%20000)
+		}
+		return string(r)
+	}
+	const base = "https://login.example.test/"
 	for _, x := range []struct {
 		name, pointer string
 		changes       map[string]any
@@ -349,6 +359,8 @@ func TestExternalConnectionInvalid(t *testing.T) {
 		{"issuer with an empty fragment", "/issuer", map[string]any{"issuer": "https://login.example.test/tenant#"}},
 		{"issuer with a user", "/issuer", map[string]any{"issuer": "https://u:p@login.example.test/tenant"}},
 		{"issuer with a space", "/issuer", map[string]any{"issuer": " https://login.example.test/tenant"}},
+		{"issuer not ASCII", "/issuer", map[string]any{"issuer": base + "\u00e9"}},
+		{"long issuer not ASCII, long client id", "/issuer", map[string]any{"issuer": base + chinese(495-len(base)), "client_id": chinese(480)}},
 		{"issuer private address", "/issuer", map[string]any{"issuer": "https://10.0.0.5/tenant"}},
 		{"issuer loopback", "/issuer", map[string]any{"issuer": "https://[::1]/tenant"}},
 		{"issuer resolves to a private address", "/issuer", map[string]any{"issuer": "https://inside.example.test/tenant"}},
