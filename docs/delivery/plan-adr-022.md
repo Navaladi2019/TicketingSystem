@@ -4,7 +4,7 @@ id: PLAN-022
 title: Implementing ADR-022 (removing a tenant and its data)
 adr: "[[ADR-022-tenant-offboarding]] (ACCEPTED 2026-12-18, TICK-38; PR #1361), amended by [[ADR-022-A1-fence-background-jobs-only]] (ACCEPTED 2026-12-20, TICK-1617; PR #1389)"
 issue: TICK-1600
-status: APPROVED (PLAN VERDICT by the Solution Architect on TICK-1600); updated 2026-12-20 for ADR-022-A1 (TICK-1605)
+status: APPROVED (PLAN VERDICT by the Solution Architect on TICK-1600); updated 2026-12-20 for ADR-022-A1 (TICK-1605) and 2026-12-25 for contract C1 (D-22-18, TICK-1609)
 date: 2026-12-18
 owner: Technical Lead
 ---
@@ -89,8 +89,10 @@ type TenantRuns interface {
     Terminate(ctx context.Context, tenant uuid.UUID, workflowID, reason string) error
 }
 // EndAllRuns is the D10 fixpoint: list (port + workflow_ref ids), terminate each,
-// repeat until two lists >= 5 s apart are both empty. Returns runs ended and the
-// time of the last Terminate (for temporal_history_expires_by).
+// repeat until two lists >= 5 s apart are both empty. A workflow_ref id counts as
+// open until this call has terminated it (D-22-18). Returns the runs the port listed
+// and it ended, and the time of the last Terminate (zero if none); on an error, both
+// cover what was done before it.
 func EndAllRuns(ctx context.Context, runs TenantRuns, refs WorkflowRefs, tenant uuid.UUID, clock Clock) (ended int, lastTerminate time.Time, err error)
 ```
 
@@ -105,6 +107,12 @@ type Clock interface {
 ```
 
 `WorkflowRefs` is P22-06's read of `workflow_ref` as `nava_offboard`; P22-05 ships the interface and a fake. The List query is exactly `WorkflowId STARTS_WITH 't:<uuid>:' AND ExecutionStatus = 'Running'`; the server allow-list matches that string and nothing else. The Temporal adapter is `internal/offboard/temporalruns`, the only offboard package that imports the Temporal SDK; the server-side allow-list in `temporal-server/authz`.
+
+**What P22-06 stores after each `EndAllRuns` call, a failed one included (D-22-18).** In one transaction with the step's platform entry, in `tenant_offboarding.report` (marked `"complete": false` until the final transaction):
+
+- `runs_ended`: the stored value plus `ended`.
+- `last_terminate`: the later of the stored value and `lastTerminate`. A zero `lastTerminate` never replaces a stored value. If nothing is stored and the call succeeded with a zero `lastTerminate`, store the time the call returned.
+- The final report's `temporal_history_expires_by` is `last_terminate` + 7 days + 30 minutes.
 
 **C2 · `nava-offboard` command shape (P22-04 produces, P22-06 and P22-07 consume).** `cmd/nava-offboard`, one binary, subcommands `export <tenant> --out <file>` and `delete <tenant>`. Config: `NAVA_OFFBOARD_DATABASE_URL` (role `nava_offboard`), Temporal mTLS client cert for identity `nava-offboard`, Keycloak admin client as ADR-018, `offboard.backup_retention` (required, Go duration; the command refuses to start without it, [A3]). The operator signs in to the operators' realm as `nava-operator` does (S67); the token's subject is the operator id recorded in `export_by` and the report. Exit codes: 0 done; 2 refused (wrong state, no approval, hold); 3 stopped with a named table or step (D13); 1 other error. Shared steps in `internal/offboard`: `WaitTenantWork(ctx, tenant)` (D2 and A1-4 (c): waits for the fence's lock holders, and for every transaction of `nava_app`, `nava_audit_reader`, `nava_portal` and `nava_onboard` that was open when it looked; prints both lists each minute, no timeout) and `CheckHold(ctx, tx, tenant)` (D9).
 
@@ -133,6 +141,7 @@ type Clock interface {
 | **D-22-15** | **The amendment's Go work is its own task, P22-09 (TICK-1618).** It has a different owner from P22-01 and is a full context by itself. **The order is safe:** P22-01 only creates the function, and no service calls it. P22-09 adds the calls and leaves out the user-request pools in the same PR, so the fence never runs on user requests. It updates `system/core-tenancy.md` and AR-TICK-1479-02, which ADR-022-A1 gives to P22-01. That makes nine tasks, the handbook included; the ninth replaces the cancelled spike. |
 | **D-22-16** | **Exempt pools are declared too.** `internal/tenancy` fences every pool that isn't declared, and `nava-onboard`'s store uses tenant transactions as `nava_onboard`, which D2 exempts. So a second declaration, `DeclareOperatorPool`, is allowed only in `cmd/nava-onboard` (its `nava_onboard` pool only) and `cmd/nava-offboard`, enforced by lint. A1-2's "only `cmd/nava-core` may declare" is read as the user-request declaration. |
 | **D-22-17** | **Gaps closed in P22-01 (readiness check, 2026-12-20).** (1) `nava_relay` and `nava_purge` can't read `tenants`, so D2's filters would fail: both get `SELECT (id, state)` and a policy that shows only the four allowed states. (2) D3 says a re-closing clears the export columns, and D7 doesn't let `nava_onboard` write them: a trigger clears them when `requested_at` changes. (3) D17's clause doesn't go on `tenants_onboard_select`, because operators must read a closed tenant; S67's guard on `access_two_person` is extended to closed tenants instead. |
+| **D-22-18** | **How the run-ending loop finishes, and which end time is kept (review of P22-05, 2026-12-25).** (1) Only a workflow closes its own `workflow_ref` row, and a terminated one never does, so "both lists empty" would never come true. A `workflow_ref` id therefore counts as open until the current call has terminated it; after that only Temporal's list counts. (2) A re-run terminates those ids again, which moves `lastTerminate` later, or returns zero once the rows are deleted. The latest non-zero time is kept: a date that is too late is harmless, one that is too early would tell a customer that history is gone while it still exists. (3) The totals live in `tenant_offboarding.report`, because `nava_offboard` can read only its own transaction's platform entries (D14), so a resumed job can't add up earlier ones. The row and Keycloak counts use the same place. If the job is killed before it saves, `runs_ended` is too low; the date is still safe. (4) The loop has no time limit, like `WaitTenantWork`: P22-06 prints what is still listed each minute, and the operator can cancel and re-run. |
 
 ## Files shared with other stories
 
