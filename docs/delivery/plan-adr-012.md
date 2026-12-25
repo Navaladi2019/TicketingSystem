@@ -3,9 +3,9 @@ type: plan
 id: PLAN-013
 title: Implementing ADR-012 (AI in durable workflows)
 adr: "[[ADR-012-ai-in-workflows]] (ACCEPTED 2026-12-08, TICK-1311; docs PR #1166, `main` at `0506faa3d`)"
-amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`)"
+amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449)"
 issue: TICK-1327 (plan), TICK-1311 (design record)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658)
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -13,6 +13,8 @@ owner: Technical Lead
 # PLAN-013: ADR-012, AI in durable workflows
 
 > **Updated 2026-12-25 for ADR-012-E2 and ADR-011-A2** (TICK-1653). When we can't tell whether a message reached a customer's agent, we look before we send it again. When an agent calls to say "I'm done", we never store what the call contains. No new story, no new order. See [What ADR-012-E2 and ADR-011-A2 change](#what-adr-012-e2-and-adr-011-a2-change).
+
+> **Updated 2026-12-25 for ADR-023** (TICK-1658). Customers' own AI model keys now have a story: **S86** (TICK-1662), in [PLAN-023](plan-adr-023.md). Milestone 1 doesn't change: S37 still refuses keys. Contract C5 has the new signatures.
 
 ## Summary
 
@@ -38,7 +40,7 @@ owner: Technical Lead
 
 **The one risk that matters most: SP-0 is a large spike on the critical path, and its GA rule can fail for a reason outside our control.** If Temporal's Go ADK module is not GA at the pinned version, ADK fails SP-0 and we build the fallback loop (D3). The plan is written so that both outcomes lead to the same S38 task list; only the bodies of P13-15 and P13-16 differ, and both variants are in the bodies now. Unblock owner if SP-0 stalls: Technical Lead, with the Technical Architect as reviewer.
 
-**Second risk: Epic 17 (secrets port) is not built** (D21 RFC TICK-1325 parked in `backlog`). Tenant-entered model credentials (S37), agent registration credentials (S41) and the ADR-011 doorbell (S43, through S34) all need it. Milestone 1 avoids it: the skeleton runs on an installation-configured model or a model endpoint that needs no secret (D-13-4). Phases 2 and 3 cannot finish without it. Unblock owner: the CTO (D21 RFC), priority by the owner. This is the same gate as PLAN-012 (contract C1 there).
+**Second risk: Epic 17 (secrets port) is not built.** Since 2026-12-25 it is designed (ADR-023) and planned as S85 (TICK-1661). *As written on 2026-12-08:* Tenant-entered model credentials (S37), agent registration credentials (S41) and the ADR-011 doorbell (S43, through S34) all need it. Milestone 1 avoids it: the skeleton runs on an installation-configured model or a model endpoint that needs no secret (D-13-4). Phases 2 and 3 cannot finish without it. Unblock owner: the CTO (D21 RFC), priority by the owner. This is the same gate as PLAN-012 (contract C1 there).
 
 **Third risk: there is no admin web app.** The repository has the embedding widget and SDKs, but no admin console. Milestone 1's run view is an API that an admin opens through the Bruno collection; the screen waits for an admin UI (D-13-7, said out loud in the cut). This is a product-visible cut: the Solution Architect's verdict decides whether it stands, and the owner is told.
 
@@ -225,7 +227,7 @@ type ChatRequest struct {
 type ChatResponse struct {
     Message   Message
     ToolCalls []ToolCall           // id, name, JSON arguments
-    Usage     Usage                // input, output tokens; cost micro-units
+    Usage     Usage                // input, output tokens; cost micro-units; Estimated
     Finish    FinishReason         // enum
 }
 // Every error is *ProviderError{Code ErrorCode}; ErrorCode is an enum
@@ -233,13 +235,26 @@ type ChatResponse struct {
 // No provider text is ever in Error(). Retryable() is false for schema, 4xx, budget.
 ```
 
+Settled while building P13-11 (Technical Lead, TICK-1349, 2026-12-25):
+
+- **`Usage.Estimated`** is true when a token count is our own estimate, because the provider reported none or an implausible one. The call then does not look free to the cost cap.
+- **Failed calls** return their `Usage` with the error when the provider may have billed them: once the request is sent, on a timeout, a cancellation, a dropped connection or any failure after a 200. It is zero for a call never sent, a refused endpoint or a non-200 status.
+- **Response cap:** 1 MiB per call. A larger response is `too_large`.
+- **Cancelled call:** `timeout`, matching `context.Canceled` with `errors.Is`, and not retryable. A passed deadline is also `timeout`, and is retryable.
+
 SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch into the S37 story branch, never as a new issue.
 
 **C3 · loop host → gates and tools** (P13-16 → P13-22, P13-23). The host never applies anything itself. Each model output goes through `gate.Check(ctx, run RunRef, out ModelOutput) (Decision, error)` (D8 / RFC D18); each tool call through `tools.Executor.Call(ctx, run RunRef, call ToolCall) (ToolResult, error)` (RFC D15, D21). P13-16 ships both interfaces with a stub that refuses everything; P13-22 and P13-23 implement them. The exact signatures are pinned in P13-16's PR description and copied into P13-22/23 by the Technical Lead before those tasks are released.
 
 **C4 · run view API** (P13-19 → P13-26, Epic 25, a later admin UI). `GET /api/v1/ai/runs/{id}` and `GET /api/v1/ai/runs?workflow_id=` return a timeline of steps, turns, tool calls, actions, suggestions, approvals, usage and cost. A turn's `text` and tool `arguments`/`result` fields are present only when the reader's field read set ⊇ the agent role's read set; otherwise those fields are absent and `content_hash` is present. Each run carries `chain_head` and `chain_verified` (CI-15).
 
-**C5 · Epic 17 secrets port** (consumed by S37's credential column, S41, S43, S44). Same as PLAN-012 contract C1: `Put` / `Resolve` with the tenant from the RLS context. Until it exists, `ai_model_config.credential_ref` is nullable and a credentialed config is refused with `422 secret_store_not_available` (D-13-4).
+**C5 · the secret store of S85** (consumed by S86, S41, S43, S44), as decided by [ADR-023](../adr/ADR-023-adapters-and-secrets.md):
+- **`nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)`, `(*Sealer).Replace(ctx, tx, ref, kind, value) error`, `Delete(ctx, tx, ref) error`, in the owner's own transaction.
+- **`nava-worker`:** `Load(ctx, tx, kind, refs...) ([]Sealed, error)` in a transaction, then `(*Opener).Open(ctx, sealed) (Value, error)` after it, inside the activity that uses the key. The bytes come out only through `Value.Expose(func([]byte) error) error`.
+- **Registry:** `adapter.Enabled(ctx, tx, key) (Pin, bool, error)`; calls go through `adapter.Invoke`.
+- **A key belongs to its destination (D4).** If the adapter, scheme, host, port or path changes, the request must carry a new value; otherwise `422 credential_required` and nothing is written. The changed destination gets a **new** secret (`Put`); the same destination keeps its id (`Replace`). Deleting the owner deletes the secrets of all its versions. A redirect never carries a key.
+- **Kinds:** `ai_model_key` (S85); S41 adds `agent_credential`, S43 `a2a_callback`.
+- **Until S86,** `ai_model_config.credential_ref` stays empty and S37 refuses a key with `422 secret_store_not_available` (D-13-4), also if S85 is merged first. After S86 the same code means that the installation has no key file.
 
 ## What ADR-012-E2 and ADR-011-A2 change
 
@@ -299,7 +314,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | **D-13-1** | **Three phases.** Milestone 1 = S36 to S40 (walking skeleton). Phase 2 = S41 (A2A sync, run tokens, tool surface), S42 (`act`, tenant agent versions, publish eval gate, tenant eval sets per Q4). Phase 3 = S43 (A2A async and doorbell), S44 (Azure OpenAI, Bedrock), S45 (shadow runs, feedback, calibration, drift). Milestone 1 uses only `suggest` and `apply` autonomy and builtin agents. |
 | **D-13-2** | **SP-0 carries the Temporal allow-list work.** P13-01 first lands, as its own PR into `main` reviewed by Security, the D9 entry for workflow type `nava.agent` and one queue `nava-agent-<pin>` for the pin SP-0 tests, so SP-0 runs against the real authorizer. If SP-0 picks the fallback (D3, no child workflow), P13-16 removes the entry in the same PR that lands the loop. No separate issue (CTO). |
 | **D-13-3** | **S36 ships in its own release, before any AI producer** (Technical Architect's condition). S36's story → `main` PR merges and is deployed before S38's story → `main` PR is opened. The `greatest(signal_seq + 1, records.version)` cut-over rule stays until every open run started before S36 has closed; removing it is a later one-line change, trigger: the 30-day bound after S36's deploy, owner Technical Lead. |
-| **D-13-4** | **Milestone 1 needs no secrets port.** The skeleton runs on an installation-configured model (D7: "on-premise models are installation configuration") or a tenant endpoint that needs no credential, and on the fake model in CI and on the stack. `ai_model_config.credential_ref` exists and is nullable; a credentialed config returns `422 secret_store_not_available` until Epic 17's port exists (C5). No stand-in secret store is built (same reasoning as PLAN-012 D-12-3). |
+| **D-13-4** | **Milestone 1 needs no secrets port.** The skeleton runs on an installation-configured model (D7: "on-premise models are installation configuration") or a tenant endpoint that needs no credential, and on the fake model in CI and on the stack. `ai_model_config.credential_ref` exists and is nullable; a credentialed config returns `422 secret_store_not_available` until Epic 17's port exists (C5). No stand-in secret store is built (same reasoning as PLAN-012 D-12-3). **2026-12-25:** S86 (TICK-1662) lifts the refusal, after S38 (PLAN-023 D-23-4). |
 | **D-13-5** | **Platform agent versions ship in the repository, gated in CI.** Milestone 1's triage agent version (prompt, model role, tools, output schema) is in `internal/ai/agents/triage`, immutable per release, and its eval set, including the mandatory prompt-injection set, runs in CI against the fake model (RFC D31, D33); a failure fails CI, which is the publish gate for a platform agent. Tenant-authored agent versions and the publish-time eval API come with S42. |
 | **D-13-6** | **Phase 2 and 3 stories are created now, in `backlog`, without tasks.** Each lists its expected task split, the CI cases it owns and its gates. Tasks are written when the gating spike reports (SP-3 for S41, SP-6 for S41/S43, SP-5 for S44) or when milestone 1 is accepted (S42, S45), so their bodies use what we learned. Precedent: PLAN-012 D-12-6. |
 | **D-13-7** | **Cut: the run view screen.** No admin web app exists. S39 ships the API (C4), tried by an admin through the Bruno collection. The screen is built by whichever story first delivers an admin console, or by Epic 25's assistant UI on top of C4. Trigger: an admin-console story is planned; owner Technical Lead. Flagged to the owner in the plan comment. |
@@ -316,7 +331,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 ## The cut, said out loud
 
 - **The run view screen** (D-13-7). The API ships in milestone 1.
-- **Credentialed tenant models** until Epic 17 (D-13-4).
+- **Credentialed tenant models** until S86 (TICK-1662, PLAN-023; D-13-4).
 - **Phase 2:** A2A sync, run tokens, tool surface (S41); `act`, tenant agent versions, the publish eval API, tenant eval sets (S42).
 - **Answers to a sync agent's question** until S43 (D-13-16).
 - **Phase 3:** A2A async and the doorbell (S43, also waits for ADR-011 S34); Azure OpenAI and Bedrock (S44, SP-5 needs a CPU slot); shadow runs, feedback, calibration and drift (S45).
@@ -327,7 +342,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 
 | Item | Owner | Needed for |
 |---|---|---|
-| D21 RFC (TICK-1325) for the secrets port | CTO; priority by the owner (vknavaladi) | S37 credentialed models, S41, S43, S44 |
+| ~~D21 RFC (TICK-1325)~~ **ADR-023 accepted 2026-12-25.** S85 (TICK-1661) merged | Technical Lead | S86, S41, S43, S44 |
 | CPU slot for SP-1 (P13-04) | Owner (vknavaladi) | S37 acceptance, S38 |
 | Run view screen cut (D-13-7) | Solution Architect at verdict; owner informed | Milestone 1 scope |
 | Copy C3's final signatures into P13-22/23 | Technical Lead | Releasing S40 |
