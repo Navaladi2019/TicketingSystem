@@ -164,6 +164,26 @@ func TestGenAIAttributes(t *testing.T) {
 	}
 }
 
+// A token key is exported only as an integer, so no library can put text under
+// a key the allow-list lets through.
+func TestGenAITokenKeysOnlyAsIntegers(t *testing.T) {
+	t.Parallel()
+	for _, key := range []attribute.Key{"gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens"} {
+		tel, exp := newExported(t)
+		_, span := tel.TracerProvider.Tracer("ai").Start(t.Context(), "op")
+		span.SetAttributes(key.String("alice@tenant-a.test"))
+		span.End()
+		_, span = tel.TracerProvider.Tracer("ai").Start(t.Context(), "op")
+		span.SetAttributes(key.StringSlice([]string{"alice@tenant-a.test"}))
+		span.End()
+		for _, s := range exp.GetSpans() {
+			if len(s.Attributes) != 0 {
+				t.Errorf("exported %v, want nothing", s.Attributes)
+			}
+		}
+	}
+}
+
 // TestDBSpanNames: an otelpgx span keeps a SQL keyword or one of otelpgx's
 // fixed names; any other name becomes _OTHER. Other libraries' span names are
 // left alone.

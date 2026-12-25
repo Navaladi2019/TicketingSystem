@@ -428,3 +428,36 @@ func TestSpan(t *testing.T) {
 		t.Errorf("failed call: error.type %q, status %v", got, span.Status)
 	}
 }
+
+// A tenant types its model's name, which may be a pasted key or an email in
+// the shape of a name, so a tenant's span never holds it. An operator's does.
+func TestSpanModelName(t *testing.T) {
+	t.Parallel()
+	const name = "sk-ant-api03-pasted-key"
+	for origin, want := range map[model.Origin]string{
+		model.OriginInstallation: name, model.OriginTenant: "_OTHER", "": "_OTHER",
+	} {
+		a, spans := adapter(t)
+		tel, raw := rawTelemetry()
+		rawAdapter, err := openaicompat.New(tel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := request(origin, "https://127.0.0.1:1/v1")
+		req.Model.Name = name
+		_, _ = a.Chat(t.Context(), req)
+		_, _ = rawAdapter.Chat(t.Context(), req)
+		for _, got := range []tracetest.SpanStubs{spans.GetSpans(), raw.GetSpans()} {
+			i := slices.IndexFunc(got, func(s tracetest.SpanStub) bool { return s.Name == "ai.model.chat" })
+			if i < 0 {
+				t.Fatalf("origin %q: no ai.model.chat span", origin)
+			}
+			if !slices.Contains(got[i].Attributes, attribute.String("gen_ai.request.model", want)) {
+				t.Errorf("origin %q: attributes %v, want model %q", origin, got[i].Attributes, want)
+			}
+			if want != name && strings.Contains(fmt.Sprintf("%+v", got), name) {
+				t.Errorf("origin %q: the name is in a span", origin)
+			}
+		}
+	}
+}
