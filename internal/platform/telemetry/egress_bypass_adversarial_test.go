@@ -40,10 +40,9 @@ func TestEgressMixedAnswerSetRefused(t *testing.T) {
 		}
 		roots := f.srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs //nolint:forcetypeassert // the httptest client
 		opts := telemetry.WithEgressHooksForTest(telemetry.OutboundOptions{
-			Egress:    telemetry.EgressPublicOnly,
 			TLSConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 		}, lookup, dial)
-		c, _, _ := outbound(t, opts)
+		c, _, _ := outbound(t, telemetry.EgressPublicOnly, opts)
 		if err := get(t.Context(), t, c, "https://example.com/"); !errors.Is(err, telemetry.ErrEgressRefused) {
 			t.Errorf("%v: err = %v, want ErrEgressRefused", set, err)
 		}
@@ -85,7 +84,7 @@ func TestEgressEmbeddedAndScopedLiteralsRefused(t *testing.T) {
 // forms too, in case a future dial path skips dialContext.
 func TestEgressControlHookEmbeddedForms(t *testing.T) {
 	t.Parallel()
-	control, err := telemetry.EgressControlForTest(telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	control, err := telemetry.EgressControlForTest(telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,10 +136,10 @@ func TestEgressAllowHTTPStillRefusesDowngrade(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, f.srv.Listener.Addr().String())
 	}
 	opts := telemetry.WithEgressHooksForTest(telemetry.OutboundOptions{
-		Egress: telemetry.EgressPublicOnly, EgressAllowHTTP: true,
+		EgressAllowHTTP: true,
 		TLSConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 	}, lookup, dial)
-	c, _, _ := outbound(t, opts)
+	c, _, _ := outbound(t, telemetry.EgressPublicOnly, opts)
 	if err := get(telemetry.WithRedirects(t.Context()), t, c, "https://example.com/"); !errors.Is(err, telemetry.ErrRedirectRefused) {
 		t.Fatalf("err = %v, want ErrRedirectRefused", err)
 	}

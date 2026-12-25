@@ -554,7 +554,7 @@ func stackAdapterWithStore(t *testing.T, tok string, store identity.Store) *keyc
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: 5 * time.Second})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

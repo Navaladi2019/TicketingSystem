@@ -64,6 +64,12 @@ linters:
         - pattern: ^http\.(DefaultClient|DefaultTransport|Get|Head|Post|PostForm|Client|Transport)$
           pkg: ^net/http$
           msg: use telemetry.NewOutboundClient
+        # AR-033: a client that may reach any address is only for URLs the
+        # platform configures. The files allowed to build one are listed in the
+        # exclusion rule below, pinned by scripts/ci/nolint-allowlist.sh.
+        - pattern: ^telemetry\.EgressAny$
+          pkg: ^github\.com/Navaladi2019/TicketingSystem/internal/platform/telemetry$
+          msg: "telemetry.EgressAny is only for addresses we configure (AR-033): use EgressPublicOnly"
         # Bind parameters (tenant data, emails) as span attributes (TICK-94 item 4).
         - pattern: ^otelpgx\.WithIncludeQueryParameters$
           pkg: ^github\.com/exaring/otelpgx$
@@ -111,6 +117,11 @@ linters:
       - path-except: ^internal/workflow/interp/
         linters: [forbidigo]
         text: interpreter determinism
+      # The whole allow list for telemetry.EgressAny (AR-033). The text keeps
+      # every other forbidigo ban, raw http.Client included, on in these files.
+      - path: ^(cmd/nava-core/(deps|identity)\.go|cmd/nava-groupsync/main\.go|cmd/nava-onboard/main\.go|internal/operatorcli/run\.go|internal/ai/model/openaicompat/openaicompat\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\.go)$
+        linters: [forbidigo]
+        text: EgressAny is only for addresses we configure
 
 formatters:
   enable:

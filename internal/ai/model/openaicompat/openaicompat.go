@@ -40,11 +40,11 @@ var _ model.Provider = (*Adapter)(nil)
 // New returns an Adapter. It builds its own outbound clients, so no caller
 // can pair a tenant's URL with a client that reaches private addresses.
 func New(tel *telemetry.Telemetry) (*Adapter, error) {
-	tenant, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: callTimeout, Egress: telemetry.EgressPublicOnly})
+	tenant, err := telemetry.NewOutboundClient(tel, telemetry.EgressPublicOnly, telemetry.OutboundOptions{Timeout: callTimeout})
 	if err != nil {
 		return nil, err
 	}
-	installation, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: callTimeout, Egress: telemetry.EgressAny})
+	installation, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: callTimeout})
 	if err != nil {
 		return nil, err
 	}

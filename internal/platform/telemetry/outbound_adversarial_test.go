@@ -28,7 +28,7 @@ func TestOutboundSpanCarriesNoQueryOrEmail(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	t.Cleanup(srv.Close)
-	c, _, spans := outbound(t, telemetry.OutboundOptions{})
+	c, _, spans := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 
 	ok, _ := http.NewRequestWithContext(telemetry.WithRoute(t.Context(), "/users/{id}"),
 		http.MethodGet, srv.URL+"/users/42?email="+outboundMarker, nil)
@@ -65,7 +65,7 @@ func TestOutboundMalformedRedirectDoesNotEchoLocation(t *testing.T) {
 		w.WriteHeader(http.StatusFound)
 	}))
 	t.Cleanup(redir.Close)
-	c, _, _ := outbound(t, telemetry.OutboundOptions{})
+	c, _, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	req, _ := http.NewRequestWithContext(telemetry.WithRedirects(telemetry.WithRoute(t.Context(), "/start")),
 		http.MethodGet, redir.URL+"/start", nil)
 	resp, err := c.Do(req)
@@ -102,7 +102,7 @@ func TestOutboundWithoutRedirectsRefusesEveryRedirect(t *testing.T) {
 		}
 	}))
 	t.Cleanup(redir.Close)
-	c, _, _ := outbound(t, telemetry.OutboundOptions{})
+	c, _, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 
 	route := telemetry.WithRoute(t.Context(), "/start")
 	for _, ctx := range []context.Context{telemetry.WithoutRedirects(route), route} {

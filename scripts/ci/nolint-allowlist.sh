@@ -1,16 +1,20 @@
 #!/bin/sh
 # ADR-002-E1: the only forbidigo waiver outside tests is the GetMe GroupPaths
-# call, and forbidigo is excluded only for tests and the telemetry package.
+# call, and forbidigo is excluded only for tests and the telemetry package,
+# plus two rules that each switch off one ban by its text.
 #  1. Directives: matches every spelling golangci-lint honours (any case,
 #     spaces, comma lists) and pins the waiver to the call line, so moving it
 #     above `package` or a func declaration (file or function scope) fails.
 #  2. Config: a forbidigo exclusion rule for any other path, a forbidigo rule
 #     with no path, or a global linters.exclusions.paths entry (which turns
 #     off every linter, forbidigo included) fails, so the api.go file
-#     exclusion cannot come back. The one other rule allowed is the
-#     interpreter's determinism scope (D-3-23, P3-22a), exactly as in
-#     $interp below: it excludes only the time.Now and math/rand bans' own
-#     findings (by their text), outside internal/workflow/interp.
+#     exclusion cannot come back. Two other rules are allowed, each
+#     only exactly as written below. $interp is the interpreter's determinism
+#     scope (D-3-23, P3-22a): it excludes only the time.Now and math/rand
+#     bans' own findings (by their text), outside internal/workflow/interp.
+#     $egress is the allow list for telemetry.EgressAny (AR-033, TICK-1703):
+#     it excludes only that ban's findings (by their text), in the eight files
+#     that build a client for addresses we configure.
 #  3. Generated files: golangci-lint skips every linter, nolintlint included,
 #     on a file with a "Code generated ... DO NOT EDIT." header, so the set of
 #     such files is pinned too.
@@ -28,9 +32,10 @@ if [ "$got" != "$want" ]; then
 fi
 
 interp='      - path-except: ^internal/workflow/interp/\n        linters: [forbidigo]\n        text: interpreter determinism'
-bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" '
+egress='      - path: ^(cmd/nava-core/(deps|identity)\\.go|cmd/nava-groupsync/main\\.go|cmd/nava-onboard/main\\.go|internal/operatorcli/run\\.go|internal/ai/model/openaicompat/openaicompat\\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\\.go)$\n        linters: [forbidigo]\n        text: EgressAny is only for addresses we configure'
+bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" -v egress="$egress" '
 	function flush() {
-		if (item == interp) { item = ""; return }
+		if (item == interp || item == egress) { item = ""; return }
 		if (item ~ /forbidigo/) {
 			p = item; sub(/.*path:[ ]*/, "", p); sub(/[ \n].*/, "", p)
 			if (item !~ /path:/ || (p != "_test\\.go" && p != "^internal/platform/telemetry/")) print "forbidigo exclusion rule: " item
@@ -46,7 +51,7 @@ bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" '
 	END { flush() }
 ')
 if [ -n "$bad" ]; then
-	printf 'nolint allow-list (ADR-002-E1): forbidigo may be excluded only for _test\\.go and ^internal/platform/telemetry/\n%s\n' "$bad" >&2
+	printf 'nolint allow-list (ADR-002-E1): forbidigo may be excluded only for _test\\.go and ^internal/platform/telemetry/, or by the two pinned rules\n%s\n' "$bad" >&2
 	code=1
 fi
 

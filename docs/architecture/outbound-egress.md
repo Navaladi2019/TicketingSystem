@@ -22,10 +22,16 @@ the marker fails closed. A webhook delivery answered with a 3xx is a failure.
 
 ## Egress policy
 
-`OutboundOptions.Egress`:
+The policy is a required argument:
+`telemetry.NewOutboundClient(tel, egress, opts)`. There is no default. Leaving
+it out does not compile, and the zero value returns the error
+`telemetry: egress policy not set` (AR-033, TICK-1703).
 
-- `EgressAny` (zero value): every destination. For URLs the platform
-  configures: Keycloak, JWKS and discovery, internal services.
+- `EgressAny`: every destination. For URLs the platform configures: Keycloak,
+  JWKS and discovery, internal services, our own models. Lint (`forbidigo`)
+  refuses it outside tests, except in the files on the allow list in
+  `.golangci.yml`. `scripts/ci/nolint-allowlist.sh` pins that list, so adding
+  a file is a reviewed change to both.
 - `EgressPublicOnly`: only `https` (`EgressAllowHTTP` adds `http`), only ports
   443 and 8443 (`EgressPorts` overrides), only public unicast addresses.
 
