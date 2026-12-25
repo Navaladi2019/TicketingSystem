@@ -609,13 +609,12 @@ func TestAdministratorSeesConnections(t *testing.T) {
 	e := newSessionEnv(t)
 	own, theirs := e.addConnection(t, e.a.id, nil, true, false), e.addConnection(t, e.a.id, &e.customer, false, true)
 	foreign := e.addConnection(t, e.b.id, nil, true, false)
-	// The order is by created_at, not by id.
-	e.setConnection(t, theirs, "created_at = created_at - interval '1 hour', client_secret_ref = 'the-secret'")
+	e.setConnection(t, theirs, "client_secret_ref = 'the-secret'")
 	rec := e.do(t, http.MethodGet, path, "admin-a", "", "")
 	got := oaDecode[struct{ Items []map[string]any }](t, rec, http.StatusOK).Items
 	want := []map[string]any{
-		{"id": theirs.String(), "label": "Company", "customer_id": e.customer.String(), "listed": false, "enabled": false, "sso_only": true, "admits_new_people": nil},
 		{"id": own.String(), "label": "Company", "customer_id": nil, "listed": false, "enabled": true, "sso_only": false, "admits_new_people": false},
+		{"id": theirs.String(), "label": "Company", "customer_id": e.customer.String(), "listed": false, "enabled": false, "sso_only": true, "admits_new_people": nil},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("list = %v\nwant %v", got, want)

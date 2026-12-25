@@ -68,6 +68,15 @@ func List(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Address, error) {
 	return read(ctx, tx, tenant)
 }
 
+// Live returns the tenant's live address, or "" when it has none.
+func Live(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, error) {
+	all, err := read(ctx, tx, tenant)
+	if err != nil || len(all) == 0 || all[0].RetiredAt != nil {
+		return "", err
+	}
+	return all[0].Host, nil // the live one is first
+}
+
 func read(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Address, error) {
 	rows, err := tx.Query(ctx, `SELECT host, retired_at FROM portal_address WHERE tenant_id = $1 ORDER BY retired_at DESC NULLS FIRST, host`, tenant)
 	if err != nil {

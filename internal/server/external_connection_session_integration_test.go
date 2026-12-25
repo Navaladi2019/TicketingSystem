@@ -20,7 +20,7 @@ import (
 // own when customer is nil.
 func (e *sessionEnv) addConnection(t *testing.T, tenant uuid.UUID, customer *uuid.UUID, enabled, ssoOnly bool) uuid.UUID {
 	t.Helper()
-	id := uuid.New()
+	id := uuid.Must(uuid.NewV7()) // as the operator's route makes them
 	var admits *bool
 	if customer == nil {
 		admits = new(bool)
