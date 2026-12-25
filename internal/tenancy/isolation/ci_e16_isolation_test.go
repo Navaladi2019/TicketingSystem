@@ -47,7 +47,7 @@ const (
 // B's admins group (04b2).
 func e16Resolver() e16Tokens {
 	p := func(tenant, principal, group string) identity.Principal {
-		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), ClientID: e16FirstParty, Groups: []uuid.UUID{uuid.MustParse(group)}}
+		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), Kind: identity.PrincipalKindUser, ClientID: e16FirstParty, Groups: []uuid.UUID{uuid.MustParse(group)}}
 	}
 	return e16Tokens{
 		"admin-a": p(TenantA, PrincipalA1, "0a000000-0000-4000-8000-0000000004a1"),
@@ -252,7 +252,10 @@ func TestCIE16IdPHintReadsNoBindingTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = e.super.Exec(context.Background(), `DELETE FROM tenant_identity_binding WHERE org_id = 'org-b-e16'`)
+		if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Update, TenantB,
+			`DELETE FROM tenant_identity_binding WHERE org_id = 'org-b-e16'`); err != nil {
+			t.Errorf("remove B's binding: %v", err)
+		}
 	})
 	rec := e.do(t, http.MethodPut, e16Client, "admin-b", "e16-f-put", "", e16Body)
 	e16Want(t, rec, TenantB)

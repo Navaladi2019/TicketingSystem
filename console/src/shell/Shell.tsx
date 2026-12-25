@@ -25,8 +25,10 @@ import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
 import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
+import { PortalTheme } from "~/portal/PortalTheme"
 import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
 import { NavaProblem, type Me } from "@nava/sdk"
+import { isTenantSuspended } from "~/auth/suspension"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
 const AREAS: Record<Area, { to: "/portal" | "/workspace" | "/admin"; label: MessageId; icon: React.ReactNode }> = {
@@ -164,6 +166,8 @@ export function Shell({ navSections = {} }: { navSections?: NavSections }) {
     )
   }
   if (me.isError) {
+    // The suspended notice is shown by the app gate; draw nothing meanwhile, never "no access".
+    if (isTenantSuspended(me.error)) return null
     // 403 on /me: signed in, but no access here. It gets the sign-in card, not a dead-end panel.
     if (me.error instanceof NavaProblem && me.error.status === 403) return <NoAccessState onOtherAccount={() => void switchTenant()} />
     return (
@@ -179,8 +183,9 @@ function ShellBody({ me, navSections, currentArea }: { me: Me; navSections: NavS
   const { areas } = useAreas(me)
   return (
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
+      {currentArea === "portal" ? <PortalTheme key={me.tenant_id} tenantId={me.tenant_id} /> : null}
       <Nav areas={areas} me={me} sections={currentArea ? navSections[currentArea] : null} />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <Header me={me} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />

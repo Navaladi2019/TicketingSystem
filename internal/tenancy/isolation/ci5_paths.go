@@ -106,8 +106,9 @@ func duplicateBindingRefused(ctx context.Context, c Cluster) error {
 	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, TenantB, insert, TenantB, issuer, "org-ci5-control"); err != nil {
 		return fmt.Errorf("control: a fresh binding: %w", err)
 	}
-	if _, err := super.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE org_id = 'org-ci5-control'"); err != nil {
-		return err
+	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, TenantB,
+		"DELETE FROM tenant_identity_binding WHERE org_id = 'org-ci5-control'"); err != nil {
+		return fmt.Errorf("control: remove the fresh binding: %w", err)
 	}
 	for _, want := range []struct{ tenant, constraint string }{
 		{TenantB, bindingIssuerOrgKey},
@@ -117,10 +118,14 @@ func duplicateBindingRefused(ctx context.Context, c Cluster) error {
 		_, err := super.Exec(ctx, insert, want.tenant, issuer, "org-a")
 		switch {
 		case err == nil:
+			stored := fmt.Errorf("a second binding of org-a for %s was stored, want SQLSTATE 23505 on %s", want.tenant, want.constraint)
 			if want.tenant != TenantA { // tenant A's own seeded row must stay
-				_, _ = super.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE tenant_id = $1 AND org_id = 'org-a'", want.tenant)
+				if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, want.tenant,
+					"DELETE FROM tenant_identity_binding WHERE tenant_id = $1 AND org_id = 'org-a'", want.tenant); err != nil {
+					return errors.Join(stored, fmt.Errorf("remove it: %w", err))
+				}
 			}
-			return fmt.Errorf("a second binding of org-a for %s was stored, want SQLSTATE 23505 on %s", want.tenant, want.constraint)
+			return stored
 		case sqlState(err) != "23505" || constraintName(err) != want.constraint:
 			return fmt.Errorf("a second binding of org-a for %s: %w, want SQLSTATE 23505 on %s", want.tenant, err, want.constraint)
 		}

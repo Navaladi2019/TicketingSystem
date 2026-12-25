@@ -1,0 +1,32 @@
+meta {
+  name: S75.11 listTenantAudit 200: the cancel is two entries by the operator
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/audit
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const mine = N.json().entries.filter(e => /^operator:/.test(e.actor));
+  test('two entries, newest first', () => expect(mine.map(e => e.action)).to.eql(['update', 'state_change']));
+  test('the state change says why', () => {
+    expect(mine[1].before_state).to.eql('provisioning');
+    expect(mine[1].after_state).to.eql('abandoned');
+    expect(mine[1].reason_code).to.eql('wrong_details');
+    expect(mine[1].reference).to.eql('S75/bruno');
+  });
+}
+
+docs {
+  The state change, with the reason, then the freed domains. The repeat added none.
+}

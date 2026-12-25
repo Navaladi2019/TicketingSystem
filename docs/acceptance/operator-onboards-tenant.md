@@ -31,7 +31,7 @@ You need Docker and Go 1.26. Start from a clean checkout of `TICK-46/operator-on
    NAVA_S4_EVIDENCE=$PWD/s4-evidence.md \
      go test -tags 'identitystack acceptance' -count=1 -v -run '^TestS4Acceptance$' ./internal/identitystack
    ```
-   It signs in as the seeded operator `operator@nava.test`. It onboards tenants A, B and C, each with its own domain `onb-<8 hex>.test` and its own IdP realm. It signs both admins in through their tenant's IdP and calls `GET /api/v1/me` with each admin's token.
+   It signs in as the seeded operator `operator@nava.test` (realm `nava-operators`, password and one-time code). It onboards tenants A, B and C, each with its own domain `onb-<8 hex>.test` and its own IdP realm. It signs both admins in through their tenant's IdP and calls `GET /api/v1/me` with each admin's token.
 3. Open `s4-evidence.md`. Every request and response is there, under one heading per criterion, with tokens left out and the IdP client secret redacted. Every line reads **PASS**.
 4. To call onboarding by hand, use the operator command in `docs/operator/onboarding.md` ("Configuration (nava-onboard)"). It passes the token through the environment, never on the command line.
 5. Clean up with `docker compose down -v`.
@@ -68,7 +68,7 @@ As a control, another user of C's IdP signs in, which shows the refusal is about
 ## Not included
 
 - **The invitation email.** The story's "How to try it" step 2 says to accept an invitation mailed to the dev mail catcher. The stack has no mail catcher and sends no email. Since TICK-252, the invite is a pending row, and the admin signs in through their company IdP with no password to set. The story text predates that change; the CTO confirmed on 2026-10-27 that TICK-252 supersedes it.
-- **Abandoning a half-onboarded tenant.** There is no operation for it (AR-036).
+- **Abandoning a half-onboarded tenant.** Not part of this story. S75 added it: [`docs/acceptance/S75`](S75/README.md).
 - **An operator UI.** Onboarding is API only.
 
 ## Known limits

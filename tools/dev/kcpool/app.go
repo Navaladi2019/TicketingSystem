@@ -217,17 +217,32 @@ func (a *App) leaseObs(ctx context.Context, st *State) (Lease, error) {
 	return l, nil
 }
 
+// operatorBase is compose.yaml's default NAVA_OPERATOR_PORT.
+const operatorBase = 18082
+
+// takenLocal is every local port a lease holds.
+func (a *App) takenLocal(st *State) map[int]bool {
+	local, _ := st.usedPorts("")
+	for _, x := range st.Leases {
+		local[x.CorePort], local[x.OperatorPort] = true, true
+	}
+	return local
+}
+
 // leaseKC finds or places a task's Keycloak lease.
 func (a *App) leaseKC(ctx context.Context, st *State, task string) (Lease, error) {
 	if i, ok := st.find(task, kindKC); ok {
+		if st.Leases[i].OperatorPort == 0 { // a lease from before the port was leased
+			var err error
+			if st.Leases[i].OperatorPort, err = pickPort(operatorBase, a.takenLocal(st), a.Net.Free); err != nil {
+				return Lease{}, err
+			}
+		}
 		return st.Leases[i], nil
 	}
 	account := placeKC(st, a.Set, a.Accounts, a.Now(), a.inspector(ctx))
 	l := Lease{Holder: task, Kind: kindKC, Account: account, Project: "kc-" + slug(task), Created: a.Now()}
-	local, _ := st.usedPorts("")
-	for _, x := range st.Leases {
-		local[x.CorePort] = true
-	}
+	local := a.takenLocal(st)
 	var err error
 	if l.HTTPPort, err = pickPort(18081, local, a.Net.Free); err != nil {
 		return Lease{}, err
@@ -238,6 +253,10 @@ func (a *App) leaseKC(ctx context.Context, st *State, task string) (Lease, error
 	}
 	local[l.MgmtPort] = true
 	if l.CorePort, err = pickPort(18080, local, a.Net.Free); err != nil {
+		return Lease{}, err
+	}
+	local[l.CorePort] = true
+	if l.OperatorPort, err = pickPort(operatorBase, local, a.Net.Free); err != nil {
 		return Lease{}, err
 	}
 	l.BoxHTTPPort, l.BoxMgmtPort = l.HTTPPort, l.MgmtPort
@@ -292,9 +311,11 @@ func portEnv(kv ...any) []string {
 	return out
 }
 
-// kcEnv is the environment the Keycloak project files need.
+// kcEnv is the environment the Keycloak project files need. The realm import
+// puts the operator port in nava-operator-web's redirect addresses.
 func kcEnv(l Lease) []string {
 	return portEnv("KC_BOX_HTTP_PORT", l.BoxHTTPPort, "KC_BOX_MGMT_PORT", l.BoxMgmtPort,
+		"NAVA_OPERATOR_PORT", l.OperatorPort,
 		"KEYCLOAK_PUBLIC_URL", "http://localhost:"+strconv.Itoa(l.HTTPPort))
 }
 

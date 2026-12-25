@@ -35,7 +35,9 @@ fi
 if ! docker buildx inspect "$name" >/dev/null 2>&1; then
     echo "ci-builder: creating $name (docker-container driver)"
     # Two jobs can race to create it; the loser finds it made.
-    docker buildx create --name "$name" --driver docker-container >/dev/null ||
+    # BUILDKIT_IMAGE: the pinned BuildKit make buildkit-pull fetched (TICK-1472).
+    docker buildx create --name "$name" --driver docker-container \
+        ${BUILDKIT_IMAGE:+--driver-opt "image=$BUILDKIT_IMAGE"} >/dev/null ||
         docker buildx inspect "$name" >/dev/null
 fi
 docker buildx inspect --bootstrap "$name"

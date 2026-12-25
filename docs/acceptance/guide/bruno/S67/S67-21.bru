@@ -1,0 +1,20 @@
+meta {
+  name: S67.21 listTenantAudit 404: an unknown tenant
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000ff/audit
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

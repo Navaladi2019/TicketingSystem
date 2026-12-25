@@ -125,6 +125,26 @@ func listInvalid(pointer, rule string) *problemError {
 	return &problemError{problem.ValidationFailed, []problem.FieldError{invalid(pointer, rule)}, errors.New("invalid list query")}
 }
 
+// outsideQuery answers an outside user's filter or sort on any property they
+// may not read alike, whether or not the type has it (ADR-017 D9).
+func outsideQuery(pol *authz.Policy, p identity.Principal, q url.Values, sort *string) *problemError {
+	if p.Kind != identity.PrincipalKindExternal {
+		return nil
+	}
+	for _, k := range slices.Sorted(maps.Keys(q)) {
+		if m := filterKeyRE.FindStringSubmatch(k); m != nil && len(q[k]) == 1 && !authz.Readable(pol, p, m[1]) {
+			return &problemError{problem.MaskedField, []problem.FieldError{invalid("/"+escapePointer(m[1]), "masked")}, errors.New("field not on the read list")}
+		}
+	}
+	if sort != nil && *sort != "" {
+		name := strings.TrimPrefix(*sort, "-")
+		if name != "created_at" && name != "updated_at" && !authz.Readable(pol, p, name) {
+			return &problemError{problem.MaskedField, []problem.FieldError{invalid("/"+escapePointer(name), "masked")}, errors.New("field not on the read list")}
+		}
+	}
+	return nil
+}
+
 // planList parses the query against def. It touches no database.
 func planList(def *metadata.Compiled, q url.Values, sort *string, limit *int) (*listPlan, *problemError) {
 	types, fixed := def.PropertyTypes(), def.FixedColumns()
@@ -517,7 +537,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				return fmt.Errorf("list records: serial plans: %w", err)
 			}
 		}
-		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		def, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
@@ -528,6 +548,9 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		pol, err := h.policy(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
+		}
+		if perr := outsideQuery(pol, p, q, req.Params.Sort); perr != nil {
+			return perr
 		}
 		pl, perr := planList(def, q, req.Params.Sort, req.Params.Limit)
 		if perr != nil {

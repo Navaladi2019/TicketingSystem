@@ -33,7 +33,7 @@ describe("raise a request", () => {
     const submit = page.getByRole("button", { name: "Submit request" })
     await submit.dblClick() // a double click
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]).toMatchObject({ type: "incident", data: { short_description: "Printer on fire", state: "new", priority: 2 } })
+    expect(calls.create[0]).toMatchObject({ type: "incident", data: { short_description: "Printer on fire", priority: 2 } })
     expect(calls.create[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
     await expect.element(page.getByTestId("request-view")).toBeVisible()
   })
@@ -63,7 +63,7 @@ describe("raise a request", () => {
     expect(calls.create[2]!.key).not.toBe(calls.create[0]!.key)
   })
 
-  it("starts from each property's default, so the required State is sent, and leaves out optional person references", async () => {
+  it("starts from each property's default, sends no untouched default (ADR-010-E5), and leaves out optional person references", async () => {
     const { api, calls } = fakeApi({ ...requester })
     await renderApp(api, "/portal/raise/incident")
     await expect.element(page.getByLabelText(/^State/)).toHaveValue("new")
@@ -72,7 +72,7 @@ describe("raise a request", () => {
     await page.getByLabelText(/Short description/).fill("Printer on fire")
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire", state: "new", priority: 3 })
+    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire" })
   })
 
   it("sends a date-time typed in the portal's zone as that instant (Berlin 14:00 is 13:00 UTC)", async () => {
@@ -338,7 +338,7 @@ describe("request view", () => {
   })
 
   const record = rec(7, { short_description: "Printer on fire", priority: 2 })
-  const comment = (id: string, body: string, visibility = "public") => ({ id, record_id: record.id, visibility, body, author_id: ME.user_id, created_at: "2026-12-01T10:30:00Z" })
+  const comment = (id: string, body: string, visibility = "public") => ({ id, record_id: record.id, visibility, body, author_id: ME.user_id, author_label: null, created_at: "2026-12-01T10:30:00Z" })
   const path = `/portal/requests/incident/${record.id}`
 
   it("shows only the keys the response carries: a masked field is absent, with no placeholder", async () => {
@@ -374,8 +374,8 @@ describe("request view", () => {
       records: [record],
       principals: [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }],
       history: [
-        { at: "2026-12-01T10:05:00Z", actor_id: ME.user_id, source: "api", action: "update", changed: ["/data/priority"], after: {} },
-        { at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, source: "api", action: "create", changed: [], after: {} },
+        { at: "2026-12-01T10:05:00Z", actor_id: ME.user_id, actor_label: null, source: "api", action: "update", changed: ["/data/priority"], after: {} },
+        { at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, actor_label: null, source: "api", action: "create", changed: [], after: {} },
       ],
     })
     await renderApp(api, path)
@@ -397,7 +397,7 @@ describe("request view", () => {
     const { api } = fakeApi({
       ...requester,
       records: [record],
-      addComment: (body) => new Promise((resolve) => (release = () => resolve({ id: "c9", record_id: record.id, visibility: "public", body, author_id: ME.user_id, created_at: "2026-12-01T11:00:00Z" } as never))),
+      addComment: (body) => new Promise((resolve) => (release = () => resolve({ id: "c9", record_id: record.id, visibility: "public", body, author_id: ME.user_id, author_label: null, created_at: "2026-12-01T11:00:00Z" } as never))),
     })
     await renderApp(api, path)
     const box = page.getByLabelText("Add a comment")
@@ -477,7 +477,7 @@ describe("request view", () => {
   })
 
   it.each([401, 403, 404])("hides the old history when only the history call fails with %i", async (status) => {
-    const { api } = fakeApi({ ...requester, records: [record], history: [{ at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, source: "api", action: "create", changed: [], after: {} }], principals: [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }] })
+    const { api } = fakeApi({ ...requester, records: [record], history: [{ at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, actor_label: null, source: "api", action: "create", changed: [], after: {} }], principals: [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }] })
     const hist = api.records.history.bind(api.records)
     let n = 0
     api.records.history = async (...args) => {

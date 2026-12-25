@@ -20,6 +20,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
 
@@ -56,7 +57,51 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 	etCreateIncident(t, e)
 	rec := e.mustCreateRec(t, "user-a", "job", "seed-rec", `{"short_description": "one"}`)
 
+	// TICK-1422: the two-person routes need a second admin, and the setting on
+	// only for their own request: the other drivers publish alone.
+	tp := apiEnv{&tpEnv{etEnv: e}}
+	tp.bob = tp.addAdmin(t, e.a, "bob")
+	e.tokens["bob-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: tp.bob, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{e.a.adminGroup}}
+	withTwoPerson := func(send func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		tp.setTwoPerson(t, e.a.id, true)
+		defer tp.setTwoPerson(t, e.a.id, false)
+		return send()
+	}
+	// decide files a request to turn the setting off, then sends the verb on it.
+	decide := func(verb, token, key string) *httptest.ResponseRecorder {
+		return withTwoPerson(func() *httptest.ResponseRecorder {
+			filed := e.do(t, http.MethodPost, crPath, "admin-a", key+"-seed", `{"kind": "setting", "setting_value": false}`)
+			r := decodeInto[crBody](t, filed, http.StatusCreated)
+			return e.do(t, http.MethodPost, crPath+"/"+r.ID.String()+":"+verb, token, key, "")
+		})
+	}
+
 	drivers := map[string]func(key string) *httptest.ResponseRecorder{
+		"POST /api/v1/access-change-requests": func(key string) *httptest.ResponseRecorder {
+			return withTwoPerson(func() *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, crPath, "admin-a", key, `{"kind": "setting", "setting_value": false}`)
+			})
+		},
+		"POST /api/v1/access-change-requests/{id}:approve": func(key string) *httptest.ResponseRecorder {
+			return decide("approve", "bob-a", key)
+		},
+		"POST /api/v1/access-change-requests/{id}:reject": func(key string) *httptest.ResponseRecorder {
+			return decide("reject", "bob-a", key)
+		},
+		"POST /api/v1/access-change-requests/{id}:withdraw": func(key string) *httptest.ResponseRecorder {
+			return decide("withdraw", "admin-a", key)
+		},
+		"POST /api/v1/entity-types/{key}/access-change-requests": func(key string) *httptest.ResponseRecorder {
+			return withTwoPerson(func() *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, crFilePath, "admin-a", key, tp.widening())
+			})
+		},
+		"PUT /api/v1/tenant/settings/access-two-person": func(key string) *httptest.ResponseRecorder {
+			tp.setTwoPerson(t, e.a.id, false)
+			defer tp.setTwoPerson(t, e.a.id, false)
+			etag := e.do(t, http.MethodGet, settingPath, "admin-a", "", "").Header().Get("ETag")
+			return e.doIfMatch(t, http.MethodPut, settingPath, "admin-a", key, etag, `{"enabled": true}`)
+		},
 		"POST /api/v1/entity-types": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", key, etBody("widget", "WGT"))
 		},
@@ -143,6 +188,35 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
 		},
+		"PUT /api/v1/tenant/settings/external-access": func(key string) *httptest.ResponseRecorder {
+			return e.doIf(t, http.MethodPut, oaSettings, "admin-a", key, `W/"0"`, `{"enabled":true}`)
+		},
+		"POST /api/v1/external-customers": func(key string) *httptest.ResponseRecorder {
+			return e.do(t, http.MethodPost, oaCustomers, "admin-a", key, `{"name":"Acme"}`)
+		},
+		"PUT /api/v1/external-customers/{id}": func(key string) *httptest.ResponseRecorder {
+			c := e.oaAddCustomer(t, "Before")
+			return e.doIf(t, http.MethodPut, oaCustomers+"/"+c.ID, "admin-a", key, `W/"1"`, `{"name":"After"}`)
+		},
+		"POST /api/v1/external-invitations": func(key string) *httptest.ResponseRecorder {
+			return e.do(t, http.MethodPost, oaInvitations, "admin-a", key, `{"email":"k487@acme.example"}`)
+		},
+		"DELETE /api/v1/external-invitations/{id}": func(key string) *httptest.ResponseRecorder {
+			v := e.oaInvite(t, "k487-withdrawn@acme.example")
+			return e.do(t, http.MethodDelete, oaInvitations+"/"+v.ID, "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:approve": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-approve@acme.example", "pending")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":approve", "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:disable": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-disable@acme.example", "active")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":disable", "admin-a", key, "")
+		},
+		"POST /api/v1/external-users/{id}:enable": func(key string) *httptest.ResponseRecorder {
+			p := e.oaSeedPerson(t, e.a.id, "k487-enable@acme.example", "active")
+			return e.do(t, http.MethodPost, oaUsers+"/"+p.String()+":enable", "admin-a", key, "")
+		},
 		"POST /api/v1/audit/chain:reseed": func(key string) *httptest.ResponseRecorder {
 			// A tenant with a dead chain head (R17: next_seal_at over 10 minutes late).
 			ctx := t.Context()
@@ -160,11 +234,31 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			}
 			return e.do(t, http.MethodPost, "/api/v1/audit/chain:reseed", "admin-a", key, "")
 		},
+		"POST /api/v1/workflows/date-sweep:restart": func(key string) *httptest.ResponseRecorder {
+			// A tenant with a dead date sweep chain (next_at over 10 minutes late).
+			ctx := t.Context()
+			if _, err := e.super.Exec(ctx, "INSERT INTO date_sweep_head (tenant_id, version) VALUES ($1, 1) ON CONFLICT DO NOTHING", e.a.id); err != nil {
+				t.Fatal(err)
+			}
+			o := uuid.Must(uuid.NewV7())
+			if _, err := e.super.Exec(ctx, `INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq,
+				causation_id, causation_depth, payload) VALUES ($1::uuid, $2::uuid, 'date.sweep', 1, 'date.sweep:1', 'date.sweep:' || $1::text,
+				1, $1::uuid, 0, '{}')`, o, e.a.id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.super.Exec(ctx, "UPDATE date_sweep_head SET next_outbox_id = $2, next_at = now() - interval '11 minutes' WHERE tenant_id = $1", e.a.id, o); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflows/date-sweep:restart", "admin-a", key, "")
+		},
 	}
 
 	_, tenant := contractWriteOps(t)
 	var routes []string
 	for _, op := range tenant {
+		if slices.Contains(readOnlyPosts, op) {
+			continue // no write, no key
+		}
 		routes = append(routes, op.String())
 		drive, ok := drivers[op.String()]
 		if !ok {

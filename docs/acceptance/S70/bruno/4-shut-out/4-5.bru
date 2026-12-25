@@ -1,0 +1,23 @@
+meta {
+  name: 4.5 Sam is still signed in
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'sam');
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 200', () => expect(res.getStatus(), K.body()).to.eql(200));
+  test('and sees none of Pat\'s tickets', () => expect(res.getBody().items).to.eql([]));
+}
+

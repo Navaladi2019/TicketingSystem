@@ -117,7 +117,8 @@ func makeTargets(t *testing.T) map[string]bool {
 }
 
 // TestExemptionsAreAllowListed: an exemption names an ADR-001 A.3 policy, on
-// its table, for its command and role, whose USING clause is true. Anything
+// its table, for its command and role, whose USING clause is true, or, for
+// portal_address_lookup alone, "the address is live" (ADR-017 D3). Anything
 // else would let the suite pass a cross-tenant read that no ADR accepted.
 func TestExemptionsAreAllowListed(t *testing.T) {
 	allow := catalog.AllowList()
@@ -130,8 +131,12 @@ func TestExemptionsAreAllowListed(t *testing.T) {
 		if p.Cmd != e.Command || !slices.Contains(strings.Split(p.Roles, ","), e.Role) {
 			t.Errorf("%+v: the allow-list has it FOR %s TO %s", e, p.Cmd, p.Roles)
 		}
-		if e.Command == "SELECT" && p.Qual != "true" {
-			t.Errorf("%+v: USING (%s) is not true; the generic checks should see no row", e, p.Qual)
+		want := "true"
+		if e.Policy == "portal_address_lookup" {
+			want = "(retired_at IS NULL)"
+		}
+		if e.Command == "SELECT" && p.Qual != want {
+			t.Errorf("%+v: USING (%s) is not %s; the generic checks should see no row", e, p.Qual, want)
 		}
 	}
 }

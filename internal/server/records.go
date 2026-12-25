@@ -111,6 +111,7 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		rec   *pipeline.Record
 		fixed map[string]string // the mapping the row was written under
 		resp  api.CreateRecord201JSONResponse
+		undo  func() // takes the ticket out of an outside user's hourly limit
 	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		// Causation stays empty on purpose: origin and depth never come from
@@ -141,7 +142,13 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		if err := idempotency.ResolveClaim(ctx, tx, tx.SendBatch(ctx, b).Close()); err != nil {
 			return err
 		}
-		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		// An outside user's hourly limit (ADR-017 D18) comes after the replay
+		// check, so a replay is not a new ticket, and before any write.
+		var err error
+		if undo, err = h.takeTicket(p); err != nil {
+			return err
+		}
+		def, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
@@ -184,6 +191,9 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		err = h.auditExhausted(ctx, p.TenantID, ex, err)
 	}
 	if err != nil {
+		if undo != nil {
+			undo()
+		}
 		if errors.Is(err, idempotency.ErrSettled) {
 			// The middleware answers from the key; this response is dropped.
 			return settledCreate{}, nil
@@ -193,7 +203,7 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		}
 		// A refused write carries the version the pipeline validated against
 		// (*pipeline.ErrAtVersion); recordError maps under that one.
-		return nil, h.recordError(ctx, err, nil, "")
+		return nil, h.outsideRefusal(ctx, p, req.Entity, h.recordError(ctx, err, nil, ""))
 	}
 	return resp, nil
 }
@@ -296,7 +306,7 @@ func (h *handlers) GetRecord(ctx context.Context, req api.GetRecordRequestObject
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
 		}
-		cur, curVersion, err := h.store.Current(ctx, tx, req.Entity)
+		cur, curVersion, err := h.currentType(ctx, tx, p, req.Entity)
 		if err != nil {
 			return err
 		}
@@ -373,6 +383,9 @@ func (h *handlers) shapedBody(ctx context.Context, tx pgx.Tx, p identity.Princip
 // data only.
 func shapeRecord(pol *authz.Policy, p identity.Principal, rec *pipeline.Record, data map[string]any, fixed map[string]string) api.Record {
 	body := recordBody(rec, authz.Shape(pol, p, data))
+	if p.Kind == identity.PrincipalKindExternal {
+		dropPeopleFields(&body, p, fixed, func(prop string) bool { return authz.Readable(pol, p, prop) })
+	}
 	for prop, col := range fixed {
 		if authz.Readable(pol, p, prop) {
 			continue
@@ -385,6 +398,26 @@ func shapeRecord(pol *authz.Policy, p identity.Principal, rec *pipeline.Record, 
 		}
 	}
 	return body
+}
+
+// dropPeopleFields applies E1-6's person rules to an outside user's record
+// by the mapping of the version the record was written under (fixed), not
+// only the current type's names, which a later version may have reused: the
+// properties mapped to assignee_id and assignment_group_id are removed, the
+// one mapped to requester_id stays only when readable and holding the
+// caller's own id, and the record's assignment group is never shown.
+func dropPeopleFields(body *api.Record, p identity.Principal, fixed map[string]string, readable func(string) bool) {
+	body.AssignmentGroup = nil
+	for prop, col := range fixed {
+		switch col {
+		case metadata.ColumnAssigneeID, metadata.ColumnAssignmentGroupID:
+			delete(body.Data, prop)
+		case metadata.ColumnRequesterID:
+			if v, ok := body.Data[prop]; ok && (!readable(prop) || v != p.PrincipalID.String()) {
+				delete(body.Data, prop)
+			}
+		}
+	}
 }
 
 // fixedColumnsOf is the fixed-column mapping of the version a row was written

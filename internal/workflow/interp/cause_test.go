@@ -78,7 +78,7 @@ func TestNextStepRecordsTheRecordChangedWait(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w := &waits{}
-			a := &interp.Activities{Definitions: versionStore{c.v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Waits: w}
+			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{c.v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Waits: w}
 			var suite testsuite.WorkflowTestSuite
 			env := suite.NewTestActivityEnvironment()
 			env.SetWorkerOptions(worker.Options{BackgroundActivityContext: tenantCtx()})
@@ -105,7 +105,7 @@ func TestNextStepRecordsTheRecordChangedWait(t *testing.T) {
 	// A failure to record the wait fails the attempt: the run must not wait
 	// unseen by the sink.
 	w := &waits{err: errors.New("database down")}
-	a := &interp.Activities{Definitions: versionStore{rc}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Waits: w}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{rc}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Waits: w}
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: tenantCtx()})
@@ -120,7 +120,7 @@ func TestNextStepRecordsTheRecordChangedWait(t *testing.T) {
 func TestApplyStepPassesTheCauseToTheWriter(t *testing.T) {
 	v, f := fixtureVersion(t)
 	cw := &causeWriter{}
-	a := &interp.Activities{Definitions: versionStore{v}, Records: staticRecords{"priority": "high"}, Writer: cw}
+	a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{"priority": "high"}, Writer: cw}
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: tenantCtx()})

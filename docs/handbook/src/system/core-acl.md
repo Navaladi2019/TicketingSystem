@@ -3,14 +3,14 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md, internal/authz/writefields.go, internal/authz/upgrade.go, internal/server/capabilities.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md, internal/authz/writefields.go, internal/authz/upgrade.go, internal/server/capabilities.go, docs/adr/ADR-010-A7-write-field-allow-list.md, internal/authz/classify.go, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/authz/changerequest_read.go, internal/authz/impact.go, internal/server/access_evaluate.go, internal/server/accessrequests.go, docs/data/access-change-request.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md, docs/data/acl-tables.md, internal/authz/external.go, internal/server/external_types.go, internal/server/entitytypes_outside.go, internal/server/history_outside.go, internal/metadata/visibleschema.go]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7]
-stories: [S10, S30, S31, S21, S12, S50]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7, ADR-010-E5, ADR-012-A1, ADR-017, ADR-017-E1]
+stories: [S10, S30, S31, S21, S12, S50, S53, S69, S70]
 invariants: [I5, I1, I8]
-operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord, createRecord, getEntityTypeCapabilities]
-tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates]
-tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant, TestAllowsTo, TestAllowsToUnder, TestMalformedTransitionRulesAreVoided, TestPlanOfOtherOpsIgnoresTransitionRules, TestI5TransitionRulesChangeNoOtherOp, TestPublishCheckOfTransitionRules, TestCheckTargets, TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly, TestCheckWrite, TestWriteFieldsAreAllowOnly, TestWriteFieldsNeverReachCompileRead, TestMalformedWriteFieldsVoidThePolicy, TestPublishCheckOfWriteFields, TestWritableOf, TestCallerWrites, TestPutAccessStoresWriteFields, TestPutAccessRefusesMalformedWriteFields, TestRequesterCreateWritesOnlyTheListedFields, TestRequesterPatchWritesOnlyTheListedFields, TestTransitionThroughAWriteGrantNeedsTheStateField, TestDefaultIncidentRulesAreTheContractsDefault]
+operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord, createRecord, getEntityTypeCapabilities, evaluateEntityTypeAccess, approveAccessChangeRequest]
+tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates, access_change_request]
+tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant, TestAllowsTo, TestAllowsToUnder, TestMalformedTransitionRulesAreVoided, TestPlanOfOtherOpsIgnoresTransitionRules, TestI5TransitionRulesChangeNoOtherOp, TestPublishCheckOfTransitionRules, TestCheckTargets, TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly, TestCheckWrite, TestWriteFieldsAreAllowOnly, TestWriteFieldsNeverReachCompileRead, TestMalformedWriteFieldsVoidThePolicy, TestPublishCheckOfWriteFields, TestWritableOf, TestCallerWrites, TestPutAccessStoresWriteFields, TestPutAccessRefusesMalformedWriteFields, TestRequesterCreateWritesOnlyTheListedFields, TestRequesterPatchWritesOnlyTheListedFields, TestTransitionThroughAWriteGrantNeedsTheStateField, TestDefaultIncidentRulesAreTheContractsDefault, TestClassifyIsSound, FuzzClassifyChange, TestClassifyFailsClosed, TestSPA1ClassifierFalsePositives, TestAccessVersionsAreInsertedBehindTheGate, TestTwoPersonGate, TestApproveChangeRequestPublishesTheStoredPolicy, TestApproveChangeRequestRefusals, TestApproveAndWithdrawRace, TestSharedEmail, TestSharedLink, TestMissingEmailIsNotSeparate, TestImpactCountsEveryMembershipSetOnce, TestImpactFoldStopsWhenTheRequestIsCancelled, TestReadsMaskedFieldCoversTheTrace, TestFloorOnEveryOp, TestFloorHoldsForEveryPolicy, TestFloorRendersOneBranch, TestUnknownKindPlansNothing, TestStaffSQLGolden, TestI5FloorAgreement, TestFloorMutantsAreCaught, TestExternalListUsesTheRequesterIndex, TestExternalFieldsNeedTheListAndTheMasks, TestExternalUnboundSeesNothingAndStaffIsUnchanged, TestExternalSystemColumnsAreReadable, TestExternalEntityTypeNamesNoHiddenField, TestExternalUnlistedTypeAnswersAsUnknown, TestCanInternalRefusesAnOutsideUser]
 ---
 
 ## Purpose
@@ -357,7 +357,9 @@ the database check, see [Access control and
 masks](../database/acl.md#the-op-internal-s12)). `internal` lets the rule's
 subject read and add work notes on the records it matches. It is planned like
 any op: `plan(pol, p, OpInternal)`, so a policy that does not name it grants
-nothing, and a voided policy grants nothing (fail closed).
+nothing, and a voided policy grants nothing (fail closed). An outside user
+never holds `internal`, whatever a policy says (S69,
+`TestCanInternalRefusesAnOutsideUser`).
 
 | Where | What |
 |---|---|
@@ -470,12 +472,207 @@ and Cancel are unchanged. A tenant whose admin published their own incident
 rules keeps the old behaviour until the admin adds `fields`.
 
 **One list for create and update.** `writable` does not say which side it is
-for, so a custom rule set may offer a field the server then refuses. The
-default rules never do.
+for, so a form may offer a field the server then refuses. The default rules do
+this for a service-desk member creating a ticket with no assignment group: they
+write it only as its requester. So the create forms leave out defaults the user
+did not change, and show the `422` on the field
+([ADR-010-E5](../adr/adr-010-e5.md)). The server is unchanged: a default sent
+explicitly is still refused.
 
 **Upgrade order.** A `nava-core` from before TICK-1550 cannot read a stored
 document with `fields` and fails closed on it, so upgrade every `nava-core`
 before running `reconcile-default-acl`.
+
+## Two-person approval (S53)
+
+Story [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md) A1-6 to
+A1-8 and A1-12. Routes: [Access API](access-api.md#two-person-approval-s53).
+Tables: [database](../database/acl.md#change-requests-accesschangerequest-s53).
+Data note: [`docs/data/access-change-request.md`](../../../data/access-change-request.md).
+
+### The classifier: `ClassifyChange` (`classify.go`)
+
+`authz.ClassifyChange(old, new)` answers `initial`, `narrowing` or
+`widening`, with every reason when widening. It reads no data and **fails
+closed**: a change is narrowing only when that is provable, and anything it
+cannot decide is `widening` with reason `undecidable` (also when a document's
+refs expand past its node budget). Narrowing means every new policy granting an
+op matches an old one granting it with the same or a stricter `when` (same
+expanded tree, or `all[old, extra…]`), with ops, `to` states and subjects each a
+subset; and every old mask on a field is still covered by a new mask whose
+`read` and `write` are subsets. A masked property that the new document drops is
+widening. Documents are compared in canonical `Prepare` form, format 1 decoded
+first, refs expanded, policies matched by content, not by name.
+
+The reasons (`policy_added`, `op_added`, `condition_relaxed`,
+`transition_to_added`, `subject_added`, `mask_removed`, `mask_relaxed`,
+`mask_property_dropped`, `undecidable`) carry a pointer into the new document
+and never an id or a value. `ClassifyDraft` (`impact.go`) is the same classifier
+against the published version, for the dry run.
+
+Tests: `TestClassifyIsSound` (a soundness property: no change classified
+narrowing grants any principal anything more), `FuzzClassifyChange`,
+`TestClassifyFailsClosed`, and `TestSPA1ClassifierFalsePositives` (spike SP-A1:
+how often an equivalent rewrite is called widening).
+
+### The gate in `publishRaw` (`publish.go`, `twoperson.go`)
+
+`publishRaw` holds the only insert into `acl_versions`. Every publish path
+reaches it after the type's row lock: `PUT …/access` (also the coupled publish),
+`PublishIfNone` (onboarding), `LimitWriteFields` (the reconcile command) and the
+test seam. `TestAccessVersionsAreInsertedBehindTheGate` checks that no other
+code inserts.
+
+```mermaid
+flowchart TD
+    P["publishRaw, under the type's lock"] --> V{"has the type a version?"}
+    V -- no --> I["insert the version and its audit entry"]
+    V -- yes --> C{"ClassifyChange against the newest version"}
+    C -- narrowing --> I
+    C -- widening --> S{"tenants.access_two_person?"}
+    S -- off --> I
+    S -- on --> A{"an approval of this request,<br/>same definition, version and bytes?"}
+    A -- yes --> I
+    A -- no --> R["SecondApprovalError with the reasons:<br/>409 second_approval_required, nothing written"]
+```
+
+The approval reaches `publishRaw` in an unexported field that only the approve
+path sets, so no caller can pass a bypass. Test fixtures that publish widening
+versions turn the rule off as the superuser (`acltest.TwoPersonOff`).
+
+### Change requests (`changerequest.go`)
+
+| Operation | Checks | Errors |
+|---|---|---|
+| `CreateChangeRequest` | No AI run; tenant admin; a person; base version is the newest; ids are the tenant's; the change widens | `ErrAIRunNotAccepted`, `ErrForbidden`, `ErrRequesterNotUser`, conflict, `InvalidPolicyError`, `ErrNotWidening` |
+| `ApproveChangeRequest` | Lock the request, then the type. No AI run; a person; tenant admin; not the requester; separate. Pending, not expired, not stale. The stored policy checked again, same bytes, still widening. Then publish with `published_by` the approver. | `ErrNoChangeRequest`, `ErrAIRunNotAccepted`, `ErrApproverNotUser`, `ErrForbidden`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
+| `RejectChangeRequest` | Lock; tenant admin; pending | `ErrNoChangeRequest`, `ErrForbidden`, `ErrRequestDecided` |
+| `WithdrawChangeRequest` | Lock; the requester; pending | `ErrNoChangeRequest`, `ErrNotRequester`, `ErrRequestDecided` |
+
+**Separate** means the approver and the requester are both users (not
+integrations), share no email (compared without case and surrounding space),
+share no federated identity (provider and user id), and the approver's admin
+membership (`group_members.added_at`) is older than the request. Unknown is
+refused: a missing email on either side, a NULL `added_at` or NULL
+`federated_links`, or a link to a common provider with no user id. All of it is
+read at approval, so a request can wait until a missing email is set and group
+sync has run.
+
+The route adds the checks that need the type's definition (mask fields,
+policy fields, transition targets, the number-format coupling), in the same
+transaction, for a filing and an approval as for a `PUT`. The request is marked
+approved before its version is published, so the caller must roll back on any
+error; `tenancy.InTenantTx` does.
+
+A setting request (`kind = 'setting'`) is approved under the same checks and
+sets `tenants.access_two_person` instead of publishing; the database guard
+refuses turning the rule off any other way
+([guard](../database/acl.md#the-guard-on-tenantsaccesstwoperson)).
+
+## The dry run (S53)
+
+`POST …/access:evaluate` (ADR-012-A1 A1-9, TICK-1421,
+`internal/server/access_evaluate.go`, `internal/authz/impact.go`) runs the
+publish route's checks on a draft and, when there are no problems, classifies it
+and counts its impact. The normative text is
+[record-acl.md, "The dry run"](../../../architecture/record-acl.md#the-dry-run-adr-012-a1-a1-9-tick-1421).
+
+```mermaid
+flowchart LR
+  D[draft document, masks] --> C[the publish route's checks]
+  C -- any problem --> P[200 problems, no counts]
+  C -- none --> K[ClassifyDraft]
+  C -- none --> S[membership sets from principals and group_members]
+  S --> F[fold the planner once per set, for the published version and the draft]
+  K --> R[200 classification and impact]
+  F --> R
+```
+
+- **Who is counted:** the tenant's users, disabled ones included; integrations
+  are left out, even when a policy names one.
+- **Sets** (`ReadImpactSets`): users are grouped by their direct memberships
+  projected onto the groups either version names, the predicate `principalSQL`
+  uses. A user either version names is folded alone. Each set is folded once
+  per version (`Fold`) to `all`, `conditional` or `none` per op; masks include
+  the computed category masks (ADR-015 D7). The plan is a probe plan, so
+  `under` is always conditional.
+- **Above 256 sets** (`DefaultImpactSets`) each named group is folded as if it
+  were the user's only one, and the answer says `approximate` (ADR-012-A1 R10).
+- **One at a time** per tenant and replica (`dryRunSlots`, in memory), taken
+  after the admin check: a second call is 429. The fold runs after the
+  transaction and stops when the request is cancelled. Accepted risk
+  `AR-TICK-1421-01`; budget 2 s p95 in `docs/budgets.md`.
+
+## The explainer and masked fields (S53)
+
+`authz.ReadsMaskedField` (`explain.go`, A1-10) reports whether the read or
+`internal` decision the explainer would give tests a column mapped from a
+property masked from the asking admin, counting named conditions folded out of
+the tree. When it does, `GET /access/explain` answers `400 masked_field` with
+no decision, no trace and no field named: an allow or deny would tell the admin
+one bit of the hidden value per call. `TestReadsMaskedFieldCoversTheTrace`
+covers it.
+
+## Outside users: the own-tickets floor (S69)
+
+Built by [S69](../stories/s69.md) (TICK-1513, TICK-1514;
+[ADR-017](../adr/adr-017.md) D8 and D9). An outside user
+(`principals.kind = 'external'`) sees only tickets they requested, whatever the
+access document says. This **floor** is in the planner, not in the document, so
+no administrator can switch it off.
+
+| Caller's kind | What `plan()` returns |
+|---|---|
+| `user`, `integration` | the document's policies, as before |
+| `system` (a workflow or tool; in memory only, never stored) | the same |
+| `external` | `requester_id = me AND` each policy; nothing for `internal`, or without an id |
+| unset or unknown | nothing |
+
+```mermaid
+flowchart LR
+  D[policy document] --> P["plan(): fold each policy<br/>for the caller"]
+  P --> K{kind}
+  K -->|staff, system| R[renderings]
+  K -->|external| F["floor: requester_id = me<br/>AND policy"] --> R
+  K -->|unset, unknown| N[no policy]
+```
+
+- **It goes on before the planner looks for a policy that is always true.** So
+  "everyone may read" never becomes "all rows" for an outside user.
+- **A list is one term:** `requester_id = me AND (P1 OR P2 …)`, read through the
+  index `records_list_requester`. No branches, no org-unit driver
+  (`TestFloorRendersOneBranch`, `TestExternalListUsesTheRequesterIndex`).
+- **Staff SQL is byte-identical** to before (`TestStaffSQLGolden`).
+- **Go, SQL and an independent reference agree** (`TestI5FloorAgreement`). The
+  test also breaks the floor in two ways on every CI run and must catch both.
+
+### Types and fields
+
+On top of the floor, an outside user gets only what the tenant listed in
+[`external_access_settings`](../database/identity.md#outside-users-s69), read on
+every request.
+
+| Rule | Where |
+|---|---|
+| A field is readable (writable) only when it is on the type's `read` (`write`) list **and** every mask admits the caller. Reads, filters, sorts, writes, capabilities and history all follow | `authz.Readable`, `authz.Writable`, `BindExternal` |
+| The assignee and the assignment group are never readable or writable. The requester is never writable; a create sets it to the caller | `BindExternal` |
+| `created_at`, `updated_at` and `number` name no person, so they are readable unless a mask hides them | `authz.SystemColumns` |
+| A category field is hidden when its category selector is not on the read list | `BindExternal` |
+| With no lists bound, nothing is readable or writable | `externalAdmits` |
+| A type that is not listed, or any type while access is off, answers like an unknown type | `server.currentType` |
+| A link to a ticket of a hidden type is dropped, as for a missing ticket | `ACL.CanRead` |
+| An old ticket is shaped by its own version's fields, so a renamed assignee field stays hidden | `server.dropPeopleFields` |
+
+**Fields keep the tenant's written order** in what an outside user gets of a type (S70, `TestOutsideVersionKeepsTheWrittenOrder`), so the support page's form follows it.
+
+**`getEntityType` names no hidden field.** For an outside user the schema, fixed
+columns, layout, categories and form schema keep only fields they may read or
+write, and `schema_sha256` is the hash of what they get. `states` stays whole,
+because it names states and moves, not fields (`server.outsideVersion`,
+`metadata.VisibleSchema`).
+
+What an outside user sees of history and of the people in it is on the
+[write pipeline page](core-write-pipeline.md#person-ids-and-labels-s69).
 
 ## The node registry (ADR-010 D11)
 
@@ -511,3 +708,4 @@ rendering, SQL rendering or I5 generator coverage. Since S31 every kind,
 - Masks: [core-masks](core-masks.md). Where the pipeline calls the ACL:
   [core-write-pipeline](core-write-pipeline.md).
 - Isolation and ACL guarantees: [security section](../security/09-acl-masks-read.md).
+- Two-person approval and the dry run: [S53](../stories/s53.md), [ADR-012-A1](../adr/adr-012-a1.md).

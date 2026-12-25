@@ -171,14 +171,17 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	if p, err := auditedManifest(t).Check(ctx, super, m, g); err != nil || len(p) != 0 {
 		t.Fatalf("real manifest: problems %v, err %v", p, err)
 	}
-	// Exactly ten tables have the trigger: records (P5-13c, TICK-530), the
+	// These tables have the trigger: records (P5-13c, TICK-530), the
 	// entity-definition tables (P5-32, migration B, TICK-442), acl_versions
 	// (P3-35, TICK-620), the workflow definition tables (P3-41b, TICK-737),
-	// tenant_limits (TICK-751), comments and record_links (TICK-902), embedding_client (TICK-815), tenant_theme (TICK-1406).
-	const wantTriggers = "acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
+	// tenant_limits (TICK-751), comments and record_links (TICK-902), embedding_client (TICK-815), tenant_theme (TICK-1406),
+	// access_change_request (TICK-1419), external_access_settings (TICK-1512),
+	// external_customer and external_customer_domain (TICK-1534).
+	const wantTriggers = "access_change_request:access_change_request_audit_commit_check:O," +
+		"acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
-		"entity_definitions:entity_definitions_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
+		"entity_definitions:entity_definitions_audit_commit_check:O,external_access_settings:external_access_settings_audit_commit_check:O,external_customer:external_customer_audit_commit_check:O,external_customer_domain:external_customer_domain_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +
 		"tenant_theme:tenant_theme_audit_commit_check:O," +

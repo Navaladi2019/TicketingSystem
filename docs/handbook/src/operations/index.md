@@ -5,7 +5,7 @@ status: delivered
 sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, docs/operator/onboarding.md, cmd/nava/main.go]
 ---
 
-How to run the platform on one machine and see what it is doing. Everything here is the local Docker Compose stack in `compose.yaml`. There is no production deployment on `main` yet.
+How to run the platform on one machine and see what it is doing. Everything here is the local Docker Compose stack in `compose.yaml`, except [Temporal server in production](temporal-production.md). There is no production deployment on `main` yet.
 
 | Page | What it covers |
 |---|---|
@@ -14,7 +14,14 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Unpublished listeners](listeners.md) | Admin endpoints, the onboarding API and the Temporal UI publish no port. How to reach them through a tunnel or `docker compose exec` |
 | [Traces, logs and metrics](observability.md) | OpenObserve and Prometheus: finding a slow or failed request, alert rules, health endpoints |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
-| [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe (S59 story branch) |
+| [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe |
+| [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |
+| [Upgrade: finish stuck setups](finish-stuck-setups.md) | What to do between the S63 release and the next one, and why the order matters (S63) |
+| [Upgrade: move operators to their own accounts](move-operators.md) | The second half, for the S67 release: a separate realm and one-time codes for operators |
+| [Upgrade: outside users](outside-users-upgrade.md) | The release order before a tenant's customers can sign in, and why there is no way back afterwards (S68 to S70) |
+| [Run the support page](support-portal.md) | What a tenant's customers need to sign in: mail relay, wildcard address, proxy and keys; giving a tenant its address; what to watch (S70) |
+| [Suspend a tenant](suspend-tenant.md) | Switch one customer off and on again, and what keeps running meanwhile (S67) |
+| [Cancel a failed setup](cancel-setup.md) | Remove a customer setup that stopped halfway and free its email domains, what each refusal means, and the upgrade rule before the first cancel (S75) |
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
@@ -25,6 +32,9 @@ How to run the platform on one machine and see what it is doing. Everything here
 ## Operator tools
 
 - **Tenant onboarding** is `nava-operator tenant create` ([S62](../stories/s62.md)). It calls `nava-onboard`, an internal API that is never published, so open the [tunnel](listeners.md#tunnels) first. Its flags and exit codes, the request, its validation and how to recover a half-provisioned tenant are in [docs/operator/onboarding.md](../../../operator/onboarding.md). The cursor keyring is in [docs/operator/cursor-keyring.md](../../../operator/cursor-keyring.md).
+- **Looking tenants up** is `nava-operator tenant list` and `tenant show <id>` ([S63](../stories/s63.md)), through the same tunnel. They only read.
+- **Suspending and reactivating a tenant** is `nava-operator tenant suspend` and `tenant reactivate`; `tenant history` shows who did it ([S67](../stories/s67.md), [steps](suspend-tenant.md)). Every operator command needs a one-time code.
+- **Cancelling a setup that failed halfway** is `nava-operator tenant abandon <id>` ([S75](../stories/s75.md), [steps](cancel-setup.md)).
 - **`nava audit verify <file>`** checks an audit export (`nava.audit.export/v1`, JSONL or CSV) with no database and no network. `task build` writes it to `bin/nava`. Its exit codes are a contract: 0 every line verified, 1 tampered (the first failing line is reported), 2 usage error, 3 an erasure entry is not sealed yet, 4 unverifiable, 5 nothing sealed in the window. The audit chain itself is on the [ADR-004 page](../adr/adr-004.md).
 
 ## Commands at a glance

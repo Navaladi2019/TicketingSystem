@@ -1,6 +1,8 @@
 // Command nava-purge deletes expired idempotency_keys, outbox, workflow_ref
-// and period record_counters rows (ADR-005 §4.3) on a ticker, connected as
-// nava_purge (ADR-001 A.3), and counts dead
+// and period record_counters rows (ADR-005 §4.3), and day-old
+// external_challenge and expired external_bot_proof and external_session rows
+// (ADR-017-E2 E2-1), on a ticker, connected as nava_purge (ADR-001 A.3). It
+// also counts dead
 // audit seal lineages (ADR-004 R17, audit_dead_lineages; TICK-590). It serves
 // /metrics, /healthz and /readyz on the admin listener.
 package main
@@ -23,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/lineage"
+	"github.com/Navaladi2019/TicketingSystem/internal/datesweep/chainmon"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/health"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
@@ -83,6 +86,11 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err
 	}
+	deadChains, err := chainmon.NewMonitor(pool, tel.MeterProvider, log, chainmon.DefaultInterval)
+	if err != nil {
+		_ = tel.Shutdown(context.WithoutCancel(ctx))
+		return err
+	}
 	mon, err := health.NewMonitor(log, tel.MeterProvider,
 		[]health.Check{{Name: "postgres", Critical: true, Probe: pool.Ping}}, health.Options{})
 	if err != nil {
@@ -95,7 +103,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		slog.Duration("interval", cfg.Interval))
 	stopCtx, stopAll := context.WithCancel(ctx)
 	defer stopAll()
-	var serveErr, purgeErr, deadErr error
+	var serveErr, purgeErr, deadErr, chainErr error
 	var wg sync.WaitGroup
 	wg.Go(func() { mon.Run(stopCtx) })
 	wg.Go(func() {
@@ -105,6 +113,10 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	wg.Go(func() {
 		defer stopAll()
 		deadErr = recovered(func() error { return dead.Run(stopCtx) })
+	})
+	wg.Go(func() {
+		defer stopAll()
+		chainErr = recovered(func() error { return deadChains.Run(stopCtx) })
 	})
 	wg.Go(func() {
 		defer stopAll()
@@ -133,11 +145,11 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	if telErr != nil {
 		log.WarnContext(flushCtx, "telemetry shutdown failed", slog.Any("error", telErr))
 	}
-	return errors.Join(serveErr, purgeErr, deadErr, telErr)
+	return errors.Join(serveErr, purgeErr, deadErr, chainErr, telErr)
 }
 
 // newPool connects lazily as the URL's role. Three connections are enough:
-// one purge batch, one dead-lineage read and the readiness ping.
+// one purge batch, the two dead-chain reads and the readiness ping.
 // QueryExecModeExec keeps the statements unnamed, so the pool also works
 // behind PgBouncer's transaction mode.
 func newPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {

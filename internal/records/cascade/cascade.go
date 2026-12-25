@@ -103,6 +103,36 @@ ON CONFLICT ON CONSTRAINT ` + pkeyConstraint + ` DO NOTHING
 RETURNING outbox_id`
 )
 
+// ClaimRootStart is ClaimStart for the date sweep only (ADR-019 D11, the
+// amendment to ADR-001-A5 A5-6): it locks k.RecordID as ClaimStart does,
+// but claims under a new UUIDv7 origin at depth 0, so the start begins a new
+// cascade count instead of continuing the record's last write's. A save never
+// calls it: a workflow or AI that sets a due date cannot reset the loop limit
+// (I9). TestClaimRootStartOnlyInSweep fails if anything but
+// internal/datesweep's sweep names it.
+//
+// tx must come from tenancy.InTenantTx. On an error the caller rolls tx back.
+func ClaimRootStart(ctx context.Context, tx pgx.Tx, k Key) (c Claim, claimed bool, err error) {
+	c, err = lockRecord(ctx, tx, k)
+	if err != nil {
+		return Claim{}, false, err
+	}
+	origin, err := uuid.NewV7()
+	if err != nil {
+		return Claim{}, false, fmt.Errorf("cascade: new origin: %w", err)
+	}
+	c.originID, c.depth = origin, 0
+	return claim(ctx, tx, c)
+}
+
+// lockRecord validates k and locks its record in the transaction's tenant,
+// returning a Claim with the record's tenant, version and entity type. The
+// caller sets the origin and depth.
+func lockRecord(ctx context.Context, tx pgx.Tx, k Key) (Claim, error) {
+	c, _, _, err := lockRecordCause(ctx, tx, k)
+	return c, err
+}
+
 // ClaimStart claims the start of k.DefinitionID on k.RecordID under the
 // origin stored on the record, in tx. claimed is true when this is the
 // first start of the key: enqueue it with outbox.EnqueueStart(ctx, tx, c, ...).
@@ -115,37 +145,48 @@ RETURNING outbox_id`
 //
 // tx must come from tenancy.InTenantTx. On an error the caller rolls tx back.
 func ClaimStart(ctx context.Context, tx pgx.Tx, k Key) (c Claim, claimed bool, err error) {
-	if k.RecordID == uuid.Nil || k.DefinitionID == uuid.Nil {
-		return Claim{}, false, fmt.Errorf("%w: no record or no definition", ErrInvalidKey)
-	}
-	var (
-		origin *uuid.UUID
-		depth  *int16
-		defID  *uuid.UUID
-	)
-	// The lock names the transaction's tenant; with none there is no record.
-	tenant, err := tenancy.TenantOf(ctx, tx)
-	if errors.Is(err, tenancy.ErrNoTenant) {
-		return Claim{}, false, ErrRecordNotFound
-	}
+	c, origin, depth, err := lockRecordCause(ctx, tx, k)
 	if err != nil {
-		return Claim{}, false, fmt.Errorf("cascade: lock record: %w", err)
-	}
-	c = Claim{recordID: k.RecordID, definitionID: k.DefinitionID}
-	switch err := tx.QueryRow(ctx, lockRecordSQL, k.RecordID, tenant).Scan(&c.tenantID, &origin, &depth, &c.version, &defID); {
-	case errors.Is(err, pgx.ErrNoRows):
-		return Claim{}, false, ErrRecordNotFound
-	case err != nil:
-		return Claim{}, false, fmt.Errorf("cascade: lock record: %w", err)
+		return Claim{}, false, err
 	}
 	if origin == nil || *origin == uuid.Nil || depth == nil {
 		return Claim{}, false, ErrNoOrigin
 	}
 	c.originID, c.depth = *origin, *depth
+	return claim(ctx, tx, c)
+}
+
+// lockRecordCause is lockRecord that also returns the causation stored on
+// the record, nil where the row has none.
+func lockRecordCause(ctx context.Context, tx pgx.Tx, k Key) (c Claim, origin *uuid.UUID, depth *int16, err error) {
+	if k.RecordID == uuid.Nil || k.DefinitionID == uuid.Nil {
+		return Claim{}, nil, nil, fmt.Errorf("%w: no record or no definition", ErrInvalidKey)
+	}
+	// The lock names the transaction's tenant; with none there is no record.
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if errors.Is(err, tenancy.ErrNoTenant) {
+		return Claim{}, nil, nil, ErrRecordNotFound
+	}
+	if err != nil {
+		return Claim{}, nil, nil, fmt.Errorf("cascade: lock record: %w", err)
+	}
+	var defID *uuid.UUID
+	c = Claim{recordID: k.RecordID, definitionID: k.DefinitionID}
+	switch err := tx.QueryRow(ctx, lockRecordSQL, k.RecordID, tenant).Scan(&c.tenantID, &origin, &depth, &c.version, &defID); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Claim{}, nil, nil, ErrRecordNotFound
+	case err != nil:
+		return Claim{}, nil, nil, fmt.Errorf("cascade: lock record: %w", err)
+	}
 	if defID != nil {
 		c.entityDefinitionID = *defID
 	}
+	return c, origin, depth, nil
+}
 
+// claim inserts c's key with a new outbox id. claimed is false when the key
+// is already held.
+func claim(ctx context.Context, tx pgx.Tx, c Claim) (Claim, bool, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Claim{}, false, fmt.Errorf("cascade: new outbox id: %w", err)

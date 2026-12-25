@@ -75,7 +75,7 @@ audit list (permission `audit.read`) and the audit export (`audit.export`).
 
 ## Hidden category (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D7; TICK-1463). A user who may not read a type's category selector may not read or write any category field, nor write the selector. Otherwise a field such as "Device model" would tell them the category.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D7; TICK-1463). A user who may not read a type's category selector may not read or write any category field, nor write the selector. Otherwise a field such as "Device model" would tell them the category.
 
 No stored mask says so. The masks are **computed on read** from the type's current definition and added to a copy of the published policy (`internal/authz/category.go`): for each mask on the selector, one mask per category field and one on the selector, each with `read` and `write` both set to the selector mask's `read` subject. Masks on one field AND, so a real mask on a category field still counts.
 
@@ -103,7 +103,7 @@ flowchart LR
 - **Fails closed.** If the definition cannot be read, the request fails with 500 and returns no data (`TestHiddenCategoryFailsClosedWithoutTheDefinition`).
 - **Never stored.** `PolicyStore.Current` and `PolicyStore.Newest` leave the computed masks out, so an admin who reads the access rules and PUTs them back stores none (`TestHiddenCategoryInExplainAndAccessRoundTrip`).
 - **Sort.** A list sorts on fixed columns only, and neither the selector nor a category field can be one.
-- **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)).
+- **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)). An outside user is the exception: they get [only the fields they may read or write](core-acl.md#types-and-fields) (S69).
 
 Proving tests: `TestUnreadableFieldsHidesTheCategoryOfAHiddenSelector`, `TestComputedMasksAddToRealOnes`, `TestCanWriteFieldsRefusesTheHiddenCategory`, `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestHiddenCategoryIsOnNoRecordRead`.
 

@@ -54,7 +54,7 @@ func TestP518RequireAuditPermission(t *testing.T) {
 		return got
 	}
 	p := func(t uuid.UUID, g ...uuid.UUID) identity.Principal {
-		return identity.Principal{TenantID: t, Groups: g}
+		return identity.Principal{TenantID: t, Kind: identity.PrincipalKindUser, Groups: g}
 	}
 
 	for _, perm := range []string{authz.PermAuditRead, authz.PermAuditExport} {

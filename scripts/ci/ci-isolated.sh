@@ -3,7 +3,7 @@
 # stack of its own, so several checkouts run CI at once on one Docker host.
 #   project      nava-<id>        (COMPOSE_PROJECT_NAME: containers, networks, volumes)
 #   image tag    <id>             (NAVA_IMAGE_TAG on every nava/* image)
-#   host ports   derived from id  (NAVA_CORE_PORT, KEYCLOAK_PORT, TEMPORAL_TEST_PORT, UI_PORT)
+#   host ports   derived from id  (NAVA_CORE_PORT, KEYCLOAK_PORT, TEMPORAL_TEST_PORT, UI_PORT, NAVA_OPERATOR_PORT)
 # Caches stay shared: the Go build, module and lint caches, the pinned tools,
 # the BuildKit layer cache and pulled registry images. On exit it removes only
 # its own project and image tags, then fails if anything of nava-<id> is left.
@@ -29,28 +29,30 @@ NAVA_IMAGE_TAG="$id"
 IMAGE_CACHE=local
 export COMPOSE_PROJECT_NAME NAVA_IMAGE_TAG IMAGE_CACHE
 
-# Four host ports from a slot in 20000-21999 chosen by the id's checksum; the
+# Five host ports from a slot in 20000-21999 chosen by the id's checksum; the
 # next slot when a running container already publishes one of them.
 taken() { [ -n "$(docker ps -q --filter "publish=$1")" ]; }
-slot=$(( $(printf '%s' "$id" | cksum | cut -d ' ' -f 1) % 500 ))
+slot=$(( $(printf '%s' "$id" | cksum | cut -d ' ' -f 1) % 400 ))
 tries=0
 while :; do
-    base=$(( 20000 + slot * 4 ))
-    taken $base || taken $((base + 1)) || taken $((base + 2)) || taken $((base + 3)) || break
+    base=$(( 20000 + slot * 5 ))
+    taken $base || taken $((base + 1)) || taken $((base + 2)) || taken $((base + 3)) || taken $((base + 4)) || break
     tries=$((tries + 1))
-    [ $tries -lt 500 ] || { echo "ci-isolated: no free port slot in 20000-21999" >&2; exit 1; }
-    slot=$(( (slot + 1) % 500 ))
+    [ $tries -lt 400 ] || { echo "ci-isolated: no free port slot in 20000-21999" >&2; exit 1; }
+    slot=$(( (slot + 1) % 400 ))
 done
 NAVA_CORE_PORT=${NAVA_CORE_PORT:-$base}
 KEYCLOAK_PORT=${KEYCLOAK_PORT:-$((base + 1))}
 TEMPORAL_TEST_PORT=${TEMPORAL_TEST_PORT:-$((base + 2))}
 UI_PORT=${UI_PORT:-$((base + 3))}
 TEMPORAL_UI_PORT=$UI_PORT
+NAVA_OPERATOR_PORT=${NAVA_OPERATOR_PORT:-$((base + 4))}
 export NAVA_CORE_PORT KEYCLOAK_PORT TEMPORAL_TEST_PORT UI_PORT TEMPORAL_UI_PORT
+export NAVA_OPERATOR_PORT
 
 # Every nava/* image compose.yaml builds; the teardown check fails on any
 # nava/*:<id> tag left, so an image added there and missed here shows up.
-images="nava/keycloak nava/nava-core nava/nava-db nava/nava-groupsync nava/nava-onboard nava/nava-purge nava/nava-relay nava/nava-worker nava/otel-collector nava/temporal-server"
+images="nava/keycloak nava/nava-core nava/nava-db nava/nava-groupsync nava/nava-onboard nava/nava-portal nava/nava-purge nava/nava-relay nava/nava-worker nava/otel-collector nava/temporal-server"
 stack_files="-f compose.yaml -f deploy/compose/compose.internal.yaml"
 
 teardown() {
@@ -122,7 +124,7 @@ start=$(date +%s)
 trap finish EXIT
 trap 'exit 130' INT TERM
 
-echo "ci-isolated: project $COMPOSE_PROJECT_NAME, image tag $NAVA_IMAGE_TAG, ports nava-core $NAVA_CORE_PORT keycloak $KEYCLOAK_PORT temporal $TEMPORAL_TEST_PORT ui $UI_PORT"
+echo "ci-isolated: project $COMPOSE_PROJECT_NAME, image tag $NAVA_IMAGE_TAG, ports nava-core $NAVA_CORE_PORT keycloak $KEYCLOAK_PORT temporal $TEMPORAL_TEST_PORT ui $UI_PORT operator $NAVA_OPERATOR_PORT"
 
 # The pinned tools install once per version, not on every run.
 make --no-print-directory check-tools >/dev/null 2>&1 || make --no-print-directory tools

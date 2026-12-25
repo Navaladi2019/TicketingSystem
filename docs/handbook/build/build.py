@@ -357,6 +357,7 @@ GO_PACKAGES = {
     "outbox": "internal/outbox",
     "workerguard": "internal/workerguard",
     "seal": "internal/audit/seal",
+    "datesweep": "internal/datesweep",
     "interp": "internal/workflow/interp",
     "backfill": "internal/fieldindex/backfill",
     "fieldindex": "internal/fieldindex",
@@ -369,6 +370,8 @@ GO_KIND_ROW = re.compile(r'\{\s*([A-Za-z_][\w.]*)\s*,\s*"(Enqueue\w+)"\s*\}')
 GO_REGISTER_FUNCS = [
     ("seal", "func RegisterWorkflow(", "workflow"),
     ("seal", "func (a *Activities) Register(", "activity"),
+    ("datesweep", "func RegisterWorkflow(", "workflow"),
+    ("datesweep", "func (a *Activities) Register(", "activity"),
     ("interp", "func RegisterWorkflow(", "workflow"),
     ("interp", "func (a *Activities) Register(", "activity"),
     ("workerguard", "func (a *Activities) Register(", "activity"),

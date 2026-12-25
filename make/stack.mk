@@ -1,4 +1,4 @@
-.PHONY: stack-mem openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
+.PHONY: stack-mem buildkit-pull openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
 
 # Builds the images, brings the stack up, runs every stack test, then tears
 # it down (logs first on failure). The workflow runs `make stack-tests JOB=<job>`
@@ -41,7 +41,7 @@ stack-main:
 INTERNAL_PROJECT = $(COMPOSE_PROJECT)-int
 INTERNAL_LOG = $(or $(TMPDIR),/tmp)/$(INTERNAL_PROJECT).log
 stack-internal-beside:
-	@echo "stack-internal-beside: $(INTERNAL_PROJECT), log in $(INTERNAL_LOG), printed when it ends"; status=0; COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) NAVA_CORE_PORT=0 KEYCLOAK_PORT=0 sh deploy/compose/test/stack-test.sh internal >"$(INTERNAL_LOG)" 2>&1 || status=$$?; if [ $$status -ne 0 ]; then COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) docker compose $(STACK_FILES) logs --no-color --tail 200 >>"$(INTERNAL_LOG)" 2>&1; fi; COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) docker compose $(STACK_FILES) down -v --remove-orphans >>"$(INTERNAL_LOG)" 2>&1; echo "=== stack-internal-beside log"; cat "$(INTERNAL_LOG)"; echo "stack-internal-beside: exit $$status"; exit $$status
+	@echo "stack-internal-beside: $(INTERNAL_PROJECT), log in $(INTERNAL_LOG), printed when it ends"; status=0; COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) NAVA_CORE_PORT=0 KEYCLOAK_PORT=0 NAVA_OPERATOR_PORT=0 sh deploy/compose/test/stack-test.sh internal >"$(INTERNAL_LOG)" 2>&1 || status=$$?; if [ $$status -ne 0 ]; then COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) docker compose $(STACK_FILES) logs --no-color --tail 200 >>"$(INTERNAL_LOG)" 2>&1; fi; COMPOSE_PROJECT_NAME=$(INTERNAL_PROJECT) docker compose $(STACK_FILES) down -v --remove-orphans >>"$(INTERNAL_LOG)" 2>&1; echo "=== stack-internal-beside log"; cat "$(INTERNAL_LOG)"; echo "stack-internal-beside: exit $$status"; exit $$status
 
 # At most STACK_SLOTS compose stacks on the host at once, the rest queued
 # (TICK-153 D4); a ci-stack run holds one, or two with STACK_INTERNAL=beside.
@@ -104,6 +104,11 @@ prebuilt-publish:
 	@[ -n "$(SERVICE)" ] || { echo "prebuilt-publish: set SERVICE to one of $(PUBLISHED_IMAGES)" >&2; exit 2; }
 	sh scripts/ci/prebuilt-image.sh $(SERVICE) publish
 
+# The pinned BuildKit for the buildx builder, exported as BUILDKIT_IMAGE
+# (GITHUB_ENV); run it before the builder is made (TICK-1472).
+buildkit-pull:
+	@sh scripts/ci/pull-buildkit.sh
+
 # TICK-1128: when the stack starts the operator profile, pull OpenObserve by
 # compose.yaml's digest, from ECR Public or else Docker Hub, and export
 # OPENOBSERVE_REPO for the steps that follow (GITHUB_ENV). Fails when both
@@ -123,8 +128,7 @@ PULL_SERVICES = $(if $(OPENOBSERVE_REPO),$$(docker compose config --services | g
 # db-roles and migrate share nava/nava-db; only db-roles writes its cache.
 # IMAGE_CACHE=local keeps the layers in the local builder's own BuildKit cache,
 # which concurrent builds share safely (a type=local cache directory is not
-# safe for two writers at once), and pulls only the registry images that are
-# missing. With IMAGE_CACHE set, ci-stack builds with image-ci.
+# safe for two writers at once). With IMAGE_CACHE set, ci-stack builds with image-ci.
 # The gha cache-to is best effort (ignore-error=true): concurrent runs that
 # export the same scope can race on a blob (BlobNotFound, not_found), and a
 # failed cache write must only cost build time, never fail the build.
@@ -132,7 +136,7 @@ PULL_SERVICES = $(if $(OPENOBSERVE_REPO),$$(docker compose config --services | g
 # (TICK-400). Every other ref reads main's layers. A cache written by a task
 # branch or a pull request can be read by no other ref, and those caches
 # filled the repository's 10 GB and evicted main's.
-BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker otel-collector temporal-server
+BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker otel-collector temporal-server
 # Every compose.yaml service with a build: (TestBakeTargetsCoverCompose).
 BAKE_TARGETS := $(BAKE_CACHED) migrate
 # Published CI images (TICK-641, TICK-693; docs/quality/ci-pipeline.md
@@ -152,7 +156,11 @@ comma := ,
 BAKE_CACHE_TO = $(if $(filter true,$(CACHE_WRITE)),--set $(1).cache-to=type=gha$(comma)scope=$(1)$(comma)mode=max$(comma)ignore-error=true)
 BAKE_CACHE_GHA := $(foreach t,$(BAKE_BUILT),--set $(t).cache-from=type=gha,scope=$(t) $(call BAKE_CACHE_TO,$(t))) --set migrate.cache-from=type=gha,scope=db-roles
 BAKE_CACHE := $(if $(filter gha,$(IMAGE_CACHE)),$(BAKE_CACHE_GHA))
-PULL_POLICY := $(if $(filter local,$(IMAGE_CACHE)),--policy missing)
+# The registry images come through scripts/ci/pull-stack-images.sh: by digest,
+# from the docs/pins.md "Image sources", with a retry (TICK-1472). Compose then
+# pulls only what is still missing, so it asks Docker Hub for nothing, and a
+# pull that failed fails image-ci with the registry and image named.
+PULL_POLICY := --policy missing
 #
 # IMAGE_THIN=1 (TICK-628): the Go services' images come from
 # deploy/compose/Dockerfile.ci, one target per binary, over the binaries
@@ -170,16 +178,21 @@ PULL_POLICY := $(if $(filter local,$(IMAGE_CACHE)),--policy missing)
 # --build when NAVA_INTERPTEST_PREBUILT=1 (the stack job sets it with
 # IMAGE_THIN=1), so a thin run does no go build in Docker at all.
 CI_BIN_DIR := .ci-bin
-CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-purge nava-relay nava-worker
-CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
+CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker
+CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-portal=nava-portal nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
 BAKE_THIN := $(foreach m,$(CI_THIN_SERVICES),--set $(word 1,$(subst =, ,$(m))).dockerfile=deploy/compose/Dockerfile.ci --set $(word 1,$(subst =, ,$(m))).target=$(word 2,$(subst =, ,$(m))))
+# The base images are fetched one at a time before the bake, and both builds are
+# retried when a registry refuses or the network fails, never on a build error
+# (TICK-1472).
+BAKE_ARGS = -f compose.yaml --load $(BAKE_CACHE) $(if $(filter 1,$(IMAGE_THIN)),$(BAKE_THIN)) $(BAKE_ONLY)
 image-ci:
 	@echo "image-ci: COMPOSE_PROFILES=$(COMPOSE_PROFILES) (the registry images pulled follow it, TICK-696)"
 	@$(if $(filter 1,$(IMAGE_THIN)),for b in $(CI_BINARIES) nava-worker-interptest; do [ -x $(CI_BIN_DIR)/$$b ] || { echo "image-ci: IMAGE_THIN=1 needs $(CI_BIN_DIR)/$$b: run make ci-binaries first" >&2; exit 2; }; done; echo "image-ci: thin CI images from deploy/compose/Dockerfile.ci (IMAGE_THIN=1)";) \
-	docker compose pull --quiet --ignore-buildable --ignore-pull-failures $(PULL_POLICY) $(PULL_SERVICES) & pull=$$!; \
-	docker buildx bake -f compose.yaml --load $(BAKE_CACHE) $(if $(filter 1,$(IMAGE_THIN)),$(BAKE_THIN)) $(BAKE_ONLY); status=$$?; \
-	$(if $(filter 1,$(IMAGE_THIN)),[ $$status -ne 0 ] || docker buildx build --load -f deploy/compose/Dockerfile.ci --target nava-worker-interptest -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?;) \
-	wait $$pull; exit $$status
+	sh scripts/ci/fetch-base-images.sh $(BAKE_ARGS) || exit $$?; \
+	{ sh scripts/ci/pull-stack-images.sh >/dev/null && docker compose pull --quiet --ignore-buildable --ignore-pull-failures $(PULL_POLICY) $(PULL_SERVICES); } & pull=$$!; \
+	sh scripts/ci/retry-registry.sh docker buildx bake $(BAKE_ARGS); status=$$?; \
+	$(if $(filter 1,$(IMAGE_THIN)),[ $$status -ne 0 ] || sh scripts/ci/retry-registry.sh docker buildx build --load -f deploy/compose/Dockerfile.ci --target nava-worker-interptest -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?;) \
+	wait $$pull || { pulled=$$?; [ $$status -ne 0 ] || status=$$pulled; }; exit $$status
 
 # The Go service binaries for IMAGE_THIN=1, in one go build with the real
 # Dockerfiles' flags, for linux/amd64 (the runner; GOOS/GOARCH override it).
@@ -191,6 +204,8 @@ ci-binaries:
 	$(MAKE) --no-print-directory widget-build
 	$(MAKE) --no-print-directory widget-embed
 	$(MAKE) --no-print-directory console-embed
+	$(MAKE) --no-print-directory operator-console-embed
+	$(MAKE) --no-print-directory portal-embed
 	go version
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -o $(CI_BIN_DIR)/ $(addprefix ./cmd/,$(CI_BINARIES))
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -tags interptest -o $(CI_BIN_DIR)/nava-worker-interptest ./cmd/nava-worker

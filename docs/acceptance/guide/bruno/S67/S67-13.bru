@@ -1,0 +1,31 @@
+meta {
+  name: S67.13 listTenantAudit 200: newest first
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/audit
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const e = N.json().entries;
+  test('the suspension is the newest entry', () => {
+    expect(e[0].action).to.eql('state_change');
+    expect(e[0].before_state).to.eql('active');
+    expect(e[0].after_state).to.eql('suspended');
+    expect(e[0].reason_code).to.eql('nonpayment');
+    expect(e[0].reference).to.eql('S67/bruno');
+    expect(e[0].actor).to.match(/^operator:/);
+  });
+  test('newest first', () => { for (let i = 1; i < e.length; i++) expect(e[i - 1].occurred_at >= e[i].occurred_at).to.eql(true); });
+  bru.setVar('s67_entry', e[0].id);
+}

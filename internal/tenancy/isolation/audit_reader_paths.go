@@ -72,7 +72,7 @@ func auditReaderPaths() []Path {
 // Cluster.Pool connects it directly; through PgBouncer it would fail at login,
 // not with 42501.
 func diffDeniedRoles() []string {
-	return []string{"nava_app", "nava_worker", "nava_relay", "nava_purge", "nava_onboard", "nava_groupsync", "nava_erasure"}
+	return []string{"nava_app", "nava_worker", "nava_relay", "nava_purge", "nava_onboard", "nava_groupsync", "nava_tenant_list", "nava_portal", "nava_erasure"}
 }
 
 // diffProbe is one way of reading the diff or the salt. $1 is tenant A, $2

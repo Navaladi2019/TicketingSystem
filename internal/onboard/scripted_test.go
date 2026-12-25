@@ -134,6 +134,24 @@ func TestPGStoreBeginBranches(t *testing.T) {
 			t.Fatal("want an error")
 		}
 	})
+	t.Run("existing row's state", func(t *testing.T) {
+		t.Parallel()
+		for state, want := range map[string]State{"provisioning": {}, "active": {Active: true}, "suspended": {Suspended: true}} {
+			st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": {cols: []uint32{oidText, oidText},
+				rows: [][]*string{{new(state), new("h")}}}}, noBindings{})
+			if got, err := st.Begin(t.Context(), tenant, []byte("h"), nil, ""); err != nil || got != want {
+				t.Errorf("%s: %+v, %v; want %+v", state, got, err, want)
+			}
+		}
+	})
+	t.Run("an abandoned row is refused before the hash", func(t *testing.T) {
+		t.Parallel()
+		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": {cols: []uint32{oidText, oidText},
+			rows: [][]*string{{new("abandoned"), new(`\x6f74686572`)}}}}, noBindings{})
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), nil, ""); !errors.Is(err, ErrAbandoned) {
+			t.Fatalf("err = %v, want ErrAbandoned", err)
+		}
+	})
 	t.Run("same key, different body", func(t *testing.T) {
 		t.Parallel()
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": {cols: []uint32{oidText, oidText},
@@ -160,6 +178,28 @@ func TestPGStoreBindBranches(t *testing.T) {
 		st := scriptedStore(t, map[string]scripted{"SELECT state FROM tenants": state("active")}, noBindings{})
 		if err := st.Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrNotProvisioning) {
 			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("an abandoned tenant is ErrAbandoned", func(t *testing.T) {
+		t.Parallel()
+		st := scriptedStore(t, map[string]scripted{"SELECT state FROM tenants": state("abandoned")}, noBindings{})
+		if err := st.Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrAbandoned) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("the locking read", func(t *testing.T) {
+		t.Parallel()
+		const forShare = "AND state = 'provisioning' FOR SHARE"
+		answers := func(lock scripted) map[string]scripted {
+			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), forShare: lock}
+		}
+		// No provisioning row any more: the state is read again, here still
+		// provisioning (the fake answers every read alike), so not abandoned.
+		if err := scriptedStore(t, answers(scripted{cols: []uint32{oidText}}), unbound{}).Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrNotProvisioning) || errors.Is(err, ErrAbandoned) {
+			t.Fatalf("no row: %v", err)
+		}
+		if err := scriptedStore(t, answers(scripted{err: "boom"}), unbound{}).Bind(t.Context(), tenant, "iss", "org", "idp-x"); err == nil || errors.Is(err, ErrNotProvisioning) {
+			t.Fatalf("locking read fails: %v", err)
 		}
 	})
 	t.Run("binding read fails", func(t *testing.T) {

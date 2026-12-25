@@ -14,15 +14,21 @@ import (
 	"github.com/google/uuid"
 )
 
-// The two errors a resolver returns for a request it refuses. An adapter wraps
-// them with a bounded reason; callers match with errors.Is, never on the text
-// (T20 maps them to 401 problem responses).
+// The errors a resolver returns for a request it refuses. An adapter wraps
+// exactly one of them with a bounded reason; callers match with errors.Is,
+// never on the text (T20 maps the first two to 401 problem responses, the
+// last to 403).
 var (
 	// ErrTenantUnresolved: the token is valid but resolves to no tenant, or to
 	// more than one, or the brokering IdP is in doubt (401 tenant_unresolved).
 	ErrTenantUnresolved = errors.New("tenant_unresolved")
 	// ErrInvalidToken: the token failed validation (401 invalid_token).
 	ErrInvalidToken = errors.New("invalid_token")
+	// ErrTenantSuspended: the token passed every check of the two errors
+	// above, but its tenant is suspended (403 tenant_suspended, ADR-016 D5).
+	// A token that fails any other check gets that check's error instead, so
+	// only a real member learns of the suspension.
+	ErrTenantSuspended = errors.New("tenant_suspended")
 )
 
 // Principal is who a tenant request runs as. TenantID comes only from
@@ -30,7 +36,12 @@ var (
 type Principal struct {
 	TenantID    uuid.UUID
 	PrincipalID uuid.UUID
-	// Groups are platform group ids of this tenant, never IdP group names.
+	// Kind is one of the principal kinds below. Whoever builds a Principal
+	// sets it; the access planner grants nothing to an unset or unknown kind
+	// (ADR-017 D1).
+	Kind string
+	// Groups are platform group ids of this tenant, never IdP group names. An
+	// external principal has none, whatever group_members says.
 	Groups []uuid.UUID
 	// IdPAlias is the brokering IdP bound to the tenant, or empty for a
 	// local login.
@@ -40,23 +51,43 @@ type Principal struct {
 	// signed token, never from a header. It never selects the tenant; the
 	// client gate uses it only to refuse (I2).
 	ClientID string
+	// ExternalIdentityID and ExternalMethod are the external_identity row an
+	// outside user signed in with, and its method; zero for everyone else.
+	// Only internal/platform/portalsession sets them (ADR-017-E1 E1-5,
+	// TestOnlyPortalsessionAssignsThePortalClientID).
+	ExternalIdentityID uuid.UUID
+	ExternalMethod     string
 }
 
-// Principal kinds (principals.kind, ADR-007 D4), written by group sync. An
-// integration principal is a host backend's Keycloak service account; it has
-// no federated links. The resolver does not read the kind: it applies the
-// same checks to both.
+// Principal kinds. Group sync writes user and integration (principals.kind,
+// ADR-007 D4); an integration principal is a host backend's Keycloak service
+// account and has no federated links. An external principal is an outside user
+// (ADR-017 D1): it has no Keycloak id, so no token resolves to one, and the
+// access planner limits it to the records it requested (D8).
+//
+// PrincipalKindSystem is in memory only: the platform's own writer, with a
+// tenant and no principal id. No principals row ever has it.
 const (
 	PrincipalKindUser        = "user"
 	PrincipalKindIntegration = "integration"
+	PrincipalKindExternal    = "external"
+	PrincipalKindSystem      = "system"
 )
+
+// PortalClientID is the reserved client id of the outside-user portal
+// (ADR-017 D16). Only the portal's session check, internal/platform/portalsession,
+// may give a principal this ClientID (TestOnlyPortalsessionAssignsThePortalClientID).
+// No Keycloak token carries it as azp, no embedding client may use it, and it
+// is never a first-party client. The client gate passes it only for an
+// external principal.
+const PortalClientID = "nava-portal"
 
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
 //
-// It returns an error wrapping ErrInvalidToken or ErrTenantUnresolved for a
-// token it refuses, and a zero Principal with any error. An error wrapping
-// neither means it could not decide (its Store failed); the middleware answers
+// It returns an error wrapping ErrInvalidToken, ErrTenantUnresolved or
+// ErrTenantSuspended for a token it refuses, and a zero Principal with any
+// error. An error wrapping none of them means it could not decide (its Store failed); the middleware answers
 // that with 500, never with a 401 that would make a client drop a good token.
 type IdentityResolver interface { //nolint:revive // name fixed by PLAN-001's interface contract
 	Resolve(ctx context.Context, rawAccessToken string) (Principal, error)
@@ -209,7 +240,8 @@ type Binding struct {
 	TenantID   uuid.UUID
 	IdPAliases []string
 	// TenantState is the bound tenant's tenants.state. A resolver refuses
-	// every state but TenantStateActive, the zero value included (T17a).
+	// every state but TenantStateActive, the zero value included (T17a), and
+	// only after every other check, so a refused token never learns it.
 	TenantState string
 }
 
@@ -217,10 +249,16 @@ type Binding struct {
 // moves a tenant from provisioning to active as its last step (T21).
 const TenantStateActive = "active"
 
+// TenantStateSuspended is the tenants.state an operator sets (ADR-016 D3); a
+// resolver answers it with ErrTenantSuspended.
+const TenantStateSuspended = "suspended"
+
 // PrincipalRecord is a principals row as group sync recorded it, with the
 // principal's group ids.
 type PrincipalRecord struct {
-	ID      uuid.UUID
+	ID uuid.UUID
+	// Kind is principals.kind.
+	Kind    string
 	Enabled bool
 	// LinksKnown is false when federated_links is NULL: sync has not recorded
 	// the user's links, which the resolver treats as unknown and refuses
@@ -279,8 +317,9 @@ type GroupPathReader interface {
 
 type ctxKey struct{}
 
-// NewContext returns ctx carrying p. Only the authentication middleware calls
-// it, with the principal its resolver returned.
+// NewContext returns ctx carrying p. Only the two authentication middlewares
+// call it: platform/auth with the principal its resolver returned, and
+// platform/portalsession with the one its session row gave.
 func NewContext(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, ctxKey{}, p)
 }

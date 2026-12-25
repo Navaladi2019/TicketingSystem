@@ -604,7 +604,7 @@ func TestMeTenantTimeZoneCrossTenant(t *testing.T) {
 func TestMeTenantTimeZoneNullIs500(t *testing.T) {
 	e := newETEnv(t)
 	ghost := uuid.New()
-	e.tokens["ghost"] = identity.Principal{TenantID: ghost, PrincipalID: uuid.New()}
+	e.tokens["ghost"] = identity.Principal{TenantID: ghost, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	e.level.Set(slog.LevelError)
 	rec := e.do(t, http.MethodGet, "/api/v1/me", "ghost", "", "")
 	if rec.Code != http.StatusInternalServerError {
@@ -619,7 +619,7 @@ func TestMeTenantTimeZoneNullIs500(t *testing.T) {
 		t.Errorf("log line = %q, want the named-error message and tenant_id, no row data", logs)
 	}
 	// Handler level against the real pool: the named error itself, not any scan error.
-	missing, err := server.CallerTimeZoneErr(t.Context(), e.pool, identity.Principal{TenantID: ghost, PrincipalID: uuid.New()})
+	missing, err := server.CallerTimeZoneErr(t.Context(), e.pool, identity.Principal{TenantID: ghost, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	if !missing {
 		t.Errorf("callerNames error = %v, want errTenantTimeZoneMissing", err)
 	}

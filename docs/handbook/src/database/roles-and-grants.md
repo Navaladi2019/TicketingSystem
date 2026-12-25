@@ -3,9 +3,9 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3]
-stories: [S23, S33]
-tests: [TestTick1270PA9WritePrivilegeRules]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2]
+stories: [S23, S33, S63, S75, S70]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -59,6 +59,34 @@ limited by the `record_index_fields_slot_guard` trigger; `nava_worker` gains
 `UPDATE (storage, slot)` (TICK-1217). `TestTICK1216PxGrants` and the S21 D14
 attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-branch).
 
+**Tenant list and suspension (S63, TICK-1489, ADR-016).**
+
+| Role | What it gained |
+|---|---|
+| `nava_tenant_list` (new) | Reads five columns of `tenants` and two of `tenant_email_domain`, for every tenant. No write, no other table, member of no role. Used only by [`nava-onboard`](../system/nava-onboard.md)'s two list routes |
+| `nava_onboard` | `SELECT` on `tenants.state_version` and `tenant_email_domain.domain`, its transaction's tenant only |
+| `nava_worker` | `SELECT` on `tenants.state`, its own tenant only, to [hold a suspended tenant's workflows](../workflows/nava-interpreter.md#a-suspended-tenants-run-is-held-s63) |
+
+**Cancelling a failed setup (S75, TICK-1522, ADR-018 D9).**
+`nava_onboard` gains `SELECT (tenant_id)` and `DELETE` on
+`tenant_identity_binding`. Its [policies](tenancy.md#a-cancelled-setup-s75)
+limit both to its transaction's tenant, and the delete to an `abandoned` one.
+It cannot read which organization the binding names.
+
+**Outside users' sign-in (S70, TICK-1534, ADR-017 D3).**
+
+| Role | What it gained |
+|---|---|
+| `nava_portal` (new) | The [sign-in tables](identity.md#sign-in-tables-s70), column by column; its tenant's id, state and name; its outside-access settings; and outside users in `principals`, to read and create. No staff, ticket, comment or audit access. Used only by [`nava-portal`](../system/nava-portal.md) |
+| `nava_app` | Customer companies, invitations and identities for the administrator's routes; `UPDATE` of `enabled`, `email` and `display_name` on outside users only; reads and ends sessions, and updates when they were last used |
+| `nava_onboard` | Gives and retires support addresses, its transaction's tenant only |
+| `nava_purge` | Reads the key and the expiry of three tables, and deletes [expired rows](../system/nava-purge.md#sign-in-rows-s70) |
+| `nava_erasure` | May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30) |
+
+`nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
+inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
+holds the whole list.
+
 ## Roles
 
 <!-- gen:grants -->
@@ -69,6 +97,12 @@ Every tenant table is either audited, with a commit-check trigger that makes a
 write fail unless it wrote its audit entry in the same transaction, or exempt
 with a reason (`db/audited-tables.yaml`, ADR-004 R12). The gate fails on a
 table that is neither.
+
+Of S70's tables, `external_customer`, `external_customer_domain` and
+`portal_address` are audited. The seven that `nava_portal` writes are exempt
+(ADR-017-E2 E2-2), so there **a test, not the database**, catches an administrator's
+route that forgets its entry: `TestTICK1534PinnedWritesOnExemptTables` pins the
+columns `nava_app` may write (AR-TICK-1517-01).
 
 <!-- gen:audited -->
 
@@ -85,8 +119,8 @@ migrated database alike.
 **`nava_onboard` is the platform writer.** It is the only role that may
 insert into `platform_audit_log`, and the only role allowed a write that a
 platform commit check sees: on `tenants` `INSERT (id, state,
-onboarding_request_hash)` and `UPDATE (state)`; `INSERT` on
-`tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
+onboarding_request_hash)` and `UPDATE (state)`; `INSERT` and,
+since S75, `DELETE` on `tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
 `INSERT (tenant_id, group_id)` on both group pointer tables. Each such write
 needs its entry in the same transaction.
 
@@ -95,12 +129,15 @@ allowed only with a `mirror_exempt` entry `{role, privilege, reason, columns}`
 in the manifest. An `UPDATE` entry must list the columns it covers in
 `columns:` and covers only those. The manifest fails to load if the list is
 missing or empty, if a name is not a lower-case identifier, or if `columns:`
-appears on an `INSERT` or `DELETE` entry (TICK-1286). Today there are two:
+appears on an `INSERT` or `DELETE` entry (TICK-1286). Today they are:
 `nava_groupsync` `DELETE` on `tenant_admin_group` and `tenant_auditor_group`
 (Keycloak is the source, and the delete may also come through
-`REFERENCES groups ON DELETE CASCADE`), and `nava_app` `UPDATE` on `tenants`
-with `columns: [time_zone]` (audited as `tenant_setting` in the tenant's own
-log).
+`REFERENCES groups ON DELETE CASCADE`); `nava_app` `UPDATE` on `tenants`
+with `columns: [time_zone, display_name, access_two_person]` (audited as
+`tenant_setting` in the tenant's own log); and `nava_onboard` `UPDATE` on
+`tenants` with `columns: [access_two_person]`, the
+[two-person override](audit.md#the-two-person-override-s53), which has its own
+commit check.
 
 **CI-A3 (`internal/db/audited`, `checkPlatformWrites`)** reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,

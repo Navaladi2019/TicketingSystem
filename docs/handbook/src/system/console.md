@@ -2,22 +2,47 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7]
-stories: [S46, S47, S48, S57, S58, S76]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md, console/src/auth/suspension.ts, console/src/states/states.tsx]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016]
+stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal, TestListGroupsTenantAdminSeesOwnLiveGroups, TestListGroupsTruncatesAt1000, TestListGroupsRefusals, TestListGroupsNeedsAnEnabledClient]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). S49 (admin) follows.
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). The admin area is [S49](../stories/s49.md) ([The admin console](console-admin.md), story PR #1312).
 
 ## In plain words
 
-The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal and S48 the workspace; the admin area is still empty. The side menu shows only the areas your role may use.
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal, S48 the workspace and S49 the admin area. The side menu shows only the areas your role may use.
 
 There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
+
+## What the first release has
+
+The console is Epic 26, planned in PLAN-014 ([plan-adr-013.md](../../../delivery/plan-adr-013.md)) as four stories. With S49 its first release (M1) is complete.
+
+| Story | What it brings | Page |
+|---|---|---|
+| [S46](../stories/s46.md) | Sign-in, the shell, the shared states | This page |
+| [S47](../stories/s47.md) | Requesters raise and follow tickets | [The requester portal](console-portal.md) |
+| [S48](../stories/s48.md) | Fulfillers work tickets to resolved | [The fulfiller workspace](console-workspace.md) |
+| [S49](../stories/s49.md) | Admins manage ticket types and access rules, ask why someone can see a ticket, and read and download the audit log | [The admin console](console-admin.md) |
+
+**Left out on purpose**, each with what would bring it back (PLAN-014, "The cut, said out loud"):
+
+| Not in the first release | Comes back when |
+|---|---|
+| Assigning a ticket to any person, people search, a group directory. [S76](../stories/s76.md) has since given tenant admins a picker of every group. | A tenant's workflow needs routing across groups |
+| Free-text ticket search; a dry run of an access change | The owner asks for either; each needs an API design first |
+| Diagnostics screens for tenants (ADR-013 D9) | A diagnostics endpoint a tenant may call, or a support case that needs a run history |
+| The screen that shows an AI run | S39 is accepted |
+| Approval and SLA views | Epic 20's first story is accepted |
+| Languages other than English | The first tenant that needs one, or M2 planning |
+| Live updates. An open ticket refreshes every 30 seconds and on focus instead. | No trigger set |
+
+Nothing that protects tenants or hidden fields was cut.
 
 ## What it is made of
 
@@ -126,6 +151,29 @@ It never uses the browser's own zone. A saved zone this browser does not know fa
 
 The `ETag` is a digest of the value under its own key, `principal_time_zone`, so one from the tenant settings route never matches. The check and the write are one SQL statement (a compare-and-set): of two first writes at once, one gets `200` and the other `412`. A change writes no audit entry and no outbox event.
 
+## The suspended notice (S67)
+
+[S67](../stories/s67.md), [ADR-016](../adr/adr-016.md) (TICK-1496,
+`console/src/auth/suspension.ts`). When any API answer is `403` with the code
+`tenant_suspended`, one full-screen notice replaces the whole console, in every
+area.
+
+- **It matches the code, not the status.** Any other `403` shows its usual state.
+- **Nothing of the tenant stays on screen.** The query cache is emptied, no
+  screen is mounted, and no request goes out except the one **Retry** sends.
+  Only the server's own message is kept, in memory. The notice gives no reason.
+- **Retry** asks `GET /api/v1/me` again. `200` returns to the app;
+  `tenant_suspended` stays on the notice; any other failure shows its usual state.
+- **Sign in with another account** clears the session and signs in again.
+
+Stitch: `Console / Organization suspended`, screens Default
+`075d805cb5b040d6b516d9f37bf758a6`, Default (dark)
+`d866a3a78c604cc0b4e4eee943b23e10`, Default (mobile)
+`d2032e751f2044708a86d00abafb7b08` and Retry running
+`9cf97d2d24a04f94aa0e7353ee19bf7b`. Tests:
+`console/test/component/suspended.test.tsx`, `console/e2e/suspended-stub.spec.ts`
+and, against the real API, `console/e2e/s67-kit.spec.ts` (run by the S67 kit).
+
 ## The screens and their designs
 
 The design source is the private Stitch project [`Nava Platform — Unified UX`](https://stitch.withgoogle.com/projects/4532982388408271109) (owner's decision, 2026-12-09). It replaced Penpot, which S46 was built from. States a Stitch screen does not draw (loading, empty, error, sign-in, conflict) follow `epic26-ux-spec.md`, attached on TICK-1367.
@@ -134,8 +182,10 @@ The design source is the private Stitch project [`Nava Platform — Unified UX`]
 |---|---|
 | The portal (S47), with its Stitch links | [The requester portal](console-portal.md#the-stitch-screens) |
 | The workspace (S48), with its Stitch links | [The fulfiller workspace](console-workspace.md#the-stitch-screens) |
+| The admin area (S49), with its Stitch links | [The admin console](console-admin.md#the-stitch-screens) |
 | The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
 | The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
+| The suspended notice (S67) | [above](#the-suspended-notice-s67) |
 | The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
 
 ## The drafts build (S57)
@@ -169,8 +219,8 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 | Queue: search, counts, bulk select | `/drafts/queue` | Provisional, no ADR | No story yet: search is Epic 24 (G5), and there is no bulk API |
 | AI workflow suggestion | `/drafts/suggestion` | [ADR-012](../adr/adr-012.md): `suggest` autonomy, accept or reject | No story yet: ADR-012 |
 | Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
-| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md); a policy's `fields` shows as "may write" ("may write: none" for an empty list), is kept when the draft is saved, and a change to it is classified as a change (ADR-010-A7 A7-9, TICK-1551) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
-| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | TICK-1428 |
+| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md); a policy's `fields` shows as "may write" ("may write: none" for an empty list), is kept when the draft is saved, and a change to it is classified as a change (ADR-010-A7 A7-9, TICK-1551) | The real [impact panel and approvals](console-admin.md#the-impact-of-a-change-s55) are built (TICK-1429, S55). The draft stays for the AI drafter, TICK-1434 |
+| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | The real [Layout tab](console-admin.md#layout-s55) is built (TICK-1428, [S55](../stories/s55.md)). The draft stays for its AI bar, which S56 (TICK-1431) makes real |
 
 ### Making a draft real
 
@@ -180,11 +230,11 @@ A screen depends only on the interface in `console/src/drafts/<name>/client.ts`.
 
 - `internal/consolebundle`: the exact CSP, the headers on every response, cache rules, `config.json`, the fallback, the reserved prefixes, and refusal of a bad bundle or a bad issuer. `TestConsoleIsServedByNavaCore` runs the same against the real binary on the stack.
 - The three reads: `internal/server/console_reads_integration_test.go` and the isolation suite's console paths (`internal/tenancy/isolation/console_paths.go`): tenant A aiming at tenant B gets nothing, with a forged tenant header too.
-- The browser: the guard suite in three engines (`console/e2e/guards.spec.ts`, [console-guards.md](../../../quality/console-guards.md)) and the masks canary ([ACL and masks on reads](../security/09-acl-masks-read.md#the-browser-canary-ci-c5-s46-story-branch)).
+- The browser: the guard suite in three engines (`console/e2e/guards.spec.ts`, [console-guards.md](../../../quality/console-guards.md)) and the masks canary ([ACL and masks on reads](../security/09-acl-masks-read.md#the-browser-canary-ci-c5)).
 
 ## Related
 
-- [The requester portal](console-portal.md), [The fulfiller workspace](console-workspace.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [The requester portal](console-portal.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
 - [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)

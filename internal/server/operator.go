@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
@@ -21,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -60,9 +62,28 @@ type options struct {
 	// fieldIndexPool is the nava_app pool of the operator's promote and
 	// demote routes (WithOperatorFieldIndex).
 	fieldIndexPool *pgxpool.Pool
+	// tenantListPool is the nava_tenant_list pool of the operator's tenant
+	// list and lookup routes (WithOperatorTenantList).
+	tenantListPool *pgxpool.Pool
+	// stateChangePool is the nava_onboard pool of the operator's tenant state
+	// change and history routes (WithOperatorTenantState).
+	stateChangePool *pgxpool.Pool
+	// abandoner serves the operator's cancel of a failed setup
+	// (WithOperatorAbandon).
+	abandoner Abandoner
+	// addressPool and portalDomain serve the operator's support address routes
+	// (WithOperatorPortalAddresses).
+	addressPool  *pgxpool.Pool
+	portalDomain string
+	// newCodesPerDay is WithPortalNewCodesPerDay.
+	newCodesPerDay *int
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
+	// portal serves outside users on portal addresses (WithPortal); clock is
+	// its limits' clock, set by tests only.
+	portal portalsession.Config
+	clock  func() time.Time
 	// firstParty is NAVA_FIRST_PARTY_CLIENTS (WithFirstPartyClients).
 	firstParty []string
 	// clientStore replaces the PostgreSQL embedding_client lookup of the client
@@ -77,6 +98,12 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
+	// dateCountLimit is the most already-due records a workflow publish
+	// counts; 0 is datesweep.DefaultCountLimit.
+	dateCountLimit int
+	// changeRequestTTL is how long an access change request may wait; 0 is
+	// the default.
+	changeRequestTTL time.Duration
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
@@ -96,6 +123,12 @@ type options struct {
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// impactSets overrides the cap on an access dry run's membership sets
+	// (WithImpactSets); tests only.
+	impactSets int
+	// onImpactFold is called before an access dry run counts, after its
+	// transaction (WithImpactFold); tests only.
+	onImpactFold func(context.Context, uuid.UUID)
 	// linkCap overrides the links read cap (WithLinkCap); tests only.
 	linkCap      int
 	linkPageSize int
@@ -185,6 +218,17 @@ func WithCursors(k *cursor.Keyring) Option { return func(o *options) { o.cursors
 // uses the 32 KiB default.
 func WithACLMaxDocumentBytes(n int) Option { return func(o *options) { o.aclMaxBytes = n } }
 
+// WithDateCountLimit sets the most already-due records the publish of a date
+// trigger counts before it answers capped (ADR-019 D11). Without it the limit
+// is 10,000.
+func WithDateCountLimit(n int) Option { return func(o *options) { o.dateCountLimit = n } }
+
+// WithChangeRequestTTL sets how long an access change request may wait for
+// its approval (NAVA_ACCESS_REQUEST_TTL). Without it the default is 7 days.
+func WithChangeRequestTTL(d time.Duration) Option {
+	return func(o *options) { o.changeRequestTTL = d }
+}
+
 // OperatorOnly restricts the handler to the operator routes.
 func OperatorOnly() Option { return func(o *options) { o.operatorOnly = true } }
 
@@ -221,7 +265,8 @@ func routeAuth(reg *problem.Registry, operatorOnly bool, tenant, operator func(h
 	}
 }
 
-// operatorAuth authenticates an operator token. A valid tenant token is 403, a
+// operatorAuth authenticates an operator token. A valid tenant token, a
+// suspended tenant's included (ADR-016 D5), is 403 forbidden, a
 // missing or invalid token is 401, and an operator route with no operator
 // resolver configured is 501. It also reads the body, fingerprints the request
 // with idempotency.RequestHash (the path without its query, so a stray query
@@ -244,7 +289,7 @@ func operatorAuth(reg *problem.Registry, log *slog.Logger, ops identity.Operator
 			op, err := ops.ResolveOperator(ctx, raw)
 			switch {
 			case errors.Is(err, identity.ErrInvalidToken), errors.Is(err, identity.ErrTenantUnresolved):
-				if _, terr := tenants.Resolve(ctx, raw); terr == nil {
+				if _, terr := tenants.Resolve(ctx, raw); terr == nil || errors.Is(terr, identity.ErrTenantSuspended) {
 					log.InfoContext(ctx, "operator route refused a tenant token")
 					reg.Write(w, r, problem.Forbidden)
 					return
@@ -342,6 +387,10 @@ func onboardError(err error) error {
 		return &problemError{problem.DomainClaimed, nil, err}
 	case errors.Is(err, onboard.ErrConflict):
 		return &problemError{problem.OnboardingConflict, nil, err}
+	case errors.Is(err, onboard.ErrTenantSuspended):
+		return &problemError{problem.OnboardingTenantSuspended, nil, err}
+	case errors.Is(err, onboard.ErrAbandoned):
+		return &problemError{problem.OnboardingAbandoned, nil, err}
 	}
 	return err
 }

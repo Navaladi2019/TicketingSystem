@@ -11,20 +11,27 @@ import (
 )
 
 // T13 (TICK-68) adversarial guards for the cross-tenant purge. nava_purge
-// reaches every tenant, so its reach must stop at the eight *_purge policies,
+// reaches every tenant, so its reach must stop at the fourteen *_purge policies,
 // the dead-lineage read (TICK-590) and the nava_purge column grants,
 // whatever the purge code asks for.
 
-// The only policies that name nava_purge are the eight paired purge policies
-// (record_counters' from P6-10, TICK-675) and audit_chain_head_purge_select,
+// The only policies that name nava_purge are the fourteen paired purge policies
+// (record_counters' from P6-10, TICK-675; external_bot_proof's,
+// external_challenge's and external_session's from ADR-017-E2, TICK-1534), audit_chain_head_purge_select,
 // R17's read-only dead-lineage policy (TICK-590; internal/audit/lineage tests
-// its rows and columns).
-func TestT13PurgeRoleHasOnlyNinePolicies(t *testing.T) {
+// its rows and columns), and date_sweep_head_purge_select, the date sweep's
+// read-only chain-dead policy (TICK-1575, ADR-019 D11;
+// TestP1902PurgePolicyIsDeadPredicate tests its rows and columns).
+func TestT13PurgeRoleHasOnlySixteenPolicies(t *testing.T) {
 	migratedPlatform(t)
 	got := queryString(t, superNava(t), `
 		SELECT string_agg(tablename || '.' || policyname || ':' || cmd, ',' ORDER BY tablename, policyname)
 		FROM pg_policies WHERE 'nava_purge' = ANY (roles) OR 'public' = ANY (roles)`)
 	want := "audit_chain_head.audit_chain_head_purge_select:SELECT," +
+		"date_sweep_head.date_sweep_head_purge_select:SELECT," +
+		"external_bot_proof.external_bot_proof_purge:DELETE,external_bot_proof.external_bot_proof_purge_select:SELECT," +
+		"external_challenge.external_challenge_purge:DELETE,external_challenge.external_challenge_purge_select:SELECT," +
+		"external_session.external_session_purge:DELETE,external_session.external_session_purge_select:SELECT," +
 		"idempotency_keys.idempotency_purge:DELETE,idempotency_keys.idempotency_purge_select:SELECT," +
 		"outbox.outbox_purge:DELETE,outbox.outbox_purge_select:SELECT," +
 		"record_counters.record_counters_purge:DELETE,record_counters.record_counters_purge_select:SELECT," +
@@ -77,6 +84,7 @@ func TestT13PurgeRoleCannotWidenItsReach(t *testing.T) {
 		"SELECT id FROM records",
 		"DELETE FROM records",
 		"DELETE FROM tenants",
+		// platform-entry: refused (42501)
 		"DELETE FROM tenant_identity_binding",
 		"SELECT org_id FROM tenant_identity_binding",
 		"TRUNCATE outbox",

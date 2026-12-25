@@ -72,6 +72,34 @@ const (
 	// ErasureRequest is one erasure request; its audit/erase entries list
 	// the entries it erased (R23; domain audit).
 	ErasureRequest Type = "erasure_request"
+	// AccessChangeRequest is one request to widen an entity type's access
+	// policy or to turn the two-person setting off, access_change_request
+	// (S53, TICK-1419, ADR-012-A1 A1-8; domain config): subject_id is the
+	// request id. Its creation and each decision (approve, reject, withdraw)
+	// is one entry; an approval's publish is a separate acl_policy entry.
+	AccessChangeRequest Type = "access_change_request"
+	// DateSweep is a tenant's date-sweep chain, date_sweep_head (ADR-019
+	// D11, annex 2; TICK-1575), the subject of the restart route: subject_id
+	// is the tenant's id.
+	DateSweep Type = "date_sweep"
+	// ExternalAccessSettings is a tenant's outside-access settings,
+	// external_access_settings (S69, TICK-1512, ADR-017 D14; domain config):
+	// subject_id is the tenant id, version_before and version_after are the
+	// row's version.
+	ExternalAccessSettings Type = "external_access_settings"
+	// ExternalCustomer is a company whose people sign in from outside, and its
+	// accepted mail domains: external_customer and external_customer_domain
+	// (S70, TICK-1534, ADR-017-E2 E2-2; domain config): subject_id is the
+	// customer id, version_before and version_after are its version.
+	ExternalCustomer Type = "external_customer"
+	// ExternalUser is one outside user, an external principal and its
+	// identities (S70, TICK-1534, ADR-017-E2 E2-2; domain config): subject_id
+	// is the principal id.
+	ExternalUser Type = "external_user"
+	// ExternalInvitation is one invitation to an outside user,
+	// external_invitation (S70, TICK-1534, ADR-017-E2 E2-2; domain config):
+	// subject_id is the invitation id.
+	ExternalInvitation Type = "external_invitation"
 )
 
 // All returns every registered subject type, sorted.
@@ -91,6 +119,12 @@ func All() []Type {
 		AuditExport,
 		AuditChain,
 		ErasureRequest,
+		AccessChangeRequest,
+		DateSweep,
+		ExternalAccessSettings,
+		ExternalCustomer,
+		ExternalUser,
+		ExternalInvitation,
 	}
 	slices.Sort(out)
 	return out

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cors"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
@@ -46,6 +48,10 @@ const baseURL = ""
 // fails if the generated router's pattern ever differs.
 const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 
+// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, the one
+// POST that writes nothing and so takes no Idempotency-Key (ADR-012-A1 A1-9).
+const evaluateAccessPattern = "POST " + baseURL + "/api/v1/entity-types/{key}/access:evaluate"
+
 // strictBodyRefusals answers, per operation with a request body, a body with
 // a duplicate member name or invalid UTF-8 (TICK-964): a 422 with the code the
 // operation already uses for a body it does not accept. A test fails if an
@@ -54,6 +60,9 @@ const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	invalidDefinition := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidDefinition, fe)
+	}
+	invalidAccessPolicy := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidAccessPolicy, fe)
 	}
 	recordInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.RecordInvalid, fe)
@@ -67,15 +76,29 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
 	}
+	invalidExternalAccess := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidExternalAccess, fe)
+	}
+	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidPortalAddress, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
+		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
+		"PUT " + baseURL + "/api/v1/external-customers/{id}":                  invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/external-invitations":                    invalidExternalAccess,
+		"POST " + baseURL + "/api/v1/operator/portal-addresses":               invalidPortalAddress,
+		"POST " + baseURL + "/api/v1/operator/portal-addresses/{host}:retire": invalidPortalAddress,
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
-		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
-		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
-			reg.Write(w, r, problem.InvalidAccessPolicy, fe)
-		},
+		"POST " + baseURL + "/api/v1/entity-types":                              invalidDefinition,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/versions":               invalidDefinition,
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":                  invalidAccessPolicy,
+		evaluateAccessPattern:                                                   invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
+		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
 		},
@@ -84,6 +107,12 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/operator/embedding-clients": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidEmbeddingClient, fe)
+		},
+		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/state": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidTenantStateChange, fe)
+		},
+		abandonPattern: func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidAbandonRequest, fe)
 		},
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTenantLimits, fe)
@@ -112,7 +141,8 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 }
 
 // newAPI registers the /api/v1 routes of the embedded contract on mux and
-// returns the handler to serve. Authentication (routeAuth) wraps the whole
+// returns the handler of staff addresses, and front, which puts the portal
+// addresses before it (WithPortal). Authentication (routeAuth) wraps the whole
 // mux, outside the generated router: the generated wrapper binds path, query
 // and header parameters before it runs a MiddlewareFunc, so an auth
 // middleware inside it would answer 400 to an unauthenticated request with a
@@ -121,26 +151,26 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 // /api/v1, matched or not, is authenticated first (fail closed): an unknown
 // path or wrong method with no token is 401, and 404/405 only behind a valid
 // token. Paths outside /api/v1 get the 404 problem.
-func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.IdentityResolver, paths identity.GroupPathReader, mux *http.ServeMux, opts options) (http.Handler, error) {
+func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.IdentityResolver, paths identity.GroupPathReader, mux *http.ServeMux, opts options) (staff http.Handler, front func(http.Handler) http.Handler, err error) {
 	specData, err := api.Files.ReadFile(api.SpecFile)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", api.SpecFile, err)
+		return nil, nil, fmt.Errorf("read %s: %w", api.SpecFile, err)
 	}
 	spec, err := apihttp.LoadSpec(specData)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	errData, err := api.Files.ReadFile("errors.yaml")
 	if err != nil {
-		return nil, fmt.Errorf("read errors.yaml: %w", err)
+		return nil, nil, fmt.Errorf("read errors.yaml: %w", err)
 	}
 	reg, err := problem.LoadRegistry(errData)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	authn, err := auth.New(resolver, reg, log, tel.MeterProvider)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var clients clientgate.Store = noClients{}
@@ -152,18 +182,28 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 	gate, err := clientgate.New(clients, opts.firstParty, reg, log, tel.MeterProvider)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	limit, err := ratelimit.New(opts.limiter(), reg, log)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	// ADR-017 D9: an outside user reaches only the operations marked
+	// x-nava-external, checked right after authentication.
+	external, err := newExternalGate(spec, reg, log, tel.MeterProvider)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
+	h.outsideCreates = ratelimit.NewWindow[outsideCaller](outsideCreatesPerHour, time.Hour, opts.clock)
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
+	}
+	if h.stateChanges, err = newStateChangeCounter(context.Background(), tel.MeterProvider); err != nil {
+		return nil, nil, err
 	}
 	if opts.pool != nil {
 		// The S10 composition (PLAN-003): the record ACL reads and writes,
@@ -180,44 +220,44 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			"nava.records.history.too_long",
 			metric.WithDescription("Record history requests refused because the record has more audit entries than the cap."),
 			metric.WithUnit("{request}")); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if h.listIndexed, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Float64Histogram(
 			"nava.records.list.indexed.duration",
 			metric.WithDescription("Duration of record lists that filter on a field-index field, by selectivity band of the matched rows and by whether the row ACL narrows the list (ADR-006 D13, R-a). No tenant label."),
 			metric.WithUnit("s")); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if h.listDataFilter, err = newDataFilterHistogram(tel.MeterProvider); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if h.listNoDataFilter, err = newNoDataFilterHistogram(tel.MeterProvider); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if h.listCountPath, err = newCountPathCounter(tel.MeterProvider); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if h.numberSpaceExhausted, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
 			"records.number_space_exhausted",
 			metric.WithDescription("Record creates refused with number_space_exhausted (ADR-005 §3.5); each writes one audit entry (ADR-004-E9)."),
 			metric.WithUnit("{refusal}")); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		h.acl = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
 		allocMetrics, err := pipeline.NewAllocMetrics(tel.MeterProvider)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// A create takes its number on the allocator pool (ADR-005 L2s)
 		// while its own transaction holds a request-pool connection. On the
 		// request pool itself, creates holding every connection would starve
 		// their own allocations, so there is no fallback (TICK-657).
 		if opts.allocPool == nil {
-			return nil, errors.New("server: the record routes need WithAllocatorPool (ADR-005 L2s): the number allocator never runs on the request pool")
+			return nil, nil, errors.New("server: the record routes need WithAllocatorPool (ADR-005 L2s): the number allocator never runs on the request pool")
 		}
 		fieldIndexMetrics, err := pipeline.NewFieldIndexMetrics(tel.MeterProvider)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		runner := pipeline.PoolRunner{Pool: opts.allocPool, Metrics: allocMetrics, FieldIndex: fieldIndexMetrics}
 		h.pipe = pipeline.New(h.acl, h.store, eventsink.Sink{}, runner, pipeline.SystemClock{})
@@ -228,8 +268,9 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			ResponseErrorHandlerFunc: h.responseError(a),
 		}),
 		api.StdHTTPServerOptions{
-			BaseURL:          baseURL,
-			BaseRouter:       mux,
+			BaseURL: baseURL,
+			// The contract's {id}:approve paths (ADR-012-A1).
+			BaseRouter:       apihttp.NewActionMux(mux, reg),
 			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware()},
 			ErrorHandlerFunc: a.ErrorHandler,
 		},
@@ -252,16 +293,21 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	} else if opts.pool != nil {
 		m, err := idempotency.New(opts.pool, reg, log, tel.MeterProvider)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// Record create claims its key in its own write transaction, one
 		// synchronous commit (TICK-688); CreateRecord settles it.
 		m.ClaimInTx(createRecordPattern)
+		m.PassReads(evaluateAccessPattern)
+		// A publish trial run writes nothing and stores no key (ADR-019 D11).
+		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
 		idem = m.Handler
 	} else {
 		idem = refuseWrites(reg, log)
 	}
-	tenant := func(next http.Handler) http.Handler {
+	// authenticate is the bearer-token check on a staff address and the
+	// session check on a portal address; the rest of the chain is the same.
+	tenant := func(authenticate func(http.Handler) http.Handler, next http.Handler) http.Handler {
 		keyed := idem(next)
 		// Only a route of the contract needs a key: an unknown path or a wrong
 		// method (Pattern is empty) must still get its 404 or 405.
@@ -275,17 +321,38 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// markAuthed ends the edge's auth phase (TICK-1306).
 		if opts.operatorOnly {
 			// Every tenant route answers 404 here: no tenant data, no client.
-			return authn.Middleware(markAuthed(limit.Handler(gated)))
+			return authenticate(external.Handler(markAuthed(limit.Handler(gated))))
 		}
-		return authn.Middleware(gate.Handler(markAuthed(limit.Handler(gated))))
+		return authenticate(external.Handler(gate.Handler(markAuthed(limit.Handler(gated)))))
 	}
 	// The edge times a data-filter list from here, before authentication, to
 	// its body written (TICK-1306); other requests only carry it.
-	authed := h.withListEdge(routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served))
-	// CORS is the outermost middleware (ADR-007 D3, contract C2): cors ->
-	// routeAuth -> (tenant: authn -> clientgate -> ratelimit -> idempotency) |
-	// (operator: operatorAuth). Every response, 401/403/429 included, then
-	// carries the headers, and a preflight is answered before any lookup.
+	staffTenant := func(next http.Handler) http.Handler { return tenant(authn.Middleware, next) }
+	authed := h.withListEdge(routeAuth(reg, opts.operatorOnly, staffTenant, operatorAuth(reg, log, opts.operators, resolver))(served))
+	front = func(staff http.Handler) http.Handler { return staff }
+	if opts.portal.Enabled() {
+		if opts.pool == nil || opts.operatorOnly {
+			return nil, nil, errors.New("server: WithPortal needs WithPool and the tenant routes")
+		}
+		sessions, err := portalsession.New(opts.portal, portalsession.PGStore{Pool: opts.pool}, reg, log, tel.MeterProvider, opts.clock)
+		if err != nil {
+			return nil, nil, err
+		}
+		// Every path is behind the session check, the spec and docs too. No
+		// CORS: only the portal's own pages call this address.
+		portal := h.withListEdge(tenant(sessions.Middleware, served))
+		front = func(staff http.Handler) http.Handler {
+			return sessions.Front(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, r.Pattern = mux.Handler(r)
+				portal.ServeHTTP(w, r)
+			}), staff)
+		}
+	}
+	// CORS is the outermost middleware of a staff address (ADR-007 D3, contract
+	// C2): cors -> routeAuth -> (tenant: authn -> external -> clientgate ->
+	// ratelimit -> idempotency) | (operator: operatorAuth). Every response,
+	// 401/403/429 included, then carries the headers, and a preflight is
+	// answered before any lookup.
 	return cors.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == specPattern || pattern == docsPattern || (pattern == "" && !underAPI(r.URL.Path)) {
@@ -294,7 +361,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		}
 		r.Pattern = pattern // the authentication logs name the route
 		authed.ServeHTTP(w, r)
-	})), nil
+	})), front, nil
 }
 
 // noClients is the client gate's store when the process has no database: no
@@ -335,6 +402,22 @@ type handlers struct {
 	// fieldIndexPool (nava_app) serves the operator's promote and demote
 	// routes (WithOperatorFieldIndex); nil answers 501.
 	fieldIndexPool *pgxpool.Pool
+	// tenantListPool (nava_tenant_list) serves the operator's tenant list and
+	// lookup (WithOperatorTenantList); nil answers 501.
+	tenantListPool *pgxpool.Pool
+	// stateChangePool (nava_onboard) serves the operator's tenant state change
+	// and history (WithOperatorTenantState); nil answers 501. stateChanges
+	// counts the changes (StateChangesMetric).
+	stateChangePool *pgxpool.Pool
+	stateChanges    metric.Int64Counter
+	// abandoner cancels a failed setup (WithOperatorAbandon); nil answers 501.
+	abandoner Abandoner
+	// addressPool (nava_onboard) and portalDomain serve the operator's support
+	// address routes (WithOperatorPortalAddresses); without them they answer 501.
+	addressPool  *pgxpool.Pool
+	portalDomain string
+	// newCodesPerDay is WithPortalNewCodesPerDay; nil is the default.
+	newCodesPerDay *int
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
@@ -346,6 +429,15 @@ type handlers struct {
 	countPool   *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// changeRequestTTL is how long an access change request may wait
+	// (WithChangeRequestTTL); 0 is authz.DefaultChangeRequestTTL.
+	changeRequestTTL time.Duration
+	// impactSets overrides authz.DefaultImpactSets; tests only (WithImpactSets).
+	impactSets int
+	// onImpactFold is called before a dry run counts; tests only (WithImpactFold).
+	onImpactFold func(context.Context, uuid.UUID)
+	// dryRuns is the per-tenant limit on access dry runs.
+	dryRuns dryRunSlots
 	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
 	linkCap int
 	// linkPageSize overrides the links read page size; tests only.
@@ -415,6 +507,8 @@ type handlers struct {
 	// listIndexed times a list that filters through the field index (ADR-006
 	// D13, R-a); nil records nothing.
 	listIndexed metric.Float64Histogram
+	// outsideCreates limits the tickets one outside user raises (ADR-017 D18).
+	outsideCreates *ratelimit.Window[outsideCaller]
 	// numberSpaceExhausted counts the creates refused with
 	// number_space_exhausted (records_number_space_exhausted_total, no tenant
 	// or definition label); nil counts nothing.
@@ -434,6 +528,11 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	groups := p.Groups
 	if groups == nil {
 		groups = []uuid.UUID{}
+	}
+	if p.Kind == identity.PrincipalKindExternal {
+		// ADR-017-E1 E1-6: an outside user's /me names no group and no
+		// sign-in provider, whatever group_members or the resolver holds.
+		return h.externalMe(ctx, p)
 	}
 	raw, err := h.paths.GroupPaths(ctx, p.TenantID, p.PrincipalID) //nolint:forbidigo // ADR-002: GetMe is the one allowed GroupPaths caller
 	if err != nil {
@@ -462,12 +561,30 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
+// externalMe is GET /me for an outside user (ADR-017-E1 E1-6): its own id and
+// name, and the tenant's name and time zone. It never reads group paths, and
+// names no group and no sign-in provider.
+func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.GetMeResponseObject, error) {
+	name, tenantName, timeZone, userZone, err := h.callerNames(ctx, p)
+	if err != nil {
+		if errors.Is(err, errTenantTimeZoneMissing) {
+			h.log.ErrorContext(ctx, "tenant time zone not visible", slog.String("tenant_id", p.TenantID.String()))
+		}
+		return nil, err
+	}
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
+}
+
 // responseError answers a handler's problemError with its registered code and
 // hands every other error to the shared handler.
 func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if nr, ok := errors.AsType[*notReadyError](err); ok {
 			h.reg.WriteNotReady(w, r, nr.progress)
+			return
+		}
+		if sa, ok := errors.AsType[*authz.SecondApprovalError](err); ok {
+			h.writeSecondApproval(w, r, sa)
 			return
 		}
 		if pe, ok := errors.AsType[*problemError](err); ok {
@@ -542,6 +659,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidTenantLimits:
 					h.reg.Write(w, r, problem.InvalidTenantLimits, pe.fields...)
 					return
+				case problem.InvalidTenantStateChange:
+					h.reg.Write(w, r, problem.InvalidTenantStateChange, pe.fields...)
+					return
+				case problem.InvalidAbandonRequest:
+					h.reg.Write(w, r, problem.InvalidAbandonRequest, pe.fields...)
+					return
 				case problem.NumberFormatInvalid:
 					h.reg.Write(w, r, problem.NumberFormatInvalid, pe.fields...)
 					return
@@ -587,6 +710,27 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotPromotable:
 					h.reg.Write(w, r, problem.FieldNotPromotable, pe.fields...)
 					return
+				case problem.ExternalUniqueField:
+					h.reg.Write(w, r, problem.ExternalUniqueField, pe.fields...)
+					return
+				case problem.ExternalRequesterMissing:
+					h.reg.Write(w, r, problem.ExternalRequesterMissing, pe.fields...)
+					return
+				case problem.InvalidExternalAccess:
+					h.reg.Write(w, r, problem.InvalidExternalAccess, pe.fields...)
+					return
+				case problem.MethodNotAvailable:
+					h.reg.Write(w, r, problem.MethodNotAvailable, pe.fields...)
+					return
+				case problem.PublicDomain:
+					h.reg.Write(w, r, problem.PublicDomain, pe.fields...)
+					return
+				case problem.InvalidPortalAddress:
+					h.reg.Write(w, r, problem.InvalidPortalAddress, pe.fields...)
+					return
+				case problem.TriggerReference:
+					h.reg.Write(w, r, problem.TriggerReference, pe.fields...)
+					return
 				case problem.InvalidFieldIndexChange:
 					h.reg.Write(w, r, problem.InvalidFieldIndexChange, pe.fields...)
 					return
@@ -602,6 +746,16 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				// its retry can run at once: it advises ClaimRetryAfter.
 				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter(r)/time.Second)))
 			}
+			if pe.code == problem.RateLimited {
+				// A tenant's second access dry run, or an outside user's
+				// ticket over the hourly limit; the rate limit itself answers
+				// before the handlers.
+				after := dryRunRetryAfter
+				if tm, ok := errors.AsType[*tooManyTicketsError](pe.err); ok {
+					after = strconv.Itoa(int(math.Ceil(tm.after.Seconds())))
+				}
+				w.Header().Set("Retry-After", after)
+			}
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
 			return
 		}
@@ -611,11 +765,11 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 
 // retryAfter is the Retry-After a write on r's route advises with 503
 // retry_later: idempotency.ClaimRetryAfter for record create, the one route
-// that claims its key in its write transaction (TICK-688), and
-// idempotency.Lease for every other route (TICK-690). The idempotency
+// that claims its key in its write transaction (TICK-688), and for the cancel
+// of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
 // middleware advises the same on 409 idempotency_in_flight.
 func retryAfter(r *http.Request) time.Duration {
-	if r.Pattern == createRecordPattern {
+	if r.Pattern == createRecordPattern || r.Pattern == abandonPattern {
 		return idempotency.ClaimRetryAfter
 	}
 	return idempotency.Lease
@@ -633,4 +787,15 @@ func refuseWrites(reg *problem.Registry, log *slog.Logger) func(http.Handler) ht
 			}
 		})
 	}
+}
+
+// writeSecondApproval answers a widening change the two-person rule refused:
+// 409 with why it widens (ADR-012-A1 A1-7).
+func (h *handlers) writeSecondApproval(w http.ResponseWriter, r *http.Request, e *authz.SecondApprovalError) {
+	reasons := make([]problem.ChangeReason, len(e.Reasons))
+	for i, c := range e.Reasons {
+		reasons[i] = problem.ChangeReason(c)
+	}
+	h.log.WarnContext(r.Context(), "access change needs a second approval", slog.String("code", string(problem.SecondApprovalRequired)), slog.Int("reasons", len(reasons)))
+	h.reg.WriteSecondApproval(w, r, reasons)
 }

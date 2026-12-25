@@ -131,7 +131,7 @@ func recHandler() (*handlers, *bytes.Buffer) {
 func TestRecordHandlersRefuseAPrincipalWithoutAnID(t *testing.T) {
 	t.Parallel()
 	h, _ := recHandler()
-	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser})
 	if _, err := h.GetRecord(ctx, api.GetRecordRequestObject{Entity: "ticket", Id: uuid.NewString()}); !errors.Is(err, errNoPrincipal) {
 		t.Errorf("GetRecord err = %v, want errNoPrincipal", err)
 	}

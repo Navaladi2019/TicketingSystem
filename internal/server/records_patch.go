@@ -174,7 +174,7 @@ func (h *handlers) PatchRecord(ctx context.Context, req api.PatchRecordRequestOb
 			}
 			return h.versionConflict(ctx, current), nil
 		}
-		return nil, h.recordError(ctx, err, tried, stateProp)
+		return nil, h.outsideRefusal(ctx, p, req.Entity, h.recordError(ctx, err, tried, stateProp))
 	}
 	return resp, nil
 }
@@ -303,7 +303,9 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	var (
 		pol     *authz.Policy
 		related []uuid.UUID
+		people  map[string]string // an outside caller's person fields, every version
 	)
+	outside := p.Kind == identity.PrincipalKindExternal
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		rec, row, err := h.recordForRead(ctx, tx, p, req.Entity, id)
 		if err != nil {
@@ -311,6 +313,11 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 		}
 		if pol, err = h.policy(ctx, tx, p, req.Entity); err != nil {
 			return err
+		}
+		if outside {
+			if people, err = h.store.PersonFields(ctx, tx, req.Entity); err != nil {
+				return err
+			}
 		}
 		// The comment and link entries the caller may see (S12, D-3-23):
 		// never a work note's without the internal op, never a link to a
@@ -322,7 +329,13 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	if err == nil {
 		var entries []read.Entry
 		if entries, err = h.audit.RecordEntriesWith(ctx, p.TenantID, id, related); err == nil {
-			changes = historyPage(read.Replay(entries), afterAt, afterID, limit+1)
+			replayed := read.Replay(entries)
+			if outside {
+				// E1-7: invisible entries go before paging, so a page is never
+				// short because of what the caller cannot see.
+				replayed = outsideHistory(replayed, pol, p, people)
+			}
+			changes = historyPage(replayed, afterAt, afterID, limit+1)
 		}
 	}
 	if errors.Is(err, pipeline.ErrNotFound) || errors.Is(err, entitytypes.ErrNotFound) {
@@ -344,8 +357,26 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	if err != nil {
 		return nil, err
 	}
-	out := api.RecordHistory{Items: make([]api.RecordChange, 0, min(len(changes), limit))}
-	for _, c := range changes[:min(len(changes), limit)] {
+	page := changes[:min(len(changes), limit)]
+	labels := &personLabels{caller: p}
+	if outside {
+		// E1-7: no staff id; each other person is shown by a label.
+		actors := make([]uuid.UUID, 0, len(page))
+		for _, c := range page {
+			if c.Entry.ActorPrincipalID != nil {
+				actors = append(actors, *c.Entry.ActorPrincipalID)
+			}
+		}
+		if err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+			labels, err = personLabelsFor(ctx, tx, p, actors)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	out := api.RecordHistory{Items: make([]api.RecordChange, 0, len(page))}
+	for _, c := range page {
+		actor, actorLabel := labels.show(c.Entry.ActorPrincipalID)
 		if st := c.Entry.SubjectType; st == "comment" || st == "record_link" {
 			// A comment or link entry: the object it created, as the log has
 			// it. It carries no record data, so no field mask applies.
@@ -356,7 +387,7 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 			}
 			out.Items = append(out.Items, api.RecordChange{
 				At: c.Entry.OccurredAt.UTC(), Source: c.Entry.Source, Action: api.Create, Subject: &sub,
-				ActorId: c.Entry.ActorPrincipalID, Changed: []string{}, After: after,
+				ActorId: actor, ActorLabel: actorLabel, Changed: []string{}, After: after,
 			})
 			continue
 		}
@@ -377,7 +408,7 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 		}
 		item := api.RecordChange{
 			At: c.Entry.OccurredAt.UTC(), Source: c.Entry.Source, Action: api.RecordChangeAction(action),
-			ActorId: c.Entry.ActorPrincipalID, Changed: []string{}, After: after,
+			ActorId: actor, ActorLabel: actorLabel, Changed: []string{}, After: after,
 		}
 		if c.Known {
 			item.Changed = ChangedPaths(before, after)

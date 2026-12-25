@@ -8,7 +8,8 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 
 ```json
 { "format": "nava.workflow/v1",
-  "trigger": { "on": "record.created" | "record.updated", "entity": "<entity key>" },
+  "trigger": { "on": "record.created" | "record.updated" | "date.due", "entity": "<entity key>",
+               "when": <condition>, "field": "<date property>", "offset": "-P30D" },
   "start": "<step key>",
   "steps": [ { "key": "<step key>", "type": "...", ... } ] }
 ```
@@ -23,6 +24,28 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 | `end` | none | none |
 
 Unknown fields are refused everywhere, so a client cannot send a step `id`, an expression or a field reference in a duration or edge. Durations and edges are literals of the definition (TICK-363).
+
+## Triggers (ADR-019 D7, D10, D11)
+
+| `on` | `when` | `field`, `offset` |
+|---|---|---|
+| `record.created`, `record.updated` | optional | refused |
+| `date.due` | optional | both required |
+
+- `field` is a top-level property key (`end_date`), not a pointer. `offset` matches `^[+-]?P(0\|[1-9][0-9]{0,3})D$` and lies within ±3650 days; `-P30D` is 30 days before. `Trigger.OffsetDays()` returns it, 0 for the record events.
+- `when` is a tree from `internal/condition`: one key per node, `{"all": [...]}`, `{"any": [...]}`, `{"not": {...}}` (ADR-010's shape) or a leaf `{"field": {"path", "op", "value"}}`, whose `eq`/`ne`/`in` mean exactly what a `condition` step means (`Condition.Holds` calls `condition.Field.Holds`). Limits: 1..16 children, 64 leaves, depth 8, 1..100 `in` values. `schema.json` checks only that `when` is an object; `condition.Parse` checks the rest and its pointers are reported under `/trigger/when`.
+- **Publish checks (P19-07).** `workflowdefs.Store.Publish` adds three 422s that need more than the definition: `unknown_field` inside `/trigger/when` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field` (not a filterable `format: date` property) and `invalid` at `/trigger/on` (`include_already_due` with another trigger). A malformed `when` is `invalid`. One refused publish reports at most 100 malformed places (`parseFields`). S77 read both features but refused to publish them (D14); S78 removed that refusal.
+
+```mermaid
+flowchart LR
+  P[publish body] --> D["def.Parse<br/>(schema + condition.Parse)"]
+  D -- problems --> I["422 invalid"]
+  D -- ok --> A{"checkSets, checkTrigger<br/>(entity schema)"}
+  A -- problems --> N["422 unknown_field,<br/>date_field_required, ..."]
+  A -- "ok, dry_run" --> C["count already due,<br/>write nothing"]
+  A -- ok --> W["write version,<br/>date_sweep_state, chain"]
+  S[stored version] --> D2[def.Parse] --> R[interpreter]
+```
 
 ## Parse
 

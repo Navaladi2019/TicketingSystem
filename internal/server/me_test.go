@@ -35,9 +35,11 @@ type stubResolver struct{}
 func (stubResolver) Resolve(_ context.Context, raw string) (identity.Principal, error) {
 	switch raw {
 	case "token-a":
-		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, IdPAlias: "idp-a"}, nil
+		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{groupA}, IdPAlias: "idp-a"}, nil
 	case "token-unresolved":
 		return identity.Principal{}, fmt.Errorf("%w: no tenant binding", identity.ErrTenantUnresolved)
+	case "token-suspended":
+		return identity.Principal{}, fmt.Errorf("%w: tenant suspended", identity.ErrTenantSuspended)
 	case "token-store-down":
 		return identity.Principal{}, errors.New("pgstore: dial tcp 10.0.0.9:5432: secret-host-detail")
 	}
@@ -105,7 +107,8 @@ func TestMeReturnsResolvedPrincipal(t *testing.T) {
 	}
 }
 
-// Every refusal is a registered 401 problem with WWW-Authenticate: Bearer;
+// Every refusal is a registered 401 problem with WWW-Authenticate: Bearer, or
+// for a suspended tenant (ADR-016 D5) a 403 without it;
 // a resolver that cannot decide is a 500 whose body does not carry its error.
 func TestMeRefusals(t *testing.T) {
 	t.Parallel()
@@ -124,6 +127,7 @@ func TestMeRefusals(t *testing.T) {
 		{"two Authorization headers", http.Header{"Authorization": {"Bearer token-a", "Bearer token-a"}}, 401, problem.InvalidToken},
 		{"invalid token", http.Header{"Authorization": {"Bearer forged"}}, 401, problem.InvalidToken},
 		{"tenant unresolved", http.Header{"Authorization": {"Bearer token-unresolved"}}, 401, problem.TenantUnresolved},
+		{"tenant suspended", http.Header{"Authorization": {"Bearer token-suspended"}}, 403, problem.TenantSuspended},
 		{"resolver cannot decide", http.Header{"Authorization": {"Bearer token-store-down"}}, 500, problem.InternalError},
 	}
 	for _, c := range cases {
@@ -140,6 +144,13 @@ func TestMeRefusals(t *testing.T) {
 			}
 			if c.status == 401 && rec.Header().Get("WWW-Authenticate") != "Bearer" {
 				t.Errorf("WWW-Authenticate = %q, want Bearer", rec.Header().Get("WWW-Authenticate"))
+			}
+			// A 403 is no challenge: a new token would not help.
+			if c.status != 401 && rec.Header().Get("WWW-Authenticate") != "" {
+				t.Errorf("%d has WWW-Authenticate %q, want none", c.status, rec.Header().Get("WWW-Authenticate"))
+			}
+			if c.code == problem.TenantSuspended && b.Detail != "Your organization's access is suspended. Contact your administrator." {
+				t.Errorf("detail = %q, want ADR-016 D5's fixed text", b.Detail)
 			}
 			if strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "token-") {
 				t.Errorf("body echoes the token or the resolver's error: %s", rec.Body)
@@ -224,11 +235,11 @@ func (s *fixedStore) Principal(_ context.Context, tenant uuid.UUID, subject stri
 	}
 	switch subject {
 	case "kc-a":
-		return identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true, Groups: []uuid.UUID{}}, nil
+		return identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, Groups: []uuid.UUID{}}, nil
 	case "kc-links-null":
-		return identity.PrincipalRecord{ID: uuid.New(), Enabled: true}, nil
+		return identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true}, nil
 	case "kc-foreign-link":
-		return identity.PrincipalRecord{ID: uuid.New(), Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}}, nil
+		return identity.PrincipalRecord{ID: uuid.New(), Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}}, nil
 	}
 	return identity.PrincipalRecord{}, identity.ErrNoPrincipal
 }

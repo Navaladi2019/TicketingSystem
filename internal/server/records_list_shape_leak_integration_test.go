@@ -94,7 +94,7 @@ func TestListResponseNamesNoShapeEstimateOrProbe(t *testing.T) {
 	}
 	// shapeNow is what the route will choose for user-a at limit 50 (page
 	// 51), read the same way in its own transaction.
-	user := identity.Principal{TenantID: e.a.id, PrincipalID: e.a.user.PrincipalID}
+	user := identity.Principal{TenantID: e.a.id, PrincipalID: e.a.user.PrincipalID, Kind: identity.PrincipalKindUser}
 	shapeNow := func() (c3, driven bool) {
 		t.Helper()
 		if err := tenancy.InTenantTx(ctx, e.pool, e.a.id, func(tx pgx.Tx) error {

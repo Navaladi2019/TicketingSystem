@@ -24,7 +24,7 @@ const LITERALS = [
 export default [
   { ignores: ["**/dist/**", "**/dist-canary/**", "**/dist-drafts/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**", "**/.next/**", "**/.nuxt/**", "**/.output/**", "widget/e2e/hosts/build/**"] },
   {
-    files: ["{ui,console,forms-core}/**/*.{ts,tsx,js,jsx,mjs}"],
+    files: ["{ui,console,operator-console,portal,forms-core}/**/*.{ts,tsx,js,jsx,mjs}"],
     languageOptions: { parser: tseslint.parser },
     // Vendored files carry disable comments for rules we do not load.
     linterOptions: { reportUnusedDisableDirectives: "off" },
@@ -44,7 +44,7 @@ export default [
     rules: { "no-restricted-imports": ["error", { patterns: [AGENT, AXIOS] }] },
   },
   {
-    files: ["{ui,console}/**/*.{ts,tsx,js,jsx,mjs}"],
+    files: ["{ui,console,operator-console,portal}/**/*.{ts,tsx,js,jsx,mjs}"],
     // The gate tests hold the banned literals on purpose.
     ignores: ["ui/test/**"],
     rules: {
@@ -58,7 +58,7 @@ export default [
   {
     // Components of the console and the vendored @nava/ui: strings come from the catalog. The gallery
     // page and the tests are not product UI.
-    files: ["{ui,console}/src/**/*.tsx"],
+    files: ["{ui,console,operator-console,portal}/src/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -71,7 +71,7 @@ export default [
   {
     // CI-C2 (TICK-1377): the OIDC module is the one place in console/ that may call the network:
     // /console/config.json and Keycloak's token endpoint. Everything else goes through @nava/sdk.
-    files: ["console/src/auth/oidc.ts"],
+    files: ["console/src/auth/oidc.ts", "operator-console/src/auth/oidc.ts"],
     // Only bare `fetch` is allowed there: XMLHttpRequest, WebSocket, EventSource, window.fetch and
     // sendBeacon stay banned.
     rules: { "no-restricted-globals": ["error", ...NETWORK.filter((name) => name !== "fetch").map((name) => ({ name, message }))] },

@@ -87,6 +87,7 @@ func (m fakeMachine) Run(_ context.Context, c Cmd) (string, error) {
 	defer m.h.mu.Unlock()
 	line := fmt.Sprintf("%d: %s", m.account, strings.Join(c.Args, " "))
 	m.h.runs = append(m.h.runs, line)
+	m.h.envs = append(m.h.envs, c.Env)
 	if m.h.failOn != "" && strings.Contains(line, m.h.failOn) {
 		return "boom", errors.New("exit status 1")
 	}
@@ -102,6 +103,7 @@ func (m fakeMachine) Run(_ context.Context, c Cmd) (string, error) {
 type fakeHost struct {
 	mu      sync.Mutex
 	runs    []string
+	envs    [][]string // the environment of runs[i]
 	psOut   string
 	failOn  string
 	syncErr error
@@ -248,6 +250,43 @@ func TestSecondTaskSpillsToAccountTwoWhileTelemetryStaysOnOne(t *testing.T) {
 	st := r.state(t)
 	if got := st.onAccount(1, kindObs); got != 1 {
 		t.Fatalf("obs leases on account 1: %d, want 1 (shared)", got)
+	}
+}
+
+// nava-onboard publishes the operator web app's port (ADR-016 D11), so each
+// task has its own, and its Keycloak imports the realm with it.
+func TestEachTaskHasItsOwnOperatorPort(t *testing.T) {
+	r := newRig(t, []int{1, 2, 3}, 3, 1)
+	ports := map[string]bool{}
+	for _, task := range []string{"TICK-1", "TICK-2"} {
+		res, err := r.app.Up(t.Context(), task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "NAVA_OPERATOR_PORT=" + strconv.Itoa(res.KC.OperatorPort)
+		ports[want] = true
+		for _, p := range []int{res.KC.HTTPPort, res.KC.MgmtPort, res.KC.CorePort, res.Obs.HTTPPort, res.Obs.MgmtPort} {
+			if res.KC.OperatorPort == p {
+				t.Errorf("%s: operator port %d is also another service's", task, p)
+			}
+		}
+		for _, project := range []string{res.KC.Project, stackProject(task)} {
+			found := false
+			for i, run := range r.host.runs {
+				if strings.Contains(run, "-p "+project+" ") && strings.Contains(run, " up -d") {
+					found = true
+					if !slices.Contains(r.host.envs[i], want) {
+						t.Errorf("%s: %s is started without %s: %v", task, project, want, r.host.envs[i])
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("control: no up command for %s", project)
+			}
+		}
+	}
+	if len(ports) != 2 {
+		t.Errorf("the two tasks share an operator port: %v", ports)
 	}
 }
 
@@ -483,7 +522,7 @@ func TestConcurrentUpsGetDifferentSlotsAndPorts(t *testing.T) {
 		if errs[i] != nil {
 			t.Fatal(errs[i])
 		}
-		for _, p := range []int{res.KC.HTTPPort, res.KC.MgmtPort, res.KC.CorePort} {
+		for _, p := range []int{res.KC.HTTPPort, res.KC.MgmtPort, res.KC.CorePort, res.KC.OperatorPort} {
 			if seen[p] {
 				t.Fatalf("port %d handed out twice", p)
 			}

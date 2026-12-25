@@ -229,12 +229,16 @@ func etSeedTenant(t *testing.T, super *pgx.Conn, tag string) etTenant {
 		}
 	}
 	execTenant(t, super, platformtest.Create, tn.id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tn.id)
+	// The ACL tests publish widening versions directly; two_person_integration_test.go turns the rule on.
+	if err := acltest.TwoPersonOff(ctx, super, tn.id); err != nil {
+		t.Fatal(err)
+	}
 	prefix := "/t/" + tn.id.String()
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.adminGroup, tag+"-admins", prefix+"/admins")
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.lookalikeGroup, tag+"-renamed", prefix+"/admins")
 	execTenant(t, super, platformtest.Update, tn.id, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tn.id, tn.adminGroup)
 	mk := func(name string, groups ...uuid.UUID) identity.Principal {
-		p := identity.Principal{TenantID: tn.id, PrincipalID: uuid.New(), Groups: groups}
+		p := identity.Principal{TenantID: tn.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: groups}
 		exec("INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) VALUES ($1, $2, $3, $4, true, '[]', now())",
 			tn.id, p.PrincipalID, tag+"-"+name, name+"@"+tag+".test")
 		for _, g := range groups {

@@ -1,0 +1,32 @@
+meta {
+  name: S10.75 Dry run based on a stale version: 412
+  type: http
+  seq: 75
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/access:evaluate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "document": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}

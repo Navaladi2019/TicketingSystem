@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
@@ -58,11 +60,41 @@ type fakeDir struct {
 	creates   int
 	invites   []string
 	createErr error
+	// After forbid every method counts its call and fails.
+	forbidden bool
+	calls     int
+	// domains are the email domains each organization holds, by org id, for
+	// check 4 (ADR-018 D6).
+	domains map[string][]string
 }
 
-func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
+func (d *fakeDir) forbid() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.forbidden = true
+}
+
+func (d *fakeDir) forbiddenCalls() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls
+}
+
+// refused is the error of a call made after forbid; d.mu is held.
+func (d *fakeDir) refused() error {
+	if !d.forbidden {
+		return nil
+	}
+	d.calls++
+	return errors.New("fakeDir: called after forbid")
+}
+
+func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, domains []string) (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", err
+	}
 	if d.createErr != nil {
 		return "", d.createErr
 	}
@@ -71,27 +103,71 @@ func (d *fakeDir) CreateTenantOrg(_ context.Context, id uuid.UUID, _ string, _ [
 	}
 	d.creates++
 	d.orgs[id] = "org-" + id.String()
+	if d.domains == nil {
+		d.domains = map[string][]string{}
+	}
+	d.domains[d.orgs[id]] = domains
 	return d.orgs[id], nil
+}
+
+func (d *fakeDir) DeleteTenantOrg(_ context.Context, id uuid.UUID, orgID string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return err
+	}
+	if d.orgs[id] == orgID {
+		delete(d.orgs, id)
+	}
+	delete(d.domains, orgID)
+	return nil
+}
+
+// OrgsByDomain finds the organizations holding domain; org-<id> has alias
+// t-<id>.
+func (d *fakeDir) OrgsByDomain(_ context.Context, domain string) ([]keycloak.TenantOrg, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return nil, err
+	}
+	var out []keycloak.TenantOrg
+	for org, doms := range d.domains {
+		if slices.Contains(doms, domain) {
+			out = append(out, keycloak.TenantOrg{ID: org, Alias: "t-" + strings.TrimPrefix(org, "org-")})
+		}
+	}
+	return out, nil
 }
 
 func (d *fakeDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return err
+	}
 	d.invites = append(d.invites, email)
 	return nil
 }
 
 func (d *fakeDir) EnsureAdminGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-admins-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-admins-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) EnsureAuditorGroup(_ context.Context, id uuid.UUID) (string, error) {
-	return "kc-auditors-" + id.String(), nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return "kc-auditors-" + id.String(), d.refused()
 }
 
 func (d *fakeDir) FindTenantOrg(_ context.Context, id uuid.UUID, _ string) (string, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := d.refused(); err != nil {
+		return "", false, err
+	}
 	o, ok := d.orgs[id]
 	return o, ok, nil
 }
@@ -188,7 +264,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	hosts := newFakeHostAdmin()
 	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
-		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool),
+		server.WithOperatorLimits(onboardPool), server.WithOperatorTenantState(onboardPool), server.WithOperatorFieldIndex(pool), server.WithOperatorTenantList(roleLoginPool(t, "nava_tenant_list", 2)),
 		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)
@@ -413,8 +489,19 @@ func TestGetMeTombstonedAndDisabledPrincipals(t *testing.T) {
 	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "a-admin", "tenant-a", "org-a"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
 
 	// A tenant that is not active resolves to nobody.
-	execTenant(t, v.e.super, platformtest.StateChange, v.e.b.id, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", v.e.b.id)
-	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "b-admin", "tenant-b", "org-b"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
+	c := uuid.New()
+	execTenant(t, v.e.super, platformtest.Create, c, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", c)
+	execTenant(t, v.e.super, platformtest.Update, c, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, 'org-c', '{idp-c}')", c, v.realm.Issuer())
+	if _, err := v.e.super.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at) VALUES ($1, $1, 'c-user', true, '[]', now())", c); err != nil {
+		t.Fatal(err)
+	}
+	tokC := v.tenantToken(t, "c-user", "tenant-c", "org-c")
+	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", tokC, "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
+	// Control: its state was the only reason.
+	execTenant(t, v.e.super, platformtest.StateChange, c, "UPDATE tenants SET state = 'active' WHERE id = $1", c)
+	if rec := v.call(t, http.MethodGet, "/api/v1/me", tokC, "", ""); rec.Code != http.StatusOK {
+		t.Fatalf("tenant C once active = %d: %s", rec.Code, rec.Body)
+	}
 }
 
 // covers: getMe 429

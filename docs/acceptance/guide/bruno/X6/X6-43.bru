@@ -1,0 +1,16 @@
+meta {
+  name: X6.43 Read with no token: 401
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests/{{x6_cr}}
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

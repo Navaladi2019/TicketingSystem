@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -34,7 +34,7 @@ Every error is RFC 9457 `application/problem+json`. Its `code` comes from one re
 |---|---|---|
 | 400 | `validation_failed`, `invalid_cursor`, `masked_field` | The request does not match the OpenAPI contract, including JSON that does not parse, or a bad cursor or masked field |
 | 401 | `invalid_token`, `tenant_unresolved` | No valid token, or the token maps to no tenant |
-| 403 | `forbidden` | The token does not allow the operation |
+| 403 | `forbidden`, `tenant_suspended`, `external_not_allowed` | The token does not allow the operation, the caller's whole organization is suspended, or the operation is closed to outside users |
 | 409 | `idempotency_key_reuse`, `domain_claimed` and others | Conflict with stored state |
 | 422 | `record_invalid`, `invalid_definition`, … | The body parses but is not accepted |
 | 429 | `rate_limited` | Retry after `Retry-After`; other tenants are not affected |
@@ -57,6 +57,8 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | Operation | `code` |
 |---|---|
 | `onboardTenant` | `invalid_idp_config` |
+| `setTenantState` (S67) | `invalid_tenant_state_change` |
+| `abandonTenant` (S75) | `invalid_abandon_request` |
 | `createEntityType`, `publishEntityTypeVersion` | `invalid_definition` |
 | `putEntityTypeAccess` | `invalid_access_policy` |
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
@@ -67,7 +69,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 
 ```mermaid
 flowchart LR
-  A["cors, authn, client gate, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
+  A["cors, authn, external gate, client gate, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
   S -- "duplicate / invalid_utf8" --> R["422, the route's code"]
   S -- "clean, bytes unchanged" --> V["OpenAPI validator"]
   V --> H["handler parser (strictjson.Unmarshal, encoding/json/v2)"]
@@ -83,8 +85,9 @@ through one fixed chain (`internal/server/api.go`):
 | Order | Middleware | Can answer | Notes |
 |---|---|---|---|
 | 1 | `cors` (`internal/platform/cors`) | 204 to a preflight | Outermost. With an `Origin`, every response, 401, 403 and 429 included, echoes it in `Access-Control-Allow-Origin` with `Vary: Origin` and exposes `ETag, Location, Retry-After`. A preflight answers `GET, POST, PUT, PATCH, DELETE`, `Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK` and `Max-Age: 7200` with no lookup. Never `Allow-Credentials`. No `Origin`: no CORS headers. The echo is not an access decision. |
-| 2 | `authn` (`internal/platform/auth`) | 401 | Resolves the tenant and sets `Principal.ClientID` from the token's `azp`. |
-| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
+| 2 | `authn` (`internal/platform/auth`; on a support address `internal/platform/portalsession`, S70) | 401 | Resolves the tenant and sets `Principal.ClientID` from the token's `azp`. |
+| 2a | external gate (`internal/server/external_gate.go`, S69) | 403 `external_not_allowed`, 403 `forbidden` | Staff and integrations pass. An outside user passes only on operations marked `x-nava-external: true`. Any other kind is refused. |
+| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. `nava-portal` passes only for an outside user, with no lookup; an outside user with any other id is refused (S69). Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
 | 4 | `ratelimit` | 429 `rate_limited` with `Retry-After` | Tenant bucket, plus the host app's `(tenant, client)` sub-bucket of `rate_limit_share`; both tokens or neither. |
 | 5 | `idempotency`, then `StrictBody` | 400, 409, 422 | As below. |
 
@@ -153,9 +156,22 @@ from `putTenantTheme` only, and nothing is written.
 The rules are on [The tenant theme](tenant-theme.md). `transitionRecord` adds no
 code; its answers are on [the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).
 
+## Date trigger codes (S78)
+
+Built by [S78](../stories/s78.md) ([ADR-019](../adr/adr-019.md) D10, D11). One new code, and new rules under an existing one. Nothing is written.
+
+| Code | Status | When | `errors[].rule` |
+|---|---|---|---|
+| `trigger_reference` | 422 | `publishEntityTypeVersion`, or a coupled `putEntityTypeAccess`, removes a field a current date trigger uses, or drops its filterable flag or `format: date`. Pointer `/definition/schema/properties/<field>`; `detail` names the workflow | `trigger_reference` |
+| `workflow_definition_invalid` | 422 | `publishWorkflowDefinitionVersion`: the date trigger's field is not a filterable `format: date` property (`/trigger/field`) | `date_field_required` |
+| `workflow_definition_invalid` | 422 | A `when` names a property the record type lacks (inside `/trigger/when`) | `unknown_field` |
+| `workflow_definition_invalid` | 422 | `include_already_due=true` without a date trigger (`/trigger/on`) | `invalid` |
+
+The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
+
 ## Category codes (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
 
 | Code | Status | When | `errors[].rule` |
 |---|---|---|---|
@@ -168,3 +184,109 @@ On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-01
 | `masked_field` | 400 | the same caller filters on one | none |
 
 A record error's pointer is `/data/<field>`; a definition error's is under `/definition/categories`.
+
+## Outside user codes (S69)
+
+Added by [S69](../stories/s69.md) ([ADR-017](../adr/adr-017.md) D9 and D17).
+
+| Code | Status | When |
+|---|---|---|
+| `external_not_allowed` | 403 | An outside user calls an operation that is not open to them. It is answered right after sign-in is checked: no rate-limit token is used, no idempotency row is written and the body is not read. An unknown path or method keeps its 404 or 405 |
+| `external_unique_field` | 422 | A create or publish of a type on the tenant's outside-access list has a unique field that outside users may write. Pointer `/definition/schema/properties/<field>`. Nothing is written |
+| `external_requester_missing` | 422 | The same, and the type has no requester field, so its tickets would have no owner. Pointer `/definition/fixed_columns`. Nothing is written |
+
+A type that breaks both rules answers `external_unique_field`, with both pointers
+in `errors`.
+
+An operation is opened by the extension `x-nava-external: true` in the OpenAPI
+files. `TestExternalMarkedOperationsAreExactlyE16` pins the list to the 13 that
+[ADR-017-E1](../adr/adr-017-e1.md) names, so opening another one takes a decision,
+not only an edit. Refusals are counted by `nava.external.refused`, by route.
+
+## Support page codes (S70)
+
+Added by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md)). No body error writes anything.
+
+**From `nava-portal`,** on the [sign-in operations](nava-portal.md#what-it-serves):
+
+| Code | Status | When |
+|---|---|---|
+| `bot_proof_refused` | 403 | The puzzle is unsolved, expired, used or another tenant's |
+| `invalid_email` | 422 | Not an email address |
+| `code_refused` | 401 | Wrong, expired or used code, too many tries, another browser, or an address that may not sign in. Always the same body |
+| `consent_required` | 422 | The current consent text was not accepted. No try is used |
+
+**From the administrator's and operator's routes:**
+
+| Code | Status | When |
+|---|---|---|
+| `invalid_external_access` | 422 | A settings, customer or invitation body has a bad value. `errors[]` names each |
+| `method_not_available` | 422 | Company sign-in or guests, which this release does not serve |
+| `public_domain` | 422 | A public mail provider's domain for a customer, while `public_domains` is off |
+| `domain_taken` | 409 | Another customer of the tenant has the domain |
+| `already_invited` | 409 | The address has a live invitation |
+| `not_pending` | 409 | Approving someone who isn't waiting |
+| `invalid_portal_address` | 422 | A bad slug or body |
+| `host_taken`, `tenant_has_address` | 409 | The address was ever in use; the tenant already has one |
+
+`external_unique_field` and `external_requester_missing` (above) also answer the
+settings write, with pointers under `/types`.
+
+**For an outside user on `/api/v1`:**
+
+- **503 `retry_later`,** with `Retry-After`, when the session can't be checked. All the operations open to them declare it. They stay signed in.
+- **429 `rate_limited`** on `createRecord` after ten new tickets in an hour (`TestOutsideUserRaisesTenTicketsAnHour`).
+- **A refusal names no hidden field.** Pointers to fields they may not know become one error, `/data` with rule `refused` (`TestExternalRefusalsNameNoHiddenField`).
+- **`masked_field`** answers a filter or sort on any property they may not read, whether or not it exists. On an unlisted property a sort used to be `validation_failed`.
+- On a support address, a token instead of a cookie is 401, both together 403 `forbidden`, a write from another page 403 `origin_not_allowed`, and an operator route 404.
+
+## Suspension codes (S67)
+
+Added by [S67](../stories/s67.md) ([ADR-016](../adr/adr-016.md)).
+
+| Code | Status | When |
+|---|---|---|
+| `tenant_suspended` | 403 | Any tenant route, for a token that passes every other check while its tenant is suspended. Fixed text: "Your organization's access is suspended. Contact your administrator." No `WWW-Authenticate`, because a new token would not help. Match on the code, not on 403 |
+| `onboarding_tenant_suspended` | 409 | `onboardTenant` repeated for a tenant that is now suspended. Nothing changes; reactivate the tenant instead |
+| `invalid_tenant_state_change` | 422 | `setTenantState` with a bad state, reason code or `reference`, a wrong `confirm_domain`, or a `confirm_domain` on a reactivation. `errors[]` gives the pointer and rule, never the value |
+| `tenant_provisioning` | 409 | `setTenantState` on a tenant whose setup is not finished |
+
+`setTenantState` also answers `428 if_match_required` and `412
+version_conflict`; `listTenantAudit` answers `400 invalid_cursor` for an
+`after` that is not an entry of that tenant.
+
+## Cancel codes (S75)
+
+Added by [S75](../stories/s75.md) ([ADR-018](../adr/adr-018.md)).
+What an operator does about each: [Cancel a failed setup](../operations/cancel-setup.md#if-the-command-refuses).
+
+| Code | Status | When |
+|---|---|---|
+| `onboarding_abandoned` | 409 | `onboardTenant` with the request key of a cancelled setup, with any valid body, or a running setup that finds it was cancelled. Use a new `Idempotency-Key` |
+| `tenant_abandoned` | 409 | `setTenantState` on a cancelled tenant. Nothing changes |
+| `invalid_abandon_request` | 422 | `abandonTenant` with a bad body, reason or `reference`, or a `confirm_domain` that is not this tenant's. `errors[]` gives the pointer and rule, never the value |
+| `tenant_not_abandonable` | 409 | `abandonTenant` on an active or suspended tenant. Nothing changes |
+| `tenant_busy` | 409 | A setup or a cancel of this tenant is running. Nothing changes |
+| `abandon_conflict` | 409 | An account or the IdP is tied to something outside the tenant. The tenant is still `provisioning` if the tie was found first, else `abandoned` with its clean-up pending; the domains stay reserved. A person removes the tie in Keycloak, then repeats the cancel |
+| `abandon_incomplete` | 503 | The setup is cancelled but its clean-up stopped; the domains stay reserved. Repeat the cancel. There is no `Retry-After` |
+
+`abandonTenant` also answers `503 retry_later` when Keycloak cannot be checked
+or no connection is free. Nothing has changed then.
+
+## Two-person codes (S53)
+
+Delivered by S53 ([ADR-012-A1](../adr/adr-012-a1.md)). The routes are on [Access API](access-api.md#two-person-approval-s53).
+
+| Code | Status | When |
+|---|---|---|
+| `second_approval_required` | 409 | `PUT .../access` widens access, or `PUT /tenant/settings/access-two-person` turns the rule off, while the rule is on. `reasons[]` (code and pointer) says why. Nothing written |
+| `not_widening` | 409 | A change request for a change that needs no approval |
+| `request_expired` | 409 | Approving a request past its `expires_at` |
+| `request_stale` | 409 | Approving a request whose base version is no longer the newest |
+| `request_decided` | 409 | Approving, rejecting or withdrawing a request already decided |
+| `approver_is_requester` | 403 | The requester approves their own request |
+| `approver_not_separate` | 403 | The approver cannot be shown to be another person (shared email or federated identity, missing data), or became an admin after the request |
+| `requester_not_user` | 403 | An integration files a request |
+| `masked_field` | 400 | `GET /access/explain` when the decision tests a field hidden from the asking admin; no decision, no field named |
+| `invalid_access_policy` | 422 | A non-null `ai_run_id` (until S56), pointer `/ai_run_id` |
+| `rate_limited` | 429 | A second `access:evaluate` of the tenant while one runs on the replica, with `Retry-After: 1` |

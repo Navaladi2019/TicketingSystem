@@ -24,12 +24,12 @@ erDiagram
     principals {
         uuid tenant_id PK,FK
         uuid id PK
-        text keycloak_user_id "UNIQUE (tenant_id, keycloak_user_id)"
+        text keycloak_user_id "UNIQUE (tenant_id, keycloak_user_id); NULL only for external"
         text email "nullable"
         boolean enabled
         jsonb federated_links "NULL = unknown; no default"
         timestamptz synced_at
-        text kind "user | integration; INSERT only (TICK-821)"
+        text kind "user | integration | external; INSERT only (TICK-821, TICK-1512)"
         text display_name "nullable; groupsync; never email or username (TICK-1375)"
     }
     groups {
@@ -120,8 +120,14 @@ predicate above.
 | `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
 | `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
 | `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+| `principals_external_select` | SELECT, `nava_portal` | `T AND kind = 'external'` |
+| `principals_external_insert` | INSERT, `nava_portal` | check `T AND kind = 'external'` |
+| `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`), `nava_app` | using and check `T AND kind = 'external'` |
 
-The last three are pinned in `internal/db/catalog/policy.go`.
+All but the first are pinned in `internal/db/catalog/policy.go`. The
+`principals_external_*` policies came with the [portal tables](#portal-tables-tick-1534).
+`group_members_insert` and `org_unit_members_insert` also require a principal
+that is not external.
 
 `group_members` has no UPDATE grant or policy. `UPDATE` never covers a key
 column: sync re-keys a row by deleting and inserting it, so a bug cannot
@@ -170,13 +176,20 @@ After the binding lookup (T09 Q1: 0.239 ms) has given the tenant, T17 reads
 the principal, its links and its group ids in one statement:
 
 ```sql
-SELECT p.id, p.enabled, p.federated_links,
+SELECT p.id, p.kind, p.enabled, p.federated_links,
        ARRAY(SELECT gm.group_id FROM group_members gm
              WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
              ORDER BY gm.group_id) AS groups
 FROM principals p
 WHERE p.tenant_id = $1 AND p.keycloak_user_id = $2;
 ```
+
+TICK-1513 added `p.kind` after the measurement below; it is a column of the
+same heap row, so the plan is the same. The resolver gives a tenant session
+only to the kinds `user` and `integration` (any other is a 401), and an
+`external` principal carries no groups, whatever `group_members` holds. The
+planner reads the kind too: see "The own-tickets floor" in
+[`acl-tables.md`](acl-tables.md#the-own-tickets-floor).
 
 | Query (`nava_app`) | Plan | Buffers (warm) | Time cold / warm |
 | --- | --- | --- | --- |
@@ -326,13 +339,17 @@ erDiagram
   an active tenant.
   `email_domain_release` (TICK-280, `00007_email_domain_release.sql`):
   `nava_onboard` `DELETE`, the same guard on `USING`, also pinned, so a
-  stuck provisioning tenant can free its domains (AR-036) and an active
+  stuck provisioning tenant could free its domains (since TICK-1522 only an
+  `abandoned` one, ADR-018 D9) and an active
   tenant's never move. `email_domain_onboard_select`: `nava_onboard`
-  `SELECT` on `tenant_id` alone, canonical tenant predicate. The release
+  `SELECT` on `tenant_id` and, since TICK-1489, `domain` (to check
+  `confirm_domain`, ADR-016 D8), canonical tenant predicate. The release
   (`DELETE ... WHERE tenant_id = $1`) reads `tenant_id`, and CI-2 needs the
   key readable to prove another tenant's rows are out of reach. A `DELETE`
-  that reads a column runs under both policies, so the guard holds. No
-  role has `UPDATE`.
+  that reads a column runs under both policies, so the guard holds.
+  `email_domain_list` (TICK-1489, ADR-016 D1): `nava_tenant_list` `SELECT` on
+  `tenant_id` and `domain`, `USING (true)`, every tenant, for the operator's
+  tenant list. No role has `UPDATE`.
 
 ### Release evidence (TICK-280)
 
@@ -649,6 +666,208 @@ its own, because tenants are never deleted at runtime (the same as T18a).
   To back it out, a later migration would drop the table, once no code
   reads it.
 
+## Outside users (TICK-1512)
+
+ADR-017 D1: a customer, partner, citizen or guest is a `principals` row with
+`kind = 'external'` and no Keycloak id. Migrations
+`db/migrations/20261221170000_external_principals.sql` and its validate step
+`20261221170100`; tests `internal/db/dbtest/external_principals_test.go`.
+
+| Rule | Enforced by |
+| --- | --- |
+| `external` has no Keycloak id; `user` and `integration` have one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
+| The kind is one of three, never unset | `principals_kind_check`; `NOT NULL DEFAULT 'user'` |
+| A tenant holds any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
+| Group sync never sees, changes or creates one | the policies under "Policies and grants" (TICK-1510) |
+| **Only `nava_portal` can create one** | `principals_insert` refuses the kind; `principals_external_insert` allows nothing else (`TestTICK1512NobodyCreatesAnExternalPrincipal`, every role in `db/grants.yaml`) |
+| None is ever in a group or an org unit | `group_members_insert` and `org_unit_members_insert` refuse the kind; no role may UPDATE a membership's principal (`TestTICK1534OutsideUsersJoinNoGroup`) |
+
+`nava_worker` may read `kind`, beside `tenant_id`, `id` and `deleted_at`.
+
+**No rollback after the first outside user.** Down refuses while an external
+row exists. Switch outside access off instead, and fix forward.
+
+### `external_access_settings` (ADR-017 D14)
+
+```mermaid
+erDiagram
+    tenants ||--o| external_access_settings : "tenant_id"
+    external_access_settings {
+        uuid tenant_id PK,FK
+        bigint version "1 on insert"
+        jsonb doc "an object, checked in Go"
+    }
+```
+
+At most one row per tenant; **no row means everything is off**. The part of
+`doc` read in S69 (S70 adds keys; a key S69 does not read is ignored):
+
+```json
+{"enabled": false, "types": {"<entity type key>": {"read": ["<field>"], "write": ["<field>"]}}}
+```
+
+`nava_app` holds SELECT, INSERT and UPDATE (`version`, `doc`) and
+`nava_portal` SELECT (TICK-1534), each under the tenant predicate; there is no DELETE. Every write needs an audit
+entry with subject type `external_access_settings` and the tenant id as
+subject, checked at commit. The primary key serves the only lookup, by
+`tenant_id`, so there is no other index.
+
+**Reader (TICK-1514):** `externalaccess.Load(ctx, tx)` in
+`internal/externalaccess/settings.go`, on every outside user's request, never
+cached. It returns the document as stored (`ParseSettings`, shared with the
+publish checks of TICK-1515): keys it does not read are ignored, a wrong type
+is an error. Outside users' requests ask `Settings.ExposedTypes()` or
+`Settings.Type()`, which expose nothing while `enabled` is false.
+
+## Portal tables (TICK-1534)
+
+ADR-017 D3, D4, D7 and ADR-017-E2: how an outside user signs in on a tenant's
+own address. Migrations `db/migrations/20261224100000_portal_tables.sql` and
+its validate step `20261224100100`; tests
+`internal/db/dbtest/portal_tables_test.go`.
+
+```mermaid
+erDiagram
+    tenants ||--o{ portal_address : "tenant_id"
+    tenants ||--o{ external_customer : "tenant_id"
+    external_customer ||--o{ external_customer_domain : "tenant_id, customer_id"
+    external_customer |o--o{ external_identity : "tenant_id, customer_id"
+    external_customer |o--o{ external_invitation : "tenant_id, customer_id"
+    principals ||--o{ external_identity : "tenant_id, principal_id, kind = external"
+    external_identity ||--o{ external_session : "tenant_id, identity_id"
+    external_identity ||--o{ external_consent : "tenant_id, identity_id"
+    tenants ||--o{ external_challenge : "tenant_id"
+    tenants ||--o{ external_code_day : "tenant_id"
+    tenants ||--o{ external_bot_proof : "tenant_id"
+    portal_address {
+        text host PK "lower-case ASCII, used once for ever"
+        uuid tenant_id FK "one live address per tenant"
+        timestamptz retired_at
+    }
+    external_customer {
+        uuid tenant_id PK,FK
+        uuid id PK
+        text name
+        boolean enabled
+        bigint version
+    }
+    external_customer_domain {
+        uuid tenant_id PK
+        text domain PK
+        uuid customer_id FK
+    }
+    external_identity {
+        uuid tenant_id PK
+        uuid id PK
+        uuid principal_id FK
+        text principal_kind FK "always external"
+        text method UK "email, oidc or guest"
+        uuid connection_id UK "set exactly for oidc; FK in S71"
+        text subject UK
+        uuid customer_id FK
+        text email_domain
+        text state "unused, pending, active or retired"
+        timestamptz created_at
+    }
+    external_invitation {
+        uuid tenant_id PK,FK
+        uuid id PK
+        text email "lower case; one open per address"
+        uuid customer_id FK
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz used_at
+        timestamptz withdrawn_at
+    }
+    external_challenge {
+        uuid tenant_id PK,FK
+        uuid id PK
+        text address_key
+        bytea code_hmac "32 bytes"
+        bytea browser_hash "32 bytes"
+        integer attempts
+        boolean over_limit
+        timestamptz created_at "the database's clock; no role may set it"
+        timestamptz expires_at
+        timestamptz used_at
+    }
+    external_code_day {
+        uuid tenant_id PK,FK
+        date day PK
+        integer new_codes
+        integer all_codes
+    }
+    external_bot_proof {
+        uuid tenant_id PK,FK
+        bytea proof_hash PK "32 bytes"
+        timestamptz expires_at
+    }
+    external_session {
+        uuid tenant_id PK
+        bytea token_hash PK "32 bytes; never the token"
+        uuid identity_id FK
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz idle_at
+    }
+    external_consent {
+        uuid tenant_id PK
+        uuid identity_id PK,FK
+        text version PK
+        timestamptz accepted_at
+    }
+```
+
+| Rule | Enforced by |
+| --- | --- |
+| An identity never points at staff | `external_identity_principal_fkey` on `(tenant_id, principal_id, principal_kind)` and `principal_kind = 'external'` |
+| One identity per method and subject, even with no `connection_id` | `external_identity_subject_key`, `UNIQUE NULLS NOT DISTINCT`; two first sign-ins at once give one row and one 23505 |
+| No session is longer than 168 hours | `external_session_length_check` on `created_at`, which no role may set (`TestTICK1536SessionCap`) |
+| A host is never reused or moved | primary key `host`; no role holds DELETE, or UPDATE of `host` or `tenant_id` |
+| One live address per tenant, one open invitation per address | partial unique indexes `portal_address_one_live`, `external_invitation_one_open` |
+
+### Who may do what
+
+Every table is under `FORCE ROW LEVEL SECURITY` with plain tenant policies.
+Two sets of policies cross tenants, both allow-listed:
+`portal_address_lookup` and the six purge policies.
+
+| Table | `nava_portal` | `nava_app` | Others |
+| --- | --- | --- | --- |
+| `portal_address` | SELECT `host`, `tenant_id` of every live host (`portal_address_lookup`) | SELECT | `nava_onboard`: SELECT, INSERT, UPDATE `retired_at` |
+| `external_customer` | SELECT | SELECT, INSERT, UPDATE `name`, `enabled`, `version` | |
+| `external_customer_domain` | SELECT | SELECT, INSERT, DELETE | |
+| `external_identity` | SELECT, INSERT | SELECT, UPDATE `state` | `nava_erasure`: DELETE |
+| `external_invitation` | SELECT, UPDATE `used_at` | SELECT, INSERT, UPDATE `used_at`, `withdrawn_at` | `nava_erasure`: DELETE |
+| `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
+| `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
+| `external_bot_proof` | INSERT | | `nava_purge`: DELETE |
+| `external_session` | SELECT `tenant_id`, `token_hash`; INSERT (not `created_at`), DELETE | SELECT, UPDATE `idle_at`, DELETE | `nava_erasure`, `nava_purge`: DELETE |
+| `external_consent` | SELECT, INSERT | SELECT | `nava_erasure`: DELETE |
+
+`nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
+`external_access_settings`, and reads and creates external `principals`.
+`TestTICK1534GrantsAreExactlyThese` holds the whole list, column by column.
+
+- **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO
+  NOTHING` with no conflict target and no `RETURNING`, and 0 affected rows.
+  Naming the columns would need SELECT.
+- **Audit.** A change of `external_customer` or a domain needs an
+  `external_customer` entry, and a new or retired `portal_address` a platform
+  entry for its tenant, both checked at COMMIT. The other tables are exempt in
+  `db/audited-tables.yaml`; `nava-core`'s routes write `external_user` and
+  `external_invitation` entries themselves.
+- **Clean-up.** `nava-purge` deletes challenges 24 hours after `created_at`,
+  and bot proofs and sessions at `expires_at`. Each has a plain index on that
+  column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,
+  `external_session_purge_expires`). Invitations, daily counts and consents stay.
+
+No timing has been measured on these tables. `nava-portal` writes them
+(`internal/portal`, TICK-1536).
+
+**Going back.** Down refuses while an outside user, a portal address, or an
+audit entry about a customer, outside user or invitation exists.
+
 ## Integration principals (TICK-821)
 
 ADR-007 D4: a host backend calls the API with `client_credentials` on a
@@ -678,7 +897,7 @@ not read the registry).
 
 A user whose name matches no registry row is a person (`kind = 'user'`), as
 before ADR-007. Sync writes `kind` on INSERT only: `nava_groupsync` has no
-UPDATE on it, and `principals_kind_check` admits only the two values. A
+UPDATE on it, and no policy lets it write a third kind, `external`. A
 recorded row whose kind differs from the derived one (for example, a service
 account synced before its client was registered) is never rewritten. Sync
 tombstones it, drops its memberships and reports it with the refusals below;

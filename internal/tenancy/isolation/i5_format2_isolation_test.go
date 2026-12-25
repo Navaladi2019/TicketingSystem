@@ -279,12 +279,12 @@ func i5F2WorldSetsMatch(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5F2
 	}
 	pol := &authz.Policy{EntityDefinitionID: w.Definition, Version: 1, Document: doc}
 	seen := map[uuid.UUID]bool{}
-	principals := []identity.Principal{{TenantID: w.Tenant}}
+	principals := []identity.Principal{{TenantID: w.Tenant, Kind: identity.PrincipalKindUser}}
 	for _, c := range cases {
 		for _, p := range c.Principals {
 			if !seen[p.PrincipalID] {
 				seen[p.PrincipalID] = true
-				principals = append(principals, identity.Principal{TenantID: w.Tenant, PrincipalID: p.PrincipalID})
+				principals = append(principals, identity.Principal{TenantID: w.Tenant, PrincipalID: p.PrincipalID, Kind: identity.PrincipalKindUser})
 			}
 		}
 	}

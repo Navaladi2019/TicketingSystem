@@ -151,6 +151,20 @@ func TestContrastFailures(t *testing.T) {
 	}
 }
 
+// ADR-007-E2: button text must stay readable while the button is hovered.
+func TestContrastHoverPair(t *testing.T) {
+	light := map[string]string{"color-accent": "#ffd400", "color-on-accent": "#000000"}
+	fs := Contrast(Theme{Light: light})
+	want := Failure{ModeLight, "on-accent/accent-hover", 2.38, 4.5}
+	if len(fs) != 1 || fs[0] != want {
+		t.Fatalf("failures %v, want only %v", fs, want)
+	}
+	light["color-accent-hover"] = "#e6bf00"
+	if fs := Contrast(Theme{Light: light}); len(fs) != 0 {
+		t.Fatalf("with a readable hover colour: %v", fs)
+	}
+}
+
 func TestLightNeverFillsDark(t *testing.T) {
 	// A light-only theme that is fine in light cannot fail dark, and dark values stay the defaults.
 	th := Theme{Light: map[string]string{"color-bg": "#ffffff", "color-text": "#000000"}}
@@ -237,7 +251,7 @@ func TestEveryPairFailsInBothModes(t *testing.T) {
 			}
 		}
 	}
-	if len(Pairs()) != 14 {
-		t.Errorf("%d pairs, want 14", len(Pairs()))
+	if len(Pairs()) != 15 {
+		t.Errorf("%d pairs, want 15", len(Pairs()))
 	}
 }

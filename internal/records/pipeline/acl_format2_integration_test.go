@@ -71,10 +71,10 @@ func TestFormat2TreesAgreeInSQLAndGo(t *testing.T) {
 		})},
 	}
 	principals := map[string]identity.Principal{
-		"u1 in g1":       {TenantID: w.f.id, PrincipalID: w.u1, Groups: []uuid.UUID{w.g1}},
-		"u1 in no group": {TenantID: w.f.id, PrincipalID: w.u1},
-		"u2 in g2, g3":   {TenantID: w.f.id, PrincipalID: w.u2, Groups: []uuid.UUID{w.g2, w.g3}},
-		"no principal":   {TenantID: w.f.id, Groups: []uuid.UUID{w.g1}},
+		"u1 in g1":       {TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}},
+		"u1 in no group": {TenantID: w.f.id, PrincipalID: w.u1, Kind: identity.PrincipalKindUser},
+		"u2 in g2, g3":   {TenantID: w.f.id, PrincipalID: w.u2, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g2, w.g3}},
+		"no principal":   {TenantID: w.f.id, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{w.g1}},
 	}
 	proper := 0
 	for pn, pol := range policies {

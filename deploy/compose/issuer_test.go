@@ -48,6 +48,11 @@ func keyVars() []string { return []string{"NAVA_OIDC_FETCH_BASE_URL"} }
 // realmPath is appended to KC_HOSTNAME to make the realm's iss.
 const realmPath = "/realms/nava"
 
+// operatorRealmPath is the operators' realm (ADR-016 D12). Only nava-onboard
+// trusts it, in NAVA_OIDC_ISSUERS and NAVA_OPERATORS, and every operator entry
+// must name it, never the customers' realm.
+const operatorRealmPath = "/realms/nava-operators"
+
 func splitList(v string) []string {
 	var out []string
 	for p := range strings.SplitSeq(v, ",") {
@@ -129,6 +134,7 @@ func checkIssuers(files map[string]composeFile, base string) []string {
 		return []string{base + ": keycloak sets no KC_HOSTNAME, so there is no pinned issuer"}
 	}
 	pinRaw, pin := host+realmPath, resolve(host)+realmPath
+	opRaw, opPin := host+operatorRealmPath, resolve(host)+operatorRealmPath
 
 	names := make([]string, 0, len(files))
 	for f := range files {
@@ -169,6 +175,16 @@ func checkIssuers(files map[string]composeFile, base string) []string {
 					errs = append(errs, fmt.Sprintf("%s: %s sets %s empty, want the pinned issuer %q", f, name, k, pin))
 				}
 				for _, iss := range issuers {
+					if name == "nava-onboard" && (k == "NAVA_OIDC_ISSUERS" || k == "NAVA_OPERATORS") && resolve(iss) == opPin {
+						if iss != opRaw {
+							errs = append(errs, fmt.Sprintf("%s: %s %s is %q, want it written as %q so it follows KC_HOSTNAME", f, name, k, iss, opRaw))
+						}
+						continue
+					}
+					if k == "NAVA_OPERATORS" && resolve(iss) == pin {
+						errs = append(errs, fmt.Sprintf("%s: %s NAVA_OPERATORS names the customers' issuer %q, want the operators' realm %q", f, name, resolve(iss), opPin))
+						continue
+					}
 					if resolve(iss) != pin {
 						errs = append(errs, fmt.Sprintf("%s: %s %s trusts %q, want the pinned issuer %q", f, name, k, resolve(iss), pin))
 					} else if iss != pinRaw {
@@ -252,8 +268,8 @@ func TestCheckIssuersCatchesDrift(t *testing.T) {
 			"keycloak":  {Env: map[string]string{"KC_HOSTNAME": host}},
 			"nava-core": {Env: map[string]string{"NAVA_OIDC_ISSUERS": pin, "NAVA_OIDC_FETCH_BASE_URL": "http://keycloak:8080"}},
 			"nava-onboard": {Env: map[string]string{
-				"NAVA_OIDC_ISSUERS": pin, "NAVA_OIDC_FETCH_BASE_URL": "http://keycloak:8080",
-				"NAVA_ONBOARD_ISSUER": pin, "NAVA_OPERATORS": pin + "|00000000-0000-4000-8000-00000000f001",
+				"NAVA_OIDC_ISSUERS": pin + "," + host + operatorRealmPath, "NAVA_OIDC_FETCH_BASE_URL": "http://keycloak:8080",
+				"NAVA_ONBOARD_ISSUER": pin, "NAVA_OPERATORS": host + operatorRealmPath + "|00000000-0000-4000-8000-00000000f101",
 			}},
 			"nava-worker": {Env: map[string]string{"NAVA_LOG_FORMAT": "json"}},
 		}}
@@ -278,6 +294,12 @@ func TestCheckIssuersCatchesDrift(t *testing.T) {
 		{"operator issuer differs", func(f map[string]composeFile) {
 			f["compose.yaml"]["nava-onboard"].Env["NAVA_OPERATORS"] = "http://keycloak:8080/realms/nava|x"
 		}, "nava-onboard NAVA_OPERATORS trusts"},
+		{"nava-core trusts the operators' realm", func(f map[string]composeFile) {
+			f["compose.yaml"]["nava-core"].Env["NAVA_OIDC_ISSUERS"] = pin + "," + host + operatorRealmPath
+		}, "nava-core NAVA_OIDC_ISSUERS trusts"},
+		{"operator entry in the customers' realm", func(f map[string]composeFile) {
+			f["compose.yaml"]["nava-onboard"].Env["NAVA_OPERATORS"] = pin + "|x"
+		}, "NAVA_OPERATORS names the customers' issuer"},
 		{"issuer removed from a known validator", func(f map[string]composeFile) {
 			delete(f["compose.yaml"]["nava-onboard"].Env, "NAVA_OIDC_ISSUERS")
 		}, "nava-onboard validates tokens but sets no NAVA_OIDC_ISSUERS"},

@@ -36,13 +36,19 @@ var (
 	principalA = uuid.MustParse("0a000000-0000-4000-8000-0000000003a1")
 )
 
-const secretToken = "eyJsecret.token-body.signature"
+const (
+	secretToken    = "eyJsecret.token-body.signature"
+	suspendedToken = "eyJsuspended.token-body.signature"
+)
 
 type resolver struct{}
 
 func (resolver) Resolve(_ context.Context, raw string) (identity.Principal, error) {
 	if raw == secretToken {
-		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{}}, nil
+		return identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{}}, nil
+	}
+	if raw == suspendedToken {
+		return identity.Principal{}, fmt.Errorf("%w: tenant suspended", identity.ErrTenantSuspended)
 	}
 	return identity.Principal{}, fmt.Errorf("%w: signature", identity.ErrInvalidToken)
 }
@@ -186,6 +192,28 @@ func TestRefusalLogsNoToken(t *testing.T) {
 	}
 }
 
+// ADR-016 D5: a suspended tenant's request never reaches the handler. It is
+// logged as a refusal with the fixed reason, no token, at INFO and not as a
+// server error.
+func TestSuspendedTenantIsRefusedAndLogged(t *testing.T) {
+	t.Parallel()
+	s := newStack(t)
+	rec := s.get(t, http.Header{"Authorization": {"Bearer " + suspendedToken}})
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"tenant_suspended"`) {
+		t.Fatalf("= %d %s, want 403 tenant_suspended", rec.Code, rec.Body)
+	}
+	if len(s.seen) != 0 {
+		t.Error("the handler ran for a suspended tenant")
+	}
+	out := s.logs.String()
+	if strings.Contains(out, suspendedToken) || strings.Contains(out, `"level":"ERROR"`) {
+		t.Errorf("log carries the token or an error: %s", out)
+	}
+	if !strings.Contains(out, `"reason":"tenant_suspended: tenant suspended"`) {
+		t.Errorf("no refusal line with the fixed reason: %s", out)
+	}
+}
+
 // TICK-93 CI-2: inbound baggage naming tenant B, with a token for tenant A,
 // runs as tenant A, and the baggage never reaches the request context.
 func TestForgedBaggageIsNotInTheContext(t *testing.T) {
@@ -214,6 +242,7 @@ func TestMetricHasNoTenantAttribute(t *testing.T) {
 	s.get(t, http.Header{"Authorization": {"Bearer " + secretToken}})
 	s.get(t, http.Header{"Authorization": {"Bearer nope"}})
 	s.get(t, http.Header{})
+	s.get(t, http.Header{"Authorization": {"Bearer " + suspendedToken}})
 	var rm metricdata.ResourceMetrics
 	if err := s.reader.Collect(t.Context(), &rm); err != nil {
 		t.Fatal(err)
@@ -235,8 +264,8 @@ func TestMetricHasNoTenantAttribute(t *testing.T) {
 			}
 		}
 	}
-	if got["ok"] != 1 || got["invalid_token"] != 2 {
-		t.Errorf("nava.auth.requests = %v, want ok 1, invalid_token 2", got)
+	if got["ok"] != 1 || got["invalid_token"] != 2 || got["tenant_suspended"] != 1 {
+		t.Errorf("nava.auth.requests = %v, want ok 1, invalid_token 2, tenant_suspended 1", got)
 	}
 }
 

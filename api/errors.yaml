@@ -12,6 +12,14 @@ codes:
     status: 401
     title: Invalid token
     detail: The access token is missing, expired or invalid.
+  - code: tenant_suspended
+    status: 403
+    title: Organization suspended
+    detail: Your organization's access is suspended. Contact your administrator.
+  - code: external_not_allowed
+    status: 403
+    title: Not available
+    detail: This operation is not available to outside users.
   - code: idempotency_key_reuse
     status: 409
     title: Idempotency key reused
@@ -24,6 +32,22 @@ codes:
     status: 403
     title: Origin not allowed
     detail: The Origin of the request is not on the allowed origins of this client.
+  - code: bot_proof_refused
+    status: 403
+    title: Check not passed
+    detail: The puzzle was not solved, has expired or was already used. Get a new one and try again.
+  - code: code_refused
+    status: 401
+    title: Code not accepted
+    detail: The code is wrong, has expired or was already used. Ask for a new one.
+  - code: consent_required
+    status: 422
+    title: Consent required
+    detail: Accept the current consent text to sign in. No try was used.
+  - code: invalid_email
+    status: 422
+    title: Not an email address
+    detail: The email address is not one a code can be sent to.
   - code: forbidden
     status: 403
     title: Forbidden
@@ -40,6 +64,14 @@ codes:
     status: 409
     title: Onboarding conflict
     detail: The organization or identity provider for this tenant already exists and cannot be reused.
+  - code: onboarding_tenant_suspended
+    status: 409
+    title: Tenant suspended
+    detail: The tenant this request onboarded is suspended. Nothing was changed. Reactivate the tenant instead.
+  - code: onboarding_abandoned
+    status: 409
+    title: Onboarding was cancelled
+    detail: This request's setup was cancelled. Use a new Idempotency-Key.
   - code: idempotency_in_flight
     status: 409
     title: Request in progress
@@ -139,7 +171,7 @@ codes:
   - code: masked_field
     status: 400
     title: Masked field
-    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you. See errors for the field.
+    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you, or the access decision you asked to explain tests such a field. See errors for the field, when the request named it.
   - code: field_not_writable
     status: 422
     title: Field not writable
@@ -160,6 +192,18 @@ codes:
     status: 409
     title: Audit chain is alive
     detail: The tenant's audit seal lineage is still running, so it cannot be reseeded. Retry when its next run is more than 10 minutes overdue.
+  - code: date_sweep_alive
+    status: 409
+    title: Date sweep is running
+    detail: The tenant's date sweep chain is still running, so it cannot be restarted. Retry when its next run is more than 10 minutes overdue. Nothing was written.
+  - code: date_sweep_absent
+    status: 409
+    title: No date sweep to restart
+    detail: The tenant has no date sweep chain, either because it never had a date trigger or because its chain ended. Publishing a workflow with a date trigger starts one. Nothing was written.
+  - code: trigger_reference
+    status: 422
+    title: A date trigger uses this field
+    detail: The new version of the entity type removes, no longer flags x-nava-filterable, or no longer gives format date to a field that the current version of a workflow with a date.due trigger uses. Nothing was written. See errors for the field and the workflow's key; publish the workflow's new version first.
   - code: filterable_field_not_top_level
     status: 422
     title: Filterable field not top-level
@@ -232,6 +276,38 @@ codes:
     status: 422
     title: Invalid tenant limits
     detail: The tenant limits request is not accepted. Nothing was changed. See errors for the field.
+  - code: invalid_tenant_state_change
+    status: 422
+    title: Invalid tenant state change
+    detail: The tenant state change is not accepted. Nothing was changed. See errors for the failing fields.
+  - code: tenant_provisioning
+    status: 409
+    title: Tenant still provisioning
+    detail: The tenant is still being onboarded, so its state cannot be changed. Nothing was changed.
+  - code: tenant_abandoned
+    status: 409
+    title: Tenant setup was cancelled
+    detail: The tenant's setup was cancelled, so its state cannot be changed. Nothing was changed.
+  - code: invalid_abandon_request
+    status: 422
+    title: Invalid cancel request
+    detail: The request to cancel the setup is not accepted. Nothing was changed. See errors for the failing fields.
+  - code: tenant_not_abandonable
+    status: 409
+    title: Tenant is live
+    detail: The tenant's setup finished, so it cannot be cancelled. Nothing was changed.
+  - code: tenant_busy
+    status: 409
+    title: Tenant setup is running
+    detail: A setup or a cancel of this tenant is running. Nothing was changed. Try again when it has ended.
+  - code: abandon_conflict
+    status: 409
+    title: Cancel needs a manual step
+    detail: An account or the identity provider of this tenant is tied to something outside it, so it was not removed. Remove the tie in Keycloak, then repeat the cancel.
+  - code: abandon_incomplete
+    status: 503
+    title: Cancel not finished
+    detail: The setup is cancelled but its clean-up did not finish. The email domains stay reserved. Repeat the cancel.
   - code: invalid_field_index_change
     status: 422
     title: Invalid field index change
@@ -268,6 +344,14 @@ codes:
     status: 422
     title: Invalid embedding client request
     detail: The request body is not strict JSON, or names a tenant in display_name, or asks for a kind not served yet. See errors for the failing pointer. Nothing was created.
+  - code: external_unique_field
+    status: 422
+    title: Unique field exposed to outside users
+    detail: The type has a property marked x-nava-unique that the tenant's external access settings let outside users write. Nothing was written. Remove the property from the type's write list, or from the schema.
+  - code: external_requester_missing
+    status: 422
+    title: No requester column for a type outside users can reach
+    detail: The type is listed in the tenant's external access settings and does not map a property to the requester column, so its tickets would have no owner. Nothing was written.
   - code: embedding_client_not_registered
     status: 404
     title: Host app not registered
@@ -280,3 +364,71 @@ codes:
     status: 422
     title: Embedding client body invalid
     detail: The request body is not strict JSON. See errors for the failing member. Nothing was written.
+  - code: second_approval_required
+    status: 409
+    title: Second approval required
+    detail: The change widens access and needs a change request that another tenant admin approves. Nothing was written.
+  - code: not_widening
+    status: 409
+    title: No approval needed
+    detail: The change does not widen access, so it needs no change request.
+  - code: approver_is_requester
+    status: 403
+    title: Approver is the requester
+    detail: Another tenant admin must approve this change request.
+  - code: approver_not_separate
+    status: 403
+    title: Approver is not separate from the requester
+    detail: The approver cannot be shown to be a different person from the requester, or became an admin after the request was filed.
+  - code: requester_not_user
+    status: 403
+    title: Requester is not a person
+    detail: Only a person can file a change request.
+  - code: request_expired
+    status: 409
+    title: Change request expired
+    detail: The change request has expired. File a new one.
+  - code: request_stale
+    status: 409
+    title: Change request is stale
+    detail: What the change request was filed against has changed. File a new one.
+  - code: request_decided
+    status: 409
+    title: Change request already decided
+    detail: The change request is already approved, rejected or withdrawn.
+  - code: invalid_external_access
+    status: 422
+    title: Outside-access request invalid
+    detail: The body has a value that is not accepted. See errors for each pointer and rule. Nothing was written.
+  - code: method_not_available
+    status: 422
+    title: Sign-in method not available
+    detail: This release does not serve this sign-in method yet. See errors for the pointer. Nothing was written.
+  - code: public_domain
+    status: 422
+    title: Public mail domain
+    detail: A public mail provider belongs to no company. Allow public domains in the outside-access settings first. Nothing was written.
+  - code: domain_taken
+    status: 409
+    title: Domain already accepted
+    detail: Another customer of this tenant has one of these domains. Nothing was written.
+  - code: already_invited
+    status: 409
+    title: Already invited
+    detail: This address has a live invitation. Withdraw it to invite them again. Nothing was written.
+  - code: not_pending
+    status: 409
+    title: Not waiting for approval
+    detail: This person is not waiting for approval.
+  - code: invalid_portal_address
+    status: 422
+    title: Support address request invalid
+    detail: The body has a value that is not accepted. See errors for the pointer and rule. Nothing was written.
+  - code: host_taken
+    status: 409
+    title: Address already used
+    detail: This address is or was in use. An address is never given out twice.
+  - code: tenant_has_address
+    status: 409
+    title: Tenant has an address
+    detail: The tenant has a live support address. Retire it first.

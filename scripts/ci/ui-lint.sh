@@ -12,4 +12,6 @@ npm run --silent test -w @nava/tokens
 npm run --silent lint
 npm run --silent test -w @nava/ui
 npm run --silent typecheck -w @nava/console
+npm run --silent typecheck -w @nava/operator-console
+npm run --silent typecheck -w @nava/portal
 node --test console/test/*.test.mjs

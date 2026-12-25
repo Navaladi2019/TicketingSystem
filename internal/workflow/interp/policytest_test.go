@@ -53,7 +53,7 @@ func TestNextStepPolicyTest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			v, f := policyVersion(t)
 			rec := uuid.New()
-			a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Policies: tc.policies}
+			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Policies: tc.policies}
 			d, err := a.NextStep(tenantCtx(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: rec, Step: f.id(t, "is_high")})
 			if err != nil {
 				t.Fatal(err)
@@ -77,7 +77,7 @@ func TestNextStepPolicyTestFailsClosed(t *testing.T) {
 	}
 	t.Run("no tester", func(t *testing.T) {
 		v, f := policyVersion(t)
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}}
 		d, err := a.NextStep(tenantCtx(), ref(t, f))
 		if err != nil || d.Step != f.id(t, "done") {
 			t.Errorf("directive %+v err %v, want the else arm (done)", d, err)
@@ -86,21 +86,21 @@ func TestNextStepPolicyTestFailsClosed(t *testing.T) {
 	t.Run("record not found", func(t *testing.T) {
 		v, f := policyVersion(t)
 		p := &fakePolicies{err: fmt.Errorf("%w: record", interp.ErrNotFound)}
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: p}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: p}
 		_, err := a.NextStep(tenantCtx(), ref(t, f))
 		wantRejected(t, err, workerguard.RejectNotFound)
 	})
 	t.Run("forbidden", func(t *testing.T) {
 		v, f := policyVersion(t)
 		p := &fakePolicies{err: fmt.Errorf("%w: tenant", interp.ErrForbidden)}
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: p}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: p}
 		_, err := a.NextStep(tenantCtx(), ref(t, f))
 		wantRejected(t, err, workerguard.RejectForbidden)
 	})
 	t.Run("store failure is retryable and leaks no text", func(t *testing.T) {
 		v, f := policyVersion(t)
 		boom := errors.New("connection reset")
-		a := &interp.Activities{Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: &fakePolicies{err: boom}}
+		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}, Policies: &fakePolicies{err: boom}}
 		d, err := a.NextStep(tenantCtx(), ref(t, f))
 		if !errors.Is(err, boom) || d.Step != uuid.Nil {
 			t.Errorf("directive %+v err %v, want the store error and no directive", d, err)

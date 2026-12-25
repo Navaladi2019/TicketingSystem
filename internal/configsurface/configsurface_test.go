@@ -413,3 +413,57 @@ func TestDeprecatedItem(t *testing.T) {
 		t.Errorf("deprecated timer, unlisted: %q", got)
 	}
 }
+
+// P19-01 (ADR-019 D10, D11): every trigger_on value and the trigger's when
+// have their own fixture, and the test names the one that is missing.
+func TestStillAcceptedNamesMissingTriggerFixtures(t *testing.T) {
+	fixtures := slices.DeleteFunc(realFixtures(t), func(f fixtureResult) bool {
+		return f.name == "workflow/date.due.json" || f.name == "workflow/when.json"
+	})
+	got := stillAccepted(realInventory(t), fixtures)
+	for _, want := range []string{
+		"no fixture: workflow.trigger_on/date.due; add testdata/fixtures/workflow/date.due.json",
+		"no fixture: workflow.trigger_fields/when; add testdata/fixtures/workflow/when.json",
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("stillAccepted = %q, want %q", got, want)
+		}
+	}
+}
+
+// The trigger members and the when node keys are surface: a new one in
+// schema.json must be listed, and the fixtures must use every listed one.
+func TestTriggerAndWhenSurface(t *testing.T) {
+	src := realSurface(t)
+	for _, it := range []string{
+		"workflow.trigger_on/date.due",
+		"workflow.trigger_fields/when", "workflow.trigger_fields/field", "workflow.trigger_fields/offset",
+		"workflow.when_nodes/all", "workflow.when_nodes/any", "workflow.when_nodes/not", "workflow.when_nodes/field",
+	} {
+		if !src[it] {
+			t.Errorf("schema.json surface lacks %s", it)
+		}
+	}
+	b := mutateSchema(t, func(root map[string]any) {
+		w := root["$defs"].(map[string]any)["when"].(map[string]any)["properties"].(map[string]any)
+		w["linked"] = true
+	})
+	s, err := workflowSurface(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := unlisted(realInventory(t).listed(), s); !slices.Contains(got, "unlisted: workflow.when_nodes/linked; add it to inventory.json") {
+		t.Errorf("unlisted = %q, want workflow.when_nodes/linked", got)
+	}
+	// when.json uses every node key and the ops of its leaves.
+	for _, f := range realFixtures(t) {
+		if f.name != "workflow/when.json" {
+			continue
+		}
+		for _, it := range []string{"workflow.when_nodes/all", "workflow.when_nodes/any", "workflow.when_nodes/not", "workflow.when_nodes/field", "workflow.condition_ops/in"} {
+			if !f.uses[it] {
+				t.Errorf("when.json does not use %s", it)
+			}
+		}
+	}
+}

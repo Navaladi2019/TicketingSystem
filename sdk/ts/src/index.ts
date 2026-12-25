@@ -9,10 +9,12 @@ export function createRawClient(baseUrl: string, fetch?: typeof globalThis.fetch
 }
 
 export { createClient } from "./client.ts";
-export type { ClientOptions, ListOptions, NavaClient, NavaRecord, RangeFilter, EmptyFilter, GroupList, RecordPage, EntityTypeVersion, Me, MyTimeZone, PrincipalName, TenantTimeZone, RecordHistory, AuditEntryList, AuditListOptions, EntityTypeSummary, EntityTypeList, Capabilities, Comment, CommentList, RecordChange, RecordTransition, RecordTransitioned } from "./client.ts";
+export type { ClientOptions, ListOptions, NavaClient, NavaRecord, RangeFilter, EmptyFilter, GroupList, RecordPage, EntityTypeVersion, Me, MyTimeZone, PrincipalName, TenantTimeZone, TenantTheme, RecordHistory, AuditEntryList, AuditListOptions, EntityTypeSummary, EntityTypeList, Capabilities, Comment, CommentList, RecordChange, RecordTransition, RecordTransitioned, AuditExportOptions, AuditExport, BackfillFailureList, BackfillStatus, AccessPolicy, AccessExplanation, AccessEvaluation, AccessImpact, AccessChangeRequest, AccessChangeRequestList, AccessChangeReason, TenantAccessTwoPerson, CreateEntityTypeBody } from "./client.ts";
 export { PRINCIPALS_MAX_IDS } from "./client.ts";
 export { NavaProblem, VersionConflict, RateLimited } from "./errors.ts";
-export type { FieldError } from "./errors.ts";
+export type { FieldError, ChangeReason } from "./errors.ts";
 export { SDK_VERSION } from "./version.ts";
 export { describeTotal } from "./total.ts";
 export type { TotalState, TotalView } from "./total.ts";
+export { createPortalClient } from "./portal.ts";
+export type { PortalClient, PortalClientOptions, PortalConfig, PortalPuzzle, PortalSignIn } from "./portal.ts";

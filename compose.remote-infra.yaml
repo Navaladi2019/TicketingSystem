@@ -57,6 +57,10 @@ services:
     labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
     environment:
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+  nava-portal:
+    labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
+    environment:
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
   nava-relay:
     labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
     environment:

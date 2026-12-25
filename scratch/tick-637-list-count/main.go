@@ -73,7 +73,7 @@ func shareHeavy() *authz.Policy {
 
 func scenarios(t uuid.UUID) []scenario {
 	p := func(user int, groups ...int) identity.Principal {
-		pr := identity.Principal{TenantID: t, PrincipalID: id(t, "u", user)}
+		pr := identity.Principal{TenantID: t, PrincipalID: id(t, "u", user), Kind: identity.PrincipalKindUser}
 		for _, g := range groups {
 			pr.Groups = append(pr.Groups, id(t, "g", g))
 		}

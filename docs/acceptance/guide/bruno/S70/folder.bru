@@ -1,0 +1,8 @@
+meta {
+  name: S70 outside access: settings, customers, invitations, addresses
+  seq: 46
+}
+
+docs {
+  Story S70, TICK-1505 (ADR-017 D6, D7, D13, D14; API TICK-1537). Needs `tools/seed.sh` and `tools/tunnels.sh up`. Outside access stays off, the invitation is withdrawn and the support address retired, so the folder can run again; its two customers stay. No outside user exists until nava-portal signs one in, so approving, disabling and enabling one is asserted in CI (`TestExternalUsers`).
+}

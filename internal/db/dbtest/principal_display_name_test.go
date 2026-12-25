@@ -62,9 +62,11 @@ func TestTICK1375PrincipalDisplayName(t *testing.T) {
 	if n, err := execIn(sync, tenantA, "UPDATE principals SET display_name = 'x' WHERE tenant_id = $1", tenantB); err != nil || n != 0 {
 		t.Errorf("nava_groupsync sets another tenant's display_name: %d rows, %v; want 0, nil", n, err)
 	}
-	_, err := execIn(app, tenantA, "UPDATE principals SET display_name = 'x' WHERE tenant_id = $1", tenantA)
-	wantSQLState(t, "nava_app updates display_name", err, "42501")
-	err = inTenantTx(app, tenantA, func(tx pgx.Tx) error {
+	// Since TICK-1534 nava_app may update the column, on outside users only.
+	if n, err := execIn(app, tenantA, "UPDATE principals SET display_name = 'x' WHERE tenant_id = $1", tenantA); err != nil || n != 0 {
+		t.Errorf("nava_app sets a member of staff's display_name: %d rows, %v; want 0, nil", n, err)
+	}
+	err := inTenantTx(app, tenantA, func(tx pgx.Tx) error {
 		var got *string
 		if err := tx.QueryRow(t.Context(), "SELECT display_name FROM principals WHERE tenant_id = $1", tenantA).Scan(&got); err != nil {
 			return err

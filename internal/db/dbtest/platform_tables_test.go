@@ -17,7 +17,7 @@ import (
 )
 
 // T09 (TICK-64): the platform tables of ADR-001 A.3 under FORCE RLS, and the
-// 10-entry policy allow-list (catalog.AllowList, which the catalogue gate
+// policy allow-list (catalog.AllowList, which the catalogue gate
 // enforces after every migrator run). Tenants A and B are active and fully seeded;
 // X and Y are provisioning.
 const (
@@ -126,7 +126,8 @@ func TestT09EveryTableForcesRLS(t *testing.T) {
 	want := strings.Join(sorted(append(append(append(platformTables(), identityTables()...), "tenant_email_domain", "pending_invite", "tenant_admin_group", "entity_definitions", "entity_definition_versions", "record_counters", "cascade_start", "tenant_auditor_group",
 		"audit_log", "audit_log_default", "audit_chain_head", "record_write_keys", "acl_versions", "record_shares",
 		"number_formats", "number_format_versions", "numbering_epochs",
-		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme"), append(append(append(slices.Clone(fieldIndexTables), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
+		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme", "access_change_request",
+		"date_sweep_head", "date_sweep_state", "date_trigger_fired", "external_access_settings"), append(append(append(append(slices.Clone(fieldIndexTables), portalTables()...), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
 	if got != want {
 		t.Fatalf("tables with ENABLE + FORCE RLS = %s, want %s", got, want)
 	}
@@ -309,8 +310,8 @@ func TestT09OnboardActivation(t *testing.T) {
 	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 || state(tenantX) != "active" {
 		t.Fatalf("activate X: %d rows, %v, state %s; want 1, nil, active", n, err, state(tenantX))
 	}
-	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX); err != nil || n != 0 || state(tenantX) != "active" {
-		t.Errorf("move X back: %d rows, %v, state %s; want 0, nil, active", n, err, state(tenantX))
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX); sqlState(err) != "42501" || n != 0 || state(tenantX) != "active" {
+		t.Errorf("move X back: %d rows, %v, state %s; want 0, 42501 (tenants_state_transition), active", n, err, state(tenantX))
 	}
 	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantY, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil || n != 0 || state(tenantY) != "provisioning" {
 		t.Errorf("activate Y from X: %d rows, %v, state %s; want 0, nil, provisioning", n, err, state(tenantY))
@@ -418,14 +419,15 @@ func TestT09OnboardSelectIsColumnList(t *testing.T) {
 	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1 RETURNING id", tenantX); err != nil || n != 1 {
 		t.Fatalf("activate X with RETURNING id: %d rows, %v; want 1, nil", n, err)
 	}
-	execTenant(t, super, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX)
-	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 {
-		t.Fatalf("activate X: %d rows, %v; want 1, nil", n, err)
+	// An active tenant never goes back, so the second shape runs on Y.
+	seedTenants(t, super, nil, []string{tenantY})
+	if n, err := onboardExecTenant(onboard, tenantY, platformtest.StateChange, tenantY, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil || n != 1 {
+		t.Fatalf("activate Y: %d rows, %v; want 1, nil", n, err)
 	}
 }
 
-// Acceptance: exactly 10 policies do not reference app.tenant_id, and they
-// are the A.3 allow-list, each pinned to its command, roles and predicates.
+// Acceptance: exactly the policies of catalog.AllowList do not reference app.tenant_id:
+// the A.3 allow-list, each pinned to its command, roles and predicates.
 // Every other policy's predicate is exactly the tenant predicate, and no
 // policy is FOR ALL or TO PUBLIC (CI-1).
 func TestT09PolicyAllowList(t *testing.T) {
@@ -439,7 +441,7 @@ func TestT09PolicyAllowList(t *testing.T) {
 	}
 	want := slices.Sorted(maps.Keys(catalog.AllowList()))
 	if !slices.Equal(untested, want) {
-		t.Errorf("policies that do not test app.tenant_id = %v, want the 10 of the allow-list %v", untested, want)
+		t.Errorf("policies that do not test app.tenant_id = %v, want the allow-list %v", untested, want)
 	}
 }
 

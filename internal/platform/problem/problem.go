@@ -29,12 +29,16 @@ type Code string
 const (
 	TenantUnresolved          Code = "tenant_unresolved"
 	InvalidToken              Code = "invalid_token"
+	TenantSuspended           Code = "tenant_suspended"     // ADR-016 D5
+	ExternalNotAllowed        Code = "external_not_allowed" // ADR-017 D9, E1-6
 	IdempotencyKeyReuse       Code = "idempotency_key_reuse"
 	IdempotencyInFlight       Code = "idempotency_in_flight"
 	Forbidden                 Code = "forbidden"
 	DomainClaimed             Code = "domain_claimed"
 	InvalidIdPConfig          Code = "invalid_idp_config"
 	OnboardingConflict        Code = "onboarding_conflict"
+	OnboardingTenantSuspended Code = "onboarding_tenant_suspended" // ADR-016, replayed onboarding
+	OnboardingAbandoned       Code = "onboarding_abandoned"        // ADR-018 D5, the old key of a cancelled setup
 	InvalidCursor             Code = "invalid_cursor"
 	RateLimited               Code = "rate_limited"
 	RetryLater                Code = "retry_later"
@@ -63,6 +67,12 @@ const (
 	InvalidAccessPolicy       Code = "invalid_access_policy"
 	ExportInProgress          Code = "export_in_progress"
 	ChainAlive                Code = "chain_alive"
+	// ADR-019 D11: the restart of a date sweep chain that is running, or absent.
+	DateSweepAlive  Code = "date_sweep_alive"
+	DateSweepAbsent Code = "date_sweep_absent"
+	// ADR-019 D10: an entity type version removes, un-flags or changes the
+	// format of a field a current date.due workflow uses.
+	TriggerReference Code = "trigger_reference"
 	// P6-13 (ADR-005 §3.4 rule 2): a write changes or removes the stored
 	// value of an x-nava-immutable property.
 	FieldImmutable Code = "field_immutable"
@@ -92,6 +102,16 @@ const (
 	ThemeInvalid                  Code = "theme_invalid"        // TICK-1406, ADR-007-A2
 	ThemeContrast                 Code = "theme_contrast"       // TICK-1406, ADR-007-A2
 	InvalidTenantLimits           Code = "invalid_tenant_limits"
+	// ADR-016 D4 (TICK-1495): the operator's tenant state change.
+	InvalidTenantStateChange Code = "invalid_tenant_state_change"
+	TenantProvisioning       Code = "tenant_provisioning"
+	// The cancel of a failed setup (ADR-018).
+	TenantAbandoned       Code = "tenant_abandoned"
+	InvalidAbandonRequest Code = "invalid_abandon_request"
+	TenantNotAbandonable  Code = "tenant_not_abandonable"
+	TenantBusy            Code = "tenant_busy"
+	AbandonConflict       Code = "abandon_conflict"
+	AbandonIncomplete     Code = "abandon_incomplete"
 	// TICK-1218: the operator's promote or demote body is not strict JSON.
 	InvalidFieldIndexChange Code = "invalid_field_index_change"
 	NumberFormatOverlap     Code = "number_format_overlap"
@@ -120,22 +140,58 @@ const (
 	// has not enabled, and an Origin not on its allow-list.
 	ClientNotEnabled Code = "client_not_enabled"
 	OriginNotAllowed Code = "origin_not_allowed"
+	// The two-person rule (ADR-012-A1 A1-7, A1-8).
+	SecondApprovalRequired Code = "second_approval_required"
+	NotWidening            Code = "not_widening"
+	ApproverIsRequester    Code = "approver_is_requester"
+	ApproverNotSeparate    Code = "approver_not_separate"
+	RequesterNotUser       Code = "requester_not_user"
+	RequestExpired         Code = "request_expired"
+	RequestStale           Code = "request_stale"
+	RequestDecided         Code = "request_decided"
+	// ADR-017 D17, ADR-017-E1 E1-6 (TICK-1515): a publish that would expose a
+	// unique field to outside users, or leave an exposed type with no
+	// requester column.
+	ExternalUniqueField      Code = "external_unique_field"
+	ExternalRequesterMissing Code = "external_requester_missing"
+	// ADR-017 D10, D18, E1-10 (TICK-1536): nava-portal's sign-in refusals.
+	BotProofRefused Code = "bot_proof_refused"
+	CodeRefused     Code = "code_refused"
+	ConsentRequired Code = "consent_required"
+	InvalidEmail    Code = "invalid_email"
+	// ADR-017 D7, D13, D14 (TICK-1537): the administrator's outside-access
+	// routes and the operator's support address routes.
+	InvalidExternalAccess Code = "invalid_external_access"
+	MethodNotAvailable    Code = "method_not_available"
+	PublicDomain          Code = "public_domain"
+	DomainTaken           Code = "domain_taken"
+	AlreadyInvited        Code = "already_invited"
+	NotPending            Code = "not_pending"
+	InvalidPortalAddress  Code = "invalid_portal_address"
+	HostTaken             Code = "host_taken"
+	TenantHasAddress      Code = "tenant_has_address"
 )
 
 // Codes lists every Code constant.
 func Codes() []Code {
 	return []Code{
-		TenantUnresolved, InvalidToken, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, InvalidCursor,
+		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, OnboardingAbandoned, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
-		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
+		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,
 		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable, CategoriesNotEnabled,
-		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidFieldIndexChange,
+		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidTenantStateChange, TenantProvisioning,
+		TenantAbandoned, InvalidAbandonRequest, TenantNotAbandonable, TenantBusy, AbandonConflict, AbandonIncomplete, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
+		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
+		ExternalUniqueField, ExternalRequesterMissing,
+		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail,
+		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
+		InvalidPortalAddress, HostTaken, TenantHasAddress,
 	}
 }
 
@@ -161,6 +217,16 @@ type FieldError struct {
 	Pair     string  `json:"pair,omitempty"`
 	Ratio    float64 `json:"ratio,omitempty"`
 	Required float64 `json:"required,omitempty"`
+}
+
+// ChangeReason is one reason an access change widens: a code, a JSON pointer
+// into the submitted body, and the op and field it is about. It never holds an
+// id or a value.
+type ChangeReason struct {
+	Code    string `json:"code"`
+	Pointer string `json:"pointer"`
+	Op      string `json:"op,omitempty"`
+	Field   string `json:"field,omitempty"`
 }
 
 // Registry maps a Code to its status, title and fixed detail text.
@@ -213,6 +279,8 @@ type Body struct {
 	// field_not_ready only. It is read from the registry row and is the only
 	// thing the body says about the field (ADR-006 D6).
 	IndexProgress *int `json:"index_progress,omitempty"`
+	// Reasons is on second_approval_required only: why the change widens.
+	Reasons []ChangeReason `json:"reasons,omitempty"`
 }
 
 // Write sends the problem for code, for a 4xx only: a 5xx goes through
@@ -229,6 +297,14 @@ func (reg *Registry) Write(w http.ResponseWriter, r *http.Request, code Code, er
 func (reg *Registry) WriteNotReady(w http.ResponseWriter, r *http.Request, progress int) {
 	b := reg.Body(r.Context(), FieldNotReady)
 	b.IndexProgress = &progress
+	write(w, r, b)
+}
+
+// WriteSecondApproval sends the 409 second_approval_required problem with the
+// reasons the change widens access (ADR-012-A1 A1-7).
+func (reg *Registry) WriteSecondApproval(w http.ResponseWriter, r *http.Request, reasons []ChangeReason) {
+	b := reg.Body(r.Context(), SecondApprovalRequired)
+	b.Reasons = reasons
 	write(w, r, b)
 }
 

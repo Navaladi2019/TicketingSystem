@@ -77,7 +77,7 @@ export interface paths {
         };
         /**
          * List the tenant's live groups (tenant admin)
-         * @description Every live group of the caller's tenant, for the ticket page's group picker: `{id, path}` with the path relative to the tenant root and a leading `/`, sorted bytewise by path. At most 1,000 items; `truncated` is true when there are more. A removed group is absent, and so is another tenant's. Tenant admins only: anyone else, including a member of a subgroup of `admins` and any caller of a tenant with no `admins` group, gets 403 `forbidden`. There are no parameters. Read-only: it writes no audit or outbox row.
+         * @description Every live group of the caller's tenant, for the ticket page's group picker: `{id, path}` with the path relative to the tenant root and a leading `/`, sorted bytewise by path. At most 1,000 items; `truncated` is true when there are more. A removed group is absent, and so is another tenant's. `q` keeps the groups whose path contains it, without case. `cursor` continues after a page: `next_cursor` is present when `truncated` is true. Tenant admins only: anyone else, including a member of a subgroup of `admins` and any caller of a tenant with no `admins` group, gets 403 `forbidden`. No other parameter is accepted. Read-only: it writes no audit or outbox row.
          */
         get: operations["listGroups"];
         put?: never;
@@ -95,13 +95,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List tenants (operator token only)
+         * @description Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown, and so is one whose setup was cancelled (`abandoned`, ADR-018 D10). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
+         */
+        get: operations["listTenants"];
         put?: never;
         /**
          * Onboard a tenant (operator token only)
-         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse.
+         * @description Creates the tenant, its Keycloak organization and IdP, the identity binding and email domains, invites the first admin, and marks the tenant active (T21). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused. The tenant id is derived on the server from the operator and the Idempotency-Key; any tenant id in the body, query or a header is ignored. A retry with the same key and body resumes; the same key with a different body is 409 idempotency_key_reuse. If the tenant it onboarded is now suspended, the retry is 409 onboarding_tenant_suspended and nothing changes. If the operator cancelled its setup, the key is 409 onboarding_abandoned, whatever the body, and nothing changes: a corrected request uses a new Idempotency-Key.
          */
         post: operations["onboardTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one tenant (operator token only)
+         * @description Returns one tenant in the shape of a list entry (ADR-016 D2), with `ETag: "<state_version>"`. Requires an operator token; a tenant token is 403. An unknown tenant is 404. Reads only.
+         */
+        get: operations["getTenant"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -122,6 +146,110 @@ export interface paths {
          * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` registers a host backend: a confidential client with a service account (`client_credentials`), bound to exactly one tenant (`tenant_id`, required) and to `groups`, group paths under `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry row (`kind = integration`), then the service account joins the tenant's organization and groups. This route is the only place those memberships are set: never change an integration service account's organization or groups by hand in Keycloak. A `client_id` whose service account is already a member of another tenant's organization or groups is 409 `embedding_client_exists` and adds nothing; the tenant is recorded in the audit entry. The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`. If a later step fails (the registry insert, or a membership write answering 5xx) or the process dies after the create, the secret was never delivered: the retry answers 201 with the same body without `client_secret`, and `secret_note` says to rotate the secret in the identity provider. The principal appears after the next directory sync cycle, not right away: the route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client through `PUT /api/v1/embedding-clients/{client_id}` with `allowed_origins = []`; until then its tokens get 403 `client_not_enabled`. This route never creates that tenant row. Retire before delete or rename: set the registry row to `state = retired` before any route or runbook deletes or renames an integration client, because its service-account username is trusted only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
          */
         post: operations["registerEmbeddingClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspend or reactivate a tenant (operator token only)
+         * @description Suspends an active tenant or reactivates a suspended one (ADR-016 D4, D8, D9), in the tenant's own transaction, with one `state_change` entry in the platform audit log. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403, a suspended tenant's too. `If-Match` carries the `ETag` the operator read from `getTenant`. Checks, in order, with the tenant row locked: 404 unknown tenant; 428 `if_match_required`; 422 `invalid_tenant_state_change` (a bad body, an unknown member too); 409 `tenant_provisioning`, or `tenant_abandoned` for a cancelled setup; the version and state; then `confirm_domain`. An `If-Match` equal to the current version, for a tenant not yet in the target state, changes it; one lower than the current version, for a tenant already in the target state, is a retry: 200 and nothing is written; any other value is 412 `version_conflict` with the current `ETag`. Suspend needs `confirm_domain`, one of the tenant's email domains (compared in lower case), or the tenant's id when it has none; reactivate refuses it. A refused request writes nothing, the audit log included. A `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `invalid_tenant_state_change` before any of these checks, an unknown tenant or a missing `If-Match` included.
+         */
+        put: operations["setTenantState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a tenant's failed setup (operator token only)
+         * @description Cancels a setup that failed halfway (ADR-018): the tenant becomes `abandoned` for good, its Keycloak organization, identity provider, group and accounts are removed, and then its email domains are free for a corrected setup with a new `Idempotency-Key`. Only a tenant that never became `active`. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. It takes no `If-Match` and no `Idempotency-Key`: repeating the call is safe, finishes a cancel that stopped halfway, and writes nothing once it is finished. Checks, in order: 400 `validation_failed` (the id is not a UUID); 422 `invalid_abandon_request` (the body); 503 `retry_later` (no free slot); 409 `tenant_busy` (a setup or another cancel of this tenant is running); 404; 409 `tenant_not_abandonable` (`active` or `suspended`); while the tenant is `provisioning`, 422 `invalid_abandon_request` at `/confirm_domain` when it is not one of the tenant's email domains (compared in lower case), then 409 `abandon_conflict` or 503 `retry_later` from a check of Keycloak that changes nothing. Up to here a refused request writes nothing, the audit log included. After it the tenant is `abandoned`; if the removal cannot finish the answer is 409 `abandon_conflict` (a person must clear a tie in Keycloak, then repeat) or 503 `abandon_incomplete` (repeat), and the domains stay claimed. On an `abandoned` tenant `confirm_domain` is required but not compared.
+         */
+        post: operations["abandonTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a tenant's state history (operator token only)
+         * @description Lists the platform audit entries of one tenant, newest first (`occurred_at DESC, id DESC`), ADR-016 D10. Requires an operator token; a tenant token is 403. An unknown tenant is 404. A bad `limit` is 400 `validation_failed`; an `after` that is not the id of an entry of this tenant is 400 `invalid_cursor`. Reads only. A member of an entry is absent when there is none.
+         */
+        get: operations["listTenantAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/portal-addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a tenant's support addresses (operator token only)
+         * @description The live address first, then the retired ones. Served by `nava-onboard`; `nava-core` answers 501. An unknown tenant is 404.
+         */
+        get: operations["listPortalAddresses"];
+        put?: never;
+        /**
+         * Give a tenant its support address (operator token only)
+         * @description The address is `<slug>.<NAVA_PORTAL_DOMAIN>`. A host belongs to one tenant for ever: one given out before, retired or not, is 409 `host_taken`. A tenant has one live address (409 `tenant_has_address`). An unknown tenant, or one whose setup was cancelled, is 404. It takes no `Idempotency-Key`: repeating the call answers 200 with the same address and writes nothing. The change is in the platform audit log. 501 while the operator has set no portal domain.
+         */
+        post: operations["createPortalAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/portal-addresses/{host}:retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire a tenant's support address for good (operator token only)
+         * @description The support page at this address stops, and the host is never given out again, to any tenant. The body names the tenant, so an address is never retired by its name alone; a host that is not the tenant's is 404. It takes no `Idempotency-Key`: repeating the call answers the same and writes nothing.
+         */
+        post: operations["retirePortalAddress"];
         delete?: never;
         options?: never;
         head?: never;
@@ -333,6 +461,8 @@ export interface paths {
          * @description **Number formats (ADR-005 §3.4, TICK-681).** The publish is re-checked against the type's current number format: if, after it, some policy grants `read` and a mask names a property the format puts in the number (`{field:<key>}`), it answers 422 `mask_conflicts_number_format` (`errors[].pointer` `/masks`, rule `field:<key>`, the format and the fix in the detail) and writes nothing. The body may carry `definition` and `number_format` (as in `POST .../versions`) to publish, in the same transaction, a new definition version whose format drops the field: both are written and the type takes a new epoch. A refusal of that definition is its own 422 (`number_format_invalid`, `schema_breaking_change`, ...) and writes nothing. The coupled publish takes no `ExpectedVersion` (`If-Match` here is the ACL version): it is based on the type's current definition version, as `POST .../versions` is without `If-Match`. Numbers already issued are not changed.
          *     Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
          *
+         *     **Two-person rule (ADR-012-A1 A1-7).** While the tenant's `access-two-person` setting is on, a version above 1 that widens access is 409 `second_approval_required` with `reasons`, and nothing is written: file it with `POST .../access-change-requests`. A non-null `ai_run_id` is 422 `invalid_access_policy` at `/ai_run_id` until AI drafting ships.
+         *
          *     `rules` is either a format-1 array (`[{id, ops, who, where?, fields?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`, or `transition` alone; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
          *
          *     `transition` (ADR-010-A6) lets the rule's subject move the records it matches into one of the states of the rule's `to` list, and nothing else. It needs a non-empty `to` (`required`, `empty`), no other op may be beside it (`value` at `ops`) or have a `to` (`value` at `to`), and every entry must be a state of the entity type (`unknown_state` at the entry). `to` entries count as leaves in the limits below.
@@ -344,6 +474,147 @@ export interface paths {
          */
         put: operations["putEntityTypeAccess"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/access:evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dry run of an access policy draft (tenant admin)
+         * @description Says what publishing the draft `{document, masks}` with `PUT .../access` would do, and **writes nothing** (ADR-012-A1 A1-9). Tenant admins only, own tenant only. It reads no record: the answer holds field keys and numbers of users, never a value.
+         *     `problems` is every reason the draft would be refused, with a pointer into the draft: `/policies/2/when` is in `document`, `/masks/0/field` in `masks`. The codes are the `rule` values of `invalid_access_policy`, and `mask_conflicts_number_format`. A draft with problems is still a 200; `classification` and `impact` are then null.
+         *     `classification` is the change from the published version: `initial` when there is none, `narrowing` when it can only take access away, `widening` when it may give someone more, with every reason. While the tenant's two-person rule is on, a widening draft needs a second admin.
+         *     `impact` counts the tenant's users, disabled users included, before and after. An op is `all` for a user who holds it on every record, `conditional` when a `when` still depends on the record (a list of org units and `{"of": "caller"}` included), `none` otherwise. `masks` has a `read` and a `write` entry for each field either version masks, and for each category field a mask on the category hides with it. Integrations are not counted. When more than 256 different combinations of the named groups occur, `approximate` is true and a user in several named groups is counted once per group, as if it were their only one: counts can then add up to more than `principals_total`, and a policy that needs two groups shows as `none`.
+         *     `If-Match` is optional: with it, a draft based on another version than the newest is 412 (`W/"0"` when none is published). Check order: authentication, admin (403), a dry run already running (429), entity type (404), `If-Match` (412), body. A member other than `document` and `masks` is 400 `unknown_field`; there is no `explain`. A repeated member name or invalid UTF-8 is 422 `invalid_access_policy`.
+         *     **One at a time:** a tenant runs one dry run at a time on each server replica. A second one meanwhile is 429 `rate_limited` with `Retry-After`; it does not wait. This is checked after the admin check, so a caller who is not an admin still gets 403.
+         *     **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
+         */
+        post: operations["evaluateEntityTypeAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/access-change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * File a widening access change for approval (tenant admin)
+         * @description Tenant admins only, and a person. The body is `{document, masks, base_acl_version}`: the access document and masks to publish, and the version they were made from. `document` may be format 1 or 2; the request stores and returns format 2, and `reasons` point into that form. It is checked as a publish is. Check order: authentication, admin (403), entity type (404), body shape (422), `base_acl_version` (412 `version_conflict` with the current `ETag`), the policy (422), then 409 `not_widening` for a change that needs no approval (it narrows, or it is the first version). Nothing is written on any refusal. The request expires after the platform's configured time, 7 days by default. A non-null `ai_run_id` is 422 until AI drafting ships. `Idempotency-Key` is required.
+         */
+        post: operations["createAccessChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's access change requests (tenant admin)
+         * @description Tenant admins only, own tenant only. Newest first, 50 per page. `expired` and `stale` are computed when the list is read, for pending requests only.
+         */
+        get: operations["listAccessChangeRequests"];
+        put?: never;
+        /**
+         * File a request to turn the two-person rule off (tenant admin)
+         * @description Tenant admins only, and a person. The body is `{"kind": "setting", "setting_value": false}`. Another admin approves it. 409 `not_widening` when the value is `true` or the rule is already off. A request to change an entity type's access is filed with `POST /api/v1/entity-types/{key}/access-change-requests`. `Idempotency-Key` is required.
+         */
+        post: operations["createAccessSettingChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-change-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One access change request (tenant admin) */
+        get: operations["getAccessChangeRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-change-requests/{id}:approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve and apply a change request (another tenant admin)
+         * @description The approver is a tenant admin, a person, not the requester, shares no email address or federated identity with the requester, and was an admin before the request was filed. An `acl` request publishes exactly the stored policy, published by the approver, and answers that version. A `setting` request answers the setting now in force. The policy is checked again against the current entity type and tenant: a failure is 422 and nothing is published. `Idempotency-Key` is required.
+         */
+        post: operations["approveAccessChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-change-requests/{id}:reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a pending change request (tenant admin) */
+        post: operations["rejectAccessChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-change-requests/{id}:withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a pending change request (its requester) */
+        post: operations["withdrawAccessChangeRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -510,6 +781,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenant/settings/access-two-person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether widening access changes need a second admin (tenant admin)
+         * @description Tenant admins only. The tenant is the token's. On by default (ADR-012-A1 A1-12). The `ETag` is the one `PUT` takes in `If-Match`.
+         */
+        get: operations["getTenantAccessTwoPerson"];
+        /**
+         * Turn the two-person rule on (tenant admin)
+         * @description Tenant admins only. The body is `{enabled}`. `true` takes effect at once, with one `tenant_setting` audit entry. `false` while the rule is on is 409 `second_approval_required`, and nothing is written: file a `setting` request with `POST /api/v1/access-change-requests` and have another admin approve it. Setting the value the tenant already has writes nothing and answers 200. `If-Match` is required: missing or `*` is 428, a stale one is 412 with the current `ETag`. A body without a boolean `enabled` is 422 `invalid_access_policy` at `/enabled`. Check order: authentication, admin (403), `If-Match` (428), body (422), ETag (412), then 409. `Idempotency-Key` is required.
+         */
+        put: operations["putTenantAccessTwoPerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenant/settings/theme": {
         parameters: {
             query?: never;
@@ -528,6 +823,202 @@ export interface paths {
          */
         put: operations["putTenantTheme"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/settings/external-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant's outside-access settings (tenant admin)
+         * @description Tenant admins only. A tenant that never set them reads the defaults at `ETag` `W/"0"`: everything off, invite-only. `warnings` names what the settings allow but probably do not mean; a warning never blocks a write.
+         */
+        get: operations["getExternalAccessSettings"];
+        /**
+         * Replace the tenant's outside-access settings (tenant admin)
+         * @description Tenant admins only. The body is the whole settings document: a missing key takes its default and an unknown key is 422. Check order: tenant admin (403), `If-Match` (428), the document (422), the version (412), then the ticket types, fields and group it names (422). 422 `invalid_external_access` names each problem with a pointer and a rule; `method_not_available` is a sign-in method this release does not serve; `external_unique_field` and `external_requester_missing` are the refusals of a publish of an exposed type, and apply while access is off too. Newly blocking a domain ends the sessions of everyone at it. The change and its audit entry are one transaction; the entry says that a free text changed, never what it says. Unchanged settings write nothing. `Idempotency-Key` is required.
+         */
+        put: operations["putExternalAccessSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's customer companies (tenant admin)
+         * @description Tenant admins only. Newest first.
+         */
+        get: operations["listExternalCustomers"];
+        put?: never;
+        /**
+         * Add a customer company (tenant admin)
+         * @description Tenant admins only. The body is `{name, enabled?, domains?}`; `enabled` defaults to true. A domain belongs to one customer of the tenant (409 `domain_taken`), and a public mail domain is 422 `public_domain` while the setting `public_domains` is false. `Idempotency-Key` is required.
+         */
+        post: operations["createExternalCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One customer company (tenant admin)
+         * @description Tenant admins only.
+         */
+        get: operations["getExternalCustomer"];
+        /**
+         * Replace a customer company (tenant admin)
+         * @description Tenant admins only. The body is `{name, enabled?, domains?}` as for the POST: a domain it leaves out is removed. Removing a domain ends the sessions of everyone at it who has no personal invitation (live, or already used, and not withdrawn), and moves the active ones back to `pending`, in every registration mode; accepting it again reactivates nobody. Only a newly added domain is checked for `public_domain` and `domain_taken`. Check order: 403, 428, the body (422), 404, 412, 422 `public_domain`, 409. One audit entry, with the number of people moved. An unchanged customer writes nothing. `Idempotency-Key` is required.
+         */
+        put: operations["putExternalCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's invitations (tenant admin)
+         * @description Tenant admins only. Newest first, used, expired and withdrawn ones included.
+         */
+        get: operations["listExternalInvitations"];
+        put?: never;
+        /**
+         * Invite an email address (tenant admin)
+         * @description Tenant admins only. The body is `{email, customer_id?, expires_at?}`; an invitation lives 14 days unless `expires_at` says otherwise. No mail is sent. 409 `already_invited` while the address has a live invitation; an expired one is withdrawn first. When someone already signs in with exactly that address (a `+tag` is another address), the invitation is used at once, and if they are `pending` they are approved. A disabled person stays disabled. `Idempotency-Key` is required.
+         */
+        post: operations["createExternalInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation (tenant admin)
+         * @description Tenant admins only. The invitation stays in the list as `withdrawn`. It ends no session, but a used one no longer keeps the person in when their domain is removed. Withdrawing it again changes nothing. `Idempotency-Key` is required.
+         */
+        delete: operations["withdrawExternalInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's outside users (tenant admin)
+         * @description Tenant admins only. Newest first. Staff are never listed.
+         */
+        get: operations["listExternalUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a waiting person (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. 409 `not_pending` when nothing waits for approval. A disabled person stays disabled. No mail is sent. `Idempotency-Key` is required.
+         */
+        post: operations["approveExternalUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable a person and end their sessions (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. A person already disabled stays so, with no new audit entry. `Idempotency-Key` is required.
+         */
+        post: operations["disableExternalUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-users/{id}:enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a disabled person (tenant admin)
+         * @description Tenant admins only. `{id}` is the person's principal id; a staff id is 404. It does not approve a waiting person. `Idempotency-Key` is required.
+         */
+        post: operations["enableExternalUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,8 +1057,32 @@ export interface paths {
         /**
          * Publish the next version of a workflow definition (tenant admin)
          * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. `Idempotency-Key` is required.
+         *
+         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+         *
+         *     `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
          */
         post: operations["publishWorkflowDefinitionVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/date-sweep:restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart a stopped date sweep (tenant admin)
+         * @description Tenant admins only; the check runs first. While the tenant's date-sweep chain is alive, that is until its next run is more than 10 minutes overdue, the call is refused with 409 `date_sweep_alive` and writes nothing. A tenant that never had a date trigger, or whose chain ended, is refused with 409 `date_sweep_absent`. Otherwise it books a new run for now, retires the old one (which, if it ever starts, books nothing) and writes a `config`/`restart` audit entry on subject type `date_sweep`, whose subject id is the tenant's id and whose `diff` holds the old `next_at` and the new outbox id. Records that came due while the chain was dead are fired by the new run. The tenant is the token's. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more. A refused call writes nothing, but its 409 is the key's stored answer, as on `chain:reseed`: retry with a new key.
+         */
+        post: operations["restartDateSweep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -583,7 +1098,7 @@ export interface paths {
         };
         /**
          * Why a user can or cannot read a record (tenant admin)
-         * @description Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code. `internal` is whether the user may read and add work notes on the record (op `internal`), decided by the same Allows a comment read uses.
+         * @description Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code. `internal` is whether the user may read and add work notes on the record (op `internal`), decided by the same Allows a comment read uses. When the decision (read or `internal`) tests a field the calling admin cannot read, the answer is `400 masked_field` with no decision and no trace, and names no field (ADR-012-A1 A1-10): otherwise each call would tell the admin one bit of the masked value.
          */
         get: operations["explainAccess"];
         put?: never;
@@ -663,13 +1178,13 @@ export interface paths {
         };
         /**
          * List the records of an entity type the caller may read
-         * @description Returns only the records the entity type's published ACL lets the caller read (no ACL: none), with a `total` counted under the same predicate, so a record the caller cannot read is in neither the page nor `total`. Each item is shaped by the caller's field masks as getRecord's body is. Filters: `filter[<property>]=v` (equal) and `filter[<property>][in]=a,b` on a property mapped to a fixed column or a top-level scalar `data` property. `sort=<property>` or `sort=-<property>` on a property mapped to a fixed column, or on `created_at` or `updated_at`; the default is `-updated_at`; ties break on `id`. There is no sort on `data`. Only sorts on `created_at`, `updated_at` and `state` are index-ordered (answered by an index scan, no `Sort`) and inside the list p95 target. A sort on `assignee`, `requester` or `assignment_group` is allowed but is outside that target and may pay for a `Sort`; filtering on those columns stays index-ordered through the access-path indexes. `filter[<property>][empty]=true` lists the records whose column is empty (`IS NULL`), on a property mapped to the assignment group, the assignee or the requester, and on nothing else (ADR-013-A2): `state`, a `data` property or an unknown property is 400 `validation_failed` (pointer `/filter/<property>`, rule `operator`, or `unknown`), and so is any value but `true` (rule `type`). A masked property is 400 `masked_field` as for any filter, whether or not a record matches. It is ANDed with the ACL and the other filters; with `[eq]` or `[in]` on the same property it matches nothing. The sort order is unchanged. A `cursor` of the unfiltered list is 400 `invalid_cursor`. A filter on a `data` property is checked in this order (ADR-006 D6): masked is 400 `masked_field`; not flagged `x-nava-filterable` in the entity type is 400 `field_not_filterable`; flagged but still being indexed is 422 `field_not_ready`, whose body carries `index_progress` (a whole percentage, 0 to 100) and nothing else about the field; ready is answered from the field's typed side table inside the same statement as the page and `total`. Operators on a ready field: `filter[f]=v` (`eq`) and `filter[f][in]=a,b` (at most 100 values) for every type, and `filter[f][lt]`, `[lte]`, `[gt]`, `[gte]` for number and timestamp fields. A value is parsed as the index stores it (a finite number, `true` or `false`, an RFC 3339 date-time with an offset or a `YYYY-MM-DD` day, a text of at most 2,000 bytes); a value of the wrong type, an operator the type does not take or more than 100 `in` values is 400 `validation_failed`. Text compares bytewise (`COLLATE "C"`). Several filters on one field (a range such as `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3` matches nothing); the same filter key twice is 400. An unknown property, an unsortable property, a value that does not fit the fixed column's type or an unknown `filter[...]` form answers 400 `validation_failed`. A property the ACL's field masks hide from the caller, in a filter or a sort, answers 400 `masked_field` before any query runs. A `cursor` that is malformed, tampered, from another caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most 1,000 rows under the same predicate as the page. An unknown entity type gives the 404 of getRecord, byte for byte.
+         * @description Returns only the records the entity type's published ACL lets the caller read (no ACL: none), with a `total` counted under the same predicate, so a record the caller cannot read is in neither the page nor `total`. Each item is shaped by the caller's field masks as getRecord's body is. Filters: `filter[<property>]=v` (equal) and `filter[<property>][in]=a,b` on a property mapped to a fixed column or a top-level scalar `data` property. `sort=<property>` or `sort=-<property>` on a property mapped to a fixed column, or on `created_at` or `updated_at`; the default is `-updated_at`; ties break on `id`. There is no sort on `data`. Only sorts on `created_at`, `updated_at` and `state` are index-ordered (answered by an index scan, no `Sort`) and inside the list p95 target. A sort on `assignee`, `requester` or `assignment_group` is allowed but is outside that target and may pay for a `Sort`; filtering on those columns stays index-ordered through the access-path indexes. `filter[<property>][empty]=true` lists the records whose column is empty (`IS NULL`), on a property mapped to the assignment group, the assignee or the requester, and on nothing else (ADR-013-A2): `state`, a `data` property or an unknown property is 400 `validation_failed` (pointer `/filter/<property>`, rule `operator`, or `unknown`), and so is any value but `true` (rule `type`). A masked property is 400 `masked_field` as for any filter, whether or not a record matches. It is ANDed with the ACL and the other filters; with `[eq]` or `[in]` on the same property it matches nothing. The sort order is unchanged. A `cursor` of the unfiltered list is 400 `invalid_cursor`. A filter on a `data` property is checked in this order (ADR-006 D6): masked is 400 `masked_field`; not flagged `x-nava-filterable` in the entity type is 400 `field_not_filterable`; flagged but still being indexed is 422 `field_not_ready`, whose body carries `index_progress` (a whole percentage, 0 to 100) and nothing else about the field; ready is answered from the field's typed side table inside the same statement as the page and `total`. Operators on a ready field: `filter[f]=v` (`eq`) and `filter[f][in]=a,b` (at most 100 values) for every type, and `filter[f][lt]`, `[lte]`, `[gt]`, `[gte]` for number and timestamp fields. A value is parsed as the index stores it (a finite number, `true` or `false`, an RFC 3339 date-time with an offset or a `YYYY-MM-DD` day, a text of at most 2,000 bytes); a value of the wrong type, an operator the type does not take or more than 100 `in` values is 400 `validation_failed`. Text compares bytewise (`COLLATE "C"`). Several filters on one field (a range such as `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3` matches nothing); the same filter key twice is 400. An unknown property, an unsortable property, a value that does not fit the fixed column's type or an unknown `filter[...]` form answers 400 `validation_failed`. A property the ACL's field masks hide from the caller, in a filter or a sort, answers 400 `masked_field` before any query runs. An outside user gets the same `masked_field` for every property they may not read, whether or not the type has it. A `cursor` that is malformed, tampered, from another caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most 1,000 rows under the same predicate as the page. An unknown entity type gives the 404 of getRecord, byte for byte.
          */
         get: operations["listRecords"];
         put?: never;
         /**
          * Create a record of an entity type
-         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
+         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. An outside user may create 10 records in any hour; the next is 429 `rate_limited` with `Retry-After`, and writes nothing. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
          */
         post: operations["createRecord"];
         delete?: never;
@@ -820,6 +1335,70 @@ export interface components {
             code: string;
             detail: string;
         };
+        /** @description A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        SecondApprovalProblem: {
+            /** @description A URN naming the problem type, `urn:nava:problem:<code>`. */
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            /** @description Fixed text per code; never carries request input. */
+            detail: string;
+            /** @description `urn:nava:request:<request id>`, the X-Request-Id of the response. */
+            instance: string;
+            /** @description Present on validation_failed. Never carries request input. */
+            errors?: components["schemas"]["FieldError"][];
+            /** @description Present on second_approval_required: why the change widens access. Absent when the change turns the two-person rule off. */
+            reasons?: components["schemas"]["AccessChangeReason"][];
+        };
+        AccessChangeReason: {
+            /** @description `policy_added`, `op_added`, `condition_relaxed`, `transition_to_added`, `subject_added`, `mask_removed`, `mask_relaxed`, `mask_property_dropped` or `undecidable`. */
+            code: string;
+            /** @description JSON pointer into the body `PUT .../access` takes: `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that is gone. */
+            pointer: string;
+            op?: string;
+            field?: string;
+        };
+        AccessChangeRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "acl" | "setting";
+            /** @description The entity type of an `acl` request. */
+            entity_type: string | null;
+            base_acl_version: number | null;
+            /** @description The format-2 access document of an `acl` request. */
+            document: {
+                [key: string]: unknown;
+            } | null;
+            masks: {
+                [key: string]: unknown;
+            }[] | null;
+            setting_value: boolean | null;
+            reasons: components["schemas"]["AccessChangeReason"][];
+            /** Format: uuid */
+            requested_by: string;
+            /**
+             * Format: uuid
+             * @description Always null until AI drafting ships.
+             */
+            ai_run_id: string | null;
+            /** @enum {string} */
+            state: "pending" | "approved" | "rejected" | "withdrawn";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description A pending request past `expires_at`. */
+            expired: boolean;
+            /** @description A pending request whose base has changed since it was filed. */
+            stale: boolean;
+            /** Format: uuid */
+            decided_by: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            applied_version: number | null;
+        };
         FieldError: {
             /** @description JSON Pointer to the failing field. */
             pointer: string;
@@ -842,6 +1421,17 @@ export interface components {
             ratio?: number;
             /** @description Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3. */
             required?: number;
+        };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check. Kept as the request bytes (`json.RawMessage`). */
+        CreateAccessSettingChangeRequest: {
+            /** @description Always `setting`. */
+            kind?: unknown;
+            /** @description Always `false`. */
+            setting_value?: unknown;
+        };
+        AccessChangeRequestList: {
+            items: components["schemas"]["AccessChangeRequest"][];
+            next_cursor?: string;
         };
         AccessExplanation: {
             /** @enum {string} */
@@ -958,6 +1548,15 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check. Kept as the request bytes (`json.RawMessage`). */
+        CreateAccessChangeRequest: {
+            /** @description The access document to publish. */
+            document?: unknown;
+            /** @description The masks to publish. */
+            masks?: unknown;
+            /** @description The version the change was made from. */
+            base_acl_version?: unknown;
+        };
         Capabilities: {
             ops: string[];
             readable: string[];
@@ -973,6 +1572,62 @@ export interface components {
             definition?: unknown;
             /** @description Optional, needs `definition`: `{id, version}` or `null`, as in the version publish. */
             number_format?: unknown;
+        };
+        /** @description Deliberately unconstrained here, like PutAccessPolicyRequest: a draft that is not valid is answered with `problems`, not refused. Kept as the request bytes. */
+        EvaluateAccessRequest: {
+            /** @description The draft, a format-2 `AccessDocument`. */
+            document?: unknown;
+            /** @description Array of `{field, read, write}`; optional. */
+            masks?: unknown;
+        };
+        AccessEvaluation: {
+            /** @description Empty when the draft can be published. */
+            problems: {
+                /** @description JSON pointer into `document`, or `/masks/...`. */
+                pointer: string;
+                code: string;
+                /** @description The code in English. Never a value from the draft. */
+                message: string;
+            }[];
+            classification: components["schemas"]["AccessClassification"] | null;
+            impact: components["schemas"]["AccessImpact"] | null;
+        };
+        AccessClassification: {
+            /** @enum {string} */
+            kind: "initial" | "narrowing" | "widening";
+            /** @description Every reason the change is widening; empty otherwise. */
+            reasons: components["schemas"]["AccessChangeReason"][];
+        };
+        AccessImpact: {
+            approximate: boolean;
+            /** @description The tenant's users, disabled users included. */
+            principals_total: number;
+            ops: {
+                read: components["schemas"]["AccessOpImpact"];
+                write: components["schemas"]["AccessOpImpact"];
+                internal: components["schemas"]["AccessOpImpact"];
+                transition: components["schemas"]["AccessOpImpact"];
+            };
+            masks: {
+                field: string;
+                /** @enum {string} */
+                op: "read" | "write";
+                before: components["schemas"]["AccessHiddenCount"];
+                after: components["schemas"]["AccessHiddenCount"];
+            }[];
+        };
+        AccessOpImpact: {
+            before: components["schemas"]["AccessOpCounts"];
+            after: components["schemas"]["AccessOpCounts"];
+        };
+        AccessOpCounts: {
+            all: number;
+            conditional: number;
+            none: number;
+        };
+        AccessHiddenCount: {
+            /** @description Users who may not read (or write) the field. */
+            hidden_from: number;
         };
         AccessPolicy: {
             version: number;
@@ -1128,14 +1783,107 @@ export interface components {
             /** @description Present when more entity types follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        /** @description `{name, enabled?, domains?}`. Deliberately unconstrained here: the server answers 422 `invalid_external_access` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        ExternalCustomerRequest: {
+            /** @description 1 to 128 characters. */
+            name?: unknown;
+            /** @description While false, nobody of this customer can use the support page. */
+            enabled?: unknown;
+            /** @description The accepted mail domains, at most 200; punycode for others than ASCII. */
+            domains?: unknown;
+        };
+        ExternalCustomer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+            domains: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        ExternalCustomerList: {
+            items: components["schemas"]["ExternalCustomer"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
+        /** @description `{email, customer_id?, expires_at?}`. Deliberately unconstrained here: the server answers 422 `invalid_external_access` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        ExternalInvitationRequest: {
+            /** @description One address, compared in lower case. */
+            email?: unknown;
+            /** @description A customer company of the tenant, or `null`. */
+            customer_id?: unknown;
+            /** @description An RFC 3339 time in the future, or `null` for 14 days. */
+            expires_at?: unknown;
+        };
+        ExternalInvitation: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** Format: uuid */
+            customer_id: string | null;
+            /** @enum {string} */
+            state: "live" | "used" | "expired" | "withdrawn";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            used_at: string | null;
+            /** Format: date-time */
+            withdrawn_at: string | null;
+        };
+        ExternalInvitationList: {
+            items: components["schemas"]["ExternalInvitation"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
+        ExternalUser: {
+            /**
+             * Format: uuid
+             * @description The person's principal id.
+             */
+            id: string;
+            email: string | null;
+            display_name: string | null;
+            enabled: boolean;
+            /** @description The ways the person signs in, oldest first. */
+            identities: {
+                /** @enum {string} */
+                method: "email" | "oidc" | "guest";
+                /** @enum {string} */
+                state: "unused" | "pending" | "active" | "retired";
+                /** Format: uuid */
+                customer_id: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        ExternalUserList: {
+            items: components["schemas"]["ExternalUser"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page. Absent on the last page.
+             */
+            next_after?: string;
+        };
         GroupList: {
             items: components["schemas"]["GroupItem"][];
-            /** @description True when the tenant has more than 1,000 live groups; `items` holds the first 1,000 by path. */
+            /** @description True when more than 1,000 live groups match; `items` holds 1,000 of them by path. */
             truncated: boolean;
+            /** @description Pass as `cursor` for the next page. Present only when `truncated` is true. */
+            next_cursor?: string;
         };
         GroupItem: {
             /** Format: uuid */
             id: string;
+            /** @description The last segment of the path. */
+            name: string;
             /** @description The group's path relative to the tenant root, with a leading `/`. */
             path: string;
         };
@@ -1241,6 +1989,106 @@ export interface components {
             /** @description Present when more formats follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        /** @description An object `{tenant_id, slug}`, both strings. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`, not a schema 400. `slug` is one host name label of 1 to 63 of `[a-z0-9-]`, not at either end `-`, and not starting `xn--`. */
+        CreatePortalAddressRequest: {
+            /** @description The tenant's id. */
+            tenant_id?: unknown;
+            /** @description The first label of the address. */
+            slug?: unknown;
+        };
+        /** @description An object `{tenant_id}`. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_portal_address`. */
+        RetirePortalAddressRequest: {
+            /** @description The tenant the address belongs to. */
+            tenant_id?: unknown;
+        };
+        PortalAddress: {
+            host: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: date-time */
+            retired_at: string | null;
+        };
+        PortalAddressList: {
+            items: components["schemas"]["PortalAddress"][];
+        };
+        TenantSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description The name the tenant's admin set, or null. */
+            display_name: string | null;
+            /** @enum {string} */
+            state: "provisioning" | "active" | "suspended" | "abandoned";
+            /** Format: int64 */
+            state_version: number;
+            /** @description The tenant's email domains, sorted. */
+            domains: string[];
+            /** @description The setup was cancelled (`abandoned`) but its clean-up did not finish, so the tenant still holds its email domains. Repeat the cancel. */
+            cleanup_pending: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description `{state, confirm_domain?, reason_code, reference?}`. Kept as the request bytes (`json.RawMessage`): the server checks the members, in order, after the tenant and the `If-Match`, so a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_tenant_state_change`, not a schema 400. `state` is `suspended` or `active`. `reason_code`, for suspend: nonpayment, security, customer_request, other; for reactivate: payment_received, incident_resolved, customer_request, other. `confirm_domain` is for suspend only. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        SetTenantStateRequest: {
+            state?: string;
+            confirm_domain?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantState: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "provisioning" | "active" | "suspended";
+            /** Format: int64 */
+            state_version: number;
+        };
+        /** @description An object `{confirm_domain, reason_code, reference?}`, all strings. Kept as the request bytes (`json.RawMessage`) and declared here with no types, so a value of the wrong type, a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`. */
+        AbandonTenantRequest: {
+            /** @description One of the tenant's email domains. */
+            confirm_domain?: unknown;
+            /** @description Why the setup is cancelled. */
+            reason_code?: unknown;
+            /** @description A ticket id. */
+            reference?: unknown;
+        };
+        AbandonedTenant: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "abandoned";
+            /** Format: int64 */
+            state_version: number;
+        };
+        TenantAuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /** @description `create`, `update`, `state_change` or `delete`. */
+            action: string;
+            /** @description `operator:<sub>` or `onboarding`. */
+            actor: string;
+            before_state?: string;
+            after_state?: string;
+            reason_code?: string;
+            reference?: string;
+        };
+        TenantAuditList: {
+            entries: components["schemas"]["TenantAuditEntry"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page; absent on the last page.
+             */
+            next_after?: string;
+        };
+        TenantList: {
+            tenants: components["schemas"]["TenantSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as `after` for the next page; absent on the last page.
+             */
+            next_after?: string;
+        };
         FieldIndexChangeRequest: {
             /** @description Why the field moves (for example, the slow-list measurement). Recorded in the audit entry. */
             reason: string;
@@ -1339,8 +2187,11 @@ export interface components {
         PrincipalName: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "user" | "group";
+            /**
+             * @description `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
+             * @enum {string}
+             */
+            kind: "user" | "group" | "external";
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
         };
@@ -1432,9 +2283,11 @@ export interface components {
             at: string;
             /**
              * Format: uuid
-             * @description Absent when a system writer made the change.
+             * @description Who made the change; null when a system writer made it. For an outside user (ADR-017-E1 E1-7) it is null on every change but their own: no staff id is shown.
              */
-            actor_id?: string;
+            actor_id: string | null;
+            /** @description Null for staff callers, and for an outside user on their own and on system changes. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a change names no person (ADR-017-E1 E1-7). */
+            actor_label: string | null;
             source: string;
             /** @enum {string} */
             action: "create" | "update";
@@ -1466,8 +2319,13 @@ export interface components {
             /** @description `public` or `internal` (a work note). */
             visibility: string;
             body: string;
-            /** Format: uuid */
-            author_id: string;
+            /**
+             * Format: uuid
+             * @description Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is null on every comment but their own: no staff id is shown.
+             */
+            author_id: string | null;
+            /** @description Null for staff callers, and for an outside user on their own comments. Otherwise, for an outside user, the tenant's display name for staff (`Support` when none is set), so a comment names no person (ADR-017-E1 E1-7). */
+            author_label: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -1504,6 +2362,71 @@ export interface components {
             /** @description True when the caller may read more links than `items` holds. */
             truncated: boolean;
             items: components["schemas"]["RecordLink"][];
+        };
+        /** @description The `settings` object of ExternalAccess. Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        PutExternalAccessRequest: Record<string, never>;
+        ExternalAccess: {
+            settings: components["schemas"]["ExternalAccessSettings"];
+            warnings: components["schemas"]["ExternalAccessWarning"][];
+        };
+        ExternalAccessWarning: {
+            /** @description `no_method` (access is on and no sign-in method is), `no_org_unit` (types are listed: tickets from outside have no org unit, so staff whose access is only by org unit will not see them), `required_field_not_writable` (a type always requires a field outside users may read and not write, so they cannot create one) or `required_field_not_listed` (the field is on neither list). A new code may be added. */
+            code: string;
+            /** @description The entity type the warning is about. */
+            type?: string;
+            fields?: string[];
+        };
+        ExternalAccessSettings: {
+            enabled: boolean;
+            /** @description The ways to sign in. Only `email` can be on in this release. */
+            methods: {
+                email: boolean;
+                oidc: boolean;
+                guest: boolean;
+            };
+            /** @enum {string} */
+            registration: "invite_only" | "approval" | "open";
+            /** @description Mail domains nobody may sign in from, sorted, in lower case; punycode for others than ASCII. */
+            blocked_domains: string[];
+            /** @description Whether a public mail domain can be accepted for a customer. It does not limit `approval` or `open` registration. */
+            public_domains: boolean;
+            /** @description By entity type key, the fields outside users may read and may write. */
+            types: {
+                [key: string]: {
+                    read: string[];
+                    write: string[];
+                };
+            };
+            /** @description What outside users see in place of staff. An empty name shows the tenant's display name. */
+            support: {
+                name: string;
+                contact: string;
+            };
+            /** @description An https address, or empty. */
+            terms_url: string;
+            /** @description An https address, or empty. */
+            privacy_url: string;
+            /** @description The text a person accepts at sign-in. A text needs a version. */
+            consent: {
+                version: string;
+                text: string;
+            };
+            banner: string;
+            /**
+             * Format: uuid
+             * @description The group told about new registrations.
+             */
+            registration_notice_group: string | null;
+            /** @description Sign-in codes a day to people not seen before. `null` is the operator's limit, which is also the highest value. */
+            new_codes_per_day: number | null;
+        };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check and `If-Match`. Kept as the request bytes (`json.RawMessage`). */
+        PutTenantAccessTwoPersonRequest: {
+            /** @description Whether a widening access change needs a second admin. */
+            enabled?: unknown;
+        };
+        TenantAccessTwoPerson: {
+            enabled: boolean;
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         PutTenantTimeZoneRequest: {
@@ -1544,6 +2467,43 @@ export interface components {
         };
         /** @description A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte. */
         PublishWorkflowDefinitionRequest: Record<string, never>;
+        /** @description What a publish, or a trial run, says about a `date.due` trigger; null for another trigger. */
+        DateTriggerOutcome: {
+            /** @description The records whose due date is today or earlier and that have not fired for this definition, whether or not `when` holds. Null while the field's index is backfilling or removing, or has no row, and when the field is masked from the caller (the count would reveal its dates; the publish still succeeds). */
+            already_due: {
+                /** @description At most 10,000. */
+                count: number;
+                /** @description True when more than 10,000 are due. */
+                capped: boolean;
+            } | null;
+            /** @description True only if this publish set the sweep state to include the records already due. */
+            included: boolean;
+        } | null;
+        WorkflowDefinitionTrial: {
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+        };
+        /** @description A published version, with what the publish says about a date trigger. The members of WorkflowDefinitionVersion are repeated, not composed with allOf, which the compatibility check does not read. */
+        PublishedWorkflowDefinitionVersion: {
+            key: string;
+            /** @description The key of the trigger entity type. */
+            entity: string;
+            version: number;
+            current: boolean;
+            /**
+             * Format: uuid
+             * @description The id a workflow is pinned to.
+             */
+            version_id: string;
+            /** @description The published definition, the stored bytes. */
+            body: Record<string, never>;
+            body_sha256: string;
+            step_ids: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            published_at: string;
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+        };
         WorkflowDefinitionVersion: {
             key: string;
             /** @description The key of the trigger entity type. */
@@ -1563,6 +2523,18 @@ export interface components {
             };
             /** Format: date-time */
             published_at: string;
+        };
+        DateSweepRestart: {
+            /**
+             * Format: uuid
+             * @description The id of the `config`/`restart` audit entry.
+             */
+            restart_id: string;
+            /**
+             * Format: uuid
+             * @description The new run's start row, now the chain's next run.
+             */
+            sweep_outbox_id: string;
         };
     };
     responses: {
@@ -1586,6 +2558,7 @@ export interface components {
         };
     };
     parameters: {
+        ChangeRequestID: string;
         /** @description The host app's Keycloak client id, as the operator registered it. */
         ClientId: string;
         /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
@@ -1631,6 +2604,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getMyTimeZone: {
@@ -1740,7 +2714,10 @@ export interface operations {
     };
     listGroups: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1754,6 +2731,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listTenants: {
+        parameters: {
+            query?: {
+                state?: "provisioning" | "active" | "suspended" | "abandoned";
+                /** @description An email domain, matched exactly after lower-casing. */
+                domain?: string;
+                limit?: number;
+                /** @description The id of the last tenant of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tenants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantList"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -1807,6 +2817,37 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant. */
+            200: {
+                headers: {
+                    /** @description The tenant's `state_version`, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     registerEmbeddingClient: {
         parameters: {
             query?: never;
@@ -1835,6 +2876,222 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    setTenantState: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant's `ETag`, as `getTenant` returned it. Missing is 428. */
+                "If-Match"?: string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTenantStateRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant's state, now or already as asked. */
+            200: {
+                headers: {
+                    /** @description The tenant's `state_version`, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    abandonTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbandonTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description The setup is cancelled and cleaned up, now or already. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbandonedTenant"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listTenantAudit: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The id of the last entry of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the tenant's entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAuditList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listPortalAddresses: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's addresses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddressList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createPortalAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePortalAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant already has this address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            /** @description The new address. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    retirePortalAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetirePortalAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The retired address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAddress"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -2018,6 +3275,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createEntityType: {
@@ -2081,6 +3339,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listEntityTypeBackfillFailures: {
@@ -2265,7 +3524,15 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
-            409: components["responses"]["Problem"];
+            /** @description `second_approval_required` with `reasons`, or an Idempotency-Key conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["SecondApprovalProblem"];
+                };
+            };
             /** @description The `If-Match` version is not the newest; the current `ETag` is in the header. */
             412: {
                 headers: {
@@ -2278,6 +3545,296 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    evaluateEntityTypeAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of the version the draft is based on. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft's problems, or its classification and impact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessEvaluation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The `If-Match` version is not the newest; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createAccessChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccessChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description `base_acl_version` is not the newest; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listAccessChangeRequests: {
+        parameters: {
+            query?: {
+                state?: "pending" | "approved" | "rejected" | "withdrawn";
+                entity_type?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of change requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequestList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createAccessSettingChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccessSettingChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAccessChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ChangeRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    approveAccessChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: components["parameters"]["ChangeRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published access version (`acl`, the `AccessPolicy` shape, with its `ETag`), or `{enabled}` (`setting`). */
+            200: {
+                headers: {
+                    /** @description ETag of what is now in force. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    rejectAccessChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: components["parameters"]["ChangeRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rejected request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    withdrawAccessChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: components["parameters"]["ChangeRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The withdrawn request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessChangeRequest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -2311,6 +3868,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listNumberFormats: {
@@ -2736,6 +4294,83 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getTenantAccessTwoPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAccessTwoPerson"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putTenantAccessTwoPerson: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTenantAccessTwoPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description The setting now in force. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAccessTwoPerson"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getTenantTheme: {
         parameters: {
             query?: never;
@@ -2761,6 +4396,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     putTenantTheme: {
@@ -2812,6 +4448,449 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getExternalAccessSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings now in force. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalAccess"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putExternalAccessSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutExternalAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings now in force. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalAccess"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The row is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalCustomers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of customers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomerList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createExternalCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The new customer. */
+            201: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getExternalCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putExternalCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The customer as it is now. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCustomer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The row is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalInvitations: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalInvitationList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createExternalInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalInvitation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    withdrawExternalInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalUsers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_after` of the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUserList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    approveExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    disableExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    enableExternalUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getWorkflowDefinition: {
         parameters: {
             query?: never;
@@ -2843,7 +4922,12 @@ export interface operations {
     };
     publishWorkflowDefinitionVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` checks and counts, and writes nothing (200); default `false`. */
+                dry_run?: boolean;
+                /** @description `true`: the first sweep has no lower bound. Only with a `date.due` trigger; default `false`. */
+                include_already_due?: boolean;
+            };
             header: {
                 "Idempotency-Key": string;
             };
@@ -2859,13 +4943,22 @@ export interface operations {
             };
         };
         responses: {
+            /** @description A trial run (`dry_run=true`): every check passed and nothing was written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionTrial"];
+                };
+            };
             /** @description The new version, now current. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkflowDefinitionVersion"];
+                    "application/json": components["schemas"]["PublishedWorkflowDefinitionVersion"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -2873,6 +4966,35 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    restartDateSweep: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DateSweepRestart"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -3074,6 +5196,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createRecord: {
@@ -3160,6 +5283,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     patchRecord: {
@@ -3263,6 +5387,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listRecordComments: {
@@ -3298,6 +5423,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     addRecordComment: {
@@ -3383,6 +5509,7 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     transitionRecord: {

@@ -232,7 +232,7 @@ VALUES ($1, $2, $3, $4, now() + $5::int * interval '1 second', now() + interval 
 }
 
 func principal() identity.Principal {
-	return identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	return identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 }
 
 // Replay: the same key and request returns the stored response, byte for
@@ -284,10 +284,10 @@ func TestReplayReuseAndScope(t *testing.T) {
 			other.Code, other.Body, other.Header().Get(idempotency.ReplayedHeader), hr.count())
 	}
 	// A different body under tenant B is not a reuse of A's key either.
-	if rec := post(h, identity.Principal{TenantID: b.TenantID, PrincipalID: uuid.New()}, "key-1", `{"z":1}`); rec.Code != http.StatusCreated || hr.count() != 3 {
+	if rec := post(h, identity.Principal{TenantID: b.TenantID, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}, "key-1", `{"z":1}`); rec.Code != http.StatusCreated || hr.count() != 3 {
 		t.Errorf("tenant B, other principal, other body = %d %s, runs %d; want 201 from a run", rec.Code, rec.Body, hr.count())
 	}
-	samePeer := identity.Principal{TenantID: a.TenantID, PrincipalID: uuid.New()}
+	samePeer := identity.Principal{TenantID: a.TenantID, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	if rec := post(h, samePeer, "key-1", `{"a":1,"b":2}`); rec.Code != http.StatusCreated ||
 		rec.Header().Get(idempotency.ReplayedHeader) != "" || hr.count() != 4 {
 		t.Errorf("tenant A, other principal = %d replayed=%q, runs %d; want its own run", rec.Code,

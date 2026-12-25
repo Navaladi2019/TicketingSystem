@@ -80,7 +80,7 @@ func TestAdditiveChangesPass(t *testing.T) {
 	base := spec(t)
 	next := strings.Replace(base, "        tenant_id:\n          type: string\n          format: uuid\n",
 		"        tenant_id:\n          type: string\n          format: uuid\n        nickname:\n          type: string\n", 1)
-	next = strings.Replace(next, "        \"501\":", "        \"503\":\n          $ref: \"#/components/responses/Problem\"\n        \"501\":", 1)
+	next = strings.Replace(next, "        \"501\":", "        \"504\":\n          $ref: \"#/components/responses/Problem\"\n        \"501\":", 1)
 	next = strings.Replace(next, "components:\n", "  /api/v1/ping:\n    get:\n      responses:\n        \"200\":\n          description: ok\ncomponents:\n", 1)
 	if out := check(t, base, next); len(out) != 0 {
 		t.Errorf("additive change reported: %v", out)

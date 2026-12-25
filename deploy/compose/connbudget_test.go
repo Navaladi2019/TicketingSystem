@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -284,6 +285,37 @@ func TestWorkerPoolsFitPgBouncer(t *testing.T) {
 	}
 	if _, ok := pgb.UserPoolSize["nava_worker"]; !ok {
 		t.Error("[users] nava_worker has no pool_size: the worker would fall back to default_pool_size")
+	}
+}
+
+// TestTenantListPoolSizing (TICK-1489, ADR-016 D1): nava_tenant_list is capped
+// at 2 on its own line, or it would get default_pool_size and break the budget
+// once nava-onboard opens its list pool (P16-03).
+func TestTenantListPoolSizing(t *testing.T) {
+	t.Parallel()
+	if got := parsePgBouncerINI(t, pgbouncerINI).UserPoolSize["nava_tenant_list"]; got != 2 {
+		t.Errorf("[users] nava_tenant_list pool_size = %d, want 2", got)
+	}
+}
+
+// portalPool is nava_portal's PgBouncer pool (ADR-017 D3, TICK-1534).
+const portalPool = 5
+
+// TestPortalPoolSizing: nava_portal is capped at portalPool on its own line,
+// nava-portal opens it (TICK-1536), and the budget is the one in the docs.
+func TestPortalPoolSizing(t *testing.T) {
+	t.Parallel()
+	pgb := parsePgBouncerINI(t, pgbouncerINI)
+	if got := pgb.UserPoolSize["nava_portal"]; got != portalPool {
+		t.Errorf("[users] nava_portal pool_size = %d, want %d", got, portalPool)
+	}
+	svcs := loadComposeServices(t, budgetCompose)
+	lines, total := connectionBudget(t, svcs, pgb)
+	if !slices.ContainsFunc(lines, func(l budgetLine) bool { return strings.Contains(l.What, "nava_portal") }) {
+		t.Error("no service opens the nava_portal pool")
+	}
+	if total != 245 {
+		t.Errorf("connection budget with nava_portal = %d, want the 245 of docs/budgets.md", total)
 	}
 }
 

@@ -26,40 +26,47 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/cascade"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
 // The trigger_on values of workflow_definition_versions.
 const (
-	onCreated = "record.created"
-	onUpdated = "record.updated"
+	onCreated = def.OnRecordCreated
+	onUpdated = def.OnRecordUpdated
+	onDateDue = def.OnDateDue
 )
 
 // kindVersion is the kind_version of both interpreter rows.
-const kindVersion = 1
+const kindVersion = outbox.InterpreterKindVersion
 
 const (
 	// triggeredSQL finds the current published version of every definition
-	// a write fires (index workflow_definition_versions_trigger, then a
-	// primary-key probe of workflow_definitions). Ordered by definition, so
-	// two writes claim their keys in one order.
-	triggeredSQL = `SELECT v.definition_id, v.id FROM workflow_definition_versions v
+	// a write fires, record and date triggers alike, with its stored trigger
+	// and the tenant's time zone (index workflow_definition_versions_trigger,
+	// a primary-key probe of workflow_definitions and one of tenants): one
+	// query, as before date triggers. Ordered by definition, so two writes
+	// claim their keys in one order.
+	triggeredSQL = `SELECT v.definition_id, v.id, v.trigger_on, v.body->'trigger', t.time_zone FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
-WHERE v.tenant_id = $1 AND v.trigger_entity_definition_id = $2 AND v.trigger_on = $3
+JOIN tenants t ON t.id = v.tenant_id
+WHERE v.tenant_id = $1 AND v.trigger_entity_definition_id = $2 AND v.trigger_on IN ($3, '` + onDateDue + `')
 ORDER BY v.definition_id`
 	// createTriggeredSQL is triggeredSQL's question for a create, as a
 	// column of the pipeline's prefetch read of the entity type (aliased e):
 	// is there anything to start? The same index serves it.
 	createTriggeredSQL = `EXISTS (SELECT 1 FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
-WHERE v.tenant_id = e.tenant_id AND v.trigger_entity_definition_id = e.id AND v.trigger_on = '` + onCreated + `')`
+WHERE v.tenant_id = e.tenant_id AND v.trigger_entity_definition_id = e.id AND v.trigger_on IN ('` + onCreated + `', '` + onDateDue + `'))`
 	// waitingSQL finds the open interpreter runs on the record that wait on
 	// record_changed, but the writing run (index workflow_ref_waiting).
 	waitingSQL = `SELECT outbox_id, record_changed_signal_id FROM workflow_ref
@@ -68,8 +75,12 @@ WHERE tenant_id = $1 AND record_id = $2 AND kind = $3 AND closed_at IS NULL
 ORDER BY outbox_id`
 )
 
-// Sink is the EventSink. It holds no state and is safe for concurrent use.
-type Sink struct{}
+// Sink is the EventSink. It is safe for concurrent use.
+type Sink struct {
+	// Now is the clock a save's date.due check takes today from; nil is
+	// time.Now.
+	Now func() time.Time
+}
 
 var (
 	_ pipeline.EventSink           = Sink{}
@@ -77,29 +88,42 @@ var (
 )
 
 // CreateTriggeredSQL is true, on the pipeline's read of an entity type e,
-// when a create of e fires a published definition. A create has no run on
-// its record yet, so with none the sink has nothing to do
-// (pipeline.CreateTriggerQueuer).
+// when a create of e fires a published definition, record.created or
+// date.due. A create has no run on its record yet, so with none the sink has
+// nothing to do (pipeline.CreateTriggerQueuer).
 func (Sink) CreateTriggeredSQL() string { return createTriggeredSQL }
 
 // RecordChanged starts the definitions ev fires and signals the runs waiting
 // on the record, in tx (see the package comment). Any error rolls the write
 // back.
-func (Sink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Event) error {
+func (s Sink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Event) error {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
 		return fmt.Errorf("eventsink: %w", err)
 	}
-	if err := start(ctx, tx, tenant, ev); err != nil {
+	if err := s.start(ctx, tx, tenant, ev); err != nil {
 		return err
 	}
 	return signal(ctx, tx, tenant, ev)
 }
 
-// triggered is one definition a write fires, at its current version.
-type triggered struct{ definition, version uuid.UUID }
+func (s Sink) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
 
-func start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event) error {
+// triggered is one definition a write may fire, at its current version: its
+// trigger_on, its stored trigger and the tenant's time zone.
+type triggered struct {
+	definition, version uuid.UUID
+	on                  string
+	trigger             []byte
+	zone                string
+}
+
+func (s Sink) start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event) error {
 	on := onUpdated
 	if ev.Op == pipeline.OpCreate {
 		on = onCreated
@@ -110,13 +134,35 @@ func start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event) 
 	}
 	fired, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (triggered, error) {
 		var t triggered
-		err := r.Scan(&t.definition, &t.version)
+		err := r.Scan(&t.definition, &t.version, &t.on, &t.trigger, &t.zone)
 		return t, err
 	})
 	if err != nil {
 		return fmt.Errorf("eventsink: find triggered definitions: %w", err)
 	}
 	for _, t := range fired {
+		tr, err := t.decode()
+		if err != nil {
+			return err
+		}
+		if t.on == onDateDue {
+			if err := s.dueOnSave(ctx, tx, ev, t, tr); err != nil {
+				return err
+			}
+			continue
+		}
+		// when is tested on the values after the write, on every write that
+		// leaves it true: not edge-triggered (PLAN-019 C4). False starts
+		// nothing and audits nothing.
+		if tr.When != nil {
+			_, after, err := values(ev)
+			if err != nil {
+				return err
+			}
+			if !tr.When.Holds(after) {
+				continue
+			}
+		}
 		c, claimed, err := cascade.ClaimStart(ctx, tx, cascade.Key{RecordID: ev.RecordID, DefinitionID: t.definition})
 		if err != nil {
 			return fmt.Errorf("eventsink: claim start: %w", err)
@@ -127,25 +173,78 @@ func start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event) 
 			}
 			continue
 		}
-		payload, err := json.Marshal(map[string]uuid.UUID{"definition_version_id": t.version, "record_id": ev.RecordID})
-		if err != nil {
-			return fmt.Errorf("eventsink: start payload: %w", err)
-		}
-		// The causation is left empty: EnqueueStart takes the claim's, read
-		// from the record row.
-		_, err = outbox.EnqueueStart(ctx, tx, c, outbox.Entry{
-			Kind:        outbox.InterpreterKind,
-			KindVersion: kindVersion,
-			DedupeKey:   StartDedupeKey(c.OutboxID()),
-			RecordID:    ev.RecordID,
-			Target:      outbox.TargetStart{Kind: outbox.InterpreterKind},
-			Payload:     payload,
-		})
-		if err != nil {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.version)); err != nil {
 			return fmt.Errorf("eventsink: enqueue start: %w", err)
 		}
 	}
 	return nil
+}
+
+// decode reads the stored trigger. A version stored with none (only a
+// record trigger, written before triggers had members) reads as no when; a
+// trigger the code can't read fails the write.
+func (t triggered) decode() (def.Trigger, error) {
+	var tr def.Trigger
+	if len(t.trigger) != 0 {
+		if err := json.Unmarshal(t.trigger, &tr); err != nil {
+			return def.Trigger{}, fmt.Errorf("eventsink: read the trigger of definition %s version %s: %w", t.definition, t.version, err)
+		}
+	}
+	if t.on == onDateDue && (tr.On != onDateDue || tr.Field == "") {
+		return def.Trigger{}, fmt.Errorf("eventsink: definition %s version %s: stored as %s with no date.due trigger", t.definition, t.version, onDateDue)
+	}
+	return tr, nil
+}
+
+// dueOnSave fires a date.due trigger on a save that set an already-due date
+// (ADR-019 D11, "Already due when saved"): only on a create, or a write that
+// changed the field's date. The claim is cascade.ClaimStart, never a root
+// claim, so the start keeps the write's cause and depth (I9). sweep_from
+// limits sweeps only and does not apply here.
+func (s Sink) dueOnSave(ctx context.Context, tx pgx.Tx, ev pipeline.Event, t triggered, tr def.Trigger) error {
+	before, after, err := values(ev)
+	if err != nil {
+		return err
+	}
+	value, ok := datesweep.DueValue(after, tr.Field)
+	if !ok {
+		return nil
+	}
+	if ev.Op != pipeline.OpCreate {
+		// The same date sent again is no change.
+		if old, had := datesweep.DueValue(before, tr.Field); had && old.Equal(value) {
+			return nil
+		}
+	}
+	today, err := datesweep.Today(s.now(), t.zone)
+	if err != nil {
+		return fmt.Errorf("eventsink: %w", err)
+	}
+	if !datesweep.IsDue(value, tr.OffsetDays(), today) {
+		return nil
+	}
+	_, err = datesweep.Fire(ctx, tx, datesweep.Trigger{
+		DefinitionID: t.definition, VersionID: t.version,
+		Field: tr.Field, OffsetDays: tr.OffsetDays(), When: tr.When,
+	}, ev.RecordID, value, after, cascade.ClaimStart, func(c cascade.Claim) error {
+		return pipeline.AuditSuppressed(ctx, tx, c, ev)
+	})
+	if err != nil {
+		return fmt.Errorf("eventsink: %w", err)
+	}
+	return nil
+}
+
+// values is ev.Values, which the pipeline always sets.
+func values(ev pipeline.Event) (before, after map[string]any, err error) {
+	if ev.Values == nil {
+		return nil, nil, errors.New("eventsink: the event carries no values")
+	}
+	before, after, err = ev.Values()
+	if err != nil {
+		return nil, nil, fmt.Errorf("eventsink: %w", err)
+	}
+	return before, after, nil
 }
 
 // waiting is one run waiting on record_changed: its ref and the signal id
@@ -191,11 +290,8 @@ func signal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event)
 	return nil
 }
 
-// StartDedupeKey is the dedupe_key of the start row whose id is the claim's
-// outbox id: unique, as the id is.
-func StartDedupeKey(outboxID uuid.UUID) string {
-	return outbox.InterpreterKind + ":" + outboxID.String()
-}
+// StartDedupeKey is outbox.StartDedupeKey.
+func StartDedupeKey(outboxID uuid.UUID) string { return outbox.StartDedupeKey(outboxID) }
 
 // SignalDedupeKey is the dedupe_key of the record_changed signal to the run
 // ref for the write that left its record at version: one per run and

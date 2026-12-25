@@ -8,8 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
-
-	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
 // TICK-795 (for TICK-672, ADR-005 §3.6): nava_app sets its own tenant's
@@ -35,7 +33,7 @@ func TestTick795PolicyAndGrants(t *testing.T) {
 	if got := queryString(t, super, `SELECT count(*)::text FROM pg_policies WHERE tablename = 'tenants' AND policyname = 'tenants_time_zone_update'`); got != "0" {
 		t.Errorf("tenants_time_zone_update still exists (%s rows); TICK-1393 renamed it to tenants_own_row_update", got)
 	}
-	for priv, want := range map[string]string{"UPDATE": "display_name,time_zone", "SELECT": "display_name,id,state,time_zone"} {
+	for priv, want := range map[string]string{"UPDATE": "access_two_person,display_name,time_zone", "SELECT": "access_two_person,display_name,id,state,time_zone"} {
 		got := queryString(t, super, `SELECT coalesce(string_agg(attname, ',' ORDER BY attname), '') FROM pg_attribute
 			WHERE attrelid = 'tenants'::regclass AND attnum > 0 AND NOT attisdropped
 			  AND has_column_privilege('nava_app', attrelid, attnum, $1)`, priv)
@@ -122,7 +120,7 @@ func TestTick795Migration(t *testing.T) {
 	const policies = "SELECT count(*)::text FROM pg_policies WHERE tablename = 'tenants' AND policyname = 'tenants_own_row_update'"
 
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

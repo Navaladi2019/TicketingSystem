@@ -1,0 +1,30 @@
+meta {
+  name: S75.10 abandonTenant 200: the same cancel again
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/{{s75_failed}}/abandon
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"confirm_domain":"{{s75_domain}}","reason_code":"wrong_details","reference":"S75/bruno"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the same version', () => expect(N.json().state_version).to.eql(Number(bru.getVar('s75_version')) + 1));
+}
+
+docs {
+  Repeating is safe: 200, the same version, nothing written.
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -43,10 +44,11 @@ func TestTick1270PA4TenantCommitChecks(t *testing.T) {
 	wantTenantMissing(t, "tenants INSERT with no entry", err)
 	execTenant(t, super, platformtest.Create, id, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", id)
 
-	// A no-change UPDATE OF state fires nothing (WHEN OLD IS DISTINCT FROM NEW).
-	if _, err := execIn(super, "", "UPDATE tenants SET state = state WHERE id = $1", id); err != nil {
-		t.Errorf("SET state = state with no entry: %v", err)
-	}
+	// A same-state update is refused before any commit check (ADR-016 D3,
+	// which replaces PA-4 (B)'s "SET state = state with no entry commits").
+	// platform-entry: refused (42501)
+	_, err = execIn(super, "", "UPDATE tenants SET state = state WHERE id = $1", id)
+	wantSQLState(t, "SET state = state with no entry", err, "42501")
 	// platform-entry: refused (23514)
 	_, err = execIn(super, "", "UPDATE tenants SET state = 'active' WHERE id = $1", id)
 	wantTenantMissing(t, "a real state change with no entry", err)
@@ -197,10 +199,12 @@ func TestTick1270PA7OnboardingWritesOneEntryPerChangingStep(t *testing.T) {
 	if _, err := s.Begin(ctx, stuck, []byte("h"), []string{"stuck.test"}, ""); err != nil {
 		t.Fatal(err)
 	}
+	// TICK-1522 (ADR-018 D9): only an abandoned tenant's domains are freed.
+	execTenant(t, super, platformtest.StateChange, stuck, setState, stuck, "abandoned")
 	n := count(stuck)
-	for i, want := range []int64{1, 0} {
-		if got, err := s.ReleaseDomains(ctx, stuck); err != nil || got != want {
-			t.Fatalf("ReleaseDomains #%d = %d, %v; want %d", i+1, got, err, want)
+	for i, want := range []int{1, 0} {
+		if got, err := s.ReleaseDomains(ctx, stuck, identity.Operator{PrincipalID: "op-1"}); err != nil || len(got) != want {
+			t.Fatalf("ReleaseDomains #%d = %v, %v; want %d", i+1, got, err, want)
 		}
 		if i == 0 {
 			n++
@@ -260,8 +264,10 @@ func TestTick1270PA9WritePrivilegeRules(t *testing.T) {
 	want("rule (i): nava_app UPDATE of state", problems(a, "GRANT UPDATE (state) ON tenants TO nava_app"),
 		"CI-A3: platform table tenants: role nava_app holds UPDATE, which a platform_audit_commit_check trigger checks")
 	// Rule (ii): a write privilege no trigger checks needs a mirror_exempt reason.
-	want("rule (ii): nava_onboard DELETE on the binding", problems(a, "GRANT DELETE ON tenant_identity_binding TO nava_onboard"),
-		"CI-A3: platform table tenant_identity_binding: role nava_onboard holds DELETE, which no platform_audit_commit_check trigger checks")
+	// TICK-1522 (ADR-018 D9) checks the binding's DELETE; its UPDATE is
+	// still unchecked.
+	want("rule (ii): nava_onboard UPDATE on the binding", problems(a, "GRANT UPDATE (idp_aliases) ON tenant_identity_binding TO nava_onboard"),
+		"CI-A3: platform table tenant_identity_binding: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks")
 	noExempt := without("tenants", func([]audited.MirrorExemption) []audited.MirrorExemption { return nil })
 	want("rule (ii): no mirror_exempt entry", problems(noExempt),
 		"CI-A3: platform table tenants: role nava_app holds UPDATE, which no platform_audit_commit_check trigger checks")

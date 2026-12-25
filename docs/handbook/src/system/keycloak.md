@@ -2,14 +2,14 @@
 title: "keycloak"
 section: system
 status: delivered
-sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md]
-adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S23]
+sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md, deploy/compose/keycloak/import/realm-nava-operators.json, deploy/keycloak/realm-nava-operators.production.json, docs/operator/operators-realm.md, tools/realm-upgrade/realm-upgrade.mjs, internal/identity/keycloak/removetenant.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-016, ADR-018, ADR-018-E1]
+stories: [S23, S67, S65, S75]
 invariants: [I2]
-tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape]
+tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape, TestOperatorSignInNeedsTheCode, TestOperatorWithoutRoleOrCodeAndLockout, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorRealmHasNoIdentityProvider, TestNavaServiceAccountsCannotReachTheOperatorsRealm, TestOperatorsRealmFiles, TestCustomersRealmHoldsNoOperatorAndProductionLocksBruteForce, TestOperatorWebClient, TestOperatorWebSignIn, TestOperatorWebSignInAsksEveryTime, TestOperatorWebRefreshIsSingleUseAndNeverOffline, TestOperatorsRealmSessionLimitsAreNavaWebs, TestRealmUpgradeAddsTheOperatorWebClient, TestRealmUpgradeRefusesAnUnsafeOperatorWebClient, TestRemoveTenantRemovesEverythingInOrder, TestRemoveTenantRemovesARenamedOrganization]
 ---
 
-The identity provider. Realm `nava` is imported at first boot from `deploy/compose/keycloak/import`.
+The identity provider. It has two realms (separate sets of accounts): `nava` for customers and, since S67, `nava-operators` for our own operators. Both are imported at first boot from `deploy/compose/keycloak/import`.
 
 | | |
 |---|---|
@@ -24,9 +24,74 @@ The identity provider. Realm `nava` is imported at first boot from `deploy/compo
 
 - Browsers and API clients log in on the published port.
 - **nava-core**: discovery and JWKS on `keycloak:8080`, and its health check on `:9000` and the token endpoint.
-- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), and, since S23, the Keycloak client of a host app the operator registers.
+- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), removes them again when a failed setup is [cancelled](#removing-a-failed-setup-s75) (S75), and, since S23, the Keycloak client of a host app the operator registers.
 - **Host apps** (S23): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
 - **nava-groupsync**: reads users, groups and memberships (Admin API), and the org-unit groups under `/t/<tenant_id>/ou/`.
+
+## The operators' realm (S67)
+
+[ADR-016](../adr/adr-016.md) D12 (TICK-1493). Operators sign in at
+`nava-operators`, not beside customers. In a shared realm, a customer's own
+company login skips the one-time code.
+
+| | |
+|---|---|
+| Who is in it | Operators only: no customer login systems, no organizations, no service accounts from `nava` |
+| Sign-in | Clients `nava-operator-cli` (the command) and, since S65, `nava-operator-web` (the web app): password, then the role `nava-operator`, then a one-time code |
+| Lockout | Brute-force lock on |
+| Who trusts it | `nava-onboard` only. `nava-core` refuses its tokens, and `nava-onboard` refuses `nava`'s as operator tokens |
+| Development | `operator@nava.test`, with a fixed development-only code secret; a code may be reused, so tests need not wait |
+| Production | The file holds no user and no secret; a code works once |
+
+- **Being in the realm is not enough.** An operator must also be on
+  `nava-onboard`'s `NAVA_OPERATORS` list ([token validation](../security/01-token.md)).
+- **`nava` holds no operator any more:** its role, user, clients, audience scope
+  and sign-in flow are gone from both realm files. The production file also
+  sets brute-force lock and a password policy.
+- **An existing installation** has to be moved by hand once:
+  [Upgrade: move operators](../operations/move-operators.md).
+- **The web app's client `nava-operator-web` (S65, TICK-1498).** Public,
+  code flow with PKCE S256 required, no password grant, exact redirect URIs
+  and web origins. Its browser flow asks for the password, checks the
+  operator role, then the one-time code, every time: there is no silent
+  sign-in from a customer's session. Refresh and session limits are
+  `nava-web`'s; a refresh token works once and is never offline.
+  - In development its two redirect URIs are `http://localhost:${NAVA_OPERATOR_PORT}/`
+    and `http://127.0.0.1:${NAVA_OPERATOR_PORT}/`, with matching web origins,
+    filled in when the realm is imported.
+  - The production file ships it with **no** redirect URI: the installer
+    sets the exact `https://<operator host>/`.
+  - A realm imported before S65 gets the client from
+    `node tools/realm-upgrade/realm-upgrade.mjs --add-operator-web`, which
+    never edits an existing client and refuses a wildcard or an `http://`
+    address in a TLS realm
+    ([`operators-realm.md`](../../../operator/operators-realm.md#a-realm-imported-before-this-release)).
+  - **Unlike the command, the web sign-in offers a user with no code to set
+    one up.** Never list an operator in `NAVA_OPERATORS` before their code is
+    registered.
+
+## Removing a failed setup (S75)
+
+[ADR-018](../adr/adr-018.md) D4 and [E1](../adr/adr-018-e1.md) (TICK-1523,
+`internal/identity/keycloak/removetenant.go`). When an operator
+[cancels a setup](nava-onboard.md#cancel-a-failed-setup-s75), `nava-onboard`
+removes from realm `nava` what the setup made, in this order:
+
+1. Find the organization: search for `t-<tenant id>`, then for each email
+   domain the tenant still owns. Keycloak matches a name or a domain, never an
+   alias, so the alias is compared afterwards and must be exactly
+   `t-<tenant id>`.
+2. Disable the IdP, so nobody new signs in. Check it is linked to no other
+   organization, and that every account passes the
+   [account rule](../security/07-identity-boundary.md#cancelling-a-setup-deletes-accounts-s75).
+3. Delete the accounts, then the organization, the IdP and the group.
+4. Wait one second, then look for accounts by the tenant's email domains, for
+   a sign-in that was under way.
+5. Confirm everything is gone. Only Keycloak's own "not found" counts, not a
+   proxy's 404.
+
+Something already missing is not an error, so a repeat finishes a removal that
+stopped. No new Keycloak permission was needed.
 
 ## The `nava_primary_org_unit` attribute (S31)
 
@@ -133,7 +198,8 @@ KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs
 It reads the delta from the shipped realm file: it gives
 `service-account-nava-onboarding` the `create-client` and `view-clients` roles
 and creates or aligns the client-registration policies. It only adds and
-aligns, never removes. **Aligning also resets:** a registration policy you
+aligns, except with `--remove-operators`, which removes the old operator setup
+from `nava`. **Aligning also resets:** a registration policy you
 changed locally goes back to the shipped value. Check the step's output and
 apply your local changes again. A second run, or a run on a fresh realm, prints
 `no changes`.
@@ -164,6 +230,6 @@ Keycloak, starting from the pre-S23 realm. Runbook: `docs/operator/onboarding.md
 
 ## Boundary it enforces
 
-**I2, the tenant comes only from a platform-verified source.** The issuer is pinned (`KC_HOSTNAME`), so a token's `iss` never follows the request's `Host` header, and every validator trusts exactly that one value. `TestComposeKeycloakIssuerPinned` and `TestEveryTokenValidatorTrustsPinnedIssuer` prove it.
+**I2, the tenant comes only from a platform-verified source.** The issuer is pinned (`KC_HOSTNAME`), so a token's `iss` never follows the request's `Host` header. Every validator trusts exactly the customers' issuer; `nava-onboard` alone also trusts the operators' one. `TestComposeKeycloakIssuerPinned` and `TestEveryTokenValidatorTrustsPinnedIssuer` prove it.
 
 [Back to the system map](index.md)

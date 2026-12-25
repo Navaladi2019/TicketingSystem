@@ -1,22 +1,31 @@
-import { createRootRoute, createRoute, createRouter, redirect, useParams, type AnyRoute, type RouterHistory } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, Link, redirect, useParams, type AnyRoute, type RouterHistory } from "@tanstack/react-router"
 import type * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
-import { canaryRoute } from "~/canary/route"
 import { useAreas, useMe, type Area } from "~/hooks/useMe"
-import { useT, type MessageId } from "~/i18n/i18n"
+import { useT } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
-import { ApiErrorState, ForbiddenState, NotFoundState, StatePanel } from "~/states/states"
-import { InboxIcon } from "lucide-react"
+import { ApiErrorState, ForbiddenState, NotFoundState } from "~/states/states"
 import { MyRequests } from "~/portal/MyRequests"
 import { RaiseForm, RaisePicker } from "~/portal/Raise"
 import { RequestView } from "~/portal/RequestView"
 import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
 import { Ticket } from "~/workspace/ticket/Ticket"
-
-const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace: "area.workspace.title", admin: "area.admin.title" }
+import { Access } from "~/admin/Access"
+import { ChangeRequestDetail } from "~/admin/ChangeRequestDetail"
+import { ChangeRequests } from "~/admin/ChangeRequests"
+import { TwoPerson } from "~/admin/TwoPerson"
+import { ThemeSettings } from "~/admin/Theme"
+import { AuditLog } from "~/admin/AuditLog"
+import { EditType } from "~/admin/EditType"
+import { NewType } from "~/admin/NewType"
+import { TypesList } from "~/admin/TypesList"
+import { TypeView } from "~/admin/TypeView"
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
+import { GitPullRequestIcon, PaletteIcon, ScrollTextIcon, ShapesIcon, ToggleRightIcon } from "lucide-react"
+import { openCount, usePendingRequests } from "~/admin/requests"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
 function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
@@ -29,13 +38,65 @@ function AreaGate({ area, children }: { area: Area; children: React.ReactNode })
   return <>{children}</>
 }
 
-/** An empty area (screens come later). */
-function AreaPage({ area }: { area: Area }) {
+/** The admin area's sidebar section. */
+function AdminNav() {
   const t = useT()
+  const me = useMe()
+  const { areas } = useAreas(me.data)
+  const isAdmin = areas.includes("admin")
+  // The requests waiting for a second admin, across every page of the list (it holds 50 a page).
+  const pending = usePendingRequests(isAdmin)
+  const n = pending.data ? openCount(pending.data.items) : 0
+  if (!isAdmin) return null
   return (
-    <AreaGate area={area}>
-      <StatePanel testId={`area-${area}`} icon={<InboxIcon className="size-10" />} title={t(TITLES[area])} body={t("area.empty")} />
-    </AreaGate>
+    <>
+    <SidebarGroup>
+      <SidebarGroupLabel>{t("admin.nav.label")}</SidebarGroupLabel>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin" />}>
+            <ShapesIcon />
+            <span>{t("admin.nav.types")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/audit" />}>
+            <ScrollTextIcon />
+            <span>{t("admin.nav.audit")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/access-change-requests" />}>
+            <GitPullRequestIcon />
+            <span>{t("approval.nav.requests")}</span>
+            {n > 0 ? (
+              <span className="ml-auto rounded-full border px-2 text-xs group-data-[collapsible=icon]:hidden" data-testid="pending-count">
+                <span aria-hidden="true">{pending.data?.more ? `${n}+` : n}</span>
+                <span className="sr-only">{pending.data?.more ? t("approval.nav.pendingMore", { n }) : t("approval.nav.pending", { n })}</span>
+              </span>
+            ) : null}
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+    <SidebarGroup>
+      <SidebarGroupLabel>{t("admin.nav.embedding")}</SidebarGroupLabel>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/settings/two-person" />}>
+            <ToggleRightIcon />
+            <span>{t("approval.nav.setting")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/theme" />}>
+            <PaletteIcon />
+            <span>{t("admin.theme.title")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+    </>
   )
 }
 
@@ -47,7 +108,7 @@ export interface RouterExtras {
 
 export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory, navSectionsArg?: NavSections, extras: RouterExtras = {}) {
   // Build-time extras add to an area's own sections; they never replace them.
-  const navSections: NavSections = { ...navSectionsArg }
+  const navSections: NavSections = { admin: <AdminNav />, ...navSectionsArg }
   for (const [key, node] of Object.entries(extras.navSections ?? {}) as [keyof NavSections, React.ReactNode][]) {
     navSections[key] = navSections[key] ? (
       <>
@@ -60,7 +121,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   }
   const root = createRootRoute({
     component: () => <Shell navSections={navSections} />,
-    notFoundComponent: NotFoundState,
+    notFoundComponent: () => <NotFoundState />,
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })
   const index = createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => redirect({ to: "/portal" }) })
@@ -124,10 +185,46 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
       )
     },
   })
-  const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaPage area="admin" /> })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin]
-  // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
-  if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
+  const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaGate area="admin"><TypesList /></AreaGate> })
+  const adminNew = createRoute({ getParentRoute: () => root, path: "/admin/types/new", component: () => <AreaGate area="admin"><NewType /></AreaGate> })
+  const typeKeyOf = () => (useParams({ strict: false }) as { key: string }).key
+  const adminType = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key",
+    component: function AdminType() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><TypeView key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const adminEdit = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key/edit",
+    component: function AdminEdit() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><EditType key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const adminAccess = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key/access",
+    component: function AdminAccess() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><Access key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const adminRequests = createRoute({ getParentRoute: () => root, path: "/admin/access-change-requests", component: () => <AreaGate area="admin"><ChangeRequests /></AreaGate> })
+  const adminRequest = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/access-change-requests/$id",
+    component: function AdminRequest() {
+      const { id } = useParams({ strict: false }) as { id: string }
+      return <AreaGate area="admin"><ChangeRequestDetail key={id} id={id} /></AreaGate>
+    },
+  })
+  const adminTwoPerson = createRoute({ getParentRoute: () => root, path: "/admin/settings/two-person", component: () => <AreaGate area="admin"><TwoPerson /></AreaGate> })
+  const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
+  const adminTheme = createRoute({ getParentRoute: () => root, path: "/admin/theme", component: () => <AreaGate area="admin"><ThemeSettings /></AreaGate> })
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminRequests, adminRequest, adminTwoPerson, adminAudit, adminTheme]
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }

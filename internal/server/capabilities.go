@@ -40,7 +40,7 @@ func (h *handlers) GetEntityTypeCapabilities(ctx context.Context, req api.GetEnt
 	}
 	resp := api.GetEntityTypeCapabilities200JSONResponse{Ops: []string{}, Readable: []string{}, Writable: []string{}}
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		def, _, err := h.store.Current(ctx, tx, req.Key)
+		def, _, err := h.currentType(ctx, tx, p, req.Key)
 		if err != nil {
 			return err
 		}

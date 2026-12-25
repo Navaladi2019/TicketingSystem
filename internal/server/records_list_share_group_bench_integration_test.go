@@ -67,7 +67,7 @@ func TestShareArmLargeGroupBench(t *testing.T) {
 			if n == 0 {
 				t.Fatalf("group big/%s holds no shares: run scratch/tick-654/large_groups.sql", size)
 			}
-			p := identity.Principal{TenantID: tenant, PrincipalID: c.id, Groups: []uuid.UUID{group}}
+			p := identity.Principal{TenantID: tenant, PrincipalID: c.id, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{group}}
 			cursor := minePage20(ctx, pool, tenant, def, pol, p)
 			for _, page := range []int{1, 20} {
 				q := mineQuery(tenant, def, pol, p, true)

@@ -19,3 +19,4 @@ scrape_configs:
           - nava-groupsync:9090
           - nava-purge:9090
           - nava-onboard:9090
+          - nava-portal:9090

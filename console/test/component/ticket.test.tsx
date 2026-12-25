@@ -204,8 +204,8 @@ describe("workspace ticket page", () => {
       ...fulfiller,
       records: [ticket()],
       comments: [
-        { id: "c1", record_id: "r", visibility: "public", body: "Public hello", author_id: OTHER, created_at: "2026-12-01T10:00:00Z" },
-        { id: "c2", record_id: "r", visibility: "internal", body: "Secret plan", author_id: ME.user_id, created_at: "2026-12-01T10:05:00Z" },
+        { id: "c1", record_id: "r", visibility: "public", body: "Public hello", author_id: OTHER, author_label: null, created_at: "2026-12-01T10:00:00Z" },
+        { id: "c2", record_id: "r", visibility: "internal", body: "Secret plan", author_id: ME.user_id, author_label: null, created_at: "2026-12-01T10:05:00Z" },
       ],
       principals: people,
     })
@@ -229,7 +229,7 @@ describe("workspace ticket page", () => {
       ...fulfiller,
       types: [type, { ...FULFILLER_TYPE, key: "problem", name: "Problem" }],
       records: [ticket()],
-      comments: [{ id: "c2", record_id: "r", visibility: "internal", body: "Secret plan", author_id: ME.user_id, created_at: "2026-12-01T10:05:00Z" }],
+      comments: [{ id: "c2", record_id: "r", visibility: "internal", body: "Secret plan", author_id: ME.user_id, author_label: null, created_at: "2026-12-01T10:05:00Z" }],
     })
     await renderApp(api, URL1)
     await expect.element(page.getByLabelText("Write a reply")).toBeVisible()
@@ -243,8 +243,8 @@ describe("workspace ticket page", () => {
       records: [ticket()],
       principals: people,
       history: [
-        { at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, source: "api", action: "update", changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } },
-        { at: "2026-12-01T09:00:00Z", actor_id: OTHER, source: "api", action: "create", changed: [], after: {} },
+        { at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, actor_label: null, source: "api", action: "update", changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } },
+        { at: "2026-12-01T09:00:00Z", actor_id: OTHER, actor_label: null, source: "api", action: "create", changed: [], after: {} },
       ],
     })
     await renderApp(api, URL1)

@@ -253,6 +253,9 @@ const (
 // grants manifest alike. Otherwise m and a are returned unchanged. Tests that
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
+	m, a = beforePortalTables(fsys, m, a)
+	m, a = beforeTenantAbandon(fsys, m, a)
+	m = beforeTenantState(fsys, m)
 	m, a = beforeEmbeddingClients(fsys, m, a)
 	m = beforeRegistrationHash(fsys, m)
 	m = beforePublishedBySystem(fsys, m)
@@ -268,6 +271,9 @@ func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*gran
 	m, a = beforeOrgUnitClosure(fsys, m, a)
 	m, a = beforePrincipalPreferences(fsys, m, a)
 	m, a = beforeTenantTheme(fsys, m, a)
+	m, a = beforeAccessChangeRequest(fsys, m, a)
+	m, a = beforeDateSweep(fsys, m, a)
+	m, a = beforeExternalPrincipals(fsys, m, a)
 	m, a = beforeEntityRecordEstimates(fsys, m, a)
 	m, a = beforeNumberFormats(fsys, m, a)
 	m, a = beforeNumberingMode(fsys, m, a)

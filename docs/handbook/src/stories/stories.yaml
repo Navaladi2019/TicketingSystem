@@ -463,6 +463,16 @@ stories:
     evidence:
       - docs/acceptance/S48/README.md
       - docs/acceptance/S48/fresh-stack-run.txt
+  - id: S49
+    issue: TICK-1372
+    title: "Admin console: ticket types, access rules, explainer and audit log"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-16
+    verdict_comment: "TICK-1372 VERDICT: ACCEPTED; story PR #1312 into main"
+    evidence:
+      - docs/acceptance/S49/README.md
+      - docs/acceptance/S49/fresh-stack-run.txt
   - id: S50
     issue: TICK-1399
     title: "A requester reopens or cancels their own request; a tenant saves its brand theme"
@@ -480,6 +490,26 @@ stories:
     status: in-progress
     evidence:
       - docs/acceptance/S51/README.md
+  - id: S52
+    issue: TICK-1401
+    title: "A portal in the company's own colours, where people reopen or cancel their requests"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-18
+    verdict_comment: "TICK-1401 VERDICT: ACCEPTED; ci:full run 50394886349, fresh-stack kit 22ecaca52"
+    evidence:
+      - docs/acceptance/S52/README.md
+      - docs/acceptance/S52/fresh-stack-run.txt
+  - id: S53
+    issue: TICK-1417
+    title: "Two-person approval and the access dry run (API)"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-18
+    verdict_comment: "TICK-1417 VERDICT: ACCEPTED; fresh-stack run 50178152030"
+    evidence:
+      - docs/acceptance/S53/README.md
+      - docs/acceptance/S53/run-kit.sh
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"
@@ -491,6 +521,15 @@ stories:
     evidence:
       - docs/acceptance/S54/README.md
       - docs/acceptance/S54/fresh-stack-run.txt
+  - id: S55
+    issue: TICK-1427
+    title: "Approve access changes, see their impact, and arrange the form in the console"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1427 VERDICT: ACCEPTED; fresh-stack run 50584003041"
+    evidence:
+      - docs/acceptance/S55/README.md
   - id: S57
     issue: TICK-1443
     title: "Draft screens: five future console screens to try on mock data"
@@ -514,11 +553,35 @@ stories:
   - id: S59
     issue: TICK-1460
     title: "A ticket type's categories each add their own fields"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-13
+    verdict_comment: "TICK-1460 VERDICT: ACCEPTED; story PR #1295 into main"
     bruno: [S59]
     evidence:
       - docs/acceptance/S59/README.md
       - docs/acceptance/S59/fresh-stack-run.txt
+  - id: S60
+    issue: TICK-1456
+    title: "The ticket form changes with the category"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-16
+    verdict_comment: "TICK-1456 VERDICT: ACCEPTED; story PR #1330 into main"
+    evidence:
+      - docs/acceptance/S60/README.md
+      - docs/acceptance/S60/fresh-stack-run.txt
+      - docs/acceptance/S60/widget-run.txt
+  - id: S61
+    issue: TICK-1471
+    title: "Set up ticket categories in the admin console"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-17
+    verdict_comment: "TICK-1471 VERDICT: ACCEPTED; story PR #1343 into main"
+    evidence:
+      - docs/acceptance/S61/README.md
+      - docs/acceptance/S61/fresh-stack-run.txt
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"
@@ -529,6 +592,37 @@ stories:
     evidence:
       - docs/acceptance/S62/README.md
       - docs/acceptance/S62/fresh-stack-run.txt
+  - id: S63
+    issue: TICK-1480
+    title: List tenants
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1480 VERDICT: ACCEPTED; fresh-stack run 50624045819"
+    bruno: S63
+    evidence:
+      - docs/acceptance/S63/README.md
+      - docs/acceptance/S63/fresh-stack-run.txt
+  - id: S65
+    issue: TICK-1482
+    title: Operators manage customers from their own web app
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-22
+    verdict_comment: "TICK-1482 VERDICT: ACCEPTED; fresh-stack run 51048254079"
+    evidence:
+      - docs/acceptance/S65/README.md
+  - id: S67
+    issue: TICK-1488
+    title: Suspend a tenant
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-21
+    verdict_comment: "TICK-1488 VERDICT: ACCEPTED; fresh-stack run 50813596087"
+    bruno: S67
+    evidence:
+      - docs/acceptance/S67/README.md
+      - docs/acceptance/S67/fresh-stack-run.txt
   - id: S68
     issue: TICK-1503
     title: Group sync ignores outside users
@@ -539,13 +633,70 @@ stories:
     evidence:
       - docs/acceptance/S68/README.md
       - docs/acceptance/S68/fresh-stack-run.txt
+  - id: S69
+    issue: TICK-1504
+    title: Outside users are limited to their own tickets
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-23
+    verdict_comment: "TICK-1504 VERDICT: ACCEPTED; fresh-stack run 51315333729"
+    evidence:
+      - docs/acceptance/S69/README.md
+      - docs/acceptance/S69/fresh-stack-run.txt
+      - docs/acceptance/S69/s69-tests-run.txt
+  - id: S70
+    issue: TICK-1505
+    title: Customers sign in on a support page with an emailed code
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-25
+    verdict_comment: "TICK-1505 VERDICT: ACCEPTED; fresh-stack run 51684161099"
+    bruno: S70
+    evidence:
+      - docs/acceptance/S70/README.md
+      - docs/acceptance/S70/fresh-stack-run.txt
+  - id: S75
+    issue: TICK-1521
+    title: Cancel a customer setup that failed halfway
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-23
+    verdict_comment: "TICK-1521 VERDICT: ACCEPTED; fresh-stack run 51399391044"
+    bruno: S75
+    evidence:
+      - docs/acceptance/S75/README.md
+      - docs/acceptance/S75/fresh-stack-run.txt
   - id: S76
     issue: TICK-1530
     title: See and hand out tickets that no team has
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-12
+    verdict_comment: "TICK-1530 VERDICT: ACCEPTED; story PR #1292 into main"
     evidence:
       - docs/acceptance/S76/README.md
       - docs/acceptance/S76/fresh-stack-run.txt
+  - id: S77
+    issue: TICK-1566
+    title: "Workflows learn to start on a date (first release: built, not yet switched on)"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-19
+    verdict_comment: "TICK-1566 VERDICT: ACCEPTED; fresh-stack run 50460516033"
+    bruno: S77
+    evidence:
+      - docs/acceptance/S77/README.md
+  - id: S78
+    issue: TICK-1567
+    title: An administrator publishes a workflow that starts on a date, or only when a condition is true
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-20
+    verdict_comment: "TICK-1567 VERDICT: ACCEPTED; fresh-stack run 50557365894"
+    bruno: S78
+    evidence:
+      - docs/acceptance/S78/README.md
+      - docs/acceptance/S78/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story

@@ -111,6 +111,18 @@ tasks:
       - npm run build --if-present -w @nava/console
       - go run ./tools/ci/consoleembed
 
+  operator-console:embed:
+    desc: Build operator-console/ and copy operator-console/dist into internal/consolebundle/operatorbundle/assets, checked the way nava-onboard checks it at start-up (ADR-016 D11)
+    cmds:
+      - npm run build -w @nava/operator-console
+      - go run ./tools/ci/consoleembed -dist operator-console/dist -out internal/consolebundle/operatorbundle/assets
+
+  portal:embed:
+    desc: Build portal/ and copy portal/dist into internal/portalbundle/assets, failing when the bundle or its csp-nonce meta tag is missing (ADR-017 D6, TICK-1538)
+    cmds:
+      - npm run build -w @nava/portal
+      - go run ./tools/ci/consoleembed -dist portal/dist -out internal/portalbundle/assets
+
   check-taskfile:
     desc: Fail if a Taskfile task (build, test, lint) drifts from its Makefile twin (needs make)
     cmds:

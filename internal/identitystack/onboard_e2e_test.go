@@ -53,7 +53,7 @@ import (
 const (
 	// operatorSub is operator@nava.test's fixed id in the realm export, the
 	// subject on NAVA_OPERATORS in compose.yaml.
-	operatorSub  = "00000000-0000-4000-8000-00000000f001"
+	operatorSub  = "00000000-0000-4000-8000-00000000f101"
 	operatorPass = "dev-only-operator"
 	// The nava_onboard database URL's user: it may not appear in nava-core's
 	// environment. The secret values are read from nava-onboard at run time.
@@ -165,8 +165,12 @@ func newInNetClient(t *testing.T) *http.Client {
 
 func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 	t.Helper()
+	wantIss := pinnedIssuer(t)
+	if form.Get("client_id") == "nava-operator-cli" {
+		wantIss = operatorIssuerURL(t)
+	}
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		pinnedIssuer(t)+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+		wantIss+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	code, body := do(t, c, req)
 	var out struct {
@@ -175,8 +179,8 @@ func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 	if code != http.StatusOK || json.Unmarshal(body, &out) != nil || out.AccessToken == "" {
 		t.Fatalf("token as %s: %d %.300s", pinnedHost(t), code, body)
 	}
-	if iss, _ := claims(t, out.AccessToken)["iss"].(string); iss != pinnedIssuer(t) {
-		t.Fatalf("token iss = %q, want %q", iss, pinnedIssuer(t))
+	if iss, _ := claims(t, out.AccessToken)["iss"].(string); iss != wantIss {
+		t.Fatalf("token iss = %q, want %q", iss, wantIss)
 	}
 	return out.AccessToken
 }
@@ -184,7 +188,7 @@ func inNetToken(t *testing.T, c *http.Client, form url.Values) string {
 func operatorToken(t *testing.T) string {
 	return inNetToken(t, newInNetClient(t), url.Values{
 		"grant_type": {"password"}, "client_id": {"nava-operator-cli"},
-		"username": {"operator@nava.test"}, "password": {operatorPass}, "scope": {"openid"},
+		"username": {"operator@nava.test"}, "password": {operatorPass}, "totp": {totpNow(operatorTOTPSecret, time.Now())}, "scope": {"openid"},
 	})
 }
 
@@ -224,14 +228,19 @@ func onboardPost(t *testing.T, token, key string, body []byte) (int, []byte) {
 // onboardPostRaw is onboardPost that reports no response (code 0, and wget's
 // output) instead of failing the test, so it may run on another goroutine.
 func onboardPostRaw(t *testing.T, token, key string, body []byte) (code int, resp []byte, stderrText string) {
+	return operatorPostRaw(t, token, key, "/api/v1/operator/tenants", body)
+}
+
+// operatorPostRaw is onboardPostRaw for any operator route of nava-onboard.
+func operatorPostRaw(t *testing.T, token, key, path string, body []byte) (code int, resp []byte, stderrText string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 3*time.Minute)
 	defer cancel()
 	// The token goes through the environment, never argv, as
 	// docs/operator/onboarding.md tells the operator to call it.
 	cmd := exec.CommandContext(ctx, "docker", "compose", "exec", "-T", "-e", "NAVA_OPERATOR_TOKEN", "nava-onboard", "sh", "-c",
 		`exec wget -S -T 120 -O - --header "Authorization: Bearer $NAVA_OPERATOR_TOKEN" --header "Idempotency-Key: $1" `+
-			`--header "Content-Type: application/json" --post-data "$2" http://127.0.0.1:8081/api/v1/operator/tenants`,
-		"sh", key, string(body))
+			`--header "Content-Type: application/json" --post-data "$2" "http://127.0.0.1:8081$3"`,
+		"sh", key, string(body), path)
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "NAVA_OPERATOR_TOKEN="+token)
 	var stdout, stderr bytes.Buffer
@@ -594,6 +603,16 @@ func TestOnboardedAdminSignsInAndMeShowsTenant(t *testing.T) {
 		t.Errorf("/me = %s, want tenant %s via %s", raw, tenant, idpAlias)
 	}
 
+	// A token of a linked tenant is refused at nava-onboard with 403, not 401:
+	// the token is valid (nava is still trusted for this), only not an
+	// operator's. A 401 would also appear if nava-onboard stopped trusting nava.
+	{
+		k2, _, d2, e2 := newOnboarding(t)
+		if code, b := onboardPost(t, tok, k2, onboardBody(e2, d2)); code != http.StatusForbidden {
+			t.Errorf("nava-onboard answered a linked tenant's token with %d %s, want 403", code, b)
+		}
+	}
+
 	// P3-04: onboarding recorded the admins group it created, and /me shows it.
 	// Bounded poll on group sync, never a sleep: each round runs one cycle.
 	kcAdmins := kcGroupID(t, "/t/"+tenant.String()+"/admins")
@@ -673,6 +692,15 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 		t.Fatalf("nava-onboard's NAVA_ONBOARD_DATABASE_URL: %v", err)
 	}
 	dbPass, _ := dbURL.User.Password()
+	// nava_tenant_list's password (ADR-016 D1) is nava-onboard's alone too.
+	listURL, err := url.Parse(lookup(onbEnv, "NAVA_TENANT_LIST_DATABASE_URL"))
+	if err != nil {
+		t.Fatalf("nava-onboard's NAVA_TENANT_LIST_DATABASE_URL: %v", err)
+	}
+	listPass, _ := listURL.User.Password()
+	if listPass == "" || listURL.User.Username() != "nava_tenant_list" {
+		t.Fatalf("nava-onboard holds no nava_tenant_list password (user %q)", listURL.User.Username())
+	}
 	if secret == "" || dbPass == "" || dbURL.User.Username() != "nava_onboard" {
 		t.Fatalf("nava-onboard holds no onboarding client secret or nava_onboard password (secret set %t, password set %t, user %q)",
 			secret != "", dbPass != "", dbURL.User.Username())
@@ -683,10 +711,10 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 	holdsOnboarding := func(vs []string) (named, byValue []string) {
 		for _, v := range vs {
 			name, val, _ := strings.Cut(v, "=")
-			if strings.HasPrefix(name, "NAVA_ONBOARD_") || strings.Contains(val, onboardDBUser) {
+			if strings.HasPrefix(name, "NAVA_ONBOARD_") || strings.Contains(val, onboardDBUser) || strings.Contains(val, "nava_tenant_list") || strings.HasPrefix(name, "NAVA_TENANT_LIST_") {
 				named = append(named, name)
 			}
-			if strings.Contains(val, secret) || strings.Contains(val, dbPass) {
+			if strings.Contains(val, secret) || strings.Contains(val, dbPass) || strings.Contains(val, listPass) {
 				byValue = append(byValue, name)
 			}
 		}
@@ -695,8 +723,35 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 	if named, byValue := holdsOnboarding(env(core)); len(named) != 0 || len(byValue) != 0 {
 		t.Errorf("nava-core's environment holds onboarding variables %v or the onboarding secret values %v", named, byValue)
 	}
+	// TICK-1480: nava_tenant_list's password is held by nava-onboard and by
+	// db-roles, which sets it, and by no other service, not only nava-core.
+	svcOut, err := dockerOut(t, "", "compose", "config", "--services")
+	if err != nil {
+		t.Fatalf("compose services: %v %s", err, svcOut)
+	}
+	scanned := 0
+	for _, svc := range strings.Fields(svcOut) {
+		if svc == "nava-onboard" || svc == "db-roles" {
+			continue
+		}
+		idOut, err := dockerOut(t, "", "compose", "ps", "-a", "-q", svc)
+		if err != nil {
+			t.Fatalf("compose ps %s: %v", svc, err)
+		}
+		for _, id := range strings.Fields(idOut) {
+			scanned++
+			for _, v := range env(id) {
+				if name, val, _ := strings.Cut(v, "="); strings.Contains(val, listPass) || strings.HasPrefix(name, "NAVA_TENANT_LIST_") {
+					t.Errorf("service %s holds the nava_tenant_list password or a NAVA_TENANT_LIST_ variable (%s)", svc, name)
+				}
+			}
+		}
+	}
+	if scanned < 2 {
+		t.Errorf("the scan looked at %d containers besides nava-onboard and db-roles: it proves nothing", scanned)
+	}
 	// The check's control: the same scan finds both values in nava-onboard.
-	if _, byValue := holdsOnboarding(onbEnv); !slices.Contains(byValue, "NAVA_ONBOARD_CLIENT_SECRET") || !slices.Contains(byValue, "NAVA_ONBOARD_DATABASE_URL") {
+	if _, byValue := holdsOnboarding(onbEnv); !slices.Contains(byValue, "NAVA_ONBOARD_CLIENT_SECRET") || !slices.Contains(byValue, "NAVA_ONBOARD_DATABASE_URL") || !slices.Contains(byValue, "NAVA_TENANT_LIST_DATABASE_URL") {
 		t.Errorf("the scan does not find the onboarding secret values in nava-onboard (%v): it proves nothing about nava-core", byValue)
 	}
 
@@ -705,17 +760,28 @@ func TestOnboardDeploymentSeparation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ports, nets, _ := strings.Cut(strings.TrimSpace(out), "|")
-	var bindings map[string][]struct{ HostPort string }
+	var bindings map[string][]struct{ HostIp, HostPort string }
 	if err := json.Unmarshal([]byte(ports), &bindings); err != nil {
 		t.Fatalf("nava-onboard ports %q: %v", ports, err)
 	}
+	// ADR-016 D11: the operator web app's port, on the host's loopback only,
+	// and the one network that lets it be published.
+	published := 0
 	for p, bs := range bindings {
-		if len(bs) != 0 {
-			t.Errorf("nava-onboard publishes %s on the host: %+v", p, bs)
+		for _, b := range bs {
+			published++
+			if p != "8081/tcp" || b.HostIp != "127.0.0.1" {
+				t.Errorf("nava-onboard publishes %s on %s:%s, want 8081/tcp on 127.0.0.1 only", p, b.HostIp, b.HostPort)
+			}
 		}
 	}
-	if ns := strings.Fields(nets); len(ns) != 1 || !strings.HasSuffix(ns[0], "_internal") {
-		t.Errorf("nava-onboard networks = %v, want the internal network only", ns)
+	if published != 1 {
+		t.Errorf("nava-onboard publishes %d ports, want one: %s", published, ports)
+	}
+	ns := strings.Fields(nets)
+	slices.Sort(ns)
+	if len(ns) != 2 || !strings.HasSuffix(ns[0], "_internal") || !strings.HasSuffix(ns[1], "_operator-edge") {
+		t.Errorf("nava-onboard networks = %v, want the internal network and operator-edge", ns)
 	}
 
 	// The tenant ingress: a valid operator token and a well-formed request

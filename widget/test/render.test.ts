@@ -79,9 +79,12 @@ test("non-numeric text in a number field is sent as typed: no client validation"
   assert.equal(f.value().n, "abc");
 });
 
-test("defaults are preselected", () => {
+test("defaults are preselected, and sent only once the user changes them (ADR-010-E5 E5-1)", () => {
   const f = render({ s: { type: "string", title: "S", enum: ["a", "b"], default: "b" }, t: { type: "string", title: "T", default: "x" } });
-  assert.deepEqual(f.value(), { s: "b", t: "x" });
+  assert.deepEqual(f.value(), {});
+  assert.equal(byLabel(f.element, "T").value, "x");
+  byLabel(f.element, "T").value = "y";
+  assert.deepEqual(f.value(), { t: "y" });
 });
 
 test("required fields get the HTML required attribute", () => {

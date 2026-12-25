@@ -1,0 +1,22 @@
+meta {
+  name: 2.9 Pat cannot open the staff ticket
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{portal_url}}/api/v1/records/incident/{{staff_ticket}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'pat');
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 404', () => expect(res.getStatus(), K.body()).to.eql(404));
+}
+

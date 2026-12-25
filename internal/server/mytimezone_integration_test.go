@@ -300,7 +300,7 @@ func TestMyTimeZoneSamePrincipalTwoTenants(t *testing.T) {
 			VALUES ($1, $2, 'both', 'both@example.test', true, '[]', now())`, tn, p); err != nil {
 			t.Fatal(err)
 		}
-		e.tokens[tok] = identity.Principal{TenantID: tn, PrincipalID: p}
+		e.tokens[tok] = identity.Principal{TenantID: tn, PrincipalID: p, Kind: identity.PrincipalKindUser}
 	}
 	// want checks both answers of both tenants and both stored rows.
 	want := func(step string, a, b *string) {
@@ -363,7 +363,7 @@ func TestMyTimeZoneSameTenantProbe(t *testing.T) {
 // Acceptance 5: an integration principal has no preferences.
 func TestMyTimeZoneIntegrationPrincipal(t *testing.T) {
 	e := newETEnv(t)
-	integ := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New()}
+	integ := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	if _, err := e.super.Exec(t.Context(), `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at, kind)
 		VALUES ($1, $2, 'a-integration', NULL, true, '[]', now(), 'integration')`, e.a.id, integ.PrincipalID); err != nil {
 		t.Fatal(err)

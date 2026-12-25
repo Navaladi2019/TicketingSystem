@@ -74,13 +74,14 @@ gantt
 | P17-05 | TICK-1514 | `core-dev` | The two gates: operations and fields | CI-X4, CI-X19 | P17-04, **E1** |
 | P17-06 | TICK-1515 | `backend-dev` | Client id `nava-portal`; no exposed type with a writable unique field or no requester | CI-X13, CI-X15 (parts) | P17-04 |
 | P17-07 | TICK-1516 | Technical Lead | Handbook | | P17-03 to P17-06 |
-| **S70** | *written when E1 and E2 merge* | | | | |
-| P17-08 | | `postgres-dev` | Portal tables, role `nava_portal`, annex policies, `portal_address_lookup`, purge | CI-X2 (an identity can't point at staff), CI-X10 | S69, S65, E1, E2 |
-| P17-09 | | `core-dev` | Session check in `nava-core`: cookie, address, `Origin`, 404s | CI-X1, X9, X14, X15 | P17-08 |
-| P17-10 | | `backend-dev` | `nava-portal`: config, code, verify, logout; mail; limits; the dev proxy and mail catcher | CI-X6, X7, X16, X17 | P17-08 |
-| P17-11 | | `backend-dev` | Settings, customers, invitations, people, consent, who is told about new registrations; `/portal-addresses` | CI-X13, X20 | P17-08 |
-| P17-12 | | `frontend-dev` | Support page; S70 kit | | P17-09 to P17-11 |
-| P17-13 | | Technical Lead | Handbook | | P17-08 to P17-12 |
+| **S70** | TICK-1505 | | | | |
+| P17-08 | TICK-1534 | `postgres-dev` | Portal tables, role `nava_portal`, annex policies, `portal_address_lookup`, purge | CI-X2 (an identity can't point at staff), CI-X10 | S69, S65, E1, E2 |
+| P17-09 | TICK-1535 | `core-dev` | Session check in `nava-core`: cookie, address, `Origin`, 404s | CI-X1, X9, X14, X15 | P17-08 |
+| P17-10 | TICK-1536 | `backend-dev` | `nava-portal`: config, code, verify, logout; mail; limits; the dev proxy and mail catcher | CI-X6, X7, X16, X17 | P17-08 |
+| P17-11 | TICK-1537 | `backend-dev` | Settings, customers, invitations, people, consent, who is told about new registrations; `/portal-addresses` | CI-X13, X20 | P17-08 |
+| (design) | TICK-1631 | UX Design Lead | Stitch screens of the support page. Its title says P17-14, a number S71 already had | | none |
+| P17-12 | TICK-1538 | `frontend-dev` | Support page; S70 kit | | P17-09 to P17-11, TICK-1631 |
+| P17-13 | TICK-1539 | Technical Lead | Handbook | | P17-08 to P17-12 |
 | **S71** | *written when S70 starts* | | | | |
 | P17-14 | | `core-dev` | OpenID Connect adapter, its tables, `/external-connections` | CI-X8, X12; company sign-in parts of X6, X9, X20 | S70 |
 | P17-15 | | `frontend-dev` | Page and kit | | P17-14 |

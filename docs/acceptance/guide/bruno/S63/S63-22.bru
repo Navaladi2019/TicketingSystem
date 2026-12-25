@@ -1,0 +1,24 @@
+meta {
+  name: S63.22 listTenants 501: the route on the tenant ingress (nava-core)
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/operator/tenants
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_implemented', 501);
+}
+
+docs {
+  nava-core never holds the list credentials: it answers the operator route 501.
+}

@@ -35,7 +35,7 @@ The seeded `tenant-a` and `tenant-b` are not used: their names do not follow the
 
 | Story user | Kit user | What they do here |
 |---|---|---|
-| operator | `operator@nava.test` (client `nava-operator-cli`) | registers `kit-host` |
+| operator | `operator@nava.test` (client `nava-operator-cli` in realm `nava-operators`, password and one-time code) | registers `kit-host` |
 | tenant A admin | `admin@kit-a.test` (brokered by `kit-idp-a`) | enables, reads, throttles and disables `kit-host` for Kit A; exports the audit log |
 | tenant A agent | `agent@kit-a.test` | calls the API through `kit-host` and through the first-party client `nava-web` |
 | tenant B admin | `admin@kit-b.test` | tries to change `kit-host` from tenant B |

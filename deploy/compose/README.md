@@ -24,6 +24,7 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 | otel-collector | built from `contrib:0.139.0` | Internal network only; tail sampling; debug exporter and OTLP/HTTP to OpenObserve for traces and logs |
 | nava-core | built from the repo | Exports OTLP traces to the Collector |
 | nava-onboard | built from the repo (`cmd/nava-onboard`) | Operator onboarding API on `:8081`, `internal` network only, never published; the only holder of the onboarding secret and the `nava_onboard` URL. Reach it with `docker compose exec` (`docs/operator/onboarding.md`) |
+| nava-portal | built from the repo (`cmd/nava-portal`) | Outside users' sign-in, `/portal` on `:8082`, `internal` network only, never published; the only service that logs in as `nava_portal`. Reach it through the overlay `compose.portal.yaml`: proxy on `127.0.0.1:18083`, mail catcher on `127.0.0.1:18084` (`docs/operator/support-portal.md`) |
 | nava-groupsync | built from the repo (`cmd/nava-groupsync`) | Syncs `/t/<tenant_id>/` users and groups into the identity tables every `NAVA_GROUPSYNC_INTERVAL` (default 5m); one cycle on demand: `docker compose run --rm --no-deps nava-groupsync --once` |
 
 **Temporal mTLS (T28).** `make dev-ca` writes, to `deploy/compose/certs/`
@@ -150,8 +151,11 @@ Realm decisions to know when you build on it:
   their group tree, `00000000-0000-4000-8000-0000000000a1` and `...b1`; the import
   honours the `id` (checked on 26.8.1). T15 seeds can use that id for
   `tenant_identity_binding(issuer, org_id)` without a lookup.
-- **Operator audience.** `nava-operator-cli` uses the direct-grant flow
-  `nava-operator-direct-grant`, which denies users without the `nava-operator` role.
+- **Operator audience.** `nava-operator-cli` lives in the realm `nava-operators`
+  (ADR-016 D12), not in `nava`, and uses the direct-grant flow
+  `nava-operator-direct-grant`: password, the `nava-operator` role, then a
+  one-time code. Development allows a code to be reused, production does not.
+  See `docs/operator/operators-realm.md`.
   The audience mapper alone adds `nava-operator-api` to any token, so the operator
   resolver (T15) must also require the realm role, not only the audience.
 - **Platform service account** holds `manage-realm`, so its secret is the key to

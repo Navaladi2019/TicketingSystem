@@ -171,7 +171,7 @@ func readableImage(at, image string, golang bool, stages map[string]bool) []stri
 		return nil
 	}
 	name, tag := splitImage(image)
-	name = strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
+	name = officialImage(name)
 	for _, b := range builderImages() {
 		if name == b {
 			if tag == "" || tag[0] < '0' || tag[0] > '9' {
@@ -186,6 +186,17 @@ func readableImage(at, image string, golang bool, stages map[string]bool) []stri
 		}
 	}
 	return []string{fmt.Sprintf("%s: FROM %s is neither golang:<version>, an earlier stage nor an allowed runtime image (checkpins runtimeImages); Go built there is not the scanned Go (ADR-001-E4 rule 8)", at, image)}
+}
+
+// officialImage returns the short name of a Docker Hub official image spelled
+// in full, or of its copy in Amazon ECR Public, where Docker publishes the
+// same images (TICK-1472). Any other name comes back unchanged, so a copy in
+// another repository is not taken for the official image.
+func officialImage(name string) string {
+	if n, ok := strings.CutPrefix(name, "public.ecr.aws/docker/library/"); ok {
+		return n
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
 }
 
 // builderImages are the non-Go images a mapped Dockerfile may build with
@@ -209,7 +220,7 @@ func builderStagesRunNoGo(f string, lines []string, starts []bool) []string {
 		if starts[i] {
 			if fm := fromAnyRe.FindStringSubmatch(line); fm != nil {
 				name, _ := splitImage(fm[1])
-				name = strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
+				name = officialImage(name)
 				builder = slices.Contains(builderImages(), name)
 				continue
 			}

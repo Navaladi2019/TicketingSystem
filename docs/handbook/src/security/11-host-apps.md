@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go, docs/embedding/widget-v2.md, widget/src/v2/base.ts, widget/src/v2/request.ts, widget/src/v2/my-requests.ts, widget/test/v2-security.test.ts, widget/test/v2-request-security.test.ts, internal/embedbundle/embedbundle.go]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
-adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001]
+adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001, ADR-017]
 invariants: [I1, I2]
-stories: [S23, S50, S51]
+stories: [S23, S50, S51, S69, S70]
 tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
-tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn, TestPortalClientIDPairings, TestPortalHalfUsedUpStaffStillGetThrough, TestOnlyPortalsessionAssignsThePortalClientID, TestValidateRegistrationRefusesThePortalClientID, TestFirstPartyClientsRefusesThePortalClientID]
 ---
 
 Delivered by [S23](../stories/s23.md).
@@ -20,7 +20,7 @@ A token issued to a **host app** (a Keycloak client that is not one of the platf
 
 ## Enforcement point
 
-The request chain of a tenant route is `cors -> authn -> clientgate -> ratelimit -> idempotency` (`internal/server/api.go`).
+The request chain of a tenant route is `cors -> authn -> external gate -> clientgate -> ratelimit -> idempotency` (`internal/server/api.go`).
 
 - **`internal/platform/cors`** is outermost, so every answer, 401, 403 and 429 included, is readable by the browser. Echoing the `Origin` is not an access decision: a preflight carries no token and touches no database. `Access-Control-Allow-Credentials` is never set: the API uses bearer tokens, not cookies.
 - **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
@@ -70,7 +70,7 @@ The isolation tests live in `internal/tenancy/isolation` and run in the `isolati
 Delivered by [S50](../stories/s50.md). The new routes sit behind the same request chain, so the gate needed no change. What S50 changes for a host app:
 
 - **A host app's token can now change a record's state.** Through `POST …/transitions` it can make the moves its user may make, such as reopen or cancel. That raises what a stolen token can do, so RR1 (`AR-TICK-792-01`) was **re-rated** by [ADR-007-A2](../adr/adr-007-a2.md). Requester portals often load chat, analytics or tag-manager scripts, so a hostile script on the page is now an expected case. It stays **Medium**, because the old limits hold: a token of 5 minutes or less, our audience only, the client gate, the origin list, ACLs and masks. The host page must use a strict CSP or SRI, and `getToken` must return a fresh token each time and never store it. If a tenant reports a compromised script, the iframe is the planned answer.
-- **A tenant's theme is text we will put into a page.** CSP does not check style sheets built in JavaScript, so the server's [value format](../system/tenant-theme.md#what-can-be-set) is the **only** control against CSS injection: `AR-TICK-1397-01`, **Low**. Only a tenant admin can save a theme, only that tenant's users read it, and nothing applies it before S52, which must set each value with `setProperty` and check it again. Review the risk if the format ever allows `(` or a new kind of setting.
+- **A tenant's theme is text we will put into a page.** CSP does not check style sheets built in JavaScript, so the server's [value format](../system/tenant-theme.md#what-can-be-set) is the **only** control against CSS injection: `AR-TICK-1397-01`, **Low**. Only a tenant admin can save a theme, only that tenant's users read it, and only the hosted portal applies it ([S52](../stories/s52.md), story branch). The portal and the admin preview check each value again and set it with `setProperty`, never as CSS text ([how](../system/console-portal.md#the-tenants-theme-s52)). Review the risk if the format ever allows `(` or a new kind of setting.
 
 | Attack | Test |
 |---|---|
@@ -79,6 +79,27 @@ Delivered by [S50](../stories/s50.md). The new routes sit behind the same reques
 | Use a transition to get around a field mask on `state` | `TestTransitionsHonourAMaskOnState` |
 | Read or write another tenant's theme | `TestTenantThemeIsolation` |
 | Save CSS as a theme value | `TestTenantThemeCorpusRefused`, over the S3 corpus |
+| Get CSS past the browser's own check (S52) | `console/test/unit/theme.test.ts`, over the same corpus |
+| Tenant A's theme stays on screen after a sign-out or tenant switch (S52) | `console/test/component/theme-isolation.test.tsx`; with a real sign-in as tenant B, `console/e2e/theme-stack.spec.ts` (**full CI only**) |
+
+## S69: the reserved client id `nava-portal`
+
+[S69](../stories/s69.md), [ADR-017](../adr/adr-017.md) D16. Outside users
+come through a support page of our own ([S70](../stories/s70.md)), under the client id `nava-portal`. The
+gate ties the id and the kind of caller together:
+
+| Caller | Client id | Answer |
+|---|---|---|
+| Outside user | `nava-portal` | Passes with no lookup, on **half** the tenant's request rate, so customers can't use up the staff's share |
+| Outside user | any other | 403 `client_not_enabled` |
+| Staff or integration | `nava-portal` | 403 `client_not_enabled` |
+
+Nobody else can take the id (`TestPortalClientIDPairings`,
+`TestPortalHalfUsedUpStaffStillGetThrough`):
+
+- a Keycloak token that carries it is 401 `invalid_token`;
+- registering a host app or backend with it is 422 `invalid_embedding_client` at `/client_id`;
+- `nava-core` and `nava-onboard` refuse to start when `NAVA_FIRST_PARTY_CLIENTS` contains it.
 
 ## S51: the requester screens on a host page
 

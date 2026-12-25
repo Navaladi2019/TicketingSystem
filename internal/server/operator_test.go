@@ -182,6 +182,9 @@ func TestOperatorOnboardErrorMapping(t *testing.T) {
 		{onboard.ErrKeyReuse, 409, "idempotency_key_reuse"},
 		{onboard.ErrDomainClaimed, 409, "domain_claimed"},
 		{onboard.ErrConflict, 409, "onboarding_conflict"},
+		{onboard.ErrTenantSuspended, 409, "onboarding_tenant_suspended"},
+		{onboard.ErrAbandoned, 409, "onboarding_abandoned"},
+		{fmt.Errorf("onboard: bind: %w", onboard.ErrAbandoned), 409, "onboarding_abandoned"},
 		{&onboard.FieldError{Pointer: "/identity_provider/config"}, 422, "invalid_idp_config"},
 		{errors.New("boom secret"), 500, "internal_error"},
 	}
@@ -294,6 +297,7 @@ func TestOperatorBoundaryPrecedesParameterBinding(t *testing.T) {
 		code        string
 	}{
 		{"tenant token", "token-a", http.StatusForbidden, "forbidden"},
+		{"suspended tenant's token", "token-suspended", http.StatusForbidden, "forbidden"},
 		{"no token", "", http.StatusUnauthorized, "invalid_token"},
 	} {
 		for name, in := range map[string]struct{ key, body string }{

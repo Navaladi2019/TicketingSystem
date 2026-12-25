@@ -23,7 +23,9 @@
 # (the sample host the cross-origin Playwright run serves, TICK-838), make/widget.mk,
 # console/ and make/console.mk (the console job runs on this rule, TICK-1377, TICK-1378), the
 # bundled OpenAPI spec (the console's HAR contract, CI-C1), internal/consolebundle and
-# tools/ci/consoleembed (the console job's hashed-asset and embed checks),
+# tools/ci/consoleembed (the console job's hashed-asset and embed checks), operator-console/
+# (the console job builds and embeds it, ADR-016 D11), portal/ and internal/portalbundle (the console job
+# tests and embeds the support page, TICK-1538),
 # this script, and .github/workflows/ci.yml.
 set -eu
 
@@ -52,6 +54,6 @@ else
 fi
 
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
-    widget sdk/ts tokens ui forms-core console package.json package-lock.json examples/host-app make/widget.mk make/console.mk api/openapi.bundled.yaml internal/consolebundle tools/ci/consoleembed scripts/ci/widget-changed.sh .github/workflows/ci.yml)
+    widget sdk/ts tokens ui forms-core console operator-console portal package.json package-lock.json examples/host-app make/widget.mk make/console.mk api/openapi.bundled.yaml internal/consolebundle internal/portalbundle tools/ci/consoleembed scripts/ci/widget-changed.sh .github/workflows/ci.yml)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 say false "no widget or SDK input changed since $from"

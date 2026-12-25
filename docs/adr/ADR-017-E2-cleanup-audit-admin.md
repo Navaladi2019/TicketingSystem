@@ -17,6 +17,8 @@ source: "PLAN-017 questions Q1 to Q3 on TICK-1501, 2026-12-10, and S72"
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
+> **Corrected by [[ADR-017-E4-which-ticket-a-guest-code-opens]]** (ACCEPTED 2026-12-25): E2-4 looks only at the ticket the guest raised.
+
 ## In plain words
 
 - **What changes:** four gaps in the plan for customer sign-in are closed. Old sign-in records are deleted every hour. What administrators do to customers' accounts is recorded. Administrators get a screen for it in the first release. A guest (someone who raises one ticket without giving an email) can no longer use their secret ticket code once their ticket has been closed for good and nobody on staff has changed it for 30 days.

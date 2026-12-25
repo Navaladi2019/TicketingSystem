@@ -10,6 +10,21 @@
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
     "501": "The operation is implemented; 501 is the route without WithOperatorEmbeddingClients, which an integration test against a database never is (the unit test TestRegisterEmbeddingClientNotConfiguredIs501 covers it)."
   },
+  "listTenants": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "getTenant": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "setTenantState": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "abandonTenant": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "listTenantAudit": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
   "setTenantLimits": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
   },
@@ -65,6 +80,9 @@
   "putEntityTypeAccess": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
+  "evaluateEntityTypeAccess": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
   "explainAccess": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
@@ -77,6 +95,11 @@
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or the audit reader pool, which an integration test against a database never is."
   },
   "reseedAuditChain": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy database.",
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "restartDateSweep": {
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy database.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
@@ -204,5 +227,89 @@
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go drives it on tenant routes.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is.",
     "503": "Its only cause is a deadlock or serialization failure between concurrent transactions (pipeline.ErrRetryable), which the handler cannot be made to hit deterministically. The mapping it shares with createRecord is covered by TestCreateRecordAllocationTimeoutIs503RetryLater and TestCommentErrorMapsToProblems."
+  },
+  "approveAccessChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "createAccessChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "createAccessSettingChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getAccessChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getTenantAccessTwoPerson": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "listAccessChangeRequests": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putTenantAccessTwoPerson": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "rejectAccessChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "withdrawAccessChangeRequest": {
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getExternalAccessSettings": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "putExternalAccessSettings": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "listExternalCustomers": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "createExternalCustomer": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "getExternalCustomer": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "putExternalCustomer": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "listExternalInvitations": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "createExternalInvitation": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "withdrawExternalInvitation": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "listExternalUsers": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "approveExternalUser": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "disableExternalUser": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "enableExternalUser": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "listPortalAddresses": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "createPortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "retirePortalAddress": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
   }
 }

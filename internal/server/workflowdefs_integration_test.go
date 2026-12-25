@@ -521,3 +521,10 @@ func TestWorkflowDefinitionPolicyTest(t *testing.T) {
 		t.Errorf("another tenant's key = %d, want 404", rec.Code)
 	}
 }
+
+// wfTriggerBody is a valid definition on incident with the given trigger
+// members after "entity".
+func wfTriggerBody(on, extra string) string {
+	return `{"format": "nava.workflow/v1", "trigger": {"on": "` + on + `", "entity": "incident"` + extra + `}, "start": "done",
+  "steps": [{"key": "done", "type": "end"}]}`
+}

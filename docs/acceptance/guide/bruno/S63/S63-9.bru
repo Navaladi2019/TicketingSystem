@@ -1,0 +1,21 @@
+meta {
+  name: S63.9 listTenants 200: the next page has no repeat
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants?limit=1&after={{s63_next}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('not the first tenant again', () => N.json().tenants.forEach(t => expect(t.id).to.not.eql(bru.getVar('s63_first'))));
+}

@@ -191,6 +191,40 @@ audited:
     subject_type: tenant_setting
     subject_id_column: tenant_id
     attached: true
+  # TICK-1512 (20261221170000, ADR-017 D14): a tenant admin's change of the
+  # outside-access settings, one config entry per write; the versions are the
+  # row's version.
+  external_access_settings:
+    writer_roles: [nava_app]
+    audited_columns: [version, doc]
+    subject_type: external_access_settings
+    subject_id_column: tenant_id
+    attached: true
+  # TICK-1419 (20261214103000, ADR-012-A1 A1-8): a two-person change request.
+  # Its creation and each decision (approve, reject, withdraw) is one entry
+  # under access_change_request (subject_id the request id) in the write
+  # transaction; an approval's publish adds its own acl_policy entry.
+  access_change_request:
+    writer_roles: [nava_app]
+    audited_columns: [state, decided_by, decided_at, applied_version]
+    subject_type: access_change_request
+    subject_id_column: id
+    attached: true
+  # TICK-1534 (20261224100000, ADR-017-E2 E2-2): a customer company and the
+  # mail domains accepted for it. One config entry per write under
+  # external_customer; a domain's entry is its customer's.
+  external_customer:
+    writer_roles: [nava_app]
+    audited_columns: [name, enabled, version]
+    subject_type: external_customer
+    subject_id_column: id
+    attached: true
+  external_customer_domain:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: external_customer
+    subject_id_column: customer_id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -247,12 +281,22 @@ exempt:
     reason: "Schema backfill failure ids and codes, no values; job state (ADR-009 D7)."
   cascade_start:
     reason: "Cascade start key (A5). A suppressed or rejected cascade is audited as a cascade_key entry by the pipeline (ADR-004-E1)."
+  # Date triggers (ADR-019 D11, TICK-1575): sweep bookkeeping, like
+  # cascade_start. The publish that writes a head or a state row and the
+  # restart route that repoints a head (restart / date_sweep) write their own
+  # audit entries.
+  date_sweep_head:
+    reason: "Date-sweep chain head, the next run's outbox id and due time; the publish that starts a chain and the restart route are audited (ADR-019 D11)."
+  date_sweep_state:
+    reason: "Date-sweep progress per trigger (sweep_from, swept_through); the publish that creates, resets or deletes it is audited, the sweep's advance is workflow bookkeeping (ADR-019 D11)."
+  date_trigger_fired:
+    reason: "Once-per-date start key, like cascade_start; the start it queues is audited by the workflow, a refused loop as a cascade_key entry (ADR-019 D11)."
   idempotency_keys:
     reason: "HTTP replay cache; the write it replays is audited."
   pending_invite:
     reason: "Onboarding invites. R2 has no subject type for them (I8)."
   principals:
-    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8)."
+    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in and by nava-core's audited administrator routes (subject external_user)."
   groups:
     reason: "Mirror of the identity provider written by group sync (T16). R2 has no subject type for it (I8)."
   group_members:
@@ -265,8 +309,33 @@ exempt:
     reason: "Derived from org_units by group sync's rebuild (TICK-1032, ADR-010-A2); holds no fact of its own. R2 has no subject type for it (I8)."
   entity_record_estimates:
     reason: "Derived data: the refresh job's count of each entity type's records (TICK-1070, ADR-010-A2 A2-9); holds no fact of its own and is not configuration. R2 has no subject type for it (I8)."
+  # The portal tables (TICK-1534, ADR-017-E2 E2-2). nava_app's writable columns
+  # on them are pinned by TestTICK1534PinnedWritesOnExemptTables.
+  external_identity:
+    reason: "Written by nava_portal at sign-in; nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2)."
+  external_invitation:
+    reason: "nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2)."
+  external_consent:
+    reason: "The outside user's own acceptance, insert-only; the row is the record of it (ADR-017-E2 E2-2)."
+  external_session:
+    reason: "Sign-in state, purged at expiry; a route that ends another person's sessions writes its own entry (ADR-017-E2 E2-2)."
+  external_challenge:
+    reason: "Sign-in state, purged after a day (ADR-017-E2 E2-1, E2-2)."
+  external_bot_proof:
+    reason: "Used bot-proof hashes, purged at expiry (ADR-017-E2 E2-1, E2-2)."
+  external_code_day:
+    reason: "Daily count of codes sent per tenant; holds no address (ADR-017-E2 E2-2)."
 
 platform:
+  # TICK-1534 (20261224100000, ADR-017-E2 E2-2): giving a tenant its address and
+  # retiring it. The table has no DELETE grant.
+  portal_address:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT, UPDATE]
+        update_of: [retired_at]
   # TICK-1266 (ADR-004-A3 A3-11, 20261204120000): every registry write needs a
   # platform_audit_log entry in its transaction (ADR-007 D13 "audited"). The
   # operator route (TICK-814) writes it; nava_onboard is the only writer.
@@ -280,6 +349,14 @@ platform:
   # TICK-1270 (ADR-004-A3 A3-11, 20261205120000): the tenant lifecycle tables.
   # internal/onboard writes the entry (subject tenant, key the tenant id) in
   # the transaction of each step that changed a row (A3-14, A3-15).
+  # TICK-1420 (20261214160000): tenants also has one tenant-side commit check,
+  # tenants_access_two_person_audit_commit_check: nava_app's change of
+  # access_two_person needs a tenant_setting entry in audit_log. It calls its
+  # own function, because tenants has no tenant_id for audit_commit_check to
+  # read, so CI-A3 does not check its shape; TestTick1420* in
+  # internal/db/dbtest pins it. nava_onboard is not checked by it: its change
+  # (TICK-1422, 20261217100000) needs a platform entry, by
+  # tenants_access_two_person_operator_audit_check.
   tenants:
     subject_type: tenant
     key_column: id
@@ -290,13 +367,16 @@ platform:
         update_of: [state]
         when: "(old.state IS DISTINCT FROM new.state)"
     mirror_exempt:
-      - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name], reason: "time_zone and display_name are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393)" }
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name, access_two_person], reason: "time_zone, display_name and access_two_person are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393, TICK-1419). For access_two_person the database enforces that entry: tenants_access_two_person_audit_commit_check, and tenants_access_two_person_guard needs an approved request to turn it off (TICK-1420)" }
+      - { role: nava_onboard, privilege: UPDATE, columns: [access_two_person], reason: "the operator override (nava-onboard two-person-off). The database enforces its platform entry with tenants_access_two_person_operator_audit_check, not platform_audit_commit_check, which would refuse nava_app's write of the column (TICK-1422)" }
+  # TICK-1522 (ADR-018 D9, amends A3-11, 20261222020000): a cancel deletes
+  # the binding, so its check also fires on DELETE.
   tenant_identity_binding:
     subject_type: tenant
     key_column: tenant_id
     attached: true
     triggers:
-      - events: [INSERT]
+      - events: [INSERT, DELETE]
   tenant_email_domain:
     subject_type: tenant
     key_column: tenant_id

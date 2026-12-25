@@ -38,6 +38,11 @@ export interface FakeType {
   /** Properties the caller may read; default all of the schema's. */
   readable?: string[]
   schema?: Record<string, unknown>
+  /** ADR-015: the form schema and categories the type publishes (absent on a type without categories). */
+  form_schema?: Record<string, unknown>
+  categories?: Record<string, unknown>
+  /** ADR-014: the form layout the type publishes (absent = null, the default rendering). */
+  layout?: Record<string, unknown>
   /** The published state model (EntityTypeVersion.states); default: the shipped incident one. */
   states?: Record<string, unknown>
 }
@@ -162,6 +167,19 @@ export function fakeApi(over: FakeOver = {}) {
         if (over.timeZone instanceof Error) throw over.timeZone
         return { time_zone: over.timeZone ?? "Europe/Berlin" }
       },
+      getTheme: async () => ({ light: {}, etag: '"t0"' }),
+      setTheme: async () => { throw new Error("not used") },
+      getAccessTwoPerson: async () => ({ enabled: true, etag: '"s1"' }),
+      setAccessTwoPerson: async (enabled) => ({ enabled, etag: '"s2"' }),
+    },
+    accessChangeRequests: {
+      list: async () => ({ items: [] }),
+      get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
+      fileAcl: async () => { throw new Error("not used") },
+      fileSetting: async () => { throw new Error("not used") },
+      approve: async () => { throw new Error("not used") },
+      reject: async () => { throw new Error("not used") },
+      withdraw: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},
@@ -223,7 +241,7 @@ export function fakeApi(over: FakeOver = {}) {
         add: async (_t, _i, body, o) => {
           calls.comments.push({ body, key: o?.idempotencyKey, visibility: o?.visibility })
           if (over.addComment) return over.addComment(body, o?.idempotencyKey)
-          return { id: "c-new", record_id: "r", visibility: "public", body, author_id: ME.user_id, created_at: "2026-12-01T11:00:00Z" }
+          return { id: "c-new", record_id: "r", visibility: "public", body, author_id: ME.user_id, author_label: null, created_at: "2026-12-01T11:00:00Z" }
         },
       },
     },
@@ -231,12 +249,15 @@ export function fakeApi(over: FakeOver = {}) {
       listPage: async () => {
         throw new Error("not used")
       },
+      export: async () => {
+        throw new Error("not used")
+      },
     },
     entityTypes: {
       get: async (key) => {
         const t = types.find((x) => x.key === key)
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
-        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES } as never
+        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES, ...(t.form_schema ? { form_schema: t.form_schema } : {}), ...(t.categories ? { categories: t.categories } : {}), layout: t.layout ?? null } as never
       },
       list: async () => ({ items: types.map((t) => ({ key: t.key, name: t.name, number_prefix: "INC", numbering_mode: "gaps" as const, current_version: 1, updated_at: "2026-12-01T10:00:00Z" })) }),
       capabilities: async (key) => {
@@ -245,13 +266,24 @@ export function fakeApi(over: FakeOver = {}) {
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
         return { ops: t.ops, readable: t.readable ?? Object.keys((t.schema ?? INCIDENT_SCHEMA).properties as object), writable: ("writable" in t ? t.writable : []) as string[] }
       },
+      // The admin screens have their own fake (admin-fake.tsx).
+      create: async () => { throw new Error("not used") },
+      publish: async () => { throw new Error("not used") },
+      version: async () => { throw new Error("not used") },
+      backfillFailures: async () => { throw new Error("not used") },
+    },
+    access: {
+      get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
+      put: async () => { throw new Error("not used") },
+      evaluate: async () => { throw new Error("not used") },
+      explain: async () => { throw new Error("not used") },
     },
   }
   return { api, calls }
 }
 
-export function Providers({ api, children }: { api: NavaClient; children: React.ReactNode }) {
-  const [client] = React.useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+export function Providers({ api, children, queryClient }: { api: NavaClient; children: React.ReactNode; queryClient?: QueryClient }) {
+  const [client] = React.useState(() => queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } }))
   return (
     <I18nProvider locale="en">
       <UiLabelsProvider labels={uiLabels(createTranslator("en"))}>
@@ -278,6 +310,8 @@ export function renderState(api: NavaClient, ui: React.ReactNode) {
 
 /** Serious and critical axe violations in the document, as readable strings. */
 export async function axeViolations(root: Element = document.body): Promise<string[]> {
+  // A colour transition still running (a tab button that just lost its fill) gives axe a half-way colour: wait it out.
+  for (let i = 0; i < 50 && document.getAnimations().some((a) => a.playState === "running"); i++) await new Promise((r) => setTimeout(r, 20))
   const result = await axe.run(root, { resultTypes: ["violations"] })
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)
 }

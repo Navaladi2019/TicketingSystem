@@ -1,0 +1,22 @@
+meta {
+  name: 4.8 A's page is not available either
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{portal_url}}/portal/config
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const K = require('./lib/s70')({ bru, req });
+  K.visit('a', 'nobody');
+}
+
+tests {
+  const K = require('./lib/s70')({ test, expect, bru, res });
+  test('HTTP 404', () => expect(res.getStatus(), K.body()).to.eql(404));
+}
+

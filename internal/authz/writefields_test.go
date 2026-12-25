@@ -30,7 +30,7 @@ func policyOf(ps ...NamedPolicy) *Policy {
 // each row by the union of the policies that admit that row.
 func TestCheckWrite(t *testing.T) {
 	t.Parallel()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	at := func(state string) Row { return Row{ID: uuid.New(), State: state} }
 	isNew, open := []string{"new"}, []string{"open"}
 	both := []string{"new", "open"}
@@ -83,7 +83,7 @@ func TestCheckWrite(t *testing.T) {
 func TestWriteFieldsAreAllowOnly(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(1550, 7))
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	states, fields := []string{"new", "open", "done"}, []string{"a", "b", "c", "state"}
 	some := func(from []string) []string {
 		return slices.DeleteFunc(slices.Clone(from), func(string) bool { return r.IntN(2) == 0 })
@@ -135,7 +135,7 @@ func TestWriteFieldsAreAllowOnly(t *testing.T) {
 func TestWriteFieldsNeverReachCompileRead(t *testing.T) {
 	t.Parallel()
 	me, group := uuid.New(), uuid.New()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Groups: []uuid.UUID{group}}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: me, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{group}}
 	rules := []Rule{
 		{ID: "mine", Ops: []string{OpRead, OpWrite}, Who: Subject{Requester: true}, Where: []Cond{{Column: metadata.ColumnState, Op: CondEq, Values: []string{"new"}}}},
 		{ID: "desk", Ops: []string{OpRead, OpWrite, OpInternal}, Who: Subject{Groups: []uuid.UUID{group}, Shared: true}, Where: []Cond{{Column: metadata.ColumnAssignmentGroupID, Op: CondIn, Caller: CallerMyGroups}}},
@@ -159,7 +159,7 @@ func TestWriteFieldsNeverReachCompileRead(t *testing.T) {
 // A7-5: a malformed list that reached storage voids its policy for every op.
 func TestMalformedWriteFieldsVoidThePolicy(t *testing.T) {
 	t.Parallel()
-	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	for name, np := range map[string]NamedPolicy{
 		"on a read-only policy": {Ops: []string{OpRead, OpInternal}, Fields: []string{"a"}},
 		"empty":                 {Ops: []string{OpRead, OpWrite}, Fields: []string{}},
@@ -248,7 +248,7 @@ func TestEmptyWriteFieldsAreNotDroppedWhenEncoded(t *testing.T) {
 // hold for the caller.
 func TestWritableOf(t *testing.T) {
 	t.Parallel()
-	me := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	me := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
 	names := func(id uuid.UUID) Node { return Node{MemberOf: &MemberOf{Users: []uuid.UUID{id}}} }
 	write := func(when Node, fields ...string) NamedPolicy {
 		return NamedPolicy{Name: "w" + strings.Join(fields, "_"), Ops: []string{OpRead, OpWrite}, When: when, Fields: fields}

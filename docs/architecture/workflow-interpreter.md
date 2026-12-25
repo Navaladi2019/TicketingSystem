@@ -13,7 +13,7 @@ Workflow code holds the definition version id, the record id, the current step i
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
-| Failure | `nava.WorkflowRejected` with a fixed `Rejection` text, else `nava.Opaque` | `recordable` |
+| Failure | `nava.WorkflowRejected` with a fixed `Rejection` text, `tenant_suspended` with its one fixed text, else `nava.Opaque` | `recordable` |
 
 Only `NextStep` builds a `Directive`, and the guard enforces it: `directiveAllowed` accepts a `Directive` result only from a regular (never local) activity of type `workerguard.DirectiveActivity`, which `interp.NextStepActivity` is defined as. The calling workflow must also be of type `workerguard.DirectiveWorkflow`, which `interp.WorkflowType` is defined as, so a worker binary that registers its own activity under the `NextStep` name cannot record one (TICK-386). Any other activity that returns one, even a valid one, and a `NextStep` called from any other workflow type, has it withheld with a deny alert (D-P10 regression guard, TICK-367). Every value comes from the published definition and its step-id map. `WaitSeconds` is `def.Step.WaitSeconds()`, never a record field.
 
@@ -64,7 +64,7 @@ depguard (`interp-fixtures`) refuses `interptest` outside `_test.go` files. P3-2
 
 ## Worker registration (P3-22b)
 
-`cmd/nava-worker` registers `nava.interpreter`, `NextStep` and `ApplyStep` on `nava-tq` behind the existing guard (`registerInterpreter`), with the ports `interpreterActivities` returns. Which ports depends on the build tag:
+`cmd/nava-worker` registers `nava.interpreter`, `NextStep`, `ApplyStep` and `await_tenant_active` on `nava-tq` behind the existing guard (`registerInterpreter`), with the ports `interpreterActivities` returns. Which ports depends on the build tag:
 
 ```mermaid
 flowchart LR
@@ -80,6 +80,39 @@ flowchart LR
 - **Stack worker.** `nava-worker-interptest` (`deploy/compose/compose.test.yaml`, profile `interptest`) is the same Dockerfile built with `NAVA_BUILD_TAGS=interptest`. Its fixtures are a read-only bind mount (`NAVA_INTERPTEST_FIXTURES` on the host, `NAVA_INTERPTEST_FIXTURE_DIR` inside), and the fake writer writes to a tmpfs (`NAVA_INTERPTEST_WRITES_DIR`). It publishes no port. The always-on `nava-worker` stays the production image, activity-only, with no build args.
 - **Stack cases** (`internal/workerstack/interp_test.go`, in the serial `worker` case): each test starts `nava-worker-interptest`, writes a `nava.interpreter` start row (`target_key nava.interpreter:<outbox id>`, decision 2026-11-01) its claimed `cascade_start` key and its `workflow_ref` as `cascade.ClaimStart` and `outbox.EnqueueStart` would (ADR-001 A5-6, TICK-416), on a record that carries a causation origin, and reads the result as `nava-core`. One case runs to the end step and checks that `workflow_ref` is closed. The other checks that tenant B's version or record is not found for tenant A. `t.Cleanup` removes the container and waits until compose lists none.
 - **Queue sharing.** The rule (TICK-453): every worker that polls a task queue registers the same workflow types. The always-on `nava-worker` registers `audit.seal` on `nava-tq`, so every case that brings its own workflow worker there takes it out first. The `temporalstack` package (`sdk` and `demo_outbox`, whose test bodies are registered as `nava.interpreter` since TICK-374) swaps it in its `TestMain` for `nava-worker-activities` (`compose.test.yaml`, profile `activityonly`): the same image with `NAVA_WORKER_WORKFLOWS=off`, which still runs the service activities the bodies schedule (`nava.workflow_ref.Close`) and polls no workflow task. The interpreter cases stop it in `startInterpWorker`, since `nava-worker-interptest` runs those activities itself. `TestTemporalstackKeepsTheServiceActivities` (`tools/ci/stackcases`) fails if the swap is lost. Those cases are all serial, so none overlaps another. `TestWorkerServiceSealsThroughTheGuard` (`worker` case) is the one that keeps `nava-worker` up: it starts no worker of its own, and the relay starts `audit.seal`. This covers CI and `make stack-tests`. It does not cover `make stack-test-worker` run by hand beside another suite. Two checks assert it (TICK-374): `TestInterpreterQueueOrdering` (`tools/ci/stackcases`, in `task test`) fails if a case header makes a `temporalstack` or `workerstack` case parallel. The test-body workers (`startPlatformWorker` in `temporalstack`) fail a test that would start a body while `nava-worker-interptest` is running. A hand-run `make stack-test-sdk` after an interpreter case has started is therefore caught; one started first is not. The always-on `nava-worker` polls activity tasks on `nava-tq` and does not register `NextStep`/`ApplyStep`. An attempt it took would fail as `ActivityNotRegisteredError` (retryable), spend one of the 10 attempts and add up to a minute of backoff. So each interpreter case stops it before `nava-worker-interptest` starts. Its `t.Cleanup` (registered before the stop, run on failure too) starts it again with `up --no-deps --wait`, so it is healthy before the next test and `demo_outbox`. While the case runs, `nava-worker-interptest` is the only `nava-tq` poller.
+
+## Suspended tenants: hold and resume (ADR-016 D6, TICK-1490)
+
+A suspended tenant's workflow stops at its next step and goes on after reactivation. Code: `internal/workflow/interp/hold.go`. Nothing can suspend a tenant yet; the operator's route ships only after every worker runs this version, because an older worker neither holds a run nor replays one that was held.
+
+```mermaid
+sequenceDiagram
+  participant W as nava.interpreter
+  participant S as NextStep or ApplyStep
+  participant T as await_tenant_active
+  participant D as tenants.state (own tenant, RLS)
+  W->>S: step, input X
+  S->>D: read state
+  D-->>S: suspended
+  S-->>W: tenant_suspended, non-retryable; nothing written
+  W->>T: no input
+  loop 1 s, 2 s, 4 s ... then every 5 min
+    T->>D: read state
+    D-->>T: suspended
+    T-->>T: tenant_suspended, retryable
+  end
+  D-->>T: active
+  T-->>W: ok
+  W->>S: the same step, input X
+```
+
+- **The check comes first.** `NextStep` and `ApplyStep` read the state (`TenantStates`; the real port is `workerguard.TenantStates`) before they read or write anything else. A failed read is an ordinary retryable error. With no port set, every step fails.
+- **A step that already passed the check finishes.** Suspension is not a barrier against a write in flight.
+- **No limit.** `await_tenant_active` has no schedule-to-close timeout and 2^30 attempts. A run suspended again is held again. Cancelling the workflow ends the wait.
+- **Timers and signals keep arriving** while a run is held. A signal waits on the channel and each is acted on once, after reactivation. A timeout that passed while the tenant was suspended counts as passed.
+- **The guard must know the type.** `workerguard.ErrTypeTenantSuspended` is in `failureTypeAllowed`. Withheld as `nava.Opaque`, the interpreter could not recognise it and the run would fail for good.
+- **No `workflow.GetVersion`.** No history recorded before the hold can contain the failure that leads to the new branch, so every older history replays unchanged. `held.json` is a held run recorded on a real server.
+- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, audit sealing, and the field-index and schema-backfill jobs.
 
 ## Re-walks inside one attempt (TICK-784)
 

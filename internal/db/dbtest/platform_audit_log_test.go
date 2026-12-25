@@ -404,7 +404,9 @@ func TestTick1266PA9GatePins(t *testing.T) {
 }
 
 // PA-10: the migration changes no DDL of audit_log, audit_chain_head, their
-// policies or triggers, or the audit_commit_check function.
+// policies or triggers, or the audit_commit_check function. The second run
+// stops at the migration itself: a later migration may change audit_log on
+// purpose (TICK-1419 registers a subject type in its CHECK).
 func TestTick1266PA10AuditLogUntouched(t *testing.T) {
 	m := freshCluster(t)
 	if _, err := migrateFS(t, m, migrationsBefore(t, platformAuditMigration)); err != nil {
@@ -441,7 +443,9 @@ func TestTick1266PA10AuditLogUntouched(t *testing.T) {
 	if before == "" || !strings.Contains(before, "pol audit_log.") || !strings.Contains(before, "trg audit_log ") {
 		t.Fatalf("snapshot is missing policies or triggers:\n%s", before)
 	}
-	migrateAll(t, m)
+	if _, err := migrateFS(t, m, migrationsThrough(t, platformAuditMigration)); err != nil {
+		t.Fatalf("migrate through %s: %v", platformAuditMigration, err)
+	}
 	if !queryBool(t, super, "SELECT to_regclass('public.platform_audit_log') IS NOT NULL") {
 		t.Fatal("platform_audit_log was not created")
 	}
@@ -484,6 +488,12 @@ func TestTick1266UpDown(t *testing.T) {
 	if !ok {
 		t.Fatal("no Down section in " + tenantChecksMigration)
 	}
+	// So does portal_address's trigger (TICK-1534), whose migration is newer still.
+	portalUp, portalDown, ok := strings.Cut(readMigration(t, portalTablesMigration), "-- +goose Down")
+	if !ok {
+		t.Fatal("no Down section in " + portalTablesMigration)
+	}
+	apply(portalDown)
 	apply(tenantDown)
 	apply(down)
 	if got := queryString(t, super, `SELECT count(*)::text FROM pg_proc WHERE proname IN
@@ -507,6 +517,10 @@ func TestTick1266UpDown(t *testing.T) {
 	if got := queryString(t, super, `SELECT count(*)::text FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
 		WHERE p.proname = 'platform_audit_commit_check' AND NOT t.tgisinternal`); got != "7" {
 		t.Errorf("platform commit-check triggers after both Ups = %s, want 7", got)
+	}
+	apply(portalUp)
+	if !queryBool(t, super, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'portal_address_platform_audit_commit_check')") {
+		t.Error("portal_address has no commit check after its Up again")
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/store"
 )
 
 // Effective is the value of a record every surface that returns a record body
@@ -50,4 +51,36 @@ func EffectiveUnder(ctx context.Context, tx pgx.Tx, defs entitytypes.DefinitionR
 // filter matches the default). Each call returns fresh values.
 func Defaults(cur *metadata.Compiled) map[string]any {
 	return cur.ApplyDefaults(nil)
+}
+
+// effectiveValues is Event.Values for a write that leaves the stored payload
+// after, from before (nil on a create): each payload as PostgreSQL returned
+// it (fixed columns included) decoded with json.Number and given cur's
+// defaults, which is Effective in its JSON form. It decodes on the first call
+// only.
+func effectiveValues(cur *metadata.Compiled, before, after []byte) func() (map[string]any, map[string]any, error) {
+	var (
+		done bool
+		b, a map[string]any
+		err  error
+	)
+	return func() (map[string]any, map[string]any, error) {
+		if done {
+			return b, a, err
+		}
+		done = true
+		if before != nil {
+			if b, err = store.DecodeObject(before); err != nil {
+				b, err = nil, fmt.Errorf("pipeline: decode the payload before the write: %w", err)
+				return nil, nil, err
+			}
+			b = cur.ApplyDefaults(b)
+		}
+		if a, err = store.DecodeObject(after); err != nil {
+			b, a, err = nil, nil, fmt.Errorf("pipeline: decode the payload after the write: %w", err)
+			return nil, nil, err
+		}
+		a = cur.ApplyDefaults(a)
+		return b, a, nil
+	}
 }

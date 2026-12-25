@@ -3,7 +3,7 @@
 // Load it in a request with:
 //   const N = require('./lib/nava')({ test, expect, res, bru });
 // Every code in api/errors.yaml, filled in by build/collection.py.
-const REGISTERED = ['tenant_unresolved', 'invalid_token', 'idempotency_key_reuse', 'client_not_enabled', 'origin_not_allowed', 'forbidden', 'invalid_idp_config', 'domain_claimed', 'onboarding_conflict', 'idempotency_in_flight', 'invalid_cursor', 'retry_later', 'rate_limited', 'not_found', 'validation_failed', 'method_not_allowed', 'not_implemented', 'internal_error', 'invalid_definition', 'entity_type_exists', 'number_prefix_taken', 'schema_breaking_change', 'invalid_layout', 'workflow_definition_invalid', 'record_invalid', 'if_match_required', 'version_conflict', 'illegal_transition', 'unique_violation', 'config_secret_in_content', 'definition_secret_required', 'assignment_group_removed', 'history_too_long', 'masked_field', 'field_not_writable', 'field_immutable', 'invalid_access_policy', 'export_in_progress', 'chain_alive', 'filterable_field_not_top_level', 'filterable_field_type_change', 'searchable_not_available', 'field_not_filterable', 'field_not_ready', 'index_quota_exceeded', 'categories_not_enabled', 'field_index_busy', 'field_not_promotable', 'number_format_exists', 'number_format_prefix_required', 'number_format_invalid', 'numbering_templates_unavailable', 'invalid_time_zone', 'invalid_display_name', 'theme_invalid', 'theme_contrast', 'invalid_tenant_limits', 'invalid_field_index_change', 'number_format_overlap', 'number_format_not_found', 'mask_conflicts_number_format', 'number_space_exhausted', 'link_target_not_found', 'link_exists', 'embedding_client_exists', 'invalid_embedding_client', 'embedding_client_not_registered', 'unknown_field', 'embedding_client_invalid'];
+const REGISTERED = ['tenant_unresolved', 'invalid_token', 'tenant_suspended', 'external_not_allowed', 'idempotency_key_reuse', 'client_not_enabled', 'origin_not_allowed', 'bot_proof_refused', 'code_refused', 'consent_required', 'invalid_email', 'forbidden', 'invalid_idp_config', 'domain_claimed', 'onboarding_conflict', 'onboarding_tenant_suspended', 'onboarding_abandoned', 'idempotency_in_flight', 'invalid_cursor', 'retry_later', 'rate_limited', 'not_found', 'validation_failed', 'method_not_allowed', 'not_implemented', 'internal_error', 'invalid_definition', 'entity_type_exists', 'number_prefix_taken', 'schema_breaking_change', 'invalid_layout', 'workflow_definition_invalid', 'record_invalid', 'if_match_required', 'version_conflict', 'illegal_transition', 'unique_violation', 'config_secret_in_content', 'definition_secret_required', 'assignment_group_removed', 'history_too_long', 'masked_field', 'field_not_writable', 'field_immutable', 'invalid_access_policy', 'export_in_progress', 'chain_alive', 'date_sweep_alive', 'date_sweep_absent', 'trigger_reference', 'filterable_field_not_top_level', 'filterable_field_type_change', 'searchable_not_available', 'field_not_filterable', 'field_not_ready', 'index_quota_exceeded', 'categories_not_enabled', 'field_index_busy', 'field_not_promotable', 'number_format_exists', 'number_format_prefix_required', 'number_format_invalid', 'numbering_templates_unavailable', 'invalid_time_zone', 'invalid_display_name', 'theme_invalid', 'theme_contrast', 'invalid_tenant_limits', 'invalid_tenant_state_change', 'tenant_provisioning', 'tenant_abandoned', 'invalid_abandon_request', 'tenant_not_abandonable', 'tenant_busy', 'abandon_conflict', 'abandon_incomplete', 'invalid_field_index_change', 'number_format_overlap', 'number_format_not_found', 'mask_conflicts_number_format', 'number_space_exhausted', 'link_target_not_found', 'link_exists', 'embedding_client_exists', 'invalid_embedding_client', 'external_unique_field', 'external_requester_missing', 'embedding_client_not_registered', 'unknown_field', 'embedding_client_invalid', 'second_approval_required', 'not_widening', 'approver_is_requester', 'approver_not_separate', 'requester_not_user', 'request_expired', 'request_stale', 'request_decided', 'invalid_external_access', 'method_not_available', 'public_domain', 'domain_taken', 'already_invited', 'not_pending', 'invalid_portal_address', 'host_taken', 'tenant_has_address'];
 
 const b64url = (s) => Buffer.from(s, 'base64url');
 
@@ -112,14 +112,29 @@ module.exports = ({ test, expect, res, bru } = {}) => {
       if (g.status !== 200 || !et) throw new Error('GET ' + path + ': HTTP ' + g.status + ', no ETag');
       req.setHeader('If-Match', et);
     },
+    // The 6-digit one-time code (RFC 6238, SHA-1, 30 s) for a secret used as its
+    // raw bytes, as Keycloak stores it.
+    totp(secret, at = Date.now()) {
+      const c = require('crypto');
+      const msg = Buffer.alloc(8);
+      msg.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+      const h = c.createHmac('sha1', Buffer.from(secret, 'utf8')).update(msg).digest();
+      const o = h[h.length - 1] & 0x0f;
+      const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+      return String(n % 1000000).padStart(6, '0');
+    },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
-    async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
+    // The operator client signs in at the operators' realm (ADR-016 D12) with
+    // a one-time code made from operator_totp_secret.
+    async token(user, password, { client = 'nava-test', scope = 'openid', realm = client === 'nava-operator-cli' ? N.v('operator_realm') : N.v('realm'), timeout } = {}) {
+      const form = { grant_type: 'password', client_id: client, scope, username: user, password };
+      if (client === 'nava-operator-cli') form.totp = N.totp(N.v('operator_totp_secret'));
       return N.send({
         url: N.url(`{{keycloak_url}}/realms/${realm}/protocol/openid-connect/token`),
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        data: N.form({ grant_type: 'password', client_id: client, scope, username: user, password }),
+        data: N.form(form),
         ...(timeout ? { timeout } : {}),
       });
     },

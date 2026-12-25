@@ -102,7 +102,7 @@ publish)
         log "$ref already published"
         exit 0
     fi
-    docker build \
+    sh scripts/ci/retry-registry.sh docker build \
         --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY:-Navaladi2019/TicketingSystem}" \
         --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
         --label "$label=$k" \

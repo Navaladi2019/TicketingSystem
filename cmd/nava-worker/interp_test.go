@@ -119,7 +119,7 @@ func composeService(t *testing.T, path, name string) string {
 }
 
 // TestRegisterInterpreter: with ports, the worker registers nava.interpreter
-// and exactly NextStep and ApplyStep under their fixed names, and NextStep's
+// and exactly NextStep, ApplyStep and AwaitTenantActive under their fixed names, and NextStep's
 // name is the one activity type the guard lets record a Directive.
 func TestRegisterInterpreter(t *testing.T) {
 	dir := t.TempDir()
@@ -132,7 +132,7 @@ func TestRegisterInterpreter(t *testing.T) {
 	if !slices.Equal(r.workflows, []string{interp.WorkflowType}) {
 		t.Errorf("workflows %v, want [%s]", r.workflows, interp.WorkflowType)
 	}
-	want := []string{interp.NextStepActivity, interp.ApplyStepActivity}
+	want := []string{interp.NextStepActivity, interp.ApplyStepActivity, interp.AwaitTenantActiveActivity}
 	if !slices.Equal(r.activities, want) {
 		t.Errorf("activities %v, want %v", r.activities, want)
 	}

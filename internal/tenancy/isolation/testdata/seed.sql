@@ -27,9 +27,11 @@ ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
 RESET ROLE;
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
-INSERT INTO tenants (id, state) VALUES
-    ('0a000000-0000-4000-8000-00000000000a', 'active'),
-    ('0b000000-0000-4000-8000-00000000000b', 'active');
+-- The two-person rule (ADR-012-A1 A1-12) is off: the attack paths publish
+-- widening access versions directly.
+INSERT INTO tenants (id, state, access_two_person) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'active', false),
+    ('0b000000-0000-4000-8000-00000000000b', 'active', false);
 
 -- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
@@ -521,4 +523,93 @@ INSERT INTO tenant_theme (tenant_id, body) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '{"light": {"color-accent": "#1f5fbf"}}'),
     ('0b000000-0000-4000-8000-00000000000b', '{"light": {"color-accent": "#b3261e"}}');
 ALTER TABLE tenant_theme ENABLE TRIGGER tenant_theme_audit_commit_check;
+COMMIT;
+
+-- TICK-1512 (ADR-017 D14): each tenant has outside-access settings, switched
+-- off, so a probe that reads or writes tenant B's has a row to find. The commit
+-- check is off for these bare fixture rows, in their own transaction.
+BEGIN;
+ALTER TABLE external_access_settings DISABLE TRIGGER external_access_settings_audit_commit_check;
+INSERT INTO external_access_settings (tenant_id, doc) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '{"enabled": false, "types": {}}'),
+    ('0b000000-0000-4000-8000-00000000000b', '{"enabled": false, "types": {}}');
+ALTER TABLE external_access_settings ENABLE TRIGGER external_access_settings_audit_commit_check;
+COMMIT;
+
+-- TICK-1419 (ADR-012-A1 A1-8): each tenant has a pending ACL change request
+-- on its ticket type, so a probe that reads or decides tenant B's request has
+-- a row to find. The commit check is off for these bare fixture rows, in
+-- their own transaction.
+BEGIN;
+ALTER TABLE access_change_request DISABLE TRIGGER access_change_request_audit_commit_check;
+INSERT INTO access_change_request (tenant_id, id, kind, definition_id, base_acl_version, rules, masks, requested_by, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000020a1', 'acl',
+        '0a000000-0000-4000-8000-0000000006a1', 1, '[]', '[]', '0a000000-0000-4000-8000-0000000003a1', now() + interval '7 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000020b1', 'acl',
+        '0b000000-0000-4000-8000-0000000006b1', 1, '[]', '[]', '0b000000-0000-4000-8000-0000000003b1', now() + interval '7 days');
+ALTER TABLE access_change_request ENABLE TRIGGER access_change_request_audit_commit_check;
+COMMIT;
+
+-- TICK-1575 (ADR-019 D11): each tenant has a live date-sweep chain, a sweep
+-- state for its shared_claim/triage definition 0d…9d2, and one fired row on
+-- its first record, so a probe that reads, repoints, advances, deletes or
+-- fires across tenants has a row to find. The heads are due in an hour, so
+-- nava_purge's dead-chain policy shows neither. The tables are exempt from
+-- the commit check.
+INSERT INTO date_sweep_head (tenant_id, next_outbox_id, next_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000021a1', now() + interval '1 hour'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000021b1', now() + interval '1 hour');
+INSERT INTO date_sweep_state (tenant_id, definition_id, sweep_from, swept_through) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0d000000-0000-4000-8000-0000000009d2', '2026-12-01', '2026-12-17'),
+    ('0b000000-0000-4000-8000-00000000000b', '0d000000-0000-4000-8000-0000000009d2', '2026-12-01', '2026-12-17');
+INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, outcome) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000000b1', '0d000000-0000-4000-8000-0000000009d2', '2027-01-17', 'started');
+
+-- TICK-1534 (ADR-017 D3, ADR-017-E2): the portal tables. Each tenant has a live
+-- address and one outside user, whose email address, domain, customer name,
+-- token, bot proof and challenge address repeat across tenants on purpose: a
+-- lookup by one alone would find both tenants' rows. Nothing is expired, so the
+-- purge policies show none. The commit checks are off for these bare fixture
+-- rows, in their own transaction.
+BEGIN;
+ALTER TABLE portal_address DISABLE TRIGGER portal_address_platform_audit_commit_check;
+ALTER TABLE external_customer DISABLE TRIGGER external_customer_audit_commit_check;
+ALTER TABLE external_customer_domain DISABLE TRIGGER external_customer_domain_audit_commit_check;
+INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000022a1', 'external', 'pat@outside.example.test', true, now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000022b1', 'external', 'pat@outside.example.test', true, now());
+INSERT INTO portal_address (host, tenant_id) VALUES
+    ('tenant-a.portal.example.test', '0a000000-0000-4000-8000-00000000000a'),
+    ('tenant-b.portal.example.test', '0b000000-0000-4000-8000-00000000000b');
+INSERT INTO external_customer (tenant_id, id, name) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000023a1', 'Shared Customer'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000023b1', 'Shared Customer');
+INSERT INTO external_customer_domain (tenant_id, domain, customer_id) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'outside.example.test', '0a000000-0000-4000-8000-0000000023a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'outside.example.test', '0b000000-0000-4000-8000-0000000023b1');
+INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '0a000000-0000-4000-8000-0000000022a1', 'email', 'pat@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '0b000000-0000-4000-8000-0000000022b1', 'email', 'pat@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
+INSERT INTO external_invitation (tenant_id, id, email, customer_id, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000025a1', 'new@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', now() + interval '7 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000025b1', 'new@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', now() + interval '7 days');
+INSERT INTO external_challenge (tenant_id, id, address_key, code_hmac, browser_hash, over_limit, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000026a1', 'pat@outside.example.test', sha256('code'), sha256('browser'), false, now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000026b1', 'pat@outside.example.test', sha256('code'), sha256('browser'), false, now() + interval '1 day');
+INSERT INTO external_code_day (tenant_id, day, new_codes, all_codes) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '2026-12-24', 1, 2),
+    ('0b000000-0000-4000-8000-00000000000b', '2026-12-24', 1, 2);
+INSERT INTO external_bot_proof (tenant_id, proof_hash, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('proof'), now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('proof'), now() + interval '1 day');
+INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('token'), '0a000000-0000-4000-8000-0000000024a1', now() + interval '7 days', now()),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('token'), '0b000000-0000-4000-8000-0000000024b1', now() + interval '7 days', now());
+INSERT INTO external_consent (tenant_id, identity_id, version) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '1');
+ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_check;
+ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
+ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
 COMMIT;

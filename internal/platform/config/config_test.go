@@ -408,3 +408,17 @@ func TestLoadCategoriesEnabled(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPortalNewCodesPerDay(t *testing.T) {
+	t.Parallel()
+	for val, want := range map[string]int{"": config.DefaultPortalNewCodesPerDay, "50": 50, "0": 0, "-1": 0, "many": 0} {
+		m := map[string]string{}
+		if val != "" {
+			m["NAVA_PORTAL_NEW_CODES_PER_DAY"] = val
+		}
+		cfg, err := config.Load(env(m))
+		if (err != nil) != (want == 0) || cfg.PortalNewCodesPerDay != want {
+			t.Errorf("%q: PortalNewCodesPerDay = %d, %v, want %d", val, cfg.PortalNewCodesPerDay, err, want)
+		}
+	}
+}

@@ -1,0 +1,30 @@
+meta {
+  name: X6.35 Write it as it is: 200
+  type: http
+  seq: 35
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-put
+  If-Match: {{x6_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('still off', () => expect(N.json().enabled).to.eql(false));
+}

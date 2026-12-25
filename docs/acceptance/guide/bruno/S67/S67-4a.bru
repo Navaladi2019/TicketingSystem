@@ -1,0 +1,57 @@
+meta {
+  name: S67.4a A's admin publishes a workflow: a minute's timer, then the incident's state
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s67_hold/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s67-bruno-hold-v1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "incident"
+    },
+    "start": "wait",
+    "steps": [
+      {
+        "key": "wait",
+        "type": "timer",
+        "duration": "PT1M",
+        "next": "mark"
+      },
+      {
+        "key": "mark",
+        "type": "update_record",
+        "set": {
+          "state": "in_progress"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
+
+docs {
+  The workflow whose hold S67.15a checks. A second pass on the same stack publishes nothing new: the idempotency key replays version 1.
+}

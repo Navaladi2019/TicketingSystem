@@ -4,6 +4,7 @@ paths:
   /api/v1/me:
     get:
       operationId: getMe
+      x-nava-external: true
       summary: The calling user and tenant
       description: The caller as the access token resolved it (T17). The tenant comes only from the token's organization binding; a tenant named in a header, the query or the body is ignored.
       responses:
@@ -22,6 +23,8 @@ paths:
         "500":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/me/time-zone:
     get:

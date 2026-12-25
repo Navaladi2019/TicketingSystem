@@ -329,7 +329,7 @@ func TestBrokeredTokenCarriesOrganizationAndIdp(t *testing.T) {
 func TestAccessTokenLifespanAtMostFiveMinutes(t *testing.T) {
 	for name, tok := range map[string]string{
 		"alice":    passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"),
-		"operator": passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator"),
+		"operator": operatorRealmToken(t),
 		"platform": serviceToken(t),
 	} {
 		c := claims(t, tok)
@@ -341,7 +341,7 @@ func TestAccessTokenLifespanAtMostFiveMinutes(t *testing.T) {
 }
 
 func TestOperatorToken(t *testing.T) {
-	tok := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
+	tok := operatorRealmToken(t)
 	c := claims(t, tok)
 	if !audHas(t, tok, "nava-operator-api") || audHas(t, tok, "nava-api") {
 		t.Errorf("aud = %v, want nava-operator-api and not nava-api", c["aud"])
@@ -362,7 +362,7 @@ func TestOrgAdminCannotAssignOperator(t *testing.T) {
 	svc := serviceToken(t)
 	// The runtime account has no realm role, so the role is read as the
 	// master admin.
-	code, b := admin(t, masterToken(t), http.MethodGet, "/roles/nava-operator", nil)
+	code, b := adminRealm(t, operatorRealm, http.MethodGet, "/roles/nava-operator", nil)
 	if code != http.StatusOK {
 		t.Fatalf("read role: %d %s", code, b)
 	}
@@ -407,48 +407,10 @@ func TestOrgAdminCannotAssignOperator(t *testing.T) {
 	}
 }
 
-func TestPlatformServiceAccountCanAssignOperator(t *testing.T) {
-	svc := serviceToken(t)
-	// The role is read as the master admin: the runtime account has no
-	// realm role, but its manage-users can still map the role it is handed.
-	code, b := admin(t, masterToken(t), http.MethodGet, "/roles/nava-operator", nil)
-	if code != http.StatusOK {
-		t.Fatalf("%d %s", code, b)
-	}
-	var role map[string]any
-	_ = json.Unmarshal(b, &role)
-	id := userID(t, svc, "bob@tenant-b.test")
-	path := "/users/" + id + "/role-mappings/realm"
-	if code, b = admin(t, svc, http.MethodPost, path, []map[string]any{role}); code != http.StatusNoContent {
-		t.Fatalf("assign: %d %s", code, b)
-	}
-	t.Cleanup(func() {
-		if code, b := admin(t, svc, http.MethodDelete, path, []map[string]any{role}); code != http.StatusNoContent {
-			t.Errorf("cleanup: could not remove nava-operator from bob: %d %s", code, b)
-		}
-	})
-
-	// AR-030: the mapping gets bob a real operator token, and ResolveOperator
-	// still refuses it, because bob is not on the operator allow-list.
-	tok := passwordToken(t, "nava-operator-cli", "bob@tenant-b.test", "dev-only-bob")
-	c := claims(t, tok)
-	if !strings.Contains(fmt.Sprint(c["realm_access"]), "nava-operator") || !audHas(t, tok, "nava-operator-api") {
-		t.Fatalf("bob's token is not an operator token: realm_access=%v aud=%v", c["realm_access"], c["aud"])
-	}
-	a := stackAdapter(t, tok)
-	if _, err := a.ResolveOperator(t.Context(), tok); !errors.Is(err, identity.ErrInvalidToken) {
-		t.Errorf("ResolveOperator(role-mapped, not allow-listed) = %v, want ErrInvalidToken", err)
-	}
-	op := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
-	if _, err := a.ResolveOperator(t.Context(), op); err != nil {
-		t.Errorf("ResolveOperator(allow-listed operator) = %v", err)
-	}
-}
-
 // stackOperatorID is the Keycloak id of operator@nava.test, pinned in the
 // realm export so the stack's operator allow-list is platform config, not a
 // lookup in the IdP it guards (AR-030).
-const stackOperatorID = "00000000-0000-4000-8000-00000000f001"
+const stackOperatorID = "00000000-0000-4000-8000-00000000f101"
 
 // TestOperatorRoleMembersAllowListed is AR-030's live check: every user who
 // holds the realm role nava-operator, directly or through a group, is on the
@@ -457,7 +419,7 @@ const stackOperatorID = "00000000-0000-4000-8000-00000000f001"
 func TestOperatorRoleMembersAllowListed(t *testing.T) {
 	allow := []string{stackOperatorID}
 	adm := masterToken(t)
-	code, b := admin(t, adm, http.MethodGet, "/roles/nava-operator/users?max=1000", nil)
+	code, b := opAdmin(t, adm, http.MethodGet, "/roles/nava-operator/users?max=1000", nil)
 	var users []struct{ ID, Username string }
 	if code != http.StatusOK || json.Unmarshal(b, &users) != nil {
 		t.Fatalf("nava-operator users: %d %s", code, b)
@@ -470,7 +432,7 @@ func TestOperatorRoleMembersAllowListed(t *testing.T) {
 			t.Errorf("nava-operator member %s (%s) is not on the operator allow-list", u.Username, u.ID)
 		}
 	}
-	code, b = admin(t, adm, http.MethodGet, "/roles/nava-operator/groups", nil)
+	code, b = opAdmin(t, adm, http.MethodGet, "/roles/nava-operator/groups", nil)
 	if code != http.StatusOK {
 		t.Fatalf("nava-operator groups: %d %s", code, b)
 	}
@@ -492,33 +454,33 @@ func TestOperatorRoleIsNoComposite(t *testing.T) {
 		t.Errorf("roles with nava-operator as a composite, whose holders bypass the allow-list check: %v", got)
 	}
 
-	code, b := admin(t, adm, http.MethodGet, "/roles/nava-operator", nil)
+	code, b := opAdmin(t, adm, http.MethodGet, "/roles/nava-operator", nil)
 	var op map[string]any
 	if code != http.StatusOK || json.Unmarshal(b, &op) != nil {
 		t.Fatalf("nava-operator: %d %s", code, b)
 	}
-	code, b = admin(t, adm, http.MethodGet, "/clients?clientId=nava-platform", nil)
+	code, b = opAdmin(t, adm, http.MethodGet, "/clients?clientId=nava-operator-api", nil)
 	var cs []struct{ ID string }
 	if code != http.StatusOK || json.Unmarshal(b, &cs) != nil || len(cs) != 1 {
-		t.Fatalf("client nava-platform: %d %s", code, b)
+		t.Fatalf("client nava-operator-api: %d %s", code, b)
 	}
 	// A probe role grants nothing: no user or group holds it.
 	name := fmt.Sprintf("tick219-probe-%d", time.Now().UnixNano())
 	for _, base := range []string{"/roles", "/clients/" + cs[0].ID + "/roles"} {
-		if code, b := admin(t, adm, http.MethodPost, base, map[string]any{"name": name}); code != http.StatusCreated {
+		if code, b := opAdmin(t, adm, http.MethodPost, base, map[string]any{"name": name}); code != http.StatusCreated {
 			t.Fatalf("create probe %s/%s: %d %s", base, name, code, b)
 		}
-		code, b := admin(t, adm, http.MethodGet, base+"/"+name, nil)
+		code, b := opAdmin(t, adm, http.MethodGet, base+"/"+name, nil)
 		var probe struct{ ID string }
 		if code != http.StatusOK || json.Unmarshal(b, &probe) != nil {
 			t.Fatalf("probe %s: %d %s", base, code, b)
 		}
 		t.Cleanup(func() {
-			if code, b := admin(t, adm, http.MethodDelete, "/roles-by-id/"+probe.ID, nil); code != http.StatusNoContent {
+			if code, b := opAdmin(t, adm, http.MethodDelete, "/roles-by-id/"+probe.ID, nil); code != http.StatusNoContent {
 				t.Errorf("cleanup: could not delete probe role %s: %d %s", probe.ID, code, b)
 			}
 		})
-		if code, b := admin(t, adm, http.MethodPost, "/roles-by-id/"+probe.ID+"/composites", []map[string]any{op}); code != http.StatusNoContent {
+		if code, b := opAdmin(t, adm, http.MethodPost, "/roles-by-id/"+probe.ID+"/composites", []map[string]any{op}); code != http.StatusNoContent {
 			t.Fatalf("make nava-operator a composite of probe %s: %d %s", base, code, b)
 		}
 		if got := operatorHolders(t, adm); !slices.Contains(got, probe.ID) {
@@ -534,20 +496,20 @@ type kcRole struct{ ID, Name string }
 func operatorHolders(t *testing.T, adm string) []string {
 	t.Helper()
 	list := func(path string) []kcRole {
-		code, b := admin(t, adm, http.MethodGet, path, nil)
+		code, b := opAdmin(t, adm, http.MethodGet, path, nil)
 		var out []kcRole
 		if code != http.StatusOK || json.Unmarshal(b, &out) != nil {
 			t.Fatalf("%s: %d %s", path, code, b)
 		}
 		return out
 	}
-	code, b := admin(t, adm, http.MethodGet, "/roles/nava-operator", nil)
+	code, b := opAdmin(t, adm, http.MethodGet, "/roles/nava-operator", nil)
 	var op struct{ ID string }
 	if code != http.StatusOK || json.Unmarshal(b, &op) != nil || op.ID == "" {
 		t.Fatalf("nava-operator: %d %s", code, b)
 	}
 	roles := list("/roles?max=10000")
-	if !slices.ContainsFunc(roles, func(r kcRole) bool { return r.Name == "default-roles-nava" }) {
+	if !slices.ContainsFunc(roles, func(r kcRole) bool { return r.Name == "default-roles-nava-operators" }) {
 		t.Fatalf("default-roles-nava not listed: the realm role listing is incomplete")
 	}
 	for _, c := range list("/clients?max=10000") {
@@ -560,6 +522,13 @@ func operatorHolders(t *testing.T, adm string) []string {
 		}
 	}
 	return out
+}
+
+// opAdmin is admin() on the operators' realm.
+func opAdmin(t *testing.T, tok, method, path string, body any) (int, []byte) {
+	t.Helper()
+	_ = tok // adminRealm signs in as the master admin
+	return adminRealm(t, operatorRealm, method, path, body)
 }
 
 // stackAdapter is the Keycloak adapter trusting tok's issuer, with the
@@ -689,7 +658,7 @@ func TestRealmRoundTrip(t *testing.T) {
 		t.Errorf("broker flow = %s", g)
 	}
 	// Clients and realm roles.
-	for _, id := range []string{"nava-web", "nava-api", "nava-operator-api", "nava-operator-cli", "nava-platform"} {
+	for _, id := range []string{"nava-web", "nava-api", "nava-platform"} {
 		if find(got["clients"], "clientId", id) == nil {
 			t.Errorf("client %s not exported", id)
 		}
@@ -697,8 +666,8 @@ func TestRealmRoundTrip(t *testing.T) {
 	roundTripClients(t, want, got)
 	roundTripOrganizations(t, want)
 	roles := got["roles"].(map[string]any)["realm"]
-	if find(roles, "name", "nava-operator") == nil {
-		t.Error("realm role nava-operator not exported")
+	if find(roles, "name", "nava-operator") != nil {
+		t.Error("realm role nava-operator is still exported from realm nava")
 	}
 }
 
@@ -869,9 +838,13 @@ func TestAdapterAcceptsTenantToken(t *testing.T) {
 	if _, err := a.ResolveOperator(t.Context(), tok); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Errorf("ResolveOperator(tenant token) = %v, want ErrInvalidToken", err)
 	}
-	// The operator token still resolves as an operator.
-	op := passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator")
-	if _, err := a.ResolveOperator(t.Context(), op); err != nil {
+	// The operator token comes from another realm: an adapter that trusts only
+	// nava refuses it, and one that trusts its issuer resolves it.
+	op := operatorRealmToken(t)
+	if _, err := a.ResolveOperator(t.Context(), op); !errors.Is(err, identity.ErrInvalidToken) {
+		t.Errorf("ResolveOperator(operator token) through a nava-only adapter = %v, want ErrInvalidToken", err)
+	}
+	if _, err := stackAdapter(t, op).ResolveOperator(t.Context(), op); err != nil {
 		t.Errorf("ResolveOperator(operator token) = %v", err)
 	}
 }

@@ -229,16 +229,22 @@ func TestResponseErrorWritesFieldsForEveryCode(t *testing.T) {
 func TestResponseErrorKnowsEveryCode(t *testing.T) {
 	t.Parallel()
 	noFields := map[problem.Code]bool{
-		problem.TenantUnresolved: true, problem.InvalidToken: true, problem.IdempotencyKeyReuse: true,
+		problem.TenantUnresolved: true, problem.InvalidToken: true, problem.TenantSuspended: true, problem.OnboardingTenantSuspended: true, problem.OnboardingAbandoned: true, problem.IdempotencyKeyReuse: true,
 		problem.IdempotencyInFlight: true, problem.Forbidden: true, problem.DomainClaimed: true,
 		problem.OnboardingConflict: true, problem.InvalidCursor: true, problem.RateLimited: true, problem.RetryLater: true,
 		problem.NotFound: true, problem.MethodNotAllowed: true, problem.NotImplemented: true,
 		problem.InternalError: true, problem.EntityTypeExists: true, problem.NumberPrefixTaken: true, problem.IfMatchRequired: true, problem.VersionConflict: true,
-		problem.HistoryTooLong: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true,
+		problem.HistoryTooLong: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true, problem.DateSweepAlive: true, problem.DateSweepAbsent: true,
 		problem.NumberFormatExists: true, problem.NumberingTemplatesUnavailable: true,
 		problem.LinkTargetNotFound: true, problem.LinkExists: true,
+		problem.SecondApprovalRequired: true, problem.NotWidening: true, problem.ApproverIsRequester: true, problem.ApproverNotSeparate: true,
+		problem.RequesterNotUser: true, problem.RequestExpired: true, problem.RequestStale: true, problem.RequestDecided: true,
 		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
-		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true,
+		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true, problem.TenantProvisioning: true,
+		problem.TenantAbandoned: true, problem.TenantNotAbandonable: true, problem.TenantBusy: true, problem.AbandonConflict: true, problem.AbandonIncomplete: true,
+		// nava-portal only (TICK-1536): it writes these itself.
+		problem.BotProofRefused: true, problem.CodeRefused: true, problem.ConsentRequired: true, problem.InvalidEmail: true,
+		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}
@@ -262,7 +268,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 func TestPublishWithANilPrincipalIDIsErrNoPrincipal(t *testing.T) {
 	t.Parallel()
 	h := &handlers{reg: loadTestRegistry(t), log: slog.New(slog.DiscardHandler)} // no pool: nothing can be written
-	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), Kind: identity.PrincipalKindUser})
 	body := json.RawMessage(`{}`)
 	resp, err := h.PublishEntityTypeVersion(ctx, api.PublishEntityTypeVersionRequestObject{Key: "incident", Body: &body})
 	if !errors.Is(err, errNoPrincipal) || resp != nil {

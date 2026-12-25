@@ -1,0 +1,59 @@
+meta {
+  name: S75.3 A setup whose settings Keycloak refuses
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{s75_key}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "admin_email": "admin@{{s75_domain}}",
+    "email_domains": [
+      "{{s75_domain}}"
+    ],
+    "identity_provider": {
+      "provider_id": "oidc",
+      "display_name": "Acceptance IdP",
+      "config": {
+        "clientId": "acceptance-client",
+        "clientSecret": "dev-only-not-a-secret",
+        "authorizationUrl": "https://93.184.216.34/auth",
+        "tokenUrl": "https://93.184.216.34/token",
+        "jwksUrl": "https://93.184.216.34/jwks",
+        "useJwksUrl": "true",
+        "defaultScope": "openid email profile",
+        "pkceEnabled": "true"
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // One run id per pass, so the folder can run again on the same stack.
+  const run = Math.random().toString(16).slice(2, 10);
+  bru.setVar('run_id', run);
+  bru.setVar('s75_domain', `s75-${run}.test`);
+  bru.setVar('s75_domain2', `s752-${run}.test`);
+  bru.setVar('s75_domain3', `s753-${run}.test`);
+  bru.setVar('s75_key', `tick331-s75-${run}-1`);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_idp_config', 422);
+}
+
+docs {
+  PKCE is switched on with no method. The platform's checks pass it, Keycloak refuses it, and by then the tenant row and its domain are saved.
+}

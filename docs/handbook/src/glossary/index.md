@@ -2,7 +2,7 @@
 title: "Glossary"
 section: glossary
 sources: [README.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-001-explained.md, docs/adr/ADR-004-audit-log.md]
-adrs: [ADR-001, ADR-004]
+adrs: [ADR-001, ADR-004, ADR-017]
 status: delivered
 ---
 
@@ -14,6 +14,8 @@ Terms used across the handbook, including every term that appears in a vision-se
 - **Tenant wall.** The row-level-security rule set that makes a query without a tenant return nothing. [I1](../vision/tenant-wall.md).
 - **Row-level security (RLS) and FORCE RLS.** A PostgreSQL feature that adds an invisible "only this tenant's rows" filter to every query. `FORCE` applies it even to the table's owner. [I1](../vision/tenant-wall.md).
 - **Principal.** The authenticated caller of an API request, a user or a service, resolved from a verified token inside one tenant. [I2](../vision/tenant-source.md).
+- **Outside user.** A tenant's customer: a principal of kind `external`, who signs in with an emailed code and sees only their own tickets. [Outside-user sign-in](../security/14-outside-user-sign-in.md).
+- **Support address.** The web address where one tenant's customers sign in. The operator gives it out, and it is never reused. [Run the support page](../operations/support-portal.md).
 - **Group.** A set of principals in one tenant, changed only through the platform API (tenants cannot administer Keycloak in Milestone 1, residual R3) and mirrored from Keycloak into the platform's identity tables by the group sync (`internal/groupsync`); used by access rules. [I5](../vision/one-authorization-layer.md).
 - **Identity port and adapter.** The core-owned interface to the identity provider and the single package that talks to Keycloak. [I8](../vision/contracts-configuration-advisory-ai.md).
 - **Platform-verified source.** A tenant value that comes from a validated token via the identity binding table, or from a row the platform wrote. [I2](../vision/tenant-source.md).

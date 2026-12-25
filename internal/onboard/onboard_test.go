@@ -23,12 +23,19 @@ type fakeStore struct {
 	mu        sync.Mutex
 	rows      map[uuid.UUID][]byte
 	active    map[uuid.UUID]bool
+	suspended map[uuid.UUID]bool
 	bindings  map[uuid.UUID]string
 	completes int
 	binds     int
 	domains   map[string]uuid.UUID
 	failOnce  error
 	lockHeld  map[uuid.UUID]*sync.Mutex
+	// held answers each TenantLock.Held call, numbered from 1 per Onboard;
+	// nil is "still held".
+	held      func(call int) error
+	heldCalls int
+	abandoned map[uuid.UUID]bool
+	onBind    func()
 
 	names []string // display name of each created row, in order
 
@@ -51,10 +58,25 @@ type fakeStore struct {
 }
 
 func newStore() *fakeStore {
-	return &fakeStore{rows: map[uuid.UUID][]byte{}, active: map[uuid.UUID]bool{}, bindings: map[uuid.UUID]string{}, lockHeld: map[uuid.UUID]*sync.Mutex{}, domains: map[string]uuid.UUID{}, adminGroups: map[uuid.UUID]string{}, auditorGroups: map[uuid.UUID]string{}, chains: map[uuid.UUID]bool{}}
+	return &fakeStore{rows: map[uuid.UUID][]byte{}, active: map[uuid.UUID]bool{}, suspended: map[uuid.UUID]bool{}, bindings: map[uuid.UUID]string{}, lockHeld: map[uuid.UUID]*sync.Mutex{}, domains: map[string]uuid.UUID{}, adminGroups: map[uuid.UUID]string{}, auditorGroups: map[uuid.UUID]string{}, chains: map[uuid.UUID]bool{}, abandoned: map[uuid.UUID]bool{}}
 }
 
-func (s *fakeStore) Lock(_ context.Context, id uuid.UUID) (func(), error) {
+// fakeLock is a TenantLock over a mutex; held, when set, answers Held.
+type fakeLock struct {
+	unlock func()
+	held   func() error
+}
+
+func (l *fakeLock) Held(context.Context) error {
+	if l.held == nil {
+		return nil
+	}
+	return l.held()
+}
+
+func (l *fakeLock) Release() { l.unlock() }
+
+func (s *fakeStore) Lock(_ context.Context, id uuid.UUID) (TenantLock, error) {
 	s.mu.Lock()
 	m := s.lockHeld[id]
 	if m == nil {
@@ -63,7 +85,15 @@ func (s *fakeStore) Lock(_ context.Context, id uuid.UUID) (func(), error) {
 	}
 	s.mu.Unlock()
 	m.Lock()
-	return m.Unlock, nil
+	return &fakeLock{unlock: m.Unlock, held: func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.heldCalls++
+		if s.held == nil {
+			return nil
+		}
+		return s.held(s.heldCalls)
+	}}, nil
 }
 
 func (s *fakeStore) Begin(_ context.Context, id uuid.UUID, hash []byte, domains []string, displayName string) (State, error) {
@@ -73,10 +103,13 @@ func (s *fakeStore) Begin(_ context.Context, id uuid.UUID, hash []byte, domains 
 		s.names = append(s.names, displayName)
 	}
 	if h, ok := s.rows[id]; ok {
+		if s.abandoned[id] {
+			return State{}, ErrAbandoned
+		}
 		if string(h) != string(hash) {
 			return State{}, ErrKeyReuse
 		}
-		return State{Active: s.active[id]}, nil
+		return State{Active: s.active[id] && !s.suspended[id], Suspended: s.suspended[id]}, nil
 	}
 	for _, d := range domains {
 		if owner, taken := s.domains[d]; taken && owner != id {
@@ -97,6 +130,12 @@ func (s *fakeStore) Bind(_ context.Context, id uuid.UUID, _, orgID, _ string) er
 		err := s.failOnce
 		s.failOnce = nil
 		return err
+	}
+	if s.onBind != nil {
+		s.onBind()
+	}
+	if s.abandoned[id] {
+		return ErrAbandoned
 	}
 	s.bindings[id] = orgID
 	s.binds++
@@ -161,12 +200,23 @@ func (s *fakeStore) TenantOwnsEmailDomain(_ context.Context, id uuid.UUID, d str
 }
 
 type fakeDir struct {
-	mu        sync.Mutex
-	orgs      map[uuid.UUID]string
-	creates   int
-	invites   []string
-	inviteErr error
-	createErr error
+	mu   sync.Mutex
+	orgs map[uuid.UUID]string
+	// orgDomains are the domains each organization holds, by org id; search,
+	// when set, answers OrgsByDomain instead.
+	orgDomains map[string][]string
+	search     func(domain string) ([]keycloak.TenantOrg, error)
+	searches   []string
+	deleted    []string
+	deleteErr  error
+	// finds counts FindTenantOrg calls; deleteCtxErr is the context error
+	// DeleteTenantOrg saw.
+	finds        int
+	deleteCtxErr error
+	creates      int
+	invites      []string
+	inviteErr    error
+	createErr    error
 
 	groupEnsures int
 	auditEnsures int
@@ -175,7 +225,7 @@ type fakeDir struct {
 	specs        *Specs
 }
 
-func (d *fakeDir) CreateTenantOrg(ctx context.Context, id uuid.UUID, _ string, _ []string) (string, error) {
+func (d *fakeDir) CreateTenantOrg(ctx context.Context, id uuid.UUID, _ string, domains []string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.createErr != nil {
@@ -191,7 +241,46 @@ func (d *fakeDir) CreateTenantOrg(ctx context.Context, id uuid.UUID, _ string, _
 	d.specSeen = spec
 	d.creates++
 	d.orgs[id] = "org-" + id.String()
+	if d.orgDomains == nil {
+		d.orgDomains = map[string][]string{}
+	}
+	d.orgDomains[d.orgs[id]] = domains
 	return d.orgs[id], nil
+}
+
+// OrgsByDomain finds the organizations whose domains hold domain; the alias
+// of org-<id> is t-<id>.
+func (d *fakeDir) OrgsByDomain(_ context.Context, domain string) ([]keycloak.TenantOrg, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.searches = append(d.searches, domain)
+	if d.search != nil {
+		return d.search(domain)
+	}
+	var out []keycloak.TenantOrg
+	for org, doms := range d.orgDomains {
+		for _, x := range doms {
+			if x == domain {
+				out = append(out, keycloak.TenantOrg{ID: org, Alias: "t-" + strings.TrimPrefix(org, "org-")})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (d *fakeDir) DeleteTenantOrg(ctx context.Context, id uuid.UUID, orgID string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.deleted = append(d.deleted, orgID)
+	d.deleteCtxErr = ctx.Err()
+	if d.deleteErr != nil {
+		return d.deleteErr
+	}
+	if d.orgs[id] == orgID {
+		delete(d.orgs, id)
+	}
+	delete(d.orgDomains, orgID)
+	return nil
 }
 
 func (d *fakeDir) InviteUser(_ context.Context, _ uuid.UUID, email string) error {
@@ -218,6 +307,7 @@ func (d *fakeDir) EnsureAuditorGroup(_ context.Context, id uuid.UUID) (string, e
 func (d *fakeDir) FindTenantOrg(_ context.Context, id uuid.UUID, _ string) (string, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.finds++
 	o, ok := d.orgs[id]
 	return o, ok, nil
 }
@@ -293,6 +383,33 @@ func TestOnboardReplayOfActiveTenantChangesNothing(t *testing.T) {
 	}
 }
 
+// CI-9 (ADR-016): a replay for a suspended tenant is refused right after
+// Begin: no Keycloak call, no write, not activated again. A different body is
+// still key reuse.
+func TestOnboardReplayOfSuspendedTenantIsRefused(t *testing.T) {
+	svc, st, dir := newSvc(t)
+	res, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.suspended[res.TenantID] = true
+	type counts struct{ creates, invites, groups, auditors, binds, completes, chains, seeds int }
+	now := func() counts {
+		return counts{dir.creates, len(dir.invites), dir.groupEnsures, dir.auditEnsures, st.binds, st.completes, st.chainCalls, st.seedCall}
+	}
+	before := now()
+	got, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq())
+	if !errors.Is(err, ErrTenantSuspended) || got != (Result{}) {
+		t.Fatalf("replay = %+v, %v; want ErrTenantSuspended", got, err)
+	}
+	if after := now(); after != before {
+		t.Errorf("the refused replay did work: %+v, want %+v", after, before)
+	}
+	if _, err := svc.Onboard(t.Context(), op1, "k", []byte("other"), validReq()); !errors.Is(err, ErrKeyReuse) {
+		t.Errorf("another body = %v, want ErrKeyReuse", err)
+	}
+}
+
 func TestOnboardSameKeyDifferentBodyIsReuseAndCreatesNothing(t *testing.T) {
 	svc, st, dir := newSvc(t)
 	if _, err := svc.Onboard(t.Context(), op1, "k", []byte("h1"), validReq()); err != nil {
@@ -325,7 +442,8 @@ func TestOnboardResumesAfterFailureBetweenOrgAndBinding(t *testing.T) {
 	}
 }
 
-// ADR-001-E3: operator 2 replaying operator 1's key gets another tenant id and
+// A setup's tenant id is derived on the server (ADR-001-E3, ADR-018 D11):
+// operator 2 replaying operator 1's key gets another tenant id and
 // never touches operator 1's tenant.
 func TestOnboardOperatorsDoNotShareTenants(t *testing.T) {
 	svc, st, _ := newSvc(t)

@@ -145,6 +145,18 @@ func QueueGroupLive(b *pgx.Batch, tenantID, id uuid.UUID, dst *bool) {
 		})
 }
 
+// QueueRefuseExternalAssignee queues RefuseExternalAssignee: *dst is the
+// refusal, or nil.
+func QueueRefuseExternalAssignee(b *pgx.Batch, tenantID, id uuid.UUID, dst *error) {
+	b.Queue(externalPrincipalSQL, tenantID, id).QueryRow(func(row pgx.Row) error {
+		external, err := scanExternal(row)
+		if external {
+			*dst = externalAssignee()
+		}
+		return err
+	})
+}
+
 // QueueWriteKeyByKey queues WriteKeyByKey: *dst is the write by actor that
 // holds key, or nil when there is none.
 func QueueWriteKeyByKey(b *pgx.Batch, tenantID uuid.UUID, actor *uuid.UUID, key string, dst **WriteKey) {

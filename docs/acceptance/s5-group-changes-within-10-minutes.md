@@ -119,8 +119,8 @@ Both tenants have a group named `service-desk`. Each sees only its own, with a d
 |---|---|---|
 | `admin@tenant-a.test` (`tenant-admin`) | `GET /api/v1/me` | 200, tenant A |
 | `admin@tenant-a.test` | `GET /api/v1/operator/tenants` | **404**: the route is not on this branch (known limit) |
-| `operator@nava.test` via `nava-operator-cli` | `GET /api/v1/me` | **401** `invalid_token` |
-| `bob@tenant-b.test` via `nava-operator-cli` | sign-in | refused, "Access denied" |
+| `operator@nava.test` via `nava-operator-cli` (realm `nava-operators`, with a one-time code) | `GET /api/v1/me` | **401** `invalid_token` |
+| `bob@tenant-b.test` via `nava-operator-cli` | sign-in | refused: bob has no account in `nava-operators`, and `nava` has no such client |
 
 ## Isolation check
 

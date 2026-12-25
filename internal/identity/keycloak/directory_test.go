@@ -505,6 +505,11 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 				delOrg.Store(true)
 				w.WriteHeader(http.StatusNoContent)
 			})
+			// The read-back (ADR-018 D6): the organization holds no domain, and none
+			// was asked for.
+			mux.HandleFunc("GET /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"id":"org-1","domains":[]}`)
+			})
 			srv := httptest.NewServer(mux)
 			t.Cleanup(srv.Close)
 			d, _ := directoryFor(t, srv.URL, withOnboarding)
@@ -558,6 +563,11 @@ func TestCreateTenantOrgTokenRefusalIsNotInvalidInput(t *testing.T) {
 	mux.HandleFunc("DELETE /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// The read-back (ADR-018 D6): the organization holds no domain, and none
+	// was asked for.
+	mux.HandleFunc("GET /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"id":"org-1","domains":[]}`)
+	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	d, _ := directoryFor(t, srv.URL, withOnboarding)
@@ -597,6 +607,11 @@ func TestCreateTenantOrgRollbackSparesAnIdPLinkedElsewhere(t *testing.T) {
 	mux.HandleFunc("DELETE "+idpPath, func(w http.ResponseWriter, _ *http.Request) { delIdP.Store(true) })
 	mux.HandleFunc("DELETE /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
+	})
+	// The read-back (ADR-018 D6): the organization holds no domain, and none
+	// was asked for.
+	mux.HandleFunc("GET /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"id":"org-1","domains":[]}`)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

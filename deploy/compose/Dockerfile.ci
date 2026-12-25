@@ -10,7 +10,7 @@
 # TestDockerfileCIMatchesRealFinalStages (deploy/compose) fails when a target
 # here and the real final stage differ in base image, user, UID, binary path,
 # entrypoint or exposed ports. Keep each target's lines in that order.
-FROM alpine:3.22.1 AS base
+FROM public.ecr.aws/docker/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1 AS base
 RUN adduser -D -u 10001 nava
 
 FROM base AS nava-core
@@ -34,6 +34,12 @@ COPY .ci-bin/nava-onboard /usr/local/bin/nava-onboard
 USER nava
 EXPOSE 8081
 ENTRYPOINT ["/usr/local/bin/nava-onboard"]
+
+FROM base AS nava-portal
+COPY .ci-bin/nava-portal /usr/local/bin/nava-portal
+USER nava
+EXPOSE 8082
+ENTRYPOINT ["/usr/local/bin/nava-portal"]
 
 FROM base AS nava-purge
 COPY .ci-bin/nava-purge /usr/local/bin/nava-purge

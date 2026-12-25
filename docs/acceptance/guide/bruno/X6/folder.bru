@@ -1,0 +1,8 @@
+meta {
+  name: X6 — API suite: access change requests and the two-person setting
+  seq: 52
+}
+
+docs {
+  TICK-1422 (ADR-012-A1 A1-8, A1-12): file, read, list, reject and withdraw a request to widen access, and read and write the two-person setting. Tenant A of `tools/seed.sh` has the rule off and one administrator, and this folder leaves it so: an approval that succeeds and the 409 the rule answers need a second administrator and are in the S53 kit (`docs/acceptance/S53`). Self-contained; every run uses a new type key. Needs `tools/seed.sh`.
+}

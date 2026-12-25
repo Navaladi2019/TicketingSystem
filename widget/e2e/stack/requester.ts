@@ -2,8 +2,9 @@
 // is in no group but /requesters, so under the default incident ACL she is a requester and nothing
 // else: /capabilities lists short_description and description, and the widget's create form sends
 // only those. Alice, the proxy's default user, is in /service-desk: /capabilities offers her every
-// field, the form sends their defaults (priority, state), and the requester rule, the only one that
-// admits a new incident with no group, refuses them with 422 field_not_writable.
+// field, but the requester rule, the only one that admits a new incident with no group, refuses
+// priority or state if she sets them (422 field_not_writable). Untouched defaults are not sent
+// (ADR-010-E5).
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const REQUESTER = { username: "requester-none@tenant-a.test", password: "dev-only-requester-none" };

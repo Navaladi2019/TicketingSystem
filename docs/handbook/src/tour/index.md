@@ -12,7 +12,7 @@ Every step has the same parts. **In plain words** is written for support and bus
 
 ## The ten steps in plain words
 
-1. **[Onboard a tenant](01-onboard-a-tenant.md).** A platform operator sets up a new customer organisation (a "tenant") with one call. The customer gets its own private space, its own sign-in through its own company login, and a first administrator. Built.
+1. **[Onboard a tenant](01-onboard-a-tenant.md).** A platform operator sets up a new customer organisation (a "tenant") with one call, from the command or the operators' web app (S65). The customer gets its own private space, its own sign-in through its own company login, and a first administrator. Built.
 2. **[Sign in](02-sign-in.md).** People sign in with their company login. The platform works out which customer they belong to from the sign-in itself, never from anything the person types, so nobody can look into another customer's data. Built.
 3. **[Create groups](03-create-groups.md).** Groups such as "loan officers" or "service desk" are created where the customer manages its people. The platform picks them up on a schedule. Built; a customer creates groups in the identity system, not in the platform.
 4. **[Add users to groups](04-add-users-to-groups.md).** Putting a person in a group changes what they can do. The change reaches the platform within one refresh cycle, without the person signing in again. Built.
@@ -59,7 +59,12 @@ token() { curl -fsS -X POST $KC/realms/nava/protocol/openid-connect/token \
   -d grant_type=password -d client_id=$1 -d scope=openid \
   --data-urlencode "username=$2" --data-urlencode "password=$3" \
   | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'; }
-OPERATOR=$(token nava-operator-cli operator@nava.test dev-only-operator)
+# Operators have their own realm and need a one-time code (S67).
+OPERATOR=$(curl -fsS -X POST $KC/realms/nava-operators/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=nava-operator-cli -d scope=openid \
+  -d username=operator@nava.test -d password=dev-only-operator \
+  -d totp=$(node scripts/acceptance/operator-totp.mjs) \
+  | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 ADMIN=$(token nava-test admin@tenant-a.test dev-only-admin-a)
 AUDITOR=$(token nava-test auditor@tenant-a.test dev-only-auditor-a)
 ALICE=$(token nava-test alice@tenant-a.test dev-only-alice)

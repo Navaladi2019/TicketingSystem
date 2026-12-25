@@ -3,6 +3,7 @@ package config_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 )
@@ -51,5 +52,24 @@ func TestLoadACLMaxDocumentBytes(t *testing.T) {
 				t.Errorf("MaxDocumentBytes = %d, want %d", cfg.ACL.MaxDocumentBytes, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadAccessRequestTTL(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[string]time.Duration{
+		"": config.DefaultAccessRequestTTL, "1h": time.Hour, "720h": 720 * time.Hour,
+		"59m": 0, "721h": 0, "a week": 0,
+	} {
+		cfg, err := config.Load(env(map[string]string{"NAVA_ACCESS_REQUEST_TTL": value}))
+		if want == 0 {
+			if err == nil || !strings.Contains(err.Error(), "NAVA_ACCESS_REQUEST_TTL") {
+				t.Errorf("%q: err = %v", value, err)
+			}
+			continue
+		}
+		if err != nil || cfg.ACL.ChangeRequestTTL != want {
+			t.Errorf("%q: %v, %v; want %v", value, cfg.ACL.ChangeRequestTTL, err, want)
+		}
 	}
 }

@@ -1,0 +1,50 @@
+meta {
+  name: S78.4 publishWorkflowDefinitionVersion 403: not a tenant admin
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s78_trial/versions?dry_run=true
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "incident",
+      "when": {
+        "field": {
+          "path": "/state",
+          "op": "eq",
+          "value": "new"
+        }
+      }
+    },
+    "start": "done",
+    "steps": [
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Alice is an ordinary member; a trial run is an admin's too.
+}

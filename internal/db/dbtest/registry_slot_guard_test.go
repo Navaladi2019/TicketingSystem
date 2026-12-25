@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
-
-	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
 // TICK-1218 (S21d T2b; TICK-1217 review): record_index_fields_slot_guard.
@@ -103,7 +101,7 @@ func TestTICK1218SlotGuardDownUp(t *testing.T) {
 	migrateAll(t, m)
 	super := superNava(t)
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

@@ -42,7 +42,7 @@ func (m failingMeter) Float64Histogram(name string, opts ...metric.Float64Histog
 // rather than running without the R-a watch.
 func TestNewAPIFailsWhenDataFilterHistogramFails(t *testing.T) {
 	tel := &telemetry.Telemetry{TracerProvider: tracenoop.NewTracerProvider(), MeterProvider: failingMeterProvider{fail: dataFilterMetric}}
-	_, err := newAPI(slog.New(slog.DiscardHandler), tel, nil, nil, http.NewServeMux(), options{})
+	_, _, err := newAPI(slog.New(slog.DiscardHandler), tel, nil, nil, http.NewServeMux(), options{})
 	if err == nil {
 		t.Fatal("newAPI succeeded with a failing data-filter histogram")
 	}
@@ -55,7 +55,7 @@ func TestListRecordsEarlyRefusals(t *testing.T) {
 	if _, err := h.ListRecords(t.Context(), api.ListRecordsRequestObject{Entity: "asset"}); !errors.Is(err, errNoPrincipal) {
 		t.Errorf("no principal: %v, want errNoPrincipal", err)
 	}
-	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()})
+	ctx := identity.NewContext(t.Context(), identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser})
 	if _, err := h.ListRecords(ctx, api.ListRecordsRequestObject{Entity: "asset"}); err == nil {
 		t.Error("handlers without a pool served a list")
 	}

@@ -27,6 +27,7 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	// The pins under test are the repository's own, so a toolchain bump needs no
 	// edit here (TICK-1518).
 	goVer := pinnedToolchain(t, "go.mod")
+	relayGo := fromLine(t, "deploy/compose/nava-relay/Dockerfile", "golang")
 	temporalVer := pinnedToolchain(t, "temporal-server/go.mod")
 	t.Run("copy is green", func(t *testing.T) {
 		mustSameGo(t, goCopy(t), "")
@@ -82,7 +83,7 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	})
 	t.Run("runtime image from a variable", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-db/Dockerfile", "FROM alpine:3.22.1", "FROM ${RUNTIME}")
+		replaceIn(t, dir, "deploy/compose/nava-db/Dockerfile", fromLine(t, "deploy/compose/nava-db/Dockerfile", "alpine"), "FROM ${RUNTIME}")
 		mustSameGo(t, dir, "nava-db/Dockerfile:12: FROM image ${RUNTIME} comes from a variable")
 	})
 	t.Run("build stage from a non-golang Go image", func(t *testing.T) {
@@ -94,31 +95,43 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	// TICK-837: a pinned node builder stage that runs no Go is allowed ...
 	t.Run("node builder stage without Go passes", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN npm ci && npm run build\n\nFROM golang")
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM node:22.12.0-alpine AS widget\nRUN npm ci && npm run build\n\n"+relayGo)
 		mustSameGo(t, dir, "")
 	})
 	// ... a node stage that runs Go does not ...
 	t.Run("node builder stage that runs go build fails", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN apk add go && go build ./...\n\nFROM golang")
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM node:22.12.0-alpine AS widget\nRUN apk add go && go build ./...\n\n"+relayGo)
 		mustSameGo(t, dir, "a builder stage runs Go")
 	})
 	// TICK-1281: ... nor one that calls a Go binary by its path ...
 	t.Run("node builder stage that runs go by path fails", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN /opt/go/bin/go build ./cmd/x\n\nFROM golang")
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM node:22.12.0-alpine AS widget\nRUN /opt/go/bin/go build ./cmd/x\n\n"+relayGo)
 		mustSameGo(t, dir, "a builder stage runs Go")
 	})
 	// ... nor one that fetches a Go tarball ...
 	t.Run("node builder stage that fetches a Go tarball fails", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN wget -qO- https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz | tar -C /opt -xz\n\nFROM golang")
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM node:22.12.0-alpine AS widget\nRUN wget -qO- https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz | tar -C /opt -xz\n\n"+relayGo)
 		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// TICK-1472: the same rule when the node image is the ECR Public copy ...
+	t.Run("node copy from ECR Public that runs Go fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM public.ecr.aws/docker/library/node:22.12.0-alpine AS widget\nRUN go build ./...\n\n"+relayGo)
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// ... and only Docker's own ECR namespace counts as the official image.
+	t.Run("alpine of another ECR namespace fails", func(t *testing.T) {
+		dir := goCopy(t)
+		appendTo(t, dir, "deploy/compose/nava-onboard/Dockerfile", "\nFROM public.ecr.aws/evil/library/alpine:3.22.1 AS real\n")
+		mustSameGo(t, dir, "FROM public.ecr.aws/evil/library/alpine:3.22.1 is neither golang:<version>")
 	})
 	// ... and neither does an unpinned one.
 	t.Run("node builder stage without a version tag fails", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node AS widget\nRUN npm ci\n\nFROM golang")
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", relayGo, "FROM node AS widget\nRUN npm ci\n\n"+relayGo)
 		mustSameGo(t, dir, "builder image without a literal version tag")
 	})
 	t.Run("non-golang Go stage beside a decoy golang stage", func(t *testing.T) {
@@ -286,6 +299,25 @@ func lower(t *testing.T, dir, f, ref string) {
 		}
 	}
 	t.Fatalf("%s has no FROM golang: line", f)
+}
+
+// fromLine returns the first "FROM <image>" of f in the repository whose image
+// is the official one named, without its "AS name".
+func fromLine(t *testing.T, f, official string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(f)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for l := range strings.SplitSeq(string(data), "\n") {
+		if m := fromRe.FindStringSubmatch(l); m != nil {
+			if name, _ := splitImage(m[1]); officialImage(name) == official {
+				return "FROM " + m[1]
+			}
+		}
+	}
+	t.Fatalf("%s has no FROM %s", f, official)
+	return ""
 }
 
 func appendTo(t *testing.T, dir, f, text string) {

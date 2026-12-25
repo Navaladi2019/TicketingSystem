@@ -11,7 +11,7 @@
 #
 # Networks: `internal` (internal: true, no egress) carries every backing
 # service and is the platform network. `default` publishes ports to the host for
-# nava-core and Keycloak. `temporal-backplane` carries Temporal's own traffic and
+# nava-core and Keycloak, and `operator-edge` nava-onboard's. `temporal-backplane` carries Temporal's own traffic and
 # `operator` the Temporal UI (see the temporal services).
 # deploy/compose/compose.internal.yaml makes `default` and `operator` internal too.
 #
@@ -83,6 +83,10 @@ services:
       # ADR-004-A1 A1-11: the masking reader's login. db-roles fails closed for
       # every role when a LOGIN role has no password, so it ships with the role.
       DBROLES_PASSWORD_NAVA_AUDIT_READER: ${NAVA_AUDIT_READER_DB_PASSWORD:-dev-only-audit-reader}
+      # ADR-016 D1 (TICK-1489): the operator's tenant list, read by nava-onboard.
+      DBROLES_PASSWORD_NAVA_TENANT_LIST: ${NAVA_TENANT_LIST_DB_PASSWORD:-dev-only-tenant-list}
+      # ADR-017 D3 (TICK-1534): the outside users' sign-in service, nava-portal.
+      DBROLES_PASSWORD_NAVA_PORTAL: ${NAVA_PORTAL_DB_PASSWORD:-dev-only-portal}
       # ADR-001-A6.1: throwaway test credential for the erasure role (P5-10b).
       # No service runs as nava_erasure in the stack; tests connect directly.
       DBROLES_PASSWORD_NAVA_ERASURE: ${NAVA_ERASURE_DB_PASSWORD:-dev-only-erasure}
@@ -161,6 +165,9 @@ services:
     volumes:
       - ./deploy/compose/keycloak/import:/opt/keycloak/data/import:ro
     environment:
+      # ADR-016 D11: the development operators' realm names the operator web app's
+      # published port; Keycloak fills it in when it imports the realm.
+      NAVA_OPERATOR_PORT: ${NAVA_OPERATOR_PORT:-18082}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
@@ -415,10 +422,21 @@ services:
       # ADR-007 D2 (TICK-813): the platform's own Keycloak clients; the client
       # gate skips the embedding_client lookup for them. Required.
       NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
+      # ADR-017 D5, D6 (TICK-1535): outside users' portal addresses, off unless
+      # .env sets the domain; the key and the proxies are then required. See
+      # docs/operator/portal-addresses.md.
+      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-}
+      NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-}
+      NAVA_TRUSTED_PROXIES: ${NAVA_TRUSTED_PROXIES:-}
+      NAVA_PORTAL_ORIGIN_SCHEME: ${NAVA_PORTAL_ORIGIN_SCHEME:-}
+      NAVA_PORTAL_ORIGIN_PORT: ${NAVA_PORTAL_ORIGIN_PORT:-}
       # ADR-015 D12 (TICK-1465): category fields, off unless the operator sets
       # it, and only once every nava-core and nava-worker runs this build.
       # nava-worker does not read it.
       NAVA_CATEGORIES_ENABLED: ${NAVA_CATEGORIES_ENABLED:-false}
+      # ADR-017 D18 (TICK-1537): sign-in codes a day to people not seen before,
+      # per tenant; a tenant admin may only choose less.
+      NAVA_PORTAL_NEW_CODES_PER_DAY: ${NAVA_PORTAL_NEW_CODES_PER_DAY:-2000}
       # ADR-013 D4 (TICK-1376): the realm the browser console signs in against;
       # nava-core serves the console at / and /console/config.json, and its origin
       # enters the console's CSP.
@@ -477,6 +495,8 @@ services:
       # The pause between a schema backfill's pages (TICK-927): empty is the
       # 500 ms default; CI-12 sets 0s for its pause-0 run.
       NAVA_SCHEMA_BACKFILL_PAUSE_START: ${NAVA_SCHEMA_BACKFILL_PAUSE_START:-}
+      # Time between two date-sweep runs, 1m to 1h; empty is 1h (ADR-019 D11). The S77 kit sets 1m.
+      NAVA_DATE_SWEEP_INTERVAL: ${NAVA_DATE_SWEEP_INTERVAL:-}
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
@@ -557,11 +577,11 @@ services:
     restart: unless-stopped
 
   # The operator onboarding API (T21, TICK-234): POST /api/v1/operator/tenants
-  # on :8081, in its own process and container. It is the only service that
+  # and the operator web app on :8081, in its own process and container. It is the only service that
   # holds the onboarding account's secret and the nava_onboard database URL;
-  # nava-core holds neither and answers the operator routes 501. On `internal`
-  # only and never published, so the tenant ingress (nava-core's port) cannot
-  # reach it; reach it with `docker compose exec`. Its admin listener (:9090)
+  # nava-core holds neither and answers the operator routes 501. Published on
+  # its own port through `operator-edge`, apart from the tenant ingress
+  # (nava-core's port). Its admin listener (:9090)
   # serves /metrics, /healthz and /readyz.
   nava-onboard:
     build:
@@ -576,14 +596,19 @@ services:
       # nava_onboard for the onboarding writes; both through PgBouncer.
       NAVA_DATABASE_URL: postgres://nava_app:${NAVA_APP_DB_PASSWORD:-dev-only-app}@pgbouncer:5432/nava?sslmode=disable
       NAVA_ONBOARD_DATABASE_URL: postgres://nava_onboard:${NAVA_ONBOARD_DB_PASSWORD:-dev-only-onboard}@pgbouncer:5432/nava?sslmode=disable
+      # ADR-016 D1: the operator's tenant list, read-only, 2 connections.
+      NAVA_TENANT_LIST_DATABASE_URL: postgres://nava_tenant_list:${NAVA_TENANT_LIST_DB_PASSWORD:-dev-only-tenant-list}@pgbouncer:5432/nava?sslmode=disable
       # The pinned issuer (KC_HOSTNAME, TICK-160), the same one value nava-core
       # trusts; the binding issuer must equal it or /me cannot resolve the
       # tenant. Keys come from the back channel, never trusted as iss.
-      NAVA_OIDC_ISSUERS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava
+      # ADR-016 D12: nava-onboard alone also trusts the operators' realm; the
+      # customers' issuer stays first and stays NAVA_ONBOARD_ISSUER.
+      NAVA_OIDC_ISSUERS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava,${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava-operators
       NAVA_OIDC_FETCH_BASE_URL: http://keycloak:8080
       NAVA_ONBOARD_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava
-      # operator@nava.test, the realm export's only nava-operator (fixed id).
-      NAVA_OPERATORS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava|00000000-0000-4000-8000-00000000f001
+      # operator@nava.test in realm nava-operators, the development export's
+      # only nava-operator (fixed id, new in S67).
+      NAVA_OPERATORS: ${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava-operators|00000000-0000-4000-8000-00000000f101
       NAVA_KEYCLOAK_URL: http://keycloak:8080
       NAVA_KEYCLOAK_REALM: nava
       NAVA_DIRECTORY_CLIENT_ID: nava-platform
@@ -593,12 +618,19 @@ services:
       # they are http and loopback. Default off everywhere else: unset means
       # every private address is refused. Never set it in a production config.
       NAVA_ONBOARD_DEV_IDP_HOSTS: localhost:18081,localhost:8080
+      # ADR-017 D7 (TICK-1537): a tenant's support address is <slug>.<this>.
+      # Off unless .env or compose.portal.yaml sets it.
+      NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-}
       NAVA_ONBOARD_CLIENT_ID: nava-onboarding
       NAVA_ONBOARD_CLIENT_SECRET: ${NAVA_ONBOARD_CLIENT_SECRET:-dev-only-onboarding-secret}
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-onboard
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-    networks: [internal]
+    # ADR-016 D11: the operator web app and API, on 127.0.0.1 only. Never the
+    # `operator` network: its Temporal screen asks for no login.
+    ports:
+      - "127.0.0.1:${NAVA_OPERATOR_PORT:-18082}:8081"
+    networks: [internal, operator-edge]
     depends_on:
       otel-collector: {condition: service_healthy}
       pgbouncer: {condition: service_healthy}
@@ -643,6 +675,47 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # The outside users' sign-in service (ADR-017 D4, TICK-1536): /portal on every
+  # tenant's support address, as nava_portal. It publishes no port: only a
+  # reverse proxy may reach it. For work on support pages add the development
+  # proxy and mail catcher (deploy/compose/compose.portal.yaml).
+  nava-portal:
+    build:
+      context: .
+      dockerfile: deploy/compose/nava-portal/Dockerfile
+    image: nava/nava-portal:${NAVA_IMAGE_TAG:-dev}
+    environment:
+      NAVA_PORTAL_ADDR: ":8082"
+      NAVA_PORTAL_DATABASE_URL: postgres://nava_portal:${NAVA_PORTAL_DB_PASSWORD:-dev-only-portal}@pgbouncer:5432/nava?sslmode=disable
+      NAVA_PORTAL_DOMAIN: portal.localhost
+      # Development only: http, and the proxy's port, in the one accepted Origin.
+      NAVA_PORTAL_ORIGIN_SCHEME: http
+      NAVA_PORTAL_ORIGIN_PORT: "${NAVA_PORTAL_PORT:-18083}"
+      # Development only: any container may be the proxy, because Docker picks
+      # the subnet. An installation names its proxy's addresses.
+      NAVA_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # dev-only values: "dev-only-portal-session-key-0001" and
+      # "dev-only-portal-code-key-0000001" in base64.
+      NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-ZGV2LW9ubHktcG9ydGFsLXNlc3Npb24ta2V5LTAwMDE=}
+      NAVA_PORTAL_CODE_KEY: ${NAVA_PORTAL_CODE_KEY:-ZGV2LW9ubHktcG9ydGFsLWNvZGUta2V5LTAwMDAwMDE=}
+      NAVA_PORTAL_NEW_CODES_PER_DAY: ${NAVA_PORTAL_NEW_CODES_PER_DAY:-2000}
+      NAVA_PORTAL_SMTP_ADDR: mail-catcher:1025
+      NAVA_PORTAL_SMTP_TLS: none
+      NAVA_PORTAL_MAIL_FROM: Support <no-reply@portal.localhost>
+      NAVA_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: nava-portal
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    networks: [internal]
+    depends_on:
+      otel-collector: {condition: service_healthy}
+      pgbouncer: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
 networks:
   default: {}
   internal:
@@ -655,6 +728,9 @@ networks:
   # Operator tooling (Temporal UI). Not internal, so the UI can publish a port
   # on 127.0.0.1; the overlay makes it internal.
   operator: {}
+  # ADR-016 D11: nava-onboard alone, so it can publish its port. Not internal,
+  # so it has egress: restrict it in production (accepted risk R7).
+  operator-edge: {}
 
 volumes:
   pgdata: {}

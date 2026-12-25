@@ -5,16 +5,29 @@ import { SDK_VERSION } from "./version.ts";
 
 export type NavaRecord = components["schemas"]["Record"];
 
-export interface ClientOptions {
+interface BaseOptions {
   baseUrl: string;
-  /**
-   * Called before each request, and once more after a 401, then with `{ rejected }`: the token the
-   * server refused, so a provider can refresh instead of returning it again. The token is never kept
-   * beyond the call.
-   */
-  getToken: (ctx?: { rejected: string }) => Promise<string>;
   fetch?: typeof globalThis.fetch;
 }
+
+/** A bearer token on every request (staff), or the outside user's session cookie (ADR-017 D6). */
+export type ClientOptions = BaseOptions &
+  (
+    | {
+        /**
+         * Called before each request, and once more after a 401, then with `{ rejected }`: the token the
+         * server refused, so a provider can refresh instead of returning it again. The token is never kept
+         * beyond the call.
+         */
+        getToken: (ctx?: { rejected: string }) => Promise<string>;
+        cookie?: never;
+      }
+    | {
+        /** Cookie mode: same-origin credentials and no `Authorization` header. A 401 is not retried. */
+        cookie: true;
+        getToken?: never;
+      }
+  );
 
 type Scalar = string | number | boolean;
 /** Range bounds for a number or date field (ADR-006 D6): `{ gte: 1, lt: 10 }` becomes `filter[f][gte]=1&filter[f][lt]=10`. */
@@ -38,6 +51,12 @@ export type EntityTypeVersion = components["schemas"]["EntityTypeVersion"];
 export type RecordHistory = components["schemas"]["RecordHistory"];
 export type AuditEntryList = components["schemas"]["AuditEntryList"];
 export type AuditListOptions = NonNullable<operations["listAuditEntries"]["parameters"]["query"]>;
+export type AuditExportOptions = NonNullable<operations["exportAuditEntries"]["parameters"]["query"]>;
+/** A finished audit export: the whole body, held in memory, and the media type the API sent. */
+export interface AuditExport {
+  blob: Blob;
+  contentType: string;
+}
 
 export type EntityTypeSummary = components["schemas"]["EntityTypeSummary"];
 export type EntityTypeList = components["schemas"]["EntityTypeList"];
@@ -48,10 +67,25 @@ export type RecordChange = components["schemas"]["RecordChange"];
 export type RecordTransition = components["schemas"]["RecordTransition"];
 export type RecordTransitioned = components["schemas"]["RecordTransitioned"];
 
+export type BackfillFailureList = components["schemas"]["BackfillFailureList"];
+export type BackfillStatus = components["schemas"]["BackfillStatus"];
+export type AccessPolicy = components["schemas"]["AccessPolicy"];
+export type AccessExplanation = components["schemas"]["AccessExplanation"];
+export type AccessEvaluation = components["schemas"]["AccessEvaluation"];
+export type AccessImpact = components["schemas"]["AccessImpact"];
+export type AccessChangeRequest = components["schemas"]["AccessChangeRequest"];
+export type AccessChangeRequestList = components["schemas"]["AccessChangeRequestList"];
+export type AccessChangeReason = components["schemas"]["AccessChangeReason"];
+export type TenantAccessTwoPerson = components["schemas"]["TenantAccessTwoPerson"] & { etag: string };
+/** What a create sends (the generated request body; the server checks every member). */
+export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeRequest"];
+
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
+/** The tenant's brand theme (ADR-007-A2 § Theme); `dark` is absent when the tenant set none. */
+export type TenantTheme = components["schemas"]["TenantTheme"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
@@ -78,10 +112,38 @@ export interface NavaClient {
   tenantSettings: {
     /** The tenant's time zone (tenant admins only: others get a 403 NavaProblem). */
     getTimeZone(): Promise<TenantTimeZone>;
+    /** The tenant's theme with the `ETag` a change must send (any signed-in user; `{light: {}}` when unset). */
+    getTheme(): Promise<TenantTheme & { etag: string }>;
+    /** Whether a widening access change needs a second admin, with the `ETag` a change must send (tenant admin). */
+    getAccessTwoPerson(): Promise<TenantAccessTwoPerson>;
+    /**
+     * Turns the two-person rule on (tenant admin). Turning it off is `accessChangeRequests.fileSetting`: a `false` here is
+     * a 409 `second_approval_required` and writes nothing. `etag` is from the last read.
+     */
+    setAccessTwoPerson(enabled: boolean, o: { etag: string; idempotencyKey?: string }): Promise<TenantAccessTwoPerson>;
+    /**
+     * Replaces the theme (tenant admin). `etag` is from `getTheme` or the last `setTheme`; a stale one is a
+     * VersionConflict, a refused value or contrast pair a 422. One `Idempotency-Key` per submit.
+     */
+    setTheme(theme: TenantTheme, o: { etag: string; idempotencyKey?: string }): Promise<TenantTheme & { etag: string }>;
   };
   groups: {
     /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
-    list(): Promise<GroupList>;
+    list(o?: { q?: string; cursor?: string }): Promise<GroupList>;
+  };
+  accessChangeRequests: {
+    /** One page (50, newest first). No `kind` filter: follow `next_cursor` to see them all. */
+    list(o?: { state?: "pending" | "approved" | "rejected" | "withdrawn"; entityType?: string; cursor?: string }): Promise<AccessChangeRequestList>;
+    get(id: string): Promise<AccessChangeRequest>;
+    /** Files a widening change of one entity type for approval (tenant admin). */
+    fileAcl(key: string, body: { document: unknown; masks: unknown; base_acl_version: number }, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** Files the request to turn the two-person rule off: `{kind: "setting", setting_value: false}`. */
+    fileSetting(o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** Another admin approves and applies it. Answers the published policy (`acl`) or `{enabled}` (`setting`). */
+    approve(id: string, o?: { idempotencyKey?: string }): Promise<Record<string, unknown>>;
+    reject(id: string, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
+    /** The requester takes it back. */
+    withdraw(id: string, o?: { idempotencyKey?: string }): Promise<AccessChangeRequest>;
   };
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
@@ -109,6 +171,11 @@ export interface NavaClient {
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
     listPage(opts?: AuditListOptions): Promise<AuditEntryList>;
+    /**
+     * Download the audit export (`audit.export`) into a Blob. The token goes in the Authorization header, never in a URL.
+     * `onProgress` gets the bytes received so far. A second export while one runs rejects with a 409 `NavaProblem`.
+     */
+    export(opts?: AuditExportOptions, ctl?: { onProgress?: (bytes: number) => void; signal?: AbortSignal }): Promise<AuditExport>;
   };
   entityTypes: {
     /** The current published version, including its JSON Schema. */
@@ -117,6 +184,30 @@ export interface NavaClient {
     list(opts?: { cursor?: string; limit?: number }): Promise<EntityTypeList>;
     /** What the caller can do with records of the type (a hint for a screen; every request is still authorized). */
     capabilities(key: string): Promise<Capabilities>;
+    /** Creates the type and its version 1 (tenant admin). One `Idempotency-Key` per submit: pass the same one on a retry. */
+    create(body: CreateEntityTypeBody, opts?: { idempotencyKey?: string }): Promise<EntityTypeVersion>;
+    /** Publishes the next version (tenant admin). `version` is the current one and goes in `If-Match`; a stale one is a 412 VersionConflict. */
+    publish(key: string, body: components["schemas"]["PublishEntityTypeVersionRequest"], opts: { version: number; idempotencyKey?: string }): Promise<EntityTypeVersion>;
+    /** One published version, read as stored. */
+    version(key: string, n: number): Promise<EntityTypeVersion>;
+    /** The records the newest backfill job could not rewrite (entity-type admin). */
+    backfillFailures(key: string, opts?: { cursor?: string; limit?: number }): Promise<BackfillFailureList>;
+  };
+  access: {
+    /** The published access policy (tenant admin). Never published is a 404 NavaProblem. */
+    get(key: string): Promise<AccessPolicy>;
+    /**
+     * Publishes the next policy. `masks` is sent as given: omitting it removes every mask, so callers
+     * pass the full list. `version` is the one read (`0` when `get` was a 404) and goes in `If-Match`.
+     */
+    put(key: string, body: components["schemas"]["PutAccessPolicyRequest"], opts: { version: number; idempotencyKey?: string }): Promise<AccessPolicy>;
+    /**
+     * Dry run of a draft (tenant admin): its problems, or its classification and impact (counts and keys, never values).
+     * `version` is the one read (`0` when never published) and goes in `If-Match`.
+     */
+    evaluate(key: string, body: { document: unknown; masks?: unknown }, o: { version: number }): Promise<AccessEvaluation>;
+    /** Why a user can or cannot read a record, by the published policy (tenant admin). */
+    explain(q: { entity: string; record: string; user: string }): Promise<AccessExplanation>;
   };
 }
 
@@ -141,10 +232,17 @@ export function createClient(opts: ClientOptions): NavaClient {
   // Wraps every request: token before it, one retry after a 401 with a fresh token, SDK header always.
   // The retry is a clone of the original, so it carries the same Idempotency-Key.
   const authedFetch = async (input: Request): Promise<Response> => {
+    if (opts.cookie) {
+      input.headers.set("Nava-SDK", `ts/${SDK_VERSION}`);
+      const res = await baseFetch(new Request(input, { credentials: "same-origin" }));
+      if (!res.ok) throw await problemFromResponse(res);
+      return res;
+    }
+    const { getToken } = opts;
     const retry = input.clone();
     let used = "";
     const send = async (req: Request, rejected?: string) => {
-      used = await (rejected === undefined ? opts.getToken() : opts.getToken({ rejected }));
+      used = await (rejected === undefined ? getToken() : getToken({ rejected }));
       req.headers.set("Authorization", `Bearer ${used}`);
       req.headers.set("Nava-SDK", `ts/${SDK_VERSION}`);
       return baseFetch(req);
@@ -204,10 +302,66 @@ export function createClient(opts: ClientOptions): NavaClient {
       async getTimeZone() {
         return check(await api.GET("/api/v1/tenant/settings/time-zone")).data;
       },
+      async getTheme() {
+        const r = await api.GET("/api/v1/tenant/settings/theme");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async getAccessTwoPerson() {
+        const r = await api.GET("/api/v1/tenant/settings/access-two-person");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async setAccessTwoPerson(enabled, o) {
+        const r = await api.PUT("/api/v1/tenant/settings/access-two-person", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: { enabled },
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async setTheme(theme, o) {
+        const r = await api.PUT("/api/v1/tenant/settings/theme", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: theme,
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
     },
     groups: {
-      async list() {
-        return check(await api.GET("/api/v1/groups")).data;
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/groups", { params: { query: { q: o.q, cursor: o.cursor } } })).data;
+      },
+    },
+    accessChangeRequests: {
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/access-change-requests", { params: { query: { state: o.state, entity_type: o.entityType, cursor: o.cursor } } })).data;
+      },
+      async get(id) {
+        return check(await api.GET("/api/v1/access-change-requests/{id}", { params: { path: { id } } })).data;
+      },
+      async fileAcl(key, body, o = {}) {
+        const r = await api.POST("/api/v1/entity-types/{key}/access-change-requests", {
+          params: { path: { key }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async fileSetting(o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body: { kind: "setting", setting_value: false },
+        });
+        return check(r).data;
+      },
+      async approve(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:approve", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
+      },
+      async reject(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:reject", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
+      },
+      async withdraw(id, o = {}) {
+        const r = await api.POST("/api/v1/access-change-requests/{id}:withdraw", { params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } } });
+        return check(r).data;
       },
     },
     records: {
@@ -290,6 +444,23 @@ export function createClient(opts: ClientOptions): NavaClient {
       async listPage(o = {}) {
         return check(await api.GET("/api/v1/audit/entries", { params: { query: o } })).data;
       },
+      async export(o = {}, ctl = {}) {
+        const r = await api.GET("/api/v1/audit/entries:export", { params: { query: o }, parseAs: "stream", ...(ctl.signal ? { signal: ctl.signal } : {}) });
+        const body = r.response.body;
+        const contentType = r.response.headers.get("content-type") ?? "application/octet-stream";
+        if (!body) return { blob: new Blob([], { type: contentType }), contentType };
+        const reader = body.getReader();
+        const parts: Uint8Array<ArrayBuffer>[] = [];
+        let bytes = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value as Uint8Array<ArrayBuffer>);
+          bytes += value.byteLength;
+          ctl.onProgress?.(bytes);
+        }
+        return { blob: new Blob(parts, { type: contentType }), contentType };
+      },
     },
     entityTypes: {
       async get(key) {
@@ -300,6 +471,48 @@ export function createClient(opts: ClientOptions): NavaClient {
       },
       async capabilities(key) {
         return check(await api.GET("/api/v1/entity-types/{key}/capabilities", { params: { path: { key } } })).data;
+      },
+      async create(body, o = {}) {
+        const r = await api.POST("/api/v1/entity-types", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async publish(key, body, o) {
+        const r = await api.POST("/api/v1/entity-types/{key}/versions", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async version(key, n) {
+        return check(await api.GET("/api/v1/entity-types/{key}/versions/{n}", { params: { path: { key, n } } })).data;
+      },
+      async backfillFailures(key, o = {}) {
+        return check(await api.GET("/api/v1/entity-types/{key}/backfill/failures", { params: { path: { key }, query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+    },
+    access: {
+      async get(key) {
+        return check(await api.GET("/api/v1/entity-types/{key}/access", { params: { path: { key } } })).data;
+      },
+      async put(key, body, o) {
+        const r = await api.PUT("/api/v1/entity-types/{key}/access", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async evaluate(key, body, o) {
+        const r = await api.POST("/api/v1/entity-types/{key}/access:evaluate", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"` } },
+          body,
+        });
+        return check(r).data;
+      },
+      async explain(q) {
+        return check(await api.GET("/api/v1/access/explain", { params: { query: q } })).data;
       },
     },
   };

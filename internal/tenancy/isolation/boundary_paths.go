@@ -258,7 +258,7 @@ func identityRows(ctx context.Context, super *pgx.Conn) (string, error) {
 func directoryOf(ctx context.Context, super *pgx.Conn, tenant string) (identity.DirectoryChanges, error) {
 	var out identity.DirectoryChanges
 	rows, err := super.Query(ctx, `SELECT keycloak_user_id, coalesce(email, ''), enabled, coalesce(federated_links, '[]')
-		FROM principals WHERE tenant_id = $1 ORDER BY keycloak_user_id`, tenant)
+		FROM principals WHERE tenant_id = $1 AND kind <> 'external' ORDER BY keycloak_user_id`, tenant)
 	if err != nil {
 		return out, err
 	}

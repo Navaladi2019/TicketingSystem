@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
@@ -290,7 +291,7 @@ func TestPublishRefusesCategories(t *testing.T) {
 			return nil
 		}}
 		c.in.Key, c.in.PublishedBy = c.prev.Key, uuid.New()
-		_, err := Store{}.Publish(t.Context(), &fakeTx{t: t, steps: []step{lock, versionRow(c.prev, 1, 1, false)}}, uuid.New(), c.in)
+		_, err := Store{}.Publish(t.Context(), &fakeTx{t: t, steps: []step{lock, versionRow(c.prev, 1, 1, false), {query: &fakeRows{}}, {}, fail(pgx.ErrNoRows)}}, uuid.New(), c.in)
 		if got := c.refuse(err); !slices.Equal(got, []string{c.want}) {
 			t.Errorf("%s: err = %v, want it refused at %s", c.name, err, c.want)
 		}

@@ -1,0 +1,112 @@
+S78 kit, images 4d827e470009, 2026-12-19T20:25:09Z
+==== run 1 of 2 on the same stack
+== setup: run 16d0c8bb, both tenants, the contract type s78_contract_16d0c8bb, a 1-minute sweep
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s78-nava-groupsync-run-2d3f196434fe Creating 
+ Container nava-s78-nava-groupsync-run-2d3f196434fe Created 
+PASS setup: tenant A's time zone is Etc/GMT+12: 200
+== step 1: trial publish, then publish
+PASS step 1: the trial run: 200
+PASS step 1: one contract is already due, not included: [1,false,false]
+PASS step 1: nothing is stored: 0
+PASS step 1: publish: 201
+PASS step 1: the answer: one already due, not included: [1,false]
+== C4: when on record.updated
+PASS C4: publish: 201
+PASS C4: first edit of an active contract: 200
+PASS C4: second edit of it: 200
+PASS C4: an edit of a draft contract: 200
+PASS C4: two edits, two starts: 2
+PASS C4: the draft's edit starts nothing: 0
+== step 2: untouched, due later, and include_already_due
+PASS step 2: the contract already due stays untouched (fired|starts|finished runs|writes): 0|0|0|0
+PASS step 2: its renewal: none
+PASS step 2: the other contract is not due yet: 0|0|0|0
+PASS step 2: a day passes (tenant A's time zone is Pacific/Kiritimati): 200
+PASS step 2: the contract that became due started, once: 1|1|1|1
+PASS step 2: its renewal: due
+PASS step 2: the contract already due is still untouched: 0|0|0|0
+PASS step 2: publish a second workflow with include_already_due=true: 201
+PASS step 2: the answer: both contracts already due, included: [2,true]
+PASS step 2: it starts for the first contract, once: 1|1|1|1
+PASS step 2: the first contract's renewal: due
+== step 3: saves
+PASS step 3: a new active contract starts with its save: 1
+PASS step 3: a draft starts nothing: 0
+PASS step 3: make the draft active: 200
+PASS step 3: the draft still starts nothing, after a sweep too: 0
+PASS step 3: the draft's renewal: none
+PASS step 3: the new contract started once: 1
+PASS step 3: its renewal: due
+== step 4: a new end date
+PASS step 4: the first contract ends 30 days from now: 200
+PASS step 4: it starts once more (second workflow): 2
+PASS step 4: and for the first workflow, whose sweep had left it alone: 1
+PASS step 4: a further sweep starts nothing: 1|2
+== step 5: refusals
+PASS step 5: end_date no longer filterable: 422
+PASS step 5: its code and pointer: trigger_reference /definition/schema/properties/end_date
+PASS step 5: the type is still at version 1: 1
+PASS step 5: Alice, not an admin, publishes: 403
+PASS step 5: nothing of hers is stored: 0
+== tenant B
+PASS tenant B: its due contract of the same type started nothing (fired|starts|writes): 0|0|0
+PASS tenant B: A's workflow does not exist for it: 404
+PASS tenant B: nor does A's contract: 404
+s78: PASS
+==== run 2 of 2 on the same stack
+== setup: run e8ed8fe9, both tenants, the contract type s78_contract_e8ed8fe9, a 1-minute sweep
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s78-nava-groupsync-run-4953cbbd7f5c Creating 
+ Container nava-s78-nava-groupsync-run-4953cbbd7f5c Created 
+PASS setup: tenant A's time zone is Etc/GMT+12: 200
+== step 1: trial publish, then publish
+PASS step 1: the trial run: 200
+PASS step 1: one contract is already due, not included: [1,false,false]
+PASS step 1: nothing is stored: 0
+PASS step 1: publish: 201
+PASS step 1: the answer: one already due, not included: [1,false]
+== C4: when on record.updated
+PASS C4: publish: 201
+PASS C4: first edit of an active contract: 200
+PASS C4: second edit of it: 200
+PASS C4: an edit of a draft contract: 200
+PASS C4: two edits, two starts: 2
+PASS C4: the draft's edit starts nothing: 0
+== step 2: untouched, due later, and include_already_due
+PASS step 2: the contract already due stays untouched (fired|starts|finished runs|writes): 0|0|0|0
+PASS step 2: its renewal: none
+PASS step 2: the other contract is not due yet: 0|0|0|0
+PASS step 2: a day passes (tenant A's time zone is Pacific/Kiritimati): 200
+PASS step 2: the contract that became due started, once: 1|1|1|1
+PASS step 2: its renewal: due
+PASS step 2: the contract already due is still untouched: 0|0|0|0
+PASS step 2: publish a second workflow with include_already_due=true: 201
+PASS step 2: the answer: both contracts already due, included: [2,true]
+PASS step 2: it starts for the first contract, once: 1|1|1|1
+PASS step 2: the first contract's renewal: due
+== step 3: saves
+PASS step 3: a new active contract starts with its save: 1
+PASS step 3: a draft starts nothing: 0
+PASS step 3: make the draft active: 200
+PASS step 3: the draft still starts nothing, after a sweep too: 0
+PASS step 3: the draft's renewal: none
+PASS step 3: the new contract started once: 1
+PASS step 3: its renewal: due
+== step 4: a new end date
+PASS step 4: the first contract ends 30 days from now: 200
+PASS step 4: it starts once more (second workflow): 2
+PASS step 4: and for the first workflow, whose sweep had left it alone: 1
+PASS step 4: a further sweep starts nothing: 1|2
+== step 5: refusals
+PASS step 5: end_date no longer filterable: 422
+PASS step 5: its code and pointer: trigger_reference /definition/schema/properties/end_date
+PASS step 5: the type is still at version 1: 1
+PASS step 5: Alice, not an admin, publishes: 403
+PASS step 5: nothing of hers is stored: 0
+== tenant B
+PASS tenant B: its due contract of the same type started nothing (fired|starts|writes): 0|0|0
+PASS tenant B: A's workflow does not exist for it: 404
+PASS tenant B: nor does A's contract: 404
+s78: PASS
+s78-kit: PASS (both runs)

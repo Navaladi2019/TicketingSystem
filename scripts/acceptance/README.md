@@ -10,6 +10,7 @@ Helpers for the story acceptance kits in `docs/acceptance/`. Run them from the r
 | `s13.sh` | S13 kit: runs `nava audit verify` on each sample and compares the output with the expected file. |
 | `embedding-tenants.sh` | Embedding kits (S23, S26): prepares two onboarded tenants and prints their sign-in values. See below. |
 | `platform-audit.sh` | S33 kit: onboards tenant Kit P and checks its `platform_audit_log` entries, the tenant roles' `42501`, the auditor's read and export, and a group-sync pointer deletion. One PASS or FAIL per criterion. See `docs/acceptance/S33/README.md`. |
+| `s78.sh` | S78 kit: publishes workflows that start on a date, with a 1-minute sweep, and checks the story's five steps, `when` on updates and tenant B. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S78/README.md`. |
 
 ## embedding-tenants.sh
 
@@ -22,7 +23,7 @@ sh scripts/acceptance/embedding-tenants.sh --check > kit-tenants.jsonl   # also 
 
 Run it in the shell that started the stack, so `COMPOSE_PROJECT_NAME` and the ports are the same. It needs Docker and Go. For each of "Kit A" and "Kit B" it:
 
-1. Onboards the tenant as `operator@nava.test` through `nava-onboard`, with a fixed idempotency key. The domain is `kit-a.test` or `kit-b.test`.
+1. Onboards the tenant as `operator@nava.test` (realm `nava-operators`, one-time code from `scripts/acceptance/operator-totp.mjs`) through `nava-onboard`, with a fixed idempotency key. The domain is `kit-a.test` or `kit-b.test`.
 2. Creates the upstream IdP realm `kit-idp-a` or `kit-idp-b`, with an admin and an agent user, and points the tenant's `idp-<uuid>` at that realm.
 3. Creates both users in the `nava` realm as users of that IdP: a federated link, membership of the organization, and no local password. The admin goes in `/t/<id>` and `/t/<id>/admins`, the agent in `/t/<id>`. Then it runs `nava-groupsync --once` until both users are principals of the tenant.
 

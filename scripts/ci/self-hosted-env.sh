@@ -7,7 +7,7 @@
 #                         integration clusters' nava.ci.owner label)
 #   NAVA_IMAGE_TAG        <id>       (every nava/* image the run builds)
 #   KEYCLOAK_PUBLIC_URL   http://localhost:<its Keycloak port> (the issuer)
-#   host ports            a free slot of 14 in 22000-28999 derived from <id>:
+#   host ports            a free slot of 14 in 22000-29499 derived from <id>:
 #                         nava-core, Keycloak, Temporal, Temporal UI,
 #                         OpenObserve, Prometheus, and the acceptance tunnels
 #                         (onboard, six admin listeners, Temporal UI) of
@@ -28,18 +28,18 @@ case $id in
     "" | dev | *[!a-z0-9_-]* | [!a-z0-9]*) echo "ci-self-hosted-env: ID '$id': lowercase letters, digits, - and _, not dev" >&2; exit 2 ;;
 esac
 
-# 14 host ports from a slot chosen by the id's checksum; the next slot when
+# 15 host ports from a slot chosen by the id's checksum; the next slot when
 # a running container already publishes one of them.
 taken() { [ -n "$(docker ps -q --filter "publish=$1")" ]; }
 slot=$(( $(printf '%s' "$id" | cksum | cut -d ' ' -f 1) % 500 ))
 tries=0
 while :; do
-    base=$(( 22000 + slot * 14 ))
+    base=$(( 22000 + slot * 15 ))
     free=1
-    for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13; do taken $((base + i)) && { free=0; break; }; done
+    for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do taken $((base + i)) && { free=0; break; }; done
     [ $free = 0 ] || break
     tries=$((tries + 1))
-    [ $tries -lt 500 ] || { echo "ci-self-hosted-env: no free port slot in 22000-28999" >&2; exit 1; }
+    [ $tries -lt 500 ] || { echo "ci-self-hosted-env: no free port slot in 22000-29499" >&2; exit 1; }
     slot=$(( (slot + 1) % 500 ))
 done
 
@@ -76,7 +76,8 @@ out=${GITHUB_ENV:-/dev/stdout}
     echo "ACCEPT_ONBOARD_PORT=$((base + 6))"
     echo "ACCEPT_ADMIN_PORT=$((base + 7))"
     echo "ACCEPT_UI_PORT=$((base + 13))"
+    echo "NAVA_OPERATOR_PORT=$((base + 14))"
     echo "NAVA_IT_GO_TIMEOUT=20m"
     echo "DOCKER_CONFIG=$ci_cfg"
 } >>"$out"
-echo "ci-self-hosted-env: project nava-$id, image tag $id, ports $base-$((base + 13))"
+echo "ci-self-hosted-env: project nava-$id, image tag $id, ports $base-$((base + 14))"

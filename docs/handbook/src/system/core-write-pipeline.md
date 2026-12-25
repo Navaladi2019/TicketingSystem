@@ -3,10 +3,10 @@ title: "Core: record write pipeline (write, read, list)"
 section: system
 status: delivered
 normative: docs/architecture/record-write-pipeline.md
-sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go, internal/records/pipeline/category.go]
+sources: [internal/server/history_outside.go, internal/server/person_labels.go, docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go, internal/records/pipeline/category.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6, ADR-015, ADR-010-A7]
-stories: [S29, S12, S19, S50, S59]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6, ADR-015, ADR-010-A7, ADR-017-E1]
+stories: [S29, S12, S19, S50, S59, S69, S70]
 invariants: [I1, I4, I5, I6, I7, I9]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks, listRecordTransitions, transitionRecord]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
@@ -178,10 +178,37 @@ then the body.
 | `addRecordLink` | `POST /api/v1/records/{entity}/{id}/links` `{target_entity, target_id, link_type}` | `201` link | `404 not_found` (source); `403 forbidden` (no `write` on the source); `422 link_target_not_found` (also a `target_id` that is not a UUID); `409 link_exists`; `422 record_invalid` |
 | `listRecordLinks` | `GET .../links` | `200`, both directions, each with `other: {entity, id, number}` | `404 not_found` |
 
-A comment is `{id, record_id, visibility, body, author_id, created_at}`; a
+A comment is `{id, record_id, visibility, body, author_id, author_label, created_at}`; a
 link is `{id, link_type, other, created_by, created_at}`. The 404 on these
 routes carries no `instance`, so another tenant's record, an unreadable one
 and a made-up id answer byte for byte alike.
+
+## Person ids and labels (S69)
+
+Built by [S69](../stories/s69.md) (TICK-1514,
+[ADR-017-E1](../adr/adr-017-e1.md) E1-7). A comment has `author_id` and
+`author_label`; a history entry has `actor_id` and `actor_label`. All four are
+always present and may be null.
+
+| Who reads | Whose entry | Id | Label |
+|---|---|---|---|
+| Staff or an integration | anyone's | the id | null |
+| An outside user | their own | their id | null |
+| An outside user | the system's | null | null |
+| An outside user | staff's or an integration's | null | the tenant's support name, else its display name, else `Support` |
+| An outside user | another outside user's | null | `Another person` |
+
+The support name and `Another person` came with [S70](../stories/s70.md)
+(TICK-1537, `TestOutsideLabelsAfterATicketMoves`). Guests get their own label in
+S72. The console and the widget accept a null id but do not show the label; the
+support page does.
+
+**History for an outside user** (`server.outsideHistory`) keeps only fields they
+may read. It also drops every field that **any** version of the type used for the
+assignee or group, because an audit entry does not say which version it was
+written under. A requester field shows only their own id. An entry with nothing
+left is dropped **before** paging, so a short page never hints at hidden activity
+(`TestExternalHistoryDropsInvisibleEntriesBeforePaging`).
 
 ## Transitions: the state-only update (S50)
 
@@ -243,7 +270,7 @@ is the tenant's own text, so a screen must show it as text, never as HTML.
 
 ## Categories (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D4, D5, D8; TICK-1464). Code: `internal/records/pipeline/category.go`. A ticket of a type with [categories](core-metadata.md#categories-s59) is checked against the shared fields plus its own category's.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D4, D5, D8; TICK-1464). Code: `internal/records/pipeline/category.go`. A ticket of a type with [categories](core-metadata.md#categories-s59) is checked against the shared fields plus its own category's.
 
 ```mermaid
 flowchart TD

@@ -8,6 +8,26 @@ info:
     Every error response is application/problem+json (RFC 9457) with a `code`
     registered in api/errors.yaml.
 
+    Every tenant route answers 403 `tenant_suspended` while the caller's
+    organization is suspended. Only a token that passes every other check gets
+    it; signing in again does not help. An operator route answers a tenant
+    token, a suspended tenant's included, with 403 `forbidden`.
+
+    An outside user (ADR-017) may call only the operations marked
+    `x-nava-external: true`. Every other tenant route answers an outside user
+    403 `external_not_allowed`, before its handler runs or its body is read.
+
+    An outside user calls the API on their organization's portal address, with
+    the session cookie the portal set at sign-in, and never with a token. There
+    a request with both, or a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin`
+    is not that address, is 403 (`forbidden`, `origin_not_allowed`); a missing
+    or ended session is 401 `invalid_token`, whatever ended it; and a session
+    that cannot be checked just now is 503 `retry_later` with `Retry-After`,
+    and stays valid. Operator routes answer 404 there. Too many requests from
+    one network or one session are 429 `rate_limited`. A refused write names
+    only fields the outside user may read or write; one error at `/data` with
+    the rule `refused` stands for any others.
+
     This is the root of the source tree: each path is a $ref to its group file
     in api/paths/. `go generate ./api` bundles the tree into
     openapi.bundled.yaml, which the server embeds and oapi-codegen reads.
@@ -22,8 +42,20 @@ paths:
     $ref: "paths/groups.yaml#/paths/~1api~1v1~1groups"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
+  /api/v1/operator/tenants/{tenant}:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}"
   /api/v1/operator/embedding-clients:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1embedding-clients"
+  /api/v1/operator/tenants/{tenant}/state:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1state"
+  /api/v1/operator/tenants/{tenant}/abandon:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1abandon"
+  /api/v1/operator/tenants/{tenant}/audit:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1audit"
+  /api/v1/operator/portal-addresses:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses"
+  /api/v1/operator/portal-addresses/{host}:retire:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses~1{host}:retire"
   /api/v1/operator/tenants/{tenant}/limits:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
@@ -44,6 +76,20 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions~1{n}"
   /api/v1/entity-types/{key}/access:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
+  /api/v1/entity-types/{key}/access:evaluate:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access:evaluate"
+  /api/v1/entity-types/{key}/access-change-requests:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access-change-requests"
+  /api/v1/access-change-requests:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests"
+  /api/v1/access-change-requests/{id}:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}"
+  /api/v1/access-change-requests/{id}:approve:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:approve"
+  /api/v1/access-change-requests/{id}:reject:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:reject"
+  /api/v1/access-change-requests/{id}:withdraw:
+    $ref: "paths/access-change-requests.yaml#/paths/~1api~1v1~1access-change-requests~1{id}:withdraw"
   /api/v1/entity-types/{key}/capabilities:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1capabilities"
   /api/v1/number-formats:
@@ -58,12 +104,34 @@ paths:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1time-zone"
   /api/v1/tenant/settings/display-name:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1display-name"
+  /api/v1/tenant/settings/access-two-person:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1access-two-person"
   /api/v1/tenant/settings/theme:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1theme"
+  /api/v1/tenant/settings/external-access:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1external-access"
+  /api/v1/external-customers:
+    $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers"
+  /api/v1/external-customers/{id}:
+    $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers~1{id}"
+  /api/v1/external-invitations:
+    $ref: "paths/external-invitations.yaml#/paths/~1api~1v1~1external-invitations"
+  /api/v1/external-invitations/{id}:
+    $ref: "paths/external-invitations.yaml#/paths/~1api~1v1~1external-invitations~1{id}"
+  /api/v1/external-users:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users"
+  /api/v1/external-users/{id}:approve:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:approve"
+  /api/v1/external-users/{id}:disable:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:disable"
+  /api/v1/external-users/{id}:enable:
+    $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:enable"
   /api/v1/workflow-definitions/{key}:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1versions"
+  /api/v1/workflows/date-sweep:restart:
+    $ref: "paths/workflows.yaml#/paths/~1api~1v1~1workflows~1date-sweep:restart"
   /api/v1/access/explain:
     $ref: "paths/access.yaml#/paths/~1api~1v1~1access~1explain"
   /api/v1/audit/entries:
@@ -129,6 +197,122 @@ components:
           type: string
         detail:
           type: string
+    SecondApprovalProblem:
+      type: object
+      description: >
+        A Problem that, on `second_approval_required`, says why the change
+        widens access. It repeats Problem's members rather than composing them
+        with allOf, which the compatibility check does not read.
+      required: [type, title, status, code, detail, instance]
+      properties:
+        type:
+          type: string
+          description: A URN naming the problem type, `urn:nava:problem:<code>`.
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+          description: Fixed text per code; never carries request input.
+        instance:
+          type: string
+          description: "`urn:nava:request:<request id>`, the X-Request-Id of the response."
+        errors:
+          type: array
+          description: Present on validation_failed. Never carries request input.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        reasons:
+          type: array
+          description: >
+            Present on second_approval_required: why the change widens access.
+            Absent when the change turns the two-person rule off.
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+    AccessChangeReason:
+      type: object
+      required: [code, pointer]
+      properties:
+        code:
+          type: string
+          description: >
+            `policy_added`, `op_added`, `condition_relaxed`,
+            `transition_to_added`, `subject_added`, `mask_removed`,
+            `mask_relaxed`, `mask_property_dropped` or `undecidable`.
+        pointer:
+          type: string
+          description: >
+            JSON pointer into the body `PUT .../access` takes:
+            `/rules/policies/3/to/1`, `/masks/2`, or `/masks` for a mask that
+            is gone.
+        op:
+          type: string
+        field:
+          type: string
+    AccessChangeRequest:
+      type: object
+      required: [id, kind, entity_type, base_acl_version, document, masks, setting_value, reasons, requested_by, ai_run_id,
+                 state, created_at, expires_at, expired, stale, decided_by, decided_at, applied_version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [acl, setting]
+        entity_type:
+          type: [string, "null"]
+          description: The entity type of an `acl` request.
+        base_acl_version:
+          type: [integer, "null"]
+        document:
+          type: [object, "null"]
+          description: The format-2 access document of an `acl` request.
+          additionalProperties: true
+        masks:
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: true
+        setting_value:
+          type: [boolean, "null"]
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessChangeReason"
+        requested_by:
+          type: string
+          format: uuid
+        ai_run_id:
+          type: [string, "null"]
+          format: uuid
+          description: Always null until AI drafting ships.
+        state:
+          type: string
+          enum: [pending, approved, rejected, withdrawn]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+          description: A pending request past `expires_at`.
+        stale:
+          type: boolean
+          description: A pending request whose base has changed since it was filed.
+        decided_by:
+          type: [string, "null"]
+          format: uuid
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        applied_version:
+          type: [integer, "null"]
     FieldError:
       type: object
       required: [pointer]

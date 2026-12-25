@@ -1,0 +1,115 @@
+# promtool test rules for rules/datesweep.yml (TICK-1578). Run by
+# internal/audit/lineage.TestAlertRules (integration) with the pinned
+# prom/prometheus image; this directory is not mounted into Prometheus.
+rule_files:
+  - ../rules/datesweep.yml
+
+evaluation_interval: 1m
+
+tests:
+  # DateSweepChainDead: silent at 0, fires at 1 with no for:, silent after a
+  # restart.
+  - interval: 1m
+    input_series:
+      - series: 'date_sweep_dead_chains{job="nava",instance="nava-purge:9090"}'
+        values: '0 0 0 1 1 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DateSweepChainDead
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: DateSweepChainDead
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: A tenant's date sweep has stopped; its next run is more than 10 min overdue (ADR-019 D11).
+              description: >-
+                No date-trigger record fires until the chain is restarted with
+                POST /api/v1/workflows/date-sweep:restart. The tenant_id is on the
+                nava-purge "date sweep chain dead" log line. See
+                docs/operator/date-sweep.md.
+      - eval_time: 5m
+        alertname: DateSweepChainDead
+        exp_alerts: []
+
+  # DateSweepStuck: at the limit (10800 s) it is silent, one second over it
+  # fires at once.
+  - interval: 1m
+    input_series:
+      - series: 'date_sweep_oldest_completed_seconds{job="nava",instance="nava-worker:9090"}'
+        values: '0 10799 10800 10801 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DateSweepStuck
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: DateSweepStuck
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: DateSweepStuck
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: A date trigger has had no completed sweep for more than 3 hours (ADR-019 D11).
+              description: >-
+                The chain runs but a record keeps failing, so the definition's
+                swept_through does not move. Find the tenant, definition and record
+                on the nava-worker "date sweep: record not fired" log line. A restart
+                does not help. See docs/operator/date-sweep.md.
+      - eval_time: 4m
+        alertname: DateSweepStuck
+        exp_alerts: []
+
+  # DateSweepCheckDown: silent while both series report; once one is withdrawn
+  # it is pending, then fires after 5 min.
+  - interval: 1m
+    input_series:
+      - series: 'date_sweep_dead_chains{job="nava",instance="nava-purge:9090"}'
+        values: '0 0 0 stale'
+      - series: 'date_sweep_oldest_completed_seconds{job="nava",instance="nava-worker:9090"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DateSweepCheckDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: DateSweepCheckDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: DateSweepCheckDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A date sweep check has reported nothing for 5 min, so a stopped or stuck sweep would not alert (ADR-019 D11).
+              description: >-
+                nava-purge withdraws date_sweep_dead_chains and nava-worker
+                withdraws date_sweep_oldest_completed_seconds when their read
+                fails. Check the "date sweep dead chain check failed" and "date
+                sweep" log lines, and that both are up and scraped.
+
+  # The other series withdrawn: the same alert.
+  - interval: 1m
+    input_series:
+      - series: 'date_sweep_dead_chains{job="nava",instance="nava-purge:9090"}'
+        values: '0x20'
+      - series: 'date_sweep_oldest_completed_seconds{job="nava",instance="nava-worker:9090"}'
+        values: '0 0 stale'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DateSweepCheckDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: DateSweepCheckDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A date sweep check has reported nothing for 5 min, so a stopped or stuck sweep would not alert (ADR-019 D11).
+              description: >-
+                nava-purge withdraws date_sweep_dead_chains and nava-worker
+                withdraws date_sweep_oldest_completed_seconds when their read
+                fails. Check the "date sweep dead chain check failed" and "date
+                sweep" log lines, and that both are up and scraped.

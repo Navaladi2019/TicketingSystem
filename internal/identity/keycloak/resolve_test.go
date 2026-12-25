@@ -93,7 +93,7 @@ const (
 func bindDefault(h *harness) {
 	h.store.bind(h.idp.issuer(realmNava), defaultOrg, identity.Binding{TenantID: tenantA, IdPAliases: []string{"idp-a"}, TenantState: identity.TenantStateActive})
 	h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{
-		ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{}, Groups: []uuid.UUID{groupA},
+		ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{}, Groups: []uuid.UUID{groupA},
 	})
 }
 
@@ -114,14 +114,14 @@ func TestResolveHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}
+	want := identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("local login: %+v, want %+v", got, want)
 	}
 
 	// A brokered login through the bound IdP, with its link recorded.
 	h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{
-		ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a"},
+		ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a"},
 	})
 	c := h.idp.tenantClaims(realmNava, h.clock.now())
 	c["idp"] = "idp-a"
@@ -129,7 +129,7 @@ func TestResolveHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{}, IdPAlias: "idp-a", ClientID: "nava-web"}
+	want = identity.Principal{TenantID: tenantA, PrincipalID: principalA, Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{}, IdPAlias: "idp-a", ClientID: "nava-web"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("brokered login: %+v, want %+v", got, want)
 	}
@@ -162,27 +162,54 @@ func refusalCases() []refusalCase {
 		{name: "empty idp claim", claims: func(c claims) { c["idp"] = "" }},
 		{name: "idp claim not a string", claims: func(c claims) { c["idp"] = []string{"idp-a"} }},
 		{name: "federated link to a foreign IdP", store: func(h *harness) {
-			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}})
+			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-b"}})
 		}},
 		{name: "federated link to a foreign IdP beside a bound one", claims: func(c claims) { c["idp"] = "idp-a" }, store: func(h *harness) {
-			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a", "idp-b"}})
+			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a", "idp-b"}})
 		}},
 		// TICK-69 security review carry-forward: NULL federated_links means
 		// unknown, never "no links".
 		{name: "federated links NULL (unknown)", store: func(h *harness) {
-			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: false})
+			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: false})
 		}},
 		{name: "federated links NULL with a bound idp claim", claims: func(c claims) { c["idp"] = "idp-a" }, store: func(h *harness) {
-			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: false})
+			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: false})
 		}},
 		// TICK-69 carry-forward: no principals row for the subject.
 		{name: "no principal for the subject", claims: func(c claims) { c["sub"] = "kc-user-never-synced" }},
 		{name: "principal only in another tenant", claims: func(c claims) { c["sub"] = "kc-user-of-b" }, store: func(h *harness) {
-			h.store.addPrincipal(tenantB, "kc-user-of-b", identity.PrincipalRecord{ID: principalA, Enabled: true, LinksKnown: true})
+			h.store.addPrincipal(tenantB, "kc-user-of-b", identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true})
 		}},
 		{name: "principal disabled", store: func(h *harness) {
-			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: false, LinksKnown: true})
+			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: identity.PrincipalKindUser, Enabled: false, LinksKnown: true})
 		}},
+		// ADR-017 D1: only staff and integrations sign in with a tenant token.
+		{name: "external principal", store: kindIs(identity.PrincipalKindExternal)},
+		{name: "system principal", store: kindIs(identity.PrincipalKindSystem)},
+		{name: "principal with no kind", store: kindIs("")},
+		{name: "principal of an unknown kind", store: kindIs("guest")},
+	}
+}
+
+// kindIs makes the default subject's principal one of kind, in order in every
+// other respect.
+func kindIs(kind string) func(h *harness) {
+	return func(h *harness) {
+		h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Kind: kind, Enabled: true, LinksKnown: true})
+	}
+}
+
+// The caller carries its principal's kind.
+func TestResolveCarriesTheKind(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{identity.PrincipalKindUser, identity.PrincipalKindIntegration} {
+		h := newHarness(t, []string{realmNava})
+		bindDefault(h)
+		kindIs(kind)(h)
+		got, err := h.a.Resolve(t.Context(), sign(t, h.idp.signer(realmNava), h.idp.tenantClaims(realmNava, h.clock.now())))
+		if err != nil || got.Kind != kind || got.PrincipalID != principalA {
+			t.Errorf("%s: resolved to %+v, %v", kind, got, err)
+		}
 	}
 }
 
@@ -269,16 +296,80 @@ func TestResolveErrorsQuoteNoClaim(t *testing.T) {
 	}
 }
 
+// setState sets the state of the tenant bindDefault bound.
+func setState(h *harness, state string) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.bindings[[2]string{h.idp.issuer(realmNava), defaultOrg}][0].TenantState = state
+}
+
+// ADR-016 D5: a token that passes every other check, from a suspended tenant,
+// is ErrTenantSuspended alone, for a local and a brokered login.
+func TestResolveSuspendedTenant(t *testing.T) {
+	t.Parallel()
+	for _, idp := range []string{"", "idp-a"} {
+		t.Run("idp="+idp, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, []string{realmNava})
+			bindDefault(h)
+			setState(h, "suspended")
+			c := h.idp.tenantClaims(realmNava, h.clock.now())
+			if idp != "" {
+				c["idp"] = idp
+			}
+			got, err := h.a.Resolve(t.Context(), sign(t, h.idp.signer(realmNava), c))
+			if !errors.Is(err, identity.ErrTenantSuspended) || errors.Is(err, identity.ErrTenantUnresolved) || errors.Is(err, identity.ErrInvalidToken) {
+				t.Fatalf("err = %v, want only ErrTenantSuspended", err)
+			}
+			if !reflect.DeepEqual(got, identity.Principal{}) {
+				t.Errorf("refused token returned %+v", got)
+			}
+		})
+	}
+}
+
+// CI-5 (ADR-016): a token that fails any other check gets the same error,
+// reason included, whether its tenant is active or suspended, so the answer
+// never tells a non-member that the tenant is suspended.
+func TestResolveSuspensionHiddenFromFailingTokens(t *testing.T) {
+	t.Parallel()
+	for _, c := range refusalCases() {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var texts []string
+			for _, state := range []string{identity.TenantStateActive, "suspended"} {
+				h := newHarness(t, []string{realmNava})
+				bindDefault(h)
+				setState(h, state)
+				if c.store != nil {
+					c.store(h)
+				}
+				cl := h.idp.tenantClaims(realmNava, h.clock.now())
+				if c.claims != nil {
+					c.claims(cl)
+				}
+				_, err := h.a.Resolve(t.Context(), sign(t, h.idp.signer(realmNava), cl))
+				wantUnresolved(t, err)
+				texts = append(texts, err.Error())
+			}
+			if texts[0] != texts[1] {
+				t.Errorf("active %q, suspended %q: want the same refusal", texts[0], texts[1])
+			}
+		})
+	}
+}
+
 // T17a (TICK-189): a binding to a tenant that is not active resolves to no
-// tenant, whatever the state; the zero value is not active either.
+// tenant, whatever the state; the zero value is not active either. Suspended
+// has its own error (TestResolveSuspendedTenant).
 func TestResolveTenantNotActive(t *testing.T) {
 	t.Parallel()
-	for _, state := range []string{"provisioning", "suspended", "", "Active"} {
+	for _, state := range []string{"provisioning", "", "Active", "Suspended"} {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, []string{realmNava})
 			bindDefault(h)
-			h.store.bindings[[2]string{h.idp.issuer(realmNava), defaultOrg}][0].TenantState = state
+			setState(h, state)
 			got, err := h.a.Resolve(t.Context(), sign(t, h.idp.signer(realmNava), h.idp.tenantClaims(realmNava, h.clock.now())))
 			wantUnresolved(t, err)
 			if !strings.HasSuffix(err.Error(), ": tenant not active") || !reflect.DeepEqual(got, identity.Principal{}) {
@@ -296,7 +387,7 @@ func TestResolveClientIDLeavesTenantDecision(t *testing.T) {
 	t.Parallel()
 	brokered := func(h *harness) {
 		h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{
-			ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a"},
+			ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a"},
 		})
 	}
 	accepted := []refusalCase{

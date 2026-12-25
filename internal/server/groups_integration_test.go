@@ -147,7 +147,7 @@ func TestListGroupsRefusals(t *testing.T) {
 	}
 	// A member of a subgroup of admins is not a tenant admin.
 	sub := e.addGroup(t, e.a, "/admins/sub", false)
-	member := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New(), Groups: []uuid.UUID{sub}}
+	member := identity.Principal{TenantID: e.a.id, PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{sub}}
 	if _, err := e.super.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) VALUES ($1, $2, 'a-sub', 'sub@a.test', true, '[]', now())",
 		e.a.id, member.PrincipalID); err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestListGroupsRefusals(t *testing.T) {
 	e.tokens["sub-a"] = member
 	wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups", "sub-a", "", ""), http.StatusForbidden, problem.Forbidden)
 	// Parameters are refused, not ignored.
-	for _, q := range []string{"q", "limit", "cursor", "name", "tenant_id", "anything"} {
+	for _, q := range []string{"limit", "name", "tenant_id", "anything"} {
 		wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups?"+q+"=x", "admin-a", "", ""), http.StatusBadRequest, problem.ValidationFailed)
 	}
 	// Tenant B has no admins group: its former admin is refused too.

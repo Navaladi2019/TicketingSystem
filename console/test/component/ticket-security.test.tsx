@@ -54,7 +54,7 @@ describe("ticket page security", () => {
     const { api, calls } = fakeApi({
       types: [type],
       records,
-      history: [{ at: "2026-12-01T10:00:00Z", source: "api", action: "update", changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } }],
+      history: [{ at: "2026-12-01T10:00:00Z", actor_id: null, actor_label: null, source: "api", action: "update", changed: ["/data/priority"], before: { priority: 3 }, after: { priority: 1 } }],
       update: (patch) => {
         if (first) {
           first = false

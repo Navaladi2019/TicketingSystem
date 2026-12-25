@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -374,7 +376,7 @@ func TestT21LockPoolDoesNotSelfDeadlock(t *testing.T) {
 				t.Errorf("Lock: %v", err)
 				return
 			}
-			defer release()
+			defer release.Release()
 			if _, err := s.Begin(ctx, id, []byte("h"), nil, ""); err != nil {
 				t.Errorf("Begin under the lock: %v", err)
 			}
@@ -395,27 +397,29 @@ func TestT21LockIsPerTenant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	if r2, err := s.Lock(ctx, id); err == nil {
-		r2()
+		r2.Release()
 		t.Fatal("second Lock for the same tenant succeeded while the first was held")
 	}
 	other, err := s.Lock(t.Context(), uuid.New())
 	if err != nil {
 		t.Fatalf("Lock of another tenant: %v", err)
 	}
-	other()
-	release()
+	other.Release()
+	release.Release()
 	r3, err := s.Lock(t.Context(), id)
 	if err != nil {
 		t.Fatalf("Lock after release: %v", err)
 	}
-	r3()
+	r3.Release()
 }
 
-// ReleaseDomains frees a stuck provisioning tenant's domains, frees them for
-// another tenant to claim, and touches neither an active tenant's rows nor
-// another provisioning tenant's.
+// ReleaseDomains frees a stuck tenant's domains once it is abandoned
+// (TICK-1522, ADR-018 D9), frees them for another tenant to claim, and
+// touches neither an active tenant's rows nor a provisioning tenant's, the
+// stuck one's included before it is abandoned.
 func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 	migratedPlatform(t)
+	super := superNava(t)
 	s := onboardStore(t, 4)
 	stuck, active, other := uuid.New(), uuid.New(), uuid.New()
 	for id, d := range map[uuid.UUID][]string{
@@ -435,9 +439,14 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	n, err := s.ReleaseDomains(t.Context(), stuck)
-	if err != nil || n != 2 {
-		t.Fatalf("ReleaseDomains(stuck) = %d, %v, want 2, nil", n, err)
+	op := identity.Operator{PrincipalID: "op-1"}
+	if freed, err := s.ReleaseDomains(t.Context(), stuck, op); err != nil || len(freed) != 0 {
+		t.Fatalf("ReleaseDomains(stuck) while provisioning = %v, %v, want none, nil", freed, err)
+	}
+	execTenant(t, super, platformtest.StateChange, stuck, setState, stuck, "abandoned")
+	freed, err := s.ReleaseDomains(t.Context(), stuck, op)
+	if err != nil || !slices.Equal(freed, []string{"stuck1.test", "stuck2.test"}) {
+		t.Fatalf("ReleaseDomains(stuck) = %v, %v, want both domains, sorted, nil", freed, err)
 	}
 	if c := countRows(t, "SELECT count(*) FROM tenant_email_domain WHERE tenant_id = $1", stuck); c != 0 {
 		t.Errorf("stuck tenant still holds %d domains", c)
@@ -451,14 +460,14 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 	}
 
 	// An active tenant is out of reach, and a second release is a no-op.
-	if n, err := s.ReleaseDomains(t.Context(), active); err != nil || n != 0 {
-		t.Errorf("ReleaseDomains(active) = %d, %v, want 0, nil", n, err)
+	if freed, err := s.ReleaseDomains(t.Context(), active, op); err != nil || len(freed) != 0 {
+		t.Errorf("ReleaseDomains(active) = %v, %v, want none, nil", freed, err)
 	}
 	if c := countRows(t, "SELECT count(*) FROM tenant_email_domain WHERE tenant_id = $1", active); c != 1 {
 		t.Errorf("active tenant holds %d domains, want 1", c)
 	}
-	if n, err := s.ReleaseDomains(t.Context(), stuck); err != nil || n != 0 {
-		t.Errorf("second ReleaseDomains(stuck) = %d, %v, want 0, nil", n, err)
+	if freed, err := s.ReleaseDomains(t.Context(), stuck, op); err != nil || len(freed) != 0 {
+		t.Errorf("second ReleaseDomains(stuck) = %v, %v, want none, nil", freed, err)
 	}
 }
 

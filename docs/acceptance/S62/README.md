@@ -19,12 +19,12 @@ sh scripts/acceptance/fresh-stack.sh          # build, empty volumes, every serv
 sh scripts/acceptance/s62.sh | tee docs/acceptance/S62/fresh-stack-run.txt   # ends with "s62: PASS"
 ```
 
-By hand, after `sh docs/acceptance/guide/tools/seed.sh` and `sh docs/acceptance/guide/tools/tunnels.sh up` (`nava-onboard` publishes no port; the tunnel forwards `127.0.0.1:18082`):
+By hand, after `sh docs/acceptance/guide/tools/seed.sh` and `sh docs/acceptance/guide/tools/tunnels.sh up` (`nava-onboard` publishes its listener on `127.0.0.1:18082` itself, ADR-016 D11):
 
 ```sh
 go build -o bin/nava-operator ./cmd/nava-operator
-export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava
-bin/nava-operator tenant create          # asks for the user name (operator@nava.test) and the rest; the password is typed hidden (dev: dev-only-operator)
+export NAVA_OPERATOR_API_URL=http://127.0.0.1:18082 NAVA_OPERATOR_ISSUER_URL=http://localhost:18081/realms/nava-operators
+bin/nava-operator tenant create          # asks for the user name (operator@nava.test) and the rest; the password and the one-time code are typed hidden (dev: dev-only-operator; the code from `node scripts/acceptance/operator-totp.mjs`)
 ```
 
 ## The five steps on the story

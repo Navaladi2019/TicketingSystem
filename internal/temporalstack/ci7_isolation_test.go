@@ -422,7 +422,7 @@ func TestCI7_UpsertMemoWithRecordDataNotRecorded(t *testing.T) {
 
 // endsRun lists the probe signals on which relayProbe returns: no done
 // follows them, or it races them into the same workflow task, the close
-// command is rejected (UnhandledCommand) and the retry may take done instead
+// command is rejected (UnhandledCommand) and the workflow task runs again
 // (CI on #200, run 40534142609).
 func endsRun(kind string) bool {
 	return kind == sigCI7Result || kind == sigCI7Failure || kind == sigCI7Canceled

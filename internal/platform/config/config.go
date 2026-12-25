@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
 // Config is the full nava-core configuration.
@@ -27,6 +28,7 @@ type Config struct {
 	RateLimit RateLimit
 	Cursor    Cursor
 	ACL       ACL
+	Portal    Portal
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -47,7 +49,15 @@ type Config struct {
 	// false (ADR-015 D12). Off, a definition with categories is refused with
 	// 422 categories_not_enabled; saves and reads ignore it.
 	CategoriesEnabled bool
+	// PortalNewCodesPerDay is NAVA_PORTAL_NEW_CODES_PER_DAY, default 2000
+	// (ADR-017 D18): the most sign-in codes a day a tenant sends to people not
+	// seen before, and so the highest limit a tenant admin may choose.
+	// nava-portal reads the same variable.
+	PortalNewCodesPerDay int
 }
+
+// DefaultPortalNewCodesPerDay is NAVA_PORTAL_NEW_CODES_PER_DAY when unset.
+const DefaultPortalNewCodesPerDay = 2000
 
 // HTTP configures the two listeners. Both use the same timeouts.
 type HTTP struct {
@@ -195,6 +205,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		},
 		Cursor: r.cursor(),
 		ACL:    r.acl(),
+		Portal: r.portal(),
 
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
@@ -202,6 +213,7 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.ConsoleIssuer = r.consoleIssuer("NAVA_CONSOLE_ISSUER")
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
+	cfg.PortalNewCodesPerDay = r.posInt("NAVA_PORTAL_NEW_CODES_PER_DAY", DefaultPortalNewCodesPerDay)
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),
@@ -381,6 +393,10 @@ func (r *reader) clientIDList(key string) []string {
 	var out []string
 	for s := range strings.SplitSeq(v, ",") {
 		s = strings.TrimSpace(s)
+		if s == identity.PortalClientID {
+			r.errs = append(r.errs, fmt.Errorf("%s: %q is reserved for the outside-user portal", key, s))
+			return nil
+		}
 		if s == "" || len(s) > 255 || slices.Contains(out, s) {
 			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated, unique, non-empty client ids", key))
 			return nil

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
@@ -101,7 +100,7 @@ func TestT17ResolvesFromBindingAndPrincipal(t *testing.T) {
 	}
 	// Groups in id order, as the measured query sorts them.
 	want := identity.Principal{
-		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA),
+		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA), Kind: identity.PrincipalKindUser,
 		Groups:   []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
 		ClientID: "nava-web",
 	}
@@ -193,9 +192,10 @@ func TestT17StoreReadsOneTenant(t *testing.T) {
 }
 
 // T17a (TICK-189): the resolver refuses a binding to a tenant that is not
-// active, reading the state as nava_app. tenants_state_check allows only
-// provisioning and active, so provisioning is the one non-active state a row
-// can hold; the test proves the CHECK too, so a new state cannot slip past it.
+// active, reading the state as nava_app. It starts from a provisioning tenant,
+// since no active one goes back (ADR-016 D3). A suspended tenant's member gets
+// ErrTenantSuspended and its disabled user still ErrTenantUnresolved (D5); any
+// other state is refused by the database.
 func TestT17aRefusesNonActiveTenant(t *testing.T) {
 	realm, r := newT17Resolver(t)
 	super := superNava(t)
@@ -207,31 +207,61 @@ func TestT17aRefusesNonActiveTenant(t *testing.T) {
 	if got, err := resolve(); err != nil || got.TenantID != uuid.MustParse(tenantA) {
 		t.Fatalf("active tenant: %+v, %v; want tenant A", got, err)
 	}
+	refused := func(what string, got identity.Principal, err error) {
+		t.Helper()
+		if !errors.Is(err, identity.ErrTenantUnresolved) || !strings.HasSuffix(err.Error(), ": tenant not active") || !reflect.DeepEqual(got, identity.Principal{}) {
+			t.Fatalf("%s tenant: %+v, %v; want tenant_unresolved: tenant not active", what, got, err)
+		}
+	}
 
-	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantA)
-	got, err := resolve()
-	if !errors.Is(err, identity.ErrTenantUnresolved) || !strings.HasSuffix(err.Error(), ": tenant not active") || !reflect.DeepEqual(got, identity.Principal{}) {
-		t.Fatalf("provisioning tenant: %+v, %v; want tenant_unresolved: tenant not active", got, err)
+	seedProvisioningResolution(t, super, realm.Issuer())
+	resolveX := func() (identity.Principal, error) {
+		return r.Resolve(t.Context(), realm.Mint(t, keycloaktest.Token{Subject: "kc-shared", Orgs: map[string]string{"tenant-x": "org-x"}}))
+	}
+	got, err := resolveX()
+	refused("provisioning", got, err)
+
+	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'suspended' WHERE id = $1", tenantA)
+	got, err = resolve()
+	if !errors.Is(err, identity.ErrTenantSuspended) || errors.Is(err, identity.ErrTenantUnresolved) || !reflect.DeepEqual(got, identity.Principal{}) {
+		t.Fatalf("suspended tenant: %+v, %v; want only ErrTenantSuspended", got, err)
+	}
+	got, err = r.Resolve(t.Context(), realm.Mint(t, keycloaktest.Token{Subject: "kc-disabled", Orgs: orgA}))
+	if !errors.Is(err, identity.ErrTenantUnresolved) || errors.Is(err, identity.ErrTenantSuspended) || !reflect.DeepEqual(got, identity.Principal{}) {
+		t.Fatalf("suspended tenant's disabled user: %+v, %v; want only ErrTenantUnresolved", got, err)
 	}
 	// Tenant B, still active, is unaffected: the state read is per tenant.
 	got, err = r.Resolve(t.Context(), realm.Mint(t, keycloaktest.Token{Subject: "kc-shared", Orgs: map[string]string{"tenant-b": "org-b"}}))
 	if err != nil || got.TenantID != uuid.MustParse(tenantB) {
-		t.Fatalf("tenant B while A provisions: %+v, %v", got, err)
+		t.Fatalf("tenant B while A is suspended: %+v, %v", got, err)
 	}
 
-	for _, state := range []string{"suspended", "deleted", "disabled", "", "ACTIVE"} {
-		// platform-entry: refused (23514 tenants_state_check)
+	for _, state := range []string{"deleted", "disabled", "", "ACTIVE"} {
+		// platform-entry: refused (42501)
 		_, err := super.Exec(t.Context(), "UPDATE tenants SET state = $2 WHERE id = $1", tenantA, state)
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "tenants_state_check" {
-			t.Errorf("state %q: err = %v, want a tenants_state_check violation", state, err)
-		}
+		wantSQLState(t, "state "+state, err, "42501")
 	}
 
 	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
 	if got, err := resolve(); err != nil || got.TenantID != uuid.MustParse(tenantA) {
 		t.Fatalf("re-activated tenant: %+v, %v; want tenant A", got, err)
 	}
+	// Control: X was refused for its state alone.
+	execTenant(t, super, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX)
+	if got, err := resolveX(); err != nil || got.TenantID != uuid.MustParse(tenantX) {
+		t.Fatalf("X once active: %+v, %v; want tenant X", got, err)
+	}
+}
+
+// seedProvisioningResolution binds org-x to tenant X, still provisioning,
+// with the subject kc-shared as its principal.
+func seedProvisioningResolution(t *testing.T, super *pgx.Conn, issuer string) {
+	t.Helper()
+	seedTenants(t, super, nil, []string{tenantX})
+	execTenant(t, super, platformtest.Update, tenantX,
+		"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, 'org-x', '{idp-x}')", tenantX, issuer)
+	exec(t, super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at)
+		VALUES ($1, $1, 'kc-shared', true, '[]', now())`, tenantX)
 }
 
 // pgstore returns the bound tenant's state read under RLS as nava_app.
@@ -239,9 +269,10 @@ func TestT17aStoreReadsTenantState(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedResolution(t, super, "https://kc.example/realms/nava")
-	execTenant(t, super, platformtest.StateChange, tenantB, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantB)
+	seedProvisioningResolution(t, super, "https://kc.example/realms/nava")
+	execTenant(t, super, platformtest.StateChange, tenantB, "UPDATE tenants SET state = 'suspended' WHERE id = $1", tenantB)
 	s := pgstore.New(appPool(t))
-	for org, want := range map[string]string{"org-a": "active", "org-b": "provisioning"} {
+	for org, want := range map[string]string{"org-a": "active", "org-b": "suspended", "org-x": "provisioning"} {
 		b, err := s.Binding(t.Context(), "https://kc.example/realms/nava", org)
 		if err != nil || b.TenantState != want {
 			t.Errorf("%s: %+v, %v; want state %s", org, b, err, want)

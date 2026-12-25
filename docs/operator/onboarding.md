@@ -18,11 +18,11 @@ The route takes an operator token only (realm role `nava-operator`, audience
 
 ```sh
 export NAVA_OPERATOR_API_URL=https://onboard.example.internal     # the nava-onboard address
-export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava
+export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava-operators
 nava-operator tenant create
 ```
 
-- **Sign-in.** Keycloak client `nava-operator-cli` (password grant; it refuses anyone without the `nava-operator` role). It asks for the user name and the password (typed with no echo), or reads `NAVA_OPERATOR_USERNAME` and `NAVA_OPERATOR_PASSWORD`. `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
+- **Sign-in.** Keycloak client `nava-operator-cli` in the realm `nava-operators` (password grant; it needs the password, the `nava-operator` role and a one-time code). It asks for the user name, the password and the code (typed with no echo), or reads `NAVA_OPERATOR_USERNAME`, `NAVA_OPERATOR_PASSWORD` and `NAVA_OPERATOR_TOTP`. A wrong code or a locked account is "sign-in refused", exit 1. Moving to this realm: [operators-realm.md](operators-realm.md). `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
 - **Input.** Flags `--admin-email`, `--domain` (repeatable), `--display-name`, `--provider oidc|saml`, `--setting KEY=VALUE` (provider settings such as `clientId`, `tokenUrl`), or `--file request.json` (`-` is standard input): the file is exactly the request body below, never a password or token, and cannot be combined with the detail flags (usage error). Anything required and missing is asked for on a terminal; with no terminal it is a usage error (exit 2).
 - **Secrets are never flags.** The identity provider's `clientSecret` is typed with no echo, or read from `NAVA_IDP_CLIENT_SECRET` or the `--file` body. A secret passed as `--setting` is refused. Nothing secret is printed or logged, not even with `--verbose`.
 - **Idempotency.** `--idempotency-key`; without one the command generates a key and prints it **before** the call. If the run fails, run it again with the same key and the same input to resume. `201` prints `created`; `200` prints `already done, nothing new created`.
@@ -30,7 +30,7 @@ nava-operator tenant create
 - **Errors.** The title, the code and the field pointer, in words, for `domain_claimed`, `onboarding_conflict`, `idempotency_key_reuse`, `invalid_idp_config`, 401, 403 and 429. `--output json` prints one JSON object on standard output for scripts.
 - **Exit codes.** `0` success; `1` refused by the server or the sign-in, any other 4xx, or any redirect (never followed); `2` usage; `3` network error, 5xx or 429 (shows `Retry-After`), safe to retry with the same key; the command never retries by itself. `nava-operator --help` lists them.
 
-`nava-onboard` publishes no port. On the compose stack, forward it with `sh docs/acceptance/guide/tools/tunnels.sh up` and use `--api-url http://127.0.0.1:18082`; the tunnel binds `127.0.0.1` only, so `http` is allowed. Stop it with `tunnels.sh down`. Elsewhere, reach `nava-onboard` through your own tunnel or private network; do not publish it.
+On the compose stack `nava-onboard` publishes its listener on `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`), for the operator web app (ADR-016 D11): use `--api-url http://127.0.0.1:18082`. It is bound to loopback only, so `http` is allowed. Elsewhere, reach `nava-onboard` through your own tunnel or private network over TLS; never expose it to the customers' network ([operators-realm.md](operators-realm.md)).
 
 Acceptance kit: [`docs/acceptance/S62/`](../acceptance/S62/README.md).
 
@@ -68,6 +68,13 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 - `409 domain_claimed`: another tenant owns one of the email domains.
 - `409 onboarding_conflict`: the organization or IdP for this tenant, or the
   organization's binding, exists and is not this tenant's.
+- `409 onboarding_tenant_suspended`: this request already onboarded its tenant,
+  which is now suspended (ADR-016). Keycloak is not called and nothing changes.
+  Reactivate the tenant instead; onboarding never does.
+- `409 onboarding_abandoned`: the operator cancelled this request's setup
+  (ADR-018 D5). The old key never resumes it, with the same body or a corrected
+  one; Keycloak is not called and nothing changes. Send the corrected request
+  with a new `Idempotency-Key`: it becomes a new tenant.
 - `422 invalid_idp_config`: the IdP settings are not accepted (see below).
 
 ## Validation
@@ -89,16 +96,29 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
   `signingCertificate`. Keycloak itself refusing
   the settings is also `422`, but then the tenant row and the email domains are already saved: a
   corrected retry gets `409 idempotency_key_reuse` (same key) or `domain_claimed` (new key) until
-  the domain is released by hand (AR-036).
+  the failed setup is cancelled (see "Cancel a failed setup"). Then send the corrected request with a new key.
 - `validateSignature=true`, `syncMode=IMPORT` and, for OIDC, `useJwksUrl=true` are set by the platform whatever
   the request says. The IdP alias is derived from the tenant id.
+- Optional SAML settings the operator web form offers, in a section that is closed by default (a note under its
+  heading stays visible: the platform enforces `validateSignature=true` and `syncMode=IMPORT`, and a SAML IdP must emit
+  `email_verified=true`). All are keys the server allows (`samlConfigKeys`). A 422 on one of them opens the section.
+  `singleLogoutServiceUrl` (https URL); `nameIDPolicyFormat` (the form sends no key for "IdP default"; otherwise the
+  `urn:oasis:names:tc:SAML:...:nameid-format:` value for email address, persistent, transient or unspecified);
+  `principalType` (no key for "Subject NameID"; otherwise `ATTRIBUTE` or `FRIENDLY_ATTRIBUTE`); `principalAttribute`
+  (required, and sent, only for those two); `wantAssertionsSigned`, `postBindingAuthnRequest`, `postBindingResponse`
+  (check boxes: checked sends `"true"`, unchecked sends no key).
 
 ## Steps and recovery
 
 1. Per-tenant lock: a PostgreSQL advisory lock held in an open transaction for the
    whole call, so two calls for one tenant run one after the other. At most half the
    `nava_onboard` pool's connections run onboardings at once (each takes a lock
-   connection and one for its statements).
+   connection and one for its statements). The setup checks the lock is still
+   held (a query on its own transaction) before step 3 finds the organization
+   and again right before it creates one: a setup whose lock connection was
+   lost stops there with a `500`, and the same key resumes (ADR-018 D6). Do not
+   set an idle-transaction timeout for `nava_onboard`: the lock's transaction
+   sits idle, and the timeout would end it.
 2. `tenants` row in `provisioning` with the request hash, and one
    `tenant_email_domain` row per domain, in one transaction as `nava_onboard`
    (inside `InTenantTx(newTenantID)`). The domain claim is the ownership check:
@@ -107,16 +127,22 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
    (`409`). The transaction rolls back, so no `provisioning` row is left and
    Keycloak is never called. Two requests for one domain serialise on the key:
    one wins. A retry that finds its own `tenants` row inserts nothing (it
-   already owns its domains). An `active` tenant ends here: a replay returns
+   already owns its domains). A row the operator cancelled (`abandoned`) is
+   `409 onboarding_abandoned`, checked before the request hash. An `active` tenant ends here: a replay returns
    `200` and changes nothing. A request that fails after this step keeps its
-   domains held by the `provisioning` tenant until the same key completes it.
+   domains held by the `provisioning` tenant until the same key completes it or
+   the operator cancels it.
 3. Keycloak organization and IdP (`DirectoryAdmin.CreateTenantOrg`). A retry first
    asks `Directory.FindTenantOrg`: a complete org and IdP are reused, a lone
    organization is deleted and recreated, anything else is `onboarding_conflict`.
+   Right after creating the organization, before the IdP, it reads the
+   organization back: one without every requested domain is rolled back and
+   answered `domain_claimed` (ADR-018 D6; see "domain_claimed from Keycloak").
 4. Binding, in one transaction as `nava_onboard`, while the tenant is still
-   `provisioning`. `nava_onboard` has no SELECT on this table (its grants are the
-   isolation control), so the retry decision is made without `ON CONFLICT`, which
-   needs SELECT privilege and fails with 42501 under those grants. Under the
+   `provisioning`. Of this table `nava_onboard` may read only `tenant_id`, for its
+   own tenant (ADR-018 D9), never the issuer or the organization, so the retry
+   decision is made without `ON CONFLICT`, which needs SELECT on those columns
+   and fails with 42501 under these grants. Under the
    per-tenant lock the service first reads, as `nava_app` with `WHERE tenant_id`
    (the clause scopes the read; no RLS policy does), the `(issuer, org id)` the
    tenant's binding row names. If it exists, an earlier call committed it. The
@@ -124,18 +150,27 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
    outside the platform and this attempt resolved another) is
    `onboarding_conflict` and the tenant stays `provisioning`. If not, a plain
    INSERT runs; a unique violation on the `(issuer, org id)` key is
-   `onboarding_conflict`. The service then reads ownership of every domain with
+   `onboarding_conflict`. The insert transaction first locks the tenant row
+   `FOR SHARE` while it is `provisioning`, so a cancel waits for the binding and
+   then deletes it. A tenant the operator cancelled first is
+   `409 onboarding_abandoned`; if this call created the organization, it deletes
+   it and its IdP (a failed clean-up is logged with the tenant and organization
+   ids; the answer is still `409`). An `active` tenant here deletes nothing. The
+   service then reads ownership of every domain with
    `WHERE tenant_id` as a second check. Keycloak's refusal of a domain that is
    already linked to another organization (a `400` on organization create, step
    3) is also `domain_claimed`, as defence in depth.
-5. `DirectoryAdmin.InviteUser` for the admin (see "Admin invite lifecycle"
+5. Check 4 (ADR-018 D6): Keycloak's search by each requested domain must return
+   this tenant's organization and no other, else `domain_claimed`.
+   `DirectoryAdmin.InviteUser` for the admin (see "Admin invite lifecycle"
    below). A refused invite (`ErrInviteRefused`)
    is answered exactly like a sent one. Any other invite error is `5xx`, on the
    first call and on every replay.
 6. Activation (`tenants_activate`) is the last step.
 
 A failure before step 6, including a failed invite, leaves the tenant `provisioning`;
-the same key completes it. The tenant is never `active` without its binding, its
+the same key completes it, or `nava-operator tenant abandon` cancels it (see "Cancel a
+failed setup"). The tenant is never `active` without its binding, its
 domains and an invited admin.
 
 ## No default routing (ADR-013-A2, S76)
@@ -191,8 +226,8 @@ password. The accepted squatting risk is AR-037.
 
 ## Configuration (nava-onboard)
 
-The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service on the `internal` network,
-with no published port: the tenant ingress (nava-core's port) answers the operator
+The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service, published on the host's loopback only:
+the tenant ingress (nava-core's port) answers the operator
 route 501. From the host, call it inside its container, as `make stack-test-onboard`
 does, with the operator token in the environment, not on the command line:
 
@@ -225,13 +260,51 @@ when its input ends, and the server cancels the request on that EOF. The admin's
 
 
 `NAVA_ONBOARD_ADDR`, `NAVA_ADMIN_ADDR`, `NAVA_DATABASE_URL` (as `nava_app`),
-`NAVA_ONBOARD_DATABASE_URL` (as `nava_onboard`), `NAVA_OIDC_ISSUERS`,
+`NAVA_ONBOARD_DATABASE_URL` (as `nava_onboard`), `NAVA_TENANT_LIST_DATABASE_URL`
+(as `nava_tenant_list`, read-only, the tenant list only; 2 connections), `NAVA_OIDC_ISSUERS`,
 `NAVA_ONBOARD_ISSUER` (one of them), `NAVA_OPERATORS` (`issuer|subject,...`),
 `NAVA_OIDC_FETCH_BASE_URL` (optional back channel for discovery and JWKS),
 `NAVA_KEYCLOAK_URL`, `NAVA_KEYCLOAK_REALM`, `NAVA_DIRECTORY_CLIENT_ID/SECRET` (runtime
 account, for the invite) and `NAVA_ONBOARD_CLIENT_ID/SECRET` (onboarding account).
 `NAVA_INVITE_TTL` (default `168h`, at most `720h`) is how long a pending admin invite
 stays valid. Every one but the realm, the TTL and the fetch base URL is required; the process refuses to start without them.
+
+## List and look up tenants (S63)
+
+`nava-operator tenant list` prints every tenant, newest first: id, name, state, email domains and creation date. A tenant whose onboarding did not finish says `provisioning` and its age; finish it by repeating `tenant create` with the same key and body, or cancel it (see "Cancel a failed setup"). A cancelled one says `abandoned`, and `(clean-up pending)` while it still holds its email domains: cancel it again to finish. `nava-operator tenant show <id>` prints one tenant.
+
+```sh
+nava-operator tenant list                          # first 50
+nava-operator tenant list --state provisioning     # also active, suspended, abandoned
+nava-operator tenant list --domain acme.example    # the tenant that owns the domain
+nava-operator tenant list --limit 200              # page size, 1 to 200
+nava-operator tenant list --all --output json      # every page, one JSON object
+nava-operator tenant show <tenant-id>
+```
+
+Sign-in, `--api-url`, `--issuer-url`, `--output json`, `--verbose` and the exit codes are those of `tenant create`; both commands only read, so a failed call can simply be run again (exit `3`). An unknown id is HTTP 404 (exit `1`). The table strips control characters from names, which a tenant's admin sets; `--output json` prints them as the server sent them. The routes are `GET /api/v1/operator/tenants` and `GET /api/v1/operator/tenants/{tenant}`; they are served by `nava-onboard` through the database role `nava_tenant_list`, which reads only the columns ADR-016 D1 lists. `nava-core` answers them 501.
+
+## Suspend, reactivate and read a tenant's history (S67)
+
+Suspending a tenant refuses its users on their next request (403 `tenant_suspended`), holds its workflows at their next step, and signs nobody out. Reactivating lets them back in with no data lost. Timers and deadlines keep running while a tenant is suspended: overdue steps all fire at reactivation.
+
+```sh
+nava-operator tenant suspend <tenant-id> --reason nonpayment --reference TICK-123   # asks for one of the tenant's domains
+nava-operator tenant reactivate <tenant-id> --reason payment_received              # warns about timers, asks yes or no
+nava-operator tenant history <tenant-id>                                           # who, when, why; --all, --limit N, --output json
+```
+
+- `suspend` reads the tenant, shows its name, state and domains, and asks you to type one of its email domains (its id, if it has none). With no terminal, `--confirm-domain` is required. Reasons: `nonpayment`, `security`, `customer_request`, `other`.
+- `reactivate` prints "Timers and deadlines kept running. Overdue steps will all fire now." and asks yes or no. With no terminal, `--yes` is required. Reasons: `payment_received`, `incident_resolved`, `customer_request`, `other`.
+- `--reference` is a ticket id: 1 to 64 of `A-Z a-z 0-9 . _ /  -`.
+- Both send the `ETag` they read, so a change made by someone else in between is refused ("Someone else changed this tenant", exit `1`). A tenant already in the target state is reported and nothing is sent. A network or server error (exit `3`) may have applied the change: read `tenant history` before repeating it.
+- Every change writes one `state_change` entry to the platform audit log, in the same transaction, with the operator as actor, and adds 1 to the counter `operator_tenant_state_changes_total{to}`. A suspension raises the Prometheus alert `OperatorTenantSuspended` (warning, 15 minutes) and one WARN log line, "tenant state changed", from `nava-onboard` with `tenant_id`, `to`, `operator` and `reason_code`.
+
+The alert can miss a suspension made just before `nava-onboard` stops or just after it starts: the rule counts the counter's increase, and Prometheus reads the counter only every 15 s (locally). Suspensions less than about 15 minutes apart show as one alert. Only the audit entry is always there, because it is in the change's transaction. The log line and the counter come after the commit, so they are missing when the commit's reply is lost (exit `3`) or the process dies right then.
+
+A cancelled tenant can be neither suspended nor reactivated: 409 `tenant_abandoned`. Its history stays readable.
+
+The routes are `PUT /api/v1/operator/tenants/{tenant}/state` (`If-Match` required) and `GET /api/v1/operator/tenants/{tenant}/audit`; `nava-onboard` serves them as `nava_onboard`, in the tenant's own transaction. `nava-core` answers them 501.
 
 ## Retry fails with admin group missing
 
@@ -380,16 +453,82 @@ SELECT t.state, a.group_id, g.keycloak_group_id
 A second occurrence, or any automation that re-creates Keycloak groups, goes to the
 Architecture squad as an RFC for automated repair (TICK-372).
 
-## TODO: abandoning a provisioning tenant
+## domain_claimed from Keycloak (ADR-018 D6)
 
-There is no way to abandon a `provisioning` tenant. A tenant whose onboarding never
-completes keeps its Keycloak organization, its IdP, and (once bound) its
-`tenant_identity_binding` and `tenant_email_domain` rows, so the domains stay
-claimed. Only the operator's own retry (same key and body) can finish or reuse it.
-Recorded as AR-036, which also covers the tenant a binding/org mismatch
-(`onboarding_conflict` on retry) leaves `provisioning`; needs an operator
-"abandon" operation that removes the Keycloak
-objects and releases the rows.
+A `domain_claimed` that Keycloak caused (a refused create, the read-back, or
+check 4) logs a WARN line `onboard: email domain held by another organization`
+with the new `tenant_id` and `holder_alias`, the alias `t-<tenant id>` of the
+organization holding a domain: one line per domain another organization holds,
+or one line without `holder_alias` when the search failed or found none. The
+domain itself is never logged.
+
+| `domain_claimed`, and | Then |
+|---|---|
+| `holder_alias` names a cancelled tenant (the usual case) | Cancel that tenant again (`nava-operator tenant abandon`, below), then repeat the setup with the **same** key |
+| It comes back after that: the new setup crashed before the read-back, and each repeat reuses its organization, which has no domain | Cancel the new tenant too, then set it up with a **new** key |
+
+## Cancel a failed setup
+
+A setup that failed halfway stays `provisioning` and keeps its email domains, so the customer cannot be set up again with corrected settings. Cancelling it (ADR-018, S75) removes what it made and frees the domains. If the settings were right, do not cancel: repeat `tenant create` with the same key and body instead.
+
+**Before the first cancel, upgrade every `nava-onboard`.** An older one does not know the state `abandoned` and would resume a cancelled setup.
+
+```sh
+nava-operator tenant list --state provisioning                               # find it
+nava-operator tenant abandon <tenant-id> --reason wrong_details --reference TICK-123
+nava-operator tenant create                                                  # set the customer up again: a new key, a new tenant id
+```
+
+- The command shows the tenant's name, state and domains, warns that a cancel cannot be undone, and asks you to type one of its email domains. With no terminal, `--confirm-domain` is required. Reasons: `wrong_details`, `customer_withdrew`, `duplicate`, `other`. `--reference` is a ticket id, as for `suspend`.
+- It deletes the tenant's organization, identity provider and group in Keycloak, and the accounts of people who signed in through it. An account that could belong to someone else is never deleted. Then it frees the domains. The `tenants` row stays, as `abandoned`, so the old `Idempotency-Key` never works again (409 `onboarding_abandoned`).
+- **Repeating is safe.** It asks nothing, changes nothing on a finished cancel, and finishes one that stopped.
+- **An empty group can stay behind.** If a setup lost its lock just before the cancel finished, an empty `/t/<tenant id>` group can stay in Keycloak. It has no members and blocks nothing; repeating the cancel removes it. (Found by reading the code, not reproduced.)
+- Each step that changes something writes one entry to the platform audit log, with the operator as actor: `nava-operator tenant history <tenant-id>`. `nava-onboard` logs one WARN line, "tenant setup cancelled", with `tenant_id`, `finished`, `operator`, `reason_code`, `accounts_deleted`, `accounts_left` and `domains_freed`. `accounts_left` counts accounts with an address in one of the domains that could belong to someone else; they are left alone.
+
+| Answer | What it means | Do |
+|---|---|---|
+| 422 `invalid_abandon_request` | The typed domain is not this tenant's, or the reason or reference is not valid. Nothing changed | Check the tenant id and the domain |
+| 409 `tenant_not_abandonable` | The tenant is `active` or `suspended`: the customer is live | Nothing. To stop access, suspend it |
+| 409 `tenant_busy` | A setup or a cancel of this tenant is running. Nothing changed | Wait for it, then repeat |
+| 503 `retry_later` | Keycloak could not be checked, or no connection was free. Nothing changed | Repeat |
+| 503 `abandon_incomplete` | The setup is cancelled but the clean-up stopped. The domains are still reserved | Repeat until it succeeds. The list says `(clean-up pending)` until then |
+| 409 `abandon_conflict` | Something outside the tenant is tied to it in Keycloak | See the next section |
+| 404 `not_found` | No tenant has this id | Check the id |
+
+The route is `POST /api/v1/operator/tenants/{tenant}/abandon`; `nava-onboard` serves it, `nava-core` answers it 501.
+
+**Do not set PostgreSQL's `idle_in_transaction_session_timeout` for `nava_onboard`** (on the role, the database or the server). A setup and a cancel hold the tenant's lock in a transaction that sits idle while Keycloak is called; the timeout would end it, and the lock with it, halfway.
+
+**Do not change `default_transaction_isolation` for `nava_onboard`** (on the role, the database or the server) from PostgreSQL's default, `read committed`. A cancel deletes the sign-in binding of a setup that was still running only because each statement sees what was committed just before it; at a stricter level the binding would be left behind. Repeating the cancel removes it.
+
+### Clearing an abandon_conflict
+
+The cancel refuses to delete an account, or an identity provider, that is tied to something outside the tenant. It may belong to someone else, so a person decides. If the conflict was found before anything changed, the tenant is still `provisioning`; otherwise it is `abandoned` with its clean-up pending. Its domains stay reserved either way.
+
+1. Find the WARN lines in the `nava-onboard` log with this `tenant_id`. There is one per tie:
+
+   | Log message | Names | `reason` |
+   |---|---|---|
+   | `tenant removal stopped: an account is tied to something outside the tenant` | `keycloak_user_id` | one of those in the next table |
+   | `tenant removal stopped: the idp is linked to another organization` | `organization_id` | none |
+
+2. In Keycloak's admin console, realm `nava`, open the account by its id (Users) and find out whose it is. **If it is a real person's or a service's account, keep it** and only remove its tie to this tenant: under Identity provider links remove the link to `idp-<tenant id>`, and in the organization `t-<tenant id>` remove it from Members.
+3. If the account came only from this setup, remove what ties it elsewhere, so the cancel can delete it:
+
+   | `reason` | Remove |
+   |---|---|
+   | `in a group outside the tenant` | The account from the group (Groups) |
+   | `in another organization` | The account from that organization (Organizations, Members) |
+   | `linked to another identity provider` | That other link (Identity provider links) |
+   | `has a role` | The role (Role mapping), except `default-roles-nava` |
+   | `has a credential` | The credential (Credentials) |
+   | `no link, and ...` | It is a member with no link: take it out of the organization `t-<tenant id>` |
+   | `service account` | Never remove the account: take it out of the organization `t-<tenant id>` |
+
+   For an identity provider linked to another organization, open that organization and unlink `idp-<tenant id>` under Identity providers.
+4. Repeat the cancel. The log names every account it finds in one go, so one round is usually enough.
+
+Do not delete the tenant's organization or its database rows by hand: the cancel needs neither, and a row deleted by hand has no audit entry.
 
 ## Rolling out group sync (ADR-004-E5, I4)
 

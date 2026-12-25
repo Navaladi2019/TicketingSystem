@@ -1,0 +1,96 @@
+# sh bench/adr019-sp2/run.sh sweepcells, 2026-12-21, 20,000 records per tenant. Counts, not timings. Of each pair of write lines, read the second.
+RESULT sameday side page=1 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=2 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=3 rows=500 index_rows=500 fired_probes=500 buffers=1512 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=4 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=5 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=6 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=7 rows=500 index_rows=500 fired_probes=500 buffers=1512 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=8 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=9 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=10 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=11 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=12 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=13 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=14 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=15 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=16 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=17 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=18 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=19 rows=500 index_rows=500 fired_probes=500 buffers=1510 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=20 rows=500 index_rows=500 fired_probes=500 buffers=1511 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side page=21 rows=0 index_rows=0 fired_probes=0 buffers=3 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT sameday side TOTAL pages=21 index_rows=10000 fired_probes=10000 buffers=30210
+RESULT sameday side next_run rows=0 index_rows=10000 fired_probes=10000 buffers=40132
+RESULT sameday slot page=1 rows=500 index_rows=10000 fired_probes=10000 buffers=30149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=2 rows=500 index_rows=9500 fired_probes=9500 buffers=28649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=3 rows=500 index_rows=9000 fired_probes=9000 buffers=27149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=4 rows=500 index_rows=8500 fired_probes=8500 buffers=25649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=5 rows=500 index_rows=8000 fired_probes=8000 buffers=24149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=6 rows=500 index_rows=7500 fired_probes=7500 buffers=22649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=7 rows=500 index_rows=7000 fired_probes=7000 buffers=21149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=8 rows=500 index_rows=6500 fired_probes=6500 buffers=19649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=9 rows=500 index_rows=6000 fired_probes=6000 buffers=18149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=10 rows=500 index_rows=5500 fired_probes=5500 buffers=16649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=11 rows=500 index_rows=5000 fired_probes=5000 buffers=15149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=12 rows=500 index_rows=4500 fired_probes=4500 buffers=13649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=13 rows=500 index_rows=4000 fired_probes=4000 buffers=12149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=14 rows=500 index_rows=3500 fired_probes=3500 buffers=10649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=15 rows=500 index_rows=3000 fired_probes=3000 buffers=9149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=16 rows=500 index_rows=2500 fired_probes=2500 buffers=7649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=17 rows=500 index_rows=2000 fired_probes=2000 buffers=6149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=18 rows=500 index_rows=1500 fired_probes=1500 buffers=4649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=19 rows=500 index_rows=1000 fired_probes=1000 buffers=3149 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=20 rows=500 index_rows=500 fired_probes=500 buffers=1649 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot page=21 rows=0 index_rows=0 fired_probes=0 buffers=148 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT sameday slot TOTAL pages=21 index_rows=105000 fired_probes=105000 buffers=318128
+RESULT sameday slot next_run rows=0 index_rows=10000 fired_probes=10000 buffers=40150
+RESULT settle side records=500 buffers=90148 per_record=180
+RESULT settle slot records=500 buffers=116695 per_record=233
+RESULT write date_changed index=without updates=1000 buffers=40746 wal_records=14329 wal_bytes=2288716
+RESULT write date_changed index=without updates=1000 buffers=40484 wal_records=14107 wal_bytes=1870800
+RESULT write list_at_changed index=without updates=1000 buffers=40494 wal_records=14109 wal_bytes=1871542
+RESULT write list_at_changed index=without updates=1000 buffers=40480 wal_records=14105 wal_bytes=1862576
+RESULT sameday slot+index page=1 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=2 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=3 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=4 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=5 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=6 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=7 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=8 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=9 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=10 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=11 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=12 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=13 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=14 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=15 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=16 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=17 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=18 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=19 rows=500 index_rows=500 fired_probes=500 buffers=1508 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=20 rows=500 index_rows=500 fired_probes=500 buffers=1509 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index page=21 rows=0 index_rows=0 fired_probes=0 buffers=3 heap_fetches=0 index=sp2_records_px_ts_1_id sort=""
+RESULT sameday slot+index TOTAL pages=21 index_rows=10000 fired_probes=10000 buffers=30176
+RESULT sameday slot+index next_run rows=0 index_rows=10000 fired_probes=10000 buffers=40098
+RESULT settle slot records=500 buffers=88045 per_record=176
+RESULT write date_changed index=with updates=1000 buffers=43425 wal_records=15124 wal_bytes=2044134
+RESULT write date_changed index=with updates=1000 buffers=43502 wal_records=15113 wal_bytes=1999286
+RESULT write list_at_changed index=with updates=1000 buffers=43516 wal_records=15141 wal_bytes=1977888
+RESULT write list_at_changed index=with updates=1000 buffers=43516 wal_records=15141 wal_bytes=1977888
+RESULT size records=20000 records_px_ts_1_grp bytes=2637824
+RESULT size records=20000 records_px_ts_1_plain bytes=2351104
+RESULT size records=20000 sp2_records_px_ts_1_id bytes=1728512
+RESULT pastfired side count fired=2500 index_rows=12501 fired_probes=12501 buffers=37649 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired side page fired=2500 index_rows=3000 fired_probes=3000 buffers=9041 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired slot count fired=2500 index_rows=12581 fired_probes=12581 buffers=37903 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT pastfired slot page fired=2500 index_rows=3026 fired_probes=3026 buffers=9127 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT pastfired side count fired=5000 index_rows=15001 fired_probes=15001 buffers=45177 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired side page fired=5000 index_rows=5500 fired_probes=5500 buffers=16566 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired slot count fired=5000 index_rows=15081 fired_probes=15081 buffers=45441 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT pastfired slot page fired=5000 index_rows=5526 fired_probes=5526 buffers=16651 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT pastfired side count fired=9500 index_rows=19501 fired_probes=19501 buffers=58729 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired side page fired=9500 index_rows=10000 fired_probes=10000 buffers=30120 heap_fetches=0 index=rfv_ts_value sort=""
+RESULT pastfired slot count fired=9500 index_rows=19581 fired_probes=19581 buffers=58976 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"
+RESULT pastfired slot page fired=9500 index_rows=10026 fired_probes=10026 buffers=30197 heap_fetches=0 index=records_px_ts_1_plain sort="Incremental Sort"

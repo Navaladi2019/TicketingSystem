@@ -41,7 +41,7 @@ type linkView struct {
 // type exists, the record is of it, and the caller may read it. Every failure
 // is pipeline.ErrNotFound (entitytypes.ErrNotFound for the type).
 func (h *handlers) recordForRead(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, id uuid.UUID) (*pipeline.Record, authz.Row, error) {
-	if _, _, err := h.store.Current(ctx, tx, entity); err != nil {
+	if _, _, err := h.currentType(ctx, tx, p, entity); err != nil {
 		return nil, authz.Row{}, err
 	}
 	rec, err := pipeline.Get(ctx, tx, p.TenantID, id)
@@ -90,10 +90,14 @@ func (h *handlers) commentError(err error) error {
 	return err
 }
 
-func commentBody(c pipeline.Comment) api.Comment {
+// commentBody is a comment as the caller sees it: its author's id and label
+// follow labels (ADR-017-E1 E1-7).
+func commentBody(c pipeline.Comment, labels *personLabels) api.Comment {
+	author := c.AuthorID
+	id, label := labels.show(&author)
 	return api.Comment{
 		Id: c.ID, RecordId: c.RecordID, Visibility: c.Visibility, Body: c.Body,
-		AuthorId: c.AuthorID, CreatedAt: c.CreatedAt.UTC(),
+		AuthorId: id, AuthorLabel: label, CreatedAt: c.CreatedAt.UTC(),
 	}
 }
 
@@ -112,7 +116,7 @@ func (h *handlers) AddRecordComment(ctx context.Context, req api.AddRecordCommen
 	}
 	var resp api.AddRecordComment201JSONResponse
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		if _, _, err := h.store.Current(ctx, tx, req.Entity); err != nil {
+		if _, _, err := h.currentType(ctx, tx, p, req.Entity); err != nil {
 			return err
 		}
 		c, err := h.pipe.AddComment(ctx, tx, pipeline.CommentCommand{
@@ -123,7 +127,8 @@ func (h *handlers) AddRecordComment(ctx context.Context, req api.AddRecordCommen
 			return err
 		}
 		// The key completes in this transaction, with the write (TICK-482).
-		resp = api.AddRecordComment201JSONResponse(commentBody(c))
+		// The caller wrote it, so no label and no lookup (E1-7).
+		resp = api.AddRecordComment201JSONResponse(commentBody(c, &personLabels{caller: p}))
 		return idempotency.CompleteInTx(ctx, tx, resp.VisitAddRecordCommentResponse)
 	})
 	if isNotFound(err) {
@@ -171,7 +176,10 @@ func (h *handlers) ListRecordComments(ctx context.Context, req api.ListRecordCom
 		}
 		after = &pipeline.CommentPos{At: at, ID: cid}
 	}
-	var comments []pipeline.Comment
+	var (
+		comments []pipeline.Comment
+		labels   *personLabels
+	)
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		rec, row, err := h.recordForRead(ctx, tx, p, req.Entity, id)
 		if err != nil {
@@ -181,7 +189,14 @@ func (h *handlers) ListRecordComments(ctx context.Context, req api.ListRecordCom
 		if err != nil {
 			return err
 		}
-		comments, err = pipeline.ListComments(ctx, tx, p.TenantID, id, internal, after, limit+1)
+		if comments, err = pipeline.ListComments(ctx, tx, p.TenantID, id, internal, after, limit+1); err != nil {
+			return err
+		}
+		authors := make([]uuid.UUID, 0, len(comments))
+		for _, c := range comments {
+			authors = append(authors, c.AuthorID)
+		}
+		labels, err = personLabelsFor(ctx, tx, p, authors)
 		return err
 	})
 	if isNotFound(err) {
@@ -192,7 +207,7 @@ func (h *handlers) ListRecordComments(ctx context.Context, req api.ListRecordCom
 	}
 	out := api.CommentList{Items: make([]api.Comment, 0, min(len(comments), limit))}
 	for _, c := range comments[:min(len(comments), limit)] {
-		out.Items = append(out.Items, commentBody(c))
+		out.Items = append(out.Items, commentBody(c, labels))
 	}
 	if len(comments) > limit {
 		last := comments[limit-1]

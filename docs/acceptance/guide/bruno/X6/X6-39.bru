@@ -1,0 +1,29 @@
+meta {
+  name: X6.39 Alice writes it: 403
+  type: http
+  seq: 39
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/access-two-person
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1422-x6-{{x6_run}}-a-put
+  If-Match: {{x6_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

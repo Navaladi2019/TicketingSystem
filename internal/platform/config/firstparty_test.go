@@ -25,3 +25,15 @@ func TestFirstPartyClients(t *testing.T) {
 		}
 	}
 }
+
+// ADR-017 D16: nava-core and nava-onboard refuse to start when the first-party
+// list names the portal's reserved client id.
+func TestFirstPartyClientsRefusesThePortalClientID(t *testing.T) {
+	t.Parallel()
+	for _, v := range []string{"nava-portal", "nava-web,nava-portal"} {
+		cfg, err := config.Load(env(map[string]string{"NAVA_FIRST_PARTY_CLIENTS": v}))
+		if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS") || !strings.Contains(err.Error(), "nava-portal") {
+			t.Errorf("%q: cfg=%v err=%v, want an error naming the variable and the id", v, cfg.FirstPartyClients, err)
+		}
+	}
+}

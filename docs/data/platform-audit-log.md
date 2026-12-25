@@ -44,7 +44,7 @@ No other index. Evidence (postgres 16.10, i7-1260P, 16 threads, 40 GB RAM; [spik
 | 10⁴ (1) | 2.0 MB | 408 kB | 872 kB | Index Only Scan, 0.024 ms, 2 buffers |
 | 10⁵ (10) | 20 MB | 4.2 MB | 8.6 MB | Index Only Scan, 0.021 ms, 3 buffers |
 
-The generic plan stays on `_commit_key` on a never-analysed table, so the check function needs no `force_custom_plan`. Write cost: two B-tree inserts per entry, at tens of entries a day. A subject-history reader (Task C, backlog) adds its own index with `CREATE INDEX CONCURRENTLY` once its `EXPLAIN` asks.
+The generic plan stays on `_commit_key` on a never-analysed table, so the check function needs no `force_custom_plan`. Write cost: two B-tree inserts per entry, at tens of entries a day. S67 shipped a reader of one tenant's history without its own index; when to add one (with `CREATE INDEX CONCURRENTLY`) is in the [decision](../delivery/decisions/2026-12-21-s67-history-index-deferred.md).
 
 ## Guards
 
@@ -97,7 +97,7 @@ flowchart LR
 ```
 
 - **Actor (A3-13).** `Actor` is sealed (unexported field). The only constructors are `OperatorActor(identity.Operator)`, which stores `operator:<PrincipalID>` and refuses an empty sub, one over 255 bytes, or one with control, space or invalid UTF-8 characters, and `Onboarding()`, which stores `onboarding`. The zero `Actor` is refused. No request field can set the actor.
-- **Detail (A3-12).** `Change{Before, After Detail}`. `Detail` is sealed to `RegistryDetail{client_id, display_name, kind, state}` and `TenantDetail{state, issuer, org_id, idp_aliases, email_domains, admin_group_id, auditor_group_id}`; a nil side is `{}` (create, delete), and the zero `Change` stores NULL. Only those two types (value or non-nil pointer) are encoded: a type declared elsewhere that embeds one, and so satisfies `Detail`, is refused before SQL. The detail type must match the subject type. It is stored as the `jsondiff` patch and passes `secrets.Check` on the config domain, so secret shapes (AWS keys, JWTs, PEM, tokens) and URL userinfo are refused. No field holds an email address, a secret or a token; a reflection test enforces it.
+- **Detail (A3-12).** `Change{Before, After Detail}`. `Detail` is sealed to `RegistryDetail{client_id, display_name, kind, state}` and `TenantDetail{state, issuer, org_id, idp_aliases, email_domains, freed_email_domains, admin_group_id, auditor_group_id}`; a nil side is `{}` (create, delete), and the zero `Change` stores NULL. Only those two types (value or non-nil pointer) are encoded: a type declared elsewhere that embeds one, and so satisfies `Detail`, is refused before SQL. The detail type must match the subject type. It is stored as the `jsondiff` patch and passes `secrets.Check` on the config domain, so secret shapes (AWS keys, JWTs, PEM, tokens) and URL userinfo are refused. No field holds an email address, a secret or a token; a reflection test enforces it.
 - **Errors.** `ErrInvalidEntry` (caller bug), `*secrets.ErrSecretInDiff`, `ErrDuplicateEntry` (joined to the 23505). Every refusal happens before any statement reaches the transaction.
 
 ## Who may name the table (A3-8)

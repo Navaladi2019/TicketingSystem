@@ -1,0 +1,21 @@
+meta {
+  name: S70.66 disableExternalUser 404: an unknown person
+  type: http
+  seq: 66
+}
+
+post {
+  url: {{core_url}}/api/v1/external-users/00000000-0000-4000-8000-0000000000ff:disable
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

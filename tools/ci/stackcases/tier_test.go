@@ -80,7 +80,7 @@ func TestBadTierFailsLoudly(t *testing.T) {
 // isolation and confinement cases) must never be smoke: a fast run would then
 // look like it covered them, and AR-TICK-652-01 says they run on full runs.
 func TestRealSmokeTier(t *testing.T) {
-	want := []string{"dependencies", "healthy", "identity", "smoke", "temporal", "temporal_health", "worker"}
+	want := []string{"dependencies", "healthy", "identity", "smoke", "temporal", "temporal_env", "temporal_health", "worker"}
 	out, code := run(t, filepath.Join("..", "..", "..", "deploy", "compose", "test", "cases"), nil, "registry")
 	if code != 0 {
 		t.Fatalf("registry failed (%d): %s", code, out)

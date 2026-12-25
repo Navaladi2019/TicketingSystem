@@ -48,19 +48,22 @@ func (e *ErrFieldNotWritable) Error() string {
 	return "authz: fields not writable: " + strings.Join(e.Fields, ", ")
 }
 
-// Readable reports whether p may read field under pol.
+// Readable reports whether p may read field under pol. For an outside user
+// the field must also be on the read list BindExternal bound (ADR-017 D9).
 func Readable(pol *Policy, p identity.Principal, field string) bool {
-	return admits(pol, p, field, func(m Mask) Subject { return m.Read })
+	return externalAdmits(pol, p, field, false) && admits(pol, p, field, func(m Mask) Subject { return m.Read })
 }
 
-// Writable reports whether p may write field under pol.
+// Writable reports whether p may write field under pol. For an outside user
+// the field must also be on the write list BindExternal bound (ADR-017 D9).
 func Writable(pol *Policy, p identity.Principal, field string) bool {
-	return admits(pol, p, field, func(m Mask) Subject { return m.Write })
+	return externalAdmits(pol, p, field, true) && admits(pol, p, field, func(m Mask) Subject { return m.Write })
 }
 
 // Shape returns data without the top-level properties p may not read. It
 // never mutates data: the result is a new map that shares the values data
-// holds. A nil data is nil.
+// holds. A nil data is nil. For an outside user every property that is not
+// readable goes, masked or simply not listed.
 func Shape(pol *Policy, p identity.Principal, data map[string]any) map[string]any {
 	if data == nil {
 		return nil
@@ -68,6 +71,13 @@ func Shape(pol *Policy, p identity.Principal, data map[string]any) map[string]an
 	out := maps.Clone(data)
 	for _, f := range MaskedFields(pol, p) {
 		delete(out, f)
+	}
+	if p.Kind == identity.PrincipalKindExternal {
+		for f := range out {
+			if !Readable(pol, p, f) {
+				delete(out, f)
+			}
+		}
 	}
 	return out
 }

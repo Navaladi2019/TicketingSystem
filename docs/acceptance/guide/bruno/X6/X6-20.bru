@@ -1,0 +1,20 @@
+meta {
+  name: X6.20 Alice lists: 403
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/access-change-requests
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

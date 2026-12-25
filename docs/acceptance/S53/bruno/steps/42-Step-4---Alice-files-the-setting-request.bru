@@ -1,0 +1,28 @@
+meta {
+  name: 42 Step 4 - Alice files the setting request
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{core_url}}/api/v1/access-change-requests
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice}}
+  Idempotency-Key: s53-{{run}}-off-file
+}
+
+body:json {
+  {
+    "kind": "setting",
+    "setting_value": false
+  }
+}
+
+tests {
+  test('HTTP 201', () => expect(res.getStatus()).to.eql(201));
+  bru.setVar('off', res.getBody().id);
+}

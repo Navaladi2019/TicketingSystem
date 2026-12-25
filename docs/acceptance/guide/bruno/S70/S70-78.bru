@@ -1,0 +1,24 @@
+meta {
+  name: S70.78 createPortalAddress 401: no token
+  type: http
+  seq: 78
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/portal-addresses
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id":"00000000-0000-4000-8000-0000000000a1","slug":"{{s70_run}}"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

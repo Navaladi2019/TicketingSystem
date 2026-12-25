@@ -23,6 +23,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
@@ -126,8 +127,8 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		opts = append(opts, server.WithConsole(console))
 	}
 	public, err := server.NewHandler(log, tel, resolver, paths, append(opts, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
-		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev), server.WithCategoriesEnabled(cfg.CategoriesEnabled),
-		server.WithFirstPartyClients(cfg.FirstPartyClients))...)
+		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithChangeRequestTTL(cfg.ACL.ChangeRequestTTL), server.WithDevOrigins(cfg.Dev), server.WithCategoriesEnabled(cfg.CategoriesEnabled), server.WithPortalNewCodesPerDay(cfg.PortalNewCodesPerDay),
+		server.WithFirstPartyClients(cfg.FirstPartyClients), server.WithPortal(portalsession.Config(cfg.Portal)))...)
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err
