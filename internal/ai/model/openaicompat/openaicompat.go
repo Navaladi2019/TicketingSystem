@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -94,6 +96,11 @@ func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatRe
 	if err != nil {
 		return none, model.NewError(model.CodeBadRequest, nil)
 	}
+	// Once the headers are on the wire the provider may work, and bill, so a
+	// call that ends without a readable answer reports the input estimate.
+	unanswered := model.ChatResponse{Usage: req.Usage(0, 0, 0)}
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
 	ctx = telemetry.WithRoute(telemetry.WithoutRedirects(ctx), route)
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
@@ -108,7 +115,11 @@ func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatRe
 	}
 	hresp, err := client.Do(hreq)
 	if err != nil {
-		return none, transportError(ctx, err)
+		perr := transportError(ctx, err)
+		if sent.Load() && !errors.Is(perr, model.ErrEndpointRefused) {
+			return unanswered, perr
+		}
+		return none, perr
 	}
 	defer func() { _ = hresp.Body.Close() }()
 	if perr := statusError(hresp.StatusCode); perr != nil {
@@ -116,14 +127,14 @@ func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatRe
 	}
 	body, err := io.ReadAll(io.LimitReader(hresp.Body, model.MaxResponseBytes+1))
 	if err != nil {
-		return none, transportError(ctx, err)
+		return unanswered, transportError(ctx, err)
 	}
 	if len(body) > model.MaxResponseBytes {
-		return none, model.NewError(model.CodeTooLarge, nil)
+		return unanswered, model.NewError(model.CodeTooLarge, nil)
 	}
 	resp, ok := decode(body, req)
 	if !ok {
-		return none, model.NewError(model.CodeUpstream, nil)
+		return resp, model.NewError(model.CodeUpstream, nil)
 	}
 	if err := req.CheckResponse(resp); err != nil {
 		return resp, asProviderError(err)

@@ -17,23 +17,28 @@ const (
 	// maxPrice keeps Cost far from overflow: 1000 currency units per million
 	// tokens.
 	maxPrice = 1_000_000_000
-	// MaxReportedTokens is the largest token count Cost accepts; a provider
-	// that reports more is not believed.
-	MaxReportedTokens = 1 << 31
+	// maxReportedTokens is the largest token count a provider is believed on.
+	maxReportedTokens = 1 << 31
 )
 
 // EstimateTokens estimates the tokens in n bytes of text, rounded up.
 func EstimateTokens(n int) int { return (n + bytesPerToken - 1) / bytesPerToken }
+
+// Size is the bytes of the message that a model reads or writes.
+func (m Message) Size() int {
+	n := len(m.Text) + len(m.ToolCallID)
+	for _, c := range m.ToolCalls {
+		n += len(c.ID) + len(c.Name) + len(c.Arguments)
+	}
+	return n
+}
 
 // EstimateInputTokens estimates the input tokens of everything the request
 // sends. The provider's own count differs by some percent.
 func (r ChatRequest) EstimateInputTokens() int {
 	n := len(r.OutputSchema)
 	for _, m := range r.Messages {
-		n += messageOverhead + len(m.Text) + len(m.ToolCallID)
-		for _, c := range m.ToolCalls {
-			n += len(c.ID) + len(c.Name) + len(c.Arguments)
-		}
+		n += messageOverhead + m.Size()
 	}
 	for _, t := range r.Tools {
 		n += len(t.Name) + len(t.Description) + len(t.Parameters)
@@ -147,8 +152,30 @@ func compile(raw json.RawMessage) (*jsonschema.Schema, error) {
 	return c.Compile(url)
 }
 
-// Cost is the price of a call in micro-units, rounded up. Token counts are at
-// most MaxReportedTokens.
+// Usage prices one attempt from the token counts the provider reported, zero
+// for a count it did not. A missing or implausible count is replaced by an
+// estimate, so that no attempt looks free to the cost cap. outputBytes is the
+// size of the answer received.
+func (r ChatRequest) Usage(input, output int64, outputBytes int) Usage {
+	var u Usage
+	count := func(reported int64, estimate int) int64 {
+		if PlausibleTokens(reported) && (reported > 0 || estimate == 0) {
+			return reported
+		}
+		u.Estimated = true
+		return int64(estimate)
+	}
+	u.InputTokens = count(input, r.EstimateInputTokens())
+	u.OutputTokens = count(output, EstimateTokens(outputBytes))
+	u.CostMicros = r.Model.Price.Cost(u.InputTokens, u.OutputTokens)
+	return u
+}
+
+// PlausibleTokens reports whether a provider's token count can be believed.
+func PlausibleTokens(n int64) bool { return n >= 0 && n <= maxReportedTokens }
+
+// Cost is the price of a call in micro-units, rounded up, for plausible token
+// counts.
 func (p Price) Cost(input, output int64) int64 {
 	const perMillion = 1_000_000
 	return (input*p.Input + output*p.Output + perMillion - 1) / perMillion

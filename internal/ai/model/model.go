@@ -21,7 +21,9 @@ const (
 // Provider sends one chat turn to a model.
 //
 // Every error is a *ProviderError. A response returned with an error carries
-// at most Usage, because a failed attempt is still paid for (RFC-030 D6).
+// Usage alone: a failed attempt the provider may bill still counts towards the
+// cost cap (RFC-030 D6). Usage is zero when the request was never sent, the
+// endpoint was refused or the provider answered with an error status.
 // When ctx ends, Chat stops the call and returns.
 type Provider interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)
@@ -118,8 +120,8 @@ type Usage struct {
 	OutputTokens int64
 	// CostMicros is in micro-units of the billing currency, rounded up.
 	CostMicros int64
-	// Estimated is set when the provider reported no usage and the token
-	// counts are the platform's own estimate.
+	// Estimated is set when a token count is the platform's own estimate,
+	// because the provider reported none or an implausible one.
 	Estimated bool
 }
 

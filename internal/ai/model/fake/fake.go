@@ -32,7 +32,7 @@ type Expect struct {
 }
 
 // Reply is the scripted answer: Error, or else Text and ToolCalls. A zero
-// Finish follows from ToolCalls, and zero tokens are reported as estimates.
+// Finish follows from ToolCalls, and a zero token count becomes an estimate.
 type Reply struct {
 	Text         string             `json:"text,omitempty"`
 	ToolCalls    []ToolCall         `json:"tool_calls,omitempty"`
@@ -122,9 +122,7 @@ func (e Expect) mismatch(req model.ChatRequest) string {
 
 func (r Reply) response(req model.ChatRequest) model.ChatResponse {
 	resp := model.ChatResponse{Message: model.Message{Role: model.RoleAssistant, Text: r.Text}, Finish: r.Finish}
-	n := len(r.Text)
 	for _, c := range r.ToolCalls {
-		n += len(c.Name) + len(c.Arguments)
 		resp.Message.ToolCalls = append(resp.Message.ToolCalls, model.ToolCall(c))
 	}
 	resp.ToolCalls = resp.Message.ToolCalls
@@ -134,12 +132,7 @@ func (r Reply) response(req model.ChatRequest) model.ChatResponse {
 			resp.Finish = model.FinishToolCalls
 		}
 	}
-	u := model.Usage{InputTokens: r.InputTokens, OutputTokens: r.OutputTokens}
-	if u == (model.Usage{}) {
-		u = model.Usage{InputTokens: int64(req.EstimateInputTokens()), OutputTokens: int64(model.EstimateTokens(n)), Estimated: true}
-	}
-	u.CostMicros = req.Model.Price.Cost(u.InputTokens, u.OutputTokens)
-	resp.Usage = u
+	resp.Usage = req.Usage(r.InputTokens, r.OutputTokens, resp.Message.Size())
 	return resp
 }
 
@@ -180,10 +173,14 @@ func (p *Provider) Chat(ctx context.Context, req model.ChatRequest) (model.ChatR
 		p.t.Errorf("fake model: unexpected request: %s", seen[len(seen)-1])
 		return model.ChatResponse{}, model.NewError(model.CodeBadRequest, nil)
 	}
-	if reply.Error != "" {
+	resp := reply.response(req)
+	switch reply.Error {
+	case "":
+	case model.CodeSchema: // an answer came, but a malformed one
+		return model.ChatResponse{Usage: resp.Usage}, model.NewError(reply.Error, nil)
+	default:
 		return model.ChatResponse{}, model.NewError(reply.Error, nil)
 	}
-	resp := reply.response(req)
 	if err := req.CheckResponse(resp); err != nil {
 		return model.ChatResponse{Usage: resp.Usage}, err
 	}

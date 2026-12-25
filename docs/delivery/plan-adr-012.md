@@ -232,7 +232,8 @@ type ChatResponse struct {
 
 Settled while building P13-11 (Technical Lead, TICK-1349, 2026-12-25):
 
-- **`Usage.Estimated`** is true when the provider reported no usage. The token counts are then our own estimate, so the call does not look free to the cost cap.
+- **`Usage.Estimated`** is true when a token count is our own estimate, because the provider reported none or an implausible one. The call then does not look free to the cost cap.
+- **Failed calls** return their `Usage` with the error when the provider may have billed them: once the request is sent, on a timeout, a cancellation, a dropped connection or any failure after a 200. It is zero for a call never sent, a refused endpoint or a non-200 status.
 - **Response cap:** 1 MiB per call. A larger response is `too_large`.
 - **Cancelled call:** `timeout`, matching `context.Canceled` with `errors.Is`, and not retryable. A passed deadline is also `timeout`, and is retryable.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,7 +75,7 @@ const (
 // database role) and the pgx.* keys.
 func spanAttributeAllowed(kv attribute.KeyValue) bool {
 	switch kv.Key {
-	case "server.address", // nava-core (otelhttp.WithServerName), or the database host from config
+	case "server.address", // nava-core (otelhttp.WithServerName), or the database host from config; see filteredSpan.Attributes
 		"http.request.method", // standard methods, else _OTHER
 		"http.response.status_code",
 		"http.response.body.size",
@@ -224,14 +225,25 @@ func (s filteredSpan) Name() string {
 	switch scope := s.InstrumentationScope().Name; {
 	case scope == otelpgxScope:
 		return dbSpanName(name)
-	case scope == otelhttpScope && s.SpanKind() == trace.SpanKindClient:
+	case s.outboundClient():
 		return outboundSpanName(name)
 	}
 	return name
 }
 
+// Attributes drops server.address from an outbound client span as well: a
+// tenant or a third party can choose that host. The route in the span's name
+// says which call it was.
 func (s filteredSpan) Attributes() []attribute.KeyValue {
-	return filterAttributes(s.ReadOnlySpan.Attributes())
+	kvs := filterAttributes(s.ReadOnlySpan.Attributes())
+	if s.outboundClient() {
+		kvs = slices.DeleteFunc(kvs, func(kv attribute.KeyValue) bool { return kv.Key == semconv.ServerAddressKey })
+	}
+	return kvs
+}
+
+func (s filteredSpan) outboundClient() bool {
+	return s.InstrumentationScope().Name == otelhttpScope && s.SpanKind() == trace.SpanKindClient
 }
 
 func (s filteredSpan) Events() []sdktrace.Event {
@@ -288,6 +300,25 @@ func httpServerMetricsView() sdkmetric.View {
 				"http.route", // the ServeMux pattern's path, never the raw path
 				"url.scheme",
 				"network.protocol.name", // network.protocol.version is client-chosen (HTTP/1.0 to 1.9)
+				"error.type",
+			),
+			ExemplarReservoirProviderSelector: traceOnlyExemplars,
+		},
+	)
+}
+
+// httpClientMetricsView is the same for the otelhttp client metrics. It leaves
+// out server.address and server.port: a tenant or a third party can choose
+// them, so they could hold a secret, and each new host would add series.
+func httpClientMetricsView() sdkmetric.View {
+	return sdkmetric.NewView(
+		sdkmetric.Instrument{Name: "http.client.*"},
+		sdkmetric.Stream{
+			AttributeFilter: attribute.NewAllowKeysFilter(
+				"http.request.method",
+				"http.response.status_code",
+				"url.scheme",
+				"network.protocol.name", // network.protocol.version is the server's choice
 				"error.type",
 			),
 			ExemplarReservoirProviderSelector: traceOnlyExemplars,

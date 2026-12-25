@@ -48,6 +48,8 @@ type responseFormat struct {
 	JSONSchema wireSchema `json:"json_schema"`
 }
 
+// wireSchema leaves strict off: strict mode takes only a subset of JSON Schema,
+// and ChatRequest.CheckResponse checks the answer anyway.
 type wireSchema struct {
 	Name   string          `json:"name"`
 	Strict bool            `json:"strict"`
@@ -59,7 +61,7 @@ type wireResponse struct {
 		Message      wireMessage `json:"message"`
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *struct {
+	Usage struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
 		CompletionTokens int64 `json:"completion_tokens"`
 	} `json:"usage"`
@@ -86,48 +88,39 @@ func encode(req model.ChatRequest) ([]byte, error) {
 		out.Tools = append(out.Tools, wireTool{Type: "function", Function: wireFunction(t)})
 	}
 	if req.OutputSchema != nil {
-		out.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: wireSchema{Name: "output", Strict: true, Schema: req.OutputSchema}}
+		out.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: wireSchema{Name: "output", Strict: false, Schema: req.OutputSchema}}
 	}
 	return json.Marshal(out)
 }
 
-// decode reads a 200 body. ok is false when it is not a chat completion.
+// decode reads a 200 body. ok is false when it is not a chat completion; resp
+// then holds only Usage.
 func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok bool) {
 	var in wireResponse
-	if json.Unmarshal(body, &in) != nil || len(in.Choices) == 0 {
-		return resp, false
-	}
-	choice := in.Choices[0]
-	resp.Message.Role = model.RoleAssistant
-	if choice.Message.Content != nil {
-		resp.Message.Text = *choice.Message.Content
-	}
-	outputBytes := len(resp.Message.Text)
-	for _, c := range choice.Message.ToolCalls {
-		call := model.ToolCall{ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments)}
-		if len(call.Arguments) == 0 { // how some servers spell "no arguments"
-			call.Arguments = json.RawMessage(`{}`)
+	err := json.Unmarshal(body, &in)
+	if len(in.Choices) > 0 {
+		choice := in.Choices[0]
+		resp.Message.Role = model.RoleAssistant
+		if choice.Message.Content != nil {
+			resp.Message.Text = *choice.Message.Content
 		}
-		outputBytes += len(call.Name) + len(call.Arguments)
-		resp.Message.ToolCalls = append(resp.Message.ToolCalls, call)
-	}
-	resp.ToolCalls = resp.Message.ToolCalls
-	resp.Finish = finish(choice.FinishReason, len(resp.ToolCalls) > 0)
-
-	// A provider that reports nothing must not look free to the cost cap.
-	u := model.Usage{InputTokens: int64(req.EstimateInputTokens()), OutputTokens: int64(model.EstimateTokens(outputBytes)), Estimated: true}
-	if in.Usage != nil && (in.Usage.PromptTokens != 0 || in.Usage.CompletionTokens != 0) {
-		u = model.Usage{InputTokens: in.Usage.PromptTokens, OutputTokens: in.Usage.CompletionTokens}
-		if !plausible(u.InputTokens) || !plausible(u.OutputTokens) {
-			return model.ChatResponse{}, false
+		for _, c := range choice.Message.ToolCalls {
+			call := model.ToolCall{ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments)}
+			if len(call.Arguments) == 0 { // how some servers spell "no arguments"
+				call.Arguments = json.RawMessage(`{}`)
+			}
+			resp.Message.ToolCalls = append(resp.Message.ToolCalls, call)
 		}
+		resp.ToolCalls = resp.Message.ToolCalls
+		resp.Finish = finish(choice.FinishReason, len(resp.ToolCalls) > 0)
 	}
-	u.CostMicros = req.Model.Price.Cost(u.InputTokens, u.OutputTokens)
-	resp.Usage = u
+	resp.Usage = req.Usage(in.Usage.PromptTokens, in.Usage.CompletionTokens, resp.Message.Size())
+	if err != nil || len(in.Choices) == 0 ||
+		!model.PlausibleTokens(in.Usage.PromptTokens) || !model.PlausibleTokens(in.Usage.CompletionTokens) {
+		return model.ChatResponse{Usage: resp.Usage}, false
+	}
 	return resp, true
 }
-
-func plausible(tokens int64) bool { return tokens >= 0 && tokens <= model.MaxReportedTokens }
 
 func finish(reason string, calls bool) model.FinishReason {
 	if calls { // some servers say "stop"
