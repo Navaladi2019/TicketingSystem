@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
@@ -18,20 +19,26 @@ import (
 const inputsPointer = "/inputs"
 
 // ValidateInputs checks values, as encoding/json decodes them, against every
-// keyword of the action's params, format included. The Inputs it returns are
-// empty when there is any problem. Problems point to "/inputs/<name>" or
+// keyword of the action's params, format included. An id given to a "format":
+// "uuid" input is put in lower case, as records hold it. The Inputs it returns
+// are empty when there is any problem. U+0000 and a number over the limit are
+// reported before anything else is checked. Problems point to "/inputs/<name>" or
 // below and are ordered as Parse's are. Whether an id names someone of this
 // tenant is the caller's check, on InputReferences.
 func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
-	if values == nil {
-		values = map[string]any{}
-	}
 	var bad problems
-	storableNumbers(values, inputsPointer, &bad)
+	storable(values, inputsPointer, &bad)
 	if len(bad.list) > 0 {
 		return Inputs{}, bad.list // the library would expand such a number
 	}
-	if err := a.schema.Validate(values); err != nil {
+	given := make(map[string]any, len(values)) // the caller's map stays as it is
+	maps.Copy(given, values)
+	for _, in := range a.Inputs {
+		if s, ok := given[in.Name].(string); ok && in.uuid {
+			given[in.Name] = lowerID(s)
+		}
+	}
+	if err := a.schema.Validate(given); err != nil {
 		ve, ok := errors.AsType[*jsonschema.ValidationError](err)
 		if !ok {
 			bad.add(inputsPointer, RuleType) // not a JSON value
@@ -42,23 +49,33 @@ func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
 	if len(bad.list) > 0 {
 		return Inputs{}, bad.list
 	}
-	return Inputs{values: maps.Clone(values)}, nil
+	return Inputs{values: given}, nil
 }
 
-// storableNumbers refuses every number storable refuses.
-func storableNumbers(v any, at string, bad *problems) {
+// storable refuses what a schema lets through but a record can't take: U+0000
+// in a string or a member name, which jsonb doesn't hold, and every number
+// comparableNumber refuses. A name is reported at the object that holds it.
+func storable(v any, at string, bad *problems) {
 	switch v := v.(type) {
+	case string:
+		if strings.ContainsRune(v, 0) {
+			bad.add(at, RuleFormat)
+		}
 	case json.Number:
-		if !storable(string(v)) {
+		if !comparableNumber(string(v)) {
 			bad.add(at, RuleRange)
 		}
 	case []any:
 		for i, x := range v {
-			storableNumbers(x, at+"/"+strconv.Itoa(i), bad)
+			storable(x, at+"/"+strconv.Itoa(i), bad)
 		}
 	case map[string]any:
 		for k, x := range v {
-			storableNumbers(x, at+"/"+escape(k), bad)
+			if strings.ContainsRune(k, 0) {
+				bad.add(at, RuleFormat)
+				continue // no pointer can name it
+			}
+			storable(x, at+"/"+escape(k), bad)
 		}
 	}
 }

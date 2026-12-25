@@ -117,7 +117,7 @@ func TestParseADRExample(t *testing.T) {
 	if a.Key != "assign_to_person" || a.Description != "Give the record to one person in a team." || a.Title != "" {
 		t.Errorf("action = %+v", a)
 	}
-	want := []Input{{Name: "person", Required: true, Ref: RefPrincipal}, {Name: "team", Required: true, Ref: RefGroup}}
+	want := []Input{{Name: "person", Required: true, Ref: RefPrincipal, uuid: true}, {Name: "team", Required: true, Ref: RefGroup, uuid: true}}
 	if !reflect.DeepEqual(a.Inputs, want) {
 		t.Errorf("Inputs = %+v, want %+v", a.Inputs, want)
 	}

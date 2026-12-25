@@ -22,10 +22,13 @@ flowchart TB
   subgraph run [Run]
     V["ValidateInputs"] --> L2[(look up InputReferences<br/>and Pairs)] --> E["Evaluate"] --> M["Patch"] --> W[write pipeline]
   end
-  C -. "stored version" .-> V
+  C -. "stored version" .-> P2["Parse"] --> V
   H["HiddenFields"] --- C
   H --- E
 ```
+
+**Running an action calls `Parse`, never `Check`.** A stored document must keep
+parsing for good, so a check added later goes into `Check`, never into `Parse`.
 
 ## Format
 
@@ -89,6 +92,17 @@ leaves and 8 levels.
 | `{"member_of": {"groups", "users"}}` | The caller is one of `users`, or is in one of `groups`. 1 to 100 ids in all |
 | `{"in_group_param": {"principal", "group"}}` | The person in the one input is in the team in the other. Both must be required inputs with the matching `x-nava-ref`. The caller of this package looks the pair up and decides who counts as a member (A3-9) |
 
+**Letter case.** Only ids given to an input ignore it. For a top-level input with
+`type: string` and `format: uuid`:
+
+- A `param` leaf (`eq`, `ne`, `in`) and the input's own `enum` ignore letter case.
+- `ValidateInputs` puts the given id in lower case, so `Patch` writes it so too.
+
+All other text is compared exactly, dates and date-times included:
+`2026-02-28T10:00:00Z` and `2026-02-28T10:00:00.0Z` are different. A `field`
+leaf is exact for ids too. Records hold ids in lower case, so `Check` refuses
+capitals there.
+
 Only `field` reads the record. So `Action.HiddenFields` finds every field the
 criteria depend on by name. If the caller's mask hides one of them, `Evaluate`
 is false whatever the rest says (A3-8). Without that check a hidden field would
@@ -107,7 +121,7 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 
 | Rule | When | Pointer |
 |---|---|---|
-| `invalid` | Not JSON in UTF-8, a wrong JSON type, a bad key or name, a length or count outside the tables above, an unknown `op`, a wrong `type` or `format`, a tree over its limits, `param` and `value` in one edit (at `value`), half a surrogate pair, a number PostgreSQL can't store | The member; `""` if it isn't JSON |
+| `invalid` | Not JSON in UTF-8, a wrong JSON type, a bad key or name, a length or count outside the tables above, an unknown `op`, a wrong `type` or `format`, a tree over its limits, `param` and `value` in one edit (at `value`), half a surrogate pair, a number over the limit below | The member; `""` if it isn't JSON |
 | `required` | A required member is missing. An edit with neither `param` nor `value` reports `value` | Where the member would be |
 | `unknown_member` | A member the format lacks | That member |
 | `unsupported_keyword` | The same, in `params` or an input schema | That keyword |
@@ -125,19 +139,38 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 | `not_available` | `linked`, `link`, `unlink`, another side effect, another `x-nava-ref`, anything in `rule_sets`, `finished_states` or `paused_states` | The refused member |
 
 Bytes that have no single meaning (not JSON, a repeated member, `\u0000`, half a
-surrogate pair, a number that can't be stored, nesting or a name over its limit)
+surrogate pair, a number over its limit, nesting or a name over its limit)
 are reported alone. The rest is checked once they are gone.
+
+**Numbers** must be within the range of a float64, with an exponent from -308 to
+308 and at most 1,000 characters. This limit is ours, so that Go compares them
+safely. PostgreSQL's `jsonb` holds larger ones.
 
 `Document.Check` compares with the record type and with what the caller looked up:
 
 | Rule | When |
 |---|---|
 | `unknown_field`, `secret_field` | An edit or a criterion names a field the type lacks, or a secret one |
-| `unknown_state` | A literal set on the state field, or an `enum` value of the input that sets it, isn't a state of the type. `null` isn't one either |
+| `unknown_state` | A literal set on the state field, an `enum` value of the input that sets it, or a literal that a `field` leaf compares the state with, isn't a state of the type. `null` isn't one either |
 | `invalid_value` | A literal's JSON type doesn't fit the field. Only edits are checked; a criterion of another type is never equal |
-| `unknown_reference` | An id in `member_of`, or a literal on the type's team or person fields, isn't this tenant's. The answer is the same for another tenant's |
+| `unknown_reference` | One of the ids listed below isn't this tenant's. The answer is the same for another tenant's |
+| `required_reference_input` | An input sets the type's team field without `x-nava-ref: group`, or a person field without `x-nava-ref: principal`. The input may be optional. Points to the edit's `param` |
 | `unknown_workflow` | The workflow isn't this tenant's, or belongs to another record type |
+
+The ids that `References` lists and `Check` looks for:
+
+| Where | `null` | Capitals |
+|---|---|---|
+| `member_of` | Refused by `Parse` | Allowed |
+| A literal set on a team or person field | Allowed: it clears the field | Allowed |
+| A literal that a `field` leaf compares a team or person field with | Allowed: "nobody" | `unknown_reference` |
+| A literal that a `param` leaf compares an `x-nava-ref` input with, or a value of that input's `enum` | `unknown_reference`: an input is never `null` | Allowed |
+
+For state, team and person, a `field` leaf counts only if its path is exactly
+that field. A problem in an `in` list points to the one value.
 
 `Action.ValidateInputs` points to `/inputs/<name>` or below, with `unknown_input`,
 `required`, `type` (also for `null`), `enum`, `format`, `length`, `range` or
-`items`.
+`items`. `\u0000` in a string is `format`, at any depth; in a member name it is
+`format` at the object that holds the name. That and a number over the limit
+(`range`) are reported alone, as in `Parse`.

@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"math/big"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -25,12 +28,26 @@ func refKindOf(column string) RefKind {
 }
 
 // References lists the teams, people and workflows the document names: in
-// member_of, in start_workflow, and as literals set on the type's team and
-// person fields. A literal there that is no id at all is left to Check.
+// member_of, in start_workflow, as literals that the type's team and person
+// fields are set to or compared with, and as literals an x-nava-ref input is
+// compared with or limited to. One that is no id at all is left to Check.
 func (d *Document) References(t *metadata.Compiled) References {
 	var out References
 	columns := t.FixedColumns()
+	add := func(kind RefKind, literal json.RawMessage) {
+		id, ok := condition.ParseID(asString(literal))
+		switch {
+		case !ok:
+		case kind == RefGroup:
+			out.Groups = append(out.Groups, id)
+		case kind == RefPrincipal:
+			out.Principals = append(out.Principals, id)
+		}
+	}
 	for _, a := range d.Actions {
+		for _, l := range a.compared(columns) {
+			add(l.kind, l.value)
+		}
 		if a.Criteria != nil {
 			a.Criteria.Leaves(func(_ string, leaf condition.Node) {
 				if leaf.MemberOf != nil {
@@ -40,16 +57,7 @@ func (d *Document) References(t *metadata.Compiled) References {
 			})
 		}
 		for _, e := range a.Edits {
-			id, ok := condition.ParseID(asString(e.Value))
-			if !ok {
-				continue
-			}
-			switch refKindOf(columns[e.Field]) {
-			case RefGroup:
-				out.Groups = append(out.Groups, id)
-			case RefPrincipal:
-				out.Principals = append(out.Principals, id)
-			}
+			add(refKindOf(columns[e.Field]), e.Value)
 		}
 		for _, s := range a.SideEffects {
 			out.Workflows = append(out.Workflows, s.Workflow)
@@ -59,6 +67,69 @@ func (d *Document) References(t *metadata.Compiled) References {
 	slices.Sort(out.Workflows)
 	out.Workflows = slices.Compact(out.Workflows)
 	return out
+}
+
+// comparedLiteral is a literal the criteria compare with a state, team or
+// person, or one that the enum of an x-nava-ref input allows.
+type comparedLiteral struct {
+	at     string // pointer in the action
+	column string // of the field compared with; "" for an input
+	kind   RefKind
+	value  json.RawMessage
+}
+
+// compared lists those literals, each value of an "in" on its own. A path that
+// goes below the field doesn't read its state or id, so it isn't one.
+func (a *Action) compared(columns map[string]string) []comparedLiteral {
+	var out []comparedLiteral
+	add := func(at, column string, kind RefKind, op string, value json.RawMessage) {
+		for ptr, literal := range literals(op, value) {
+			out = append(out, comparedLiteral{at + ptr, column, kind, literal})
+		}
+	}
+	if a.Criteria != nil {
+		a.Criteria.Leaves(func(ptr string, leaf condition.Node) {
+			at := "/criteria" + ptr + "/value"
+			switch {
+			case leaf.Field != nil:
+				column := columns[leaf.Properties()[0].Property]
+				if column != "" && strings.Count(leaf.Field.Path, "/") == 1 {
+					add(at, column, refKindOf(column), leaf.Field.Op, leaf.Field.Value)
+				}
+			case leaf.Param != nil:
+				if kind := a.input(leaf.Param.Name).Ref; kind != "" {
+					add(at, "", kind, leaf.Param.Op, leaf.Param.Value)
+				}
+			}
+		})
+	}
+	for _, in := range a.Inputs {
+		if in.Ref == "" {
+			continue
+		}
+		for i, v := range in.enum {
+			out = append(out, comparedLiteral{fmt.Sprintf("/params/properties/%s/enum/%d", escape(in.Name), i), "", in.Ref, v})
+		}
+	}
+	return out
+}
+
+// literals are the values a leaf compares with, by pointer below its "value":
+// each element for "in", the value itself for the others.
+func literals(op string, value json.RawMessage) iter.Seq2[string, json.RawMessage] {
+	return func(yield func(string, json.RawMessage) bool) {
+		if op != condition.OpIn {
+			yield("", value)
+			return
+		}
+		var list []json.RawMessage
+		_ = json.Unmarshal(value, &list) // Parse accepted it as a list
+		for i, v := range list {
+			if !yield("/"+strconv.Itoa(i), v) {
+				return
+			}
+		}
+	}
 }
 
 func distinctIDs(ids []uuid.UUID) []uuid.UUID {
@@ -112,6 +183,9 @@ func (c checker) action(at string, a *Action) {
 			c.field(at+"/criteria"+ref.Pointer, ref.Property)
 		}
 	}
+	for _, l := range a.compared(c.columns) {
+		c.compared(at+l.at, l)
+	}
 	for i, e := range a.Edits {
 		set := fmt.Sprintf("%s/edits/%d/set", at, i)
 		if !c.field(set+"/field", e.Field) {
@@ -119,6 +193,10 @@ func (c checker) action(at string, a *Action) {
 		}
 		if e.Param == "" {
 			c.literal(set+"/value", e)
+		} else if kind := refKindOf(c.columns[e.Field]); kind != "" {
+			if a.input(e.Param).Ref != kind {
+				c.add(set+"/param", RuleRequiredReferenceInput)
+			}
 		} else if c.columns[e.Field] == metadata.ColumnState {
 			for j, v := range a.input(e.Param).enum {
 				c.state(fmt.Sprintf("%s/params/properties/%s/enum/%d", at, escape(e.Param), j), v)
@@ -153,6 +231,33 @@ func (c checker) field(at, name string) bool {
 	return true
 }
 
+// compared checks a literal of Action.compared. A record's state is never
+// null; its team or person may be, and is held in lower case.
+func (c checker) compared(at string, l comparedLiteral) {
+	switch {
+	case l.column == metadata.ColumnState:
+		c.state(at, l.value)
+	case l.column == "":
+		c.reference(at, l.kind, l.value)
+	case string(l.value) == "null":
+	case asString(l.value) != lowerID(asString(l.value)):
+		c.add(at, RuleUnknownReference)
+	default:
+		c.reference(at, l.kind, l.value)
+	}
+}
+
+// reference checks that a literal is the id of a known team or person.
+func (c checker) reference(at string, kind RefKind, literal json.RawMessage) {
+	known := c.known.Groups
+	if kind == RefPrincipal {
+		known = c.known.Principals
+	}
+	if id, ok := condition.ParseID(asString(literal)); !ok || !known[id] {
+		c.add(at, RuleUnknownReference)
+	}
+}
+
 func (c checker) state(at string, v json.RawMessage) {
 	if s := asString(v); s == "" || !slices.Contains(c.states, s) {
 		c.add(at, RuleUnknownState)
@@ -173,16 +278,8 @@ func (c checker) literal(at string, e Edit) {
 		c.add(at, RuleInvalidValue)
 		return
 	}
-	known := c.known.Groups
-	switch refKindOf(column) {
-	case RefGroup:
-	case RefPrincipal:
-		known = c.known.Principals
-	default:
-		return
-	}
-	if id, ok := condition.ParseID(asString(e.Value)); !ok || !known[id] {
-		c.add(at, RuleUnknownReference)
+	if kind := refKindOf(column); kind != "" {
+		c.reference(at, kind, e.Value)
 	}
 }
 

@@ -45,9 +45,9 @@ func (n *node) member(name string) *node {
 }
 
 // tree reads a document. It returns nil, with the problems in bad, for bytes
-// that are not JSON in UTF-8, and for what PostgreSQL's json column accepts
-// but its jsonb form, which the audit entry is built from, does not: U+0000,
-// a lone surrogate and a number outside storable. A document with any of
+// that are not JSON in UTF-8, for what PostgreSQL's json column accepts but
+// its jsonb form, which the audit entry is built from, does not (U+0000 and a
+// lone surrogate), and for a number outside comparableNumber. A document with any of
 // these, or with a repeated member, has no single meaning, so nothing else
 // about it is checked.
 func tree(b []byte, bad *problems) *node {
@@ -106,7 +106,7 @@ func (r *reader) value(parent *node, token string, level int) *node {
 		for r.i < len(r.b) && bytes.IndexByte([]byte("+-.eE0123456789"), r.b[r.i]) >= 0 {
 			r.i++
 		}
-		if !storable(string(r.b[start:r.i])) {
+		if !comparableNumber(string(r.b[start:r.i])) {
 			r.bad.add(n.pointer(), RuleInvalid)
 		}
 	}
@@ -204,10 +204,10 @@ func (r *reader) str() (s, rule string) {
 	return s, rule
 }
 
-// storable reports whether PostgreSQL's jsonb holds the number and Go's
-// comparisons handle it: within the range of a float64, with an exponent of
-// at most 308 either way, and at most 1,000 characters.
-func storable(number string) bool {
+// comparableNumber reports whether Go compares the number safely and cheaply: it is
+// within the range of a float64, with an exponent of at most 308 either way,
+// and at most 1,000 characters. The limit is ours: jsonb holds larger ones.
+func comparableNumber(number string) bool {
 	if len(number) > 1000 {
 		return false
 	}

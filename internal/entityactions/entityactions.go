@@ -7,7 +7,9 @@
 // Document.References names, and calls Document.Check. Running an action calls
 // Action.ValidateInputs, looks up Action.InputReferences and Action.Pairs, and
 // calls Action.Evaluate and Action.Patch. Both ask Action.HiddenFields whether
-// the criteria read a field the caller may not see (A3-8).
+// the criteria read a field the caller may not see (A3-8). Running calls Parse
+// on the stored bytes but never Check, so a check added later to Check can't
+// stop an action that is already published.
 //
 // Every problem is an RFC 6901 pointer and a rule, never a value.
 package entityactions
@@ -136,6 +138,16 @@ type Input struct {
 	Ref RefKind
 
 	enum []json.RawMessage
+	uuid bool // type string, format uuid: letter case has no meaning
+}
+
+// lowerID returns an id in the lower case that records hold it in, and any
+// other text unchanged.
+func lowerID(s string) string {
+	if id, ok := condition.ParseID(s); ok {
+		return id.String()
+	}
+	return s
 }
 
 // Edit sets Field to the input Param, or to the literal Value when Param is

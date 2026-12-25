@@ -3,6 +3,7 @@ package entityactions
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -206,6 +207,9 @@ func (p parser) params(a *Action, n *node) map[string]bool {
 	a.Params = n.raw
 	for _, m := range props.members {
 		in := Input{Name: m.token, Required: slices.Contains(required, m.token)}
+		if f := m.member("format"); f != nil && f.text == "uuid" && m.member("type").text == "string" {
+			in.uuid = true
+		}
 		if ref := m.member("x-nava-ref"); ref != nil {
 			in.Ref = RefKind(ref.text)
 		}
@@ -218,7 +222,7 @@ func (p parser) params(a *Action, n *node) map[string]bool {
 	}
 	slices.SortFunc(a.Inputs, func(x, y Input) int { return cmp.Compare(x.Name, y.Name) })
 	var err error
-	if a.schema, err = compile(n.raw); err != nil {
+	if a.schema, err = compile(n.raw, a.Inputs); err != nil {
 		p.add(n.pointer(), RuleInvalid) // the checks above leave nothing to refuse
 	}
 	return declared
@@ -420,6 +424,9 @@ func (p parser) criteria(a *Action, n *node, declared map[string]bool, sound boo
 		switch at := base + ptr; {
 		case leaf.Param != nil:
 			p.declared(leaf.Param.Name, declared, at+"/name")
+			if a.input(leaf.Param.Name).uuid {
+				leaf.Param.Value = lowerIDs(leaf.Param.Op, leaf.Param.Value)
+			}
 		case leaf.InGroupParam != nil:
 			for _, ref := range []struct {
 				member, name string
@@ -434,6 +441,22 @@ func (p parser) criteria(a *Action, n *node, declared map[string]bool, sound boo
 			}
 		}
 	})
+}
+
+// lowerIDs is a leaf's value with each id it compares with in lower case.
+func lowerIDs(op string, value json.RawMessage) json.RawMessage {
+	var out []json.RawMessage
+	for _, literal := range literals(op, value) {
+		if id, ok := condition.ParseID(asString(literal)); ok {
+			literal = json.RawMessage(`"` + id.String() + `"`)
+		}
+		out = append(out, literal)
+	}
+	if op != condition.OpIn {
+		return out[0]
+	}
+	list, _ := json.Marshal(out) // each is JSON that Parse accepted
+	return list
 }
 
 // input is the declared input, or the zero Input.
@@ -456,11 +479,17 @@ func (denyAll) Load(string) (any, error) {
 }
 
 // compile compiles params as metadata.Compile does a type's schema: draft
-// 2020-12, "format" enforced, no loading, one compiler per schema.
-func compile(params []byte) (*jsonschema.Schema, error) {
+// 2020-12, "format" enforced, no loading, one compiler per schema. The enum of
+// an id input is compiled in lower case, as ValidateInputs compares it.
+func compile(params []byte, inputs []Input) (*jsonschema.Schema, error) {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(params))
 	if err != nil {
 		return nil, fmt.Errorf("entityactions: params: %w", err)
+	}
+	for _, in := range inputs {
+		if in.uuid {
+			lowerEnum(doc, in.Name)
+		}
 	}
 	c := jsonschema.NewCompiler()
 	c.UseLoader(denyAll{})
@@ -474,4 +503,18 @@ func compile(params []byte) (*jsonschema.Schema, error) {
 		return nil, fmt.Errorf("entityactions: params: %w", err)
 	}
 	return sch, nil
+}
+
+// lowerEnum puts the ids in the enum of an input in lower case. The document
+// was checked, so what isn't there is simply absent.
+func lowerEnum(params any, input string) {
+	root, _ := params.(map[string]any)
+	properties, _ := root["properties"].(map[string]any)
+	schema, _ := properties[input].(map[string]any)
+	enum, _ := schema["enum"].([]any)
+	for i, v := range enum {
+		if s, ok := v.(string); ok {
+			enum[i] = lowerID(s)
+		}
+	}
 }
