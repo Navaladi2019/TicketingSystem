@@ -128,20 +128,20 @@ func TestOnceReportsEachFailingStep(t *testing.T) {
 			db := &batchDB{s: c.s}
 			p, logs := newTestPurger(t, db, Options{})
 			rs := p.Once(t.Context())
-			if len(rs) != 7 {
+			if len(rs) != 8 {
 				t.Fatalf("%d results, want one per table", len(rs))
 			}
 			for i, table := range []string{TableIdempotencyKeys, TableOutbox, TableWorkflowRef, TableRecordCounters,
-				TableExternalChallenge, TableExternalBotProof, TableExternalSession} {
+				TableExternalChallenge, TableExternalBotProof, TableExternalSession, TableExternalLogin} {
 				r := rs[i]
 				if r.Table != table || !errors.Is(r.Err, errBoom) || r.Err.Error() != c.want || r.Deleted != 0 || r.Skipped {
 					t.Errorf("result %d = %+v, want %s failed with %q", i, r, table, c.want)
 				}
 			}
-			if got := strings.Count(logs.String(), `msg="purge failed"`); got != 7 {
-				t.Errorf("%d failure logs, want 7:\n%s", got, logs)
+			if got := strings.Count(logs.String(), `msg="purge failed"`); got != 8 {
+				t.Errorf("%d failure logs, want 8:\n%s", got, logs)
 			}
-			if db.begins != 7 {
+			if db.begins != 8 {
 				t.Errorf("%d transactions, want one per table (a failure ends the table)", db.begins)
 			}
 		})
@@ -156,7 +156,7 @@ func TestOnceBatchesUntilShort(t *testing.T) {
 	if rs[0].Deleted != 5 || rs[0].Err != nil || slices.ContainsFunc(rs[1:], func(r Result) bool { return r.Deleted != 0 }) {
 		t.Fatalf("results = %+v, want 5 from idempotency_keys and 0 from the rest", rs)
 	}
-	if db.deletes != 9 {
+	if db.deletes != 10 {
 		t.Errorf("%d DELETEs, want 3 for the first table and 1 for each other", db.deletes)
 	}
 	// Each statement got the batch size and the windows, nothing else: no
@@ -170,7 +170,7 @@ func TestOnceBatchesUntilShort(t *testing.T) {
 		// the batch size.
 		{2},
 		// The portal tables: fixed 24-hour and expiry predicates (ADR-017-E2 E2-1).
-		{2}, {2}, {2},
+		{2}, {2}, {2}, {2},
 	}
 	if fmt.Sprint(db.args) != fmt.Sprint(want) {
 		t.Errorf("arguments %v, want %v", db.args, want)

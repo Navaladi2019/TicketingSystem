@@ -1,0 +1,63 @@
+# Path group /api/v1/external-connections (ADR-017-E3 E3-8; TICK-1639).
+# Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/external-connections:
+    get:
+      operationId: listExternalConnections
+      summary: List the company sign-ins of the tenant's support page (tenant admin)
+      description: >
+        Tenant admins only. All connections, the oldest first, not paged. The
+        operator adds and changes them; an administrator sees which companies
+        are connected, not the issuer, the client id or the secret's name.
+      responses:
+        "200":
+          description: The tenant's connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalConnectionList"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    ExternalConnection:
+      type: object
+      required: [id, label, customer_id, listed, enabled, sso_only, admits_new_people]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          description: The text on the sign-in button.
+        customer_id:
+          type: [string, "null"]
+          format: uuid
+          description: The customer company it belongs to; null for the tenant's own.
+        listed:
+          type: boolean
+          description: Everyone on the support page sees the button.
+        enabled:
+          type: boolean
+        sso_only:
+          type: boolean
+          description: People at this customer company's domains can sign in through this connection only.
+        admits_new_people:
+          type: [boolean, "null"]
+          description: Whether someone new may sign in through it; null with a customer company.
+    ExternalConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalConnection"

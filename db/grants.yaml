@@ -134,6 +134,9 @@ roles:
       external_invitation: { SELECT: [], INSERT: [], UPDATE: [used_at, withdrawn_at] }
       external_session: { SELECT: [], UPDATE: [idle_at], DELETE: [] }
       external_consent: { SELECT: [] }
+      # TICK-1639 (ADR-017-E3 E3-6, E3-8): for the session check and the
+      # administrator's list. Never issuer, client_id or client_secret_ref.
+      external_connection: { SELECT: [tenant_id, id, customer_id, label, listed, enabled, sso_only, admits_new_people] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
@@ -468,6 +471,7 @@ roles:
       external_challenge: { SELECT: [tenant_id, id, created_at], DELETE: [] }
       external_bot_proof: { SELECT: [tenant_id, proof_hash, expires_at], DELETE: [] }
       external_session: { SELECT: [tenant_id, token_hash, expires_at], DELETE: [] }
+      external_login_state: { SELECT: [tenant_id, state_hash, expires_at], DELETE: [] }
 
   # Creates its own tenant (provisioning), binds it, activates it.
   nava_onboard:
@@ -538,6 +542,12 @@ roles:
       # TICK-1534 (ADR-017 D3): gives its own tenant an address and retires it.
       # No DELETE and no UPDATE of host or tenant_id: a host never moves.
       portal_address: { SELECT: [], INSERT: [host, tenant_id], UPDATE: [retired_at] }
+      # TICK-1639 (ADR-017 D11, ADR-017-E3 E3-6): the operator's routes for
+      # company sign-ins, in the target tenant's transaction. No DELETE: one is
+      # disabled. A connection never moves to another tenant or customer. Of
+      # an identity it reads only which connection it came through.
+      external_connection: { SELECT: [], INSERT: [], UPDATE: [label, issuer, client_id, client_secret_ref, listed, sso_only, enabled, admits_new_people, version] }
+      external_identity: { SELECT: [tenant_id, connection_id] }
 
   # ADR-017 D3 (TICK-1534): the sign-in service for outside users, nava-portal
   # (TICK-1536), which faces the open internet. Nothing on records, comments,
@@ -570,6 +580,10 @@ roles:
       # INSERT leaves out created_at: external_session_length_check counts the
       # 168 hours from it, so the database's clock sets it (TICK-1536).
       external_session: { SELECT: [tenant_id, token_hash], INSERT: [tenant_id, token_hash, identity_id, expires_at, idle_at], DELETE: [] }
+      # TICK-1639 (ADR-017 D11): company sign-ins. INSERT leaves out created_at:
+      # external_login_state_length_check counts the ten minutes from it.
+      external_connection: { SELECT: [] }
+      external_login_state: { SELECT: [], INSERT: [tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, consent_version, expires_at, used_at], UPDATE: [used_at] }
 
   # ADR-016 D1 (TICK-1489): the operator's tenant list, held only by
   # nava-onboard, in read-only transactions. It sees every tenant, through the

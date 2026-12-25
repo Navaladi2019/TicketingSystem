@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"encoding/json"
+	"runtime"
 	"testing"
 )
 
@@ -41,5 +42,27 @@ func TestMemberOrderOfWhatItCantRead(t *testing.T) {
 	o.read([]byte(`[1,2]`), []any{1})
 	if len(o) != 0 {
 		t.Errorf("order = %v, want none", o)
+	}
+}
+
+// Go gives the address of a freed map to a later one: the order of an earlier
+// property never shows in a later one.
+func TestMemberOrderOfAReusedAddress(t *testing.T) {
+	t.Parallel()
+	s, err := NewVisibleSchema(json.RawMessage(`{"type":"object","properties":{}}`), func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := []string{
+		`{"properties":{"a":{},"b":{},"c":{}},"type":"object"}`,
+		`{"properties":{"c":{},"b":{},"a":{}},"type":"object"}`,
+	}
+	for i := range 200 {
+		want := groups[i%2]
+		got, err := s.Property(json.RawMessage(want))
+		if err != nil || string(got) != want {
+			t.Fatalf("call %d: Property = %s, %v, want %s", i, got, err, want)
+		}
+		runtime.GC()
 	}
 }

@@ -462,5 +462,22 @@
   "retirePortalAddress": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_portal_addresses_integration_test.go)."
+  },
+  "listOperatorExternalConnections": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_external_connections_integration_test.go)."
+  },
+  "createExternalConnection": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_external_connections_integration_test.go)."
+  },
+  "putExternalConnection": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_external_connections_integration_test.go)."
+  },
+  "listExternalConnections": {
+    "429": "The per-tenant limiter is shared by every tenant route and asserted once, in S6.12.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Integration tests assert it (internal/server/operator_external_connections_integration_test.go).",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
   }
 }

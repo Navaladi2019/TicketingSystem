@@ -176,12 +176,13 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// (P3-35, TICK-620), the workflow definition tables (P3-41b, TICK-737),
 	// tenant_limits (TICK-751), comments and record_links (TICK-902), embedding_client (TICK-815), tenant_theme (TICK-1406),
 	// access_change_request (TICK-1419), external_access_settings (TICK-1512),
-	// external_customer and external_customer_domain (TICK-1534).
+	// external_customer and external_customer_domain (TICK-1534),
+	// external_connection (TICK-1639).
 	const wantTriggers = "access_change_request:access_change_request_audit_commit_check:O," +
 		"acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
-		"entity_definitions:entity_definitions_audit_commit_check:O,external_access_settings:external_access_settings_audit_commit_check:O,external_customer:external_customer_audit_commit_check:O,external_customer_domain:external_customer_domain_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
+		"entity_definitions:entity_definitions_audit_commit_check:O,external_access_settings:external_access_settings_audit_commit_check:O,external_connection:external_connection_audit_commit_check:O,external_customer:external_customer_audit_commit_check:O,external_customer_domain:external_customer_domain_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +
 		"tenant_theme:tenant_theme_audit_commit_check:O," +
@@ -256,7 +257,7 @@ func TestP511CatalogueCIA3(t *testing.T) {
 			func() *audited.Manifest { return withTestTable(nil) }, "column note may be updated but is not in audited_columns"},
 		{"writer cannot read a probe column", []string{"REVOKE SELECT (txid) ON audit_log FROM nava_app"},
 			func() *audited.Manifest { return withTestTable(nil) }, "writer role nava_app cannot run the commit check or append: no SELECT (txid)"},
-		{"writer has no SELECT policy", []string{"DROP POLICY audit_log_onboard_select ON audit_log", "DROP POLICY audit_log_limits_onboard_select ON audit_log"},
+		{"writer has no SELECT policy", []string{"DROP POLICY audit_log_onboard_select ON audit_log", "DROP POLICY audit_log_limits_onboard_select ON audit_log", "DROP POLICY audit_log_connection_onboard_select ON audit_log"},
 			func() *audited.Manifest { return withTestTable(nil) }, "writer role nava_onboard cannot run the commit check or append: no SELECT policy"},
 		// ADR-004-E3 decision 3: the clause is in pg_proc.proconfig; a copy
 		// without it, an ALTER ... RESET, or a CREATE OR REPLACE without the

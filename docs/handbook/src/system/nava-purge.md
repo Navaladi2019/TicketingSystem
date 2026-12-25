@@ -8,7 +8,7 @@ stories: [S18, S70]
 tables: [idempotency_keys, outbox, workflow_ref, record_counters, external_challenge, external_bot_proof, external_session]
 packages: [cmd/nava-purge, internal/purge]
 invariants: [I3]
-tests: [TestT13PurgeRoleCannotWidenItsReach, TestT13PurgeDeletesExpiredRowsOfTwoTenants, TestP610PurgeDeletesExpiredPeriodCountersOnly, TestP610PurgeBatchesCounterRows, TestP610PurgeRoleReachOnCounters, TestTICK1534Purge, TestT13PurgeRoleHasOnlySixteenPolicies]
+tests: [TestT13PurgeRoleCannotWidenItsReach, TestT13PurgeDeletesExpiredRowsOfTwoTenants, TestP610PurgeDeletesExpiredPeriodCountersOnly, TestP610PurgeBatchesCounterRows, TestP610PurgeRoleReachOnCounters, TestTICK1534Purge, TestT13PurgeRoleHasOnlyEighteenPolicies]
 ---
 
 The retention purge: on a ticker, deletes expired `idempotency_keys`, `outbox` and `workflow_ref` rows and expired period counters in `record_counters` (S18), deletes outside users' expired sign-in rows (S70), and counts dead audit seal lineages. It does not use Temporal and holds no certificate.
@@ -40,7 +40,7 @@ Since S18 a dated number format (`{yyyy}{MM}`) starts a new `record_counters` ro
 | `external_bot_proof` | expired |
 | `external_session` | expired. A session that is only idle stays until then, and is refused meanwhile |
 
-The windows are fixed, like their policies. The role reads only the keys and the expiry column, and it now has sixteen policies (`TestT13PurgeRoleHasOnlySixteenPolicies`). If the purge stops, nothing expired starts working again: the sign-in service and the session check test the time themselves.
+The windows are fixed, like their policies. The role reads only the keys and the expiry column, and it now has eighteen policies (`TestT13PurgeRoleHasOnlyEighteenPolicies`). If the purge stops, nothing expired starts working again: the sign-in service and the session check test the time themselves.
 
 ## Boundary it enforces
 

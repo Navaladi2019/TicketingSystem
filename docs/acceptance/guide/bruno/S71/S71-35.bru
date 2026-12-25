@@ -1,0 +1,26 @@
+meta {
+  name: S71.35 putExternalConnection 200: the company's own, disabled
+  type: http
+  seq: 35
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/external-connections/{{s71_company}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id": "00000000-0000-4000-8000-0000000000a1", "label": "Sign in with Example", "issuer": "http://localhost:8080/realms/standin-company", "client_id": "{{s71_run}}", "customer_id": "{{s71_customer}}", "enabled": false}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

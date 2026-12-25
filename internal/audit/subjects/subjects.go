@@ -100,6 +100,11 @@ const (
 	// external_invitation (S70, TICK-1534, ADR-017-E2 E2-2; domain config):
 	// subject_id is the invitation id.
 	ExternalInvitation Type = "external_invitation"
+	// ExternalConnection is the link between a tenant's support page and one
+	// company's sign-in system, external_connection (S71, TICK-1639,
+	// ADR-017-E2 E2-2; domain config): subject_id is the connection id,
+	// version_before and version_after are its version.
+	ExternalConnection Type = "external_connection"
 )
 
 // All returns every registered subject type, sorted.
@@ -125,6 +130,7 @@ func All() []Type {
 		ExternalCustomer,
 		ExternalUser,
 		ExternalInvitation,
+		ExternalConnection,
 	}
 	slices.Sort(out)
 	return out

@@ -574,8 +574,11 @@ INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, 
 -- rows, in their own transaction.
 BEGIN;
 ALTER TABLE portal_address DISABLE TRIGGER portal_address_platform_audit_commit_check;
+-- A sign-in under way lives ten minutes: these begin tomorrow, so that they
+-- outlive the run (TICK-1639).
 ALTER TABLE external_customer DISABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain DISABLE TRIGGER external_customer_domain_audit_commit_check;
+ALTER TABLE external_connection DISABLE TRIGGER external_connection_audit_commit_check;
 INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000022a1', 'external', 'pat@outside.example.test', true, now()),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000022b1', 'external', 'pat@outside.example.test', true, now());
@@ -588,6 +591,12 @@ INSERT INTO external_customer (tenant_id, id, name) VALUES
 INSERT INTO external_customer_domain (tenant_id, domain, customer_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'outside.example.test', '0a000000-0000-4000-8000-0000000023a1'),
     ('0b000000-0000-4000-8000-00000000000b', 'outside.example.test', '0b000000-0000-4000-8000-0000000023b1');
+INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id, client_secret_ref) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000027a1', '0a000000-0000-4000-8000-0000000023a1', 'Shared Customer', 'https://idp.outside.example.test', 'nava', 'shared-customer'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000027b1', '0b000000-0000-4000-8000-0000000023b1', 'Shared Customer', 'https://idp.outside.example.test', 'nava', 'shared-customer');
+INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, created_at, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('state'), '0a000000-0000-4000-8000-0000000027a1', sha256('browser'), 'nonce', 'verifier', now() + interval '1 day', now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('state'), '0b000000-0000-4000-8000-0000000027b1', sha256('browser'), 'nonce', 'verifier', now() + interval '1 day', now() + interval '1 day');
 INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '0a000000-0000-4000-8000-0000000022a1', 'email', 'pat@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '0b000000-0000-4000-8000-0000000022b1', 'email', 'pat@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
@@ -612,4 +621,5 @@ INSERT INTO external_consent (tenant_id, identity_id, version) VALUES
 ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_check;
 ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
+ALTER TABLE external_connection ENABLE TRIGGER external_connection_audit_commit_check;
 COMMIT;

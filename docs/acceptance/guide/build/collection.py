@@ -2197,6 +2197,87 @@ def s70():
     }
 
 
+# --------------------------------------------------------------------------- S71
+def s71():
+    onboard, core = "{{onboard_url}}/api/v1/operator/external-connections", "{{core_url}}/api/v1/operator/external-connections"
+    one, listing = "/{{s71_id}}", "?tenant_id=" + A
+    admin = "{{core_url}}/api/v1/external-connections"
+    nobody = "/00000000-0000-4000-8000-0000000000ff"
+    # The stand-in company's issuer: a host NAVA_ONBOARD_DEV_IDP_HOSTS allows
+    # in compose.yaml.
+    standin = "http://localhost:8080/realms/standin-company"
+
+    def doc(**changes):
+        d = {"tenant_id": A, "label": "Sign in with Example", "issuer": standin, "client_id": "{{s71_run}}", "admits_new_people": False}
+        d.update(changes)
+        return json.dumps(d)
+
+    def company(**changes):
+        d = json.loads(doc(customer_id="{{s71_customer}}", **changes))
+        del d["admits_new_people"]
+        return json.dumps(d)
+
+    def match(v):
+        return {"If-Match": v}
+
+    first = match('W/"1"')
+    items = [
+        token("S71.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
+              extra="bru.setVar('s71_run', 's71-' + Math.random().toString(16).slice(2, 10));"),
+        token("S71.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+        token("S71.3 Sign in as the operator", "operator_username", "operator_password", "operator_token", client="nava-operator-cli"),
+        req("S71.4 createExternalConnection 201", "POST", onboard, auth="operator_token", body=doc(client_secret_ref="example-secret"),
+            tests="N.status(201);\nbru.setVar('s71_id', N.json().id);\ntest('version 1', () => expect(res.getHeader('etag')).to.eql('W/\"1\"'));",
+            desc="The tenant's own sign-in. `client_secret_ref` is the secret's name in the operator's store, never the secret."),
+        req("S71.5 createExternalConnection 200: repeated", "POST", onboard, auth="operator_token", body=doc(client_secret_ref="example-secret"),
+            tests="N.status(200);\ntest('the same one', () => expect(N.json().id).to.eql(N.v('s71_id')));"),
+        problem_req("S71.6 createExternalConnection 409: another label", "POST", onboard, "connection_exists", 409, auth="operator_token", body=doc(label="Other")),
+        problem_req("S71.7 createExternalConnection 422: an issuer with a query", "POST", onboard, "invalid_external_connection", 422, auth="operator_token", body=doc(issuer=standin + "?x=1")),
+        problem_req("S71.8 createExternalConnection 404: an unknown tenant", "POST", onboard, "not_found", 404, auth="operator_token", body=doc(tenant_id=nobody[1:])),
+        problem_req("S71.9 createExternalConnection 400: no body", "POST", onboard, "validation_failed", 400, auth="operator_token"),
+        problem_req("S71.10 createExternalConnection 403: a tenant admin's token", "POST", onboard, "forbidden", 403, auth="admin_a_token", body=doc()),
+        problem_req("S71.11 createExternalConnection 401: no token", "POST", onboard, "invalid_token", 401, body=doc()),
+        problem_req("S71.12 createExternalConnection 501: the route on nava-core", "POST", core, "not_implemented", 501, auth="operator_token", body=doc()),
+        req("S71.13 listOperatorExternalConnections 200", "GET", onboard + listing, auth="operator_token",
+            tests="N.status(200);\ntest('it is there', () => expect(N.json().items.map(c => c.id)).to.include(N.v('s71_id')));"),
+        problem_req("S71.14 listOperatorExternalConnections 400: no tenant_id", "GET", onboard, "validation_failed", 400, auth="operator_token"),
+        problem_req("S71.15 listOperatorExternalConnections 404: an unknown tenant", "GET", onboard + "?tenant_id=" + nobody[1:], "not_found", 404, auth="operator_token"),
+        problem_req("S71.16 listOperatorExternalConnections 403: a tenant admin's token", "GET", onboard + listing, "forbidden", 403, auth="admin_a_token"),
+        problem_req("S71.17 listOperatorExternalConnections 401: no token", "GET", onboard + listing, "invalid_token", 401),
+        problem_req("S71.18 listOperatorExternalConnections 501: the route on nava-core", "GET", core + listing, "not_implemented", 501, auth="operator_token"),
+        req("S71.19 listExternalConnections 200: without the issuer, the client id and the secret's name", "GET", admin, auth="admin_a_token",
+            tests="N.status(200);\nconst mine = N.json().items.find(c => c.id === N.v('s71_id'));\n"
+                  "test('only what an administrator may see', () => expect(Object.keys(mine).sort()).to.eql(['admits_new_people', 'customer_id', 'enabled', 'id', 'label', 'listed', 'sso_only']));"),
+        problem_req("S71.20 listExternalConnections 403: not a tenant admin", "GET", admin, "forbidden", 403, auth="alice_token"),
+        problem_req("S71.21 listExternalConnections 401: no token", "GET", admin, "invalid_token", 401),
+        problem_req("S71.22 putExternalConnection 428: no If-Match", "PUT", onboard + one, "if_match_required", 428, auth="operator_token", body=doc()),
+        problem_req("S71.23 putExternalConnection 412: an old version", "PUT", onboard + one, "version_conflict", 412, headers=match('W/"999999"'), auth="operator_token", body=doc(label="New")),
+        problem_req("S71.24 putExternalConnection 422: sso_only without a customer company", "PUT", onboard + one, "invalid_external_connection", 422, headers=first, auth="operator_token", body=doc(sso_only=True)),
+        problem_req("S71.25 putExternalConnection 404: an unknown connection", "PUT", onboard + nobody, "not_found", 404, headers=first, auth="operator_token", body=doc()),
+        problem_req("S71.26 putExternalConnection 400: no body", "PUT", onboard + one, "validation_failed", 400, headers=first, auth="operator_token"),
+        problem_req("S71.27 putExternalConnection 403: a tenant admin's token", "PUT", onboard + one, "forbidden", 403, headers=first, auth="admin_a_token", body=doc()),
+        problem_req("S71.28 putExternalConnection 401: no token", "PUT", onboard + one, "invalid_token", 401, headers=first, body=doc()),
+        problem_req("S71.29 putExternalConnection 501: the route on nava-core", "PUT", core + one, "not_implemented", 501, headers=first, auth="operator_token", body=doc()),
+        req("S71.30 putExternalConnection 200: disabled", "PUT", onboard + one, auth="operator_token", headers=first, body=doc(enabled=False),
+            tests="N.status(200);\ntest('off', () => expect(N.json().enabled).to.eql(false));"),
+        req("S71.31 createExternalCustomer 201: a customer company", "POST", "{{core_url}}/api/v1/external-customers", auth="admin_a_token",
+            headers={"Idempotency-Key": "{{$guid}}"}, body='{"name":"Example {{s71_run}}"}', tests="N.status(201);\nbru.setVar('s71_customer', N.json().id);"),
+        req("S71.32 createExternalConnection 201: the company's own", "POST", onboard, auth="operator_token", body=company(),
+            tests="N.status(201);\nbru.setVar('s71_company', N.json().id);"),
+        req("S71.33 createExternalConnection 201: a second one, disabled", "POST", onboard, auth="operator_token", body=company(client_id="{{s71_run}}-2", enabled=False),
+            tests="N.status(201);\nbru.setVar('s71_second', N.json().id);"),
+        problem_req("S71.34 putExternalConnection 409: a company has one enabled connection", "PUT", onboard + "/{{s71_second}}", "connection_already_enabled", 409,
+                    headers=first, auth="operator_token", body=company(client_id="{{s71_run}}-2")),
+        req("S71.35 putExternalConnection 200: the company's own, disabled", "PUT", onboard + "/{{s71_company}}", auth="operator_token", headers=first,
+            body=company(enabled=False), tests="N.status(200);"),
+    ]
+    return {
+        "dir": "S71", "name": "S71 company sign-in connections",
+        "desc": "Story S71, TICK-1506 (ADR-017 D11, ADR-017-E3; API TICK-1639). Needs `tools/seed.sh` and `tools/tunnels.sh up`. Every connection ends disabled, so the folder can run again; a connection is never deleted. Nobody signs in here.",
+        "items": items,
+    }
+
+
 # --------------------------------------------------------------------------- S77
 def s77():
     restart = "{{core_url}}/api/v1/workflows/date-sweep:restart"
@@ -7439,7 +7520,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s75, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

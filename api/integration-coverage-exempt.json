@@ -311,5 +311,18 @@
   },
   "retirePortalAddress": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "listOperatorExternalConnections": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "createExternalConnection": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "putExternalConnection": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "listExternalConnections": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
   }
 }
