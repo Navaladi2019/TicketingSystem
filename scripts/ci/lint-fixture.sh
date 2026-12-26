@@ -4,8 +4,9 @@
 # fails.
 #   forbidigo: 5 raw HTTP client uses (T04, Security Reviewer, TICK-55),
 #              1 otelpgx.WithIncludeQueryParameters (T07, TICK-94 item 4),
-#              1 workflow.WithDataConverter (TICK-245) and
-#              1 telemetry.EgressAny (AR-033, TICK-1703).
+#              1 workflow.WithDataConverter (TICK-245),
+#              1 telemetry.EgressAny and 1 telemetry.Egress(1) conversion
+#              (AR-033, TICK-1703).
 #   depguard: 1 JWT library import outside internal/identity/keycloak (T15,
 #              CI-11).
 #   navalint setconfig: 2 tenant settings and 1 SET LOCAL
@@ -29,7 +30,7 @@
 #   workflowcheck: 1 range over a map in a workflow function (D-3-23).
 set -u
 cd "$(dirname "$0")/../.."
-want=8
+want=9
 code=0; out=$(${GOLANGCI_LINT:-golangci-lint} run --build-tags lintfixture ./internal/platform/lintfixture/ 2>&1) || code=$?
 echo "$out"
 test "$code" -eq 1 || { echo "lint-fixture: expected exit 1, got $code"; exit 1; }
@@ -38,6 +39,7 @@ test "$n" -eq "$want" || { echo "lint-fixture: expected $want forbidigo findings
 echo "$out" | grep -q "otelpgx.WithIncludeQueryParameters" || { echo "lint-fixture: otelpgx.WithIncludeQueryParameters was not reported"; exit 1; }
 echo "$out" | grep -q "workflow.WithDataConverter" || { echo "lint-fixture: workflow.WithDataConverter was not reported"; exit 1; }
 echo "$out" | grep -q "EgressAny is only for addresses we configure" || { echo "lint-fixture: telemetry.EgressAny was not reported"; exit 1; }
+echo "$out" | grep -qF 'use of `telemetry.Egress` forbidden' || { echo "lint-fixture: the telemetry.Egress conversion was not reported"; exit 1; }
 echo "lint-fixture: ok, $n forbidigo findings"
 n=$(echo "$out" | grep -c "(depguard)$" || true)
 test "$n" -eq 1 || { echo "lint-fixture: expected 1 depguard finding, got $n"; exit 1; }

@@ -66,8 +66,9 @@ linters:
           msg: use telemetry.NewOutboundClient
         # AR-033: a client that may reach any address is only for URLs the
         # platform configures. The files allowed to build one are listed in the
-        # exclusion rule below, pinned by scripts/ci/nolint-allowlist.sh.
-        - pattern: ^telemetry\.EgressAny$
+        # exclusion rule below, pinned by scripts/ci/nolint-allowlist.sh. The
+        # type name is banned too, so telemetry.Egress(1) is no way around it.
+        - pattern: ^telemetry\.Egress(Any)?$
           pkg: ^github\.com/Navaladi2019/TicketingSystem/internal/platform/telemetry$
           msg: "telemetry.EgressAny is only for addresses we configure (AR-033): use EgressPublicOnly"
         # Bind parameters (tenant data, emails) as span attributes (TICK-94 item 4).

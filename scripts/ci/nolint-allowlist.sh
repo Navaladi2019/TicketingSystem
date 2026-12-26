@@ -6,7 +6,8 @@
 #     spaces, comma lists) and pins the waiver to the call line, so moving it
 #     above `package` or a func declaration (file or function scope) fails.
 #  2. Config: a forbidigo exclusion rule for any other path, a forbidigo rule
-#     with no path, or a global linters.exclusions.paths entry (which turns
+#     with no path, an exclusion rule for any path whose linters is missing or
+#     empty (it applies to every linter, forbidigo included), or a global linters.exclusions.paths entry (which turns
 #     off every linter, forbidigo included) fails, so the api.go file
 #     exclusion cannot come back. Two other rules are allowed, each
 #     only exactly as written below. $interp is the interpreter's determinism
@@ -36,6 +37,8 @@ egress='      - path: ^(cmd/nava-core/(deps|identity)\\.go|cmd/nava-groupsync/ma
 bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" -v egress="$egress" '
 	function flush() {
 		if (item == interp || item == egress) { item = ""; return }
+		q = item; gsub(/[ \t]#[^\n]*/, "", q) # a commented-out linters line does not count
+		if (item != "" && q !~ /(^      - |\n        )linters:[ ]*(\[|\n        [ ]*- )[ ]*["\047]?[A-Za-z]/) print "exclusion rule without linters: " item
 		if (item ~ /forbidigo/) {
 			p = item; sub(/.*path:[ ]*/, "", p); sub(/[ \n].*/, "", p)
 			if (item !~ /path:/ || (p != "_test\\.go" && p != "^internal/platform/telemetry/")) print "forbidigo exclusion rule: " item
@@ -51,7 +54,7 @@ bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" -v egress="$egress" '
 	END { flush() }
 ')
 if [ -n "$bad" ]; then
-	printf 'nolint allow-list (ADR-002-E1): forbidigo may be excluded only for _test\\.go and ^internal/platform/telemetry/, or by the two pinned rules\n%s\n' "$bad" >&2
+	printf 'nolint allow-list (ADR-002-E1): forbidigo may be excluded only for _test\\.go and ^internal/platform/telemetry/, or by the two pinned rules; every exclusion rule must name its linters\n%s\n' "$bad" >&2
 	code=1
 fi
 
