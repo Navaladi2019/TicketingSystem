@@ -1,0 +1,101 @@
+---
+type: adr-erratum
+id: ADR-012-E4
+title: "Erratum E4 to ADR-012: which agent messages may stay plain, how an agent run is addressed, and what we do when ADK can't be updated"
+status: PROPOSED
+date: 2026-12-26
+issue: TICK-1339
+rfc: "none (found by spike SP-0)"
+supersedes: none
+amends: "[[ADR-012-ai-in-workflows]] D1a and R7; RFC-030 D3-ADK (1) and (2), D37 (1) and (5), R7"
+evidence: "docs/quality/ai-loop-host-spike.md (SP-0: F1, F3, F6, F8); docs/adr/ADR-012/E4/spikes/plain-shapes/report.md"
+deciders: "Solution Architect (author); Technical Architect and Security & Multi-Tenancy Reviewer (review pending)"
+---
+
+# ADR-012 erratum E4: plain ids, one address per agent run, and the ADK ceiling
+
+**Status: PROPOSED, 2026-12-26.**
+
+**What changes:** three details of how our own AI agent will run. We name the only three messages that may be stored as they are, because they hold ids and no ticket text. Each agent run gets an address that our message sender can reach. And we write down what we do if the agent software we chose has a security flaw that we can't update away.
+**Why:** a test built the agent and showed that the plan, as written, would have blocked it. The agent could not have started, and a manager's approval would never have reached it.
+**What you'll see when it's done:** nothing yet, because the agent isn't built. Once it is, an approved action happens once and the agent carries on. Ticket text never appears in the workflow engine's records.
+
+**Codes used below:**
+- **[ADR-012](ADR-012-ai-in-workflows.md)** = AI in workflows. **RFC D*n*** = its detailed decisions, in [RFC-030](ADR-012/rfc/RFC-030-ai-in-workflows.md). **D1a** and **RFC D3-ADK** = what runs the agent's loop. **RFC D37** = the converter. **R7** = the risk about updating ADK.
+- **SP-0** = [the test](../quality/ai-loop-host-spike.md) that chose the agent software; **F1** to **F8** are its findings. **ADK** = Google's Agent Development Kit, that software. **`googleadk`** = Temporal's add-on that connects ADK to **Temporal**, our workflow engine. **Pin** = one fixed pair of versions of the two. **Fallback** = our own loop, which passed the same tests. **`govulncheck`** = the scan that fails our build when our code can reach a known flaw.
+- **History** = Temporal's permanent record of a workflow. **Interpreter** = the workflow that runs a tenant's workflow definition. **`nava.agent`** = the child workflow it starts for one agent step. **Converter** = our code that turns values into what the history stores. For `nava.agent` it writes the value to the table `agent_payload` and leaves a **reference** in the history. **Guard** = our check, inside the worker, of everything that goes into a history.
+- **`agent_run`** = the table with one row per agent run. **`workflow_ref`** = the table of running workflows that can be signalled. **Relay** = the service that sends our stored messages to Temporal. **`target_key`** = the address on such a message. **`outbox.Delivery`** = the body the relay sends. **Parent** = the interpreter run that started the agent.
+- **I1–I9** = the platform's nine rules in [ADR-001](ADR-001-platform-blueprint.md). **P13-15** and **P13-16** = the tasks that build the converter and the agent loop.
+
+> **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001's nine instead. I1 and I2 (tenants walled off; tenant only from a verified source): unchanged. The tenant still comes from the verified header, and no id in a plain body chooses it. I7 (retries have one effect): kept, see E4-3.
+
+## What was wrong
+
+1. **RFC D37 (5) refuses every plain payload in `nava.agent`.** But the agent's start input, its signals and its result are plain, because they are written or read outside `nava.agent`. The agent could not start.
+2. **SP-0's sample rule doesn't fit either.** It keeps a payload plain if every value in it is a UUID. That refuses `outbox.Delivery`, which also has two small numbers and a nested object, so an approval would never wake the agent. SP-0 didn't show this because the sample didn't signal through the relay. The rule also accepts key names a model chose, such as `customer_smith_is_bankrupt`, so text could reach the history ([check](ADR-012/E4/spikes/plain-shapes/report.md)).
+3. **RFC D3-ADK (1) returns a run id "plus an outcome enum".** The guard refuses the outcome, because it isn't a UUID (F3).
+4. **RFC D3-ADK (1) sets `target_key = nava.agent:<parent ref>:<step>`.** The relay sends only to `<kind>:<uuid>`, so it would refuse every approval (F8).
+5. **R7 didn't say that ADK has a ceiling.** `googleadk v1.0.0` doesn't build with an ADK newer than v2.8.0 (F1).
+
+## Decision
+
+| # | Decision |
+|---|---|
+| **E4-1 · three plain bodies** (RFC D37 (1), (5); D3-ADK (2)) | Inside `nava.agent`, a payload is plain only if it is empty (no value, or `null`) or is one of three fixed Go types:<br/>• **start input:** exactly `{run_id}`<br/>• **signal:** `outbox.Delivery`, whose inner payload passes `outbox.ValidatePayload` (UUIDs only)<br/>• **result:** exactly `{run_id}`<br/>**The Go type decides, not the look of the JSON**, as in the guard today. When reading, an unknown field is refused. Every other value goes to `agent_payload`, even if it holds only UUIDs. That includes tool arguments, activity results and what crosses a continue-as-new. A plain body of any other type still fails closed, with the metric and the alert of D37 (5). |
+| **E4-2 · what the guard accepts** (D3-ADK (2)) | For `nava.agent` and its activities: the three bodies above, or a reference in its own form, `{tenant, sha256}` under the converter's own encoding name. That form is accepted **only** there. In every other workflow the guard's rule doesn't change, so a reference is refused. SP-0's trick of writing the hash as two UUIDs is not used. |
+| **E4-3 · one address** (D3-ADK (1)) | `target_key = nava.agent:<agent_run.id>`, and the workflow id is `t:<tenant>:nava.agent:<agent_run.id>`. The relay's check stays as it is.<br/>• Before the parent starts the child, one activity inserts-or-gets the `agent_run` row (`run_key` already names the parent and the step) and its `workflow_ref` row, with `outbox_id = agent_run.id` and `kind = nava.agent`, in one transaction. A retry gets the same id, so it can't start a second agent.<br/>• Whoever sends a signal names the run by this id. It is never looked up as "the newest agent on this ticket", because two agent steps can run on one ticket at once. |
+| **E4-4 · the result is an id** (D3-ADK (1)) | The child returns `{run_id}` only. The parent reads the outcome from `agent_run` in an activity. |
+| **E4-5 · SP-0's result** (D1a) | **ADK hosts the loop.** The fallback stays as the way out. |
+| **E4-6 · the ceiling** (R7) | R7 gains this text: "The integration caps ADK: `googleadk v1.0.0` builds only with `adk/v2` ≤ v2.8.0. If a security advisory hits an ADK package we import and no compatible integration release exists within the advisory's fix window, we switch to the D3 loop (`loophost` from SP-0)."<br/>• **Trigger:** any `govulncheck` finding in `google.golang.org/adk/v2`. A `googleadk` release that contains temporalio/ai-integrations#745 lifts the ceiling, and moving to it is a normal pin change.<br/>• **Fix window:** 14 days from the first failed scan (proposed; Security confirms).<br/>• **Until it is fixed:** if ticket text or a model's answer can reach the flaw, the operator stops that pin's worker at once. Its runs then wait and apply nothing.<br/>• **On the switch:** new runs use the fallback. Open runs finish on the old pin, as in any pin change, or the operator fails them visibly if that worker was stopped. |
+
+```mermaid
+sequenceDiagram
+  participant P as Parent (interpreter)
+  participant DB as Database
+  participant A as nava.agent
+  participant R as Relay
+  P->>DB: insert-or-get agent_run and workflow_ref
+  DB-->>P: run_id
+  P->>A: start, plain run_id
+  A->>DB: prompts and answers go to agent_payload
+  Note over DB: a manager approves, one outbox row
+  R->>A: signal, plain outbox.Delivery
+  A->>DB: read the decision
+  A-->>P: result, plain run_id
+  P->>DB: read the outcome
+```
+
+## Tests
+
+| Test | Where | What it catches |
+|---|---|---|
+| A signal sent by the **real relay** (`outbox.Delivery`) wakes a waiting `nava.agent`, and the approved action is applied once | P13-16 | A body or an address the agent can't receive |
+| A tool call with `{"customer_smith_is_bankrupt": "<uuid>"}` leaves no such text in the history | P13-15 | Text in key names |
+| A plain body of another type, or one of the three with an extra field, is refused with the alert | P13-15 | Plain text let through |
+| A `{tenant, sha256}` reference in an interpreter history is refused by the guard | P13-15 | A reference outside the agent |
+| The activity that creates the run is repeated: one `agent_run`, one `workflow_ref`, one child | P13-16 | A second agent after a crash |
+| Two agent steps wait on one ticket, and one is approved: only that one wakes | P13-16 | An approval sent to the wrong run |
+
+No API operation is added or changed. The tables don't exist yet, so nothing is migrated.
+
+## Residual
+
+| # | Residual | Owner | Revisit trigger |
+|---|---|---|---|
+| E4-R1 | We can't take ADK updates above v2.8.0. A flaw in ADK can stay in our build for up to 14 days, and every pull request that needs the scan is blocked meanwhile. SP-0 built the fallback as a sample only, so 14 days for making it ready is an estimate, not a measurement | Technical Lead | A `govulncheck` finding in ADK, or a `googleadk` release with #745 |
+
+## Rejected options
+
+| Option | Why |
+|---|---|
+| Any JSON whose values are all UUIDs stays plain (SP-0's sample) | Refuses the relay's signal, and lets a model write text into key names |
+| Store the three bodies in `agent_payload` too | The parent and the relay write or read them outside `nava.agent`, where references are neither written nor read |
+| Make the relay accept `<kind>:<uuid>:<step>` | Loosens a check that keeps free text out of every workflow id, to gain a name that `run_key` already holds |
+| Let the guard accept an outcome word | A new exception in every history, to save one read |
+| Fork `googleadk` to lift the ceiling | We would maintain the add-on, and our build would no longer be the version Temporal calls generally available |
+
+**Dissent:** none so far.
+
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. Internal mechanics of a feature that isn't built. Parity: I1–I9 unchanged.

@@ -372,6 +372,8 @@
             label: "E2: a retry to an external agent looks before it sends"
           - page: adr/adr-012-e3.md
             label: "E3: an agent's run token carries its tenant"
+          - page: adr/adr-012-e4.md
+            label: "E4: plain ids, one address per agent run, and the ADK ceiling"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
