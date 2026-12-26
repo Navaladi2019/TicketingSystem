@@ -118,7 +118,7 @@ that and the single insert.
 | Operation | Order of checks | Errors |
 |---|---|---|
 | `CreateChangeRequest` | No AI run, admin, user, base version is the newest, ids are the tenant's, widening | `ErrAIRunNotAccepted`, `ErrForbidden`, `ErrRequesterNotUser`, `ConflictError`, `InvalidPolicyError`, `ErrNotWidening` |
-| `ApproveChangeRequest` | Lock the request, then the definition. Admin, user, not the requester, separate. Pending, not expired, not stale. Stored policy checked again, same bytes, still widening. | `ErrNoChangeRequest`, `ErrForbidden`, `ErrApproverNotUser`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
+| `ApproveChangeRequest` | Lock the request, then the definition. User, first-party client (ADR-012-E7), admin, not the requester, separate. Pending, not expired, not stale. Stored policy checked again, same bytes, still widening. | `ErrNoChangeRequest`, `ErrForbidden`, `ErrApproverNotUser`, `ErrApproverClient`, `ErrApproverIsRequester`, `ErrApproverNotSeparate`, `ErrRequestDecided`, `ErrRequestExpired`, `ErrRequestStale`, `InvalidPolicyError`, `ErrNotWidening` |
 | `RejectChangeRequest` | Lock, admin, pending | `ErrNoChangeRequest`, `ErrForbidden`, `ErrRequestDecided` |
 | `WithdrawChangeRequest` | Lock, requester, pending | `ErrNoChangeRequest`, `ErrNotRequester`, `ErrRequestDecided` |
 
