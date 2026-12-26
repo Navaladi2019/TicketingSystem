@@ -90,7 +90,7 @@ func NewVanish(t *testing.T, tenants ...uuid.UUID) *Vanish {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

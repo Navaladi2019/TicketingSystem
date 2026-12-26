@@ -21,7 +21,7 @@ import (
 
 func outboundClient(t *testing.T) *telemetry.OutboundClient {
 	t.Helper()
-	c, err := telemetry.NewOutboundClient(newTel(t), telemetry.OutboundOptions{Timeout: time.Second})
+	c, err := telemetry.NewOutboundClient(newTel(t), telemetry.EgressAny, telemetry.OutboundOptions{Timeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

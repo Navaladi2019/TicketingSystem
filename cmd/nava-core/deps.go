@@ -44,7 +44,7 @@ func newMonitor(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry,
 		closePG()
 		return nil, nil, err
 	}
-	out, err := newOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := newOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		closePG()
 		closeTemporal()
