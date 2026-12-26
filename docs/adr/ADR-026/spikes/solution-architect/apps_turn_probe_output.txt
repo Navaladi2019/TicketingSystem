@@ -1,0 +1,67 @@
+three-calls            total=618ms   turns=4 longest_turn=1ms    state=done value=["c0","c1","c2"] err=<nil>
+parallel               total=211ms   turns=2 longest_turn=8ms    state=done value=["a","b"] err=<nil>
+loop-first-turn        total=51ms    turns=1 longest_turn=51ms   state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:1)
+    at <anonymous> (turn.js:13:36)
+
+loop-after-call        total=256ms   turns=2 longest_turn=52ms   state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:27)
+
+microtask-loop         total=279ms   turns=2 longest_turn=79ms   state= value=null err=InternalError: interrupted
+
+swallow-interrupt      total=257ms   turns=2 longest_turn=53ms   state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:27)
+
+stall                  total=1ms     turns=1 longest_turn=1ms    state=running value=null err=stalled: nothing queued, waiting=0
+throw-after-call       total=206ms   turns=2 longest_turn=3ms    state=error value="Error: x" err=<nil>
+seeded-1               total=1ms     turns=1 longest_turn=1ms    state=done value=[0.4813160905614495,1766700000000,"2025-12-25T22:00:00.000Z"] err=<nil>
+seeded-2               total=3ms     turns=1 longest_turn=2ms    state=done value=[0.4813160905614495,1766700000000,"2025-12-25T22:00:00.000Z"] err=<nil>
+tamper-state           total=209ms   turns=2 longest_turn=3ms    state=done value=null err=<nil>
+sleep-escape           total=505ms   turns=2 longest_turn=301ms  state=done value="slept" err=<nil>
+timer-only             total=65ms    turns=1 longest_turn=65ms   state= value=null err=InternalError: interrupted
+
+mem-after-call         total=11.567s turns=2 longest_turn=11.36s state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:67)
+
+mem-1MiB-strings       total=9.68s   turns=1 longest_turn=9.68s  state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:50)
+    at <anonymous> (turn.js:13:36)
+
+mem-1MiB-strings       total=6.008s  turns=1 longest_turn=6.007s state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:50)
+    at <anonymous> (turn.js:13:36)
+
+mem-1MiB-strings       total=5.452s  turns=1 longest_turn=5.452s state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:50)
+    at <anonymous> (turn.js:13:36)
+
+mem-1MiB-strings       total=8.204s  turns=1 longest_turn=8.204s state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:50)
+    at <anonymous> (turn.js:13:36)
+
+mem-1MiB-strings       total=8.811s  turns=1 longest_turn=8.811s state= value=null err=InternalError: out of memory
+    at <anonymous> (turn.js:1:50)
+    at <anonymous> (turn.js:13:36)
+
+mem-small-arrays       total=996ms   turns=1 longest_turn=996ms  state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:51)
+    at <anonymous> (turn.js:13:36)
+
+mem-small-arrays       total=1.163s  turns=1 longest_turn=1.163s state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:51)
+    at <anonymous> (turn.js:13:36)
+
+mem-small-arrays       total=1.134s  turns=1 longest_turn=1.134s state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:51)
+    at <anonymous> (turn.js:13:36)
+
+mem-small-arrays       total=1.075s  turns=1 longest_turn=1.075s state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:51)
+    at <anonymous> (turn.js:13:36)
+
+mem-small-arrays       total=1.445s  turns=1 longest_turn=1.445s state= value=null err=InternalError: interrupted
+    at <anonymous> (turn.js:1:51)
+    at <anonymous> (turn.js:13:36)
+
+control: Go append 64 x 1 MiB 1.212s 64
+os-now-escape          total=9ms     turns=1 longest_turn=4ms    state=done value="function" err=<nil>

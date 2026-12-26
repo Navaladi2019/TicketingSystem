@@ -150,3 +150,17 @@ SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one r
 | Largest agent step: 50 turns, 100 tool calls | `TestSP3HistoryLimits` | ≤ 800 events, ≤ 160 KB of history, ≤ 600 KB in `agent_payload` | 776 events, 155 KB, 561 KB | SP-3, F9 and F10 | Principal Software Engineer |
 | Cold replay of that step | Same | ≤ 304 tenant transactions, ≤ 10 s | 304 transactions, 7.3 s. **Unverified on CI.** TICK-1353 replaces this row with its own measurement, because it reads a run's blobs together and saves nothing on replay | SP-3, F9 | Principal Software Engineer |
 | `nava.agent` workflow task timeout | `WorkflowTaskTimeout` in the child options | 60 s | Inferred: a replay of 2,800 events would take about 26 s at the prototype's rate | SP-3, F9 | Principal Software Engineer |
+
+## Apps platform (ADR-026)
+
+Not built yet. The limits come from [RFC-052 §5](adr/ADR-026/rfc/RFC-052-apps-platform.md). SP-1 and SP-2 measure them before the first app story.
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| Ticket create with 1 matching handler, `gaps` type, 8 clients | SP-1 | p95 ≤ 50 ms | **Unverified.** 47.2 ms today without apps, on a small tenant | ADR-026 D6 | Postgres & Data Modeling Specialist |
+| Ticket create with 0 matching handlers | SP-1, alternating runs | Within 1 ms of today | **Unverified** | ADR-026 D6 | Postgres & Data Modeling Specialist |
+| One turn of app code; all code of one execution; one execution | SP-2, CI-A7 | 50 ms; 500 ms; 120 s | 50 ms from TICK-705. The other two are **unverified** | ADR-026 D21 | Technical Architect |
+| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.75 ms on Linux (TICK-705), before each execution got a new process | ADR-026 D18, D23 | Technical Architect |
+| Kill after a turn's limit | SP-2, unpatched engine, 50 runs | ≤ 5 ms | **Unverified** | ADR-026 D22 | Technical Architect |
+| Replacing a child process under load | SP-2 | p95 ≤ 75 ms | 63 to 71 ms in TICK-705. **Unverified** under load | ADR-026 D23 | Technical Architect |
+| Peak memory of an engine container, with spare and kill | SP-2, 20 `mem-loop` runs | < 450 of 512 MiB | **Unverified** | ADR-026 D18 | Technical Architect |

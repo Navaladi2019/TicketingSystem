@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-026 explained: customers' own programs inside our product</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-026 · issue TICK-706 · builds on ADR-025 (accounts for apps) and ADR-023-A1 (an app's calls to outside systems)</span>
+<h1>Customers' own programs inside our product</h1>
+<blockquote><strong>The decision.</strong> A customer can add small programs, called apps, that react to tickets. The app's code runs in a closed box with no network, no password and no database. It can only ask our service for things, and our service checks every request. If something crashes, the app is run again with the same ticket text, the same clock and the answers we had already saved.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Our product handles a customer's support tickets. We want customers to add their own logic, such as "when a network ticket comes in, create an issue in our Jira (a tool for tracking work) and write its number on the ticket", without waiting for us to build it.</td></tr>
+<tr><td><strong>Today</strong></td><td>They can't. Every link to another system needs work from us. Two groundwork decisions are made but not built: an app gets its own account with limited rights, and it can call an outside system without ever seeing the password.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A place to run the app's code. It starts when a ticket is created or changed, at set times, or when an admin presses a button. The code runs in a separate program that has no network of its own and is stopped if it takes too long. We expect this to work because a test in December showed that the chosen program for running such code can be limited in memory and time, and because the code never holds a password. It does see the ticket's text, so it can send that only to addresses that the admins have approved.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> add apps and can see each run. If an app can read or change tickets, or ever could, a second admin must approve new code or changed settings, unless the customer has switched off the rule that asks for two admins. <strong>App authors</strong> write JavaScript, a common programming language, and must handle the answer "we don't know if it worked". <strong>People working on tickets</strong> see the changes an app makes, under the app's name. Saving a ticket may take slightly longer; we will measure this first.</td></tr>
+<tr><td><strong>Risks</strong></td><td>To run an app again after a crash, we keep a second copy of the ticket's text until the run ends. That normally takes seconds, and at worst about three days after the event that started it. The second admin may approve code that they don't understand. And at first we can run only a few apps at the same moment, so a large import can take hours to work through.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before the first app feature is built, we measure two things: how much slower saving a ticket gets, and whether a program that never ends is stopped in time. Each has a pass mark and a fallback. At the end, a test creates a ticket, switches our service off right after Jira's answer is saved, and starts it again. There must be exactly one Jira issue, with its number on the ticket.</td></tr>
+</table>
+
+<h2>2. How an app runs</h2>
+<figure>
+<svg viewBox="0 0 780 250" role="img" aria-label="A saved ticket books a run in the same step. Our worker service picks it up, opens a channel to the closed box with the app's code, and does what the code asks for, after checking it: reading or changing tickets, or calling an outside system.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="70" width="150" height="76" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="98" font-weight="600">A ticket is saved</text><text x="85" y="118">the run is booked in</text><text x="85" y="134">the same step</text>
+<rect x="240" y="70" width="190" height="76" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="335" y="98" font-weight="600">Our worker service</text><text x="335" y="118">checks every request,</text><text x="335" y="134">then does it</text>
+<rect x="570" y="10" width="200" height="76" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="670" y="38" font-weight="600">Closed box: app's code</text><text x="670" y="58">no network, no password,</text><text x="670" y="74">no database</text>
+<rect x="570" y="130" width="200" height="50" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="670" y="160" font-weight="600">Outside system, e.g. Jira</text>
+<rect x="240" y="195" width="190" height="44" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="335" y="222" font-weight="600">Tickets</text>
+<path d="M160,108 L240,108" stroke="#59636e" marker-end="url(#a)"/>
+<path d="M430,88 L570,42" stroke="#59636e" marker-end="url(#a)"/><text x="484" y="50">run this</text>
+<path d="M570,66 L430,108" stroke="#59636e" marker-end="url(#a)"/><text x="516" y="104">please do …</text>
+<path d="M430,130 L570,155" stroke="#59636e" marker-end="url(#a)"/><text x="492" y="166">secure call</text>
+<path d="M335,146 L335,195" stroke="#59636e" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>Our worker opens the only connection to the closed box. The box can't open one itself, and isn't told which customer it is working for.</figcaption>
+</figure>
+
+<h2>3. What happens after a crash</h2>
+<p>Take the Jira example. The app asks for two things: create the issue, then write its number on the ticket. We could crash at any point in between.</p>
+<figure>
+<svg viewBox="0 0 780 215" role="img" aria-label="Four crash points. Before the call: run again and send. After sending, before the answer is saved: nothing is sent again, the app is told the result is unknown. After the answer is saved: run again with the saved answer. After the ticket is changed: run again, the change isn't made twice.">
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<line x1="20" y1="60" x2="760" y2="60" stroke="#59636e" stroke-width="2"/>
+<circle cx="200" cy="60" r="6" fill="#0969da"/><text x="200" y="30">Note saved, then sent</text>
+<circle cx="390" cy="60" r="6" fill="#0969da"/><text x="390" y="30">Answer saved</text>
+<circle cx="580" cy="60" r="6" fill="#0969da"/><text x="580" y="30">Number on the ticket</text>
+<rect x="20" y="90" width="165" height="100" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="102" y="115" font-weight="600">Crash here</text><text x="102" y="138">Run again.</text><text x="102" y="156">The request is sent</text><text x="102" y="174">for the first time.</text>
+<rect x="212" y="90" width="165" height="100" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="294" y="115" font-weight="600">Crash here</text><text x="294" y="138">Nothing is sent again.</text><text x="294" y="156">The app is told: result</text><text x="294" y="174">unknown. Number lost.</text>
+<rect x="404" y="90" width="165" height="100" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="486" y="115" font-weight="600">Crash here</text><text x="486" y="138">Run again with the</text><text x="486" y="156">saved answer. Number</text><text x="486" y="174">goes on the ticket.</text>
+<rect x="596" y="90" width="165" height="100" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="678" y="115" font-weight="600">Crash here</text><text x="678" y="138">Run again. The change</text><text x="678" y="156">isn't made a second</text><text x="678" y="174">time.</text>
+</g></svg>
+<figcaption>In every case Jira gets the request at most once. Before sending, we save a note that we are about to. In the yellow moment only that note exists, so we can't know whether Jira got the request. The moment is short, but we can't remove it.</figcaption>
+</figure>
+<ul>
+<li><strong>A new try waits for the old one.</strong> Sometimes the first try isn't dead, only cut off from the rest of our system, and is still waiting for Jira. The new try then waits until the first one has ended or has been silent for up to 45 seconds. Otherwise it would report "unknown" a second before the number arrives.</li>
+<li>We try at most five times, within 24 hours. An error in the app's own code isn't tried again.</li>
+<li>The saved ticket text and answers are deleted when the run ends. If a run dies without ending, a regular clean-up deletes them once they are 25 hours old.</li>
+</ul>
+
+<h2>4. What stops misuse</h2>
+<table>
+<tr><th>What someone could try</th><th>What happens</th></tr>
+<tr><td>App code tries to reach the internet or our database</td><td>The box has no network except our worker's channel.</td></tr>
+<tr><td>App code runs forever or fills the memory</td><td>It gets 50 thousandths of a second at a time. After that, the whole process is ended from outside. We learned that this is needed: the language's own time limit isn't checked inside some built-in functions.</td></tr>
+<tr><td>App code breaks out of its sandbox</td><td>It finds no password and no customer's name. Each run gets a new process, so the next customer's data isn't there either.</td></tr>
+<tr><td>An admin who may not see HR tickets publishes code that copies them to where they can</td><td>A second admin must approve the exact code and settings. This stays so after the app loses its right to read tickets; otherwise the admin could remove the right, change the code and put the right back.</td></tr>
+<tr><td>An admin uses an app's run list to learn a hidden salary ("did the rule <em>over 100,000</em> start?")</td><td>They don't see runs whose rule uses a field that is hidden from them.</td></tr>
+<tr><td>An app changes Jira, Jira changes the ticket, and that starts the app again, for ever</td><td>After 20 runs an hour on the same ticket, further runs are held and shown to the admin.</td></tr>
+<tr><td>One customer's apps use up everything</td><td>One customer gets at most half of the boxes.</td></tr>
+</table>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>App code runs in a closed box and can only ask our service</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>App code calls our public interface with its own key</td><td><span class="bad">Not chosen</span>, the runner-up. The box would need a network and a key that can be stolen. It stays the way for apps that customers run themselves.</td></tr>
+<tr><td>Don't keep a second copy of the ticket text</td><td><span class="bad">Rejected.</span> "Create an issue, then save its number" would fail after a crash between the two, and that is the most common app.</td></tr>
+<tr><td>Keep the process and use it for the next run</td><td><span class="bad">Rejected.</span> About 20 times as many runs, but a break-out would see the next customer's data.</td></tr>
+<tr><td>Ask the second admin only about rights, not about code</td><td><span class="bad">Rejected.</span> They would approve a name, not what the app does.</td></tr>
+<tr><td>Containers, for larger programs in any language</td><td><span class="warn">Later.</span> An app can already ask for one, and is refused until that is designed.</td></tr>
+<tr><td>A helper program inside the customer's network, for private databases</td><td><span class="warn">Later</span>, when a signed customer needs it. Its safety rules are already written down. A database with a public web address works from the first version.</td></tr>
+</table>
+
+<h2>6. How it ships</h2>
+<p>Nothing needs to be migrated. The order is:</p>
+<ol>
+<li><strong>Two measurements,</strong> on a machine that the owner makes available: what apps add to saving a ticket, and how the closed box behaves on Linux. If one misses its mark, we change a number or a size, not the design.</li>
+<li><strong>The first app runs</strong> when a ticket is created or changed.</li>
+<li><strong>Calls to outside systems,</strong> such as Jira.</li>
+<li><strong>Set times, a small private store for each app, and the "run now" button.</strong></li>
+<li><strong>Screens for admins.</strong></li>
+</ol>
+<p>The extra cost to run it is two more containers with about 1 GB of memory in total per installation of our product. There is no new vendor and no licence fee.</p>
+
+<h2>7. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>A second copy of the ticket text exists while a run is open: normally seconds, at worst about 74 hours after the event. Backups keep it longer</td><td>Without it, a crash loses the Jira number. Very few of our programs can read it</td><td>The first customer with regulated data</td></tr>
+<tr><td>An app's private store can hold personal data that we won't find when one person asks to be erased</td><td>We tell authors to store ticket numbers, not text</td><td>The first such request from a customer with apps</td></tr>
+<tr><td>The second admin approves code they don't understand</td><td>They still see which app, what rights and who asks</td><td>Apps written by outsiders</td></tr>
+<tr><td>Even a harmless setting needs the second admin</td><td>We can't tell harmless from harmful</td><td>The first complaint</td></tr>
+<tr><td>The program that runs the code is young (before version 1.0)</td><td>It was the only one tested that kept both limits, and it runs in the closed box</td><td>A failed measurement or a security report</td></tr>
+<tr><td>A busy app can hit the limit of 20 runs an hour on one ticket without a loop</td><td>The limit is shown, and the admin can run it by hand</td><td>The first false stop</td></tr>
+<tr><td>A late try can still send a repeatable request, so an older value may arrive after a newer one</td><td>It needs a failure at an exact moment</td><td>The first report</td></tr>
+<tr><td>With two boxes, two busy customers can hold both, and a third waits</td><td>More boxes solve it</td><td>All boxes full for more than a minute</td></tr>
+<tr><td>If we crash between saving our note and saving Jira's answer, the app never learns the result</td><td>Sending again could create a second issue, which is worse</td><td>An app needs to look up the real result</td></tr>
+</table>
+
+<h2>8. Evidence</h2>
+<p>Three specialists (technical, security, database) and the CTO checked the design. The first round found six problems that had to be fixed. All six are fixed, and all four approve. <strong>They found no way for one customer to reach another's data.</strong></p>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Waiting for an outside system doesn't use up the code's time</td><td>Test with the chosen program: three waits of 0.2 s with a limit of 0.05 s</td><td><span class="good">Yes</span>, it finished</td></tr>
+<tr><td>A second run sees the same clock and random numbers</td><td>Two runs compared</td><td><span class="good">Yes</span>, identical</td></tr>
+<tr><td>The language's own time limit is enough</td><td>Test, and the program's source code</td><td><span class="bad">No.</span> One script ran for 5 to 11 s on a busy laptop. So we also end the process from outside</td></tr>
+<tr><td>Counting running apps keeps to the limit</td><td>Database test, first version of the design</td><td><span class="bad">No.</span> Two could start on one free place. Fixed: each run must now hold a numbered place</td></tr>
+<tr><td>Removing an app leaves nothing behind</td><td>Database test, before and after the fix</td><td><span class="bad">Not</span> before, <span class="good">yes</span> after</td></tr>
+<tr><td>Saving a ticket stays fast enough</td><td>Not measured</td><td><span class="warn">Unknown</span>, first measurement. There are only 2.8 thousandths of a second to spare in one case</td></tr>
+<tr><td>A runaway program is ended within 5 thousandths of a second</td><td>Not measured in this form</td><td><span class="warn">Unknown</span>, second measurement</td></tr>
+<tr><td>The whole design works as built</td><td>Nothing is built yet</td><td><span class="warn">Open.</span> 12 groups of tests are listed for the build</td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-026-apps-platform.md</code>. Proposal: <code>docs/adr/ADR-026/rfc/</code>. Reviews: <code>docs/adr/ADR-026/critique/</code>. Tests: <code>docs/adr/ADR-026/spikes/</code>.</p>
+</main></body></html>
