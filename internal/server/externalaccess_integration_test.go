@@ -419,7 +419,6 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 		code    problem.Code
 		pointer string
 	}{
-		`{"methods":{"oidc":true}}`:                      {problem.MethodNotAvailable, "/methods/oidc"},
 		`{"methods":{"guest":true}}`:                     {problem.MethodNotAvailable, "/methods/guest"},
 		`{"unknown":1}`:                                  {problem.InvalidExternalAccess, ""},
 		`{"enabled":true,"enabled":true}`:                {problem.InvalidExternalAccess, ""},
@@ -449,6 +448,33 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 	// Tenant B still has its defaults.
 	if other := e.do(t, http.MethodGet, oaSettings, "admin-b", "", ""); other.Header().Get("ETag") != `W/"0"` {
 		t.Errorf("tenant B = %s", other.Body)
+	}
+}
+
+// Company sign-in can be switched on, alone: somebody can sign in, so there is
+// no no_method warning. Tenant B's settings do not change.
+//
+// covers: getExternalAccessSettings 200
+// covers: putExternalAccessSettings 200
+func TestOutsideAccessCompanySignInSwitchesOn(t *testing.T) {
+	e := newETEnv(t)
+	otherBefore := e.do(t, http.MethodGet, oaSettings, "admin-b", "", "")
+	put := e.oaPut(t, `{"enabled":true,"methods":{"oidc":true}}`)
+	b := oaDecode[oaSettingsBody](t, put, http.StatusOK)
+	methods, _ := b.Settings["methods"].(map[string]any)
+	if put.Header().Get("ETag") != `W/"1"` || methods["oidc"] != true || methods["email"] != false || methods["guest"] != false || len(b.Warnings) != 0 {
+		t.Errorf("put = %s %s", put.Header().Get("ETag"), put.Body)
+	}
+	got := e.do(t, http.MethodGet, oaSettings, "admin-a", "", "")
+	if got.Code != http.StatusOK || got.Body.String() != put.Body.String() {
+		t.Errorf("get after put = %d %s, want %s", got.Code, got.Body, put.Body)
+	}
+	other := e.do(t, http.MethodGet, oaSettings, "admin-b", "", "")
+	if other.Code != http.StatusOK || other.Header().Get("ETag") != `W/"0"` || other.Body.String() != otherBefore.Body.String() {
+		t.Errorf("tenant B = %d %s %s, want %s", other.Code, other.Header().Get("ETag"), other.Body, otherBefore.Body)
+	}
+	if n := ecCount(t, e, "SELECT count(*) FROM external_access_settings"); n != 1 {
+		t.Errorf("settings rows = %d, want 1 (tenant A's)", n)
 	}
 }
 
