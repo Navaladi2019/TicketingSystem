@@ -29,7 +29,7 @@ func TestBuildURL(t *testing.T) {
 			"a value that looks like a host stays a segment", "https://api.example.com", "/{id}",
 			Values{Path: map[string]string{"id": "@attacker.net"}}, "https://api.example.com/@attacker.net",
 		},
-		{"a path parameter hides no dot segment", "https://api.example.com/v1", "/{id}/x", Values{Path: map[string]string{"id": "..;"}}, "https://api.example.com/v1/..%3B/x"},
+		{"text before a semicolon stays", "https://api.example.com/v1", "/{id}/x;y", Values{Path: map[string]string{"id": "a;b"}}, "https://api.example.com/v1/a%3Bb/x%3By"},
 		{"fixed segment encoded", "https://api.example.com", "/bücher und", Values{}, "https://api.example.com/b%C3%BCcher%20und"},
 		{
 			"query", "https://api.example.com/v1", "/issues",
@@ -71,6 +71,8 @@ func TestBuildURLRefusesValues(t *testing.T) {
 	for _, v := range []string{
 		"", ".", "..", "../admin", "/", "a/b", `a\b`, `..\admin`, "%2e%2e", "%", "a%2fb",
 		"a\nb", "\r\n", "\x00", "\x1f", "\x7f", "\u0085", "\xff", marker + "/",
+		"..;", "..;a=b", ".;", ";", ";a=b", // E1-3
+		"a\u200bb", "\u202ea", ".\u200b.", // invisible: category Cf
 	} {
 		tests[fmt.Sprintf("value %q", v)] = path(v)
 	}
@@ -130,6 +132,10 @@ func TestWithin(t *testing.T) {
 		{"https://a.example/v1", "https://a.example/v1/../x", false},
 		{"https://a.example/v1", "https://a.example/v1/%2e%2e/x", false},
 		{"https://a.example/v1", "https://a.example/v1/x%2f..%2f..", false},
+		{"https://a.example/v1", "https://a.example/v1/a%3Bb", true},
+		{"https://a.example/v1", "https://a.example/v1/..%3B/x", false},
+		{"https://a.example/v1", "https://a.example/v1/..;a=b/x", false},
+		{"https://a.example/v1", "https://a.example/v1/%3b/x", false},
 		{"https://a.example", "http://a.example/x", false},
 		{"https://a.example", "https://a.example.attacker.net/x", false},
 		{"https://a.example", "https://a.example:8443/x", false},
@@ -190,7 +196,9 @@ func FuzzBuildURL(f *testing.F) {
 			t.Fatalf("%q has %d segments after the base, want %d", text, got, want)
 		}
 		for s := range strings.SplitSeq(strings.ToLower(rest), "/") {
-			switch strings.ReplaceAll(s, "%2e", ".") {
+			// Some servers drop a segment's text from ";" on (E1-3).
+			before, _, _ := strings.Cut(strings.ReplaceAll(s, "%3b", ";"), ";")
+			switch strings.ReplaceAll(before, "%2e", ".") {
 			case "", ".", "..":
 				t.Fatalf("%q has a dot or empty segment", text)
 			}

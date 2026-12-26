@@ -30,6 +30,7 @@ const (
 	RuleMethod             = "method"
 	RulePathTemplate       = "path_template"
 	RuleQueryName          = "query_name"
+	RuleTooManyQueryNames  = "too_many_query_names"
 	RuleHeaderName         = "header_name"
 	RuleHeaderRefused      = "header_refused"
 	RuleHeaderValue        = "header_value"
