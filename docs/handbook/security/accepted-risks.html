@@ -361,11 +361,11 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-033</td>
 <td>🟠 Medium</td>
-<td><code>OutboundOptions.Egress</code> defaults to <code>EgressAny</code>. The first webhook or LLM caller that builds its client with <code>OutboundOptions{}</code> gets no destination guard, so a tenant-supplied URL can reach loopback, private space or cloud metadata (SSRF). Redirects fail closed by default; egress does not. No such caller exists today.</td>
-<td>Fix proposed</td>
+<td><strong>Closed.</strong> <code>OutboundOptions.Egress</code> defaulted to <code>EgressAny</code>: a webhook or LLM caller that built its client with <code>OutboundOptions{}</code> got no destination guard, so a tenant-supplied URL could reach loopback, private space or cloud metadata (SSRF). Redirects failed closed by default; egress did not.</td>
+<td>Closed by TICK-1703: the policy is a required argument of <code>telemetry.NewOutboundClient</code>, the zero value returns an error, and lint allows <code>EgressAny</code> only in the eight files listed in <code>.golangci.yml</code>. The AI model adapter (<code>internal/ai/model/openaicompat</code>) takes tenant URLs and sets <code>EgressPublicOnly</code> for them; its tests refuse loopback, private and metadata addresses through the real adapter. The client for external agents (<code>internal/ai/a2a</code>) sets it too</td>
 <td>Principal Software Engineer</td>
-<td>Before the first webhook or LLM caller merges: give that adapter a constructor that hard-codes <code>EgressPublicOnly</code> (or make the tenant-URL path require it), plus a test that a loopback URL is refused through the real adapter</td>
-<td>TICK-261, security review of PR #193 (2026-10-27)</td>
+<td>None while closed: the row is kept for the audit trail. Reopen if any client built with <code>EgressAny</code>, in a new or an already listed file, is given a customer's or third party's URL</td>
+<td>TICK-261, security review of PR #193 (2026-10-27), <a href="../../../docs/architecture/outbound-egress.md#egress-policy">Outbound egress guard</a></td>
 </tr>
 <tr>
 <td>AR-034</td>
@@ -2788,7 +2788,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ fed4666dc72c (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 84d46dbb538f (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

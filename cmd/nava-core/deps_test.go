@@ -149,7 +149,7 @@ func TestNewMonitorConstructorFailuresCloseWhatWasOpened(t *testing.T) {
 	})
 	t.Run("outbound client", func(t *testing.T) {
 		orig := newOutboundClient
-		newOutboundClient = func(*telemetry.Telemetry, telemetry.OutboundOptions) (*telemetry.OutboundClient, error) {
+		newOutboundClient = func(*telemetry.Telemetry, telemetry.Egress, telemetry.OutboundOptions) (*telemetry.OutboundClient, error) {
 			return nil, boom
 		}
 		t.Cleanup(func() { newOutboundClient = orig })

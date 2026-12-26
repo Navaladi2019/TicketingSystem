@@ -96,7 +96,7 @@ func directoryFor(t *testing.T, baseURL string, opts ...func(*DirectoryConfig)) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestNewDirectoryValidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, _ := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, _ := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	run := ClientCredentials{ClientID: "r", ClientSecret: "s"}
 	for name, c := range map[string]DirectoryConfig{
 		"no base":          {Runtime: run, Registry: noRegistry{}},
