@@ -8,6 +8,7 @@ Delivery decisions that change a task's contract, newest first.
 
 - [2026-12-26: Up to three stories may be open at once, and eight Delivery tasks](decisions/2026-12-26-three-open-stories.md)
 - [2026-12-26: PLAN-029: ADR-029 (support access) lands as S100 and S101, consent before reading](decisions/2026-12-26-plan-029-adr-029.md)
+- [2026-12-26: PLAN-026: ADR-026 (apps platform) lands as two spikes, then S96 to S99, with S94 after S97](decisions/2026-12-26-plan-026-adr-026.md)
 - [2026-12-26: PLAN-025: ADR-025 (app accounts and keys) lands as S20, S91 and S92, number formats first](decisions/2026-12-26-plan-025-adr-025.md)
 - [2026-12-26: PLAN-023-A1: ADR-023-A1 (connections) lands as S93 and S94, after the apps platform is designed](decisions/2026-12-26-plan-023-a1-adr-023-a1.md)
 - [2026-12-25: PLAN-024: ADR-024 (workflow builder and run view) lands as S89, S90, S87 and S88, run view first](decisions/2026-12-25-plan-024-adr-024.md)
