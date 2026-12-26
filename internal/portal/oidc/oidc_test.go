@@ -508,7 +508,7 @@ func TestPrivateAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	guarded, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	guarded, err := telemetry.NewOutboundClient(tel, telemetry.EgressPublicOnly, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

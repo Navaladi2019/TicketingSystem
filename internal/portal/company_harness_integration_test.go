@@ -35,7 +35,7 @@ func guardedClient(t *testing.T) TestDoer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	c, err := telemetry.NewOutboundClient(tel, telemetry.EgressPublicOnly, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
