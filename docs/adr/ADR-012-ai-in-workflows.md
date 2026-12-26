@@ -23,7 +23,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Corrected by [[ADR-012-E2-a2a-retries-and-doorbell-reference]] (ACCEPTED 2026-12-25).** D4 and D5: a retry to an external agent reads its task before it sends, `run_ref` travels in a header, and doorbells are merged instead of deduplicated by task id. Agents on stock A2A software can ring with [[ADR-011-A2-doorbell-only-callers]].
 
-> **Erratum [ADR-012-E5](ADR-012-E5-deadlines-and-retry-spacing.md) (PROPOSED 2026-12-26).** D1, D3 and D4: a wait ends at a stored moment, retries to an external agent are 30 s apart, a failed poll doesn't end a run, and publishing opens only after a check of the workers.
+> **Erratum [ADR-012-E5](ADR-012-E5-deadlines-and-retry-spacing.md) (ACCEPTED 2026-12-26).** D1, D3 and D4: a wait ends at a stored moment, retries to an external agent are 35 s apart, a failed poll doesn't end a run, and publishing opens only after a check of the workers.
 
 > **Erratum [ADR-012-E3](ADR-012-E3-run-token-carries-tenant.md) (ACCEPTED 2026-12-25).** D6: the run token carries its tenant id, so the `agent_run_token` lookup policy isn't needed.
 

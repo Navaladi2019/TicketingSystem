@@ -24,19 +24,19 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E5 · issue TICK-1340 · corrects ADR-012</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E5 · issue TICK-1340 · corrects ADR-012</span>
 <h1>An AI step's wait ends on time, and a short fault doesn't fail it</h1>
-<blockquote><strong>The decision.</strong> We store the moment a wait ends instead of how long is left. We space our retries to a customer's AI agent 30 seconds apart. We keep asking an agent we can't reach until the deadline. And we check all our servers before customers can switch AI steps on.</blockquote>
+<blockquote><strong>The decision.</strong> We store the moment a wait ends instead of how long is left. We space our retries to a customer's AI agent 35 seconds apart. We keep asking an agent we can't reach until the deadline. And we check all our servers before customers can switch AI steps on.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>AI steps in a workflow should end when the customer said they should, and should survive short faults.</td></tr>
+<tr><td><strong>Goal</strong></td><td>A customer's workflow can have steps done by AI: by ours, or by the customer's own AI program, called its <em>agent</em>. These steps should end when the customer said they should, and should survive short faults.</td></tr>
 <tr><td><strong>Today</strong></td><td>AI steps aren't built yet. A test of the design found two faults. A wait could start counting again after a restart: an 8-second wait ended 5 seconds late. And after a failed message to a customer's agent, all our retries were used up in about 3 seconds, although our own rule says to wait 30 seconds before checking whether the message arrived.</td></tr>
-<tr><td><strong>What's new</strong></td><td>The end time is written down once, so a restart can't move it. Retries come 30 seconds apart, so each one can do its job. In our test, this setting also survived a second fault, which the other two settings we compared did not.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Approvers:</strong> an approval that expires at 15:00 can't be accepted after 15:00. <strong>Customers with their own agent:</strong> a short network fault no longer fails the step. <strong>Our operators:</strong> once a customer uses an AI step, they can't go back to a version from before AI steps.</td></tr>
-<tr><td><strong>Risks</strong></td><td>After a failed call to an agent, the step takes 30 seconds longer. While our own service is down, no wait can end; it ends when the service is back.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a test restarts an approval halfway, and it still expires within 1.5 seconds of its time. At the end: a customer's agent is unreachable for 10 minutes, and the workflow still finishes with its answer.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The end time is written down once, so a restart can't move it. Retries come 35 seconds apart, so each one can do its job. In our test, the step also survived when the first check failed too. With the closest alternative it didn't.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Approvers:</strong> an approval that expires at 15:00 can't be accepted after 15:00. <strong>Customers with their own agent:</strong> a connection that drops for a few seconds no longer fails the step. <strong>Our operators:</strong> once a customer uses an AI step, they can't go back to a version from before AI steps.</td></tr>
+<tr><td><strong>Risks</strong></td><td>After a failed attempt to hand over work, the step takes 35 seconds longer, and after three it fails. While our own service is down, no wait can end; it ends when the service is back.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a test restarts an approval halfway, and it still expires within 1.5 seconds of its time. At the end: a customer's agent has the work and can't be reached for 10 minutes, and the workflow still finishes with its answer.</td></tr>
 </table>
 
 <h2>2. The late wait</h2>
@@ -55,9 +55,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </figure>
 
 <h2>3. The wasted retries</h2>
-<p>We send work to a customer's agent and the reply gets lost. We must not send it twice, so we first look whether it arrived. Because agents can take a moment to show a new message, we don't look in the first 30 seconds. Each step has three attempts.</p>
+<p>We send work to a customer's agent and the reply gets lost. We must not send it twice, so we first look whether it arrived. Because agents can take a moment to show a new message, we don't look in the first 30 seconds. Each step has three attempts. We chose 35 seconds between them: the 30, plus 5 because two clocks are never exactly equal.</p>
 <table>
-<tr><th>What went wrong</th><th>Retry after 1 s, then 2 s</th><th>Let the refused retry set the next time</th><th>Retry every 30 s (chosen)</th></tr>
+<tr><th>What went wrong</th><th>Retry after 1 s, then 2 s</th><th>Let the refused retry set the next time</th><th>Retry at a fixed interval (chosen)</th></tr>
 <tr><td>The reply was lost</td><td class="bad">Step failed</td><td class="good">Worked</td><td class="good">Worked</td></tr>
 <tr><td>Our server died during the call</td><td class="bad">Step failed</td><td class="good">Worked</td><td class="good">Worked</td></tr>
 <tr><td>The reply was lost, and then one check failed too</td><td>Not tested</td><td class="bad">Step failed</td><td class="good">Worked</td></tr>
@@ -66,7 +66,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 
 <h2>4. The other two rules</h2>
 <ul>
-<li><strong>Can't reach the agent.</strong> An agent may take up to 30 days. If we can't ask it how far it is, we try again a minute later, then less often, up to every 15 minutes, until the deadline.</li>
+<li><strong>Can't reach the agent.</strong> An agent may take up to 30 days. If we can't ask it how far it is, or it says it is too busy, we try again a minute later, then less often, up to every 15 minutes, until the deadline.</li>
 <li><strong>Switching AI steps on.</strong> First, all our servers learn what an AI step is. Then customers can use them. A server that missed the first part would fail the workflow, so the switch checks the list of running servers and stays off if one is too old.</li>
 </ul>
 
