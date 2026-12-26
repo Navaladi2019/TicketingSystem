@@ -130,10 +130,11 @@ func pathSegments(path string) []string {
 }
 
 // parseBase applies D2: https, a host, port 443 or 8443, and an optional path.
-// The path may hold only characters that need no encoding.
+// The path may hold only characters that a URL allows unencoded, except ";",
+// which would go out as %3B and could mean something else there (E1-3).
 func parseBase(raw string) (*url.URL, bool) {
 	rest, ok := strings.CutPrefix(raw, "https://")
-	if !ok || !only(rest, "-._~!$&'()*+,;=:@/[]") {
+	if !ok || !only(rest, "-._~!$&'()*+,=:@/[]") {
 		return nil, false
 	}
 	u, err := url.Parse(raw)
@@ -182,10 +183,11 @@ type segment struct {
 
 // parseTemplate applies D3 and D4: the template starts with "/", a placeholder
 // is a whole segment and is used once, and fixed segments follow the rules for
-// values.
+// values. The length comes first, because placeholders are compared with each
+// other on every call (E1-4).
 func parseTemplate(raw string) ([]segment, bool) {
 	rest, ok := strings.CutPrefix(raw, "/")
-	if !ok {
+	if !ok || len(raw) > MaxTemplateBytes {
 		return nil, false
 	}
 	var out []segment
@@ -205,11 +207,18 @@ func parseTemplate(raw string) ([]segment, bool) {
 }
 
 // validSegment applies D4 to the text of one path segment, before encoding.
+// Some servers drop everything from the first ";" on, so what stands before it
+// must be a segment by itself (E1-3).
 func validSegment(s string) bool {
-	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\%`) && cleanText(s)
+	before, _, _ := strings.Cut(s, ";")
+	return before != "" && before != "." && before != ".." && !strings.ContainsAny(s, `/\%`) && cleanText(s)
 }
 
-// cleanText reports whether s is UTF-8 without control characters.
+// cleanText reports whether s is UTF-8 without control characters and without
+// format characters (category Cf), such as zero-width and right-to-left marks:
+// with those, an approver would see another text than the one that is sent.
 func cleanText(s string) bool {
-	return utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	})
 }
