@@ -3,6 +3,8 @@
 Owner: Technical Architect. Parent: TICK-702 (step 3). Run on 2026-12-25: laptop (Windows and Docker Linux), then the CPU slot on InstaBox `nava-dev-2` (Linux).
 Code and raw output: [`tick-705-sandbox-engine/`](tick-705-sandbox-engine/). It is throwaway code: nothing imports it, and it builds only as its own module (`go.mod.txt`).
 
+> **Changed by [ADR-026](../adr/ADR-026-apps-platform.md)** (ACCEPTED, 2026-12-26). The supervisor's process kill is part of the main defence, not only a backstop, because the engine doesn't check its deadline inside some built-in functions. The patched qjs stays only if spike SP-2 shows that it is needed.
+
 ## 1. Question
 
 Does QuickJS on wazero (`fastschema/qjs`, pure Go) enforce a hard 64 MiB memory cap that Goja cannot, and stop a 50 ms deadline within 10 ms, on Windows and on Linux?

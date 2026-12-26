@@ -20,6 +20,8 @@ supersedes: none
 
 > **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (ACCEPTED, 2026-12-26). A.3 gains two allow-listed policies for `nava_purge` on `app_connection_call`, both limited to rows older than 168 hours.
 
+> **Amended by [ADR-026](ADR-026-apps-platform.md)** (ACCEPTED, 2026-12-26). A.2 gains the workflow types `nava.app` and `app.clock` and the task queue `nava-app-tq`. A.3 gains four allow-listed policies for `nava_purge`: SELECT and DELETE on `app_execution` (rows older than 768 hours) and `app_execution_content` (older than 25 hours). **I8, clarified:** for tenant code that we run ourselves, the worker's channel to the engine takes the place of the scoped token. Apps that run elsewhere still need one, and ADR-012's text about AI is unchanged.
+
 > **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.
 
 > **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (ACCEPTED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies.

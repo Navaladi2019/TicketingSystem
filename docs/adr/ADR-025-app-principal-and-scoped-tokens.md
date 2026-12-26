@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 **Status: ACCEPTED, 2026-12-25**, by the Solution Architect, after the comprehension check. The Technical Architect, the Postgres & Data Modeling Specialist and Security approve; Security's one condition, D16 and CI-P15, was checked by the CTO. Nothing is built yet.
 
+> **Amended by [ADR-026](ADR-026-apps-platform.md)** (ACCEPTED, 2026-12-26). D2: an installation can also hold an app's code version and settings, and records whether it ever had a `records:*` scope. D16: new code or changed settings of such an app need a second admin too. R3 is settled as bounded, not detected: at most 20 runs an hour of one handler on one record. No event goes to an app that runs elsewhere.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold, with one gap in I9 (causation depth, R3).
 
 ## In plain words

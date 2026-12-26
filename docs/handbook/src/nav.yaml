@@ -454,6 +454,8 @@
             label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
+      - page: adr/adr-026.md
+        label: "ADR-026 Apps platform"
     - page: stories/index.md
       label: "Stories"
       children:
