@@ -4,10 +4,9 @@ import (
 	"crypto/x509"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"net"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -64,87 +63,85 @@ func stringsIn(t *testing.T, node ast.Node) []string {
 	return found
 }
 
-// runDevcerts runs the real devcerts, copied into a module of its own, and
-// returns the folder with its files.
-func runDevcerts(t *testing.T) string {
-	t.Helper()
-	module, out := t.TempDir(), t.TempDir()
-	source := strings.Replace(string(readFile(t, devcertsSource)), "package devcerts", "package main", 1)
-	writeFile(t, filepath.Join(module, "devcerts.go"), []byte(source))
-	writeFile(t, filepath.Join(module, "go.mod"), []byte("module devcertsrun\n\ngo 1.27\n"))
-	writeFile(t, filepath.Join(module, "main.go"), []byte(`package main
-
-import (
-	"os"
-	"time"
-)
-
-func main() {
-	if err := WriteInstallation(os.Args[1], time.Hour); err != nil {
-		panic(err)
-	}
-}
-`))
-	cmd := exec.CommandContext(t.Context(), "go", "run", ".", out)
-	cmd.Dir = module
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
-	if text, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("devcerts: %v\n%s", err, text)
-	}
-	return out
-}
-
-func TestTemporalCertificatesMatchDevcertsFiles(t *testing.T) {
+// The certificate profiles below are devcerts' own. This fails when devcerts
+// changes one, and then the test after it must change too.
+func TestTemporalProfilesMatchDevcerts(t *testing.T) {
 	t.Parallel()
-	devcerts := runDevcerts(t)
-	type leaf struct{ request, devFile string }
-	clients := []leaf{{"temporal", "server.pem"}}
-	for _, name := range temporalClients() {
-		clients = append(clients, leaf{name, name + ".pem"})
+	fset := token.NewFileSet()
+	source, err := parser.ParseFile(fset, devcertsSource, nil, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		kind   Kind
-		caFile string
-		leaves []leaf
-	}{
-		{KindTemporalClient, "ca.pem", clients},
-		{KindTemporalInternode, "internode-ca.pem", []leaf{{"temporal-internode", "internode.pem"}}},
+	text := func(node any) string {
+		var b strings.Builder
+		if err := printer.Fprint(&b, fset, node); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	got := map[string]string{}
+	ast.Inspect(source, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CaseClause:
+			got[text(n.List[0])] = text(n.Body)
+		case *ast.KeyValueExpr:
+			if text(n.Key) == "KeyUsage" {
+				got["every certificate"] = text(n.Value)
+			}
+		}
+		return true
+	})
+	for name, want := range map[string]string{
+		"every certificate": "x509.KeyUsageDigitalSignature",
+		"kindCA": "tmpl.IsCA, tmpl.BasicConstraintsValid, tmpl.MaxPathLen, tmpl.MaxPathLenZero = true, true, 0, true\n" +
+			"tmpl.KeyUsage |= x509.KeyUsageCertSign",
+		"kindServer": "tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}\n" +
+			"tmpl.DNSNames = ServerNames\n" +
+			`tmpl.IPAddresses = []net.IP{net.ParseIP("127.0.0.1")}`,
+		"kindClient": "tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}",
+	} {
+		if got[name] != want {
+			t.Errorf("%s: devcerts has\n%s\nwant\n%s", name, got[name], want)
+		}
+	}
+}
+
+func TestTemporalCertificates(t *testing.T) {
+	t.Parallel()
+	both := []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+	for kind, names := range map[Kind][]string{
+		KindTemporalClient:    append(temporalClients(), "temporal"),
+		KindTemporalInternode: {"temporal-internode"},
 	} {
 		b := newBench(t)
-		b.newCA(t, tc.kind)
+		b.newCA(t, kind)
 		ca := readCertificate(t, b.path("ca/ca.pem"))
-		sameProfile(t, ca, readCertificate(t, filepath.Join(devcerts, tc.caFile)))
-		if ca.PermittedDNSDomains != nil || ca.ExcludedIPRanges != nil {
-			t.Errorf("%s: the CA has a name constraint", tc.kind)
+		if !ca.IsCA || ca.MaxPathLen != 0 || !ca.MaxPathLenZero || len(ca.ExtKeyUsage) != 0 ||
+			ca.KeyUsage != x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign {
+			t.Errorf("%s: CA %v, path length %d %v, usages %v %v", kind, ca.IsCA, ca.MaxPathLen, ca.MaxPathLenZero, ca.KeyUsage, ca.ExtKeyUsage)
 		}
-		for _, l := range tc.leaves {
-			r := b.signing(t, l.request)
-			r.OutFile = b.path(l.devFile)
+		if ca.PermittedDNSDomains != nil || ca.ExcludedIPRanges != nil {
+			t.Errorf("%s: the CA has a name constraint", kind)
+		}
+		for _, name := range names {
+			r := b.signing(t, name)
+			r.OutFile = b.path(name + ".pem")
 			if err := b.Sign(r); err != nil {
-				t.Errorf("%s: %v", l.request, err)
+				t.Errorf("%s: %v", name, err)
 				continue
 			}
-			cert, want := readCertificate(t, r.OutFile), readCertificate(t, filepath.Join(devcerts, l.devFile))
-			if cert.Subject.CommonName != want.Subject.CommonName {
-				t.Errorf("common name %q, devcerts has %q", cert.Subject.CommonName, want.Subject.CommonName)
+			cert := readCertificate(t, r.OutFile)
+			usages, dns, ips := both, []string{"localhost", "temporal", "temporal-server"}, []net.IP{net.IPv4(127, 0, 0, 1)}
+			if slices.Contains(temporalClients(), name) {
+				usages, dns, ips = both[1:], nil, nil
 			}
-			sameProfile(t, cert, want)
+			if cert.IsCA || cert.KeyUsage != x509.KeyUsageDigitalSignature || !slices.Equal(cert.ExtKeyUsage, usages) {
+				t.Errorf("%s: CA %v, usages %v %v", name, cert.IsCA, cert.KeyUsage, cert.ExtKeyUsage)
+			}
+			if cert.Subject.String() != "CN="+name || !slices.Equal(cert.DNSNames, dns) || !slices.EqualFunc(cert.IPAddresses, ips, net.IP.Equal) {
+				t.Errorf("%s: names %q %q %v", name, cert.Subject, cert.DNSNames, cert.IPAddresses)
+			}
 		}
-	}
-}
-
-func sameProfile(t *testing.T, got, want *x509.Certificate) {
-	t.Helper()
-	name := got.Subject.CommonName
-	if !slices.Equal(got.DNSNames, want.DNSNames) || !slices.EqualFunc(got.IPAddresses, want.IPAddresses, net.IP.Equal) {
-		t.Errorf("%s: names %q %v, devcerts has %q %v", name, got.DNSNames, got.IPAddresses, want.DNSNames, want.IPAddresses)
-	}
-	if got.KeyUsage != want.KeyUsage || !slices.Equal(got.ExtKeyUsage, want.ExtKeyUsage) {
-		t.Errorf("%s: usages %v %v, devcerts has %v %v", name, got.KeyUsage, got.ExtKeyUsage, want.KeyUsage, want.ExtKeyUsage)
-	}
-	if got.IsCA != want.IsCA || got.MaxPathLen != want.MaxPathLen || got.MaxPathLenZero != want.MaxPathLenZero {
-		t.Errorf("%s: CA %v, path length %d %v, devcerts has %v, %d %v", name,
-			got.IsCA, got.MaxPathLen, got.MaxPathLenZero, want.IsCA, want.MaxPathLen, want.MaxPathLenZero)
 	}
 }
 
