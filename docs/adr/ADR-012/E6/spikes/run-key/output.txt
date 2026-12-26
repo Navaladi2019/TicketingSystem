@@ -1,0 +1,61 @@
+Output format is unaligned.
+setup
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+1 same text in three runs, distinct HMACs (want 3); same content in two turns of one run (want 2)
+3
+2
+2 nava_app, then nava_purge, read a key (want 42501 twice)
+ERROR:  42501
+ERROR:  42501
+3 nava_purge reads a text, then the text of a turn (want 42501 twice)
+ERROR:  42501
+ERROR:  42501
+4 worker of tenant A stores a key, then a text, under a run of tenant B (want errors)
+ERROR:  42501
+ERROR:  23503
+5 all runs open: purge of texts, turns, keys without WHERE (want 0, 0, 0)
+DELETE 0
+UPDATE 0
+DELETE 0
+6 create repeated while the run is open (want INSERT 0 0: key kept)
+INSERT 0 0
+7 runs 1 and 3 end. Texts purged, a late text arrives, then the key deletion (want 1, 1, INSERT, 23503)
+UPDATE 1
+UPDATE 1
+DELETE 1
+UPDATE 1
+INSERT 0 1
+ERROR:  23503
+state of run 1: texts=1 turn_texts=0 keys=1
+8 next pass (want 1, 0, 1)
+DELETE 1
+UPDATE 0
+DELETE 1
+state of run 1: texts=0 turn_texts=0 keys=0
+9 late text after the key is gone (want 23503)
+ERROR:  23503
+10 create repeated after the purge (want 42501, no key)
+ERROR:  42501
+state of run 1: texts=0 turn_texts=0 keys=0
+11 late turn after the key is gone (accepted), then the next pass (want it cleared)
+INSERT 0 1
+state of run 1: texts=0 turn_texts=1 keys=0
+UPDATE 1
+state of run 1: texts=0 turn_texts=0 keys=0
+12 nava_purge writes a text instead of NULL (want 42501)
+INSERT 0 1
+ERROR:  42501
+13 untouched: run 2 is open; run 3 ended, but its 30 days are not over (want 1, 1, 1 for both)
+state of run 2: texts=1 turn_texts=1 keys=1
+state of run 3: texts=1 turn_texts=1 keys=1

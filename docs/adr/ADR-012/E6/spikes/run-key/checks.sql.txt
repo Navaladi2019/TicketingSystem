@@ -1,0 +1,90 @@
+-- Run after schema.sql.txt, in one psql session. Expected errors are part of the output.
+\set VERBOSITY sqlstate
+\set QUIET off
+\pset tuples_only on
+\pset format unaligned
+\echo 'setup'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_run VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001');
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',digest('a','sha256'),'json/plain','a');
+INSERT INTO agent_turn VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',1,'"approved"',digest('1','sha256'));
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_run VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000002');
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000002',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000002',digest('a','sha256'),'json/plain','a');
+INSERT INTO agent_turn VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000002',1,'"approved"',digest('1','sha256'));
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000b'; SET ROLE nava_worker;
+INSERT INTO agent_run VALUES ('00000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-000000000003');
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-000000000003',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-000000000003',digest('a','sha256'),'json/plain','a');
+INSERT INTO agent_turn VALUES ('00000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-000000000003',1,'"approved"',digest('1','sha256'));
+\echo '1 same text in three runs, distinct HMACs (want 3); same content in two turns of one run (want 2)'
+RESET ROLE; SELECT count(DISTINCT hmac('approved'::bytea,key,'sha256')) FROM agent_run_key;
+SELECT count(DISTINCT hmac(convert_to('nava.agent_turn.v1','UTF8')||'\x00'::bytea||convert_to(n::text,'UTF8')||'\x00'::bytea||convert_to('"approved"','UTF8'),key,'sha256')) FROM agent_run_key, generate_series(1,2) n WHERE run_id='00000000-0000-0000-0000-000000000001';
+\echo '2 nava_app, then nava_purge, read a key (want 42501 twice)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_app;
+SELECT key FROM agent_run_key;
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+SELECT key FROM agent_run_key;
+\echo '3 nava_purge reads a text, then the text of a turn (want 42501 twice)'
+SELECT bytes FROM agent_payload;
+SELECT content FROM agent_turn;
+\echo '4 worker of tenant A stores a key, then a text, under a run of tenant B (want errors)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-000000000003',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000003',digest('x','sha256'),'json/plain','x');
+\echo '5 all runs open: purge of texts, turns, keys without WHERE (want 0, 0, 0)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+DELETE FROM agent_payload;
+UPDATE agent_turn SET content = NULL;
+DELETE FROM agent_run_key;
+\echo '6 create repeated while the run is open (want INSERT 0 0: key kept)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+\echo '7 runs 1 and 3 end. Texts purged, a late text arrives, then the key deletion (want 1, 1, INSERT, 23503)'
+UPDATE agent_run SET closed_at = now() WHERE id = '00000000-0000-0000-0000-000000000001';
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000b'; SET ROLE nava_worker;
+UPDATE agent_run SET closed_at = now() WHERE id = '00000000-0000-0000-0000-000000000003';
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+DELETE FROM agent_payload;
+UPDATE agent_turn SET content = NULL;
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',digest('late','sha256'),'json/plain','late');
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+DELETE FROM agent_run_key;
+RESET ROLE;
+SELECT 'state of run 1: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000001') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000001' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000001');
+\echo '8 next pass (want 1, 0, 1)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+DELETE FROM agent_payload;
+UPDATE agent_turn SET content = NULL;
+DELETE FROM agent_run_key;
+RESET ROLE;
+SELECT 'state of run 1: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000001') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000001' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000001');
+\echo '9 late text after the key is gone (want 23503)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_payload VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',digest('later','sha256'),'json/plain','later');
+\echo '10 create repeated after the purge (want 42501, no key)'
+INSERT INTO agent_run_key VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+RESET ROLE;
+SELECT 'state of run 1: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000001') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000001' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000001');
+\echo '11 late turn after the key is gone (accepted), then the next pass (want it cleared)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_turn VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',2,'"approved"',digest('2','sha256'));
+RESET ROLE;
+SELECT 'state of run 1: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000001') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000001' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000001');
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+UPDATE agent_turn SET content = NULL;
+RESET ROLE;
+SELECT 'state of run 1: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000001') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000001' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000001');
+\echo '12 nava_purge writes a text instead of NULL (want 42501)'
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_worker;
+INSERT INTO agent_turn VALUES ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000001',3,'"approved"',digest('3','sha256'));
+RESET ROLE; SET app.tenant_id = '00000000-0000-0000-0000-00000000000a'; SET ROLE nava_purge;
+UPDATE agent_turn SET content = '1';
+\echo '13 untouched: run 2 is open; run 3 ended, but its 30 days are not over (want 1, 1, 1 for both)'
+RESET ROLE;
+SELECT 'state of run 2: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000002') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000002' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000002');
+RESET ROLE;
+SELECT 'state of run 3: texts=' || (SELECT count(*) FROM agent_payload WHERE run_id='00000000-0000-0000-0000-000000000003') || ' turn_texts=' || (SELECT count(*) FROM agent_turn WHERE run_id='00000000-0000-0000-0000-000000000003' AND content IS NOT NULL) || ' keys=' || (SELECT count(*) FROM agent_run_key WHERE run_id='00000000-0000-0000-0000-000000000003');

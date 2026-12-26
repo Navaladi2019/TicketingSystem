@@ -1,0 +1,58 @@
+-- Throwaway model of the ADR-012-E6 tables. Simplified: only the columns the rules touch.
+CREATE EXTENSION pgcrypto;
+CREATE ROLE nava_worker; CREATE ROLE nava_purge; CREATE ROLE nava_app;
+CREATE TABLE tenant_ai_settings (tenant_id uuid PRIMARY KEY, turn_text_retention_days int NOT NULL DEFAULT 30);
+CREATE TABLE agent_run (tenant_id uuid, id uuid, closed_at timestamptz, PRIMARY KEY (tenant_id, id));
+CREATE TABLE agent_run_key (
+  tenant_id uuid, run_id uuid, key bytea NOT NULL CHECK (octet_length(key) = 32),
+  PRIMARY KEY (tenant_id, run_id),
+  FOREIGN KEY (tenant_id, run_id) REFERENCES agent_run (tenant_id, id));
+CREATE TABLE agent_payload (
+  tenant_id uuid, run_id uuid, mac bytea CHECK (octet_length(mac) = 32),
+  encoding text NOT NULL, bytes bytea NOT NULL,
+  PRIMARY KEY (tenant_id, run_id, mac),
+  FOREIGN KEY (tenant_id, run_id) REFERENCES agent_run_key (tenant_id, run_id));
+CREATE TABLE agent_turn (
+  tenant_id uuid, run_id uuid, turn_no int, content jsonb, content_hash bytea NOT NULL,
+  PRIMARY KEY (tenant_id, run_id, turn_no),
+  FOREIGN KEY (tenant_id, run_id) REFERENCES agent_run (tenant_id, id));
+
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['tenant_ai_settings','agent_run','agent_run_key','agent_payload','agent_turn'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY tenant ON %I TO nava_worker, nava_app USING (tenant_id = current_setting(''app.tenant_id'')::uuid)', t);
+  END LOOP; END $$;
+
+-- E6-4: no key for a run that has ended.
+CREATE POLICY agent_run_key_open_run ON agent_run_key AS RESTRICTIVE FOR INSERT TO nava_worker
+  WITH CHECK (EXISTS (SELECT 1 FROM agent_run r
+    WHERE r.tenant_id = agent_run_key.tenant_id AND r.id = agent_run_key.run_id AND r.closed_at IS NULL));
+
+-- E6-5: the purge reaches only runs that have ended and whose time is up.
+CREATE POLICY settings_purge ON tenant_ai_settings FOR SELECT TO nava_purge USING (true);
+CREATE POLICY agent_run_purge ON agent_run FOR SELECT TO nava_purge
+  USING (closed_at + make_interval(days => COALESCE((SELECT s.turn_text_retention_days
+    FROM tenant_ai_settings s WHERE s.tenant_id = agent_run.tenant_id), 30)) <= now());
+CREATE POLICY key_purge ON agent_run_key TO nava_purge
+  USING (EXISTS (SELECT 1 FROM agent_run r WHERE r.tenant_id = agent_run_key.tenant_id AND r.id = agent_run_key.run_id))
+  WITH CHECK (false);
+CREATE POLICY payload_purge ON agent_payload TO nava_purge
+  USING (EXISTS (SELECT 1 FROM agent_run r WHERE r.tenant_id = agent_payload.tenant_id AND r.id = agent_payload.run_id))
+  WITH CHECK (false);
+CREATE POLICY turn_purge_select ON agent_turn FOR SELECT TO nava_purge
+  USING (EXISTS (SELECT 1 FROM agent_run r WHERE r.tenant_id = agent_turn.tenant_id AND r.id = agent_turn.run_id));
+CREATE POLICY turn_purge_update ON agent_turn FOR UPDATE TO nava_purge
+  USING (content IS NOT NULL AND EXISTS (SELECT 1 FROM agent_run r WHERE r.tenant_id = agent_turn.tenant_id AND r.id = agent_turn.run_id))
+  WITH CHECK (content IS NULL);
+
+GRANT SELECT, INSERT ON agent_run, agent_run_key, agent_payload, agent_turn TO nava_worker;
+GRANT UPDATE (closed_at) ON agent_run TO nava_worker;
+GRANT SELECT ON tenant_ai_settings TO nava_purge;
+GRANT SELECT (tenant_id, id, closed_at) ON agent_run TO nava_purge;
+GRANT SELECT (tenant_id, run_id), DELETE ON agent_run_key TO nava_purge;
+GRANT SELECT (tenant_id, run_id, mac), DELETE ON agent_payload TO nava_purge;
+GRANT SELECT (tenant_id, run_id, turn_no), UPDATE (content) ON agent_turn TO nava_purge;
+
+-- Tenant A: run 1 (retention 0) will end, run 2 stays open. Tenant B (no settings row, so 30 days): run 3.
+INSERT INTO tenant_ai_settings VALUES ('00000000-0000-0000-0000-00000000000a', 0);

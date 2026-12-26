@@ -19,6 +19,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, tw
 
 > **Completed by [ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md) (ACCEPTED 2026-12-26):** a stop ends `agent_run` too; whatever closes a `nava.agent` row ends its `agent_run` row in the same transaction; an agent that wakes after its run has ended, with its text deleted, ends without an alert.
 
+> **Corrected by [ADR-012-E6](ADR-012-E6-one-key-per-agent-run.md) (PROPOSED 2026-12-26):** in E4-2, the reference is `{tenant, mac}` instead of `{tenant, sha256}`. Besides the three bodies of E4-1, the error `nava.RunClosed` goes in plain, with one fixed text. It also settles Security's finding 3.
+
 **What changes:** three details of how our own AI agent will run. We name the only three messages that may be stored as they are, because they hold ids and no ticket text. Each agent run gets an address that our message sender can reach. And we write down what we do if the agent software we chose has a security flaw that we can't update away.
 **Why:** a test built the agent and showed that the plan, as written, would have blocked it. The agent could not have started, and a manager's approval would never have reached it.
 **What you'll see when it's done:** nothing yet, because the agent isn't built. Once it is, an approved action happens once and the agent carries on. Ticket text never appears in the workflow engine's records.
