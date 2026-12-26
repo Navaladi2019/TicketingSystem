@@ -24,9 +24,11 @@ type wireMessage struct {
 }
 
 type wireToolCall struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Function struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// ExtraContent is where Gemini puts the thought signature it wants back.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+	Function     struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"` // JSON in a string
 	} `json:"function"`
@@ -64,7 +66,18 @@ type wireResponse struct {
 	Usage struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
 		CompletionTokens int64 `json:"completion_tokens"`
+		TotalTokens      int64 `json:"total_tokens"`
 	} `json:"usage"`
+}
+
+// outputTokens includes thinking tokens. Gemini bills them as output but shows
+// them only in the total (measured in TICK-1342).
+func (r wireResponse) outputTokens() int64 {
+	u := r.Usage
+	if u.PromptTokens > 0 && model.PlausibleTokens(u.TotalTokens) {
+		return max(u.CompletionTokens, u.TotalTokens-u.PromptTokens)
+	}
+	return u.CompletionTokens
 }
 
 func encode(req model.ChatRequest) ([]byte, error) {
@@ -78,7 +91,7 @@ func encode(req model.ChatRequest) ([]byte, error) {
 			wm.Content = &m.Text
 		}
 		for _, c := range m.ToolCalls {
-			wc := wireToolCall{ID: c.ID, Type: "function"}
+			wc := wireToolCall{ID: c.ID, Type: "function", ExtraContent: model.ObjectOrNil(c.ProviderData)}
 			wc.Function.Name, wc.Function.Arguments = c.Name, string(c.Arguments)
 			wm.ToolCalls = append(wm.ToolCalls, wc)
 		}
@@ -105,7 +118,10 @@ func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok boo
 			resp.Message.Text = *choice.Message.Content
 		}
 		for _, c := range choice.Message.ToolCalls {
-			call := model.ToolCall{ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments)}
+			call := model.ToolCall{
+				ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments),
+				ProviderData: model.ObjectOrNil(c.ExtraContent),
+			}
 			if len(call.Arguments) == 0 { // how some servers spell "no arguments"
 				call.Arguments = json.RawMessage(`{}`)
 			}
@@ -114,7 +130,7 @@ func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok boo
 		resp.ToolCalls = resp.Message.ToolCalls
 		resp.Finish = finish(choice.FinishReason, len(resp.ToolCalls) > 0)
 	}
-	resp.Usage = req.Usage(in.Usage.PromptTokens, in.Usage.CompletionTokens, resp.Message.Size())
+	resp.Usage = req.Usage(in.Usage.PromptTokens, in.outputTokens(), resp.Message.Size())
 	if err != nil || len(in.Choices) == 0 ||
 		!model.PlausibleTokens(in.Usage.PromptTokens) || !model.PlausibleTokens(in.Usage.CompletionTokens) {
 		return model.ChatResponse{Usage: resp.Usage}, false
