@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-027: encrypted connections and the outage alert</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-26 (TICK-39). Nothing is built yet. From RFC-053, Part A. Normative text: <a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md">the ADR-027 record</a>; explainer: <a href="../../../docs/adr/ADR-027-explained.html">ADR-027-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-26 (TICK-39). Nothing is built yet. From RFC-053, Part A. Normative text: <a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md">the ADR-027 record</a>; explainer: <a href="../../../docs/adr/ADR-027-explained.html">ADR-027-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>Connections to our databases and to Keycloak, the login server, are unencrypted, so someone on the internal network can read data or forge a login. If Temporal, the workflow engine, is down for 24 hours, waiting work is dropped, and nobody is told.</p>
@@ -63,7 +63,7 @@
 <p>Open before the first customer: how the connection from the public entry point to <code>nava-core</code> is protected.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-025.html">&larr; ADR-025: apps get their own account and key</a><a class="next" href="../stories/index.html">Stories &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 2c37d0699cf4 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ f2009badf6d5 (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

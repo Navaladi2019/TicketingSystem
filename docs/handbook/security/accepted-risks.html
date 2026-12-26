@@ -2762,6 +2762,60 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
 </tr>
 <tr>
+<td>AR-TICK-39-01 (R1, the connection pooler sees everything)</td>
+<td>🟠 Medium †</td>
+<td>PgBouncer holds all database traffic unencrypted in its memory. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>It shares a host with other software</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
+<td>AR-TICK-39-02 (R2, a leaked certificate key)</td>
+<td>🟠 Medium †</td>
+<td>It works until its certificate authority is replaced; we keep no list of revoked certificates. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Solution Architect</td>
+<td>More than 5 pods, or one leak</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
+<td>AR-TICK-39-03 (R4, dead outbox rows)</td>
+<td>🟡 Low †</td>
+<td>A row that died can't be sent again, except sealing and date sweeps. A dropped approval or workflow start is lost. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Technical Lead</td>
+<td><code>OutboxRowsDead</code> fires once</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
+<td>AR-TICK-39-04 (R5, two unencrypted connections)</td>
+<td>🟠 Medium †</td>
+<td>The connection from the public entry point to <code>nava-core</code>, which carries every user's token, and telemetry stay unencrypted inside the network. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Solution Architect</td>
+<td><strong>Entry point: TICK-1737, before the first customer.</strong> Telemetry: when it crosses hosts</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
+<td>AR-TICK-39-05 (R6, nothing watches the monitoring)</td>
+<td>🟡 Low †</td>
+<td>Until staging exists, and at customers' own sites, nothing notices that monitoring has died. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Technical Lead</td>
+<td>Staging exists; the first customer with its own installation</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
+<td>AR-TICK-39-06 (R8, one key holder can issue certificates alone)</td>
+<td>🟠 Medium †</td>
+<td>The log shows it only if that person writes it. Not built yet.</td>
+<td>Accepted with ADR-027 (ACCEPTED 2026-12-26, TICK-39)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A third person gets operator access</td>
+<td><a href="../../../docs/adr/ADR-027-encrypted-connections-and-outage-alert.md#risks-and-residuals">ADR-027</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1340-01 (E5-R1, no wait ends while our workers are down)</td>
 <td>🟡 Low †</td>
 <td>An approval or an agent's deadline that passes during an outage ends when the workers are back. The database already refuses a late approval. Not built yet (TICK-1354).</td>
@@ -2806,7 +2860,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 2c37d0699cf4 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ f2009badf6d5 (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
