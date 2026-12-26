@@ -24,18 +24,18 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E6 · issue TICK-1348 · corrects ADR-012</span>
-<h1>Nobody can guess an AI agent's deleted text from what we keep</h1>
-<blockquote><strong>The decision.</strong> Our records keep a fingerprint in place of the text an AI agent worked with. We now make that fingerprint with a secret key. Each run of an agent has its own key, and we delete the key together with the text.</blockquote>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E6 · issue TICK-1348 · corrects ADR-012</span>
+<h1>An AI agent's deleted text can't be guessed from our records</h1>
+<blockquote><strong>The decision.</strong> Our permanent records keep only a fingerprint of the text an AI agent worked with. We now make that fingerprint with a secret key. Each <em>run</em>, meaning one job that an agent does for one ticket, has its own key. When the customer's retention time for the text is over, a clean-up job deletes the text and then the key.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>When a customer's text is deleted, it should be gone. What we keep must not help anyone find out what it said.</td></tr>
+<tr><td><strong>Goal</strong></td><td>When a customer's text is deleted, it should be gone. Our permanent records must not help anyone find out what it said.</td></tr>
 <tr><td><strong>Today</strong></td><td>AI agents aren't built yet. The plan was to keep the text in one table and to put only a <em>fingerprint</em> of it in our permanent records: a short code computed from the text. The same text always gives the same code. So someone could compute the code for "approved", or for a known email address, and see whether it matches. That works for short texts, and it works even after the text is deleted.</td></tr>
 <tr><td><strong>What's new</strong></td><td>The code is now computed from the text <strong>and</strong> a secret key. Without the key, a guess can't be checked. Every run of an agent gets a new key, which is never changed and is deleted with the text.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Customers:</strong> deleted text can't be guessed from our records. <strong>A customer's staff</strong> who may see that an agent ran, but not what it read, can't work it out either. <strong>Our operators:</strong> there is no new key for them to look after.</td></tr>
-<tr><td><strong>Risks</strong></td><td>If the same text appears twice in one run, a person who can read our workflow records can see that the two are equal. A backup made before the deletion still holds the text and its key until the backup expires.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers:</strong> deleted text can't be guessed from our records. <strong>A customer's staff</strong> who may see that an agent ran, but not what it read, can't work it out either. <strong>Our operators:</strong> the keys are made and deleted by our programs, so nobody has to look after them.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If the same text appears twice in one run, a person who can read our permanent records can see that the two are equal. A backup made before the deletion still holds the text and its key until the backup expires.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a test stores the same text in two runs and gets two different fingerprints. At the end: after a run's text is deleted, a test finds neither the text nor the key.</td></tr>
 </table>
 
@@ -55,7 +55,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <rect x="302" y="132" width="170" height="38" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="387" y="156" text-anchor="middle">needs this run's key</text>
 <path d="M472 151 H522" stroke="#59636e"/><path d="M522 151 l-8 -4 v8 z" fill="#59636e"/>
 <rect x="524" y="132" width="226" height="38" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="637" y="156" text-anchor="middle">can't be checked</text>
-<text x="387" y="200" text-anchor="middle" fill="#59636e">only our workers can read the key,</text>
+<text x="387" y="200" text-anchor="middle" fill="#59636e">only our background programs can read it,</text>
 <text x="387" y="218" text-anchor="middle" fill="#59636e">and it is deleted with the text</text>
 </g></svg>
 <figcaption>The fingerprint shown is made up. Real ones are 64 characters long.</figcaption>
@@ -63,12 +63,12 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 
 <h2>3. The rules</h2>
 <ul>
-<li><strong>The key never changes.</strong> Our workflow engine sometimes runs a workflow's code again to rebuild its state. It must then get the same fingerprints. With one fixed key per run, it does.</li>
-<li><strong>The log of what the agent said is covered too.</strong> It has its own fingerprints, and the planned screen would show them to staff who may not see the text. A text that appears twice there gets two different fingerprints.</li>
-<li><strong>The log can still be checked for tampering</strong> after the text is deleted, because each entry is linked to the one before by its fingerprint, not by its text.</li>
+<li><strong>The key never changes.</strong> Our workflow engine sometimes runs a workflow's code again to rebuild its state. It then reads the stored texts again and checks each one against its fingerprint, which needs the same key. Once the key is deleted, the run is over, and nothing needs to be rebuilt.</li>
+<li><strong>The agent's log is covered too.</strong> This is a second table, with every question to the AI model and every answer. It has its own fingerprints, and the planned run screen would show them to staff who may not see the text. They are therefore stricter: a text that appears twice in the log gets two different fingerprints. In the permanent records, equal texts keep equal fingerprints, so that a step that is repeated after a fault finds its text already stored and doesn't store it twice.</li>
+<li><strong>The log can still be checked for tampering</strong> after the text is deleted. Each entry is linked to the one before by its fingerprint, so a removed or changed entry shows. A change to the text alone doesn't show (see section 6).</li>
 <li><strong>An ended run can't get a new key.</strong> The database refuses it.</li>
-<li><strong>Late text is cleaned up.</strong> An agent can still be busy while its run is being stopped. Text that arrives late is refused or deleted by the next clean-up.</li>
-<li><strong>A stopped agent ends quietly.</strong> It can wake up weeks later, when its text and key are gone. It then stops without doing anything and without an alarm.</li>
+<li><strong>Late text is cleaned up.</strong> An agent can still be busy while its run is being stopped. Text that arrives before the key is deleted goes in the next clean-up. After that, the database refuses it, and a late log entry is cleared by the next clean-up.</li>
+<li><strong>A stopped agent ends quietly.</strong> It can wake up weeks later, when its text and key are gone. It then stops without doing anything and without an alarm, because its run is marked as ended. If a key is missing while a run is still going, that is a fault, and an operator is alerted.</li>
 <li><strong>The part of our system that answers users' requests can't read the keys.</strong> A mistake there can't reveal one.</li>
 </ul>
 
@@ -78,11 +78,11 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Fingerprints without a key</td><td>Short texts can be guessed, even after they are deleted</td></tr>
 <tr><td>One key for each customer</td><td>It would have to live longer than the text, so deleted text could still be guessed. Replacing it would mean keeping the old ones for a while</td></tr>
 <tr><td>One key in a file, or in the planned store for passwords and keys</td><td>The same, and one more key for operators to manage. The work on AI would also have to wait for that store</td></tr>
-<tr><td>Random codes instead of fingerprints</td><td>When the engine runs the code again, it would get new codes that match nothing</td></tr>
+<tr><td>Random codes instead of fingerprints</td><td>A repeated step would store its text twice, and a code that isn't computed from the text can't show that the stored text was swapped</td></tr>
 </table>
 
 <h2>5. What it takes</h2>
-<p>Nothing has to be migrated, because none of this is built. One small table is added to a set of tables that is about to be created, and three planned tasks follow the new rules. Texts are no longer shared between runs. That costs some storage; we have no figure for it.</p>
+<p>Nothing has to be migrated, because none of this is built. One small table is added to a set of tables that is about to be created, and three planned tasks follow the new rules. In the old plan, two runs with the same text would have shared one copy. Now each keeps its own, which costs some storage; we have no figure for it.</p>
 
 <h2>6. What we accept</h2>
 <table>
@@ -93,5 +93,5 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>7. Evidence</h2>
-<p>We ran 13 checks on a real database with simplified tables, and all gave the expected result: <a href="ADR-012/E6/spikes/run-key/README.md">report</a>. Our security reviewer found two gaps in the first proposal by testing it, and both are closed here: <a href="ADR-012/E6/critique/security-round1.md">review</a>. A second reviewer found that an agent without its key couldn't have stopped properly, and a <a href="ADR-012/E6/spikes/missing-key/README.md">test</a> showed how to fix it. The code that makes the fingerprints doesn't exist yet, so it is untested. The exact rules are in <a href="ADR-012-E6-one-key-per-agent-run.md">ADR-012-E6</a>.</p>
+<p>We ran 13 checks on a real database with simplified tables: who can read or delete what, and in which order the clean-up works. All gave the expected result: <a href="ADR-012/E6/spikes/run-key/README.md">report</a>. By testing the first proposal, our security reviewer found that a key could come back after the clean-up, and that late log entries could have stayed forever. Both are closed here: <a href="ADR-012/E6/critique/security-round1.md">review</a>. A second reviewer found that an agent without its key couldn't have stopped properly, and a <a href="ADR-012/E6/spikes/missing-key/README.md">test</a> showed how to fix it. The code that makes the fingerprints doesn't exist yet, so it is untested. The exact rules are in <a href="ADR-012-E6-one-key-per-agent-run.md">ADR-012-E6</a>.</p>
 </main></body></html>
