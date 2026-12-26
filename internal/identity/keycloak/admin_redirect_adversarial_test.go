@@ -26,7 +26,7 @@ func adminFor(t *testing.T, base string) (*admin, *account) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

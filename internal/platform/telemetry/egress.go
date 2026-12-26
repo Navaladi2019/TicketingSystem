@@ -12,13 +12,16 @@ import (
 	"time"
 )
 
-// Egress selects which destinations an OutboundClient may connect to.
+// Egress selects which destinations an OutboundClient may connect to. There
+// is no default: NewOutboundClient refuses the zero value.
 type Egress int
 
 const (
+	egressUnset Egress = iota // the zero value: NewOutboundClient refuses it
 	// EgressAny allows every destination. It is for URLs the platform itself
 	// configures: Keycloak, JWKS and discovery, the platform's own services.
-	EgressAny Egress = iota
+	// Lint allows it only in the files listed in .golangci.yml (AR-033).
+	EgressAny
 	// EgressPublicOnly allows only public unicast addresses, https and the
 	// ports in OutboundOptions.EgressPorts. It is for URLs a tenant or a third
 	// party controls: webhooks, LLM providers, tenant-configured endpoints.

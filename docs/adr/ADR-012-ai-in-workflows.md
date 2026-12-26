@@ -23,7 +23,11 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Corrected by [[ADR-012-E2-a2a-retries-and-doorbell-reference]] (ACCEPTED 2026-12-25).** D4 and D5: a retry to an external agent reads its task before it sends, `run_ref` travels in a header, and doorbells are merged instead of deduplicated by task id. Agents on stock A2A software can ring with [[ADR-011-A2-doorbell-only-callers]].
 
+> **Erratum [ADR-012-E5](ADR-012-E5-deadlines-and-retry-spacing.md) (ACCEPTED 2026-12-26).** D1, D3 and D4: a wait ends at a stored moment, retries to an external agent are 35 s apart, a failed poll doesn't end a run, and publishing opens only after a check of the workers.
+
 > **Erratum [ADR-012-E3](ADR-012-E3-run-token-carries-tenant.md) (ACCEPTED 2026-12-25).** D6: the run token carries its tenant id, so the `agent_run_token` lookup policy isn't needed.
+
+> **Erratum [ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26).** D1a: SP-0 chose ADK. The child's start input, signals and result stay plain, the result is the run id only, and a run is addressed as `nava.agent:<agent_run.id>`. R7: the ADK version ceiling.
 
 ## In plain words
 
@@ -85,7 +89,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 | R4 | Injection can steer an `act` agent within its subject and non-leaving actions | Security reviewer | Any CI-7 failure |
 | R5 | A leaked run token works until its run closes (≤ 30 d), limited to subject, tools and attempt | Security reviewer | Any token leak; then sender-constrained tokens |
 | R6 | A2A spec drift | Technical Lead | Next A2A major |
-| R7 | ADK pin bumps are workflow definition changes: a per-pin queue, a D9 policy PR, a replay gate and a drain of up to 30 days (every bump counts as minor while a module is `v0.x`). With the fallback, we maintain our own loop | Technical Lead | Each ADK pin bump; SP-0 result |
+| R7 | ADK pin bumps are workflow definition changes: a per-pin queue, a D9 policy PR, a replay gate and a drain of up to 30 days (every bump counts as minor while a module is `v0.x`). With the fallback, we maintain our own loop. **The ceiling ([E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md)):** the integration caps ADK: `googleadk v1.0.0` builds only with `adk/v2` ≤ v2.8.0. If a security advisory hits an ADK package we import and no compatible integration release exists within the advisory's fix window, we switch to the D3 loop (`loophost` from SP-0). | Technical Lead | Each ADK pin bump; SP-0 result |
 | R8 | Poll-only agents complete up to 15 min late | Solution Architect | A tenant needs faster completion |
 
 ## Rejected options

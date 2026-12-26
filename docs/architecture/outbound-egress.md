@@ -22,10 +22,19 @@ the marker fails closed. A webhook delivery answered with a 3xx is a failure.
 
 ## Egress policy
 
-`OutboundOptions.Egress`:
+The policy is a required argument:
+`telemetry.NewOutboundClient(tel, egress, opts)`. There is no default. Leaving
+it out does not compile, and the zero value returns the error
+`telemetry: egress policy not set` (AR-033, TICK-1703).
 
-- `EgressAny` (zero value): every destination. For URLs the platform
-  configures: Keycloak, JWKS and discovery, internal services.
+- `EgressAny`: every destination. For URLs the platform configures: Keycloak,
+  JWKS and discovery, internal services, our own models. Lint (`forbidigo`)
+  refuses it outside tests, except in the files on the allow list in
+  `.golangci.yml`. `scripts/ci/nolint-allowlist.sh` pins that list, so adding
+  a file is a reviewed change to both. The same ban covers conversions such as
+  `telemetry.Egress(1)`. Lint can't catch a bare number (`1`) or arithmetic on
+  a policy constant (`telemetry.EgressPublicOnly-1`) passed as the policy, so
+  reviewers must.
 - `EgressPublicOnly`: only `https` (`EgressAllowHTTP` adds `http`), only ports
   443 and 8443 (`EgressPorts` overrides), only public unicast addresses.
 
@@ -61,6 +70,7 @@ flowchart LR
 | ---------------------------------------- | ------------------ | -------------------------- |
 | Keycloak admin, token, health            | `EgressAny`        | none (default)             |
 | JWKS and OIDC discovery                  | `EgressAny`        | `WithoutRedirects`         |
+| Our own models (`internal/ai/model/openaicompat`, `OriginInstallation`) | `EgressAny` | `WithoutRedirects` |
 | Webhooks                                 | `EgressPublicOnly` | none (default)             |
 | LLM providers on the config allow-list   | `EgressPublicOnly` | `WithSameOriginRedirects`  |
 | Tenant-configured LLM endpoints          | `EgressPublicOnly` | none (default)             |

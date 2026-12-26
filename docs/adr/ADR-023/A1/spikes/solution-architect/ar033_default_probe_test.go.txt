@@ -1,0 +1,25 @@
+package telemetry_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+)
+
+func TestAR033Probe(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	defer s.Close()
+	for name, o := range map[string]telemetry.OutboundOptions{"zero value": {}, "public only": {Egress: telemetry.EgressPublicOnly}} {
+		c, _, _ := outbound(t, o)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL, nil)
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Logf("%s: refused: %v", name, err)
+			continue
+		}
+		t.Logf("%s: reached loopback, status %d", name, resp.StatusCode)
+		_ = resp.Body.Close()
+	}
+}
