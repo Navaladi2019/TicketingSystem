@@ -29,6 +29,11 @@ const (
 	ScopeNumberFormatWrite = "number_format:write"
 )
 
+// Scopes returns every scope name, in a new slice on each call.
+func Scopes() []string {
+	return []string{ScopeNumberFormatRead, ScopeNumberFormatWrite}
+}
+
 const (
 	prefix   = "nava_app_"
 	redacted = "[redacted]"

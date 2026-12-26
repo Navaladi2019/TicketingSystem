@@ -7,9 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"hash/crc32"
 	"log/slog"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,8 +59,48 @@ func TestFixedKey(t *testing.T) {
 }
 
 func TestScopeNames(t *testing.T) {
-	if ScopeNumberFormatRead != "number_format:read" || ScopeNumberFormatWrite != "number_format:write" {
-		t.Errorf("scopes are %q and %q", ScopeNumberFormatRead, ScopeNumberFormatWrite)
+	want := []string{"number_format:read", "number_format:write"}
+	if got := []string{ScopeNumberFormatRead, ScopeNumberFormatWrite}; !slices.Equal(got, want) {
+		t.Errorf("the constants are %q, want %q", got, want)
+	}
+	got := Scopes()
+	if !slices.Equal(got, want) {
+		t.Fatalf("Scopes() = %q, want %q", got, want)
+	}
+	got[0] = "changed"
+	if again := Scopes(); !slices.Equal(again, want) {
+		t.Errorf("a caller changed the list: %q", again)
+	}
+}
+
+// A new Scope constant that Scopes leaves out would be refused as unknown.
+func TestScopesListsEveryConstant(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "scopedtoken.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []string
+	for _, d := range file.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			v := spec.(*ast.ValueSpec)
+			for i, name := range v.Names {
+				if !strings.HasPrefix(name.Name, "Scope") {
+					continue
+				}
+				value, err := strconv.Unquote(v.Values[i].(*ast.BasicLit).Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				declared = append(declared, value)
+			}
+		}
+	}
+	if got := Scopes(); !slices.Equal(got, declared) {
+		t.Errorf("Scopes() = %q, but the constants are %q", got, declared)
 	}
 }
 
@@ -94,21 +139,23 @@ func TestMint(t *testing.T) {
 	}
 }
 
-var badLabels = map[string]string{
-	"empty":            "",
-	"no t":             "00123456789abcdef0123",
-	"uppercase T":      "T0123456789abcdef0123",
-	"uppercase hex":    "t0123456789ABCDEF0123",
-	"not hex":          "t0123456789abcdefg123",
-	"19 digits":        "t0123456789abcdef012",
-	"21 digits":        "t0123456789abcdef01234",
-	"trailing newline": "t0123456789abcdef0123\n",
-	"underscore":       "t0123456789_bcdef0123",
-	"two-byte letter":  "t0123456789abcdef01\u00e9",
+func badLabels() map[string]string {
+	return map[string]string{
+		"empty":            "",
+		"no t":             "00123456789abcdef0123",
+		"uppercase T":      "T0123456789abcdef0123",
+		"uppercase hex":    "t0123456789ABCDEF0123",
+		"not hex":          "t0123456789abcdefg123",
+		"19 digits":        "t0123456789abcdef012",
+		"21 digits":        "t0123456789abcdef01234",
+		"trailing newline": "t0123456789abcdef0123\n",
+		"underscore":       "t0123456789_bcdef0123",
+		"two-byte letter":  "t0123456789abcdef01\u00e9",
+	}
 }
 
 func TestMintRefusesALabel(t *testing.T) {
-	for name, label := range badLabels {
+	for name, label := range badLabels() {
 		token, hash, err := Mint(label, uuid.MustParse(fixedTenant))
 		if err == nil || token != (Secret{}) || hash != [32]byte{} {
 			t.Errorf("%s: err %v, zero token %v; want an error and nothing else", name, err, token == Secret{})
@@ -150,7 +197,7 @@ func TestParseRefuses(t *testing.T) {
 		"no separator (checksum)": fixedBody + "-" + fixedChecksum,
 		"very long":               "nava_app_" + strings.Repeat("a", 1<<20),
 	}
-	for name, label := range badLabels {
+	for name, label := range badLabels() {
 		bad["label: "+name] = withChecksum(strings.Replace(fixedBody, fixedLabel, label, 1))
 	}
 	for name, raw := range bad {
@@ -191,8 +238,10 @@ func FuzzParse(f *testing.F) {
 
 const redactedText = "[redacted]"
 
-// verbs are those of TICK-1723's test, and the rest of fmt's.
-var verbs = []string{"%v", "%+v", "%#v", "%s", "%x", "%q", "%d", "%X", "% x", "%#x", "%#q", "%o", "%b", "%c", "%U", "%e", "%t", "%10.3s", "%w", "%p", "%T", "%!"}
+// verbs returns those of TICK-1723's test, and the rest of fmt's.
+func verbs() []string {
+	return []string{"%v", "%+v", "%#v", "%s", "%x", "%q", "%d", "%X", "% x", "%#x", "%#q", "%o", "%b", "%c", "%U", "%e", "%t", "%10.3s", "%w", "%p", "%T", "%!"}
+}
 
 func mint(t *testing.T) Secret {
 	t.Helper()
@@ -210,7 +259,7 @@ func checkNoKey(t *testing.T, how, out string, token Secret) {
 	raw := token.Reveal()
 	for _, piece := range []string{raw[:6], raw[64:72], raw[100:108]} {
 		b := []byte(piece)
-		dec := strings.Trim(fmt.Sprint(b), "[]")
+		dec := strings.Trim(fmt.Sprintf("%d", b), "[]")
 		for _, leak := range []string{piece, hex.EncodeToString(b), dec, strings.ReplaceAll(dec, " ", ", "), fmt.Sprintf("% x", b)} {
 			if strings.Contains(strings.ToLower(out), leak) {
 				t.Errorf("%s prints the key: %q", how, out)
@@ -227,7 +276,7 @@ type unexported struct{ k Secret }
 func TestSecretPrintsAPlaceholder(t *testing.T) {
 	token := mint(t)
 	for name, s := range map[string]Secret{"minted": token, "zero": {}} {
-		for _, verb := range verbs {
+		for _, verb := range verbs() {
 			got := fmt.Sprintf(verb, s)
 			checkNoKey(t, name+" "+verb, got, token)
 			// fmt answers these without calling Format.
@@ -252,7 +301,7 @@ func TestSecretPrintsAPlaceholder(t *testing.T) {
 func TestSecretInAnUnexportedFieldPrintsNoKey(t *testing.T) {
 	token := mint(t)
 	h := unexported{token}
-	for _, verb := range verbs {
+	for _, verb := range verbs() {
 		for name, v := range map[string]any{
 			"struct":            h,
 			"pointer":           &h,
