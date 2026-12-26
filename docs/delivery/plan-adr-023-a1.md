@@ -4,7 +4,7 @@ id: PLAN-023-A1
 title: Implementing ADR-023-A1 (an installed app calls outside systems only through connections that an admin sets up)
 adr: "[[ADR-023-A1-connections]] (ACCEPTED 2026-12-26, TICK-704; PR #1463, `main` at `e307cd40`); RFC-051 §3, §4, §9 and §10 are normative with it"
 issue: TICK-1704
-status: DRAFT, awaiting the Solution Architect's plan verdict
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1704, edits folded in)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -72,18 +72,18 @@ All are in `backlog`. Issue numbers run from TICK-1707 (P23A1-01) to TICK-1718 (
 |---|---|
 | **D-23A1-1** | **Two stories.** Setting up can be tried without any app code; calling can't. S93 rests on TICK-706's accepted design, S94 on its first running code as well. |
 | **D-23A1-2** | **Screens are in S93,** not a later story. ADR-023-A1 needs the approver to see the definition and the warning about whose account a key belongs to (C4). That is why S93 waits for S92's Apps page. |
-| **D-23A1-3** | **The database checks two things itself,** because an S92 or older `nava-core` still runs during the rollout, or again after a rollback. (1) An `add_scope` approval can't be used if the app's connections differ from those it lists; an empty list from before S93 counts as "none". (2) An uninstalled app can't keep a connection. **This adds to the ADR; see Q1.** |
+| **D-23A1-3** | **The database checks two things itself,** because an S92 or older `nava-core` still runs during the rollout, or again after a rollback. (1) An `add_scope` approval can't be used if the app's connections differ from those it lists; an empty list from before S93 counts as "none". The check locks the installation itself, because it can't rely on older code. (2) An uninstalled app can't keep a connection. Stricter than the ADR, which needs no amendment; this row is the record (Q1). |
 | **D-23A1-4** | **Rights come with the code that needs them** (as D-23-12): the worker's in S94, so S93 leaves no service able to use a connection's key. |
 | **D-23A1-5** | **The connection code runs its own retry loop** and calls `adapter.Invoke` once per attempt. `Invoke` retries only with an idempotency key, which a `repeatable` call doesn't have, and its own retries would skip the checks that A1-1 wants before every attempt. **See Q2.** |
 | **D-23A1-6** | **Task texts name what TICK-706 may still change** (type of the execution id, how the engine's request arrives) and leave it open. Before each release the Technical Lead rereads the story against TICK-706's design and runs the readiness check on its tasks. Fresh readers checked both stories now. |
 | **D-23A1-7** | **No grooming meeting** (as D-23-14, D-25-9): three reviewers checked the design twice and the CTO ruled on it. |
 
-## Questions for the Solution Architect
+## Confirmed by the Solution Architect
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
-| **Q1** | May the database enforce the two checks of D-23A1-3? The ADR puts both in `nava-core` only | Yes. During the rollout, an uninstall through an old server then fails while the app has a connection, instead of leaving the key behind |
-| **Q2** | ADR-023 D18 says "retry only with an idempotency key", A1-6 lets `repeatable` calls retry without one. Is D-23A1-5 the right reading? | Yes: `Invoke` stays as it is, and the loop belongs to connections |
+| **Q1** | May the database enforce the two checks of D-23A1-3? The ADR puts both in `nava-core` only | Yes. During the rollout, an uninstall through an old server then fails while the app has a connection, instead of leaving the key behind; one admin can still disable the app |
+| **Q2** | ADR-023 D18 says "retry only with an idempotency key", A1-6 lets `repeatable` calls retry without one. Is D-23A1-5 the right reading? | Yes: `Invoke` stays as it is, and the loop belongs to connections. `keyed` sends the same header value every time. The limit of 3 attempts applies to one run of the handler activity, and every attempt counts toward the rate and in-flight limits |
 
 ## Contracts between the tasks
 
@@ -104,7 +104,7 @@ No two open stories change the same file, so S94 follows S93, and neither runs b
 
 ## Upgrade
 
-1. **S93:** migrations first, with the checks of D-23A1-3, then `nava-core`.
+1. **S93:** migrations first, with the checks of D-23A1-3, then `nava-core`. **While an older `nava-core` runs, it can't uninstall an app that has a connection;** one admin can still disable the app. After a rollback to S92 this lasts until S93 is back, because S92 has no route to delete a connection.
 2. **S94:** migrations, then `nava-worker`. `connection.http` is off until a customer's admin switches it on.
 3. **Neither is released while AR-033 is open.** TICK-1703 is a dependency of S93.
 
