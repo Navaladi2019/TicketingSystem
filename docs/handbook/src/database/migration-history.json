@@ -2023,6 +2023,10 @@
     {
       "file": "20261224110000_external_session_length.sql",
       "on_main": false
+    },
+    {
+      "file": "20261226203312_outbox_retrying_index.sql",
+      "on_main": false
     }
   ]
 }
