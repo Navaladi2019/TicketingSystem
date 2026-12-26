@@ -29,7 +29,7 @@ author: Solution Architect
 
 > **Corrected by [ADR-012-E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26):** D3-ADK (1) and (2), D37 (1) and (5), and R7. Where they differ, E4 wins.
 
-> **Corrected by [ADR-012-E6](../../ADR-012-E6-one-key-per-agent-run.md) (PROPOSED 2026-12-26):** D26, D28 and D37 (3) and (4), and `agent_turn` and `agent_payload` in §6: hashes with a secret key per run instead of a plain SHA-256. Where they differ, E6 wins once it is accepted.
+> **Corrected by [ADR-012-E6](../../ADR-012-E6-one-key-per-agent-run.md) (PROPOSED 2026-12-26):** D26, D28 and D37 (3), (4) and (5), and `agent_turn` and `agent_payload` in §6: hashes with a secret key per run instead of a plain SHA-256. Where they differ, E6 wins once it is accepted.
 
 ## 1. Summary
 

@@ -1,0 +1,119 @@
+// Throwaway check for ADR-012-E6 (E6-7): what the Temporal SDK does with an
+// activity error when the claim-check converter can't encode, because the
+// run's key is gone.
+package spike
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	commonpb "go.temporal.io/api/common/v1"
+	enumspb "go.temporal.io/api/enums/v1"
+	failurepb "go.temporal.io/api/failure/v1"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
+)
+
+const runClosed = "nava.RunClosed"
+
+var errNoKey = errors.New("no key")
+
+// noKey refuses every encode, as our converter would without the run's key.
+type noKey struct{ converter.DataConverter }
+
+func (noKey) ToPayload(any) (*commonpb.Payload, error)      { return nil, errNoKey }
+func (noKey) ToPayloads(...any) (*commonpb.Payloads, error) { return nil, errNoKey }
+
+func encoding() converter.FailureConverter {
+	return temporal.NewDefaultFailureConverter(temporal.DefaultFailureConverterOptions{
+		DataConverter: noKey{converter.GetDefaultDataConverter()}, EncodeCommonAttributes: true,
+	})
+}
+
+// fixed is the rule of E6-7 (c): nava.RunClosed goes out plain, with one fixed text.
+type fixed struct{ converter.FailureConverter }
+
+func (f fixed) ErrorToFailure(err error) *failurepb.Failure {
+	var app *temporal.ApplicationError
+	if errors.As(err, &app) && app.Type() == runClosed {
+		return temporal.GetDefaultFailureConverter().ErrorToFailure(
+			temporal.NewNonRetryableApplicationError("run closed", runClosed, nil))
+	}
+	return f.FailureConverter.ErrorToFailure(err)
+}
+
+func act(context.Context) error {
+	return temporal.NewNonRetryableApplicationError("run closed", runClosed, nil)
+}
+
+func wf(ctx workflow.Context) (string, error) {
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 3 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1},
+	})
+	err := workflow.ExecuteActivity(ctx, "act").Get(ctx, nil)
+	var app *temporal.ApplicationError
+	var to *temporal.TimeoutError
+	switch {
+	case errors.As(err, &app):
+		return "application error " + app.Type(), nil
+	case errors.As(err, &to):
+		return "timeout " + to.TimeoutType().String(), nil
+	}
+	return "other", nil
+}
+
+func TestMissingKey(t *testing.T) {
+	srv, err := testsuite.StartDevServer(context.Background(), testsuite.DevServerOptions{LogLevel: "error"})
+	if err != nil {
+		t.Skip("no dev server: ", err)
+	}
+	defer func() { _ = srv.Stop() }()
+	for _, c := range []struct {
+		name, want string
+		fc         converter.FailureConverter
+	}{
+		{"encoded", "timeout " + enumspb.TIMEOUT_TYPE_START_TO_CLOSE.String(), encoding()},
+		{"fixed", "application error " + runClosed, fixed{encoding()}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl, err := client.Dial(client.Options{HostPort: srv.FrontendHostPort(), FailureConverter: c.fc})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cl.Close()
+			w := worker.New(cl, c.name, worker.Options{})
+			w.RegisterWorkflow(wf)
+			w.RegisterActivityWithOptions(act, activity.RegisterOptions{Name: "act"})
+			if err := w.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer w.Stop()
+			start := time.Now()
+			run, err := cl.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{TaskQueue: c.name}, wf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := run.Get(context.Background(), &got); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("workflow saw %q after %.1fs", got, time.Since(start).Seconds())
+			if got != c.want {
+				t.Fatalf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestErrorToFailurePanics(t *testing.T) {
+	defer func() { t.Logf("recovered: %v", recover()) }()
+	encoding().ErrorToFailure(act(context.Background()))
+	t.Fatal("no panic")
+}

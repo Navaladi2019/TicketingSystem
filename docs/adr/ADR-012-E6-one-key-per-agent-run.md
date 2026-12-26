@@ -7,23 +7,23 @@ date: 2026-12-26
 issue: TICK-1348
 rfc: "none (Security's finding 3 on ADR-012-E4; the proposal is archived in docs/adr/ADR-012/E6/proposal.md)"
 supersedes: none
-amends: "[[ADR-012-ai-in-workflows]] D1a and D10; RFC-030 D26, D28, D37 (3) and (4), §6 (agent_turn, agent_payload); [[ADR-012-E4-agent-plain-ids-and-adk-ceiling]] E4-2; [[ADR-024-E1-stop-ends-agent-run]] E1-7"
-evidence: "docs/adr/ADR-012/E6/spikes/run-key/README.md"
-deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 APPROVE, on four changes, included); Technical Architect (pending)"
+amends: "[[ADR-012-ai-in-workflows]] D1a and D10; RFC-030 D26, D28, D37 (3), (4) and (5), §6 (agent_turn, agent_payload); [[ADR-012-E4-agent-plain-ids-and-adk-ceiling]] E4-1 and E4-2; [[ADR-024-E1-stop-ends-agent-run]] E1-6 and E1-7"
+evidence: "docs/adr/ADR-012/E6/spikes/run-key/README.md; docs/adr/ADR-012/E6/spikes/missing-key/README.md"
+deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 APPROVE, on four changes, included); Technical Architect (round 1 CHANGES, included; narrow check of E6-3 and E6-7 pending)"
 ---
 
 # ADR-012 erratum E6: one key per agent run
 
-**Status: PROPOSED, 2026-12-26.** Security has approved. The Technical Architect's review is open.
+**Status: PROPOSED, 2026-12-26.** Security approved the first version. The Technical Architect's changes are in. Both still check what is new in E6-3 and E6-7.
 
 **What changes:** the fingerprint that we store in place of an AI agent's text is now made with a secret key. Each run of an agent gets its own key, and the key is deleted together with the text.
 **Why:** without a key, anyone who sees a fingerprint can guess short texts, such as "approved" or a known email address, and check each guess. That would work even after the text was deleted.
 **What you'll see when it's done:** nothing yet, because the agent isn't built. Once it is, a test shows that the same text in two runs leaves two different fingerprints, and that a run's key is gone after its text is deleted.
 
 **Codes used below:**
-- **[ADR-012](ADR-012-ai-in-workflows.md)** = AI in workflows. **RFC D*n*** = its detailed decisions, in [RFC-030](ADR-012/rfc/RFC-030-ai-in-workflows.md): **D26** = the turn log, **D28** = audit and retention, **D37** = the converter. **[ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md)** = how agent runs are addressed; **E4-2** = what the guard accepts, **E4-3** = how a run is created. **[ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md)** = what a stop does to an agent run; **E1-6** = an agent that wakes after its run has ended, **E1-7** = the purge goes by the run's state. **S85** = the story that builds the secret store.
-- **History** = the permanent record that Temporal, our workflow engine, keeps of a workflow. **Replay** = Temporal running the workflow code again against that record. **Continue-as-new** = its restart of a long workflow with a short history. **`nava.agent`** = the workflow that runs one agent step. **Converter** = our code that writes the agent's values to the table `agent_payload` and leaves a **reference** in the history. **Guard** = our check of what may enter a history. **Fails closed with the alert** = the work stops, nothing passes through, and an operator is told.
-- **`agent_run`** = one row per agent run. It is **open** until `closed_at` is set, then **ended**. **`agent_turn`** = the turn log, one row per exchange with the model. Its rows form a **chain**: each `hash` includes the one before. **`chain_head`** = the last hash, also copied into the audit log. **Purge** = the job that deletes expired text, as role **`nava_purge`**. **Pass** = one run of that job. **`nava_worker`**, **`nava_app`** = the roles of our workers and of the API. **`nava.RunClosed`** = the error that says "this run has ended".
+- **[ADR-012](ADR-012-ai-in-workflows.md)** = AI in workflows. **RFC D*n*** = its detailed decisions, in [RFC-030](ADR-012/rfc/RFC-030-ai-in-workflows.md): **D26** = the turn log, **D28** = audit and retention, **D37** = the converter. **[ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md)** = how agent runs are addressed; **E4-1** = the three messages that may stay plain, **E4-2** = what the guard accepts, **E4-3** = how a run is created. **[ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md)** = what a stop does to an agent run; **E1-6** = an agent that wakes after its run has ended, **E1-7** = the purge goes by the run's state. **S85** = the story that builds the secret store.
+- **History** = the permanent record that Temporal, our workflow engine, keeps of a workflow. **Replay** = Temporal running the workflow code again against that record. **Continue-as-new** = its restart of a long workflow with a short history. **Worker's cache** = the workflows that a worker keeps in memory between two steps; one that falls out is replayed. **ADK** = the library that runs the agent's loop. **Interceptor** = our code around every workflow and activity. **Activity** = one piece of work outside the workflow code, such as a model call. **Future** = the pending result of an activity. **`nava.agent`** = the workflow that runs one agent step. **Converter** = our code that writes the agent's values to the table `agent_payload` and leaves a **reference** in the history. **Guard** = our check of what may enter a history. **Fails closed with the alert** = the work stops, nothing passes through, and an operator is told.
+- **`agent_run`** = one row per agent run. It is **open** until `closed_at` is set, then **ended**. **`agent_turn`** = the turn log, one row per exchange with the model. Its rows form a **chain**: each `hash` includes the one before. **`chain_head`** = the last hash, also copied into the audit log. **Purge** = the job that deletes expired text, as role **`nava_purge`**. **Pass** = one run of that job. **`nava_worker`**, **`nava_app`** = the roles of our workers and of the API. **`nava.RunClosed`** = the error that says "this run has ended". **`nava.Opaque`** = the error the guard puts in place of one that may not enter a history.
 - **HMAC** = a hash made with a secret key. **JCS** = one fixed way to write JSON as bytes (RFC 8785). **‖** = joined together. **`0x00`** = a zero byte. **`42501`**, **`23503`** = PostgreSQL's errors for "not allowed" and "foreign key violated".
 - **TICK-1348, 1353, 1354, 1357** = the tasks for the AI tables, the converter, the agent loop and the run view (the API that shows what an agent did).
 
@@ -40,12 +40,12 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 |---|---|
 | **E6-1 · a key per run** | New tenant table `agent_run_key` with 32 random bytes from Go's `crypto/rand` per run. The activity that creates `agent_run` (E4-3) inserts the run first and the key in a second statement of the same transaction, both insert-or-get. **The key never changes.** This holds for outside agents' runs too, because they also have turns. |
 | **E6-2 · references** (RFC D37 (3), (4); E4-2) | A reference is `{tenant, mac}`:<br/>`mac = HMAC-SHA-256(run key, "nava.agent_payload.v1" ‖ 0x00 ‖ encoding ‖ 0x00 ‖ bytes)`<br/>`agent_payload` belongs to one run: primary key `(tenant_id, run_id, mac)`, insert-or-get. The run id comes from the agent's own workflow id, never from the reference. On every load the converter checks that the reference's tenant is the header's, and that the HMAC of the loaded bytes is `mac`. |
-| **E6-3 · the turn log** (RFC D26, D28) | `content_hash = HMAC-SHA-256(run key, "nava.agent_turn.v1" ‖ 0x00 ‖ turn_no ‖ 0x00 ‖ JCS(content))`, with `turn_no` in decimal digits. The number is there so that two equal turns don't show the same hash.<br/>`hash = SHA-256(prev_hash ‖ JCS(turn))`, where the turn holds `content_hash` **instead of** `content`. So the chain can be checked without the key, also after the text is purged. |
+| **E6-3 · the turn log** (RFC D26, D28) | `content_hash = HMAC-SHA-256(run key, "nava.agent_turn.v1" ‖ 0x00 ‖ turn_no ‖ 0x00 ‖ JCS(content))`, with `turn_no` in decimal digits. The number is there so that two equal turns don't show the same hash.<br/>`hash = SHA-256(prev_hash ‖ JCS(turn))`, where the turn holds `content_hash` **instead of** `content`. So the chain can be checked without the key, also after the text is purged.<br/>**The turn is exactly** `{run_id, turn_no, role, content_hash, tokens_in, tokens_out, latency_ms, cost_micros, reported, created_at}`, with the values that the row holds. Hashes and ids are lower-case text, hashes in hex. `created_at` is UTC in RFC 3339 with 6 decimals. The table is append-only, so the writer reads `now()` from the database first and inserts that same value. Integers stay below 2^53, the largest that JCS writes exactly. The first turn's `prev_hash` is 32 zero bytes. A turn without content hashes JCS(`null`). |
 | **E6-4 · no key for an ended run** | A restrictive INSERT policy for `nava_worker` on `agent_run_key` requires an open `agent_run` row. Without it, a late retry of the creating activity would make a new key after the purge. On an ended run the policy answers `42501`, even with `ON CONFLICT DO NOTHING`, so the activity checks first whether the run has ended and then returns `nava.RunClosed`. |
-| **E6-5 · the purge** (E1-7) | Each pass looks for three things **separately, by the state of the run**: texts in `agent_payload`, `agent_turn.content` that isn't NULL, and keys. It never finds one through another. The purge policies on all three tables allow only runs that have ended and whose retention time is up.<br/>• Texts first, then keys in a later transaction. The key step skips a run that still has a text.<br/>• If a text arrives at that very moment, deleting the key fails with `23503`, and the next pass removes both.<br/>• Once the key is gone, the foreign key refuses a late text. A late **turn** is still accepted, and the next pass clears it. |
+| **E6-5 · the purge** (E1-7) | Each pass looks for three things **separately, by the state of the run**: texts in `agent_payload`, `agent_turn.content` that isn't NULL, and keys. It never finds one through another. The purge policies on all three tables allow only runs that have ended and whose retention time is up.<br/>• Texts first, then keys in a later transaction. The key step skips runs that still have a text, and it deletes **one run per statement**, or with one savepoint per run.<br/>• If a text is being stored at that very moment, deleting the key fails with `23503`. That costs only this run, and the next pass removes both.<br/>• Once the key is gone, the foreign key refuses a late text. A late **turn** is still accepted, and the next pass clears it. |
 | **E6-6 · who reads the key** | Only `nava_worker`. `nava_purge` can delete keys but not read them. **No API role can read `agent_run_key`.** If the run view needs to check stored text against `content_hash`, it uses a separate read-only role, and Security reviews that grant. |
-| **E6-7 · a missing key** | Same rule as a missing text (E1-6), for reading **and** writing, because a replay computes its references again. If the run has ended, the agent ends quietly. If it is open, it fails closed with the alert. A late text refused with `23503` on an ended run counts as "run ended" too. |
-| **E6-8 · the key in memory** | Held as `secret.Value`, which can't be printed or encoded. Kept per tenant and run, and dropped when the workflow leaves the worker's cache. It never goes into a history, a log, a trace or an error. The key costs at most one extra read per replay, however many turns there are. |
+| **E6-7 · a missing key** | The outcome is that of a missing text (E1-6): an ended run ends quietly, an open one fails closed with the alert. [Details below](#a-missing-key-e6-7), because the SDK panics when a value can't be encoded. |
+| **E6-8 · the key in memory** | Held as `secret.Value`, which can't be printed or encoded. It never goes into a history, a log, a trace or an error.<br/>• **In the workflow:** when it starts, our interceptor puts a holder for the key into its context, and the converter finds it through `WithWorkflowContext`. The holder goes away with that execution, whether it completes or leaves the worker's cache. A `defer` clears the bytes as far as Go allows. There is no key cache for the whole worker.<br/>• **Cost:** the workflow reads the key at most once per execution. An activity that stores a text reads it once, in the same transaction. |
 
 ```sql
 -- TICK-1348. Both tables: ENABLE and FORCE ROW LEVEL SECURITY, the usual tenant policies,
@@ -73,6 +73,18 @@ CREATE POLICY agent_run_key_open_run ON agent_run_key AS RESTRICTIVE FOR INSERT 
       AND r.closed_at IS NULL));
 ```
 
+### A missing key (E6-7)
+
+In the Temporal SDK (v1.49.0, our pin), a converter that returns an error while it **encodes** causes a panic: for an activity's arguments, for the input of a continue-as-new, and for an error text. So "the converter returns an error" can't end an agent quietly. Three rules instead:
+
+| When | Rule |
+|---|---|
+| **(a) Replay** | While `workflow.IsReplaying` is true, an encode in the workflow reads no key, computes no HMAC and writes no row. It returns a reference marked as replayed. The guard accepts that mark only during a replay. The SDK doesn't use the value: it compares a replayed command with its history by kind, name and id, never by input. |
+| **(b) A new write in the workflow** | Our outbound interceptor encodes first and hands the SDK the finished reference, so nothing is encoded twice. If the key is missing, or the text is refused with `23503`, it looks at the run. **Ended:** it schedules nothing, returns a future that already holds `nava.RunClosed`, and marks the run as ended, so that our wrapper ends the workflow without an alert. The same goes for a continue-as-new. **Open:** a guard denial with the alert. |
+| **(c) An error** | Error texts are stored in `agent_payload` too (RFC D37 (5)), so they also need the key. **`nava.RunClosed` therefore goes into the history plain:** the type and one fixed text, with no details, cause or stack trace. Any other error that can't be stored is replaced: by `nava.RunClosed` if the run has ended, otherwise by `nava.Opaque` with its fixed text, and the alert. The failure converter never panics. |
+
+Without (c), a stopped agent wouldn't end quietly. Its activity would answer `nava.RunClosed`, but the SDK would panic while encoding that, and the workflow would hear nothing until the activity's timeout ([check](ADR-012/E6/spikes/missing-key/README.md)). A read with a missing key follows E1-6 as it is.
+
 The purge policies and column grants that passed the check are in [`schema.sql.txt`](ADR-012/E6/spikes/run-key/schema.sql.txt).
 
 ```mermaid
@@ -98,7 +110,9 @@ sequenceDiagram
 
 [Thirteen checks](ADR-012/E6/spikes/run-key/README.md) on PostgreSQL 16.10 with simplified tables, all as expected. They cover the grants, the policy of E6-4, the order of the purge, late texts and late turns, and an open run that a `DELETE` without `WHERE` doesn't touch. [Security](ADR-012/E6/critique/security-round1.md) also ran a late text and the key's deletion at the same time, in both orders: no text was left without a key.
 
-**Not verified:** the real tables, the converter, the "one extra read", the key step's skip in E6-5, and how long a purge pass takes on large tables.
+[The missing-key check](ADR-012/E6/spikes/missing-key/README.md), on Temporal's dev server: with the key gone, an encoded error never reached the workflow, and a plain `nava.RunClosed` did. The Technical Architect showed in the SDK's source that a replay doesn't compare inputs, and [ran](ADR-012/E6/critique/technical-architect-round1.md) the policy of E6-4 on an ended run that still has its key.
+
+**Not verified:** the real tables and converter, rules (a) and (b), whether ADK passes `nava.RunClosed` on (test 8), one key deletion per run in E6-5, and how long a purge pass takes on large tables.
 
 ## Tests
 
@@ -106,17 +120,18 @@ sequenceDiagram
 |---|---|---|
 | 1 | The same text in two runs gives two different references. The same content in two turns of one run gives two different `content_hash` values | TICK-1353; turns: TICK-1354 |
 | 2 | A run can't store a text or a key under another tenant's run. `nava_app` and `nava_purge` can't read a key | TICK-1348, isolation suite |
-| 3 | End a run, purge, repeat its creation: no key row. Repeated while the run is open: the key stays the same | TICK-1348 |
+| 3 | End a run, purge, repeat its creation: no key row. The same before the purge: `42501`, and the key is unchanged. Repeated while the run is open: the key stays the same | TICK-1348 |
 | 4 | A text stored after the stop, before the key is gone: deleted in the next pass. After that: refused | TICK-1348 |
 | 5 | A turn stored after the key is gone is cleared in the next pass | TICK-1348 |
-| 6 | A pass that stops between the texts and the keys is finished by the next one. A run with a late text doesn't stop the deletion of other runs' keys | TICK-1348 |
+| 6 | A pass that stops between the texts and the keys is finished by the next one. With two connections, a late text and the deletion of several keys **at the same time**: the other runs' keys are deleted, the late run's key goes in the next pass | TICK-1348 |
 | 7 | `nava_purge` can't delete a key or a text of an open run, even with a `DELETE` without `WHERE` | TICK-1348 |
-| 8 | The key is missing, for a read and for a write: on an ended run the agent ends quietly, on an open run it fails closed with the alert | TICK-1353 |
+| 8 | The key is missing on an **ended** run: after a full replay, from the worker's cache, and for a new write. Each time the workflow completes, with no failed workflow task, panic, alert, model call or new `agent_payload` row. An activity that returns `nava.RunClosed` is heard at once, not after its timeout. With the pinned ADK, which must pass the error on without retrying it.<br/>On an **open** run: fails closed with the alert, for a read, a write and an error text | TICK-1353 |
 | 9 | A reference from another run of the same tenant fails closed with the alert | TICK-1353 |
 | 10 | The key, as raw bytes, hex or base64, appears in no history, log, trace or error | TICK-1353 |
-| 11 | The extra reads for keys in a replay don't grow with the number of turns | TICK-1353 |
+| 11 | In a replay, the workflow reads the key at most once, however many turns there are. An activity that stores a text reads it once | TICK-1353 |
 | 12 | The creating activity, repeated on an ended run, returns `nava.RunClosed` | TICK-1354 |
-| 13 | The chain verifies before and after the text is purged, without the key. It fails when a chained column is changed | TICK-1357 |
+| 13 | The chain verifies before and after the text is purged, without the key. It fails when any chained column is changed, `reported` and `created_at` included | TICK-1357; the writer: TICK-1354 |
+| 14 | The guard refuses a reference marked as replayed outside a replay, and a plain `nava.RunClosed` with another text, or with details, a cause or a stack trace | TICK-1353 |
 
 No API operation is added or changed. The tables don't exist yet, so nothing is migrated.
 
@@ -140,6 +155,9 @@ Texts are no longer shared between runs, which costs some storage. We have no fi
 | Random references instead of a hash | A replay would make new references that match no stored text |
 | Let `nava_app` read the key for the run view | It serves every request, also for users who may not see the text. One mistake in a response would hand them the key |
 
+| Return an error from the converter when the key is missing | The SDK panics, and the workflow task fails again and again |
+| Keep the key until the workflow has ended in Temporal | Same as in ADR-024-E1: a stopped agent can sleep there for 30 days, and the key would outlive the text |
+
 **Dissent:** none so far.
 
 ## Response, round 1
@@ -151,6 +169,14 @@ Texts are no longer shared between runs, which costs some storage. We have no fi
 | 3. The purge must not depend on the key | **Accepted** in E6-5, with tests 5 to 7. Added: the key step skips runs that still have a text, so that one late text doesn't hold up the other keys |
 | 4. No API role reads the key | **Accepted** in E6-6. The effect on TICK-1357 is test 13 and E6-R2 |
 | Missing key on write, key in memory, leak test | **Accepted** in E6-7 and E6-8, with tests 8 and 10 |
+
+| Finding ([Technical Architect](ADR-012/E6/critique/technical-architect-round1.md)) | Answer |
+|---|---|
+| 1. An encode error panics, so a write can't end quietly (blocking) | **Accepted**: rules (a) and (b) of E6-7. **Extended** by (c): the same panic hits error texts, `nava.RunClosed` included |
+| 3, 4. Key in memory, and what it costs | **Accepted** in E6-8 and test 11 |
+| 5. Pin down the turn's fields | **Accepted** in E6-3, with three changes. `run_id` and `reported` are added, so that nobody can move a chain to another run, or change who reported a turn, without a trace. `created_at` is read **before** the insert, because the table is append-only. The first `prev_hash` is fixed |
+| 6. One late text costs a whole batch of keys | **Accepted** in E6-5 and test 6 |
+| 7. `42501` also before the purge | **Accepted** in test 3 |
 
 ## Competitive Gate (ADR-008)
 

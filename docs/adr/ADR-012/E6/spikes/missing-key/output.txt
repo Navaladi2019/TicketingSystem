@@ -1,0 +1,15 @@
+=== RUN   TestMissingKey
+=== RUN   TestMissingKey/encoded
+2026/12/26 19:55:21 ERROR Activity panic. Namespace default TaskQueue encoded ActivityType act Attempt 1 PanicError no key 
+2026/12/26 19:55:21 ERROR Unhandled panic. Namespace default TaskQueue encoded WorkerType ActivityWorker PanicError no key 
+    missing_key_test.go:107: workflow saw "timeout StartToClose" after 3.3s
+=== RUN   TestMissingKey/fixed
+    missing_key_test.go:107: workflow saw "application error nava.RunClosed" after 0.4s
+--- PASS: TestMissingKey (25.69s)
+    --- PASS: TestMissingKey/encoded (4.15s)
+    --- PASS: TestMissingKey/fixed (0.42s)
+=== RUN   TestErrorToFailurePanics
+    missing_key_test.go:116: recovered: no key
+--- PASS: TestErrorToFailurePanics (0.00s)
+PASS
+ok  	github.com/Navaladi2019/TicketingSystem/internal/zz_spike	27.640s

@@ -68,6 +68,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li><strong>The log can still be checked for tampering</strong> after the text is deleted, because each entry is linked to the one before by its fingerprint, not by its text.</li>
 <li><strong>An ended run can't get a new key.</strong> The database refuses it.</li>
 <li><strong>Late text is cleaned up.</strong> An agent can still be busy while its run is being stopped. Text that arrives late is refused or deleted by the next clean-up.</li>
+<li><strong>A stopped agent ends quietly.</strong> It can wake up weeks later, when its text and key are gone. It then stops without doing anything and without an alarm.</li>
 <li><strong>The part of our system that answers users' requests can't read the keys.</strong> A mistake there can't reveal one.</li>
 </ul>
 
@@ -92,5 +93,5 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>7. Evidence</h2>
-<p>We ran 13 checks on a real database with simplified tables, and all gave the expected result: <a href="ADR-012/E6/spikes/run-key/README.md">report</a>. Our security reviewer found two gaps in the first proposal by testing it, and both are closed here: <a href="ADR-012/E6/critique/security-round1.md">review</a>. The code that makes the fingerprints doesn't exist yet, so it is untested. The exact rules are in <a href="ADR-012-E6-one-key-per-agent-run.md">ADR-012-E6</a>.</p>
+<p>We ran 13 checks on a real database with simplified tables, and all gave the expected result: <a href="ADR-012/E6/spikes/run-key/README.md">report</a>. Our security reviewer found two gaps in the first proposal by testing it, and both are closed here: <a href="ADR-012/E6/critique/security-round1.md">review</a>. A second reviewer found that an agent without its key couldn't have stopped properly, and a <a href="ADR-012/E6/spikes/missing-key/README.md">test</a> showed how to fix it. The code that makes the fingerprints doesn't exist yet, so it is untested. The exact rules are in <a href="ADR-012-E6-one-key-per-agent-run.md">ADR-012-E6</a>.</p>
 </main></body></html>
