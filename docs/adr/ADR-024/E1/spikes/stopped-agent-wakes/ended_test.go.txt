@@ -1,0 +1,70 @@
+package spike
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	enumspb "go.temporal.io/api/enums/v1"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/model"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/rows"
+)
+
+// TestStoppedRunWakes: a run is ended in the database while its workflow
+// sleeps, its blobs are deleted, and only then does the workflow wake.
+func TestStoppedRunWakes(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		ended, latest bool // latest: only the newest blobs are gone
+	}{{"ended, all text gone", true, false}, {"ended, part of the text gone", true, true}, {"still open, all text gone", false, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			w1 := startWorker(t, st.cur, hostADK, queueCur)
+			s := start(t, hostADK, rows.Run{})
+			s.waitPending(t, model.Escalate)
+			w1.kill() // nothing cached: the wake replays from the start
+			if c.ended {
+				if err := st.db.CloseRun(t.Context(), s.tenant, s.id, "cancelled", ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q, args := `DELETE FROM agent_payload WHERE tenant_id = $1`, []any{s.tenant}
+			if c.latest {
+				q, args = q+` AND data = $2`, append(args, lostBlob())
+			}
+			tag, err := st.super.Exec(t.Context(), q, args...)
+			if err != nil || tag.RowsAffected() == 0 {
+				t.Fatalf("deleted %d, err %v", tag.RowsAffected(), err)
+			}
+			calls := s.modelCalls(t)
+			s.wake(t)
+			w := startWorker(t, st.cur, hostADK, queueCur)
+			if c.ended {
+				eventually(t, "agent closed", func() bool { return status(t, s.target) != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING })
+			} else {
+				eventually(t, "alert", func() bool { return strings.Contains(w.log.String(), "ALERT") })
+				time.Sleep(3 * time.Second)
+			}
+			failed := 0
+			for _, h := range chain(t, s.target) {
+				for _, e := range h.Events {
+					if e.GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_FAILED {
+						failed++
+					}
+				}
+			}
+			alert := strings.Contains(w.log.String(), "ALERT")
+			t.Logf("RESULT status=%s failedTasks=%d alert=%v effects=%d newModelCalls=%d blobs=%d row=%s", status(t, s.target), failed, alert,
+				s.effects(t, model.Escalate), s.modelCalls(t)-calls, s.count(t, `SELECT count(*) FROM agent_payload WHERE tenant_id = $1`), s.row(t).Status)
+			if c.ended && (failed != 0 || alert || status(t, s.target) != enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED) {
+				t.Error("an ended run did not end quietly")
+			}
+			if !c.ended && (!alert || status(t, s.target) != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING) {
+				t.Error("an open run did not fail closed")
+			}
+			if s.effects(t, model.Escalate) != 0 {
+				t.Error("a write was applied")
+			}
+		})
+	}
+}

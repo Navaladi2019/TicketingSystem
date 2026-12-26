@@ -1,0 +1,96 @@
+--- a/claimcheck/claimcheck.go
++++ b/claimcheck/claimcheck.go
+@@ -8,10 +8,12 @@
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"log/slog"
+ 	"strings"
+ 	"time"
+ 
+ 	"github.com/google/uuid"
++	"github.com/jackc/pgx/v5"
+ 	commonpb "go.temporal.io/api/common/v1"
+ 	failurepb "go.temporal.io/api/failure/v1"
+ 	"go.temporal.io/sdk/activity"
+@@ -34,6 +36,9 @@
+ // history as a workflow task failure.
+ var ErrClaimCheck = errors.New("nava.ClaimCheck: payload refused")
+ 
++// ErrRunEnded means the run's row is closed and its text is deleted.
++var ErrRunEnded = errors.New("nava.RunEnded")
++
+ // StoreTimeout bounds one store or load, below the workflow task timeout.
+ const StoreTimeout = 5 * time.Second
+ 
+@@ -63,6 +68,7 @@
+ 	tenant uuid.UUID // uuid.Nil in an agent context means no verified header
+ 	inWF   bool
+ 	latch  *Latch // workflow side only; nil while the run's own input is decoded
++	wfID   string
+ }
+ 
+ var (
+@@ -77,7 +83,7 @@
+ 
+ func (c *Converter) with(workflowType, workflowID string, header any) *Converter {
+ 	d := *c
+-	d.agent, d.tenant = workflowType == WorkflowType, uuid.Nil
++	d.agent, d.tenant, d.wfID = workflowType == WorkflowType, uuid.Nil, workflowID
+ 	// The header is the tenant (D37 (2)); the id must agree with it. This runs
+ 	// before the guard: the SDK decodes inputs ahead of the interceptors.
+ 	if h, ok := header.(uuid.UUID); ok {
+@@ -196,6 +202,14 @@
+ 	defer cancel()
+ 	enc, data, err := c.db.LoadPayload(ctx, c.tenant, r.sum())
+ 	if err != nil {
++		// E1-6: a missing blob of a run that has ended ends the workflow.
++		if errors.Is(err, pgx.ErrNoRows) && c.latch != nil {
++			if r, e := c.db.RunOf(ctx, c.tenant, c.wfID); e == nil && r.Status != "running" {
++				slog.Info("run has ended, blob gone")
++				c.latch.ended = true
++				return ErrRunEnded
++			}
++		}
+ 		return c.refuse("blob missing or store unavailable")
+ 	}
+ 	if rows.PayloadHash(enc, data) != r.sum() {
+--- a/claimcheck/worker.go
++++ b/claimcheck/worker.go
+@@ -65,6 +65,7 @@
+ // alone does not fail the task.
+ type Latch struct {
+ 	err     error
++	ended   bool
+ 	Disable bool // a test shows what happens without it
+ }
+ 
+@@ -76,6 +77,9 @@
+ 
+ // Check panics if the converter has refused a payload in this workflow.
+ func (l *Latch) Check() {
++	if l.ended {
++		panic(ErrRunEnded)
++	}
+ 	if l.err != nil && !l.Disable {
+ 		panic(l.err)
+ 	}
+@@ -130,7 +134,17 @@
+ }
+ 
+ func (w *workflowIn) ExecuteWorkflow(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (any, error) {
+-	res, err := w.Next.ExecuteWorkflow(workflow.WithValue(ctx, latchKey{}, w.latch), in)
++	return w.run(ctx, in)
++}
++
++func (w *workflowIn) run(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (res any, err error) {
++	defer func() {
++		if w.latch.ended {
++			_ = recover()
++			res, err = nil, nil
++		}
++	}()
++	res, err = w.Next.ExecuteWorkflow(workflow.WithValue(ctx, latchKey{}, w.latch), in)
+ 	w.latch.Check()
+ 	return res, err
+ }

@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 
+> **Erratum [ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md) (PROPOSED 2026-12-26).** D11: a stop also ends the open `agent_run` rows of the stopped run, with a new right for `nava_app`. D7: a run whose saved step is an `end` step is closed as `completed`, even if Temporal says it failed.
+
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 
 **What changes:** an administrator draws a workflow (a series of automatic steps) on a screen instead of sending us a hand-written file. Staff who can open a ticket, or any other record, can see whether its workflow is running and how it ended. An administrator can stop a running workflow, or retry a failed one.
@@ -85,7 +87,7 @@ closed_at IS NULL AND COALESCE(wait_until, walk_scheduled_at, created_at) < now(
 | Temporal says | We do |
 |---|---|
 | Running | Nothing. If its workflow task keeps failing, set `needs_attention_at` and alert our operators. The plan sets after how many failures. The run's next position write clears it |
-| Failed or timed out | Close as `failed`, without a step |
+| Failed or timed out | Close as `failed`, without a step. *(ADR-024-E1: as `completed`, if the saved step is an `end` step of the run's own version)* |
 | Terminated or cancelled | Close as `stopped` |
 | Completed | Close **without an outcome**: "result not recorded" |
 | Doesn't know the id, and the start is still waiting to be sent | Leave the run alone |
@@ -100,7 +102,7 @@ closed_at IS NULL AND COALESCE(wait_until, walk_scheduled_at, created_at) < now(
 | Rule | Detail |
 |---|---|
 | **`ApplyStep`** | Right after the record lock and before the write, it reads its run's row `FOR SHARE`. It writes only if the row **exists and is open**. Missing counts as closed: a run stopped while its tenant is suspended could be purged before the tenant comes back. `run_closed` isn't retried |
-| **Stop** | Locks the run row, sets `closed_at` and `outcome = 'stopped'`, and writes the audit entry, in one transaction. An already closed run: 409 `run_closed` |
+| **Stop** | Locks the run row, sets `closed_at` and `outcome = 'stopped'`, and writes the audit entry, in one transaction. An already closed run: 409 `run_closed`. *(ADR-024-E1: it also ends the rows of the run's AI agents, and says in which order to lock them)* |
 | **Retry** | Locks the **record** first, then reads the failed run, checks it, and books the new start |
 | **Rights** | `nava_app` gets `UPDATE (closed_at, outcome)` on `workflow_ref`, plus TICK-1345's `signal_seq`. Its policy allows only its own tenant's **open** runs, and the only way it can close one is as `stopped`. It can't set an outcome on a run that stays open, because a wrong `failed` would put a running workflow among the failed runs |
 | **Audit** | `stop` and `retry` on `workflow_run`: the person, the run ids and the record. No workflow or step, because audit lists aren't filtered by D8 |

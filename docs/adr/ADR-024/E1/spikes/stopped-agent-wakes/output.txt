@@ -1,0 +1,19 @@
+=== RUN   TestMissingBlobFailsClosed
+=== RUN   TestMissingBlobFailsClosed/with_the_latch
+=== RUN   TestMissingBlobFailsClosed/without_the_latch
+    criteria_test.go:415: NOLATCH effects=0 workflow=Failed failed tasks=map[]
+--- PASS: TestMissingBlobFailsClosed (42.47s)
+    --- PASS: TestMissingBlobFailsClosed/with_the_latch (28.09s)
+    --- PASS: TestMissingBlobFailsClosed/without_the_latch (14.38s)
+=== RUN   TestStoppedRunWakes
+=== RUN   TestStoppedRunWakes/ended,_all_text_gone
+    ended_test.go:57: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 blobs=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_part_of_the_text_gone
+    ended_test.go:57: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 blobs=8 row=cancelled
+=== RUN   TestStoppedRunWakes/still_open,_all_text_gone
+    ended_test.go:57: RESULT status=Running failedTasks=1 alert=true effects=0 newModelCalls=0 blobs=1 row=running
+--- PASS: TestStoppedRunWakes (35.94s)
+    --- PASS: TestStoppedRunWakes/ended,_all_text_gone (8.73s)
+    --- PASS: TestStoppedRunWakes/ended,_part_of_the_text_gone (14.36s)
+    --- PASS: TestStoppedRunWakes/still_open,_all_text_gone (12.85s)
+PASS

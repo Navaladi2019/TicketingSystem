@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 erratum E1 explained: a stop also ends the AI agent</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-024-E1 · issue TICK-1719 · corrects ADR-024 and completes ADR-012-E4 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>Stopping a workflow also ends its AI agent</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>When an administrator stops a workflow (a series of automatic steps on a ticket), everything that works for it should end, and nothing should be kept longer than the customer chose.</dd>
+<dt>Today</dt><dd>Neither the stop button nor the AI agent is built yet. The approved design has a gap: a stop closes the workflow and the agent in our list of running workflows, but not the agent's own record. The text the agent read from the ticket is deleted only after that record is closed. So it would be kept forever.</dd>
+<dt>What's new</dt><dd>One step closes all of them, or none. The agent's text is then deleted on the customer's normal schedule. We also fix a smaller point: a workflow that did all its work, but failed while noting that it was done, will be shown as finished and not as failed.</dd>
+<dt>Who is affected</dt><dd>Administrators of customers who will use AI steps, and people whose tickets an agent reads. Nobody notices anything today.</dd>
+<dt>Risks</dt><dd>A stopped agent may sleep for up to 30 days before it notices. It can't change anything in that time. When it wakes, it ends quietly. That quiet end depends on how the workflow software we use behaves inside, so we test it again at every upgrade of that software.</dd>
+<dt>How we'll know it worked</dt><dd>Before the build: we tried the main rules in small experiments, and they held. After it: a test stops a workflow while its agent waits for an approval, then checks that every record is closed, the text is deleted, and the agent changes nothing when it wakes.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before, a stop left the agent record open and its text was kept. Now all three are closed together and the text is deleted." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">The design until now</text><rect x="10" y="34" width="130" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="75.0" y="57" text-anchor="middle" font-weight="700">Stop run</text><text x="75.0" y="75" text-anchor="middle">one step</text><line x1="140" y1="61" x2="170" y2="61" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="170" y="34" width="170" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="255.0" y="57" text-anchor="middle" font-weight="700">Workflow and agent</text><text x="255.0" y="75" text-anchor="middle">closed in the list</text><rect x="370" y="34" width="170" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="455.0" y="57" text-anchor="middle" font-weight="700">Agent's own record</text><text x="455.0" y="75" text-anchor="middle">stays open</text><line x1="540" y1="61" x2="570" y2="61" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="570" y="34" width="180" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="660.0" y="57" text-anchor="middle" font-weight="700">Ticket text</text><text x="660.0" y="75" text-anchor="middle">never deleted</text><text x="10" y="150" font-weight="700">With this correction</text><rect x="10" y="164" width="130" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="75.0" y="187" text-anchor="middle" font-weight="700">Stop run</text><text x="75.0" y="205" text-anchor="middle">one step</text><line x1="140" y1="191" x2="170" y2="191" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="170" y="164" width="170" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="255.0" y="187" text-anchor="middle" font-weight="700">Workflow and agent</text><text x="255.0" y="205" text-anchor="middle">closed in the list</text><line x1="340" y1="191" x2="370" y2="191" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="370" y="164" width="170" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="455.0" y="187" text-anchor="middle" font-weight="700">Agent's own record</text><text x="455.0" y="205" text-anchor="middle">cancelled</text><line x1="540" y1="191" x2="570" y2="191" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="570" y="164" width="180" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="660.0" y="187" text-anchor="middle" font-weight="700">Ticket text</text><text x="660.0" y="205" text-anchor="middle">deleted on schedule</text></svg><figcaption>The text is deleted only once the agent's own record is closed.</figcaption></figure>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>The stop closes the agent's record too, in the same step</strong></td><td><span class="good">Chosen.</span> There is no moment when one is closed and the other open.</td></tr>
+<tr><td>Let the hourly check for dead workflows do it later</td><td><span class="bad">Rejected.</span> That check looks only at the list of running workflows, and the stop has just taken the agent off it.</td></tr>
+<tr><td>Also end the agent inside the workflow software</td><td><span class="bad">Rejected.</span> Our API would need new power over that software, and the second step could fail after the first had succeeded.</td></tr>
+<tr><td>Keep the text until the agent has woken and ended</td><td><span class="bad">Rejected.</span> Text would stay up to 30 days longer than the customer chose.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<ul>
+<li><strong>Both records or neither.</strong> Three things can end an agent: its own finish, a stop, and the hourly check. Each closes both records in one step. If two happen at once, the first one counts.</li>
+<li><strong>A fixed order.</strong> All three take their database locks in the same order. Otherwise two of them could wait for each other, and the database would have to cancel one.</li>
+<li><strong>One narrow new right.</strong> The API's database account may mark an open agent run of the same customer as cancelled. It can't choose another result, reopen a run, or reach another customer's.</li>
+<li><strong>A quiet end.</strong> If an agent wakes and its text is gone because its run was ended, it ends without raising an alarm. If the text is gone while the run is still open, something is wrong: the agent stops and the alarm is raised.</li>
+<li><strong>Customers' own agents</strong> have no entry in the list of running workflows. They end together with the workflow that called them.</li>
+<li><strong>Finished means finished.</strong> If a workflow had reached its last step, the hourly check records it as finished.</li>
+</ul>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. Four planned tasks get these rules: the AI tables, the text store, the agent, and the run view.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>The database doesn't check that the workflow was really stopped before the API cancels its agent. Only our code does. It can't reach another customer's agent.</td><td>A second part of the API writes to agent runs</td></tr>
+<tr><td>The quiet end depends on undocumented behaviour of Temporal, our workflow software. If it changed, stopped agents would keep retrying, but still change nothing.</td><td>Every Temporal upgrade</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>Experiment</th><th>Result</th></tr></thead><tbody>
+<tr><td>Stop, finish and hourly check at the same moment, 40 rounds with two agents each (PostgreSQL 16.10)</td><td><span class="good">No blocking, no half-closed agent.</span> With the order reversed on purpose, the database reported deadlocks, so the test can see the fault.</td></tr>
+<tr><td>What the API's database account may do</td><td><span class="good">Only cancel open runs of its own customer.</span></td></tr>
+<tr><td>A stopped agent wakes after its text was deleted (the real agent software and Temporal)</td><td><span class="good">It ended at once:</span> no error, alarm, change or call to the AI model.</td></tr>
+<tr><td>The same, but the run was still open</td><td><span class="good">Stopped with the alarm,</span> as it should.</td></tr>
+</tbody></table>
+<p>Not tried yet: the real tables, which don't exist; customers' own agents; and the rule for finished workflows. Their tests come with the code.</p>
+</main></body></html>

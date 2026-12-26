@@ -447,6 +447,9 @@
             label: "A1: connections, an app's calls to outside systems"
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
+        children:
+          - page: adr/adr-024-e1.md
+            label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
     - page: stories/index.md
