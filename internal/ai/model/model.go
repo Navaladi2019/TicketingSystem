@@ -116,7 +116,8 @@ type ChatResponse struct {
 
 // Usage is what a call consumed.
 type Usage struct {
-	InputTokens  int64
+	InputTokens int64
+	// OutputTokens includes thinking tokens, which providers bill as output.
 	OutputTokens int64
 	// CostMicros is in micro-units of the billing currency, rounded up.
 	CostMicros int64

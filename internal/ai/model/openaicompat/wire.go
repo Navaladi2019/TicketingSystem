@@ -64,7 +64,18 @@ type wireResponse struct {
 	Usage struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
 		CompletionTokens int64 `json:"completion_tokens"`
+		TotalTokens      int64 `json:"total_tokens"`
 	} `json:"usage"`
+}
+
+// outputTokens includes thinking tokens. Gemini bills them as output but shows
+// them only in the total (measured in TICK-1342).
+func (r wireResponse) outputTokens() int64 {
+	u := r.Usage
+	if u.PromptTokens > 0 && model.PlausibleTokens(u.TotalTokens) {
+		return max(u.CompletionTokens, u.TotalTokens-u.PromptTokens)
+	}
+	return u.CompletionTokens
 }
 
 func encode(req model.ChatRequest) ([]byte, error) {
@@ -114,7 +125,7 @@ func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok boo
 		resp.ToolCalls = resp.Message.ToolCalls
 		resp.Finish = finish(choice.FinishReason, len(resp.ToolCalls) > 0)
 	}
-	resp.Usage = req.Usage(in.Usage.PromptTokens, in.Usage.CompletionTokens, resp.Message.Size())
+	resp.Usage = req.Usage(in.Usage.PromptTokens, in.outputTokens(), resp.Message.Size())
 	if err != nil || len(in.Choices) == 0 ||
 		!model.PlausibleTokens(in.Usage.PromptTokens) || !model.PlausibleTokens(in.Usage.CompletionTokens) {
 		return model.ChatResponse{Usage: resp.Usage}, false

@@ -7,6 +7,10 @@ package openaicompat_test
 //	SPIKE_MODEL_URL=http://127.0.0.1:11434/v1 SPIKE_MODEL_NAME=<model> \
 //	  go test -tags spike -run TestSP1 -count=1 -v -timeout 60m ./internal/ai/model/openaicompat/
 //
+// SPIKE_MODEL_KEY is an API key for a hosted server. The proxy sends it, never
+// the adapter, and no log line holds it. SPIKE_PAUSE_MS waits before each call,
+// for a server with a rate limit.
+//
 // Without SPIKE_MODEL_URL it runs against the stub in spike_stub_test.go, which
 // proves the harness and nothing about a real server. A broken C2 rule fails a
 // test. What the model or the server does is logged on a line with "SP1|".
@@ -22,6 +26,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,14 +57,31 @@ func (e exchange) usage() (in, out int64) {
 	return b.Usage.In, b.Usage.Out
 }
 
+// unreported is the tokens in the server's total that are in neither count,
+// such as thinking tokens.
+func (e exchange) unreported() int64 {
+	var b struct {
+		Usage struct {
+			Total int64 `json:"total_tokens"`
+		} `json:"usage"`
+	}
+	_ = json.Unmarshal(e.body, &b)
+	in, out := e.usage()
+	return max(0, b.Usage.Total-in-out)
+}
+
 func (e exchange) errorText() string {
 	var b struct {
 		Error struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	_ = json.Unmarshal(e.body, &b)
-	return cmp.Or(b.Error.Message, strings.TrimSpace(string(e.body)))
+	body := bytes.TrimSpace(e.body)
+	if bytes.HasPrefix(body, []byte("[")) { // Gemini wraps its errors in a list
+		body = bytes.TrimSuffix(bytes.TrimPrefix(body, []byte("[")), []byte("]"))
+	}
+	_ = json.Unmarshal(body, &b)
+	return cmp.Or(b.Error.Message, string(body))
 }
 
 // rig is the adapter, a recording proxy, and the server behind it.
@@ -69,6 +91,7 @@ type rig struct {
 	spans   *tracetest.InMemoryExporter
 	base    string // the server's API root
 	name    string
+	key     string
 	stub    bool
 	proxy   string
 
@@ -84,11 +107,11 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{t: t, base: os.Getenv("SPIKE_MODEL_URL"), name: os.Getenv("SPIKE_MODEL_NAME"), sent: make(chan struct{}, 2)}
+	r := &rig{t: t, base: os.Getenv("SPIKE_MODEL_URL"), name: os.Getenv("SPIKE_MODEL_NAME"), key: os.Getenv("SPIKE_MODEL_KEY"), sent: make(chan struct{}, 2)}
 	if r.base == "" {
 		srv := httptest.NewServer(newStub())
 		t.Cleanup(srv.Close)
-		r.base, r.name, r.stub = srv.URL+"/v1", stubModel, true
+		r.base, r.name, r.key, r.stub = srv.URL+"/v1", stubModel, stubKey, true
 	}
 	r.base = strings.TrimSuffix(r.base, "/")
 	r.adapter, r.spans = adapter(t)
@@ -117,6 +140,10 @@ func (r *rig) forward(w http.ResponseWriter, in *http.Request) {
 		return
 	}
 	out.Header = in.Header.Clone()
+	out.Header.Del("Accept-Encoding") // so that the client decompresses the answer
+	if r.key != "" {
+		out.Header.Set("Authorization", "Bearer "+r.key)
+	}
 	start := time.Now()
 	select {
 	case r.sent <- struct{}{}:
@@ -167,9 +194,19 @@ func (r *rig) chat(ctx context.Context, req model.ChatRequest) (model.ChatRespon
 	r.mu.Lock()
 	r.last = exchange{}
 	r.mu.Unlock()
+	if ms := os.Getenv("SPIKE_PAUSE_MS"); ms != "" {
+		time.Sleep(time.Duration(envInt(r.t, "SPIKE_PAUSE_MS", 1)) * time.Millisecond)
+	}
 	resp, err := r.adapter.Chat(ctx, req)
 	if e := r.lastExchange(); e.status == http.StatusOK && r.reply == nil {
 		in, out := e.usage()
+		n := e.unreported()
+		if in > 0 {
+			out += n // the provider bills them as output
+		}
+		if n > 0 {
+			r.log("usage", "the server's total holds %d tokens that are in neither count (in=%d out=%d); the adapter reports in=%d out=%d", n, in, out-n, resp.Usage.InputTokens, resp.Usage.OutputTokens)
+		}
 		if in == 0 || out == 0 {
 			r.log("usage", "the server reported in=%d out=%d; the adapter estimated in=%d out=%d", in, out, resp.Usage.InputTokens, resp.Usage.OutputTokens)
 			if !resp.Usage.Estimated {
@@ -199,7 +236,11 @@ func (r *rig) log(item, format string, args ...any) {
 	if r.stub {
 		target = "STUB"
 	}
-	r.t.Logf("SP1| %s | %s | %s", target, item, fmt.Sprintf(format, args...))
+	line := fmt.Sprintf(format, args...)
+	if r.key != "" {
+		line = strings.ReplaceAll(line, r.key, "[key]")
+	}
+	r.t.Logf("SP1| %s | %s | %s", target, item, line)
 }
 
 // noProviderText checks that text is in no error of err's chain and no span.
@@ -219,7 +260,10 @@ func (r *rig) noProviderText(err error, text string) {
 	}
 }
 
+var signature = regexp.MustCompile(`("thought_signature":\s*")[^"]*`)
+
 func clip(s string) string {
+	s = signature.ReplaceAllString(s, "${1}...")
 	if len(s) > 300 {
 		s = s[:300] + "..."
 	}
@@ -250,6 +294,9 @@ func TestSP1_00_Server(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if r.key != "" && strings.HasPrefix(url, r.base) {
+			req.Header.Set("Authorization", "Bearer "+r.key)
+		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -262,7 +309,7 @@ func TestSP1_00_Server(t *testing.T) {
 
 func TestSP1_01_TextAndUsage(t *testing.T) {
 	r := newRig(t)
-	resp := r.mustChat(r.request("What is the capital of France? One word.", 32))
+	resp := r.mustChat(r.request("What is the capital of France? One word.", 256))
 	if resp.Message.Text == "" || resp.Finish != model.FinishStop {
 		t.Errorf("response = %+v, want text and stop", resp)
 	}
@@ -294,7 +341,7 @@ func TestSP1_02_ToolRoundTrip(t *testing.T) {
 			n := runs(t)
 			var called, rightArgs, answered int
 			for range n {
-				req := r.request("Read ticket INC-4711 with the tool, then say what is broken, its priority and its category.", 256)
+				req := r.request("Read ticket INC-4711 with the tool, then say what is broken, its priority and its category.", 1024)
 				req.Tools, req.OutputSchema = ticketTools(), schema
 				resp, err := r.chat(t.Context(), req)
 				if err != nil {
@@ -359,10 +406,14 @@ func TestSP1_03_OutputSchema(t *testing.T) {
 				r := newRig(t)
 				r.edit = mode.edit
 				n := runs(t)
+				limit := 2048 // a thinking model spends hundreds of tokens before it answers
+				if mode.name == "none" {
+					limit = 256 // prose, which matches at no length
+				}
 				matched := 0
 				var took time.Duration
 				for range n {
-					req := r.request("The printer on the third floor is on fire. How would you describe this ticket?", 256)
+					req := r.request("The printer on the third floor is on fire. How would you describe this ticket?", limit)
 					req.OutputSchema = json.RawMessage(schema.schema)
 					resp, err := r.chat(t.Context(), req)
 					e := r.lastExchange()
@@ -550,4 +601,96 @@ func TestSP1_09_Errors(t *testing.T) {
 			r.log(fmt.Sprintf("error, injected %d", status), "%v", err)
 		})
 	}
+}
+
+// RFC-030 has a code for a refused key: auth. A server that answers 400 instead
+// is reported as bad_request, and only the log shows it.
+func TestSP1_10_BadKey(t *testing.T) {
+	r := newRig(t)
+	if r.key == "" {
+		t.Skip("the server takes no key")
+	}
+	r.key = "sp1-not-a-key"
+	_, err := r.chat(t.Context(), r.request("hello", 8))
+	e := r.lastExchange()
+	r.log("error, bad key", "the server answered %d %s; the adapter: %v", e.status, clip(string(e.body)), err)
+	if err == nil {
+		t.Fatal("the server accepted a bad key")
+	}
+	r.noProviderText(err, e.errorText())
+}
+
+// Gemini puts a thought_signature in a tool call's extra_content, and the
+// adapter drops it. "kept" puts it back in the second turn, so a difference
+// between the two is the signature's doing.
+func TestSP1_11_ToolCallExtraContent(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		t.Run(fmt.Sprintf("kept=%v", keep), func(t *testing.T) {
+			r := newRig(t)
+			req := r.request("Read ticket INC-4711 with the tool, then say what is broken.", 1024)
+			req.Tools = ticketTools()
+			resp := r.mustChat(req)
+			if len(resp.ToolCalls) == 0 {
+				t.Fatalf("turn 1 called no tool: %s", clip(resp.Message.Text))
+			}
+			extra := extraContent(r.lastExchange().body)
+			if len(extra) == 0 {
+				t.Skip("the server sent no extra_content")
+			}
+			req.Messages = append(req.Messages, resp.Message)
+			for _, c := range resp.ToolCalls {
+				req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: `{"summary":"The zeppelin mooring mast is broken"}`})
+			}
+			restored := 0
+			if keep {
+				r.edit = func(body map[string]any) { restored = restoreExtra(body, extra) }
+			}
+			_, err := r.chat(t.Context(), req)
+			e := r.lastExchange()
+			if keep && restored == 0 {
+				t.Error("no extra_content was put back")
+			}
+			r.log(fmt.Sprintf("extra_content kept=%v", keep), "turn 2: status %d, %v, %s", e.status, err, clip(string(e.body)))
+		})
+	}
+}
+
+// extraContent is the extra_content of each tool call in a reply, by call id.
+func extraContent(body []byte) map[string]any {
+	var b struct {
+		Choices []struct {
+			Message struct {
+				ToolCalls []struct {
+					ID    string `json:"id"`
+					Extra any    `json:"extra_content"`
+				} `json:"tool_calls"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	_ = json.Unmarshal(body, &b)
+	out := map[string]any{}
+	for _, choice := range b.Choices {
+		for _, c := range choice.Message.ToolCalls {
+			if c.Extra != nil {
+				out[c.ID] = c.Extra
+			}
+		}
+	}
+	return out
+}
+
+func restoreExtra(body map[string]any, extra map[string]any) int {
+	n := 0
+	messages, _ := body["messages"].([]any)
+	for _, m := range messages {
+		calls, _ := m.(map[string]any)["tool_calls"].([]any)
+		for _, c := range calls {
+			call := c.(map[string]any)
+			if x, ok := extra[fmt.Sprint(call["id"])]; ok {
+				call["extra_content"] = x
+				n++
+			}
+		}
+	}
+	return n
 }

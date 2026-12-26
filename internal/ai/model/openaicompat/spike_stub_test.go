@@ -3,8 +3,10 @@
 package openaicompat_test
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 const (
 	stubModel   = "sp1-stub"
 	stubContext = 2048
+	stubKey     = "sp1-stub-key"
 )
 
 // newStub stands in for a real server while the harness is written. It has one
@@ -25,6 +28,11 @@ func newStub() http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+stubKey { // as Gemini answers it
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprint(w, `[{"error":{"code":400,"message":"stub: not a valid key"}}]`)
+			return
+		}
 		var in struct {
 			Model     string
 			MaxTokens int `json:"max_tokens"`
@@ -68,7 +76,7 @@ func newStub() http.Handler {
 		switch {
 		case len(in.Tools) > 0 && last.Role == "user":
 			text, finish = "", "tool_calls"
-			message["tool_calls"] = []any{map[string]any{"id": "call_1", "type": "function", "function": map[string]any{"name": "get_ticket", "arguments": `{"key":"INC-4711"}`}}}
+			message["tool_calls"] = []any{map[string]any{"id": "call_1", "type": "function", "extra_content": map[string]any{"google": map[string]any{"thought_signature": "sig"}}, "function": map[string]any{"name": "get_ticket", "arguments": `{"key":"INC-4711"}`}}}
 		case in.Format != nil && strings.Contains(string(in.Format.JSONSchema.Schema), "priority"):
 			text = `{"priority":"P2","category":"hardware"}`
 		case in.Format != nil:
@@ -83,9 +91,16 @@ func newStub() http.Handler {
 			text, tokens, finish = text[:limit], limit, "length"
 		}
 		message["content"] = text
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		var body io.Writer = w
+		if r.Header.Get("Accept-Encoding") == "gzip" { // as hosted servers do
+			w.Header().Set("Content-Encoding", "gzip")
+			zip := gzip.NewWriter(w)
+			defer func() { _ = zip.Close() }()
+			body = zip
+		}
+		_ = json.NewEncoder(body).Encode(map[string]any{
 			"choices": []any{map[string]any{"message": message, "finish_reason": finish}},
-			"usage":   map[string]int{"prompt_tokens": min(size/4+1, stubContext), "completion_tokens": tokens},
+			"usage":   map[string]int{"prompt_tokens": min(size/4+1, stubContext), "completion_tokens": tokens, "total_tokens": min(size/4+1, stubContext) + tokens + 21},
 		})
 	})
 	return mux
