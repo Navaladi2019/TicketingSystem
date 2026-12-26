@@ -33,7 +33,7 @@ The same file runs the whole path (button, typed address, direct link; with and 
 
 ## Screens for the design review
 
-`portal/e2e/company-screens.spec.ts` (project `s71-screens`) saves the 15 states of company sign-in at desktop and 320 px, from the built page against a fake API. They are in `docs/acceptance/S71/evidence/screens/`, and in the `s71-acceptance` artifact of the CI run.
+`portal/e2e/company-screens.spec.ts` (project `s71-screens`) saves the 15 states of company sign-in at desktop and 320 px, from the built page against a fake API. They are not in the repository: they are in the `s71-acceptance` artifact of the CI run, and a local run writes them to `docs/acceptance/S71/evidence/screens/`.
 
 ## WebKit
 

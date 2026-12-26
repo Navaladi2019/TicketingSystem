@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019, ADR-017-E2]
+adrs: [ADR-001, ADR-001-E3, ADR-017, ADR-019, ADR-017-E2, ADR-017-E3]
 invariants: [I1, I3]
-stories: [S2, S68, S77, S70]
+stories: [S2, S68, S77, S70, S71]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639ConnectionReach]
 ---
 
 ## Boundary
@@ -82,10 +82,11 @@ roles):
     of every live support address, because the tenant is not known yet when a
     visitor arrives. Proof: `TestTICK1534AddressLookup`,
     `TestPortalPoliciesAllowListed`.
-  - `external_challenge_purge`, `external_bot_proof_purge` and
-    `external_session_purge`, each with its `_select` pair (S70, ADR-017-E2
+  - `external_challenge_purge`, `external_bot_proof_purge`,
+    `external_session_purge` and, since [S71](../stories/s71.md),
+    `external_login_state_purge`, each with its `_select` pair (ADR-017-E2
     E2-1): `DELETE` and `SELECT` by `nava_purge`, `USING` created more than 24
-    hours ago for challenges and `expires_at < now()` for the other two. Proof:
+    hours ago for challenges and `expires_at < now()` for the others. Proof:
     `TestTICK1534Purge`.
 
   So `nava_purge` selects and deletes expired rows of every tenant.
@@ -96,6 +97,9 @@ roles):
   ([S68](../stories/s68.md)). The reverse holds for `nava_portal` and for
   `nava_app`'s updates: `kind = 'external'`, so they never reach staff (S70,
   `TestTICK1534PortalReach`).
+  `nava_onboard` may write and read audit entries of a live tenant only for
+  limits and for company connections (`audit_log_connection_onboard_insert` and
+  `_select`, S71, `TestTICK1639ConnectionReach`).
   A cancel of a failed setup (S75) may delete only its own
   tenant's binding and domains, and only once that tenant is `abandoned`
   ([Tenancy](../database/tenancy.md#a-cancelled-setup-s75)).

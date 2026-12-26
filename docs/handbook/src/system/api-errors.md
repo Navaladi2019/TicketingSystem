@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -221,7 +221,7 @@ Added by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md)). No body error 
 | Code | Status | When |
 |---|---|---|
 | `invalid_external_access` | 422 | A settings, customer or invitation body has a bad value. `errors[]` names each |
-| `method_not_available` | 422 | Company sign-in or guests, which this release does not serve |
+| `method_not_available` | 422 | Guests, which this release does not serve. Until S71, company sign-in too |
 | `public_domain` | 422 | A public mail provider's domain for a customer, while `public_domains` is off |
 | `domain_taken` | 409 | Another customer of the tenant has the domain |
 | `already_invited` | 409 | The address has a live invitation |
@@ -239,6 +239,26 @@ settings write, with pointers under `/types`.
 - **A refusal names no hidden field.** Pointers to fields they may not know become one error, `/data` with rule `refused` (`TestExternalRefusalsNameNoHiddenField`).
 - **`masked_field`** answers a filter or sort on any property they may not read, whether or not it exists. On an unlisted property a sort used to be `validation_failed`.
 - On a support address, a token instead of a cookie is 401, both together 403 `forbidden`, a write from another page 403 `origin_not_allowed`, and an operator route 404.
+
+## Company sign-in codes (S71)
+
+Added by [S71](../stories/s71.md) ([ADR-017-E3](../adr/adr-017-e3.md)).
+
+**From the operator's connection routes,** on `nava-onboard`. A refusal writes nothing.
+
+| Code | Status | When |
+|---|---|---|
+| `invalid_external_connection` | 422 | A bad value; `errors[]` names each. `/issuer` also when it isn't public `https`, or its name doesn't resolve |
+| `shared_issuer` | 422 | An issuer many organisations share, such as Google's, where it would let in outsiders |
+| `connection_exists` | 409 | The same company, issuer and client id exist with other values |
+| `connection_already_enabled` | 409 | The customer company already has an enabled connection |
+| `connection_in_use` | 409 | Changing the issuer or client id after someone has signed in through it |
+
+**From `nava-portal`:**
+
+- **`consent_required`** also answers `POST /portal/sso/start`.
+- **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
+- **A failed company sign-in has no code.** The browser goes to a fixed page with no reason; the reason is in the log.
 
 ## Suspension codes (S67)
 

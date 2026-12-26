@@ -863,6 +863,26 @@
       ],
       "policies": [
         {
+          "name": "audit_log_connection_onboard_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (subject_type = 'external_connection'::text))"
+        },
+        {
+          "name": "audit_log_connection_onboard_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (subject_type = 'external_connection'::text))",
+          "check": ""
+        },
+        {
           "name": "audit_log_insert",
           "command": "INSERT",
           "roles": [
@@ -3122,6 +3142,198 @@
       ]
     },
     {
+      "name": "external_connection",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "customer_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "issuer",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "client_secret_ref",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "listed",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "sso_only",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "admits_new_people",
+          "type": "boolean",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "external_connection_customer_fkey",
+          "columns": [
+            "tenant_id",
+            "customer_id"
+          ],
+          "ref_table": "external_customer",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "external_connection_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "external_connection_one_enabled",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "customer_id"
+          ],
+          "include": [],
+          "predicate": "enabled AND customer_id IS NOT NULL"
+        },
+        {
+          "name": "external_connection_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "external_connection_same_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "customer_id",
+            "issuer",
+            "client_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "external_connection_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "external_connection_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_onboard",
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "external_connection_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "external_consent",
       "kind": "table",
       "partition_of": "",
@@ -3512,6 +3724,19 @@
       ],
       "foreign_keys": [
         {
+          "name": "external_identity_connection_fkey",
+          "columns": [
+            "tenant_id",
+            "connection_id"
+          ],
+          "ref_table": "external_connection",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
           "name": "external_identity_customer_fkey",
           "columns": [
             "tenant_id",
@@ -3541,6 +3766,17 @@
         }
       ],
       "indexes": [
+        {
+          "name": "external_identity_connection",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "connection_id"
+          ],
+          "include": [],
+          "predicate": "connection_id IS NOT NULL"
+        },
         {
           "name": "external_identity_email_domain",
           "method": "btree",
@@ -3615,6 +3851,7 @@
           "roles": [
             "nava_app",
             "nava_erasure",
+            "nava_onboard",
             "nava_portal"
           ],
           "permissive": true,
@@ -3785,6 +4022,173 @@
           "command": "UPDATE",
           "roles": [
             "nava_app",
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "external_login_state",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "state_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "connection_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "browser_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "nonce",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "code_verifier",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "consent_version",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "state_hash"
+      ],
+      "foreign_keys": [
+        {
+          "name": "external_login_state_connection_fkey",
+          "columns": [
+            "tenant_id",
+            "connection_id"
+          ],
+          "ref_table": "external_connection",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "external_login_state_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "state_hash"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "external_login_state_purge_expires",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "expires_at"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "external_login_state_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "external_login_state_purge",
+          "command": "DELETE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(expires_at < now())",
+          "check": ""
+        },
+        {
+          "name": "external_login_state_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(expires_at < now())",
+          "check": ""
+        },
+        {
+          "name": "external_login_state_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "external_login_state_update",
+          "command": "UPDATE",
+          "roles": [
             "nava_portal"
           ],
           "permissive": true,

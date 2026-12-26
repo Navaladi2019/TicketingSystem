@@ -2,10 +2,10 @@
 title: "Identity and directory"
 section: database
 status: delivered
-tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings, portal_address, external_customer, external_customer_domain, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent]
-adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1, ADR-017-E2]
-stories: [S24, S46, S58, S68, S53, S69, S70]
-sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go]
+tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings, portal_address, external_customer, external_customer_domain, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent, external_connection, external_login_state]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1, ADR-017-E2, ADR-017-E3]
+stories: [S24, S46, S58, S68, S53, S69, S70, S71]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261225100100_external_connection_validate.sql]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -192,6 +192,26 @@ grant list and every rule are in
 
 **No rollback after the first outside user:** see
 [Upgrade: outside users](../operations/outside-users-upgrade.md#going-back).
+
+## Company sign-in tables (S71)
+
+Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
+[E3](../adr/adr-017-e3.md)).
+
+| Table | One row is | Kept |
+|---|---|---|
+| `external_connection` | the link between one tenant's support page and one company's sign-in system. It holds the name of the client secret, never the secret | for ever; it is disabled, not deleted |
+| `external_login_state` | one sign-in under way at a company: hashes of its state and browser | 10 minutes, then purged |
+
+- **One enabled connection per customer company** (`external_connection_one_enabled`),
+  so a mail domain leads to one place.
+- **Only `nava_onboard` writes a connection,** each change with its audit entry.
+  `nava_app` reads it for the session check and the administrator's list, but not
+  the issuer, client id or secret's name.
+- **`external_identity.connection_id`** now has a foreign key to the connection the
+  person signs in through.
+- **No way back once a connection was made:** the Down migration refuses, because
+  audit entries are never rewritten (`TestTICK1639Down`).
 
 ## Diagram
 

@@ -6,6 +6,10 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-25: S71 (company sign-in, TICK-1640): turning on `sso_only` lets a company sign-in under way finish](decisions/2026-12-25-s71-sso-only-during-sign-in.md)
+- [2026-12-25: S71 (company sign-in, TICK-1506): P17-14 becomes two tasks](decisions/2026-12-25-s71-p17-14-split.md)
+- [2026-12-25: S71 (company sign-in, TICK-1506): what switching a customer company off covers](decisions/2026-12-25-s71-customer-company-switch.md)
+- [2026-12-25: S71 (company sign-in, TICK-1506): a company's client secret is a file, not a database value](decisions/2026-12-25-s71-client-secrets-are-files.md)
 - [2026-12-24: The CI `stack` job may take 60 minutes on GitHub's runners (TICK-1538)](decisions/2026-12-24-stack-job-60-minutes.md)
 - [2026-12-24: S70 (outside users sign in, TICK-1536): all tenants share one mail queue](decisions/2026-12-24-s70-shared-mail-queue.md)
 - [2026-12-21: S67 (suspend a tenant, TICK-1488): the index for a tenant's history is deferred](decisions/2026-12-21-s67-history-index-deferred.md)
