@@ -366,7 +366,7 @@ func TestOpenerNeverPrints(t *testing.T) {
 	slog.New(slog.NewTextHandler(&buf, nil)).LogAttrs(t.Context(), slog.LevelInfo, "m", slog.Any("o", k.opener))
 	for form, got := range map[string]string{
 		"%v": fmt.Sprintf("%v", k.opener), "%+v": fmt.Sprintf("%+v", *k.opener), "%#v": fmt.Sprintf("%#v", k.opener),
-		"%s": fmt.Sprintf("%s", k.opener), "String": k.opener.String(), "GoString": k.opener.GoString(),
+		"%s": fmt.Sprintf("%s", k.opener), "%d": fmt.Sprintf("%d", k.opener), "%x": fmt.Sprintf("%x", *k.opener), "String": k.opener.String(), "GoString": k.opener.GoString(),
 		"LogValue": k.opener.LogValue().String(),
 	} {
 		if got != "[redacted]" {
