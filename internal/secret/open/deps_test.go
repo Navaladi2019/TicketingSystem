@@ -88,6 +88,7 @@ func TestCheckDeps(t *testing.T) {
 	}{
 		"nava-core with open":                 {"nava-core", []string{"fmt", openPackage}},
 		"a new program with open":             {"nava-other", []string{openPackage}},
+		"a program below an allowed one":      {"nava-worker/x", []string{openPackage}},
 		"a package below open":                {"nava-core", []string{openPackage + "/x"}},
 		"an engine reached through a wrapper": {"nava-worker", []string{"fmt", wrapper, "github.com/dop251/goja", openPackage}},
 	}
@@ -129,29 +130,36 @@ func TestCheckDeps(t *testing.T) {
 
 func TestCheckBuildTags(t *testing.T) {
 	for name, dockerfile := range map[string]string{
-		"literal":                  "RUN go build -tags netgo ./cmd/x",
-		"literal with =":           "RUN go build -tags=netgo ./cmd/x",
-		"two dashes":               "RUN go build --tags=netgo ./cmd/x",
-		"quoted literal":           `RUN go build -tags "netgo" ./cmd/x`,
-		"literal beside the ARG":   `RUN go build -tags "${NAVA_BUILD_TAGS},netgo" ./cmd/x`,
-		"other variable":           `RUN go build -tags "$TAGS" ./cmd/x`,
-		"default in the expansion": `RUN go build -tags "${NAVA_BUILD_TAGS:-netgo}" ./cmd/x`,
-		"continued line":           "RUN CGO_ENABLED=0 go build \\\n  -tags \\\n  netgo ./cmd/x",
-		"second build":             "RUN go build -tags \"\" ./cmd/x && go build -tags netgo ./cmd/y",
-		"through GOFLAGS":          "ENV GOFLAGS=-tags=netgo\nRUN go build ./cmd/x",
-		"ARG default":              "ARG NAVA_BUILD_TAGS=netgo\nRUN go build -tags \"${NAVA_BUILD_TAGS}\" ./cmd/x",
-		"quoted ARG default":       "ARG NAVA_BUILD_TAGS=\"netgo\"",
-		"ENV":                      "ENV NAVA_BUILD_TAGS netgo",
+		"literal":                   "RUN go build -tags netgo ./cmd/x",
+		"literal with =":            "RUN go build -tags=netgo ./cmd/x",
+		"two dashes":                "RUN go build --tags=netgo ./cmd/x",
+		"quoted literal":            `RUN go build -tags "netgo" ./cmd/x`,
+		"literal beside the ARG":    `RUN go build -tags "${NAVA_BUILD_TAGS},netgo" ./cmd/x`,
+		"other variable":            `RUN go build -tags "$TAGS" ./cmd/x`,
+		"default in the expansion":  `RUN go build -tags "${NAVA_BUILD_TAGS:-netgo}" ./cmd/x`,
+		"continued line":            "RUN CGO_ENABLED=0 go build \\\n  -tags \\\n  netgo ./cmd/x",
+		"second build":              "RUN go build -tags \"\" ./cmd/x && go build -tags netgo ./cmd/y",
+		"through GOFLAGS":           "ENV GOFLAGS=-tags=netgo\nRUN go build ./cmd/x",
+		"ARG default":               "ARG NAVA_BUILD_TAGS=netgo\nRUN go build -tags \"${NAVA_BUILD_TAGS}\" ./cmd/x",
+		"quoted ARG default":        "ARG NAVA_BUILD_TAGS=\"netgo\"",
+		"ENV":                       "ENV NAVA_BUILD_TAGS netgo",
+		"quoted flag":               `RUN go build "-tags" netgo ./cmd/x`,
+		"exec form":                 `RUN ["go","build","-tags","netgo","./cmd/x"]`,
+		"set in the RUN line":       `RUN NAVA_BUILD_TAGS=netgo go build -tags "${NAVA_BUILD_TAGS}" ./cmd/x`,
+		"exported in the RUN line":  `RUN export NAVA_BUILD_TAGS=netgo && go build -tags "${NAVA_BUILD_TAGS}" ./cmd/x`,
+		"flag cut by a line break":  "RUN go build -ta\\\ngs netgo ./cmd/x",
+		"space after the backslash": "RUN go build -ta\\ \ngs netgo ./cmd/x",
+		"ARG with two names":        `ARG NAVA_BUILD_TAGS="" X=1`,
+		"ARG with no value":         "ARG NAVA_BUILD_TAGS\nRUN go build ./cmd/x",
 	} {
 		if err := checkBuildTags(dockerfile); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	for name, dockerfile := range map[string]string{
-		"no tags":           "RUN CGO_ENABLED=0 go build -trimpath -o /out/x ./cmd/x",
-		"empty ARG":         "ARG NAVA_BUILD_TAGS=\"\"\nRUN go build -trimpath -tags \"${NAVA_BUILD_TAGS}\" -o /out/x ./cmd/x",
-		"ARG with no value": "ARG NAVA_BUILD_TAGS\nRUN go build -tags=$NAVA_BUILD_TAGS ./cmd/x",
-		"comment":           "# build with -tags interptest for tests\nRUN go build ./cmd/x",
+		"no tags":   "RUN CGO_ENABLED=0 go build -trimpath -o /out/x ./cmd/x",
+		"empty ARG": "ARG NAVA_BUILD_TAGS=\"\"\nRUN go build -trimpath -tags \"${NAVA_BUILD_TAGS}\" -o /out/x ./cmd/x",
+		"comment":   "# build with -tags interptest for tests\nRUN go build ./cmd/x",
 	} {
 		if err := checkBuildTags(dockerfile); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -179,7 +187,57 @@ func TestOnlyListedProgramsUnlock(t *testing.T) {
 		}
 	}
 
-	entries, err := os.ReadDir(repoRoot + "/cmd")
+	errs, roots := checkPrograms(t, repoRoot)
+	for _, err := range errs {
+		t.Error(err)
+	}
+	touchSources(t, roots)
+}
+
+// The programs that only a full listing finds: one below another program, and
+// one that imports package open on one architecture.
+func TestCheckProgramsFindsHiddenOnes(t *testing.T) {
+	root := t.TempDir()
+	const main = "package main\n\nfunc main() {}\n"
+	const importOpen = "package main\n\nimport _ \"" + openPackage + "\"\n"
+	for name, content := range map[string]string{
+		"go.mod":                          "module " + modulePath + "\n\ngo 1.27.0\n",
+		"internal/secret/open/open.go":    "package open\n",
+		"cmd/nava-core/main.go":           main,
+		"cmd/nava-worker/main.go":         importOpen + "\nfunc main() {}\n",
+		"cmd/nava-worker/unlock/main.go":  importOpen + "\nfunc main() {}\n",
+		"cmd/nava-relay/main.go":          main,
+		"cmd/nava-relay/zz_arm64.go":      importOpen,
+		"cmd/nava-purge/main.go":          main,
+		"cmd/nava-purge/zz_amd64.go":      importOpen,
+		"cmd/nava-db/main.go":             main,
+		"cmd/nava-db/zz_windows.go":       importOpen,
+		"cmd/nava-core/helper/library.go": "package helper\n\nimport _ \"" + openPackage + "\"\n",
+	} {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	errs, _ := checkPrograms(t, root)
+	var got []string
+	for _, err := range errs {
+		got = append(got, strings.Fields(err.Error())[0])
+	}
+	slices.Sort(got)
+	if want := []string{"nava-purge", "nava-relay", "nava-worker/unlock"}; !slices.Equal(got, want) {
+		t.Errorf("refused %v, want %v", got, want)
+	}
+}
+
+// checkPrograms applies checkDeps to the programs of the module at root. It
+// also returns the directories that they are built from.
+func checkPrograms(t *testing.T, root string) (errs []error, roots []string) {
+	t.Helper()
+	entries, err := os.ReadDir(root + "/cmd")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,10 +247,10 @@ func TestOnlyListedProgramsUnlock(t *testing.T) {
 			programs = append(programs, e.Name())
 		}
 	}
-	roots := []string{"cmd", "internal"} // directories that the programs are built from
-	for program, deps := range listDeps(t, programs) {
+	roots = []string{"cmd", "internal"} // directories that the programs are built from
+	for program, deps := range listDeps(t, root, programs) {
 		if err := checkDeps(program, deps); err != nil {
-			t.Error(err)
+			errs = append(errs, err)
 		}
 		for _, d := range deps {
 			if rel, ok := strings.CutPrefix(d, modulePath+"/"); ok {
@@ -202,12 +260,12 @@ func TestOnlyListedProgramsUnlock(t *testing.T) {
 			}
 		}
 	}
-	touchSources(t, roots)
+	return errs, roots
 }
 
 // listDeps returns what each program links: what go list -deps prints for it,
 // but from one call for all of them, which is many times faster.
-func listDeps(t *testing.T, programs []string) map[string][]string {
+func listDeps(t *testing.T, root string, programs []string) map[string][]string {
 	t.Helper()
 	// -tags= also overrides a -tags in the caller's GOFLAGS.
 	args := []string{"list", "-tags=", "-f", `{{.ImportPath}}{{range .Deps}} {{.}}{{end}}`}
@@ -215,7 +273,7 @@ func listDeps(t *testing.T, programs []string) map[string][]string {
 		args = append(args, "./cmd/"+p)
 	}
 	cmd := exec.CommandContext(t.Context(), "go", args...)
-	cmd.Dir = repoRoot
+	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
 	out, err := cmd.Output()
 	if err != nil {
