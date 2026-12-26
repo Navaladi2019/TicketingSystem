@@ -27,7 +27,11 @@ const (
 )
 
 // Key is NAVA_PORTAL_CODE_KEY, which keys the HMAC of a guest's code.
-type Key struct{ b *[32]byte }
+//
+// It is held behind two pointers because fmt cannot call Format on a Key in an
+// unexported field: %s and %q would follow one pointer and print the bytes, but
+// print only an address for two.
+type Key struct{ b **[32]byte }
 
 // ParseKey reads 32 bytes in standard base64. The error never holds the value.
 func ParseKey(s string) (Key, error) {
@@ -35,14 +39,15 @@ func ParseKey(s string) (Key, error) {
 	if err != nil || len(raw) != 32 {
 		return Key{}, errors.New("guestcode: want 32 bytes in base64")
 	}
-	return Key{b: (*[32]byte)(raw)}, nil
+	b := (*[32]byte)(raw)
+	return Key{b: &b}, nil
 }
 
 // IsZero reports whether k holds no key.
 func (k Key) IsZero() bool { return k.b == nil }
 
-// Format prints a placeholder for every verb, so a key inside a printed or
-// logged struct shows nothing.
+// Format prints a placeholder for every verb, for a Key printed directly or in
+// an exported field. In an unexported field the second pointer hides the key.
 func (Key) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("[portal code key]")) }
 
 // New returns a random code of 60 bits.
@@ -97,7 +102,7 @@ func (k Key) Subject(tenant uuid.UUID, code string) string {
 	if k.IsZero() {
 		panic("guestcode: Subject on a Key nobody parsed")
 	}
-	m := hmac.New(sha256.New, k.b[:])
+	m := hmac.New(sha256.New, (*k.b)[:])
 	m.Write([]byte("guest\x00"))
 	m.Write(tenant[:])
 	m.Write([]byte(code))

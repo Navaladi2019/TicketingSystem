@@ -105,6 +105,20 @@ func TestKeyPrintsAPlaceholder(t *testing.T) {
 	}
 }
 
+// fmt cannot call Format on an unexported field, so there the key's own shape
+// has to hide the bytes.
+func TestKeyInAnUnexportedFieldPrintsNoBytes(t *testing.T) {
+	h := struct{ k Key }{key(t, "k")}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%x", "%q", "%d"} {
+		got := fmt.Sprintf(verb, h)
+		for _, leak := range []string{"107 107", "0x6b, 0x6b", "6b6b"} {
+			if strings.Contains(got, leak) {
+				t.Errorf("%s prints the key: %q", verb, got)
+			}
+		}
+	}
+}
+
 func TestSubject(t *testing.T) {
 	tenant := uuid.MustParse("0190a000-0000-7000-8000-00000000000a")
 	k := key(t, "k")
