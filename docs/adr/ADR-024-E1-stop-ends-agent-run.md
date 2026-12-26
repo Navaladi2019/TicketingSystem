@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 
 **Status: ACCEPTED, 2026-12-26** by the Solution Architect, after the Technical Architect and the Security & Multi-Tenancy Reviewer approved, their changes went in, and the comprehension check.
 
+> **Extended by [ADR-024-A1](ADR-024-A1-workflow-step-calls-an-app.md)** (ACCEPTED 2026-12-26): E1-1 to E1-4 hold for a run's app execution too. It is locked last: record, run, agents, execution.
+
 > **Completed by [ADR-012-E6](ADR-012-E6-one-key-per-agent-run.md) (ACCEPTED 2026-12-26):** E1-7: a text that comes late is stored only until the run's key is deleted. After that, the database refuses it. A missing key has the same outcome as a missing text (E1-6), and `nava.RunClosed` is never stored in `agent_payload`.
 
 **What changes:** when an administrator stops a workflow, the AI agent working for it is marked as ended too, in the same step. And a workflow that finished its work is never shown as failed only because its last bookkeeping step failed.

@@ -1,0 +1,214 @@
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+Pager usage is off.
+SET
+CREATE ROLE
+CREATE ROLE
+CREATE ROLE
+CREATE FUNCTION
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+DO
+GRANT
+GRANT
+GRANT
+CREATE POLICY
+CREATE POLICY
+GRANT
+CREATE POLICY
+CREATE POLICY
+GRANT
+INSERT 0 200000
+VACUUM
+== size before RFC-056 columns and indexes (200,000 event rows)
+   heap   |   idx    | row_bytes 
+----------+----------+-----------
+ 36413440 | 49119232 |     174.0
+
+ALTER TABLE
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+VACUUM
+== size after, still event rows only
+   heap   |   idx    | row_bytes 
+----------+----------+-----------
+ 36413440 | 49135616 |     175.0
+
+GRANT
+GRANT
+GRANT
+CREATE POLICY
+INSERT 0 100000
+VACUUM
+      relname       | pg_size_pretty 
+--------------------+----------------
+ app_execution      | 59 MB
+ app_execution_pkey | 19 MB
+ ev_claim           | 20 MB
+ ex_purge           | 8792 kB
+ ex_list            | 26 MB
+ wf_step            | 8944 kB
+ wf_count           | 13 MB
+
+Pager usage is off.
+INSERT 0 3
+INSERT 0 1
+SET
+SET
+==== P1 other outcome, only state, reopen-open: expect 3 errors
+ERROR:  new row violates row-level security policy for table "app_execution"
+ERROR:  new row violates row-level security policy for table "app_execution"
+ERROR:  new row violates row-level security policy for table "app_execution"
+==== P2 acted, result, trigger_kind, due_at: expect 4 permission errors
+ERROR:  permission denied for table app_execution
+ERROR:  permission denied for table app_execution
+ERROR:  permission denied for table app_execution
+ERROR:  permission denied for table app_execution
+==== P3 event row, other tenant row, closed row: expect UPDATE 0 x3 ; lock event row: 0 rows
+UPDATE 0
+UPDATE 0
+UPDATE 0
+ id 
+----
+
+==== P4 nava_app forges a workflow execution: expect check violation, then permission error
+ERROR:  new row for relation "app_execution" violates check constraint "wf"
+ERROR:  permission denied for table app_execution
+==== P5 the stop: expect UPDATE 1 then 0; plan
+UPDATE 1
+UPDATE 0
+                                                                     QUERY PLAN                                                                     
+----------------------------------------------------------------------------------------------------------------------------------------------------
+ LockRows (actual rows=1 loops=1)
+   Buffers: shared hit=5
+   ->  Result (actual rows=1 loops=1)
+         One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+         Buffers: shared hit=4
+         ->  Index Scan using wf_step on app_execution (actual rows=1 loops=1)
+               Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (run_id = 'cccccccc-0000-0000-0000-000000000002'::uuid))
+               Filter: ((state <> 'closed'::text) AND (state <> 'closed'::text) AND (trigger_kind = 'workflow'::text))
+               Buffers: shared hit=4
+
+RESET
+SET
+==== C1 count with IN (event, workflow)
+                                                                                                                                                                                                                            QUERY PLAN                                                                                                                                                                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1 loops=1)
+   Buffers: shared hit=3605 read=3965
+   ->  Limit (actual rows=12 loops=1)
+         Buffers: shared hit=3605 read=3965
+         ->  Gather (actual rows=12 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=3605 read=3965
+               ->  Result (actual rows=4 loops=3)
+                     One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                     Buffers: shared hit=3605 read=3965
+                     ->  Parallel Seq Scan on app_execution (actual rows=4 loops=3)
+                           Filter: ((trigger_kind = ANY ('{event,workflow}'::text[])) AND (origin_id >= '01a2ac18-3ee6-7000-0000-000000000000'::uuid) AND (origin_id <= '01a2ac4f-2d66-7fff-ffff-ffffffffffff'::uuid) AND (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'create_issue'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid))
+                           Rows Removed by Filter: 99997
+                           Buffers: shared hit=3605 read=3965
+ Planning:
+   Buffers: shared hit=73 read=1
+
+==== C2 count as UNION ALL, one arm per index
+                                                                                                                                                                                                   QUERY PLAN                                                                                                                                                                                                    
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1 loops=1)
+   Buffers: shared hit=6 read=2
+   ->  Limit (actual rows=12 loops=1)
+         Buffers: shared hit=6 read=2
+         ->  Append (actual rows=12 loops=1)
+               Buffers: shared hit=6 read=2
+               ->  Result (actual rows=6 loops=1)
+                     One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                     Buffers: shared hit=2 read=2
+                     ->  Index Only Scan using ev_claim on app_execution (actual rows=6 loops=1)
+                           Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'create_issue'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid) AND (origin_id >= '01a2ac18-3ee6-7000-0000-000000000000'::uuid) AND (origin_id <= '01a2ac4f-2d66-7fff-ffff-ffffffffffff'::uuid))
+                           Heap Fetches: 0
+                           Buffers: shared hit=2 read=2
+               ->  Result (actual rows=6 loops=1)
+                     One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                     Buffers: shared hit=4
+                     ->  Index Only Scan using wf_count on app_execution app_execution_1 (actual rows=6 loops=1)
+                           Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'create_issue'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid) AND (origin_id >= '01a2ac18-3ee6-7000-0000-000000000000'::uuid) AND (origin_id <= '01a2ac4f-2d66-7fff-ffff-ffffffffffff'::uuid))
+                           Heap Fetches: 0
+                           Buffers: shared hit=4
+
+==== C3 kind as a parameter, generic plan
+SET
+PREPARE
+                                                                                                                                                                                                             QUERY PLAN                                                                                                                                                                                                              
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1 loops=1)
+   Buffers: shared hit=3701 read=3869
+   ->  Limit (actual rows=6 loops=1)
+         Buffers: shared hit=3701 read=3869
+         ->  Gather (actual rows=6 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=3701 read=3869
+               ->  Result (actual rows=2 loops=3)
+                     One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                     Buffers: shared hit=3701 read=3869
+                     ->  Parallel Seq Scan on app_execution (actual rows=2 loops=3)
+                           Filter: ((origin_id >= '01a2ac18-3ee6-7000-0000-000000000000'::uuid) AND (origin_id <= '01a2ac4f-2d66-7fff-ffff-ffffffffffff'::uuid) AND (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'create_issue'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid) AND (trigger_kind = $1))
+                           Rows Removed by Filter: 99999
+                           Buffers: shared hit=3701 read=3869
+
+RESET
+==== B1 run at step S; execution purged after 32 days (tenant was suspended); NextStep repeats insert-or-find
+RESET
+INSERT 0 1
+INSERT 0 1
+SET
+before the purge: expect INSERT 0 0
+INSERT 0 0
+RESET
+RESET
+SET
+DELETE 1
+RESET
+SET
+SET
+after the purge: INSERT 0 1 means a second execution, so a second call
+INSERT 0 1
+==== B2 outcome read from call rows, before and after their 7-day purge
+RESET
+INSERT 0 1
+INSERT 0 1
+SET
+  way_out   | acted 
+------------+-------
+ on_unknown | t
+
+RESET
+RESET
+SET
+DELETE 1
+RESET
+SET
+SET
+ way_out | acted 
+---------+-------
+ next    | t
+
+RESET
+==== F1 with a foreign key, purging workflow_ref (closed 30 d) or the execution (32 d) fails
+BEGIN
+ALTER TABLE
+ERROR:  update or delete on table "workflow_ref" violates foreign key constraint "f" on table "app_execution"
+ROLLBACK
+==== U1 publish and upgrade at once, no lock (foreign key present)
+version 2, workflows using the removed handler: 1
+==== U2 publish FOR SHARE, upgrade FOR NO KEY UPDATE first
+version 1, workflows using the removed handler: 1
+==== U3 the same locks, upgrade first
+version 2, workflows using the removed handler: 0
