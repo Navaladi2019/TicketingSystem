@@ -2755,11 +2755,20 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-704-08 (C8, app updates need the key again)</td>
 <td>⚪ Info †</td>
-<td>Adding an operation to a connection needs its key entered again. Not built yet.</td>
-<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704)</td>
+<td>Adding an operation to a connection, or changing what one does, needs the key entered again. Not built yet.</td>
+<td>Accepted with ADR-023-A1 (ACCEPTED 2026-12-26, TICK-704), widened by <a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md#risks">ADR-023-E1</a> (TICK-1708)</td>
 <td>Technical Lead</td>
 <td>TICK-706 designs app updates</td>
 <td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1708-01 (E1-R1, another spelling of <code>..</code>)</td>
+<td>🟡 Low †</td>
+<td>An outside system may read a path value that we allow, such as two dots and a space, as <code>..</code>. The call stays on the approved host, but could reach another path there with the customer's key. Not built yet.</td>
+<td>Accepted with ADR-023-E1 (ACCEPTED 2026-12-26, TICK-1708)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A report of such a server</td>
+<td><a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md#risks">ADR-023-E1</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1340-01 (E5-R1, no wait ends while our workers are down)</td>
@@ -2806,7 +2815,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ e1edc1ab7b59 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 88e0256a284a (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

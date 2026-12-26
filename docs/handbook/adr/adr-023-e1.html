@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-023-E1: the key again for changed operations</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-26 (TICK-1708). Corrects <a href="../adr/adr-023-a1.html">ADR-023-A1</a>. Normative text: <a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md">the E1 record</a>; explainer: <a href="../../../docs/adr/ADR-023-E1-explained.html">ADR-023-E1-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-26, by the Solution Architect (TICK-1708), after the Technical Architect and the Security &amp; Multi-Tenancy Reviewer. Corrects <a href="../adr/adr-023-a1.html">ADR-023-A1</a>. Normative text: <a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md">the E1 record</a>; explainer: <a href="../../../docs/adr/ADR-023-E1-explained.html">ADR-023-E1-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>An admin who doesn't know a connection's key could change an existing operation, such as <code>GET</code> to <code>DELETE</code>, and the stored key would be used for it. The security review of the first code found this.</p>
@@ -44,7 +44,7 @@
 </tr>
 <tr>
 <td>E1-3</td>
-<td>In a path segment, the text before the first <code>;</code> may not be empty, <code>.</code> or <code>..</code>.</td>
+<td>In a path segment, the text before the first <code>;</code> may not be empty, <code>.</code> or <code>..</code>. A base path may not contain <code>;</code>.</td>
 </tr>
 <tr>
 <td>E1-4</td>
@@ -52,13 +52,15 @@
 </tr>
 </tbody>
 </table>
+<h2 id="accepted-risks">Accepted risks</h2>
+<p>AR-TICK-1708-01 (Low) is new, and AR-TICK-704-08 is wider. See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-023-a1.html">&larr; ADR-023-A1: connections, an app&#x27;s calls to outside systems</a><a class="next" href="../adr/adr-024.html">ADR-024: workflow builder and run view &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>
 <h3>ADR ADR-023</h3><ul><li><a href="../adr/adr-023-a1.html">ADR-023-A1: connections, an app&#x27;s calls to outside systems</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li></ul>
 <h3>ADR ADR-023-A1</h3><ul><li><a href="../adr/adr-023-a1.html">ADR-023-A1: connections, an app&#x27;s calls to outside systems</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ e1edc1ab7b59 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 88e0256a284a (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

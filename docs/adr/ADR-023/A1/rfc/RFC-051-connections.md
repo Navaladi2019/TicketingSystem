@@ -21,7 +21,7 @@ main_read_at: 30adf313
 > 6. After a suspension, the guessed key isn't always gone: an admin can enter the same one again.
 > 7. AR-033 ships in TICK-1703.
 >
-> **[ADR-023-E1](../../../ADR-023-E1-key-again-for-changed-operations.md)** (PROPOSED, 2026-12-26) changes D2 to D4, "Refused header names", §4 (Size), CI-C3 and CI-C11, and wins over both.
+> **[ADR-023-E1](../../../ADR-023-E1-key-again-for-changed-operations.md)** (ACCEPTED, 2026-12-26) changes D2 to D4, "Refused header names", §4 (Size), CI-C3 and CI-C11, and wins over both.
 
 **What changes:** an admin can give an installed app a named connection to one outside system. The app asks for "create an issue in Jira"; our platform adds the address and the key and makes the call.
 **Why:** apps can't call other systems today. If they could do it freely, an app could leak a customer's key, reach our internal network, or send tickets anywhere.

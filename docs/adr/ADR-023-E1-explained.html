@@ -24,16 +24,16 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-023-E1 · issue TICK-1708 · corrects ADR-023-A1 (connections) · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-023-E1 · issue TICK-1708 · corrects ADR-023-A1 (connections) · if this page and the erratum disagree, the erratum wins</span>
 <h1>Changing what a connection does needs the key again</h1>
 <blockquote><strong>The decision.</strong> An admin must enter the outside system's key again when a change lets the stored key do something new, or sends it in another way. Changes that only take something away, or only affect timing and repeats, stay free.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>A customer can let an app work with another system, such as Jira (a tool for tracking work). An admin sets this up once: the address, the <em>key</em> (the password or token that system asks for) and a list of allowed actions. We call this a <em>connection</em>. Only someone who has the key should decide what it is used for.</td></tr>
+<tr><td><strong>Goal</strong></td><td>A customer can let an app (a small program that adds to our product) work with another system, such as Jira (a tool for tracking work). An admin sets this up once: the address, the <em>key</em> (the password or token that system asks for) and a list of allowed actions. We call this a <em>connection</em>. Only someone who has the key should decide what it is used for.</td></tr>
 <tr><td><strong>Today</strong></td><td>Connections are designed, and the first part of the code is written, but nobody can use them yet. The design asks for the key again when an admin changes the address or adds an action. It doesn't ask when an admin <em>changes</em> an existing action. So an admin who was never given the key could turn "read an issue" into "delete an issue", and our service would do it with the stored key.</td></tr>
-<tr><td><strong>What's new</strong></td><td>Such a change is refused unless the key is entered with it. An admin who doesn't have it can only enter a different key. That replaces the stored one, so the stored key is never used for the new action. We also close three smaller gaps: two technical settings that can secretly turn "read" into "delete", some odd values that could make another system open a different page than intended, and very long lists that could keep our server busy.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Such a change is refused unless the key is entered with it. An admin who doesn't have it can only enter a different key. That replaces the stored one, so the stored key is never used for the new action. We also close three smaller gaps: two technical settings, entered by an admin, that can secretly turn "read" into "delete", some odd values from an app, such as two dots and a semicolon, that could make another system open a different page than intended, and very long lists that could keep our server busy.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> will need the key at hand more often, for example to correct a typing error in an action's settings. Shortening a time limit or removing an action still works without it. <strong>App users</strong> notice nothing.</td></tr>
 <tr><td><strong>Risks</strong></td><td>An app's update that changes an action will need someone who has the key. And some outside system may misread an odd value that we haven't thought of. The call would still go to the approved system, but could open another page there.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>First, automatic tests try every kind of change on the rules themselves. Then, once the settings can be saved, a test makes each change without the key and checks that it is refused and that nothing was stored.</td></tr>
@@ -70,7 +70,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 <ul>
 <li><strong>Two more forbidden headers,</strong> <code>X-HTTP-Method</code> and <code>X-Method-Override</code>. Some systems let them replace the method, so an action shown as "read" could delete.</li>
-<li><strong>Odd values with a semicolon.</strong> Some web servers ignore everything after a <code>;</code> in an address. They read <code>..;</code> as <code>..</code>, which means "one level up", and <code>;</code> as nothing at all. We refuse both. A value such as <code>a;b</code> is still fine.</li>
+<li><strong>Odd values with a semicolon.</strong> Some web servers ignore everything after a <code>;</code> in an address. They read <code>..;</code> as <code>..</code>, which means "one level up", and <code>;</code> as nothing at all. We refuse both. A value such as <code>a;b</code> is still fine. The connection's own address may not contain a semicolon.</li>
 <li><strong>Two limits.</strong> At most 50 query names per action, and 1,024 characters (bytes) for an action's path.</li>
 </ul>
 
