@@ -3,6 +3,9 @@
 package catalog
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter/webhook"
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter/webhook/generic"
 )
@@ -18,5 +21,22 @@ func Webhooks() []webhook.Adapter {
 func Validate() error { return validate(Webhooks()) }
 
 func validate(webhooks []webhook.Adapter) error {
-	return nil
+	type id struct {
+		key     string
+		version int
+	}
+	var errs []error
+	seen := map[id]bool{}
+	for _, a := range webhooks {
+		if err := webhook.Validate(a); err != nil {
+			errs = append(errs, err)
+		}
+		d := a.Descriptor()
+		k := id{d.Key, d.Version}
+		if seen[k] {
+			errs = append(errs, fmt.Errorf("connector %s version %d is listed twice", k.key, k.version))
+		}
+		seen[k] = true
+	}
+	return errors.Join(errs...)
 }

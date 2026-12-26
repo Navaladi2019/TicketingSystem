@@ -3,9 +3,13 @@
 package generic
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"regexp"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter"
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter/webhook"
@@ -79,7 +83,36 @@ func (V1) EventSchemas() map[string]json.RawMessage {
 	return map[string]json.RawMessage{webhook.AnyType: json.RawMessage(eventSchema)}
 }
 
-// Parse returns one event with the body as its payload.
+// Parse returns one event with the body as its payload. Its errors never repeat
+// the body, because they are logged.
 func (V1) Parse(_ http.Header, body []byte) ([]webhook.Event, error) {
-	return nil, nil
+	// encoding/json replaces invalid UTF-8 without an error.
+	if !utf8.Valid(body) {
+		return nil, errors.New("body is not UTF-8")
+	}
+	// A map keeps property names exact; a struct would also accept "TYPE".
+	var msg map[string]json.RawMessage
+	if json.Unmarshal(body, &msg) != nil || msg == nil {
+		return nil, errors.New("body is not a JSON object")
+	}
+	var typ, timestamp string
+	if json.Unmarshal(msg["type"], &typ) != nil || typ == "" {
+		return nil, errors.New("type is not a non-empty string")
+	}
+	if json.Unmarshal(msg["timestamp"], &timestamp) != nil || !isRFC3339(timestamp) {
+		return nil, errors.New("timestamp is not an RFC 3339 string")
+	}
+	var data map[string]json.RawMessage
+	if json.Unmarshal(msg["data"], &data) != nil || data == nil {
+		return nil, errors.New("data is not an object")
+	}
+	return []webhook.Event{{Type: typ, Payload: bytes.Clone(body)}}, nil
+}
+
+// isRFC3339 checks the form first: time.Parse also accepts an hour of one digit,
+// a decimal comma and the offset +24:00, which the event schema refuses.
+func isRFC3339(s string) bool {
+	form := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
+	_, err := time.Parse(time.RFC3339, s)
+	return err == nil && form.MatchString(s)
 }

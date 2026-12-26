@@ -4,7 +4,12 @@
 package adapter
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -37,13 +42,103 @@ type Pin struct {
 	Config  json.RawMessage
 }
 
+// portFeatures returns the closed feature list of a port, false for a port that
+// does not exist.
+func portFeatures(port string) ([]string, bool) {
+	switch port {
+	case PortInboundWebhook:
+		return nil, true // none defined yet
+	}
+	return nil, false
+}
+
 // Validate reports every rule the descriptor breaks.
 func (d Descriptor) Validate() error {
+	var errs []error
+	features, ok := portFeatures(d.Port)
+	if !ok {
+		errs = append(errs, fmt.Errorf("unknown port %q", d.Port))
+	}
+	if !regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`).MatchString(d.Key) {
+		errs = append(errs, fmt.Errorf("key %q is not of the form name.name", d.Key))
+	}
+	if d.Version < 1 {
+		errs = append(errs, fmt.Errorf("version %d is below 1", d.Version))
+	}
+	for _, f := range d.Features {
+		if !slices.Contains(features, f) {
+			errs = append(errs, fmt.Errorf("feature %q is not on the list of port %q", f, d.Port))
+		}
+	}
+	if err := validateConfigSchema(d.ConfigSchema); err != nil {
+		errs = append(errs, fmt.Errorf("config schema: %w", err))
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("connector %q version %d: %w", d.Key, d.Version, errors.Join(errs...))
+	}
 	return nil
 }
 
-// CompileSchema compiles a JSON Schema 2020-12 document. The schema cannot
-// load another one, from a file or a URL.
+func validateConfigSchema(raw json.RawMessage) error {
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		return err
+	}
+	if root["$schema"] != draft2020 {
+		return errors.New("$schema is not JSON Schema 2020-12")
+	}
+	if root["type"] != "object" {
+		return errors.New("type is not object")
+	}
+	if root["additionalProperties"] != false {
+		return errors.New("additionalProperties is not false")
+	}
+	if marksSecret(root) {
+		return errors.New("a property is marked as a secret")
+	}
+	_, err := CompileSchema(raw)
+	return err
+}
+
+// marksSecret looks at every level, so it also refuses a property that is named
+// like a marker and has the schema true.
+func marksSecret(v any) bool {
+	switch v := v.(type) {
+	case map[string]any:
+		if v["x-nava-secret"] == true || v["writeOnly"] == true || v["format"] == "password" {
+			return true
+		}
+		for _, c := range v {
+			if marksSecret(c) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(v, marksSecret)
+	}
+	return false
+}
+
+// noLoader stops a schema from reading a file or a URL: the library's default
+// loader reads files.
+type noLoader struct{}
+
+func (noLoader) Load(string) (any, error) { return nil, errors.New("schema loading is disabled") }
+
+// CompileSchema compiles a JSON Schema 2020-12 document and enforces its
+// formats. The schema cannot load another one, from a file or a URL.
 func CompileSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
-	return &jsonschema.Schema{}, nil
+	const url = "urn:nava:adapter-schema"
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	c := jsonschema.NewCompiler()
+	c.UseLoader(noLoader{})
+	c.DefaultDraft(jsonschema.Draft2020)
+	c.AssertFormat()
+	if err := c.AddResource(url, doc); err != nil {
+		return nil, err
+	}
+	return c.Compile(url)
 }

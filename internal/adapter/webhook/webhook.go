@@ -4,7 +4,9 @@ package webhook
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter"
@@ -81,5 +83,12 @@ type Adapter interface {
 // descriptor is valid, and a2a-bearer is declared only by a doorbell-only
 // adapter (ADR-023 D15a).
 func Validate(a Adapter) error {
+	d := a.Descriptor()
+	if err := d.Validate(); err != nil {
+		return err
+	}
+	if slices.Contains(a.Schemes(), SchemeA2ABearer) && !a.DoorbellOnly() {
+		return fmt.Errorf("connector %q version %d: scheme %s needs a doorbell-only adapter", d.Key, d.Version, SchemeA2ABearer)
+	}
 	return nil
 }

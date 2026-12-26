@@ -28,3 +28,13 @@ func TestValidateRefusesInvalidDescriptor(t *testing.T) {
 		t.Errorf("error = %v, want a refusal of the version", err)
 	}
 }
+
+func TestSchemeKnown(t *testing.T) {
+	for s, want := range map[webhook.Scheme]bool{
+		"hmac-sha256": true, "mtls-pinned": true, "provider-jwt": true, "a2a-bearer": true, "": false, "basic": false,
+	} {
+		if s.Known() != want {
+			t.Errorf("Known(%q) = %v", s, !want)
+		}
+	}
+}
