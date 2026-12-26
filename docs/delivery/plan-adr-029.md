@@ -4,7 +4,7 @@ id: PLAN-029
 title: Implementing ADR-029 (support staff read a customer's data only with that customer's approval, for a limited time, and every read is logged)
 adr: "[[ADR-029-support-access]] (ACCEPTED 2026-12-26, TICK-40; PR #1491, `main` at `f20968840`); RFC-054 §8 is normative with it"
 issue: TICK-1740
-status: PROPOSED (2026-12-26, waiting for the Solution Architect's PLAN VERDICT)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1740, seven corrections folded into the tasks)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -80,22 +80,34 @@ flowchart LR
 | **D-29-5** | **The marks and the release step are one PR** (P29-11). The gate, the read-only transactions and the entry check are merged before it. |
 | **D-29-6** | **S101 doesn't wait for S20.** It needs only the key format from PR #1489. Both change the sign-in and access checks, so they are never open together, and the second builds on the first. |
 | **D-29-7** | **S102 has a design first.** ADR-029 gives three conditions, but not who restores, who is told when nobody is left to tell, or how long the waiting period is. The design waits for ADR-016-A1, which decides what `nava-onboard` may still do. |
-| **D-29-8** | **Two numbers are set by counting, not by a load test:** the answer cap (4 MiB until then) from the largest page a test can build, and the session's request limit (120 a minute until then) from what opening a list and ten tickets sends. Both go into `docs/budgets.md`. |
+| **D-29-8** | **Two numbers are set by counting, not by a load test:** the answer cap (4 MiB, which the count may only lower) from the largest page a test can build, and the session's request limit (120 a minute until then) from what opening a list and ten tickets sends. Both go into `docs/budgets.md`. |
 | **D-29-9** | **No grooming meeting** (as D-23-14, D-25-9): three reviewers checked the design twice and the CTO ruled on it. Fresh readers checked both stories (no blocker) and four tasks, P29-01 and S100's three build tasks (eight blockers, all answered in the texts). S101's tasks get that check before their story is released. |
 | **D-29-10** | **Priority medium** for all of it. The owner can move it forward by raising S100; no task changes. |
 
-## For the Solution Architect to confirm
+## Confirmed by the Solution Architect
 
-The ADR leaves these open. The tasks are written this way:
+The ADR left these open. All six are confirmed as written; no amendment is needed.
 
-| # | Question | In the plan |
+| # | Question | Answer |
 |---|---|---|
 | **Q1** | Operator routes keep no replies for repeats. How does a repeated request write once? | The caller's `Idempotency-Key` is a UUID and becomes the id of the grant or session. A repeat finds the row. For a session it returns no link |
 | **Q2** | Which tenant's rows does `nava-core` search for a one-time code? | The code carries the tenant id, as the key does, with prefix `nava_supc_`. The tenant is still the one on the row found |
 | **Q3** | How are a lapsed request and an expired approval shown? | As computed states `lapsed` and `expired`, never stored (D1) |
 | **Q4** | Which `reason_code` values? | `customer_report`, `setup_help`, `incident`, `other`, as a CHECK |
 | **Q5** | Is approving twice a success? | No: 409, because the second administrator may have chosen other types. Ending, refusing and withdrawing twice are 200 |
-| **Q6** | How does the customer's page list the reads? | One more tenant route, `GET /support-grants/{id}/reads`, for administrators, from the log. RFC-054 §8 doesn't list it |
+| **Q6** | How does the customer's page list the reads? | One more tenant route, `GET /support-grants/{id}/reads`, for administrators, from the log. RFC-054 §8 doesn't list it. Our own console only, and never marked for support |
+
+**Corrections, all in the task texts:**
+
+| # | What | Task |
+|---|---|---|
+| 1 | Support asks for "Settings" or "Tickets and settings", never tickets alone: the ticket page needs `config:read` | 02, 05 |
+| 2 | If types were approved, `config:read` shows only those types. Settings alone covers all the approver can read, and the screen says so. No types stored: no record visible | 02, 05, 09 |
+| 3 | Redeeming a code also checks grant, approver and tenant | 10 |
+| 4 | The same `Idempotency-Key` for another grant or operator is 409 | 10 |
+| 5 | `nava_app`'s policies on `support_session` are written down; at release, a lock that finds no row is a failed check | 08, 11 |
+| 6 | The measurement may lower the 4 MiB cap; raising it goes back to the Solution Architect | 11 |
+| 7 | Action `read` is already in `audit_log`; an app joins the CI-S8 cases if S91 merges first | 03, 04 |
 
 ## Contracts between the tasks
 
