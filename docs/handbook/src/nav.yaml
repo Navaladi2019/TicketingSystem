@@ -374,6 +374,8 @@
             label: "E3: an agent's run token carries its tenant"
           - page: adr/adr-012-e4.md
             label: "E4: plain ids, one address per agent run, and the ADK ceiling"
+          - page: adr/adr-012-e5.md
+            label: "E5: waits end at a fixed moment, retries are 35 s apart"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
