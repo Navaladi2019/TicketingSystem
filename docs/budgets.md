@@ -164,3 +164,4 @@ Not built yet. The limits come from [RFC-052 §5](adr/ADR-026/rfc/RFC-052-apps-p
 | Kill after a turn's limit | SP-2, unpatched engine, 50 runs | ≤ 5 ms | **Unverified** | ADR-026 D22 | Technical Architect |
 | Replacing a child process under load | SP-2 | p95 ≤ 75 ms | 63 to 71 ms in TICK-705. **Unverified** under load | ADR-026 D23 | Technical Architect |
 | Peak memory of an engine container, with spare and kill | SP-2, 20 `mem-loop` runs | < 450 of 512 MiB | **Unverified** | ADR-026 D18 | Technical Architect |
+| `request` handlers running at once, per tenant | CI-W11 | 5 | **Unverified**, a proposal | ADR-024-A1 A1-2 | Technical Architect |
