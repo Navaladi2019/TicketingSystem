@@ -1,7 +1,7 @@
 //go:build integration
 
 // Command.AfterLock (TICK-1676, ADR-024 "Stop and retry", row ApplyStep)
-// against a real PostgreSQL, as nava_app under RLS.
+// against a real PostgreSQL, as nava_app and nava_worker under RLS.
 
 package pipeline_test
 
@@ -44,13 +44,16 @@ func footprintOf(t *testing.T, e env, tenant, record uuid.UUID) footprint {
 }
 
 // The hook runs once, in the write's transaction, while the record is locked
-// and before anything is written; then the write goes ahead. A user's write
-// and a workflow's take the same path.
+// and before anything is written; then the write goes ahead. The workflow's
+// write runs as nava_worker, the role that will use the hook.
 func TestAfterLockRunsUnderTheRecordLockBeforeTheWrite(t *testing.T) {
 	e := migrated(t)
 	f := seedTenant(t, e)
 	p := newPipeline(e, nil)
 	ctx := context.Background()
+	asWorker := e
+	asWorker.app = newWorker(t, e).pool
+	envs := map[string]env{"user": e, "workflow": asWorker}
 	for name, command := range map[string]func(id uuid.UUID) pipeline.Command{
 		"user": func(id uuid.UUID) pipeline.Command { return updateCmd(f, id, 1, map[string]any{"summary": "new"}) },
 		"workflow": func(id uuid.UUID) pipeline.Command {
@@ -81,7 +84,7 @@ func TestAfterLockRunsUnderTheRecordLockBeforeTheWrite(t *testing.T) {
 				}
 				return nil
 			}
-			res, err := write(ctx, e, p, f.id, cmd)
+			res, err := write(ctx, envs[name], p, f.id, cmd)
 			if err != nil {
 				t.Fatal(err)
 			}
