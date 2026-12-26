@@ -447,6 +447,8 @@
         children:
           - page: adr/adr-023-a1.md
             label: "A1: connections, an app's calls to outside systems"
+          - page: adr/adr-023-e1.md
+            label: "E1: the key again for changed operations"
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
         children:
