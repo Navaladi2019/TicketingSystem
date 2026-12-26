@@ -2762,15 +2762,6 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-023-A1-connections.md#risks-and-residuals">ADR-023-A1</a></td>
 </tr>
 <tr>
-<td>AR-TICK-1708-01 (E1-R1, another spelling of <code>..</code>)</td>
-<td>🟡 Low †</td>
-<td>An outside system may read a path value that we allow, such as two dots and a space, as <code>..</code>. The call stays on the approved host, but could reach another path there with the customer's key. Not built yet.</td>
-<td>Accepted with ADR-023-E1 (ACCEPTED 2026-12-26, TICK-1708)</td>
-<td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>A report of such a server</td>
-<td><a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md#risks">ADR-023-E1</a></td>
-</tr>
-<tr>
 <td>AR-TICK-1340-01 (E5-R1, no wait ends while our workers are down)</td>
 <td>🟡 Low †</td>
 <td>An approval or an agent's deadline that passes during an outage ends when the workers are back. The database already refuses a late approval. Not built yet (TICK-1354).</td>
@@ -2805,6 +2796,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>Technical Architect</td>
 <td>Any upgrade of the Temporal SDK</td>
 <td><a href="../../../docs/adr/ADR-024-E1-stop-ends-agent-run.md#risks-and-residuals">ADR-024-E1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1708-01 (E1-R1, another spelling of <code>..</code>)</td>
+<td>🟡 Low †</td>
+<td>An outside system may read a path value that we allow, such as two dots and a space, as <code>..</code>. The call stays on the approved host, but could reach another path there with the customer's key. Not built yet.</td>
+<td>Accepted with ADR-023-E1 (ACCEPTED 2026-12-26, TICK-1708)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A report of such a server</td>
+<td><a href="../../../docs/adr/ADR-023-E1-key-again-for-changed-operations.md#risks">ADR-023-E1</a></td>
 </tr>
 </tbody>
 </table>
