@@ -1,4 +1,6 @@
-# Check behind ADR-030-E1: tables, keys and the cap
+# Check of ADR-030-E1's first draft: tables, keys and the cap
+
+> The triggers tested here were replaced after review round 1. See [the overview](../README.md).
 
 2026-12-27, PostgreSQL 16.10, throwaway container, simplified tables. **Correctness only, no speed.** No real encryption or HTTP was run.
 

@@ -32,10 +32,10 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>We are going to build a service that sends emails and fills inboxes for other applications. Its design should say the same as the plan for building it.</dd>
 <dt>Today</dt><dd>Nothing is built. While we checked the plan, we settled seven points that the design leaves open or describes differently. Engineers are told that the design wins over their task. So they would undo what we settled.</dd>
-<dt>What’s new</dt><dd>The seven points are now part of the design. The most important one keeps customers apart. An application can give all its customers the same message texts, and a customer can have texts of their own. The plan first kept both in one place. One mistake in our code would then have shown one customer’s texts to another. Now they are kept in two places, and the database itself refuses to mix up customers.</dd>
-<dt>Who is affected</dt><dd><strong>Engineers:</strong> they get one clear text. <strong>Applications that use the service:</strong> they can share texts between their customers, and they are told to try again later if they send too much in one minute. <strong>Whoever runs the service:</strong> they create the access keys, the secret texts with which applications sign in. And the way to their mail server, the program that passes emails on, must be encrypted, so that nobody can read along, unless it runs on the same machine. <strong>People who get messages</strong> notice nothing.</dd>
-<dt>Risks</dt><dd>The limit on sending counts all customers of an application together. If one of them sends very much, or someone steals the access key, the others’ messages wait too, also codes that people need to sign in. The limit starts again every minute. Reaching it is counted and logged, and whoever runs the service can block a stolen key at once.</dd>
-<dt>How we’ll know it worked</dt><dd>Before the build: we tried four of the rules on a small test database, and they held (section 6). During the build: the same tests run on the real service, and no change is accepted if one fails. At the end, no customer can see another’s texts, even if our code makes that mistake.</dd>
+<dt>What’s new</dt><dd>The seven points are now part of the design. The most important one keeps customers apart. An application can give all its customers the same message texts, and a customer can have texts of their own. The plan first kept both in one place. One mistake in our code would then have shown one customer’s texts to another. Now they are kept in two places, and the database itself refuses to mix up customers. It also refuses to let a single customer change a text that everyone gets.</dd>
+<dt>Who is affected</dt><dd><strong>Engineers:</strong> they get one clear text. <strong>Applications that use the service:</strong> they can share texts between their customers, and they are told to try again later if they send too much in one minute. <strong>Whoever runs the service:</strong> they create the access keys, the secret texts with which applications sign in. And the way to their mail server, the program that passes emails on, must be encrypted, so that nobody can read along, unless it runs on the same machine. Codes for signing in are never sent unencrypted, not even there. <strong>People who get messages</strong> notice nothing.</dd>
+<dt>Risks</dt><dd>The limit on sending counts all customers of an application together. If one of them sends very much, or someone steals an access key, the others’ messages wait too, also codes that people need to sign in. The limit starts again every minute. Reaching it is counted and logged, and whoever runs the service can block a stolen key at once.</dd>
+<dt>How we’ll know it worked</dt><dd>Before the build: we tried four of the points on a small test database. Two reviewers then found weak spots in our first draft; the rules were changed and tried again, and they held (section 6). During the build: the same tests run on the real service, and no change is accepted if one fails. At the end, no customer can see another’s texts, even if our code makes that mistake.</dd>
 </dl>
 
 <h2>2. The main problem: texts of different customers in one table</h2>
@@ -44,12 +44,12 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>3. The seven decisions</h2>
 <table><thead><tr><th>Point</th><th>Decision</th><th>Why</th></tr></thead><tbody>
 <tr><td><strong>1. Who creates access keys</strong></td><td>The person who runs the service, by a command on their own machine. Each new or blocked key leaves a line in the log</td><td>The design named no one. No running part of the service needs this power</td></tr>
-<tr><td><strong>2. Shared texts</strong></td><td>A text for all customers of an application, and a customer’s own text, which comes first. Two tables</td><td>See the picture above</td></tr>
+<tr><td><strong>2. Shared texts</strong></td><td>A text for all customers of an application, and a customer’s own text, which comes first. Two tables. A key that works for one customer can’t change the shared text; the database refuses it</td><td>See the picture above. Otherwise one customer could put a false link into everyone’s mails</td></tr>
 <tr><td><strong>3. Two keys at once</strong></td><td>An application may have two valid keys <em>for the same purpose</em>, so that one can be replaced without a break</td><td>Our ticket platform needs five keys for different purposes. Read strictly, the design allowed two in all</td></tr>
 <tr><td><strong>4. A new encryption key</strong></td><td>The command that changes the encryption key also registers the new one. The number of a deleted key can never be used again</td><td>The design left this open. If a number came back with another key, old texts would look damaged</td></tr>
 <tr><td><strong>5. Links and names</strong></td><td>A message can carry one link: a secure web address, or a page of the application itself. Each kind of message has a readable name</td><td>A harmful link could run code on the page or lead to a false site. People need a name to choose what to mute</td></tr>
 <tr><td><strong>6. A limit on sending</strong></td><td>Above the limit per minute, a request is refused, nothing is stored, and the application tries again in the next minute. The limit can’t be set below 100 people, the most that one request may name</td><td>It limits what a stolen key can do</td></tr>
-<tr><td><strong>7. Email without encryption</strong></td><td>Only to a mail server on the same machine, and never for one-time codes. Otherwise the service refuses to start</td><td>Nobody can listen in on the way, because the mail doesn’t leave the machine at that step</td></tr>
+<tr><td><strong>7. Email without encryption</strong></td><td>Only to a mail server on the same machine, and never for one-time codes. Otherwise the service refuses to start. It checks again each time it connects</td><td>Nobody can listen in on the way, because the mail doesn’t leave the machine at that step</td></tr>
 </tbody></table>
 
 <h2>4. Options considered</h2>
@@ -58,25 +58,26 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>One table with a cleverer rule in the database</td><td><span class="bad">Rejected, the runner-up.</span> It works, but one wrong rule would open both kinds of text.</td></tr>
 <tr><td>Copy the shared text to every customer</td><td><span class="bad">Rejected.</span> Every change would have to be written for each customer.</td></tr>
 <tr><td>Count the limit in the program’s memory</td><td><span class="bad">Rejected.</span> With two copies of the program running, the limit would be twice as high.</td></tr>
-<tr><td>A limit for each customer</td><td><span class="bad">Rejected for now.</span> A stolen key works for all customers, so it could still send very much.</td></tr>
+<tr><td>A limit for each customer</td><td><span class="bad">Rejected for now.</span> The only keys of the first release work for all customers, so a stolen one could still send very much. It becomes a must before any key for a single customer may send.</td></tr>
 <tr><td>Allow unencrypted email inside a company network</td><td><span class="bad">Rejected.</span> The program can’t tell whether a network is safe.</td></tr>
 </tbody></table>
 
 <h2>5. What changes, and what we accept</h2>
-<p>Nothing is live, so nothing has to be converted. The task that builds the tables was waiting for this correction. It gets one more small table, for the limit, and two rules about the order of checks.</p>
+<p>Nothing is live, so nothing has to be converted. The task that builds the tables was waiting for this correction. It gets one more small table, for the limit, and stricter rules for keys. The planned speed test also measures what the limit costs.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
-<tr><td>One busy customer, or a stolen key, can make the application’s other customers wait</td><td>The limit is reached without an attack or a fault, or we serve a second company</td></tr>
+<tr><td>One busy customer, or a stolen key, can make the application’s other customers wait. A key for a single customer would be enough, but the first release has none that can send</td><td><strong>Before the first such key is created:</strong> each customer then needs a limit of their own. Also if the limit is reached without an attack or a fault, or we serve a second company</td></tr>
 <tr><td>Whoever gets the database owner’s password can create keys for any application. It is kept only on the machine of the person who runs the service</td><td>Someone else needs to create keys</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>
-<p>Tried on PostgreSQL 16.10 with simplified tables. Each rule was also tried the other way, except the limit.</p>
-<table><thead><tr><th>Experiment</th><th>Without the rule</th><th>With it</th></tr></thead><tbody>
+<p>Tried on PostgreSQL 16.10 with simplified tables. Two reviewers attacked the first draft, and the final rules passed the same attacks.</p>
+<table><thead><tr><th>Experiment</th><th>Before</th><th>With the final rules</th></tr></thead><tbody>
 <tr><td>Our code forgets to say which customer it means</td><td><span class="bad">It got another customer’s text</span></td><td><span class="good">Only its own and the shared texts</span></td></tr>
-<tr><td>Two keys are created at the same moment, when one exists</td><td><span class="bad">Three valid keys</span></td><td><span class="good">The third was refused</span></td></tr>
-<tr><td>A key’s number is used again while the key is being deleted</td><td><span class="bad">The number was back in use</span></td><td><span class="good">Refused</span></td></tr>
+<tr><td>A request for one customer changes the shared text</td><td><span class="bad">Every customer got the changed text</span></td><td><span class="good">Refused</span></td></tr>
+<tr><td>Two keys are created at the same moment, when one exists</td><td><span class="bad">Three valid keys, in a stricter mode of the database</span></td><td><span class="good">The third was refused</span></td></tr>
+<tr><td>A deleted key’s number is used again</td><td><span class="bad">Back in use, in the same mode</span></td><td><span class="good">Refused</span></td></tr>
 <tr><td>Two customers send at the same moment, together above the limit</td><td>Not tried</td><td><span class="good">One was refused, and nothing of it was stored</span></td></tr>
 </tbody></table>
-<p><strong>Not tried yet:</strong> the commands, the check of links, and the check of the mail server’s address. Their tests come with the code. <strong>Not measured:</strong> how much the limit slows down an application that sends a lot.</p>
-<p class="src">Normative text: <a href="ADR-030-E1-what-the-plan-check-settled.md">ADR-030-E1</a>. Corrected decision: <a href="ADR-030-explained.html">ADR-030 explained</a>. Test: <a href="ADR-030/E1/spikes/tables-and-keys/README.md">spike</a>.</p>
+<p><strong>Not tried yet:</strong> the commands, the check of links, and the check of the mail server’s address. Their tests come with the code. <strong>Not measured:</strong> how much the limit slows down an application that sends a lot. The speed test will show it, and a way out is written down if it is too much.</p>
+<p class="src">Normative text: <a href="ADR-030-E1-what-the-plan-check-settled.md">ADR-030-E1</a>. Corrected decision: <a href="ADR-030-explained.html">ADR-030 explained</a>. Test: <a href="ADR-030/E1/spikes/README.md">tests</a>. Reviews: <code>docs/adr/ADR-030/E1/critique/</code>.</p>
 </main></body></html>
