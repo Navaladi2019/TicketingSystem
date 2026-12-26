@@ -2800,8 +2800,8 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-478-01 (NR1, a stolen sending key)</td>
 <td>🟠 Medium †</td>
-<td>The platform's <code>send</code> key for the notification product can send false notices to every tenant and change addresses. It can't open inboxes. Limited by a cap, a log line per change, and revocation.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>The platform's <code>send</code> key for the notification product can send false notices to every tenant and change addresses. It can't open inboxes or redirect a secret. Limited by a cap, a log line per change, and revocation.</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A host that runs one process per tenant</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2810,7 +2810,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-02 (NR2, a mail with an unclear outcome)</td>
 <td>🟡 Low †</td>
 <td>It is never sent again, so it may never have arrived. Customers on the support page have email only.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Solution Architect</td>
 <td>More than 1 in 10,000 mails</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2819,7 +2819,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-03 (NR4, ticket numbers in a second database)</td>
 <td>🟡 Low †</td>
 <td>Ticket numbers and links sit in the product's database for up to 90 days.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Field values are requested</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2828,7 +2828,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-04 (NR5, a leaver keeps the inbox)</td>
 <td>🟡 Low †</td>
 <td>For up to 10 minutes, unless the platform also disables them.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Solution Architect</td>
 <td>A customer needs less</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2837,7 +2837,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-05 (NR8, expiry goes on during a legal hold)</td>
 <td>🟡 Low †</td>
 <td>The proof that a notice was sent is gone after 90 days. The ticket and its audit log stay.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Field values are handed over, or a hold needs that proof</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2846,7 +2846,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-06 (NR9, a restore without the guide)</td>
 <td>🟡 Low †</td>
 <td>Erased people return and old mail goes out again if the operator skips <code>notify after-restore</code>.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Technical Lead</td>
 <td>First restore</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2855,7 +2855,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-07 (NR10, the hash of an erased person)</td>
 <td>⚪ Info †</td>
 <td>It stays until the tenant is deleted.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A regulator or customer objects</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2864,7 +2864,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-08 (NR11, the mail server refuses our sign-in)</td>
 <td>🟡 Low †</td>
 <td>Every mail waits and an alert is raised. Mails that reach their expiry, 24 hours by default, are never sent.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Technical Lead</td>
 <td>First such outage</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2873,7 +2873,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-09 (NR12, a merge without tests)</td>
 <td>🟡 Low †</td>
 <td>The notification product's repository has no GitHub pipelines, so nothing automatic blocks an untested commit. The reviewer compares the commit of the InstaBox run with the one to be merged.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Technical Lead</td>
 <td>An untested commit is merged</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2882,7 +2882,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-10 (A2-R1, a hold set at the last moment)</td>
 <td>🟡 Low</td>
 <td>A legal hold set between the check and the call doesn't save the notification product's rows. Tickets and the audit log are still there, and the job stops at its next batch.</td>
-<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-022-A2 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Field values are handed over to the product</td>
 <td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
@@ -2891,7 +2891,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-11 (A2-R2, one more system for a removal)</td>
 <td>🟡 Low †</td>
 <td>The notification product must be reachable for a tenant's removal to finish.</td>
-<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-022-A2 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Technical Lead</td>
 <td>A removal is held up for more than a day</td>
 <td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
@@ -2900,7 +2900,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-12 (A2-R3, the step wrongly skipped)</td>
 <td>🟡 Low</td>
 <td>Only if the platform was restored from before the connection and the operator host has lost its key. Notices also stop then.</td>
-<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-022-A2 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>First platform restore</td>
 <td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
@@ -2909,7 +2909,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-13 (A2-R4, a tenant newer than the platform's backup)</td>
 <td>🟡 Low</td>
 <td>After a platform restore it is unknown to the platform, but its data stays in the product. The operator compares the two lists.</td>
-<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-022-A2 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>First platform restore</td>
 <td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
@@ -2917,8 +2917,8 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-478-14 (NR13, key and database together)</td>
 <td>🟠 Medium †</td>
-<td>Whoever has both, or controls a running <code>serve</code> or <code>work</code>, can read the stored texts and addresses.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Whoever has both, or controls a running <code>serve</code> or <code>work</code>, can read the stored texts and addresses. If <code>serve</code> and <code>work</code> run as one process, that includes waiting secrets.</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A second host shares an installation, or a customer asks for its own key</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2926,8 +2926,8 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-478-15 (NR14, a delivered mail)</td>
 <td>🟡 Low †</td>
-<td>It can be read in the mailbox and on the mail servers behind ours.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>It can be read in the mailbox and on the mail servers behind ours. A bounce may return the full text to the sender's mailbox.</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A host needs to send something that must stay secret after delivery</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2936,7 +2936,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-16 (NR15, an unmarked secret)</td>
 <td>🟡 Low †</td>
 <td>A host that doesn't mark a topic as <code>secret</code>, or mails a password, gets ordinary handling: encrypted, kept 7 days after sending.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Solution Architect</td>
 <td>First such case</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2945,7 +2945,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-17 (NR16, the key is lost)</td>
 <td>🟡 Low †</td>
 <td>If every copy is lost, stored texts and addresses can't be read again.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Technical Lead</td>
 <td>First loss, or a failed test of the offline copy</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2954,7 +2954,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-18 (NR17, deleted secrets in backups)</td>
 <td>⚪ Info †</td>
 <td>They remain, encrypted, in the change log and backups until those expire.</td>
-<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A host sends secrets that stay valid for days</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>

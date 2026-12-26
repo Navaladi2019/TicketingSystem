@@ -2,18 +2,19 @@
 type: adr
 id: ADR-030
 title: "Notifications are a separate product: one Go service and one PostgreSQL database that any application can call"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-26 (Solution Architect verdict, TICK-478, PR #1482)
 date: 2026-12-26
 issue: TICK-478
 rfc: RFC-055 rev 1 (docs/adr/ADR-030/rfc/RFC-055-notification-product.md; rev 0 in rfc/rev-0/; reviewed under the number RFC-053)
 supersedes: none
 amends: "ADR-022 D9, D12, D13, D14 and the restore runbook, through ADR-022-A2 (same PR). Needed later, not in this PR: ADR-013 D2 (the console calls the product's inbox), before the platform shows the inbox"
-deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines, tests in InstaBox only); Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer, Postgres & Data Modeling Specialist (each round 1 CHANGES, re-check APPROVE); CTO (SP-1 before the scheduler, the lease rule, 5xx only from MAIL onwards, the merge rule)"
+deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines, tests in InstaBox only); Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer, Postgres & Data Modeling Specialist (each round 1 CHANGES, re-check APPROVE); CTO (one encryption key per installation in R1; SP-1 before the scheduler, the lease rule, 5xx only from MAIL onwards, the merge rule)"
 ---
 
 # ADR-030: notifications are a separate product
 
-**Status: PROPOSED.** The verdict waits for Security's review of D16, D17 and P8 (encryption and secret topics), which were added on 2026-12-26. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
+**Status: ACCEPTED, 2026-12-26,** by the Solution Architect, after the comprehension check. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold.
 
@@ -26,7 +27,7 @@ deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines,
   - **The product** = the notification product, which has no name yet. **Platform** = our ticket platform. **Host** = any application that uses the product. **Tenant** = one customer of a host. **Topic** = a kind of notification, such as `ticket.updated`. **Template** = the text of a topic with gaps; the **data** fills them. **Channel** = email or inbox. **Delivery** = one message to one person on one channel. **Digest** = several notifications in one message. **Event** = one thing that happened in the host; it becomes one **notification** for each person who is told. **Handover** = a host giving an event and its people to the product. **Subscriber** = such a person, as the product stores them. **Disabled** = a person or tenant switched off by the host, which can be undone; **erased** can't. **Subject** = the thing a notification is about, such as one ticket. **Recall** = the host deletes everything about one subject. **Novu** = an existing open-source notification product, which we used as a reference.
   - **R1, R2** = the product's first and second release. **S73** = the platform story that emails customers about their tickets (tasks TICK-1734 to TICK-1736).
   - **RLS** = the database refuses rows of other tenants; *forced* = even the table's owner is refused. **TLS** = an encrypted connection. **SMTP** = the standard way to hand mail to a mail server; `MAIL` is the command that starts one message. **Lease** = a time-limited claim on a piece of work. **Attempt** = a counter that rises with every claim. **Key** = a secret text with which a host's server signs in. **Scope** = what a key may do. **p95** = 95 of 100 are at least this fast.
-  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10; the name stays, but these tests run in InstaBox. **InstaBox** = a service that lends a fresh machine in the cloud for a test run (instabox.sh). **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer. **Competitive Gate** = the check of each decision against our product goals ([ADR-008](ADR-008-competitive-gate.md)).
+  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10; the name stays, but these tests run in InstaBox, except those of the platform's side, such as CI-N13. CI-N16 to CI-N22 are defined below. **InstaBox** = a service that lends a fresh machine in the cloud for a test run (instabox.sh). **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer. **Competitive Gate** = the check of each decision against our product goals ([ADR-008](ADR-008-competitive-gate.md)).
 
 **What is normative.** This file, plus these parts of [RFC-055](ADR-030/rfc/RFC-055-notification-product.md): 4a (roles), 5 (sending), 6 (content), 7 (the platform's side), 8 (API, releases) and 10 (tests). Where they differ, this file wins.
 
@@ -47,7 +48,7 @@ deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines,
 | **D11 · preferences and templates** | Rows of the product, checked at sending. A `required` topic can't be muted. Templates only insert values. |
 | **D12 · content and deletes** | Retention as in RFC section 6. The delete rules are below. |
 | **D13 · `accepted`, never `delivered`** | SMTP says only that the mail server took the mail. |
-| **D14 · one mail account per installation in R1** | Read from a file, never through the API. |
+| **D14 · one mail account per installation in R1** | Read from a file, never through the API. **Before the product is hosted for a second company,** each application needs its own mail account and allowed senders, its own encryption key (D16), and fair turns per application, not only per tenant. |
 | **D15 · no Novu adapter** | A host that runs Novu doesn't need this product. |
 | **D16 · stored content is encrypted** | Texts, the data for templates, and mail addresses are encrypted before they are saved. The key is a file outside the database. Rules below. |
 | **D17 · secret topics** | A topic can be marked `secret`, for one-time codes and reset links. Email only, 10 minutes by default and 60 at most, no delay, no digest. Its content is deleted in the transaction that ends the delivery. **Passwords are never sent by mail.** Rules below. |
@@ -61,7 +62,7 @@ deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines,
 
 ### Sending (D9)
 
-Directly before the step that can't be undone, the worker runs this. **If it changes 0 rows or fails, the worker closes the connection without ending the message,** and the mail server discards it. After 0 rows the worker doesn't own the delivery any more and writes nothing else to it. A delivery that was cancelled ends as `cancelled`, never as `waiting`.
+Directly before the step that can't be undone, the worker runs this. **If it changes 0 rows or fails, the worker closes the connection without ending the message,** and the mail server discards it. After 0 rows the worker doesn't own the delivery any more and writes nothing else to it. A delivery that was cancelled ends as `cancelled`, never as `waiting`; the scheduler does that when the lease runs out.
 
 ```sql
 UPDATE delivery SET state = 'committing',
@@ -72,7 +73,7 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 
 | What happened | Outcome | Next state |
 |---|---|---|
-| Network or TLS error, any 4xx, or the statement above failed | `retry` | `waiting`, with a growing gap |
+| Network or TLS error before the message was ended, any 4xx, or the statement above failed with a database error | `retry` | `waiting`, with a growing gap |
 | **5xx before `MAIL`: greeting, `EHLO`, `STARTTLS`, sign-in** | **`retry`** | **`waiting`, with a growing gap, and an alert** |
 | 5xx from `MAIL` onwards, the answer to the finished message included | `refused` | `failed` |
 | 2xx to the finished message | `accepted` | `accepted` |
@@ -83,26 +84,31 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 ### Encryption (D16)
 
 - **Method.** AES-256-GCM. Each stored value gets its own key, derived with HKDF-SHA256 from the master key and 32 random bytes; these and a random nonce are saved beside the value. So the number of values under one master key isn't limited by GCM's rule for random nonces. Everything is in Go's standard library.
-- **Bound to its place.** The encryption covers the format version, the key's id, the kind of value, application, tenant and row. A text also covers its person, an address also its version. A value copied to another row, person or tenant doesn't open.
+- **Bound to its place.** The encryption covers the format version, the key's id, the kind of value, application, tenant and row. **Texts, template data and secrets** also cover their person, an address also its version. A value copied to another row, person or tenant doesn't open.
 - **What is encrypted:** inbox texts, the data handed over for a mail, the data of secret topics, and **mail addresses**. Nothing searches by address, so encrypting them costs only that support can't look one up in the database. Rendered mails are never stored.
 - **What isn't, and why:** the host's ids, event ids, topic names, language, time zone, states and times, because the product looks things up or sorts by them. Templates are the same for everyone and hold no person's data. The host's guide says: no personal data and no secrets in ids or templates.
-- **Where the key is.** A key file that only `serve` and `work` can read; its path is a setting. `serve` needs it to lock what is handed over and to show the inbox, `work` to send. `migrate` never gets it. It is never in the database, an environment variable, the API, a log or a backup. The install guide has two offline copies kept apart from the database backups.
-- **A missing or wrong key stops the program at start.** The database keeps a small check value for each key id in use, and `serve` and `work` compare it. A single value that doesn't open means damage or tampering: its delivery ends as `failed`, with an alert, and nothing is sent.
-- **Replacing the key.** The file can hold several keys, one of them current. (1) Add the new key everywhere. (2) Make it current. (3) `notify rekey` encrypts the rows under the old key again, one row per transaction. (4) Remove the old key from the services; `notify rekey --status` must show 0 rows first. **An offline copy of the old key is kept until the last backup made under it has expired.** After a leak, do this at once; it can't protect copies that were already stolen.
-- **One more role, `notify_rekey`,** used only by that command, with its password on the operator's host. It lists tenant ids across tenants, and then works inside one tenant at a time. It can change only the encrypted value and its key id. P7 holds for it too.
+- **Where the key is.** A key is 32 random bytes made by `notify key new`. Anything else is refused, passphrases included. The key file is one that, of the running services, only `serve` and `work` can read; its path is a setting. `serve` needs it to lock what is handed over and to show the inbox, `work` to send. `migrate` never gets it. It is never in the database, an environment variable, the API, a log or a backup. The install guide has two offline copies kept apart from the database backups.
+- **A missing or wrong key stops the program at start.** The database keeps a small check value for each key id in use, and `serve` and `work` compare it. A single value that doesn't open under its own key means damage or tampering: its delivery ends as `failed`, with an alert, and nothing is sent.
+- **The database knows the keys.** The table `encryption_key` has one row per key: its id, its check value and an optional application. Every encrypted value's key id is a foreign key to it. Ids are never used again.
+- **Replacing the key.** (1) Add the new key to every file and restart. (2) Make it current everywhere. (3) `notify rekey` encrypts the rows under the old key again, one row per transaction. **It locks the row before it reads it,** so it can't bring back what an erase has just emptied. (4) `notify rekey --finish` deletes the old key's row. **The database refuses this while any value uses that key, and refuses any later write under it.** (5) Only then is the old key removed from the files. An offline copy is kept until the last backup made under it has expired. After a leak, do this at once; it can't protect copies that were already stolen.
+- **A value whose key id a program doesn't have** isn't damage: the delivery goes back to `waiting`, with an alert. Only a value that fails to open under its own key ends as `failed`.
+- **One more role, `notify_rekey`,** used only by that command, on the operator's host, with a key file that is there only while the command runs. It lists tenant ids, then works inside one tenant at a time. It can change only the encrypted value and its key id, and delete a row of `encryption_key`. **It has no right on `secret_content`:** secrets under the old key are gone within 75 minutes. If `work` is stopped for longer, they stay, and `--finish` is refused until they are gone.
+- **R1 uses one key per installation.** A hosted service needs one per application before it serves a second company; the format allows it without encrypting existing rows again.
+- **Left to the first task:** which role adds a new key's row to `encryption_key`. The row must be there before step 2, or the database refuses every write under the new key. Security reviews that grant in the pull request.
 
 ### Secret topics (D17)
 
 - **`secret` is set when the topic is created and can't be changed.** Such a topic is always `required`, because a muted person must still get their code.
 - **Refused with 422:** any channel but email, a delay, "only if still unread", a digest, an expiry above 60 minutes, and **a template that inserts any value into the subject line.** An error names the rule, never the value.
+- **A secret is sent only to the address in its own handover.** Each person's entry must carry it, or the answer is 422. It is encrypted together with the data in `secret_content`, used for that delivery only, and never compared with or saved as the person's stored address. So nobody can redirect a code by changing the stored address.
 - **Expiry counts from the handover.** An event older than the topic's expiry is refused, so a late retry doesn't send an old code.
-- **Its content has a table of its own,** `secret_content`, one row per delivery. The API's role can write it but can't read it back. **Whoever ends the delivery deletes the row in the same transaction,** for every end state: `accepted`, `failed`, `unknown`, `expired`, `skipped`, `cancelled`. The scheduler's role gets one narrow right for this: it may delete the content of a delivery that it ends in that same transaction. It can't read the content.
+- **Its content has a table of its own,** `secret_content`, one row per delivery. The API's role can add it, and delete it for an erase or a recall, but can't read it back. **A trigger on the delivery deletes the row whenever the delivery ends,** in the same transaction and with the caller's own rights (`SECURITY INVOKER`), so no code path can forget it. This holds for every end state: `accepted`, `failed`, `unknown`, `expired`, `skipped`, `cancelled`. The scheduler's role gets one narrow right for this: it may delete the content of a delivery that it ends in that same transaction. It can't read the content.
 - **How long it can exist:** until the expiry plus at most about 13 minutes, if a mail server stops answering at the last moment. A purge removes anything older than 15 minutes past its expiry and raises an alert, because that means a bug or a stopped `work`. While `work` is stopped, content stays, encrypted.
 - **A repeated handover** finds the send record, answers `exists`, and stores and sends nothing, also after the content is gone. No hash of the content is kept, because a six-digit code can be guessed from one. **A new code needs a new event id.**
-- **Never shown:** not in the inbox, any API answer, a log, a metric, an error or a digest. Of the mail server's answer only the number is logged, never the text.
-- **Sent only over verified TLS** (1.2 or later, with the certificate and the server's name checked). Otherwise nothing is sent: the outcome is `retry` with an alert, until the topic's expiry. There is no setting to turn this off.
+- **Never shown:** not in the inbox, any API answer, a log, a metric, an error or a digest, nor in a trace. A crash is logged by its type and place only, and `serve` and `work` switch off memory dumps. Of the mail server's answer only the number is logged, never the text.
+- **Sent only over verified TLS** (1.2 or later, with the certificate and the server's name checked). A private certificate authority can be given as a file. Otherwise nothing is sent: the outcome is `retry` with an alert, until the topic's expiry. There is no setting to turn this off.
 - **After a restore,** `notify after-restore` ends every waiting secret as `expired` and deletes its content before `work` can start.
-- **The host's guide says:** hand secrets over by HTTPS, mark every topic that carries one as `secret`, make each code work once and expire soon, and **never send a password; send a reset link.** The product can't recognise a password or an unmarked secret.
+- **The host's guide says:** protect your own queue and logs, because they also hold the code until it is handed over; hand secrets over by HTTPS, mark every topic that carries one as `secret`, make each code work once and expire soon, and **never send a password; send a reset link.** The product can't recognise a password or an unmarked secret.
 - **What we can't protect:** a delivered mail can be read in the person's mailbox, and we don't control how the mail server passes it on.
 
 **The platform's own sign-in codes stay in the platform** and never go through the product.
@@ -132,12 +138,13 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 
 | # | Test | Catches |
 |---|---|---|
-| CI-N16 | Send a known code, and search every table, a database dump, all logs, metrics and every API answer for it, as plain text and as base64: while it waits, while it is sent, afterwards, and after `serve` and `work` are killed. The same for an ordinary text and an address. The dump doesn't contain the key | A leak, or a key in a backup |
-| CI-N17 | For **every** end state: the content is gone in the same transaction. Killed just before the commit: delivery and content are both still there | Content that outlives its delivery |
+| CI-N16 | Send a known code, and search every table, a database dump, all logs, traces, metrics and every API answer for it, as plain text and as base64: while it waits, while it is sent, afterwards, after `serve` and `work` are killed, and after a forced crash while it is being sent. The same for an ordinary text and an address. The dump doesn't contain the key | A leak, or a key in a backup |
+| CI-N17 | For **every** end state: the content is gone in the same transaction, also when the code only sets the end state. Killed just before the commit: delivery and content are both still there | Content that outlives its delivery |
 | CI-N18 | A value copied to another row, person, kind or tenant doesn't open and isn't sent. A missing or wrong key: the program doesn't start | Swapped texts; silent loss |
 | CI-N19 | A mail server without TLS, with a wrong or expired certificate, or with another name: no secret is sent, and its content is gone after the expiry | A code sent in the clear |
-| CI-N20 | `notify rekey` during sending and erasing: every value opens afterwards, and an erased address doesn't return. Removing a key still in use: the program doesn't start | A lost or revived value |
+| CI-N20 | `notify rekey` during sending and erasing: every value opens afterwards, and an erased address doesn't return. Removing a key still in use: the program doesn't start. Also: an erase between read and write; a `serve` still on the old key during `--finish`; a program that doesn't have the new key yet | A lost or revived value |
 | CI-N21 | Every rule of D17 that answers 422. A repeat after the end sends nothing; a new event id sends once | A secret in a digest, inbox or subject |
+| CI-N22 | The stored address is changed before, during and after the handover of a secret: the mail goes to the address in the handover | A stolen sending key that takes over accounts |
 | CI-N15 (more) | After `after-restore`, no waiting secret is sent and none is stored | An old code sent again |
 
 ## SP-1: one speed test before the scheduler is built
@@ -152,8 +159,8 @@ Label `Design spike`. It blocks the scheduler story, not this ADR. It runs in In
 
 | Mark (a proposal until measured) | Limit | Can reopen D3? |
 |---|---|---|
-| One poll, at 1,000 **and** at 10,000 tenants | p95 at most 50 ms | Yes |
-| Claimed and finished, 4 workers, without the mail server, at 1,000 **and** at 10,000 tenants | at least 100 mails a second | Yes |
+| One poll, at 1,000 **and** at 10,000 tenants | p95 at most 50 ms | Yes, if missed at 1,000 |
+| Claimed and finished, 4 workers, without the mail server, at 1,000 **and** at 10,000 tenants | at least 100 mails a second | Yes, if missed at 1,000 |
 | Quiet tenants' mail, from due to claimed, at 1,000 tenants | p95 at most 5 s | Yes |
 | One inbox page | p95 at most 50 ms | **No.** It changes R1's indexes |
 
@@ -191,7 +198,7 @@ All under `/v1`. **For every operation:** 401 without a key or token; 403 for a 
 | `GET /tenants` | Ids and states of the key's own application, in pages; `tenant_delete` only. A key limited to one tenant gets 403 |
 | `DELETE /tenants/{t}`, `GET /deletions/{id}` | Carries the expected application id, 412 if it differs. **An unknown tenant also gets 202,** and its marker is saved, so a later `PUT` gets 410. A key limited to another tenant gets 404 and saves nothing. 202, then "finished, 0 left"; a repeat returns the same deletion; `tenant_delete` only; at the same moment as a handover, in both orders |
 | `PUT`, `DELETE /tenants/{t}/subscribers/{s}` | An older version changes nothing; 410 when the tenant is deleted, also at the same moment; after an erase the answer is `erased` and nothing is stored; the delete removes everything on the list above; no answer contains the address |
-| `POST /tenants/{t}/events` | 202 with an answer per person (`created`, `exists`, `erased`, `recalled`, `unknown_person`); 409 suspended; 410 deleted; 422 unknown topic, older than 30 days, over 100 people or 16 KiB each. **Secret topic:** 422 for an event older than its expiry; a repeat after the end gives `exists` and stores nothing; no answer or error repeats the data |
+| `POST /tenants/{t}/events` | 202 with an answer per person (`created`, `exists`, `erased`, `recalled`, `unknown_person`); 409 suspended; 410 deleted; 422 unknown topic, older than 30 days, over 100 people or 16 KiB each. **Secret topic:** 422 for an event older than its expiry, or for a person's entry without an address; a repeat after the end gives `exists` and stores nothing; no answer or error repeats the data |
 | `GET /tenants/{t}/events/{e}` | State per person and channel; no address, no text |
 | `DELETE /tenants/{t}/subjects/{ref}` | 202; a later handover gets `recalled`; both orders |
 | `PUT /topics/{key}`, `PUT /tenants/{t}/topics/{key}/template` | A new version; 422 for an unknown channel or a template that does more than insert values. **Secret topic:** 422 for every rule under D17; changing `secret` later is 409 |
@@ -202,7 +209,7 @@ All under `/v1`. **For every operation:** 401 without a key or token; 403 for a 
 
 | # | Residual | Owner | Revisit trigger |
 |---|---|---|---|
-| NR1 | A stolen `send` key can send false notices to every tenant of the platform and change addresses. It can't open inboxes. Limited by a cap per application, a log line per change, and revocation | Security & Multi-Tenancy Reviewer | A host that runs one process per tenant |
+| NR1 | A stolen `send` key can send false notices to every tenant of the platform and change addresses. It can't open inboxes. It can't redirect a secret (D17). Limited by a cap per application, a log line per change, and revocation | Security & Multi-Tenancy Reviewer | A host that runs one process per tenant |
 | NR2 | An `unknown` mail may never have arrived. Customers on the support page have email only, so they could miss one | Solution Architect | More than 1 in 10,000 mails |
 | NR3 | A second product to run and patch | Technical Lead | No second host a year after R1 |
 | NR4 | Ticket numbers and links sit in a second database for up to 90 days | Security & Multi-Tenancy Reviewer | Field values are requested |
@@ -213,8 +220,8 @@ All under `/v1`. **For every operation:** 401 without a key or token; 403 for a 
 | NR10 | The hash of an erased person stays until the tenant is deleted | Security & Multi-Tenancy Reviewer | A regulator or customer objects |
 | NR11 | While the mail server refuses our sign-in, every mail waits. If nobody acts on the alert within the topic's expiry, those mails are never sent | Technical Lead | First such outage |
 | NR12 | Nothing automatic blocks a merge without tests. Only the reviewer does, by the merge rule | Technical Lead | An untested commit is merged |
-| NR13 | Whoever has the key **and** the database, or an old backup, can read the texts and addresses stored in it. So can whoever controls a running `serve` or `work` | Security & Multi-Tenancy Reviewer | A second host shares an installation, or a customer asks for a key of its own |
-| NR14 | A delivered mail can be read in the mailbox and on the mail servers behind ours | Security & Multi-Tenancy Reviewer | A host needs to send something that must stay secret after delivery |
+| NR13 | Whoever has the key **and** the database, or an old backup, can read the texts and addresses stored in it. So can whoever controls a running `serve` or `work`. The role of `serve` can't read a stored secret back; if `serve` and `work` run as one process, that protection is gone | Security & Multi-Tenancy Reviewer | A second host shares an installation, or a customer asks for a key of its own |
+| NR14 | A delivered mail can be read in the mailbox and on the mail servers behind ours. A bounced mail may return the full text to the sender's mailbox | Security & Multi-Tenancy Reviewer | A host needs to send something that must stay secret after delivery |
 | NR15 | A host that doesn't mark a topic as `secret`, or mails a password, gets ordinary handling: encrypted, but kept for 7 days after sending | Solution Architect | First such case |
 | NR16 | If every copy of the key is lost, stored texts and addresses can't be read again. Hosts must send the addresses again | Technical Lead | First loss, or a failed test of the offline copy |
 | NR17 | A deleted secret remains, encrypted, in PostgreSQL's change log and backups until they expire. By then the code no longer works, if the host follows the guide | Security & Multi-Tenancy Reviewer | A host sends secrets that stay valid for days |
