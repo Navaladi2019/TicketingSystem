@@ -49,14 +49,15 @@ func badBases() []string {
 		"https://api.example.com/a b", " https://api.example.com", "https://api.example.com ", "https://api.example.com/\n",
 		"https://api.example.com/\x00", "https://api.example.com/\x7f", "https://api.example.com/\xff",
 		"https://api..example.com", "https://api.example.com.", "https://.example.com", "https://-a.example.com",
-		"https://a_b.example.com", "https://bücher.example", "https://2130706433", "https://127.1", "https://0x7f.0x1",
+		"https://a_b.example.com", "https://api.example.com/v1;foo", "https://api.example.com/;", "https://api.example.com/..;/x",
+		"https://api.example.com;x", "https://bücher.example", "https://2130706433", "https://127.1", "https://0x7f.0x1",
 		"https://010.0.0.1", "https://[::1%25eth0]", "https://[::1", "https://[1.2.3.4]", "https://::1",
 		"https://" + strings.Repeat("a", 64) + ".com", "https://" + strings.Repeat("a.", 127) + "com",
 	}
 }
 
 func goodTemplates() []string {
-	return []string{"/issues", "/issues/{id}", "/{a}/{b}", "/a.b/v1.0/x", "/...", "/users/@me", "/a:batch", "/bücher und", "/a+b"}
+	return []string{"/issues", "/issues/{id}", "/{a}/{b}", "/a.b/v1.0/x", "/...", "/users/@me", "/a:batch", "/bücher und", "/a+b", "/a;b", "/" + strings.Repeat("a", 1023)}
 }
 
 // badTemplates are refused by D3 and D4.
@@ -68,6 +69,9 @@ func badTemplates() []string {
 		"/a?x=1", "/a#x", "/a\nb", "/a\x00", "/a\x7f", "/a\u0085", "/a\xff",
 		"/a{id}", "/{id}b", "/{id}{x}", "/{}", "/{id", "/id}", "/{{id}}", "/{a b}", "/{a-b}", "/{é}", "/{id}/{id}",
 		"/{" + strings.Repeat("a", 65) + "}",
+		"/..;", "/..;a=b/x", "/a/.;", "/;", "/;a=b/x", // E1-3
+		"/" + strings.Repeat("a", 1024),                              // E1-4
+		"/a\u200bb", "/a\u200f", "/\u202eb", "/a\u00adb", "/\ufeffa", // invisible: category Cf
 	}
 }
 
@@ -102,7 +106,7 @@ func refusedNames() []string {
 		"Accept-Encoding", "Host", "Content-Length", "Cookie", "Authorization",
 		"Proxy-Authorization", "Proxy-Authenticate", "Proxy-Anything",
 		"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Anything", "X-Real-IP",
-		"X-HTTP-Method-Override",
+		"X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override",
 		"traceparent", "tracestate", "baggage", "b3", "X-B3-TraceId", "X-B3-Sampled", "uber-trace-id",
 		"X-Cloud-Trace-Context", "X-Amzn-Trace-Id",
 		"Idempotency-Key", "X-Idempotency-Key",
@@ -218,6 +222,7 @@ func TestValidateAuth(t *testing.T) {
 		{"basic without user name", AuthBasic, AuthConfig{}, []Problem{{"/auth_config/username", RuleRequired}}},
 		{"basic with colon", AuthBasic, AuthConfig{Username: "a:b"}, []Problem{{"/auth_config/username", RuleUsername}}},
 		{"basic with control character", AuthBasic, AuthConfig{Username: "a\nb"}, []Problem{{"/auth_config/username", RuleUsername}}},
+		{"basic with invisible character", AuthBasic, AuthConfig{Username: "a\u200bb"}, []Problem{{"/auth_config/username", RuleUsername}}},
 		{"basic with header settings", AuthBasic, AuthConfig{Username: "u", Header: "X-A", Prefix: "p"}, []Problem{
 			{"/auth_config/header", RuleNotAllowed}, {"/auth_config/prefix", RuleNotAllowed},
 		}},
@@ -269,6 +274,12 @@ func TestValidateOperation(t *testing.T) {
 		{"bad query names", func(o *Operation) { o.Query = []string{"", "a\nb", "\xff", "a", "a"} }, []Problem{
 			{at + "query/0", RuleQueryName}, {at + "query/1", RuleQueryName}, {at + "query/2", RuleQueryName}, {at + "query/4", RuleDuplicate},
 		}},
+		{"invisible character in a query name", func(o *Operation) { o.Query = []string{"a\u200bb", "a\u200f"} }, []Problem{
+			{at + "query/0", RuleQueryName}, {at + "query/1", RuleQueryName},
+		}},
+		{"50 query names", func(o *Operation) { o.Query = manyNames(50) }, nil},
+		{"51 query names", func(o *Operation) { o.Query = manyNames(51) }, []Problem{{at + "query", RuleTooManyQueryNames}}},
+		{"40,000 bad query names", func(o *Operation) { o.Query = make([]string, 40_000) }, []Problem{{at + "query", RuleTooManyQueryNames}}},
 		{"no key", func(o *Operation) { o.Key = "" }, []Problem{{at + "key", RuleOperationKey}}},
 		{"bad key", func(o *Operation) { o.Key = "a b" }, []Problem{{at + "key", RuleOperationKey}}},
 		{"long key", func(o *Operation) { o.Key = strings.Repeat("a", 65) }, []Problem{{at + "key", RuleOperationKey}}},
@@ -282,6 +293,14 @@ func TestValidateOperation(t *testing.T) {
 			wantProblems(t, d, tt.want...)
 		})
 	}
+}
+
+func manyNames(n int) []string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf("q%d", i)
+	}
+	return names
 }
 
 func TestValidateOperationLimit(t *testing.T) {
