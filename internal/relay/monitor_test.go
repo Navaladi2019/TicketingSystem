@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -114,12 +115,11 @@ func TestSeriesRightAfterStart(t *testing.T) {
 	}
 }
 
-// hangingDB blocks every claim until its context ends, and answers reads of
-// one row with row.
-type hangingDB struct{ claims int }
+// hangingDB blocks every claim until its context ends.
+type hangingDB struct{ claims atomic.Int32 }
 
 func (h *hangingDB) Query(ctx context.Context, _ string, _ ...any) (pgx.Rows, error) {
-	h.claims++
+	h.claims.Add(1)
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -156,12 +156,12 @@ func TestClaimEndsAfterTenSeconds(t *testing.T) {
 		if got := exposed(t, tel)[LastPollMetric]; got != start+10 {
 			t.Errorf("after the claim limit: %v, want %v", got, start+10)
 		}
-		if n := len(logLines(t, logs.String(), "outbox relay poll failed")); n != 1 || db.claims != 1 {
-			t.Errorf("%d poll errors logged, %d claims; want 1, 1", n, db.claims)
+		if n := len(logLines(t, logs.String(), "outbox relay poll failed")); n != 1 || db.claims.Load() != 1 {
+			t.Errorf("%d poll errors logged, %d claims; want 1, 1", n, db.claims.Load())
 		}
 		advance(2 * time.Second) // 13 s: the interval is over
-		if db.claims != 2 {
-			t.Errorf("%d claims after the interval, want 2", db.claims)
+		if db.claims.Load() != 2 {
+			t.Errorf("%d claims after the interval, want 2", db.claims.Load())
 		}
 		cancel()
 		<-done

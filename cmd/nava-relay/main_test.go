@@ -117,7 +117,12 @@ func TestServeStopsEveryLoop(t *testing.T) {
 	var running sync.WaitGroup
 	running.Add(2)
 	var ended atomic.Int32
-	loop := func(ctx context.Context) { running.Done(); <-ctx.Done(); ended.Add(1) }
+	loop := func(ctx context.Context) {
+		running.Done()
+		<-ctx.Done()
+		time.Sleep(200 * time.Millisecond) // a last poll: a serve that does not wait returns first
+		ended.Add(1)
+	}
 	go func() { running.Wait(); cancel() }()
 	admin := &http.Server{Addr: "127.0.0.1:0", ReadHeaderTimeout: time.Second}
 	if err := serve(ctx, slog.New(slog.DiscardHandler), admin, []func(context.Context){loop, loop},
