@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024-A1 explained: a workflow step that uses an app</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-024-A1 · issue TICK-1738 · adds to ADR-024 (the workflow builder) and ADR-026 (the apps platform)</span>
+<h1>A workflow step that uses an app</h1>
+<blockquote><strong>The decision.</strong> A workflow gets a step that uses an app, a small program that a customer adds to our product, for example "Create a Jira issue". The workflow waits for the app. If we can't tell whether something happened in the other system, the ticket takes a path of its own, and we never send the request a second time.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Our product handles a customer's support tickets. A <em>workflow</em> is a series of automatic steps for a ticket. We want such a workflow to also act in the customer's other systems, for example to create an issue in Jira (a tool for tracking work) after a manager has approved.</td></tr>
+<tr><td><strong>Today</strong></td><td>Workflows exist, but our own staff set them up from a file, and they can only change things inside our product. Two earlier decisions change that: customers will draw workflows on a screen (ADR-024), and add <em>apps</em>, small programs that can reach other systems (ADR-026). Neither is built yet, and nothing in them connects the two.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The list of steps shows what the installed apps offer. The administrator picks one, chooses from a few fixed options, such as the Jira project, and draws what happens next: when it worked, failed, took too long, or when we can't tell. We can't tell if we were about to send the request, or sent it, and never got an answer saved. That case comes before "took too long". A workflow can't be published until the author has drawn a path, the steps that follow, for it. An app that sends just one request can be made by filling in a form, with no programming. We expect this to work because the app sends the request itself, under the rules of ADR-026: it sees only the tickets that an administrator allowed it to see, and we note each request that must not be repeated just before sending it. After a crash, no note means that we can safely send; a note without an answer means that we never send again. The workflow only starts it and waits.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' administrators</strong> can use other systems in a workflow without asking us, once they have added the app and set up its access to, say, Jira. <strong>The customer's support staff</strong> see the result on the ticket, such as the Jira number. Staff from whom a part of the ticket is hidden, such as a salary, don't see how the app's step ended, because that could give the hidden part away. They see that further steps are hidden. <strong>Our operators</strong> get no new service to run.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If the line to the other system breaks at the wrong moment, a person must look there to see whether the issue exists. Who that is, and how they are told, is up to the author: the "unknown" path can, for example, assign the ticket to a team. A workflow that failed after the app did something can't be started again from that step, because that could create a second issue. The author can avoid this by drawing a "failed" path; without one the workflow just stops as failed. We also accept that an administrator could still send out content that is hidden from them: one workflow copies it into a part of the ticket that the app may see, a second workflow sends that. It needs an app that is allowed to read those tickets, and the copy shows in the ticket's history.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Half-way: a test workflow creates one issue in a test copy that plays the part of Jira, and the next step uses its number. At the end: we switch our program off at four moments, before the request is noted, after it is sent but before its answer is saved, before the number is on the ticket, and before the workflow is told. Each time, after a restart, the test copy must have received exactly one request. If the answer was lost, the ticket must be on the "unknown" path, otherwise on the "it worked" path.</td></tr>
+</table>
+
+<h2>2. What happens at the step</h2>
+<figure>
+<svg viewBox="0 0 800 300" role="img" aria-label="The workflow reaches the step and starts the app. The app calls Jira. Then the ticket takes one of four paths: it worked, it failed, no answer in time, or unknown.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="110" width="140" height="70" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="80" y="140" font-weight="600">Workflow</text><text x="80" y="160">reaches the step</text>
+<rect x="215" y="110" width="140" height="70" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="285" y="140" font-weight="600">App</text><text x="285" y="160">does the work</text>
+<rect x="215" y="15" width="140" height="50" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="285" y="45">Jira</text>
+<rect x="215" y="230" width="140" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="285" y="252">Ticket gets</text><text x="285" y="268">the Jira number</text>
+<rect x="480" y="10" width="310" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="635" y="33" font-weight="600">It worked</text><text x="635" y="51">go on; later steps read the number</text>
+<rect x="480" y="82" width="310" height="54" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="635" y="105" font-weight="600">It failed</text><text x="635" y="123">part of the work may already be done</text>
+<rect x="480" y="154" width="310" height="54" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="635" y="177" font-weight="600">No answer in time</text><text x="635" y="195">the app is stopped, the ticket goes on</text>
+<rect x="480" y="226" width="310" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="635" y="250" font-weight="600">Unknown</text><text x="635" y="269">sent, but no answer: never sent again</text>
+<path d="M150,145 L215,145" stroke="#59636e" marker-end="url(#a)"/><path d="M285,110 L285,65" stroke="#59636e" marker-end="url(#a)"/><path d="M285,180 L285,230" stroke="#59636e" marker-end="url(#a)"/>
+<path d="M355,135 L480,40" stroke="#59636e" marker-end="url(#a)"/><path d="M355,142 L480,110" stroke="#59636e" marker-end="url(#a)"/><path d="M355,150 L480,180" stroke="#59636e" marker-end="url(#a)"/><path d="M355,158 L480,250" stroke="#59636e" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>A workflow can't be published until its author has drawn the "unknown" path.</figcaption>
+</figure>
+<p>Before we send a request that must not be repeated, we write a note in our database. If the note is there and no answer was saved, nobody can say whether Jira got the request. Then the path is always "unknown", even if the app says that all went well.</p>
+
+<h2>3. Stopping and trying again</h2>
+<table>
+<tr><th>An administrator presses</th><th>What happens</th></tr>
+<tr><td><strong>Stop</strong>, while the app is working</td><td>The app may start nothing more. A request that was already sent can't be taken back, and the page says so.</td></tr>
+<tr><td><strong>Retry</strong>, and the app had done nothing, for example because it was switched off</td><td>The app is started again.</td></tr>
+<tr><td><strong>Retry</strong>, and the app had succeeded, but our own next step failed</td><td>We use the result we have. Jira isn't called again.</td></tr>
+<tr><td><strong>Retry</strong>, and the app may have done something before it failed</td><td><span class="warn">Refused.</span> Trying again could create a second issue.</td></tr>
+</table>
+
+<h2>4. Which ticket content can leave</h2>
+<p>The step itself sends no ticket content. The app reads the ticket with its own account, so only what that account may see can go out. When the customer has switched on the rule that two administrators must agree, a second one approves the app's access, its connection and each new version.</p>
+<table>
+<tr><th>What someone could try</th><th>What happens</th></tr>
+<tr><td>An administrator who may not see HR tickets types another destination into the step</td><td>There is no text field. The step offers only choices that were approved with the app.</td></tr>
+<tr><td>They draw one branch per secret value, and each branch sends another choice to the outside. The choice then gives the value away</td><td>We check which fields the branches before the step look at. If the app may not see one of them, nothing is sent. The builder warns about it before publishing.</td></tr>
+<tr><td>A colleague reads a secret off the way the step ended</td><td>Whoever may not see every field of the ticket doesn't see how it ended.</td></tr>
+</table>
+<p>The answer from Jira isn't kept by the workflow. The app writes what is needed, such as the number, into a field of the ticket.</p>
+
+<h2>5. When the app changes</h2>
+<table>
+<tr><th>Event</th><th>Effect on workflows</th></tr>
+<tr><td>The app is switched off or removed</td><td>Always possible, also in an emergency. The screen lists the workflows that use it. Tickets that reach the step take the "failed" path at once.</td></tr>
+<tr><td>A new version no longer offers what a workflow uses</td><td>The new version is refused until the workflow is changed or switched off.</td></tr>
+<tr><td>Any other new version</td><td>Used from the next ticket on.</td></tr>
+</table>
+
+<h2>6. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>The step uses an app, and the app can be a simple form</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>The step calls the other system directly, and the workflow says which fields to send</td><td><span class="bad">Rejected.</span> Every change of the workflow would then need a second administrator, because the workflow would decide what leaves.</td></tr>
+<tr><td>Only apps with program code</td><td><span class="bad">Rejected.</span> Creating a Jira issue shouldn't need a programmer.</td></tr>
+<tr><td>Let the author type free text into the step</td><td><span class="bad">Rejected for now.</span> It could send approved content somewhere else.</td></tr>
+<tr><td>Allow <strong>Retry</strong> with a warning</td><td><span class="bad">Rejected.</span> A person would have to guess what we ourselves can't tell.</td></tr>
+</table>
+
+<h2>7. How it ships</h2>
+<p>There is nothing to migrate, because neither the screen for drawing workflows nor the apps platform is built. This step comes after the first release of the builder. The simple form comes first, because it doesn't need the separate program that runs app code. Apps with code follow. The screens are designed before anyone builds them.</p>
+
+<h2>8. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>A workflow that failed after the app did something can't be retried</td><td>A second issue or payment is worse. The author can draw a path for it</td><td>A second complaint</td></tr>
+<tr><td>An app that checked and found the issue still ends as "unknown"</td><td>We'd have to trust the app's word</td><td>An app that does such a check</td></tr>
+<tr><td>Many staff may not see how the step ended</td><td>One hidden field is enough to give something away</td><td>Customers miss the results</td></tr>
+<tr><td>In two steps, hidden content can still leave: one workflow copies it to a visible field, another sends that field</td><td>It needs an app that may read these tickets, and leaves a trace</td><td>A customer asks for a warning</td></tr>
+<tr><td>A large import can make app steps run out of time</td><td>The normal limit is 24 hours</td><td>More than 1% of app steps time out</td></tr>
+<tr><td>Nobody is told if a late answer still arrives</td><td>The ticket is already on the "unknown" path, where a person looks</td><td>An administrator asks for it</td></tr>
+<tr><td>A result can say something about another ticket that the app read</td><td>The app could write the same into the ticket anyway</td><td>A customer treats results as confidential</td></tr>
+<tr><td>An app can't be used after a branch on a field that it may not see, even if nobody means harm</td><td>We can't tell harmless from harmful</td><td>Customers ask for it</td></tr>
+</table>
+
+<h2>9. Evidence</h2>
+<p>Three reviewers checked the design: technical, security, and database. They found four problems that had to be fixed. All four are fixed, and all three reviewers approve. <strong>They found no way for one customer to reach another's data.</strong></p>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>A delayed write can't move a ticket to the wrong step</td><td>A small model that tries every order of events</td><td><span class="bad">Wrong</span> in the first draft, <span class="good">right</span> now</td></tr>
+<tr><td>"Unknown" stays "unknown" after old notes are deleted</td><td>Test on PostgreSQL 16.10, our database</td><td><span class="bad">No</span> in the first draft, <span class="good">yes</span> now</td></tr>
+<tr><td>A very old, deleted app run isn't started a second time</td><td>Test on the same database</td><td><span class="bad">It was</span> in the first draft, <span class="good">it isn't</span> now</td></tr>
+<tr><td>An administrator can't send hidden values through branches</td><td>Security review of the text</td><td><span class="good">Closed</span> on paper; a test must prove it in the build</td></tr>
+<tr><td>Stop, retry and the app never block each other for good</td><td>Traced by hand</td><td><span class="warn">Not tested yet</span></td></tr>
+<tr><td>Saving a ticket doesn't get slower</td><td>Only storage was measured: about 2 bytes per app run</td><td><span class="warn">Time not measured yet</span></td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-024-A1-workflow-step-calls-an-app.md</code>. Proposal: <code>docs/adr/ADR-024/A1/rfc/</code>. Reviews: <code>docs/adr/ADR-024/A1/critique/</code>. Tests: <code>docs/adr/ADR-024/A1/spikes/</code>.</p>
+</main></body></html>
