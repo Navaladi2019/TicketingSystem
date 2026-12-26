@@ -74,7 +74,7 @@ a{color:var(--acc)}
 </ul>
 
 <h2>5. The speed test that comes first</h2>
-<p>PostgreSQL is a database, not a scheduler (a program that decides what runs when). We use it as one because it saves every installation a second system. The test checks that this holds up. It needs 4 processor cores for at most 2 hours, and the owner gives the time slot.</p>
+<p>PostgreSQL is a database, not a scheduler (a program that decides what runs when). We use it as one because it saves every installation a second system. The test checks that this holds up. It runs on a rented test machine with 4 processors and 8 GB of memory for at most 2 hours, once the owner agrees. The report names the size of the machine, because the results depend on it.</p>
 <table>
 <tr><th>What we measure</th><th>Limit (95 of 100 cases)</th><th>If missed at 1,000 customers</th></tr>
 <tr><td>One round of looking for work</td><td>50 ms or less</td><td>We try a small helper table. If that misses too, we choose the design again</td></tr>
@@ -97,11 +97,12 @@ a{color:var(--acc)}
 
 <h2>7. How it ships</h2>
 <ol>
-<li>A new private repository, the database and its walls. <strong>Coding can’t start until the owner has created the repository.</strong></li>
+<li>The database and its walls, in the product’s own private repository, <code>NotificationSystem</code>. <strong>Coding can’t start until the agents have access to InstaBox,</strong> the service that lends us test machines.</li>
 <li>The speed test.</li>
 <li>Sending, then the inbox and muting, then deletes and the example application: the first release.</li>
 <li>The ticket platform switches over. Each notice records which way it goes when it is created, so none is sent both ways.</li>
 </ol>
+<p><strong>Tests run in InstaBox only,</strong> not on GitHub, as the owner decided. One command runs all of them. A change may be merged only if its page shows a passed run for exactly that version of the code, and the reviewer checks this. The test machines get made-up data only. The product’s code is copied to them for each run.</p>
 <p>Collecting several notices into one mail (a digest) comes in the second release. No paid service is needed for either.</p>
 
 <h2>8. What we accept</h2>
@@ -113,6 +114,7 @@ a{color:var(--acc)}
 <tr><td>Someone who leaves keeps the inbox for up to 10 minutes</td><td>Our platform can also switch the person off, which ends it at once</td><td>A customer needs less</td></tr>
 <tr><td>During a legal hold, the proof that a notice was sent expires after 90 days</td><td>The ticket and its history stay</td><td>A hold needs that proof</td></tr>
 <tr><td>After restoring a backup, erased people are back until the operator follows the guide</td><td>A command stops all sending until that is done</td><td>The first restore</td></tr>
+<tr><td>Nothing automatic stops a change that wasn’t tested</td><td>The reviewer must compare the tested version with the one to be merged</td><td>An untested change gets in</td></tr>
 <tr><td>One more product to run and repair</td><td>That is the price of using it anywhere</td><td>No second application a year after the first release</td></tr>
 </table>
 

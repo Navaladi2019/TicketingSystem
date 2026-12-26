@@ -8,12 +8,12 @@ issue: TICK-478
 rfc: RFC-055 rev 1 (docs/adr/ADR-030/rfc/RFC-055-notification-product.md; rev 0 in rfc/rev-0/; reviewed under the number RFC-053)
 supersedes: none
 amends: "ADR-022 D8, D9, D12, D13, D14 and the restore runbook, through ADR-022-A2 (same PR). Needed later, not in this PR: ADR-013 D2 (the console calls the product's inbox), before the platform shows the inbox"
-deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer, Postgres & Data Modeling Specialist (each round 1 CHANGES, re-check APPROVE); CTO (SP-1 before the scheduler, the lease rule, 5xx only from MAIL onwards)"
+deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines, tests in InstaBox only); Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer, Postgres & Data Modeling Specialist (each round 1 CHANGES, re-check APPROVE); CTO (SP-1 before the scheduler, the lease rule, 5xx only from MAIL onwards, the merge rule)"
 ---
 
 # ADR-030: notifications are a separate product
 
-**Status: PROPOSED.** The verdict is on hold for two requirements the owner added on 2026-12-26: secret content in messages (Security reviews it), and tests that run in InstaBox only. Neither is in this text yet. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
+**Status: PROPOSED.** The verdict is on hold for one requirement added on 2026-12-26: how secret content in messages is protected. It isn't in this text yet, and Security reviews it. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold.
 
@@ -26,7 +26,7 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
   - **The product** = the notification product, which has no name yet. **Platform** = our ticket platform. **Host** = any application that uses the product. **Tenant** = one customer of a host. **Topic** = a kind of notification, such as `ticket.updated`. **Channel** = email or inbox. **Delivery** = one message to one person on one channel. **Digest** = several notifications in one message. **Event** = one thing that happened in the host; it becomes one **notification** for each person who is told. **Handover** = a host giving an event and its people to the product. **Subscriber** = such a person, as the product stores them. **Disabled** = a person or tenant switched off by the host, which can be undone; **erased** can't. **Subject** = the thing a notification is about, such as one ticket. **Recall** = the host deletes everything about one subject. **Novu** = an existing open-source notification product, which we used as a reference.
   - **R1, R2** = the product's first and second release. **S73** = the platform story that emails customers about their tickets (tasks TICK-1734 to TICK-1736).
   - **RLS** = the database refuses rows of other tenants; *forced* = even the table's owner is refused. **SMTP** = the standard way to hand mail to a mail server; `MAIL` is the command that starts one message. **Lease** = a time-limited claim on a piece of work. **Attempt** = a counter that rises with every claim. **Key** = a secret text with which a host's server signs in. **Scope** = what a key may do. **p95** = 95 of 100 are at least this fast.
-  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10. **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer. **Competitive Gate** = the check of each decision against our product goals ([ADR-008](ADR-008-competitive-gate.md)).
+  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10; the name stays, but these tests run in InstaBox. **InstaBox** = a service that lends a fresh machine in the cloud for a test run (instabox.sh). **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer. **Competitive Gate** = the check of each decision against our product goals ([ADR-008](ADR-008-competitive-gate.md)).
 
 **What is normative.** This file, plus these parts of [RFC-055](ADR-030/rfc/RFC-055-notification-product.md): 4a (roles), 5 (sending), 6 (content), 7 (the platform's side), 8 (API, releases) and 10 (tests). Where they differ, this file wins.
 
@@ -34,7 +34,7 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
 
 | # | Decision |
 |---|---|
-| **D1 · own repository** | A new private repository with its own Go module, CI and releases. No shared package in either direction. CI fails on platform code, platform words, and any licence outside MIT, BSD, Apache-2.0 and ISC until a person approves it. No Novu name, logo or text except in licence notices, and nothing from Novu's `enterprise` folder. |
+| **D1 · own repository** | The private repository `github.com/Navaladi2019/NotificationSystem`, with its own Go module and releases. **It has no workflow files; all tests, unit tests included, run in InstaBox only.** The rules are in "Tests and merging" below. No shared package in either direction. The checks fail on platform code, platform words, and any licence outside MIT, BSD, Apache-2.0 and ISC until a person approves it. No Novu name, logo or text except in licence notices, and nothing from Novu's `enterprise` folder. |
 | **D2 · one program, one database** | One image with `serve`, `work` and `migrate`. PostgreSQL 16 or later. No Temporal, Redis, MongoDB or Keycloak. |
 | **D3 · PostgreSQL is the scheduler** | A delivery row has a due time. Workers claim due rows, a few per tenant per round, by the database's clock. **Whenever `lease_until` is set, `due_at` is set to the same time**, so one index finds due work and lapsed leases. SP-1 can reopen this decision. |
 | **D4 · two levels of ownership** | A host application owns tenants; a tenant owns the rest. Every tenant row carries `app_id` and `tenant_id` in its keys, foreign keys and policy, under forced RLS. Six narrow roles (RFC section 4a). The browser role sees one person's rows. A missing application or tenant is an error. |
@@ -49,6 +49,13 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
 | **D13 · `accepted`, never `delivered`** | SMTP says only that the mail server took the mail. |
 | **D14 · one mail account per installation in R1** | Read from a file, never through the API. |
 | **D15 · no Novu adapter** | A host that runs Novu doesn't need this product. |
+
+### Tests and merging (D1)
+
+- **One command** in the repository runs every check: lint, licences, platform and Novu words, unit tests, isolation, the CI-N tests and the example host, on PostgreSQL 16 and the newest supported version. It doesn't depend on InstaBox, so the test tool can be changed later.
+- **Merge rule.** The PR records the commit, the command and the result of an InstaBox run on its latest commit. The reviewer checks that the commit matches. **No run, or a run on an older commit, means no merge.**
+- **Test boxes hold made-up data only,** never real customer data or production keys.
+- This holds for the product only. The platform keeps its GitHub checks, and tests of the platform's side, such as CI-N13, run there.
 
 ### Sending (D9)
 
@@ -94,7 +101,7 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 
 ## SP-1: one speed test before the scheduler is built
 
-Label `Design spike`. It blocks the scheduler story, not this ADR. One CPU slot from the owner: 4 cores, at most 2 hours, PostgreSQL 16, with the real roles and policies.
+Label `Design spike`. It blocks the scheduler story, not this ADR. It runs in InstaBox and **needs the owner's go-ahead**: a box with 4 CPUs and 8 GB, at most 2 hours, PostgreSQL 16, with the real roles and policies. **The report states the size of the box,** because the marks depend on it.
 
 - **Order:** the 1,000-tenant cases run first, because they decide D3. Then 10,000 tenants, then the inbox and deletes, then digests (R2 only).
 - **Data:** 9 million finished and 1 million waiting deliveries, half of them in one tenant.
@@ -128,8 +135,9 @@ Label `Design spike`. It blocks the scheduler story, not this ADR. One CPU slot 
 
 - A second product to build, run, patch and release. In return, a second application needs none of our stack.
 - **Order of work:** repository, database, roles and sign-in; SP-1; events, scheduler and SMTP; inbox and preferences; deletes, example host, first release; then the platform's move. The Technical Lead sizes it.
-- **R1:** SMTP and an inbox, preferences, delay, deletes, and an example host that CI runs as a second customer. No paid vendor. **R2:** digests and HTML mail.
-- **Coding needs the new repository first.** The owner creates it.
+- **R1:** SMTP and an inbox, preferences, delay, deletes, and an example host that the test command runs as a second customer. No paid vendor. **R2:** digests and HTML mail.
+- **Before coding starts,** the agents need access to InstaBox: the repository exists and is empty, but InstaBox isn't signed in. The product's code is copied to InstaBox's servers for each run. A paid plan would be the owner's decision.
+- **Not checked yet:** that a default box can run the whole command, with two versions of PostgreSQL and a test mail server. The first task finds out.
 - **Handbook:** a page for this ADR, the offboarding and restore pages, and later the notification pages.
 
 ## API test scenarios
@@ -162,6 +170,7 @@ All under `/v1`. **For every operation:** 401 without a key or token; 403 for a 
 | NR9 | If an operator skips the restore guide, erased people return and old mail goes out again | Technical Lead | First restore |
 | NR10 | The hash of an erased person stays until the tenant is deleted | Security & Multi-Tenancy Reviewer | A regulator or customer objects |
 | NR11 | While the mail server refuses our sign-in, every mail waits. If nobody acts on the alert within the topic's expiry, those mails are never sent | Technical Lead | First such outage |
+| NR12 | Nothing automatic blocks a merge without tests. Only the reviewer does, by the merge rule | Technical Lead | An untested commit is merged |
 
 NR7 in the RFC isn't a design risk and is left out.
 
@@ -178,6 +187,7 @@ NR7 in the RFC isn't a design risk and is left out.
 | Sending unclear mail again, always or as an option | Two mails for one event (P4, I7) |
 | Forgetting an erased person completely | A late handover would bring them back |
 | A lock on the tenant's row | Later handovers overtake a waiting delete, so a busy tenant could hold up its own delete |
+| GitHub pipelines for the product (RFC rev 1) | The owner decided against them |
 | 5xx final at any step (RFC rev 1) | One wrong password would drop all waiting mail |
 
 **Dissent:** none open. The Technical Architect wanted the speed test before R2, the Postgres specialist before the scheduler is built. The CTO decided for the second.

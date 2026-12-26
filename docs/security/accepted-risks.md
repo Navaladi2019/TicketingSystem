@@ -344,6 +344,7 @@ proven; the row stays for the audit trail and names what reopens it).
 | AR-TICK-478-06 (NR9, a restore without the guide) | 🟡 Low † | Erased people return and old mail goes out again if the operator skips `notify after-restore`. | Proposed with ADR-030 (PROPOSED, TICK-478) | Technical Lead | First restore | [ADR-030](../adr/ADR-030-notification-product.md#risks-and-residuals) |
 | AR-TICK-478-07 (NR10, the hash of an erased person) | ⚪ Info † | It stays until the tenant is deleted. | Proposed with ADR-030 (PROPOSED, TICK-478) | Security & Multi-Tenancy Reviewer | A regulator or customer objects | [ADR-030](../adr/ADR-030-notification-product.md#risks-and-residuals) |
 | AR-TICK-478-08 (NR11, the mail server refuses our sign-in) | 🟡 Low † | Every mail waits and an alert is raised. Mails that reach their expiry, 24 hours by default, are never sent. | Proposed with ADR-030 (PROPOSED, TICK-478) | Technical Lead | First such outage | [ADR-030](../adr/ADR-030-notification-product.md#risks-and-residuals) |
+| AR-TICK-478-09 (NR12, a merge without tests) | 🟡 Low † | The notification product's repository has no GitHub pipelines, so nothing automatic blocks an untested commit. The reviewer compares the commit of the InstaBox run with the one to be merged. | Proposed with ADR-030 (PROPOSED, TICK-478) | Technical Lead | An untested commit is merged | [ADR-030](../adr/ADR-030-notification-product.md#risks-and-residuals) |
 
 ## Maintaining this register
 
