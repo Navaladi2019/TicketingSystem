@@ -2109,7 +2109,7 @@ def s70():
         problem_req("S70.11 putExternalAccessSettings 428: no If-Match", "PUT", settings, "if_match_required", 428, headers=key, auth="admin_a_token", body="{}"),
         problem_req("S70.12 putExternalAccessSettings 412: an old version", "PUT", settings, "version_conflict", 412, headers={**key, "If-Match": 'W/"999999"'}, auth="admin_a_token", body="{}"),
         problem_req("S70.13 putExternalAccessSettings 422: a method not available yet", "PUT", settings, "method_not_available", 422,
-                    headers={**key, "If-Match": "{{s70_etag}}"}, auth="admin_a_token", body='{"methods":{"oidc":true}}'),
+                    headers={**key, "If-Match": "{{s70_etag}}"}, auth="admin_a_token", body='{"methods":{"guest":true}}'),
         req("S70.14 putExternalAccessSettings 200: back to the defaults", "PUT", settings, auth="admin_a_token",
             headers={**key, "If-Match": "{{s70_etag}}"}, body="{}", desc="Leaves the tenant as the folder found it on a fresh stack.", tests="N.status(200);"),
 

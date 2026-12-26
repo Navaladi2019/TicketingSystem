@@ -207,7 +207,8 @@ export async function connect(t: Tenant, over: Record<string, unknown> = {}): Pr
   const document: Record<string, unknown> = { tenant_id: t.id, label: unique("Company"), issuer: ISSUER, client_id: clientId, ...over }
   const url = `${ONBOARD}/api/v1/operator/external-connections`
   const made = await json(url, { token: await operatorToken(), method: "POST", data: document })
-  await keycloakClient(made.data.callback_url, clientId)
+  // Not the answer's callback_url: that is https with no port, and the local nava-portal sends its own http address.
+  await keycloakClient(`${site(t)}/portal/sso/callback/${made.data.id}`, clientId)
   let etag = made.etag
   return {
     id: made.data.id,

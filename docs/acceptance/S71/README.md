@@ -31,6 +31,10 @@ The company is the stand-in realm of the local stack (`http://localhost:18081/re
 
 The same file runs the whole path (button, typed address, direct link; with and without a consent text) in Chromium and Firefox, and the browser parts of CI-X20, X24, X26 and X27.
 
+## Screens for the design review
+
+`portal/e2e/company-screens.spec.ts` (project `s71-screens`) saves the 15 states of company sign-in at desktop and 320 px, from the built page against a fake API. They are in `docs/acceptance/S71/evidence/screens/`, and in the `s71-acceptance` artifact of the CI run.
+
 ## WebKit
 
 WebKit drops a `__Host-` `Secure` cookie over plain `http` (Linux, Playwright 1.65.2: Chromium and Firefox send it back, WebKit sends none), so it can't sign in on the local stack. Its whole path runs on the built page, under `nava-portal`'s content policy, against a fake company: `portal/e2e/company-path.spec.ts`, project `built-webkit`. The cookie is unchanged.

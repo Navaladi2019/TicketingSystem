@@ -14,6 +14,7 @@ export default defineConfig({
     // S71 (scripts/acceptance/s71.sh). WebKit drops our Secure cookies over plain http, so it runs on the built page.
     { name: "s71-chromium", testMatch: "company.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "s71-firefox", testMatch: "company.spec.ts", use: { ...devices["Desktop Firefox"] } },
+    { name: "s71-screens", testMatch: "company-screens.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "built-webkit", testMatch: "company-path.spec.ts", use: { ...devices["Desktop Safari"] } },
   ],
 })

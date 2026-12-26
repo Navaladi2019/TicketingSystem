@@ -39,7 +39,8 @@ async function person(browser: Browser) {
 /** At the company's page: its people register themselves. */
 async function atTheCompany(page: Page, email: string) {
   await page.waitForURL(/\/realms\/standin-company\//, SLOW)
-  await page.getByRole("link", { name: "Register" }).click()
+  // Short: a refusal on the company's page has no such link, and should fail here, not at the test's own limit.
+  await page.getByRole("link", { name: "Register" }).click({ timeout: 15_000 })
   await page.locator("#email").fill(email)
   await page.locator("#firstName").fill("Kit")
   await page.locator("#lastName").fill("Person")
@@ -247,7 +248,7 @@ test("every outcome shows its own page, and no connection that can't be used say
   const disabled = await kit.connect(A, { customer_id: (await kit.customer(A)).id, enabled: false })
   const elsewhere = await kit.connect(B, { customer_id: (await kit.customer(B)).id })
   const unreachable = await kit.connect(A, { customer_id: (await kit.customer(A)).id })
-  await unreachable.change({ issuer: `${kit.KEYCLOAK}/realms/no-such-realm` })
+  await unreachable.change({ issuer: `${kit.ISSUER}/nope` })
   const approval = await kit.connect(A, { admits_new_people: false })
 
   const who = await person(browser)

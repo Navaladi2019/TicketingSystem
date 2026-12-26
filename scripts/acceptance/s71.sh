@@ -31,6 +31,9 @@ echo "== the story through the API and in a browser, and the whole path (portal/
 echo "== WebKit's whole path, on the built page with a fake company (portal/e2e/company-path.spec.ts)"
 (cd portal && npx playwright test --project built-webkit --trace retain-on-failure --output test-results/webkit) || bad=1
 
+echo "== the 15 states at desktop and 320 px, saved for the design review (portal/e2e/company-screens.spec.ts)"
+(cd portal && npx playwright test --project s71-screens --output test-results/screens) || bad=1
+
 [ "$bad" = 0 ] && { echo "s71: PASS"; exit 0; }
 echo "s71: FAIL"
 exit 1

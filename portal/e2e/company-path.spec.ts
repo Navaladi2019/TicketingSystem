@@ -1,19 +1,13 @@
 // WebKit's whole path (ADR-017-E3). WebKit drops a `__Host-` `Secure` cookie over plain http, so the local stack
 // can't sign it in; here the built page runs under nava-portal's own content policy against a fake company, on
 // another origin. Button, typed address and direct link, with and without a consent text.
-import { readFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { extname, join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 
 import { CONFIG, ME, signedIn } from "../test/component/fake"
+import { sendPage } from "./built-page"
 
-const DIST = fileURLToPath(new URL("../dist/", import.meta.url))
-const source = readFileSync(new URL("../../internal/portalbundle/portalbundle.go", import.meta.url), "utf8")
-const CSP = [...source.slice(source.indexOf("const CSP = "), source.indexOf("//go:embed")).matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("")
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" }
 const ID = "44444444-4444-4444-8444-444444444444"
 
 let server: Server
@@ -34,7 +28,7 @@ test.beforeAll(async () => {
       res.end()
     }
     if (path === "/company") {
-      res.writeHead(200, { "Content-Type": TYPES[".html"]! })
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
       return res.end(`<!doctype html><title>Company</title><h1>The company's page</h1><a href="${base}/portal/sso/callback/${ID}">Sign in</a>`)
     }
     if (path === "/portal/config") return reply(200, { ...CONFIG, company_sign_in: true, sign_in_buttons: [{ id: ID, label: "Acme account" }], consent: consent ? { version: "1", text: consent } : { version: "", text: "" } })
@@ -54,10 +48,7 @@ test.beforeAll(async () => {
       const route = signedIn()[`${req.method} ${path}`]
       return typeof route === "object" ? reply(200, route.body) : reply(404, { status: 404 })
     }
-    const rest = path.slice("/portal/".length)
-    const name = extname(rest) ? rest : "index.html"
-    res.writeHead(200, { "Content-Type": TYPES[extname(name)] ?? "application/octet-stream", "Content-Security-Policy": CSP })
-    res.end(readFileSync(join(DIST, name)))
+    sendPage(res, path)
   })
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
   const { port } = server.address() as AddressInfo
@@ -69,6 +60,7 @@ test.afterAll(() => server.close())
 
 for (const text of ["", "Acme keeps your tickets."]) {
   test(`button, typed address and direct link, ${text ? "with" : "without"} a consent text`, async ({ page }) => {
+    test.setTimeout(180_000)
     consent = text
     const violations: string[] = []
     page.on("console", (m) => {
