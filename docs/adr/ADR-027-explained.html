@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-027 explained: encrypted connections and the outage alert</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-26</span> <span class="src">ADR-027 · issue TICK-39 · from RFC-053</span>
+
+<h1>Encrypted connections inside the platform, and an email when the workflow engine stops</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Nobody on our internal network can read the traffic to our databases and login server, or pretend to be one of them. And people hear about a stopped workflow engine (the software that runs automatic steps, such as approvals and reminders) while there is still time to fix it.</dd>
+<dt>Today</dt><dd>Our programs talk to the databases and the login server without encryption. Someone on that network could read passwords and tickets, or forge a login for any customer. If the workflow engine is down for a day, waiting work is thrown away. No message goes to anyone.</dd>
+<dt>What's new</dt><dd>Every one of those connections is encrypted, and each program checks a certificate (a file that proves which server it is talking to). Our own programs refuse to start with an unsafe setting, and automatic tests check the settings of the others. Two named people get an email about 5 minutes after the engine stops, or when the program that hands it work stops.</dd>
+<dt>Who is affected</dt><dd>Customers see no change. Our operators renew certificates once a year, and two people receive the emails.</dd>
+<dt>Risks</dt><dd>A forgotten renewal would stop connections, so we are warned 30 days before. Encryption costs some speed, which we haven't measured. The connection from the public entry point (where requests from the internet arrive) to our main program (which answers them) isn't covered yet, and must be decided before the first customer.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests try unencrypted connections and false servers, and all must be refused. On a test system we stop the engine and check that the email arrives.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 700 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Programs reach the databases and login server over unencrypted connections" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="130" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="75.0" y="53.0" text-anchor="middle" font-weight="700">Our programs</text><rect x="210" y="20" width="140" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="280.0" y="44.0" text-anchor="middle" font-weight="700">Connection pooler</text><text x="280.0" y="62.0" text-anchor="middle">PgBouncer</text><rect x="430" y="20" width="150" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="505.0" y="44.0" text-anchor="middle" font-weight="700">Databases</text><text x="505.0" y="62.0" text-anchor="middle">PostgreSQL</text><line x1="140" y1="48" x2="210" y2="48" stroke="#59636e" marker-end="url(#a)"/><line x1="350" y1="48" x2="430" y2="48" stroke="#59636e" marker-end="url(#a)"/><rect x="210" y="120" width="140" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="280.0" y="144.0" text-anchor="middle" font-weight="700">Login server</text><text x="280.0" y="162.0" text-anchor="middle">Keycloak</text><line x1="75" y1="76" x2="210" y2="148" stroke="#59636e" marker-end="url(#a)"/><rect x="430" y="120" width="240" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="550.0" y="144.0" text-anchor="middle" font-weight="700">Anyone on this network</text><text x="550.0" y="162.0" text-anchor="middle">can read it, or pose as a server</text><line x1="430" y1="148" x2="352" y2="148" stroke="#59636e" marker-end="url(#a)" stroke-dasharray="5 4"/></svg><figcaption>Today: every arrow is unencrypted, and no program checks who answers. With the decision, every solid arrow is encrypted and checked.</figcaption></figure>
+<p>Three things are true in the code today:</p>
+<ul>
+<li><strong>Nothing is encrypted inside our network.</strong> That includes the keys our programs fetch from the login server to check whether a login is real. A reviewer's test shows that someone on the path can swap those keys and sign in as any customer's user.</li>
+<li><strong>Waiting work dies after 24 hours.</strong> A saved change puts its automatic steps in a waiting list (the "outbox"). A program called the relay hands them to the engine. After 24 hours without success an entry is dropped, even if the engine is back.</li>
+<li><strong>Nobody would know.</strong> No alarm covers the engine or the relay, and no alarm of any kind reaches a person.</li>
+</ul>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Question</th><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>Protect connections</td><td><strong>Encrypt and check the server</strong></td><td><span class="good">Chosen</span></td></tr>
+<tr><td></td><td>Encrypt only</td><td><span class="bad">Rejected:</span> a false server would be accepted</td></tr>
+<tr><td></td><td>Trust the private network</td><td><span class="bad">Rejected:</span> any program on it can listen</td></tr>
+<tr><td>Who issues certificates</td><td><strong>We do, with a key kept offline</strong></td><td><span class="good">Chosen:</span> no vendor and no extra service</td></tr>
+<tr><td></td><td>A certificate service that is always running</td><td><span class="bad">Rejected for now:</span> one more thing to protect, for about a dozen certificates a year</td></tr>
+<tr><td>When to raise the alarm</td><td><strong>Several checks that cover each other</strong></td><td><span class="good">Chosen</span></td></tr>
+<tr><td></td><td>Only "does the engine answer?"</td><td><span class="bad">Rejected:</span> misses an engine that answers but can’t work</td></tr>
+<tr><td></td><td>Any late work</td><td><span class="bad">Rejected:</span> a large import would raise a false alarm</td></tr>
+<tr><td>Lost work</td><td>Keep waiting work for longer than 24 hours</td><td><span class="bad">Rejected:</span> a late message could be carried out twice</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<ol>
+<li><strong>Every connection to a database is encrypted and checked,</strong> backups included.</li>
+<li><strong>The login server too.</strong></li>
+<li><strong>We issue our own certificates.</strong> Each separate copy of the platform has its own set, so a program can't end up at another copy's database. Two named people keep the issuing key offline.</li>
+<li><strong>Unsafe settings stop a program</strong> from starting. The only exception is a developer's own machine.</li>
+<li><strong>Two people get an email,</strong> through a mailbox that doesn't depend on our platform. A test email goes out every month, and both reply.</li>
+<li><strong>The rehearsal copy watches the monitoring of the live one.</strong> Otherwise a dead alarm would look like good news. The live system also raises an alarm when it can't reach the rehearsal copy.</li>
+</ol>
+<figure><svg viewBox="0 0 700 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Timeline from the outage to the first lost work" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="35" width="120" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="70.0" y="59.0" text-anchor="middle" font-weight="700">0:00</text><text x="70.0" y="77.0" text-anchor="middle">engine stops</text><line x1="130" y1="63" x2="150" y2="63" stroke="#59636e" marker-end="url(#a)"/><rect x="150" y="35" width="120" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="210.0" y="59.0" text-anchor="middle" font-weight="700">+5 min</text><text x="210.0" y="77.0" text-anchor="middle">first email</text><line x1="270" y1="63" x2="290" y2="63" stroke="#59636e" marker-end="url(#a)"/><rect x="290" y="35" width="120" height="56" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="350.0" y="59.0" text-anchor="middle" font-weight="700">about +2 h</text><text x="350.0" y="77.0" text-anchor="middle">second alert</text><line x1="410" y1="63" x2="430" y2="63" stroke="#59636e" marker-end="url(#a)"/><rect x="430" y="35" width="120" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="490.0" y="59.0" text-anchor="middle" font-weight="700">about +19 h</text><text x="490.0" y="77.0" text-anchor="middle">our target: fixed</text><line x1="550" y1="63" x2="570" y2="63" stroke="#59636e" marker-end="url(#a)"/><rect x="570" y="35" width="120" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="630.0" y="59.0" text-anchor="middle" font-weight="700">+23 h</text><text x="630.0" y="77.0" text-anchor="middle">first work lost</text><text x="350" y="115" text-anchor="middle">The latest times, for work that was booked an hour before the outage began</text></svg><figcaption>Most of a day remains after the first email.</figcaption></figure>
+<table><thead><tr><th>What goes wrong</th><th>First email after about</th><th>Time left before work is lost</th></tr></thead><tbody>
+<tr><td>The engine doesn’t answer</td><td>5 minutes</td><td>At least 22 h 55 min</td></tr>
+<tr><td>The relay hangs or is gone</td><td>5 minutes</td><td>At least 22 h 55 min</td></tr>
+<tr><td>The relay runs, but nothing gets out</td><td>35 minutes</td><td>At least 22 h 25 min</td></tr>
+<tr><td>The engine answers, but some work keeps failing</td><td>2 hours after that work was created</td><td>About 22 hours</td></tr>
+</tbody></table>
+<figure><svg viewBox="0 0 700 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Staging monitoring watches production monitoring" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="190" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="105.0" y="44.0" text-anchor="middle" font-weight="700">Production monitoring</text><text x="105.0" y="62.0" text-anchor="middle">watches the live system</text><line x1="200" y1="48" x2="430" y2="48" stroke="#59636e" marker-end="url(#a)"/><text x="315" y="38" text-anchor="middle">"I am alive"</text><rect x="430" y="20" width="190" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="525.0" y="44.0" text-anchor="middle" font-weight="700">Staging monitoring</text><text x="525.0" y="62.0" text-anchor="middle">notices silence</text><line x1="105" y1="76" x2="280" y2="120" stroke="#59636e" marker-end="url(#a)"/><line x1="525" y1="76" x2="400" y2="120" stroke="#59636e" marker-end="url(#a)"/><rect x="280" y="100" width="120" height="44" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="340.0" y="127.0" text-anchor="middle" font-weight="700">Two people</text></svg><figcaption>Staging is the rehearsal copy of the platform. It can still send the email when production’s monitoring has stopped.</figcaption></figure>
+
+<h2>5. The fix, in order</h2>
+<table><thead><tr><th>Part</th><th>When</th></tr></thead><tbody>
+<tr><td>Certificates and encrypted database connections</td><td>First. It can start once this record is accepted</td></tr>
+<tr><td>Encrypted login server</td><td>After the certificates</td></tr>
+<tr><td>Alarms and the instructions for an outage</td><td>At the same time as the certificates. Emails need the two names</td></tr>
+<tr><td>The watch over the monitoring</td><td>When the rehearsal copy exists</td></tr>
+</tbody></table>
+<p>All of it is done before the first customer. Nothing has to be moved or converted, because no customer is live yet.</p>
+<p><strong>This record stands on its own.</strong> A second record (ADR-028) proposes which copies of the platform we run, and a label inside each database. Until it is accepted, certificates keep programs away from the wrong database, but nothing detects a copy of the live database that is started somewhere else.</p>
+
+<h2>6. Still open</h2>
+<table><thead><tr><th>Question</th><th>Who decides</th><th>What depends on it</th></tr></thead><tbody>
+<tr><td>Which two people get the emails, and from which mailbox?</td><td>The owner</td><td>No alarm reaches a person without it</td></tr>
+<tr><td>Who keeps the issuing key?</td><td>The owner. We propose the same two people who hold the master keys (TICK-1675)</td><td>Certificates for the live system</td></tr>
+<tr><td>Do we run the database ourselves, or rent it?</td><td>The owner. This record assumes that we run it</td><td>If rented, the provider’s certificates replace ours for the database</td></tr>
+<tr><td>How do we protect the connection from the public entry point to our main program? It carries every user’s login</td><td>The Solution Architect, in a design of its own, once we know where the live system runs (TICK-1737)</td><td><strong>The first customer waits for it</strong></td></tr>
+</tbody></table>
+
+<h2>7. What we are accepting</h2>
+<ul>
+<li><strong>Lost work stays lost.</strong> Most entries that died can't be sent again. That is why the first email comes so early.</li>
+<li><strong>A stolen key works until we replace the issuing key it came from.</strong></li>
+<li><strong>One key holder can issue a certificate alone.</strong> The log shows it only if that person writes it down.</li>
+<li><strong>The pooler sees the data unencrypted</strong> in its own memory.</li>
+<li><strong>Measurements about our own systems stay unencrypted</strong> until they leave a server.</li>
+<li><strong>Until the rehearsal copy exists, nobody notices if the monitoring itself stops.</strong></li>
+</ul>
+
+<h2>8. Evidence</h2>
+<table><thead><tr><th>Claim</th><th>How we know</th></tr></thead><tbody>
+<tr><td>A login can be forged today</td><td>A reviewer’s test does it. It fails on today’s code and must pass after the fix</td></tr>
+<tr><td>Work dies after 24 hours</td><td>Read in the code</td></tr>
+<tr><td>The database refuses unencrypted logins with the new rules, backups included</td><td>Tested on PostgreSQL 16.10</td></tr>
+<tr><td>Checking the oldest waiting work costs little</td><td>Measured: 0.03 ms, against about 200 ms without the new index</td></tr>
+<tr><td>The alarm for a rehearsal copy that stopped receiving</td><td>Read in the source of our Prometheus version. Not run yet</td></tr>
+<tr><td>Encryption doesn’t slow us down too much</td><td><strong>Not measured.</strong> A test is planned</td></tr>
+<tr><td>After a day’s outage, the backlog clears in 4 hours</td><td><strong>Not measured.</strong> A test is planned. Picking up work must take at most 5 seconds in 99% of cases, and never reach the 10-second limit</td></tr>
+<tr><td>The whole design works together</td><td><strong>Not built yet</strong></td></tr>
+</tbody></table>
+<p><strong>Reviews:</strong> two rounds by the Technical Architect, the security reviewer and the database specialist. All three approved, and no objection is open.</p>
+</main></body></html>
