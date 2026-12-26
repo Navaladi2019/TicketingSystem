@@ -64,6 +64,7 @@ flowchart LR
 | Webhooks                                 | `EgressPublicOnly` | none (default)             |
 | LLM providers on the config allow-list   | `EgressPublicOnly` | `WithSameOriginRedirects`  |
 | Tenant-configured LLM endpoints          | `EgressPublicOnly` | none (default)             |
+| External AI agents and their cards (`internal/ai/a2a`) | `EgressPublicOnly` | `WithoutRedirects` |
 
 Build one client per class: the egress policy is per client, the redirect
 policy per call. The allow-list of LLM provider hosts belongs to that caller's
