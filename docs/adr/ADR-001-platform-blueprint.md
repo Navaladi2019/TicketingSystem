@@ -24,6 +24,8 @@ supersedes: none
 
 > **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (ACCEPTED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies.
 
+> **Amended by [ADR-029](ADR-029-support-access.md)** (PROPOSED, 2026-12-26). I2 gains one source, the `support_session` row behind a support key.
+
 The body is the decision. **Annex A** holds the binding contracts that Epics 02, 03, 07 and 08 implement against. **Annex B** is the acceptance tests.
 
 > **D-number note.** This ADR uses the TICK-3 numbering, where **D28** is privileged and system-actor access. The TICK-2 gap list numbered differently: its D28 was the real-time channel and its D29 operator access. Human support access is **TICK-40** (D28b).
