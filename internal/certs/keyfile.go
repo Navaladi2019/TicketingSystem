@@ -61,7 +61,7 @@ func encryptKey(key *ecdsa.PrivateKey, passphrase string) ([]byte, error) {
 		Headers: map[string]string{
 			"Version": keyFileVersion, "Salt": salt, "Iterations": strconv.Itoa(kdfIterations),
 		},
-		Bytes: aead.Seal(nil, nil, plain, additionalData(salt)),
+		Bytes: aead.Seal(nil, nil, plain, additionalData(salt)), //nolint:gosec // G407: no nonce is passed; this AEAD makes a random one (keyCipher)
 	}), nil
 }
 

@@ -231,3 +231,19 @@ func TestServerCACertificate(t *testing.T) {
 		t.Errorf("serial number has %d bits, want 128 random ones", bits)
 	}
 }
+
+// sign checks its own result, so a mistake in a template can't leave the
+// program as a certificate that every client refuses.
+func TestSignChecksTheCertificateAgainstTheCA(t *testing.T) {
+	t.Parallel()
+	pod1 := mustAuthority(t, KindServer, "production", "pod1")
+	pod2 := pod1.scope
+	pod2.pod = "pod2"
+	tmpl, err := leafTemplate(pod2, "pg.pod2.production.internal", testNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pod1.sign(tmpl, &pod1.key.PublicKey); err == nil || !strings.Contains(err.Error(), "own limits forbid") {
+		t.Errorf("error %v", err)
+	}
+}
