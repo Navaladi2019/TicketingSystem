@@ -42,8 +42,8 @@ const (
 
 const maxNameLen = 64 // operation keys and placeholder names
 
-// Validate returns every problem of the definition, or nil. Above MaxOperations
-// it doesn't look at the single operations.
+// Validate returns every problem of the definition, or nil. In a list over its
+// limit it doesn't look at the single entries.
 func Validate(d Definition) []Problem {
 	var c checker
 	if _, ok := parseBase(d.BaseURL); !ok {
@@ -142,14 +142,20 @@ func (c *checker) request(at string, op Operation) {
 	if _, ok := parseTemplate(op.Path); !ok {
 		c.add(at+"/path", RulePathTemplate)
 	}
+	if len(op.Query) > MaxQueryNames {
+		c.add(at+"/query", RuleTooManyQueryNames)
+		return
+	}
+	seen := map[string]bool{}
 	for i, name := range op.Query {
 		pointer := at + "/query/" + strconv.Itoa(i)
 		switch {
 		case name == "" || !cleanText(name):
 			c.add(pointer, RuleQueryName)
-		case slices.Contains(op.Query[:i], name):
+		case seen[name]:
 			c.add(pointer, RuleDuplicate)
 		}
+		seen[name] = true
 	}
 }
 
@@ -214,13 +220,13 @@ func idempotencyName(key string) bool {
 }
 
 // refusedHeader reports whether the name is on RFC-051's list "Refused header
-// names".
+// names", which ADR-023-E1 extends.
 func refusedHeader(name string) bool {
 	key := headerKey(name)
 	switch key {
 	case "connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "http2-settings", // hop by hop
 		"accept-encoding", "host", "content-length", "cookie", "authorization",
-		"forwarded", "x-real-ip", "x-http-method-override",
+		"forwarded", "x-real-ip", "x-http-method-override", "x-http-method", "x-method-override",
 		"traceparent", "tracestate", "baggage", "b3", "uber-trace-id", "x-cloud-trace-context", "x-amzn-trace-id": // tracing
 		return true
 	}
