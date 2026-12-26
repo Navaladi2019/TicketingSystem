@@ -18,7 +18,7 @@ deciders: "vknavaladi (a separate product, usable anywhere; no GitHub pipelines,
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold.
 
-> **Erratum [ADR-030-E1](ADR-030-E1-what-the-plan-check-settled.md) (PROPOSED 2026-12-27).** Once accepted, it wins over this text on: who creates applications and keys (D4), texts shared by all tenants (D4, D11), what "two valid at once" counts (D5), who adds an encryption key's row (D16), a person's `link`, the sending cap with its 429 (and a mark for it in SP-1), and mail without TLS (D14, D17).
+> **Erratum [ADR-030-E1](ADR-030-E1-what-the-plan-check-settled.md) (ACCEPTED 2026-12-27).** It wins over this text on: who creates applications and keys (D4), texts shared by all tenants (D4, D11), what "two valid at once" counts (D5), who adds an encryption key's row (D16), a person's `link`, the sending cap with its 429 (and a mark for it in SP-1), and mail without TLS (D14, D17).
 
 ## In plain words
 

@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-030-E1
 title: "Erratum E1 to ADR-030: keys, shared texts, the sending cap, links, and mail without TLS"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-27
+accepted: 2026-12-27 (Solution Architect verdict, TICK-1834, PR #1501)
 issue: TICK-1834
 rfc: "none (settled in the plan check, PLAN-030 C1 to C5 and D-30-11, on TICK-1791)"
 supersedes: none
 amends: "[[ADR-030-notification-product]] D4, D5, D11, D14, D16, D17, NR1 and the API scenarios; RFC-055 sections 4a and 8"
 evidence: "docs/adr/ADR-030/E1/spikes/README.md"
-deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re-check open); Security & Multi-Tenancy Reviewer (round 1 CHANGES on E1-2, E1-3, E1-4 and E1-R1, re-check open)"
+deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re-check APPROVE); Security & Multi-Tenancy Reviewer (round 1 CHANGES on E1-2, E1-3, E1-4 and E1-R1, re-check APPROVE; accepts E1-R1 and E1-R2 as owner)"
 ---
 
 # ADR-030 erratum E1: what the plan check settled
 
-**Status: PROPOSED, 2026-12-27.** Revised once after review round 1. Both reviewers now check only whether their points are met.
+**Status: ACCEPTED, 2026-12-27** by the Solution Architect, after one revision, the approval of the Technical Architect and the Security & Multi-Tenancy Reviewer, and the comprehension check.
 
 **What changes:** seven details in the design of our planned notification service, which sends emails and fills inboxes for other applications. They cover how encryption keys are replaced, who may create the keys with which applications sign in, message texts that all customers of an application share, a limit on how much one application may send, links in messages, and when an email may travel unencrypted.
 **Why:** checking the delivery plan showed that the design left these open or said something else. Its text wins over the task texts, so an engineer who follows it would undo what was settled. One planned database table would even have let one customer's texts be read by another.
@@ -52,7 +53,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 - **A minute, not an hour:** after a single burst, one-time codes wait for a minute at most. Someone who uses up the cap again every minute can hold them up for longer (E1-R1).
 - **The caller tries again** after the seconds in `Retry-After`, which last until the next minute. 429 is never final. Each refusal raises a metric and writes one log line per application and minute, ids only.
 - **The cost:** handovers of one application wait for each other from this statement until their commit is on disk. **Not measured.** The speed test SP-1 gets one more mark, which can't reopen D3 (PostgreSQL as the scheduler): one application, 16 callers at once, one person per handover, at least 300 handovers a second with a p95 of at most 50 ms (proposals until measured).
-- **If it misses that mark:** several rows per application instead of one, chosen by a hash of the tenant, each with an equal part of the cap. A tenant then reaches only its part, and the cap must be at least 100 per row.
+- **If it misses that mark:** several rows per application instead of one, chosen by a hash of the tenant, each with an equal part of the cap. A tenant then reaches only its part, and the cap must be at least 100 per row. P30-08 then checks that at start.
 
 ## Evidence
 

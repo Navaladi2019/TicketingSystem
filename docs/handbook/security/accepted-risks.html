@@ -3233,7 +3233,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1834-01 (E1-R1, one sending cap for all tenants)</td>
 <td>🟠 Medium</td>
 <td>A busy tenant or a stolen <code>send</code> key, also one limited to a single tenant, can hold up the handovers of the application's other tenants, one-time codes included, until the key is revoked. The first release has no <code>send</code> key limited to one tenant.</td>
-<td>Proposed with ADR-030-E1 (TICK-1834)</td>
+<td>Accepted with ADR-030-E1 (ACCEPTED 2026-12-27, TICK-1834)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Before the first <code>send</code> key limited to one tenant is issued: a cap per tenant is then required. Also a 429 that no attack or fault explains, or a second company is served</td>
 <td><a href="../../../docs/adr/ADR-030-E1-what-the-plan-check-settled.md#risks-and-residuals">ADR-030-E1</a></td>
@@ -3242,7 +3242,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1834-02 (E1-R2, the owner role creates API keys)</td>
 <td>🟡 Low</td>
 <td>Whoever has <code>notify_owner</code>'s password, kept only on the operator's host, can create an API key for any application.</td>
-<td>Proposed with ADR-030-E1 (TICK-1834)</td>
+<td>Accepted with ADR-030-E1 (ACCEPTED 2026-12-27, TICK-1834)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Someone other than the operator needs to create keys</td>
 <td><a href="../../../docs/adr/ADR-030-E1-what-the-plan-check-settled.md#risks-and-residuals">ADR-030-E1</a></td>
@@ -3328,7 +3328,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ a950da50da60 (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ eb553d3d8c34 (2026-12-27)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
