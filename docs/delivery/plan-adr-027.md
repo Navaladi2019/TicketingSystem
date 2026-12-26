@@ -4,7 +4,7 @@ id: PLAN-027
 title: Implementing ADR-027 (encrypted connections, and an email when the workflow engine stops)
 adr: "[[ADR-027-encrypted-connections-and-outage-alert]] (ACCEPTED 2026-12-26, TICK-39; PR #1491)"
 issue: TICK-1742
-status: PROPOSED (waiting for the Solution Architect's PLAN VERDICT)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1742, four edits folded in)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -18,7 +18,7 @@ owner: Technical Lead
 | Story | Issue | What people get | Starts |
 |---|---|---|---|
 | **S103** | TICK-1801 | Two people get an email about five minutes after Temporal or the relay stops, with a runbook | On approval |
-| **S104** | TICK-1802 | Every connection to our databases and to Keycloak is encrypted and checked. A program with a weak setting doesn't start | P27-04 on approval, the rest after S85 (TICK-1661) |
+| **S104** | TICK-1802 | Every connection to our databases and to Keycloak is encrypted and checked. A program with a weak setting doesn't start | P27-04 on approval, the rest after S85 (TICK-1661), or before it (D-27-4) |
 
 **All of it is done before the first customer,** the two load tests and the go-live gate included. D8 (staging watches production's monitoring) is in PLAN-028's story S107 (TICK-1793), because it needs staging.
 
@@ -77,7 +77,7 @@ flowchart LR
 | **D-27-1** | **Alerts and encryption are separate stories.** An operator can try each alone, and the alerts needn't wait for S85. |
 | **D-27-2** | **S103 has no story branch.** Its two build tasks go into `main` one after the other, as standalone PRs. They change `internal/relay` and `compose.yaml`, which S36, S72 and S85 change too. By the branching rules, one story's part of a shared file then goes into `main` first. |
 | **D-27-3** | **P27-04 goes into `main` now,** as P23-01 did. It is only new files, and a mistake in it is the hardest to repair once certificates are issued. |
-| **D-27-4** | **S104 starts when S85 is merged,** and its branch is never open together with that of a story that changes `compose.yaml`, `internal/platform/config`, the start code in `cmd/` or `internal/identity/keycloak`. S85 goes first because other stories wait for it. S104 then goes before S95, S100 and S106. If S73 is open at that moment, it finishes first. |
+| **D-27-4** | **S104 starts when S85 is merged,** and its branch is never open together with that of a story that changes `compose.yaml`, `internal/platform/config`, the start code in `cmd/` or `internal/identity/keycloak`. S85 goes first because other stories wait for it. S104 then goes before S95, S100 and S106. If S73 is open at that moment, it finishes first. **Limit, from the Solution Architect:** if S85's branch isn't open when P27-02 and P27-04 are both merged, S104 goes first. P27-07 is merged before any system with real customer data starts, a pilot included. |
 | **D-27-5** | **Warnings are emailed too,** to the same two people, and repeat every 24 hours instead of 4. The ADR speaks only of critical alerts, but a certificate with 30 days left is a warning that a person must see. |
 | **D-27-6** | **`RelayCheckDown` is written by hand for `pod1`,** and a test fails if a pod has no such rule. RFC-053 has the rules generated for each pod. *Trigger to generate them:* the second pod. |
 | **D-27-7** | **`devcerts` keeps making Temporal's certificates for developers and tests.** `nava-certs` makes those for our servers, and all of them outside development. S104's kit runs the whole stack once with certificates from `nava-certs` only. |
@@ -89,17 +89,17 @@ flowchart LR
 |---|---|---|---|
 | **C1** | The relay's metric names and values | TICK-1803 | P27-02, P27-11 |
 | **C2** | Server names `<server>.<pod>.<environment>.internal`, file names, commands of `nava-certs` | TICK-1806 | P27-05, 07, 08, 09 |
-| **C3** | `internal/platform/pgconfig`: `Policy`, `ParsePool`, `ParseConn`, `Check` | TICK-1808 | **S106** (P28-02, TICK-1796) adds the label check there, so the two never change it at the same time |
+| **C3** | `internal/platform/pgconfig`: `Policy`, `ParsePool`, `ParseConn`, `Check`. And `internal/platform/loopback`: `Is(host)`, shared by P27-06 and P27-07 | TICK-1808 | **S106** (P28-02, TICK-1796) adds the label check there, so the two never change it at the same time |
 
-## For the Solution Architect to confirm
+## Confirmed by the Solution Architect
 
-| # | Question | Planned |
+| # | Question | Answer |
 |---|---|---|
-| **Q1** | Names in certificates: RFC-053 has `pg.pod1.prod.internal`, the ADR calls the environment `production` | The ADR's word: `pg.pod1.production.internal` |
-| **Q2** | U2 says "a day's outage" and "the full backlog and tenant count" without numbers | 432,000 rows (the RFC's own figure for a large import) over 200 tenants, half in one tenant (the shape of the Postgres specialist's test) |
-| **Q3** | D-27-4: the forged-login gap stays open until S85 is merged | Accepted while no customer is live |
-| **Q4** | D4 exempts "a loopback address" in development | `localhost`, `127.0.0.0/8` and `::1` |
-| **Q5** | D-27-5 and D-27-6 | As written there |
+| **Q1** | Names in certificates: RFC-053 has `pg.pod1.prod.internal`, the ADR calls the environment `production` | Yes, the ADR's word: `pg.pod1.production.internal` |
+| **Q2** | U2 says "a day's outage" and "the full backlog and tenant count" without numbers | 432,000 rows (the RFC's own figure for a large import) over 200 tenants, half in one tenant (the shape of the Postgres specialist's test). This is the proven limit; more needs a new run. Most rows were tried before, as after a real outage |
+| **Q3** | D-27-4: the forged-login gap stays open until S85 is merged | Accepted as an order of work, with the limit in D-27-4. The risk itself isn't accepted |
+| **Q4** | D4 exempts "a loopback address" in development | `localhost`, `127.0.0.0/8` and `::1`, only with `NAVA_ENV=dev`. The configured host is compared, not looked up in DNS |
+| **Q5** | D-27-5 and D-27-6 | Yes to both; no amendment needed |
 
 ## Files, and who else changes them
 
