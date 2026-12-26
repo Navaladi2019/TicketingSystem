@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 
@@ -102,7 +103,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	monCtx, stopMon := context.WithCancel(ctx)
 	monDone := make(chan struct{})
 	go func() { defer close(monDone); mon.Run(monCtx) }()
-	serveErr := serve(ctx, log, admin, d, cfg)
+	serveErr := serve(ctx, log, admin, []func(context.Context){func(ctx context.Context) { d.Run(ctx, pollInterval) }}, cfg)
 	stopMon()
 	<-monDone
 	return errors.Join(serveErr, flush())
@@ -178,13 +179,17 @@ func clientOptions(log *slog.Logger, address string, tlsConfig *tls.Config, tt *
 	return o
 }
 
-// serve runs the dispatch loop and the admin listener until the listener
-// fails or ctx is done; then it waits for the loop's last poll and drains the
-// listener, so /readyz answers while the relay stops.
-func serve(ctx context.Context, log *slog.Logger, admin *http.Server, d *relay.Dispatcher, cfg config.Config) error {
-	loopCtx, stopLoop := context.WithCancel(ctx)
-	loopDone := make(chan struct{})
-	go func() { defer close(loopDone); d.Run(loopCtx, pollInterval) }()
+// serve runs the loops (the dispatch loop and the backlog reader) and the
+// admin listener until the listener fails or ctx is done; then it stops the
+// loops, waits for the last poll and drains the listener, so /readyz answers
+// while the relay stops.
+func serve(ctx context.Context, log *slog.Logger, admin *http.Server, loops []func(context.Context), cfg config.Config) error {
+	loopCtx, stopLoops := context.WithCancel(ctx)
+	defer stopLoops()
+	var running sync.WaitGroup
+	for _, loop := range loops {
+		running.Go(func() { loop(loopCtx) })
+	}
 
 	errc := make(chan error, 1)
 	go func() { errc <- recovered(admin.ListenAndServe) }()
@@ -200,8 +205,8 @@ func serve(ctx context.Context, log *slog.Logger, admin *http.Server, d *relay.D
 	case <-ctx.Done():
 	}
 	log.InfoContext(ctx, "nava-relay shutting down")
-	stopLoop()
-	<-loopDone
+	stopLoops()
+	running.Wait()
 
 	drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.HTTP.ShutdownTimeout)
 	defer cancel()

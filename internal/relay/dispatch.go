@@ -100,6 +100,10 @@ type DispatcherOptions struct {
 	// rows of one poll are on distinct targets (Claim takes only heads), so
 	// they may go in any order. Default 8.
 	Concurrency int
+	// ClaimTimeout ends a claim that has not returned. Default 10 s: the
+	// dispatch deadline is 15 s after the start of the poll, so a slower claim
+	// would only return rows to put back (ADR-027 D6). Only tests set it.
+	ClaimTimeout time.Duration
 }
 
 // Dispatcher sends claimed outbox rows to Temporal (ADR-001 A.2 "What the
