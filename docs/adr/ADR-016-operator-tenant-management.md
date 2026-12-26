@@ -18,7 +18,7 @@ amends: "ADR-001 A.3 (D1); ADR-004-A3 A3-12 detail fields and Task C (D10), and 
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). D12: operator tokens carry name and email, only an administrator can change them, and the operators' account console is closed.
 
-> **Amended by [ADR-016-A1](ADR-016-A1-operator-service-least-access.md)** (PROPOSED). `nava-onboard` gives up `nava_app` and every Keycloak secret; a new program, `nava-directory`, makes the Keycloak calls (R1, D11, D12).
+> **Amended by [ADR-016-A1](ADR-016-A1-operator-service-least-access.md)** (ACCEPTED, 2026-12-27). `nava-onboard` gives up `nava_app` and every Keycloak secret; a new program, `nava-directory`, makes the Keycloak calls (R1, D11, D12).
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1 and I3 (D1), I6 and I7 (D6). The others are unchanged.
 

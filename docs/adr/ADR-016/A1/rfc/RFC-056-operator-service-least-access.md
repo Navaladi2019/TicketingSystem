@@ -36,14 +36,14 @@ base: main at f2096884
 | **SEC-B2** groups added after the tenant enabled the client | **Accepted** | `nava_directory` reads `embedding_client (tenant_id, client_id)`. Once a row exists, enabled or disabled, bind only confirms groups the account already has (§5). Added to CI-A4 |
 | **TA-B1** new secrets don't remove what was planted | **Accepted, and widened** | A drift check is required after step 6 and in the takeover runbook (§9). It also looks for planted passwords, rights given through groups or combined roles, and unregistered clients, which the proposed list didn't name |
 
-**CTO rulings.** (1) `nava-directory` stays, and option D has the new reason (§10). (2) The pass that counts is step 7. The scheduled run is residual R5, whose trigger the final ruling moved to before the first production customer. (3) The credential and the comparison source are settled in §9. **Setup records no IdP address today**: `tenant_identity_binding` and the platform log hold only our own issuer, the organization id and the alias. A new table records them.
+**CTO rulings.** (1) `nava-directory` stays, and option D has the new reason (§10). (2) The pass that counts is the one after the new secrets (now steps 7 and 8). The scheduled run is residual R5, whose trigger the final ruling moved to before the first production customer. (3) The credential and the comparison source are settled in §9. **Setup records no IdP address today**: `tenant_identity_binding` and the platform log hold only our own issuer, the organization id and the alias. A new table records them.
 
 **Non-blocking items: all accepted, two with a change.**
 
 | Item | Where |
 |---|---|
 | Operator token must name `nava-directory` as audience (TA) | D5, §5, CI-A5 |
-| Name the migration that takes `UPDATE (slot)` from `nava_app` (TA) | §9 step 8 |
+| Name the migration that takes `UPDATE (slot)` from `nava_app` (TA) | §9 step 9 |
 | Move the `internal/identitystack` account tests with the realm change (TA) | §7 |
 | **Changed:** the drift check as a `realm-upgrade` option (TA) | It is a command of the `nava-directory` program instead, because it also reads our database and must share the adapter's constants (§9) |
 | **Changed:** a scheduled drift check (TA) | Deferred by the CTO's ruling: R5 |
@@ -68,6 +68,8 @@ base: main at f2096884
 | CTO ruling 3 | The resolver refuses a token made to last more than 15 minutes | D11, CI-A11 |
 | Solution Architect, new | Step 6 also replaces the passwords of `nava_onboard` and `nava_tenant_list`. The old service held them too, and `nava_onboard` can write the client registry the check relies on | §9 step 6 |
 | Solution Architect, new | The takeover runbook always replaces the realm keys. Whoever holds the directory secret can register a client with a long token lifetime, take a token and delete the client again | Runbook step 3 |
+| CTO check of PR #1504 | The 5-minute wait moves to right after the secrets; the 15-minute limit goes live in step 4; `logout-all` joins step 6; CI-A10 proves that the key is gone | §9, CI-A10 |
+| Solution Architect, from that check | Recording existing tenants' IdPs only after step 7 has passed would block step 7 itself, which reports a missing record. So step 7 lists them apart, and the new step 8 records them and runs the check again | §9 |
 
 ## 1. Summary
 
@@ -104,7 +106,7 @@ base: main at f2096884
 | **D6** | `nava-platform` is retired. Its calls run as `nava-onboarding`, inside `nava-directory` | A second secret that can reset passwords |
 | **D7** | The upgrade jobs `reconcile-default-acl` and `reconcile-auditors` run as one-shot containers with their own credentials, never with the service's | The broad password returning "for the upgrade" |
 | **D8** | `nava-directory` counts what it does and what it refuses, with two alerts (§5) | A takeover using an operator's session unnoticed |
-| **D9** | Upgrade in the order of §9: new secrets, a 5-minute wait, then a clean drift check | Old passwords, and anything planted with them, staying valid |
+| **D9** | Upgrade in the order of §9: new secrets, a 5-minute wait, new registration tokens and realm keys, then a clean drift check | Old passwords, and anything planted with them, staying valid |
 | **D10** | Setup records each tenant's IdP settings in the append-only table `tenant_idp_settings` | A rewritten IdP that nobody can prove was rewritten |
 | **D11** | The resolver refuses any token whose `exp - iat` is over **15 minutes**, or that has no `iat` | A token made to last for years, which no later check in Keycloak can see |
 
@@ -283,7 +285,7 @@ U1 to U9 replayed the adapter's calls over HTTP; the Go code paths are proven by
 | **CI-A7** | Setup, invite, suspend, reactivate, cancel, promote, demote, two-person-off and host-application registration work as today, each also when interrupted and repeated | Regressions |
 | **CI-A8** | Upgrade: an old realm and database, with one setup half done, go through §9; that setup finishes with its original key, and has its row in `tenant_idp_settings` | Setup breaking for existing installations |
 | **CI-A9** | Both alerts fire in the Prometheus rule tests | Silent misuse |
-| **CI-A10** | The drift check finds each planted item of §9's table, one at a time, after the secret was replaced; passes on a fresh installation; sends Keycloak only reads. A failed read, an expired administrator token included, is reported as "not complete", never as drift or a pass. **A client registered with the old secret, then step 6: its old registration token is refused (401). A 10-year token made with the old rights is refused after step 6** | A check that passes too easily |
+| **CI-A10** | The drift check finds each planted item of §9's table, one at a time, after the secret was replaced; passes on a fresh installation; sends Keycloak only reads. A failed read, an expired administrator token included, is reported as "not complete", never as drift or a pass. **A client registered with the old secret, then step 6: its old registration token is refused (401). A 10-year token made with the old rights is refused after step 6 with the reason `kid`: its key is gone. The reason `lifetime` fails this test, because then the key wasn't replaced** | A check that passes too easily |
 | **CI-A11** | The resolver refuses a token with `exp - iat` of 15 minutes and 1 second, and one without `iat`; it accepts 15 minutes. Same for operator tokens | A long-lived token |
 
 **Existing tests to move in the same task:** `runtimeCreds` and `TestRuntimeAccountHasNoRealmOrIdPReach` in `internal/identitystack` name `nava-platform` and fail once it is retired. `TestPortalPoolSizing` pins 245.
@@ -307,7 +309,7 @@ CI-A1 covers acceptance point 2 of TICK-1731, CI-A2 and CI-A3 point 3. All run i
 
 ## 9. Upgrade (item 5)
 
-Existing realms don't change on import, so `tools/realm-upgrade` gains the options named below. The options of steps 2 and 5 are safe to repeat. Repeating those of step 6 is safe too, but signs everyone in again.
+Existing realms don't change on import, so `tools/realm-upgrade` gains the options named below. The options of steps 2 and 5 are safe to repeat. Repeating those of step 6 is safe too, but everyone has to sign in again.
 
 | Step | What | If you stop here |
 |---|---|---|
@@ -315,36 +317,39 @@ Existing realms don't change on import, so `tools/realm-upgrade` gains the optio
 | 1 | Set `max_connections` to 300 and restart PostgreSQL. Create the roles `nava_directory` and `nava_drift` and the PgBouncer entry, **then** run the migrations, because a policy can't name a missing role. This only adds rights | The old release works |
 | 2 | `realm-upgrade --directory-account`: **add** `manage-organizations`, and the `nava-directory` audience in the operators' realm. Refuses if the role is missing | The old release works |
 | 3 | Start `nava-directory` | Nothing calls it yet |
-| 4 | **Stop** the old `nava-onboard`, then start the new one without the three old settings. Two at once could fill the 8 database connections and leave every setup waiting | Interrupted setups resume with their original key |
+| 4 | Deploy the new release. **Stop** the old `nava-onboard`, then start the new one without the three old settings: two at once could fill the 8 database connections and leave every setup waiting. Restart `nava-core` on the new release. **From here the 15-minute token limit is live** in all three services that check tokens (`nava-directory` has it from step 3). It must be live before the realm keys are replaced in step 6 | Interrupted setups resume with their original key |
 | 5 | `realm-upgrade --retire-manage-realm`: remove `manage-realm`, disable `nava-platform`. Both work at once. Refuses unless step 2 is done | Rolling back to the old release now needs both restored first |
-| 6 | Replace everything the old service held or could have made, in the order of "Step 6 in detail" below | **Until step 7 passes, the installation counts as not upgraded** |
-| 7 | **Wait 5 minutes, then run the drift check until it passes.** Before the wait is over, a token from the old secret can still plant accounts | An earlier takeover may still have a way in |
-| 8 | Next release: migration `record_index_fields_slot_revoke` takes `UPDATE (slot)` from `nava_app` | `nava_app` keeps a right it no longer uses |
+| 6 | Replace everything the old service held or could have made, in the order of "Step 6 in detail" below | **Until step 8 has passed, the installation counts as not upgraded** |
+| 7 | **Run the drift check until it passes.** Tenants whose IdP isn't recorded yet are listed as "not recorded"; at this step alone they don't count as findings | An earlier takeover may still have a way in |
+| 8 | Record the IdP of each tenant that existed before the upgrade, then **run the check once more, with no exception.** This pass ends the upgrade. With no such tenant, step 7 is already that pass | A rewritten IdP may still be in place |
+| 9 | Next release: migration `record_index_fields_slot_revoke` takes `UPDATE (slot)` from `nava_app` | `nava_app` keeps a right it no longer uses |
 
 An earlier run of the check, after step 5, is useful for finding problems but doesn't count.
 
 ### Step 6 in detail
 
-The order matters. The keys come last, or an attacker who still has access could get a long-lived token signed with the new key.
+The order matters. An access token made with the old secret works for up to 5 more minutes. In that time its holder could register a client with a long token lifetime, get a token signed with a **new** key, and delete the client again. The check would find nothing. So the wait comes first, and the keys after it.
 
 1. **Secret and passwords.** Replace the `nava-onboarding` secret and the passwords of `nava_app`, `nava_onboard` and `nava_tenant_list`, because the old service held all four. Restart `nava-directory`, `nava-onboard` and `nava-core` with the new values.
-2. **Registration tokens.** Replace the registration access token of every client: `POST /clients/{id}/registration-access-token` as Keycloak's administrator, then discard the answer. A token from an earlier registration otherwise keeps changing its client after every secret is replaced.
-3. **Realm keys, last.** Replace all four generated keys of the realm `nava` and delete the old ones. Then restart `nava-core` and every other service that checks `nava` tokens, because they cache the old key. Everyone signs in again. A token signed before this step stops working, whatever its lifetime.
+2. **Wait 5 minutes,** until every token made with the old secret has expired.
+3. **Registration tokens.** Replace the registration access token of every client: `POST /clients/{id}/registration-access-token` as Keycloak's administrator, then discard the answer. A token from an earlier registration otherwise keeps changing its client after every secret is replaced.
+4. **Realm keys.** Replace all four generated keys of the realm `nava` and delete the old ones. Then restart `nava-core` and every other service that checks `nava` tokens, because they cache the old key. Everyone signs in again. A token signed before this step stops working, whatever its lifetime.
+5. **End all sessions:** `POST /admin/realms/nava/logout-all`. A test showed that this ends them. That replacing the other three keys does so too is not tested.
 
-Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-upgrade` does parts 2 and 3 as `--replace-registration-tokens` and `--replace-realm-keys`.
+Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-upgrade` does parts 3 to 5 as `--replace-registration-tokens`, `--replace-realm-keys` and `--end-sessions`.
 
-**If step 7 finds a changed lifetime or a planted client:** clean up, do part 3 again, then rerun the check.
+**If the check finds a changed lifetime, or a planted client, account, password or IdP:** clean up, repeat parts 3 to 5, then rerun the check. Whoever used it may have made tokens or sessions with the new keys.
 
 ### What it interrupts
 
 - The PostgreSQL restart in step 1 interrupts all customers for its duration. Do it in a maintenance window.
 - Setup is unavailable only while `nava-onboard` restarts (steps 4 and 6) and while `nava-directory` restarts in step 6. Operators see 503 and repeat the request.
-- **Step 6 also touches customers:** `nava-core` restarts, and everyone signs in again. No production installation exists yet, so today this affects development only.
+- **Steps 4 and 6 also touch customers:** `nava-core` restarts, and in step 6 everyone signs in again. No production installation exists yet, so today this affects development only.
 - The realm files in `deploy/keycloak` and `deploy/compose/keycloak/import` get the final state, for new installations.
 
-### The drift check (step 7)
+### The drift check (steps 7 and 8)
 
-`nava-directory check-drift` is a one-shot command in its own container. It **only reads** Keycloak and never repairs. It prints each finding and exits 1. If any read fails it says "not complete" and exits 2, never a pass.
+`nava-directory check-drift` is a one-shot command in its own container. It **only reads** Keycloak and never repairs. It prints each finding and exits 1. If the only thing missing is IdP records, it lists those tenants and exits 3. If any read fails it says "not complete" and exits 2, never a pass.
 
 **Credentials: Keycloak's administrator, typed in by the person who runs it.** That is the same password `tools/realm-upgrade` already uses.
 
@@ -370,7 +375,7 @@ Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-u
 **What each tenant's IdP is compared with:**
 
 - **New tenants:** setup writes the settings (D10). `nava_onboard` can write that row only while the tenant is `provisioning`, and nobody can change it. A later takeover therefore can't adjust the record to match a rewritten IdP. The platform log was not usable for this: `nava_onboard` can add false entries to it for live tenants.
-- **Tenants that exist before the upgrade:** nothing trustworthy exists to compare with, so a person confirms the settings once. The command prints the settings with a fingerprint. `--record-idp` requires that fingerprint, reads the IdP again, and refuses if it differs. The first record is made only after step 7's 5-minute wait. The customer reads the client ID, issuer, addresses and certificates **from their own login system**, through a contact we already had, not one taken from the platform. The operator compares them with ours. The same applies when a customer changes its IdP later.
+- **Tenants that exist before the upgrade:** nothing trustworthy exists to compare with, so a person confirms the settings once. The command prints the settings with a fingerprint. `--record-idp` requires that fingerprint, reads the IdP again, and refuses if it differs. The first record is made only after step 7 has passed. The customer reads the client ID, issuer, addresses and certificates **from their own login system**, through a contact we already had, not one taken from the platform. The operator compares them with ours. The same applies when a customer changes its IdP later.
 - **The command:** `check-drift --record-idp <tenant> --fingerprint <value> --reference <ticket>`. It never stores anything without being asked. No production installation exists, so today this affects development only.
 - **The client secret isn't compared.** Keycloak hides it. Changing only that breaks the tenant's sign-in; it can't forge one.
 
@@ -382,9 +387,9 @@ For a suspected takeover of `nava-onboard` or `nava-directory`:
 
 1. Stop both. Setup, cancel and registration stop; customers are not affected.
 2. End all operator sessions in `nava-operators`. A copied session otherwise renews for up to 10 hours.
-3. Replace the secrets and database passwords the process held. Replace the registration access token of every client: `POST /clients/{id}/registration-access-token` as Keycloak's administrator, then discard the answer. A token from an earlier registration otherwise keeps changing its client after every secret is replaced. **Last, replace the realm keys** as in step 6 of the upgrade, part 3.
-4. Wait 5 minutes. Run the drift check, remove each finding by hand, and repeat until it passes. If a finding was a changed lifetime or a planted client, replace the realm keys again first.
-5. End all customer sessions in `nava`, because one started with a planted password or a rewritten IdP can also last 10 hours. `POST /admin/realms/nava/logout-all` does it; access tokens already issued work for up to 5 more minutes.
+3. Replace the secrets and database passwords the process held. **Wait 5 minutes.** Then do parts 3 to 5 of the upgrade's step 6: replace the registration access token of every client, replace the realm keys, end all sessions.
+4. Run the drift check, remove each finding by hand, and repeat until it passes. If a finding was a changed lifetime, or a planted client, account, password or IdP, repeat parts 3 to 5 first.
+5. End all customer sessions in `nava` once more, because one started with a planted password or a rewritten IdP can also last 10 hours. `POST /admin/realms/nava/logout-all` does it; access tokens already issued work for up to 5 more minutes.
 6. Ask each tenant's administrator to confirm the members of its administrators group, its integration accounts and any support session in its log. For every tenant set up, or whose IdP was recorded, during the suspected period, confirm the IdP settings with the customer again. That record may be the attacker's own.
 7. Start both again.
 
@@ -407,13 +412,13 @@ ADR-016 rejected "a new service" for the operator pages because it added no isol
 
 ## 11. What is left (item 4)
 
-**The register keeps today's ratings until step 7 has passed on the installation.** Accepting this ADR lowers nothing. AR-TICK-1479-01 is High today and the owner hasn't accepted it.
+**The register keeps today's ratings until step 8 has passed on the installation.** Accepting this ADR lowers nothing. AR-TICK-1479-01 is High today and the owner hasn't accepted it.
 
-**New text for AR-TICK-1479-01** (Medium after step 7, agreed by Security with these texts):
+**New text for AR-TICK-1479-01** (Medium after step 8, agreed by Security with these texts):
 
 > A takeover of `nava-onboard` can't read or write tickets with the passwords it holds, with one exception: **for a tenant with a live support grant, it can open a session and read the approved ticket types until the grant ends; the tenant sees each read in its log.** No operator needs to be signed in for that. For any tenant it can read names, domains, state, entity types, first access rules during setup, administrator ids and the operators' log; suspend, reactivate, change limits and field indexes, and turn off the two-person rule. It can file support requests, which need the tenant's approval, and add false entries to the operators' log. It controls any tenant set up during the takeover. **If an operator signs in during the takeover,** it can copy that session and act as the operator for up to 10 hours, even after the page is closed, unless the session is ended in Keycloak. That includes registering an integration account for a live tenant (alerted: `IntegrationAccountBound`). The account reaches tickets only once the tenant's administrator enables it, and gets no more groups after that.
 
-**New text for AR-030** (Medium after step 7, agreed by Security):
+**New text for AR-030** (Medium after step 8, agreed by Security):
 
 > `nava-directory` alone holds the `nava-onboarding` secret: `manage-organizations`, `manage-identity-providers`, `manage-users`, `create-client`, `view-clients`. No service account holds `manage-realm`, so none can add a signing key (Keycloak's own administrator still can). A takeover of `nava-directory`, or its secret, can still make a false sign-in, by resetting a password or rewriting an IdP, **and can create accounts holding the same rights, which outlive a replaced secret; the drift check detects them.** It has no published port, no web page and no write access to the database. Only `nava-onboard` can reach it, and it accepts only a fixed list of calls with an operator's token. `nava-groupsync` keeps `manage-users`. **Before the first production customer,** the alerts must reach a person.
 
