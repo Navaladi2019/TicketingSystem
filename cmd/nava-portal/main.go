@@ -1,6 +1,6 @@
 // Command nava-portal is the sign-in service of outside users (ADR-017 D4): it
-// serves /portal on every tenant's support address, emails codes and starts
-// sessions. It connects as nava_portal, which cannot read a ticket, and it is
+// serves /portal on every tenant's support address, emails codes, signs people
+// in through their own company and starts sessions. It connects as nava_portal, which cannot read a ticket, and it is
 // the only process with NAVA_PORTAL_CODE_KEY. nava-core serves the rest of the
 // address (/api/v1) and checks the sessions.
 //
@@ -35,6 +35,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/portal"
+	"github.com/Navaladi2019/TicketingSystem/internal/portal/oidc"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalbundle"
 )
 
@@ -83,6 +84,9 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	if cfg.Portal.Rules.OriginScheme == "http" {
 		log.WarnContext(ctx, "NAVA_PORTAL_ORIGIN_SCHEME is http; never set this in production")
 	}
+	if len(cfg.DevIdPHosts) > 0 {
+		log.WarnContext(ctx, "NAVA_PORTAL_DEV_IDP_HOSTS is set; never set this in production")
+	}
 	log.InfoContext(ctx, "nava-portal listening", slog.String("addr", cfg.Addr), slog.String("admin_addr", cfg.AdminAddr))
 
 	stopCtx, stopAll := context.WithCancel(ctx)
@@ -106,10 +110,11 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 }
 
 type service struct {
-	pool    *pgxpool.Pool
-	queue   *mail.Queue
-	monitor *health.Monitor
-	handler http.Handler
+	pool      *pgxpool.Pool
+	queue     *mail.Queue
+	monitor   *health.Monitor
+	companies portal.Companies
+	handler   http.Handler
 }
 
 // build wires the service. It connects to nothing: /readyz reports the
@@ -125,6 +130,10 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 	}
 	s := &service{}
 	s.queue, err = mail.NewQueue(relay, mail.QueueOptions{AlertPerDay: cfg.MailAlertPerDay, Log: log, Meter: tel.MeterProvider})
+	if err != nil {
+		return nil, err
+	}
+	s.companies, err = newCompanies(tel, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +176,33 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		Pool:       s.pool,
 		Hosts:      cfg.Portal.Rules,
 		SessionKey: cfg.Portal.Key, CodeKey: code, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,
-		Mail: s.queue, Registry: reg, Log: log, Telemetry: tel,
+		Mail: s.queue, Companies: s.companies, Registry: reg, Log: log, Telemetry: tel,
 	})
 	return s, err
+}
+
+// newCompanies is the adapter to connected companies. Their addresses come from
+// outside, so its client reaches public ones only; the one exception is the
+// local stack's stand-in company.
+func newCompanies(tel *telemetry.Telemetry, cfg config.PortalService) (portal.Companies, error) {
+	secrets, err := oidc.OpenSecrets(cfg.ClientSecretsDir)
+	if err != nil {
+		return nil, fmt.Errorf("NAVA_PORTAL_CLIENT_SECRETS_DIR: %w", err)
+	}
+	client, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	if err != nil {
+		return nil, err
+	}
+	o := oidc.Options{Client: client, Secrets: secrets}
+	if len(cfg.DevIdPHosts) > 0 {
+		if o.DevClient, err = telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{}); err != nil {
+			return nil, err
+		}
+		for _, h := range cfg.DevIdPHosts {
+			o.DevHosts = append(o.DevHosts, oidc.DevHost(h))
+		}
+	}
+	return oidc.New(o)
 }
 
 // newPool opens the pool lazily, so a database that is down shows on /readyz

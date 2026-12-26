@@ -65,6 +65,24 @@ Publish SPF and DKIM for the sender's domain, or codes land in spam. The relay s
 
 A mail is sent after the visitor has the answer. A failed mail is not retried, and mails still queued when the service stops are lost: the visitor asks for a new code after a minute.
 
+## 5. Secrets of connected companies
+
+Needed only when a company you connect gives you a client secret ([company-connections.md](company-connections.md)). Set `NAVA_PORTAL_CLIENT_SECRETS_DIR` to a directory with one folder per tenant and one file per secret:
+
+```
+<directory>/<tenant id>/<client_secret_ref>
+```
+
+The file holds the secret and nothing else; one line break at its end is ignored. The tenant id is in lower case.
+
+- **Add the file first,** to every copy of `nava-portal`, readable only by the user it runs as. Then connect the company. The API accepts a name that has no file, so **try one sign-in after you connect a company.**
+- **To change a secret,** add a file with a new name, then `PUT` that name on the connection. Delete the old file once every copy uses the new one. Overwriting the file works too, but leaves no audit entry, and copies may switch at different times.
+- **Never link one tenant's folder or files to another's.** The service refuses it: the tenant's folder must be a real folder, and a link inside it may lead only to a file in the same folder. A Kubernetes secret mounted as the tenant's folder is laid out that way, and works.
+- **When you remove a tenant,** delete its folder.
+- **Back the files up separately.** Restoring the database does not bring them back.
+
+Files are read at each sign-in, so a new one needs no restart. If the directory itself is missing, the service does not start.
+
 ## Other settings
 
 | Setting | Default | Meaning |
@@ -75,6 +93,7 @@ A mail is sent after the visitor has the answer. A failed mail is not retried, a
 | `NAVA_PORTAL_NEW_CODES_PER_DAY` | 2000 | codes one tenant sends in a UTC day to addresses it does not know yet. A tenant can only lower it |
 | `NAVA_PORTAL_MAIL_ALERT_PER_DAY` | 20000 | warn past this many mails in a UTC day. It stops nothing |
 | `NAVA_PORTAL_ORIGIN_SCHEME`, `NAVA_PORTAL_ORIGIN_PORT` | `https`, empty | development only |
+| `NAVA_PORTAL_DEV_IDP_HOSTS` | empty | development only: `host[:port]=host:port` of a stand-in company. The service refuses to start with it unless the pages are `http` |
 
 The limit of 20 requests a second and the mail alert are counted in each process. With two copies of `nava-portal`, each has its own.
 
@@ -85,6 +104,9 @@ The limit of 20 requests a second and the mail alert are counted in each process
 | `nava_mail_messages_total{result="failed"}` rises; log `mail not sent` | the relay refuses or cannot be reached. Nobody new can sign in, and visitors are not told |
 | `nava_mail_messages_total{result="dropped"}` rises | the queue of 1,000 is full: the relay is too slow |
 | log `more mails today than the alert level` | unusual volume. `external_code_day` holds each tenant's count for the day |
+| log `the client secret of a company connection cannot be read` | the file is missing or empty, leads out of the tenant's folder, or cannot be read by the service's user. Nobody at that company can sign in |
+| log `company sign-in refused` | one company sign-in did not go through; `reason` says why (below) |
+| log `api error` with `lock timeout` on `/portal/code/verify` | an administrator's change held a tenant's rules for more than 2 seconds. The visitor was asked to try again |
 | `/readyz` is 503 | the database cannot be reached, or the role is wrong. Until the right role has been confirmed once, every visitor gets a 500 and the log names the role |
 
 Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `result`. No log line holds an address, a code or a cookie.
@@ -92,6 +114,23 @@ Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `r
 "I got no code": the page gives everyone the same answer on purpose, so it cannot say why. Check the relay's log first. Then check the tenant's settings: a blocked domain, a disabled person or company, registration by invitation only, or the day's limit. One address gets at most one code a minute and ten in 24 hours.
 
 To let people at one company sign in with their work account: [company-connections.md](company-connections.md).
+
+### Why a company sign-in was refused
+
+The page never says why. The log line `company sign-in refused` has `tenant_id`, `connection_id`, `reason` and sometimes `cause`; it never holds an address, a token or anything the company sent.
+
+| `reason` | Meaning |
+|---|---|
+| `state` | the attempt is unknown, already used, older than ten minutes, from another browser, or came back for another connection |
+| `company_error` | the company's page sent the person back with an error, for example because they pressed Cancel |
+| `token` | the company's answer failed a check; `cause` names it. Also when the connection's issuer or client id was changed while the person was at the company (`company_error` if the company names its old issuer in its answer) |
+| `connection_off` | the connection, its customer company or company sign-in is off, or the connection's issuer or client id was changed during the callback itself |
+| `domain` | the person's mail domain is not accepted there, or is blocked |
+| `person` | the person is disabled, or nobody we know and new people are not let in |
+| `consent` | the tenant's consent text changed meanwhile |
+| `unreachable` | the company's system did not answer or gave settings we can't use, or the tenant's rules were being changed for more than 2 seconds |
+
+After a failure we ask that company's system again 30 seconds later at the earliest. Its settings and keys are kept for up to an hour.
 
 ## On a developer's machine
 

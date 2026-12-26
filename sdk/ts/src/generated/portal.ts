@@ -54,8 +54,11 @@ export interface paths {
         put?: never;
         /**
          * Ask for a sign-in code by email
-         * @description The answer is the same for every address, whether or not a mail goes
-         *     out. A code lives ten minutes and works only in the browser that asked.
+         * @description 200 when the address's domain belongs to a customer company with its own
+         *     sign-in: open `GET /portal/sso/start` with that connection. It depends
+         *     on the domain only, never on the person, and no mail goes out. Every
+         *     other address gets the same 202, whether or not a mail goes out. A code
+         *     lives ten minutes and works only in the browser that asked.
          */
         post: operations["requestPortalCode"];
         delete?: never;
@@ -75,6 +78,51 @@ export interface paths {
         put?: never;
         /** Sign in with the emailed code */
         post: operations["verifyPortalCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/sso/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Go to a company's own sign-in page
+         * @description For a button, a typed address and a direct link. It reads only
+         *     `connection`; any other parameter is ignored, and it never takes an
+         *     address to return to.
+         */
+        get: operations["startPortalCompanySignIn"];
+        put?: never;
+        /** Go on to the company's sign-in page from the consent page */
+        post: operations["continuePortalCompanySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/sso/callback/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Come back from a company's sign-in page
+         * @description The address a company registers for its connection. It reads `state`,
+         *     `code`, `error` and `iss` from the query, as OpenID Connect sends them;
+         *     they are not declared, so that no wrong one is answered with a 400.
+         */
+        get: operations["finishPortalCompanySignIn"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -111,8 +159,10 @@ export interface components {
             /** @description A notice the tenant posts itself; empty for none. */
             banner: string;
             emailed_code: boolean;
+            /** @description The tenant's own setting. It does not say whether a connection exists. */
+            company_sign_in: boolean;
             guest: boolean;
-            /** @description Company sign-ins the tenant lists. Empty until S71. */
+            /** @description The company sign-ins the tenant lists; empty when `company_sign_in` is false. */
             sign_in_buttons: components["schemas"]["PortalSignInButton"][];
         };
         PortalConsent: {
@@ -132,6 +182,19 @@ export interface components {
             email: string;
             puzzle: string;
             solution: string;
+        };
+        PortalConnection: {
+            /** @description The id `GET /portal/sso/start` takes. */
+            connection: string;
+        };
+        PortalCompanyStart: {
+            /** @description A missing, malformed, unknown or disabled one gives the address of `/portal/company/failed`. */
+            connection?: string;
+            /** @description The version of the consent text the person accepted, if the tenant has one. */
+            consent_version?: string;
+        };
+        PortalLocation: {
+            location: string;
         };
         PortalVerifyRequest: {
             email: string;
@@ -241,6 +304,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The address's domain signs in through this connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalConnection"];
+                };
+            };
             /** @description Accepted. Says nothing about the address. */
             202: {
                 headers: {
@@ -320,6 +392,118 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            /**
+             * @description `retry_later`: the tenant's administrator is changing its rules. No
+             *     try is used. Send the same request again after `Retry-After`.
+             */
+            503: {
+                headers: {
+                    /** @description Seconds to wait. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startPortalCompanySignIn: {
+        parameters: {
+            query?: {
+                /** @description The connection's id. A missing, malformed, unknown or disabled one goes to `/portal/company/failed`. */
+                connection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description To the company's page; or to `/portal/company/consent?connection=<id>`
+             *     when the tenant has a consent text, `/portal/company/failed` when the
+             *     connection can't be used, or
+             *     `/portal/company/unreachable?connection=<id>` when the company can't
+             *     be reached.
+             */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    continuePortalCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalCompanyStart"];
+            };
+        };
+        responses: {
+            /** @description Where to go next. The same addresses as the GET, without the consent page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalLocation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description `consent_required`: send the current consent version. The same whatever the connection. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    finishPortalCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description To `/portal/company/done`, with the session cookie; to
+             *     `/portal/company/pending`, with none; to `/portal/company/failed` for
+             *     every refusal, which never says why; or to
+             *     `/portal/company/unreachable?connection=<id>`.
+             */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

@@ -17,6 +17,14 @@ services:
       NAVA_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-ZGV2LW9ubHktcG9ydGFsLXNlc3Npb24ta2V5LTAwMDE=}
 
+  # The stand-in company (docs/quality/x1a-first-routed-record.md) signs people
+  # in at http://localhost:18081/realms/standin-company, which nava-portal
+  # reaches as keycloak:8080. Development only: nava-portal refuses to start
+  # with this unless its own pages are http.
+  nava-portal:
+    environment:
+      NAVA_PORTAL_DEV_IDP_HOSTS: "localhost:${KEYCLOAK_PORT:-18081}=keycloak:8080"
+
   # So a new tenant gets a support address this proxy serves.
   nava-onboard:
     environment:

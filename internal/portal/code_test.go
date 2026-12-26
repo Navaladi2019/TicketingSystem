@@ -83,13 +83,13 @@ func TestReadAddress(t *testing.T) {
 
 func TestBrowserToken(t *testing.T) {
 	t.Parallel()
-	v, hash := newBrowser()
-	if got, ok := browserHash(v); !ok || got != hash {
-		t.Errorf("browserHash(newBrowser) = %x, %v, want %x", got, ok, hash)
+	v, hash := newToken()
+	if got, ok := tokenHash(v); !ok || got != hash {
+		t.Errorf("tokenHash(newBrowser) = %x, %v, want %x", got, ok, hash)
 	}
 	for _, bad := range []string{"", "x", v + "A", v[:len(v)-1] + "!"} {
-		if _, ok := browserHash(bad); ok {
-			t.Errorf("browserHash(%q) accepted", bad)
+		if _, ok := tokenHash(bad); ok {
+			t.Errorf("tokenHash(%q) accepted", bad)
 		}
 	}
 	c := browserCookie(v)

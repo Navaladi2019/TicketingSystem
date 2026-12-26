@@ -237,7 +237,7 @@ func newEnv(t *testing.T, change ...func(*Options)) *env {
 		Pool:       rolePool(t, as("nava_portal")),
 		Hosts:      portalhost.Rules{Domain: "portal.test", TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.9.0.0/16")}},
 		SessionKey: session, CodeKey: testCodeKey(t, "c"), PuzzleBits: testBits, NewCodesPerDay: 2000,
-		Mail: e.mail, Registry: reg, Log: slog.New(slog.NewJSONHandler(e.log, nil)), Telemetry: tel,
+		Mail: e.mail, Companies: testCompanies(t, guardedClient(t), ""), Registry: reg, Log: slog.New(slog.NewJSONHandler(e.log, nil)), Telemetry: tel,
 	}
 	for _, f := range change {
 		f(&e.opts)
@@ -325,7 +325,7 @@ func (e *env) rows(t *testing.T) string {
 	var b strings.Builder
 	for _, table := range []string{
 		"principals", "external_identity", "external_consent", "external_invitation",
-		"external_challenge", "external_code_day", "external_bot_proof", "external_session",
+		"external_challenge", "external_code_day", "external_bot_proof", "external_session", "external_login_state",
 	} {
 		sum := scalar[string](t, e, "SELECT count(*) || ' ' || coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') FROM "+table+" x")
 		b.WriteString(table + ": " + sum + "\n")

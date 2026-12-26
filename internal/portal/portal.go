@@ -67,6 +67,7 @@ type Options struct {
 	// lower it.
 	NewCodesPerDay int
 	Mail           Mailer
+	Companies      Companies
 	Registry       *problem.Registry
 	Log            *slog.Logger
 	Telemetry      *telemetry.Telemetry
@@ -87,8 +88,8 @@ var _ portalapi.ServerInterface = (*handler)(nil)
 // NewHandler returns the public handler of nava-portal.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Pool == nil || o.Hosts.Domain == "" || o.SessionKey.IsZero() || o.CodeKey.IsZero() || o.NewCodesPerDay < 1 ||
-		o.Mail == nil || o.Registry == nil || o.Log == nil || o.Telemetry == nil {
-		return nil, errors.New("portal: a pool, a portal domain, two keys, a daily limit, a mailer, a registry, a logger and telemetry are required")
+		o.Mail == nil || o.Companies == nil || o.Registry == nil || o.Log == nil || o.Telemetry == nil {
+		return nil, errors.New("portal: a pool, a portal domain, two keys, a daily limit, a mailer, the companies, a registry, a logger and telemetry are required")
 	}
 	if o.PuzzleBits < 1 || o.PuzzleBits > maxPuzzleBits {
 		return nil, fmt.Errorf("portal: want 1 to %d puzzle bits", maxPuzzleBits)
@@ -109,7 +110,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		Middlewares:      []portalapi.MiddlewareFunc{contract.Middleware()},
 		ErrorHandlerFunc: contract.ErrorHandler,
 	})
-	return httpobs.Middleware(o.Log, o.Telemetry, h.edge(withPage(contract.Wrap(mux), o.Page, spec))), nil
+	return httpobs.Middleware(o.Log, o.Telemetry, h.edge(h.ssoReads(withPage(contract.Wrap(mux), o.Page, spec)))), nil
 }
 
 // pagePrefix is where the support page is, beside the API's own paths.
@@ -192,6 +193,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		h.Registry.Write(w, r, problem.ConsentRequired)
 	case errors.Is(err, errCode):
 		h.Registry.Write(w, r, problem.CodeRefused)
+	case lockTimedOut(err):
+		w.Header().Set("Retry-After", lockRetryAfter)
+		h.Registry.WriteError(w, r, h.Log, problem.RetryLater, err, slog.String("route", r.Pattern))
 	default:
 		h.Registry.WriteError(w, r, h.Log, problem.InternalError, err, slog.String("route", r.Pattern))
 	}
@@ -209,12 +213,19 @@ type site struct {
 // nava_portal the live hosts only.
 const resolveSQL = `SELECT tenant_id FROM portal_address WHERE host = $1`
 
+const (
+	lockTimeoutSQL = `SET LOCAL lock_timeout = '2s'`
+	lockRetryAfter = "2" // seconds
+)
+
 const siteSQL = `SELECT state = 'active', COALESCE(display_name, ''), now() FROM tenants WHERE id = $1`
 
 // inSite runs fn in a transaction of the tenant the request's host names. No
 // such tenant, one that is not active and one with outside access off are all
 // errNotFound. With locked, the tenant's outside-access rules hold still from
-// before they are read until the transaction ends.
+// before they are read until the transaction ends, and lockTimeoutSQL bounds
+// every wait for a lock in it: it holds one of a few database connections that
+// all tenants share.
 func (h *handler) inSite(r *http.Request, locked bool, fn func(ctx context.Context, tx pgx.Tx, s site) error) error {
 	ctx := r.Context()
 	host, _ := h.Hosts.Host(r)
@@ -227,6 +238,9 @@ func (h *handler) inSite(r *http.Request, locked bool, fn func(ctx context.Conte
 	}
 	return tenancy.InTenantTx(ctx, h.Pool, s.tenant, func(tx pgx.Tx) error {
 		if locked {
+			if _, err := tx.Exec(ctx, lockTimeoutSQL); err != nil {
+				return fmt.Errorf("portal: bound lock waits: %w", err)
+			}
 			if err := externalaccess.LockShared(ctx, tx, s.tenant); err != nil {
 				return err
 			}
@@ -252,7 +266,11 @@ func (h *handler) inSite(r *http.Request, locked bool, fn func(ctx context.Conte
 // GetPortalConfig implements GET /portal/config.
 func (h *handler) GetPortalConfig(w http.ResponseWriter, r *http.Request) {
 	var out portalapi.PortalConfig
-	err := h.inSite(r, false, func(_ context.Context, _ pgx.Tx, s site) error {
+	err := h.inSite(r, false, func(ctx context.Context, tx pgx.Tx, s site) error {
+		listed, err := buttons(ctx, tx, s)
+		if err != nil {
+			return err
+		}
 		out = portalapi.PortalConfig{
 			TenantName:     s.name,
 			SupportContact: s.settings.Support.Contact,
@@ -261,8 +279,9 @@ func (h *handler) GetPortalConfig(w http.ResponseWriter, r *http.Request) {
 			Consent:        portalapi.PortalConsent{Version: s.settings.Consent.Version, Text: s.settings.Consent.Text},
 			Banner:         s.settings.Banner,
 			EmailedCode:    s.settings.MethodOn(externalaccess.MethodEmail),
+			CompanySignIn:  s.settings.MethodOn(externalaccess.MethodOIDC),
 			Guest:          s.settings.MethodOn(externalaccess.MethodGuest),
-			SignInButtons:  []portalapi.PortalSignInButton{},
+			SignInButtons:  listed,
 		}
 		return nil
 	})
@@ -287,9 +306,11 @@ func (h *handler) GetPortalPuzzle(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, out)
 }
 
-// RequestPortalCode implements POST /portal/code. Whoever the address belongs
-// to, it runs the same statements, writes the same rows and gives the same
-// answer. Only the mail differs, and it is queued after the answer is sent.
+// RequestPortalCode implements POST /portal/code. An address whose domain leads
+// to a company's own sign-in is told so, whoever it belongs to (ADR-017-E3
+// E3-2). For every other address it runs the same statements, writes the same
+// rows and gives the same answer. Only the mail differs, and it is queued after
+// the answer is sent.
 func (h *handler) RequestPortalCode(w http.ResponseWriter, r *http.Request) {
 	var in portalapi.PortalCodeRequest
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -298,9 +319,12 @@ func (h *handler) RequestPortalCode(w http.ResponseWriter, r *http.Request) {
 	}
 	browserValue, hash, ok := browserOf(r)
 	if !ok {
-		browserValue, hash = newBrowser()
+		browserValue, hash = newToken()
 	}
-	var message *mail.Message
+	var (
+		message *mail.Message
+		company uuid.UUID
+	)
 	err := h.inSite(r, false, func(ctx context.Context, tx pgx.Tx, s site) error {
 		addr, ok := readAddress(in.Email)
 		if !ok {
@@ -313,6 +337,10 @@ func (h *handler) RequestPortalCode(w http.ResponseWriter, r *http.Request) {
 		if err := spendProof(ctx, tx, s.tenant, p); err != nil {
 			return err
 		}
+		var err error
+		if company, err = connectionOf(ctx, tx, s, addr); err != nil || company != uuid.Nil {
+			return err
+		}
 		code := newCode()
 		send, err := h.challenge(ctx, tx, s, addr, hash, code)
 		if send {
@@ -322,6 +350,10 @@ func (h *handler) RequestPortalCode(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		h.fail(w, r, err)
+		return
+	}
+	if company != uuid.Nil {
+		reply(w, http.StatusOK, portalapi.PortalConnection{Connection: company.String()})
 		return
 	}
 	http.SetCookie(w, browserCookie(browserValue))
@@ -381,7 +413,7 @@ func (h *handler) VerifyPortalCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.registered {
-		h.logSignIn(r.Context(), "outside user registered", tenant, out.principal, out.state)
+		h.logSignIn(r.Context(), "outside user registered", tenant, out.principal, externalaccess.MethodEmail, out.state)
 	}
 	status := portalapi.PortalSignIn{Status: portalapi.SignedIn}
 	if out.session == "" {
@@ -389,16 +421,16 @@ func (h *handler) VerifyPortalCode(w http.ResponseWriter, r *http.Request) {
 	} else {
 		http.SetCookie(w, portalcookie.Cookie(out.session))
 	}
-	h.logSignIn(r.Context(), "outside user signed in", tenant, out.principal, string(status.Status))
+	h.logSignIn(r.Context(), "outside user signed in", tenant, out.principal, externalaccess.MethodEmail, string(status.Status))
 	reply(w, http.StatusOK, status)
 }
 
 // logSignIn writes the line of ADR-017-E2 E2-2: never an address, a code or a
 // token.
-func (h *handler) logSignIn(ctx context.Context, msg string, tenant, principal uuid.UUID, result string) {
+func (h *handler) logSignIn(ctx context.Context, msg string, tenant, principal uuid.UUID, method, result string) {
 	h.Log.InfoContext(ctx, msg,
 		slog.String("tenant_id", tenant.String()), slog.String("principal_id", principal.String()),
-		slog.String("method", externalaccess.MethodEmail), slog.String("result", result))
+		slog.String("method", method), slog.String("result", result))
 }
 
 // LogoutPortal implements POST /portal/logout. Without a session of this
@@ -429,7 +461,7 @@ func browserOf(r *http.Request) (value string, hash [32]byte, ok bool) {
 	if len(cookies) != 1 {
 		return "", hash, false
 	}
-	hash, ok = browserHash(cookies[0].Value)
+	hash, ok = tokenHash(cookies[0].Value)
 	return cookies[0].Value, hash, ok
 }
 
