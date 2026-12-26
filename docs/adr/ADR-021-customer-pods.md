@@ -20,6 +20,8 @@ amends: "ADR-001 A.2 and A.3 (one Temporal namespace per pod; a restart kind; ne
 
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md), A1-5 and A1-6.** D7: user requests take the fence only for a tenant that is being moved, not on every transaction. The 5% speed gate (P5) is dropped.
 
+> **Amendment by [ADR-027](ADR-027-encrypted-connections-and-outage-alert.md) (PROPOSED 2026-12-26, TICK-39).** D1: each pod has its own server certificate authority, limited to its own names, besides Temporal's two. Not in force until accepted.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
 **What changes:** customers can be spread over several separate copies of the platform, and one customer can be moved to another copy while its running work continues there.
