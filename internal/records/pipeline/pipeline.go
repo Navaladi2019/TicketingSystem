@@ -219,6 +219,15 @@ type Command struct {
 	// causation audit entry as the origin and that entry's depth + 1, or
 	// depth 0 (a minted origin) for a job with none (a rollout job, D15).
 	ActorSystem string
+	// AfterLock, on an update only, runs in the write's transaction once the
+	// record is locked at ExpectedVersion and before anything is written
+	// (ADR-024 "Stop and retry"): a check that must hold until the write
+	// commits. A non-nil error stops the write, and Write returns that very
+	// error, not wrapped in *ErrAtVersion or ErrRetryable. It does not run
+	// for a replay by IdempotencyKey, nor for a write refused before it. It
+	// must not write to the record. Nil, the default, takes no extra lock
+	// and sends no extra statement.
+	AfterLock func(ctx context.Context, tx pgx.Tx) error
 }
 
 // Result is what a write produced.
