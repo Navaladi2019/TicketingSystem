@@ -1,0 +1,5 @@
+go test fuzz v1
+string("https://api.example.com/%2e%2e")
+string("/issues/{id}")
+string("1")
+string("")
