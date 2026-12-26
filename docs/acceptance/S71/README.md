@@ -2,7 +2,7 @@
 
 Story TICK-1506 · design [ADR-017](../../adr/ADR-017-outside-users.md) and [erratum E3](../../adr/ADR-017-E3-company-sign-in-steps.md) · plan [PLAN-017](../../delivery/plan-adr-017.md).
 
-**Result: not yet run on a fresh stack.** The workflow `acceptance-s71` runs it on the pull request.
+**Result: PASS**, 26 December 2026, on a fresh stack in GitHub Actions ([run 51915721226](https://github.com/Navaladi2019/TicketingSystem/actions/runs/51915721226), workflow `acceptance-s71`, PR #1472 at `b6d9deb09`). The API and browser tests pass, and S70's kit passes in the same run. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt), ending in `s71: PASS`.
 
 ## What you can now do
 
