@@ -263,6 +263,7 @@ func TestValidateOperation(t *testing.T) {
 		{"deadline 1", func(o *Operation) { o.DeadlineSeconds = 1 }, nil},
 		{"deadline 30", func(o *Operation) { o.DeadlineSeconds = 30 }, nil},
 		{"deadline 31", func(o *Operation) { o.DeadlineSeconds = 31 }, []Problem{{at + "deadline_seconds", RuleDeadlineOutOfRange}}},
+		{"deadline that overflows a Duration", func(o *Operation) { o.DeadlineSeconds = 1 << 55 }, []Problem{{at + "deadline_seconds", RuleDeadlineOutOfRange}}},
 		{"deadline -1", func(o *Operation) { o.DeadlineSeconds = -1 }, []Problem{{at + "deadline_seconds", RuleDeadlineOutOfRange}}},
 		{"query names", func(o *Operation) { o.Query = []string{"filter[a]", "$top", "é"} }, nil},
 		{"bad query names", func(o *Operation) { o.Query = []string{"", "a\nb", "\xff", "a", "a"} }, []Problem{

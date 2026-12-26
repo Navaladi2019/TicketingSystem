@@ -97,12 +97,22 @@ type Operation struct {
 // EffectiveRepeatMode returns the repeat mode, or the method's default when
 // none is set. A method that isn't known to be safe to repeat defaults to Once.
 func (o Operation) EffectiveRepeatMode() RepeatMode {
-	return ""
+	switch {
+	case o.RepeatMode != "":
+		return o.RepeatMode
+	case repeatableMethod(o.Method):
+		return Repeatable
+	default:
+		return Once
+	}
 }
 
 // Deadline returns the time limit of one attempt.
 func (o Operation) Deadline() time.Duration {
-	return 0
+	if o.DeadlineSeconds == 0 {
+		return DefaultDeadline
+	}
+	return time.Duration(o.DeadlineSeconds) * time.Second
 }
 
 // repeatableMethod reports whether HTTP defines a repeat of the method as
@@ -122,5 +132,17 @@ func repeatableMethod(method string) bool {
 // the caller handles scheme none, which has no credential, and a connection
 // whose credential is missing.
 func NeedsCredential(old, updated Definition) bool {
+	if old.BaseURL != updated.BaseURL {
+		return true
+	}
+	paths := make(map[string]string, len(old.Operations))
+	for _, op := range old.Operations {
+		paths[op.Key] = op.Path
+	}
+	for _, op := range updated.Operations {
+		if path, ok := paths[op.Key]; !ok || path != op.Path {
+			return true
+		}
+	}
 	return false
 }
