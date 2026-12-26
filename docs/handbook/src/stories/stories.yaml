@@ -658,7 +658,10 @@ stories:
   - id: S71
     issue: TICK-1506
     title: Customers sign in through their own company
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-27
+    verdict_comment: "TICK-1506 VERDICT: ACCEPTED; fresh-stack run 52006036217"
     bruno: S71
     evidence:
       - docs/acceptance/S71/README.md

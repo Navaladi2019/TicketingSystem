@@ -81,6 +81,15 @@ func TestWriteRefusesBadCommands(t *testing.T) {
 			c.Op, c.RecordID, c.ExpectedVersion, c.Transition = pipeline.OpUpdate, uuid.New(), 1, true
 			c.Data = map[string]any{"state": "x", "priority": 1}
 		},
+		// TICK-1676: only an update locks a stored record.
+		"after-lock hook on a create": func(c *pipeline.Command) {
+			c.AfterLock = func(context.Context, pgx.Tx) error { return nil }
+		},
+		"after-lock hook on a materialize": func(c *pipeline.Command) {
+			c.Op, c.RecordID, c.Actor, c.Source = pipeline.OpMaterialize, uuid.New(), system, pipeline.SourceSystem
+			c.ActorSystem = pipeline.ActorSchemaBackfill
+			c.AfterLock = func(context.Context, pgx.Tx) error { return nil }
+		},
 		"user write naming a source_ref": func(c *pipeline.Command) { c.SourceRef = new(uuid.NewString()) },
 	}
 	for name, mutate := range cases {
