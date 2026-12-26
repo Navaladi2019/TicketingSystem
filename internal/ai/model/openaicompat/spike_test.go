@@ -9,8 +9,8 @@ package openaicompat_test
 //
 // SPIKE_MODEL_KEY is an API key for a hosted server. The proxy sends it, never
 // the adapter, and no log line holds it. SPIKE_PAUSE_MS waits before each call,
-// for a server with a rate limit. SPIKE_MAX_CALLS skips what is left once that
-// many calls were made, for a server that costs money.
+// for a server with a rate limit. SPIKE_MAX_CALLS skips the rest of
+// TestSP1_02, whose length depends on the model, after that many calls.
 //
 // Without SPIKE_MODEL_URL it runs against the stub in spike_stub_test.go, which
 // proves the harness and nothing about a real server. A broken C2 rule fails a
@@ -114,6 +114,8 @@ type rig struct {
 	// edit changes the request the adapter wrote; reply changes the answer.
 	edit  func(body map[string]any)
 	reply func(e exchange) (int, []byte)
+	// calls, when set, counts the calls against SPIKE_MAX_CALLS.
+	calls *atomic.Int64
 	// sent receives a value when a request goes to the server.
 	sent chan struct{}
 
@@ -220,13 +222,10 @@ func (r *rig) request(prompt string, maxTokens int) model.ChatRequest {
 	}
 }
 
-// calls counts the requests of the whole run, for SPIKE_MAX_CALLS.
-var calls atomic.Int64
-
 // chat sends req and checks that the usage is the one the server reported.
 func (r *rig) chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
 	r.t.Helper()
-	if limit := os.Getenv("SPIKE_MAX_CALLS"); limit != "" && calls.Add(1) > int64(envInt(r.t, "SPIKE_MAX_CALLS", 1)) {
+	if limit := os.Getenv("SPIKE_MAX_CALLS"); r.calls != nil && limit != "" && r.calls.Add(1) > int64(envInt(r.t, "SPIKE_MAX_CALLS", 1)) {
 		r.t.Skipf("SPIKE_MAX_CALLS=%s is used up", limit)
 	}
 	r.mu.Lock()
@@ -387,10 +386,12 @@ func TestSP1_02_ToolRoundTrip(t *testing.T) {
 		schemaAll   = "A schema in every turn"
 		schemaAfter = "C schema after result" // tools alone in turn 1, then both
 	)
+	var calls atomic.Int64
 	sent := map[string][]map[string]any{} // the requests of each pattern's first run
 	for _, pattern := range []string{toolsOnly, schemaLast, schemaAll, schemaAfter} {
 		t.Run(pattern, func(t *testing.T) {
 			r := newRig(t)
+			r.calls = &calls
 			var called, answered int
 			n := runs(t)
 			for run := range n {
