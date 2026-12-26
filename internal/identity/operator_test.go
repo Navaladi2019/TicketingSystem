@@ -19,7 +19,7 @@ func TestOperatorLogsTheSubjectOnly(t *testing.T) {
 		"text": func(b *bytes.Buffer) slog.Handler { return slog.NewTextHandler(b, nil) },
 	} {
 		var buf bytes.Buffer
-		slog.New(handler(&buf)).Info("x", slog.Any("operator", op), slog.Any("pointer", &op))
+		slog.New(handler(&buf)).InfoContext(t.Context(), "x", slog.Any("operator", op), slog.Any("pointer", &op))
 		line := buf.String()
 		if strings.Count(line, "op-1") != 2 {
 			t.Errorf("%s: the subject is not logged: %s", name, line)
