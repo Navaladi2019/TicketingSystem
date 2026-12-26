@@ -18,6 +18,8 @@ supersedes: none
 
 **Changes on acceptance:** the status above, Annex A.4 (identity port), the Zitadel row in §4, the consequence line in §3, and CI-11. No decision changed.
 
+> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (ACCEPTED, 2026-12-26). A.3 gains two allow-listed policies for `nava_purge` on `app_connection_call`, both limited to rows older than 168 hours.
+
 > **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.
 
 > **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (ACCEPTED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies.
