@@ -43,14 +43,29 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
 
 ## Story independence
 
-- **Up to three stories may be open at once** (owner, 2026-12-26). The only files they may share are:
-  - new database migrations;
-  - permission and registration lists: `db/grants.yaml`, `db/audited-tables.yaml`, `db/tenant-tables.yaml`, the isolation registry and seed;
-  - API definitions: `api/` and the route registration in `internal/server`;
-  - generated files.
-- **The story that merges second** merges `main` into its branch first, orders its migrations after the ones already there, regenerates the generated files and reruns the full CI, isolation tests included. Security reviews stay as they are.
-- **Two open stories never change the same hand-written code.** When a plan or grooming splits work into stories, list the files and packages each story is expected to change. Check the lists for overlap before any story starts.
-- **A dependent story waits.** If story 2 needs story 1's code, or they share any file not listed above:
+- **Up to three stories may be open at once** (owner, 2026-12-26). They may share only the files in this table, and only as it says:
+
+  | Kind | Files | What a story may do there |
+  |---|---|---|
+  | Migrations | new files in `db/migrations/` | Add files |
+  | Permission lists | `db/grants.yaml`, `db/audited-tables.yaml`, `db/tenant-tables.yaml` (from S64), `internal/audit/subjects` | Add or change its own entries |
+  | Isolation lists | `internal/db/catalog/policy.go`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` | Add its own entries, nothing else (see below) |
+  | API definitions | `api/openapi.yaml`, `api/paths/`, `api/portal.openapi.yaml`, `api/errors.yaml`, `api/CHANGELOG.md` | Add or change its own operations, codes and lines |
+  | Error codes | `internal/platform/problem`: the constant, its line in `Codes()` and the count in the test | Add its own codes |
+  | Route registration | `internal/server/api.go`: only the lines that register the story's own routes, which are its entries in the body-refusal, idempotency-pattern and error-code lists | Add its own lines |
+  | Acceptance guide | `docs/acceptance/guide/build/collection.py`: only the import, the function and the `FOLDERS` entry of the story's own `kits_s<NN>.py` | Add its own lines |
+  | Handbook | `docs/handbook/src/stories/stories.yaml` | Add its own entry |
+  | Generated files | whatever a generator writes | Regenerate, never merge by hand |
+
+- **The isolation lists hold the accepted exceptions to tenant isolation,** so they have stricter rules:
+  - A story only adds its own entries. It never changes or removes another entry, and a merge conflict keeps both sides' entries.
+  - A story that must change or remove an existing entry needs a CTO ruling first, before another story that uses the same file is open beside it.
+  - `policy.go` and `registry.go` still need CTO sign-off as well as the security review (`docs/delivery/review-paths.yaml`).
+- **Never shared, because they switch checks off:** `db/global-tables.yaml` (a table listed there skips the tenant checks), `api/approved-breaking-changes.txt`, `api/integration-coverage-exempt.json` and `docs/acceptance/guide/build/coverage-exempt.json`. Only one open story may change each of them.
+- **The rest of `internal/server/api.go` is never shared.** It builds the sign-in and access checks.
+- **Every story that merges after another one** first merges `main` into its branch, orders its migrations after the ones already there, regenerates the generated files and reruns the full CI with the `ci:full` label. `ci:run` alone skips part of the database and stack tests. Security reviews stay as they are.
+- **Two open stories never change the same hand-written code.** When a plan or grooming splits work into stories, list the files and packages each story is expected to change. Check the lists for overlap before any story starts. If two stories need the same file, one story's part goes into `main` first as a standalone PR, or one story waits.
+- **A dependent story waits.** If story 2 needs story 1's code, or they share a file that the table doesn't allow and no standalone PR settles it:
   - keep story 2 in `backlog` with `Depends on: <story 1>`;
   - do not create its story branch until story 1 has merged into `main`;
   - then create it from the updated `main`.
@@ -60,10 +75,10 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
 
 Take the utmost care here. Before the story PR opens:
 
-1. Merge the current `main` into the story branch and resolve any conflict there, never on `main`. Re-run GitHub Actions on the result, including the tenancy-isolation tests: the story PR carries the `ci:run` label, so it runs every job the whole story diff needs (`gh workflow run ci --ref <story-branch>` does the same without a PR; TICK-563).
+1. Merge the current `main` into the story branch and resolve any conflict there, never on `main`. Re-run GitHub Actions on the result, including the tenancy-isolation tests: the story PR carries the `ci:run` label, so it runs every job the whole story diff needs (`gh workflow run ci --ref <story-branch>` does the same without a PR; TICK-563). If another story has merged into `main` since this story's branch was created, the PR also carries `ci:full`, which runs every database and stack test.
 2. The Principal Software Engineer reviews the whole story diff against `main`, not task by task. The Security & Multi-Tenancy Reviewer joins when the diff touches tenant data, auth or ACLs.
 3. The Quality, Testing & CI Advisor confirms that every job is green and that the story's acceptance kit passed on a fresh stack (`story-acceptance`).
-4. The story PR lists the files it changes and names those it shares with another open story. They may only be of the kinds listed under [Story independence](#story-independence).
+4. The story PR lists the files it changes and names those it shares with another open story. Each must be in the table under [Story independence](#story-independence), changed only as it says.
 
 Every task PR must already have merged into the story branch. Then the Technical Lead verifies the acceptance kit end-to-end on a fresh stack, posts `VERDICT: ACCEPTED` on the story, approves and merges the story PR (CI green, whole-story diff reviewed) and sets the story `done`. No `MergePr` label and no owner merge. On failure the Technical Lead posts `VERDICT: REJECTED` and creates a fix task per failure. Only the Technical Lead merges a story PR into `main`.
 

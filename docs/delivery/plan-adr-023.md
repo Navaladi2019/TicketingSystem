@@ -21,7 +21,7 @@ owner: Technical Lead
 | 2 | **TICK-1661 S85** | Technical Lead | Story: the store and the registry | | P23-01, S71 |
 | | TICK-1664 P23-02 | `postgres-dev` | Three tables, `nava_rekey`, grants, policies | D1, D3, D8, D14, D16 | story start |
 | | TICK-1665 P23-03 | `core-dev` | `Put`, `Replace`, `Delete`, `Load`; `nava-secrets`; CI-K1, K5, K6, K7, K10 | D5, D8, D10 to D13 | P23-01, P23-02 |
-| | TICK-1666 P23-04 | `backend-dev` | Public key files and pepper in `nava-core`; secret-bearing routes; CI-K4 (part), CI-K8 | D3, D7 | P23-01 |
+| | TICK-1666 P23-04 | `backend-dev` | Public key files and pepper in `nava-core`; secret-bearing routes; CI-K4 (part), CI-K8. **Standalone PR into `main`** (2026-12-26) | D3, D7 | P23-01, S71 |
 | | TICK-1667 P23-05 | `backend-dev` | Catalogue, webhook port, `webhook.generic`, `/api/v1/adapters`, upgrade check; CI-A1 to A4 | D15 to D17, D19 | P23-02 |
 | | TICK-1668 P23-06 | `qa` | Stack, key-mount check, runbook, kit | D9 (2) | P23-03 to P23-05 |
 | | TICK-1669 P23-07 | Technical Lead | Handbook update | | all above |
@@ -129,7 +129,7 @@ The exact text is in the task that produces it; this table says who relies on it
 |---|---|
 | **D-23-1** | **Two stories, split by who can try them:** S85 by an operator and an admin, S86 by an admin with a model. The store and the registry share one story, because both change the same database and API files and S34 needs both. Two stories would run one after the other, with a second kit and handbook round. |
 | **D-23-2** | **P23-01 starts now, outside any story,** as TICK-1316 did (branching exception "task with no parent story"). It is pure code in a new package, and an error there is the hardest to repair later. |
-| **D-23-3** | **Replaced 2026-12-26** (vknavaladi, up to three open stories, `branching-strategy.md`): S85 starts when S71 is merged, beside S72 and S36, and no longer waits for S80. Before: **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
+| **D-23-3** | **Replaced 2026-12-26** (vknavaladi, up to three open stories, `branching-strategy.md`): S85 starts after S71 is merged, beside S72 and S36, under the conditions in "S85 beside S72 and S36" below. It no longer waits for S80. Before: **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
 | **D-23-4** | **S86 waits for S38,** although ADR-023 says that customer keys need only the store. Before S38 no workflow step calls a model, so nobody could see the key work. S86 is a new story, not part of S37, so milestone 1 doesn't wait for S85. **Changed 2026-12-26** (vknavaladi, cloud models first; PLAN-013 D-13-17): S86 now comes before S40, so milestone 1 does wait for S85 and S86. |
 | **D-23-5** | **`tenant_adapter` gets an `id` column** that RFC-049 §5 doesn't list. The audit check at commit needs a uuid that names the row. The key stays `(tenant_id, adapter_key)`. |
 | **D-23-6** | **`webhook.generic` is built in S85, not in TICK-1319.** The suite needs a real adapter, and the kit something to switch on. The start-up rule of D15a sits in the registry, with its unit test there; CI-D9 stays S34's, run against `nava-inbound` in TICK-1319. |
@@ -147,8 +147,24 @@ The exact text is in the task that produces it; this table says who relies on it
 | Story | Files and packages |
 |---|---|
 | P23-01 | `internal/secret/**` (new) |
-| S85 | `db/migrations/*`, `db/grants.yaml`, `db/audited-tables.yaml`, `internal/db/catalog/**`, `internal/audit/subjects/**`, `internal/tenancy/isolation/**`, `internal/secret/**`, `cmd/nava-secrets/**` (new), `internal/adapter/**` (new), `internal/preupgrade/**`, `internal/platform/{config,idempotency}/**`, `internal/server/adapters*.go` and routes, `cmd/nava-core/**`, `api/**`, `sdk/ts/**`, `deploy/compose/**`, `.github/workflows/ci.yml`, `docs/operator/**`, `docs/acceptance/S85/**` |
+| S85 | `db/migrations/*`, `db/grants.yaml`, `db/audited-tables.yaml`, `internal/db/catalog/**`, `internal/audit/subjects/**`, `internal/tenancy/isolation/**`, `internal/secret/**`, `cmd/nava-secrets/**` (new), `internal/adapter/**` (new), `internal/preupgrade/**`, `internal/platform/{config,idempotency}/**`, `internal/server/adapters*.go` and routes, `cmd/nava-core/**`, `api/**`, `sdk/ts/src/generated/**`, `compose.yaml`, `deploy/compose/**`, `.github/workflows/ci.yml`, `docs/operator/**`, `docs/acceptance/S85/**` |
 | S86 | `db/migrations/*`, `db/grants.yaml`, `internal/db/catalog/**`, `internal/adapter/**`, `internal/ai/model/**`, `internal/ai/settings/**`, the model-call activity from S38, `internal/server/ai_models*.go`, `cmd/nava-worker/**`, `api/**`, `sdk/ts/**`, `deploy/compose/**`, `docs/acceptance/S86/**` |
+
+### S85 beside S72 and S36
+
+Compared on 2026-12-26 from the task texts, `main` and S71's branch. S72 is guest tickets, S36 is workflow positions. Files that `branching-strategy.md` lets stories share as they are aren't repeated here.
+
+| Files | Changed by | How it is settled |
+|---|---|---|
+| `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
+| `internal/server/api.go`, outside route registration | S72 (P17-17d: the claim limit), S85 (P23-04: the idempotency middleware) | P23-04 goes into `main` as a standalone PR, before P17-17d's second PR starts. After that S85 only registers routes there |
+| `internal/records/pipeline/pipeline.go` | S72 (P17-17b: `rowOf`), S36 (P24-01: `AfterLock`) | `AfterLock` goes into `main` first, as TICK-1676 PR 1, before P17-17b starts |
+| `internal/db/catalog/policy.go` | S85 adds four entries for `nava_rekey`; S36 (TICK-1589) **changes three existing ones**: `outbox_purge`, `outbox_purge_select`, `workflow_ref_purge_select` | Needs the CTO's ruling, because the shared-file rule allows additions only |
+| `sdk/ts/src/` | S72 writes the new calls; S85 | S85 only regenerates `sdk/ts/src/generated/` |
+| `docs/acceptance/guide/build/collection.py` | S72, S85 | Each story writes its requests in its own `kits_s<NN>.py`. Only S72 changes the existing step S70.13 |
+| `.github/workflows/ci.yml` | S85 (image of `nava-secrets`), perhaps S36 (P13-08) | S85 only. S36 puts its job in a new workflow file |
+
+P23-04 is safe on `main` without S85: no `/api/v1` write carries a secret today, so without the pepper file no existing request is refused. The readiness check of each story repeats this comparison before its branch is created.
 
 ## Tests: who owns what
 
@@ -189,4 +205,4 @@ The exact text is in the task that produces it; this table says who relies on it
 | Item | Owner | Needed for |
 |---|---|---|
 | **Q1:** who are the two key holders? | Owner (vknavaladi), TICK-1675 | Go-live, not building |
-| S71 merged | Technical Lead | Starting S85 |
+| S71 merged; TICK-1726 PR 1 in `main` before P23-06, P23-04 in `main` before P23-05's routes; CTO ruling on S36's three changed policies | Technical Lead | Starting S85 |
