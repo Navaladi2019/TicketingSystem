@@ -19,6 +19,8 @@ deciders: "Solution Architect (author; verdict); Technical Architect (round 1 CH
 
 > **Corrected by [[ADR-012-E1-requester-is-a-person-missing-email]] (ACCEPTED 2026-12-17).** A1-8 and A1-12: only a `user` files a change request, and a missing email refuses the approval.
 
+> **Corrected by [ADR-012-E7](ADR-012-E7-approve-from-our-own-application.md) (PROPOSED 2026-12-26).** A1-8 and A1-12: an approval is accepted only through a first-party client, never through a host application.
+
 > **Amendment [ADR-012-A2](ADR-012-A2-app-keys-need-second-admin.md) (ACCEPTED 2026-12-25).** A1-6, A1-8 and A1-12: naming an app is always widening, and a new request kind covers app keys that reach records.
 
 > **Invariants source.** The project description defines no invariants, so the invariant check against the project is **incomplete**. This amendment was checked against ADR-001 I1–I9 as amended by ADR-012 D12. It touches I1 (new tenant table), I4 (one publish path), I5 (masks, the dry run) and I8 (AI drafts only). I2, I3, I6, I7 and I9 are unchanged.

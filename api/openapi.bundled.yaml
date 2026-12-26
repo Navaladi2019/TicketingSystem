@@ -1512,7 +1512,7 @@ paths:
       operationId: approveAccessChangeRequest
       summary: Approve and apply a change request (another tenant admin)
       description: >
-        The approver is a tenant admin, a person, not the requester, shares no email address or federated identity with the requester, and was an admin before the request was filed. An `acl` request publishes exactly the stored policy, published by the approver, and answers that version. A `setting` request answers the setting now in force. The policy is checked again against the current entity type and tenant: a failure is 422 and nothing is published. `Idempotency-Key` is required.
+        The approver is a tenant admin, a person, not the requester, shares no email address or federated identity with the requester, and was an admin before the request was filed. The approval must come through a first-party client: through a host application (`browser` or `integration`) it is 403 `forbidden` and nothing is written. An `acl` request publishes exactly the stored policy, published by the approver, and answers that version. A `setting` request answers the setting now in force. The policy is checked again against the current entity type and tenant: a failure is 422 and nothing is published. `Idempotency-Key` is required.
 
       parameters:
         - $ref: "#/components/parameters/ChangeRequestID"

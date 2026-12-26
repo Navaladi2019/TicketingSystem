@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go, docs/embedding/widget-v2.md, widget/src/v2/base.ts, widget/src/v2/request.ts, widget/src/v2/my-requests.ts, widget/test/v2-security.test.ts, widget/test/v2-request-security.test.ts, internal/embedbundle/embedbundle.go]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
-adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001, ADR-017]
+adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001, ADR-012-E7, ADR-017]
 invariants: [I1, I2]
 stories: [S23, S50, S51, S69, S70]
 tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
-tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn, TestPortalClientIDPairings, TestPortalHalfUsedUpStaffStillGetThrough, TestOnlyPortalsessionAssignsThePortalClientID, TestValidateRegistrationRefusesThePortalClientID, TestFirstPartyClientsRefusesThePortalClientID]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn, TestPortalClientIDPairings, TestPortalHalfUsedUpStaffStillGetThrough, TestOnlyPortalsessionAssignsThePortalClientID, TestValidateRegistrationRefusesThePortalClientID, TestFirstPartyClientsRefusesThePortalClientID, TestTick1730ApprovalThroughAHostApplicationIsRefused, TestTick1730RejectThroughAHostApplication]
 ---
 
 Delivered by [S23](../stories/s23.md).
@@ -125,6 +125,10 @@ Nobody else can take the id (`TestPortalClientIDPairings`,
 | A path under `/embed/v2/` used to reach the API without a token | Refused | `TestEmbedV2CannotTunnelPastAuthn` |
 
 One event outlives a sign-out: `nava-created` still fires if the record was saved, with its ids only.
+
+## What a host app's token cannot do: approve wider access
+
+A tenant admin's token that came through a host app cannot approve an access change request. `authz.checkApprover` refuses it with `403 forbidden` when the client gate recorded an `embedding.Client`, for `browser` and `integration` host apps alike, and nothing is written. Otherwise a script on the host page could take the token (RR1, `AR-TICK-792-01`) and act as the second admin of the [two-person rule](09-acl-masks-read.md#two-person-approval-s53). Filing, rejecting and withdrawing a request still work from a host app, because none of them widens access; the approver is not shown which application filed a request. Tests: `TestTick1730ApprovalThroughAHostApplicationIsRefused`, `TestTick1730RejectThroughAHostApplication`. Decided in [ADR-012-E7](../adr/adr-012-e7.md).
 
 ## Accepted risks
 
