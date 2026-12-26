@@ -458,6 +458,8 @@
         label: "ADR-026 Apps platform"
       - page: adr/adr-027.md
         label: "ADR-027 Encrypted connections and the outage alert"
+      - page: adr/adr-028.md
+        label: "ADR-028 Environments and customer data"
     - page: stories/index.md
       label: "Stories"
       children:
