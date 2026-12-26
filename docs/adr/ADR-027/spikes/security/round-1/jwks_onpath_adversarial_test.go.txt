@@ -1,0 +1,92 @@
+package keycloak
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+)
+
+// RFC-053 critique, S1. An attacker on the network path between nava-core and
+// Keycloak answers the JWKS fetch with a key of their own, then signs a token
+// for tenant A. Keycloak itself is untouched and the issuer stays pinned to
+// an https address. RED until a plain-http fetch base is refused.
+func TestOnPathAttackerCannotForgeTenantTokenOverPlainHTTPFetchBase(t *testing.T) {
+	t.Parallel()
+	const pin = "https://id.example.test"
+	iss := pin + "/realms/" + realmNava
+	pinned := func(realm string, doc map[string]any) {
+		doc["issuer"] = pin + "/realms/" + realm
+		doc["jwks_uri"] = pin + "/realms/" + realm + "/protocol/openid-connect/certs"
+	}
+	real, evil := newFakeIdP(t, realmNava), newFakeIdP(t, realmNava)
+	real.discoveryHook, evil.discoveryHook = pinned, pinned
+	evilKey := evil.rotate(realmNava, "attacker-key")
+
+	proxy := func(raw string) http.Handler {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return httputil.NewSingleHostReverseProxy(u)
+	}
+	toReal, toEvil := proxy(real.srv.URL), proxy(evil.srv.URL)
+	var tampering atomic.Bool
+	hop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tampering.Load() {
+			toEvil.ServeHTTP(w, r)
+			return
+		}
+		toReal.ServeHTTP(w, r)
+	}))
+	t.Cleanup(hop.Close)
+
+	cfg, err := config.Load(func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	tel, err := telemetry.New(t.Context(), cfg.Telemetry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, clock := newMemStore(), newFakeClock()
+	store.bind(iss, defaultOrg, identity.Binding{TenantID: tenantA, TenantState: identity.TenantStateActive})
+	store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{
+		ID: principalA, Kind: identity.PrincipalKindUser, Enabled: true, LinksKnown: true, FederatedIdPs: []string{},
+	})
+	a, err := newAdapter(t.Context(), Config{Issuers: []string{iss}, FetchBaseURL: hop.URL, Store: store, MeterProvider: tel.MeterProvider}, out, clock.now)
+	if err != nil {
+		return // refusing the plain-http base closes the attack
+	}
+	t.Cleanup(func() { _ = a.Close(t.Context()) })
+
+	token := func(s signer) string {
+		c := real.tenantClaims(realmNava, clock.now())
+		c["iss"] = iss
+		return sign(t, s, c)
+	}
+	// Controls: the genuine token works, and the forged one fails on a clean path.
+	if _, err := a.Resolve(t.Context(), token(real.signer(realmNava))); err != nil {
+		t.Fatalf("control: genuine token refused: %v", err)
+	}
+	if _, err := a.Resolve(t.Context(), token(evilKey)); err == nil {
+		t.Fatal("control: forged token accepted without tampering")
+	}
+	tampering.Store(true)
+	clock.advance(time.Minute) // past forceInterval: the unknown kid forces a refetch
+	if p, err := a.Resolve(t.Context(), token(evilKey)); err == nil {
+		t.Fatalf("ISOLATION BREAK: token signed by the attacker accepted as tenant %s, principal %s", p.TenantID, p.PrincipalID)
+	}
+}
