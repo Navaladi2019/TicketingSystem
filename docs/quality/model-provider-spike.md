@@ -1,23 +1,25 @@
 ---
-title: "SP-1: the OpenAI-compatible model adapter against real servers"
+title: "SP-1: the OpenAI-compatible model adapter on Gemini"
 spike: SP-1 (RFC-030 §10)
 issue: TICK-1342 (P13-04)
 adr: ADR-012 D7 (RFC-030 D16, D17)
-measured: 2026-12-26 (Gemini). The Ollama run is still to do
+measured: 2026-12-26, on Gemini only
 versions: "gemini-3.8-flash over https://generativelanguage.googleapis.com/v1beta/openai, Go 1.27.5 windows/amd64"
 author: Senior Software Engineer
 ---
 
-# SP-1: the OpenAI-compatible model adapter against real servers
+# SP-1: the OpenAI-compatible model adapter on Gemini
 
-**Draft: Gemini is measured, a self-hosted server is not.** SP-1 has no verdict until the Ollama run is done. vLLM is not tested: an unquantised 7B model needs about 15 GB for its weights, and the machine's CPU has no AVX-512.
+**Verdict: the adapter works with Gemini (`gemini-3.8-flash`), after two fixes made here.** Chat, JSON Schema answers, tool calls, cancellation, the response cap and error mapping all behave as contract C2 says.
 
-On Gemini the adapter works for chat, JSON Schema answers and tool calls, after two fixes made here:
+**Not tested: any self-hosted server, and any cloud provider other than Gemini.** The owner chose cloud models first (vknavaladi, 2026-12-26, TICK-1342; PLAN-013 D-13-17). The Ollama run is parked in TICK-1722 and must happen before an installation uses a self-hosted model. Until then nothing here says that Ollama, vLLM, OpenAI, Azure OpenAI or Bedrock work.
+
+The two fixes:
 
 1. **Tool calls need `ToolCall.ProviderData`, a new C2 field.** Gemini refuses the second turn of a tool call that lost its `thought_signature`.
 2. **Thinking tokens were not counted.** Gemini shows them only in `total_tokens`. They now count in `Usage.OutputTokens`.
 
-**For the loop host (P13-16): do not send tools and an output schema in the same request to Gemini.** It never answered. Send the schema in a last request without tools (pattern B below).
+**For the loop host (P13-16): do not send tools and an output schema in the same request to Gemini.** It never answered. Send the schema in a last request without tools (pattern B below). The Technical Lead chose pattern B for every model (TICK-1354).
 
 ## Results on Gemini
 
@@ -39,7 +41,7 @@ About 100 calls on made-up text. No rate limit was hit. The samples are small, s
 | Unknown model, malformed request | Real `404` and `400`: `bad_request` |
 | 401, 413, 429, 500, 503, 504 | Injected by the proxy with Gemini's own error body: `auth`, `too_large`, `rate_limited`, `upstream`, `upstream`, `timeout` |
 | Provider text in errors or spans | None found |
-| Input over the server's context | Not run on Gemini: a very large paid call |
+| Input over the server's context | Not run: a very large paid call. TICK-1722 covers it on Ollama |
 
 ## Tools and an output schema in one step
 
