@@ -25,7 +25,7 @@ About 80 calls on made-up text. No rate limit was hit. The samples are small, so
 
 | Question | Result |
 |---|---|
-| Tool call, first turn | 11 of 11 called `get_ticket` with the right key (`TestSP1_02`, and `TestSP1_11` for the last) |
+| Tool call, first turn | 13 of 13 called a tool. `TestSP1_02` also checks the name and key: right in 10 of 10 |
 | Tool call, second turn, signature dropped | 7 of 7 refused: `400`, "Function call is missing a thought_signature" |
 | Tool call, second turn, `ProviderData` sent | 5 of 5 accepted, one of them with the data reformatted as `jsonb` may do |
 | JSON Schema, `strict: false` | 4 of 4 matched, on a simple schema and on one that OpenAI's strict mode refuses |
