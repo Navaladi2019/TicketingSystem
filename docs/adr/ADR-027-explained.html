@@ -24,17 +24,17 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 .prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
 </style></head><body><main>
 
-<span class="pill prop">PROPOSED · 2026-12-26</span> <span class="src">ADR-027 · issue TICK-39 · from RFC-053</span>
+<span class="pill">ACCEPTED · 2026-12-26</span> <span class="src">ADR-027 · issue TICK-39 · from RFC-053</span>
 
 <h1>Encrypted connections inside the platform, and an email when the workflow engine stops</h1>
 
 <h2>1. In plain words</h2>
 <dl>
-<dt>Goal</dt><dd>Nobody on our internal network can read customers' data or pretend to be one of our servers. And people hear about a stopped workflow engine (the software that runs automatic steps, such as approvals and reminders) while there is still time to fix it.</dd>
+<dt>Goal</dt><dd>Nobody on our internal network can read the traffic to our databases and login server, or pretend to be one of them. And people hear about a stopped workflow engine (the software that runs automatic steps, such as approvals and reminders) while there is still time to fix it.</dd>
 <dt>Today</dt><dd>Our programs talk to the databases and the login server without encryption. Someone on that network could read passwords and tickets, or forge a login for any customer. If the workflow engine is down for a day, waiting work is thrown away. No message goes to anyone.</dd>
-<dt>What's new</dt><dd>Every one of those connections is encrypted, and each program checks a certificate (a file that proves which server it is talking to). A program with an unsafe setting refuses to start. Two named people get an email about 5 minutes after the engine stops, or when the program that feeds it stops.</dd>
+<dt>What's new</dt><dd>Every one of those connections is encrypted, and each program checks a certificate (a file that proves which server it is talking to). Our own programs refuse to start with an unsafe setting, and automatic tests check the settings of the others. Two named people get an email about 5 minutes after the engine stops, or when the program that hands it work stops.</dd>
 <dt>Who is affected</dt><dd>Customers see no change. Our operators renew certificates once a year, and two people receive the emails.</dd>
-<dt>Risks</dt><dd>A forgotten renewal would stop connections, so we are warned 30 days before. Encryption costs some speed, which we haven't measured. The connection from the public entry point to our main program isn't covered yet, and must be decided before the first customer.</dd>
+<dt>Risks</dt><dd>A forgotten renewal would stop connections, so we are warned 30 days before. Encryption costs some speed, which we haven't measured. The connection from the public entry point (where requests from the internet arrive) to our main program (which answers them) isn't covered yet, and must be decided before the first customer.</dd>
 <dt>How we'll know it worked</dt><dd>Automatic tests try unencrypted connections and false servers, and all must be refused. On a test system we stop the engine and check that the email arrives.</dd>
 </dl>
 
@@ -93,7 +93,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Which two people get the emails, and from which mailbox?</td><td>The owner</td><td>No alarm reaches a person without it</td></tr>
 <tr><td>Who keeps the issuing key?</td><td>The owner. We propose the same two people who hold the master keys (TICK-1675)</td><td>Certificates for the live system</td></tr>
 <tr><td>Do we run the database ourselves, or rent it?</td><td>The owner. This record assumes that we run it</td><td>If rented, the provider’s certificates replace ours for the database</td></tr>
-<tr><td>How do we protect the connection from the public entry point to our main program? It carries every user’s login</td><td>The Solution Architect, in a design of its own, once we know where the live system runs. It has no issue yet</td><td><strong>The first customer waits for it</strong></td></tr>
+<tr><td>How do we protect the connection from the public entry point to our main program? It carries every user’s login</td><td>The Solution Architect, in a design of its own, once we know where the live system runs (TICK-1737)</td><td><strong>The first customer waits for it</strong></td></tr>
 </tbody></table>
 
 <h2>7. What we are accepting</h2>

@@ -2,8 +2,9 @@
 type: adr
 id: ADR-027
 title: "Encrypted and checked connections to our databases and login server, and an email within minutes when the workflow engine stops"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-26
+accepted: 2026-12-26 (Solution Architect verdict, TICK-39)
 issue: TICK-39
 rfc: RFC-053 rev 1, Part A (docs/adr/ADR-027/rfc/RFC-053-environments-db-encryption-outage-alert.md; rev 0 in rfc/rev-0/)
 supersedes: none
@@ -13,11 +14,11 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 # ADR-027: encrypted connections and the outage alert
 
-**Status: PROPOSED.** All three reviewers approved RFC-053 revision 1, with no tenant-isolation gap and no open objection. The CTO's conditions are included below. Nothing is built yet.
+**Status: ACCEPTED, 2026-12-26** by the Solution Architect, after the comprehension check. All three reviewers approved RFC-053 revision 1, with no tenant-isolation gap and no open objection. The CTO's conditions are included below. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
-**What changes:** traffic to our databases and our login server is encrypted, and each program checks that it has reached the right server. Two people get an email within minutes when our workflow engine stops, or when the program that feeds it stops.
+**What changes:** traffic to our databases and our login server is encrypted, and each program checks that it has reached the right server. Two people get an email within minutes when our workflow engine (the software that runs automatic steps, such as approvals and reminders) stops, or when the program that hands it work stops.
 **Why:** today passwords and ticket contents cross the internal network unencrypted, and someone on that network could pretend to be the login server. If the workflow engine is down for a day, waiting work is thrown away, and nobody would be told.
 **What you'll see when it's done:** a program pointed at an unencrypted or wrong database refuses to work and says why. Stopping the workflow engine on a test system sends an email about five minutes later, with most of a day left to fix it.
 
@@ -26,8 +27,9 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 - **Date sweep** = the hourly check for due dates; its rows are booked an hour ahead. **Sealing** = chaining audit entries so that tampering shows.
 - **PgBouncer** = the connection pooler between our services and PostgreSQL. **Keycloak** = our login server; its **signing keys** prove that a login is real. **CA** = certificate authority: a key that signs certificates, and the public file that lets a program check them. **`verify-full`** = the PostgreSQL client setting that encrypts, checks who signed the certificate and checks the server's name.
 - **Pod** = one full copy of the platform for a group of customers, not a Kubernetes pod (ADR-021; not built, so today there is one). **Shared group** = what all pods share, such as Keycloak and monitoring. **Compose** = the development setup, `compose.yaml`. **Staging** = the rehearsal copy of the platform; it doesn't exist yet.
+- **`nava-core`** = our main program, which answers all user requests. **Public entry point** = the server where requests from the internet arrive before they reach `nava-core`; not chosen yet.
 - **Prometheus** = collects measurements and checks alert rules. **Alertmanager** = the program that sends its alerts to people. **Remote write** = one Prometheus sending measurements to another.
-- **ADR-028** = the record about environments, proposed separately. **I1–I9** = the ground rules in [ADR-001](ADR-001-platform-blueprint.md). **RFC** = the [archived RFC-053](ADR-027/rfc/RFC-053-environments-db-encryption-outage-alert.md). **U1, U2** = measurements still to do. **CI-*n*** = tests in RFC §5. **R*n*** = risks below. **O*n*** = questions to the owner, vknavaladi. **TICK-31**, **TICK-1732** and others are explained where they appear.
+- **ADR-028** = the record about environments, proposed separately. **I1–I9** = the ground rules in [ADR-001](ADR-001-platform-blueprint.md). **RFC** = the [archived RFC-053](ADR-027/rfc/RFC-053-environments-db-encryption-outage-alert.md). **U1, U2** = measurements still to do. **CI-*n*** = tests in RFC §5. **R*n*** = risks below. **O*n*** = questions to the owner, vknavaladi: **O1** is where production runs, **O2** is whether staging is permanent (both in ADR-028), and the others are below. **CPU slot** = time on the test machine that vknavaladi allots. TICK numbers are explained where they appear.
 
 ## Decision
 
@@ -35,16 +37,18 @@ RFC §3, Parts A1 and A2, is the normative detail: the setting for each connecti
 
 | # | Decision |
 |---|---|
-| **D1 · every database connection** | Every network connection to PostgreSQL uses TLS 1.2 or later with `verify-full`: services to PgBouncer, PgBouncer to PostgreSQL, the four programs that connect directly (`migrate`, `temporal-schema`, `temporal-server`, Keycloak), backups and standbys. Only `db-roles` is exempt: it uses a local socket. PostgreSQL rejects unencrypted network logins, backup logins included |
+| **D1 · every database connection** | Every network connection to PostgreSQL uses TLS 1.2 or later with `verify-full`: services to PgBouncer, PgBouncer to PostgreSQL, the four programs that connect directly (`migrate`, which changes our tables; `temporal-schema`, which changes Temporal's; `temporal-server`; Keycloak), backups and standbys. Only `db-roles`, the script that creates databases and logins, is exempt: it uses a local socket. PostgreSQL rejects unencrypted network logins, backup logins included |
 | **D16 · Keycloak** | Keycloak serves HTTPS. Every address that a service fetches from it is `https` and checked against our CA file (`NAVA_KEYCLOAK_CA_FILE`). Only its health address on port 9000 may stay HTTP (`KC_HTTP_MANAGEMENT_SCHEME=http`) |
-| **D2 · our own CA per pod** | Each pod has a server CA, apart from Temporal's two. The shared group has its own. Each environment has its own set. A CA can sign only server certificates for its own pod's names (a critical name constraint) |
+| **D2 · our own CA per pod** | Each pod has a server CA, apart from Temporal's two (one for the programs that call it, one for traffic between its own parts). The shared group has its own. Each environment has its own set. A CA can sign only server certificates for its own pod's names (a critical name constraint) |
 | **D3 · issuing** | A new command, `nava-certs`, run by an operator, also issues Temporal's certificates. Private keys are created on the server that uses them. The CA key is kept offline and encrypted by two named people. Every serial number is logged. A CA lasts 5 years, a certificate 397 days, renewed when 60 are left. Alerts: under 30 days warning, under 7 critical, and when the expiry date can't be read |
-| **D4 · refuse, don't warn** | A service doesn't start with a database setting other than `verify-full` or an `http` Keycloak address. Only exemption: `NAVA_ENV=dev` **and** a loopback address. Compose isn't exempt, so CI tests what production runs. PgBouncer and Keycloak can't refuse by themselves, so a CI test reads their settings files |
-| **D5, D6 · what is watched** | The relay reports three new gauges, and a claim is stopped after **10 seconds**. The alerts are below |
+| **D4 · refuse, don't warn** | A service doesn't start with a database setting other than `verify-full` or an `http` Keycloak address. Only exemption: `NAVA_ENV=dev` (the setting that marks a developer's machine) **and** a loopback address. Compose isn't exempt, so CI tests what production runs. PgBouncer and Keycloak can't refuse by themselves, so a CI test reads their settings files |
+| **D5, D6 · what is watched** | The relay reports three new measurements: when its last poll ended, how late the oldest due row is, and how old the oldest failing row is. A claim is stopped after **10 seconds**. The alerts are below |
 | **D7 · who is told** | One Alertmanager per environment emails two named people through a mailbox outside the platform. Critical alerts repeat every 4 hours. A monthly test email needs a reply from both |
-| **D8 · who watches the monitoring** | Production's Prometheus sends three small series without customer data to staging's Prometheus, over HTTPS with a user name and password. Staging emails the same two people when they stop for 15 minutes, or when production's Alertmanager is down or can't send. The reverse case is below |
+| **D8 · who watches the monitoring** | Production's Prometheus sends three small series without customer data to staging's Prometheus, over HTTPS with a user name and password. Staging emails the same two people when they stop for 15 minutes, or when production's Alertmanager is down or can't send. If staging itself stops receiving, production alerts: `StagingNotReceiving`, under "The alerts" |
 
 ### The alerts
+
+All of these are critical.
 
 | Alert | Fires when | Time left before work can be lost |
 |---|---|---|
@@ -57,8 +61,8 @@ RFC §3, Parts A1 and A2, is the normative detail: the setting for each connecti
 | `OutboxOverdue` | The oldest due row is over 12 h late, even if others go out | At least 11 h |
 | `OutboxRowsDead` | A row died of age | **None: work is lost** |
 
-- **How the time is counted.** The code confirms 24 hours, counted from the row's creation. The worst row is a date sweep booked an hour before the outage, so it dies 23 hours into it. This assumes that the relay had no backlog. Email delivery adds about 2 minutes (estimate).
-- **Target:** Temporal is back before the oldest row is 20 hours old. The runbook `docs/operator/temporal-outage.md` says how.
+- **How the time is counted.** The code confirms 24 hours, counted from the row's creation. The worst row is a date sweep booked an hour before the outage, so it dies 23 hours into it. This assumes that the relay had no backlog; with one, less time is left, and how much isn't known before U2. Email delivery adds about 2 minutes (estimate).
+- **Target:** Temporal is back before the oldest row is 20 hours old, which leaves 4 hours to send the backlog (U2). The runbook `docs/operator/temporal-outage.md` says how.
 - **Staging stops receiving** (`StagingNotReceiving`, in production's Prometheus). It watches how far sending lags, because Prometheus retries an unreachable receiver without counting a failure:
 
 ```text
@@ -88,13 +92,13 @@ Everything above can be built and used without ADR-028, except D8, which needs a
 | **O3** | vknavaladi: which two people get the emails, and from which mailbox? | Before alerts go live | Without them no alert reaches a person |
 | **O5** | vknavaladi: run PostgreSQL ourselves, or rent it? **This record assumes the first** | Before the first customer | If rented, the provider's CA and settings replace ours for PostgreSQL. RFC §4 lists each change |
 | **O6** | vknavaladi: who holds the CA keys? Proposed: the two people of TICK-1675 (who holds the master keys) | Before production certificates | D3 can't start in production |
-| **Entry hop** | **How is the connection from the public entry point to `nava-core` protected?** It carries every user's token. **The Solution Architect decides it, in an RFC through the Architecture squad**, once it is known where production runs (O1). No issue covers it yet; the CTO creates one | **Before the first customer** | R5 |
+| **Entry hop** | **How is the connection from the public entry point to `nava-core` protected?** It carries every user's token. **The Solution Architect decides it, in an RFC through the Architecture squad**, in TICK-1737, once vknavaladi has said where production runs (O1) | **Before the first customer** | R5 |
 | **U1** | Read and create p95 stay at or below 50 ms with encryption, and PgBouncer at or below 70% of one core | A CPU slot | A miss is tuned; encryption stays |
 | **U2** | After a day's outage the relay clears the backlog within 4 hours and no row dies. **At the full backlog and tenant count, claim p99 stays at or below 5 s throughout, and no claim reaches the 10 s limit** | A CPU slot | A miss is fixed in the task that measures it. It also confirms `OutboxOverdue`'s 12 hours |
 
 ## Consequences
 
-- **All of this is done before the first production customer.** Encryption (3 tasks) and alerts (1 to 2 tasks) can be built at the same time. The estimates are mine; the Technical Lead plans.
+- **All of this is done before the first production customer,** D8 included, so staging or an outside service must exist by then. Encryption (3 tasks) and alerts (1 to 2 tasks) can be built at the same time. The estimates are mine; the Technical Lead plans.
 - Someone renews about a dozen certificates a year for each pod, by hand.
 - The outbox gets one partial index (0.03 ms with it, about 200 ms without, measured by the Postgres specialist).
 - Rows killed at claim now count as dead. Today they are only logged.
@@ -107,7 +111,7 @@ Everything above can be built and used without ADR-028, except D8, which needs a
 | R1 | PgBouncer sees all database traffic unencrypted in its memory | Security & Multi-Tenancy Reviewer | It shares a host with other software |
 | R2 | A leaked key works until its CA is replaced; we keep no list of revoked certificates | Solution Architect | More than 5 pods, or one leak |
 | R4 | A dead row can't be sent again, except sealing and date sweeps. A dropped approval or workflow start is lost | Technical Lead | `OutboxRowsDead` fires once |
-| R5 | Two connections stay unencrypted inside the network: the entry hop, and telemetry | Solution Architect | **Entry hop: decided before the first customer.** Telemetry: when it crosses hosts |
+| R5 | Two connections stay unencrypted inside the network: the entry hop, and telemetry | Solution Architect | **Entry hop: decided before the first customer (TICK-1737).** Telemetry: when it crosses hosts |
 | R6 | Until staging exists, and at customers' own sites, nothing notices that monitoring has died | Technical Lead | Staging exists; the first customer with its own installation |
 | R8 | One key holder alone can issue a certificate. The log shows it only if that person writes it | Security & Multi-Tenancy Reviewer | A third person gets operator access |
 
@@ -121,12 +125,14 @@ Everything above can be built and used without ADR-028, except D8, which needs a
 | Temporal's CA, or one CA for all pods | The first also grants access to Temporal. With the second, a service would accept another pod's database |
 | Alert only on "Temporal answers", or only on age | The first misses an engine that answers but can't work. The second comes up to 2 hours later |
 | Alert on any late row | A large import would set it off |
-| Keep rows for longer than 24 h | Workers remember signals for 48 h; a later resend could act twice (I7) |
+| Keep rows for longer than 24 h | Temporal's workers remember signals for 48 h; a later resend could act twice (I7) |
 | Count failed writes to see that staging stopped receiving | Prometheus doesn't count an unreachable receiver as failed |
 
 **Dissent:** none. Evidence: [reviews](ADR-027/critique/) and [test files](ADR-027/spikes/). Security's forged-login test fails on `main` today and must pass after D16.
 
 ## Competitive Gate (ADR-008)
+
+The axes are defined in [ADR-008](ADR-008-competitive-gate.md), and the pain points in the [register](competitive/pain-points.md).
 
 **Result:** PASS
 1. **Axis moved:** none. Encryption may cost X3 (speed); U1 measures it, and nothing is claimed.
