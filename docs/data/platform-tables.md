@@ -163,6 +163,7 @@ Every tenant-scoped read is an index scan whose Index Cond leads with
 | `outbox_dedupe_key` | 152 MB | producer `ON CONFLICT DO NOTHING` (A.3) |
 | `outbox_pending_available` | 2.4 MB | relay claim; partial, pending rows only |
 | `outbox_pending_target` | 5.5 MB | per-target FIFO; partial |
+| `outbox_retrying_created` | not in this run | relay gauge `outbox_relay_oldest_retrying_seconds`: `(created_at)`, partial, pending rows with `attempts >= 2` only (TICK-1803, `20261226203312`); measured in `docs/adr/ADR-027/spikes/postgres/round-1/` |
 | `workflow_ref_pkey` | 64 MB | PK |
 | `workflow_ref_record` | 95 MB | open-workflow lookup and the FK's index |
 | `records_pkey`, `idempotency_keys_pkey` | 64 MB, 76 MB | PK |

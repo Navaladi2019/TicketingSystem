@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,7 +80,7 @@ const (
 	outcomeInvalidTarget  = "invalid_target"
 	outcomeInvalidPayload = "invalid_payload"
 	outcomeBackoff        = "backoff"
-	outcomeDead           = "dead" // Backoff found the row MaxRedeliveryAge old
+	outcomeDead           = "dead" // Backoff or Claim found the row MaxRedeliveryAge old
 	outcomeLeaseLost      = "lease_lost"
 	outcomeSettleFailed   = "settle_failed"
 )
@@ -88,6 +90,21 @@ const (
 	attrOp      = attribute.Key("op")
 	attrOutcome = attribute.Key("outcome")
 )
+
+func dispatchAttrs(op, outcome string) metric.MeasurementOption {
+	return metric.WithAttributes(attrOp.String(op), attrOutcome.String(outcome))
+}
+
+// op is how c is dispatched.
+func (c Claimed) op() string {
+	switch {
+	case outbox.IsFieldIndexKind(c.Kind):
+		return opSignalWithStart
+	case c.IsStart():
+		return opStart
+	}
+	return opSignal
+}
 
 // settleTimeout bounds the Mark* or Backoff call after a Temporal call. It
 // runs even when the poll's context is cancelled, so a row Temporal accepted
@@ -117,9 +134,11 @@ type Dispatcher struct {
 	tracer   trace.Tracer
 	opts     DispatcherOptions
 
-	dispatches metric.Int64Counter
-	missing    metric.Int64Counter
-	refused    metric.Int64Counter
+	missing metric.Int64Counter
+	refused metric.Int64Counter
+	// lastPoll is when the last Poll returned, in Unix nanoseconds; the start
+	// time before the first one.
+	lastPoll atomic.Int64
 
 	// beforeStart runs after the claim and before each StartWorkflow call. It
 	// is the crash seam (T33): a no-op unless the binary is built with the
@@ -139,12 +158,10 @@ func NewDispatcher(r *Relay, tc Temporal, tp trace.TracerProvider, mp metric.Met
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = 8
 	}
-	meter := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/relay")
-	dispatches, err := meter.Int64Counter("outbox_relay_dispatches",
-		metric.WithDescription("Outbox rows the relay dispatched or settled, by op (start, signal, signal_with_start) and outcome. Never labelled by tenant or workflow."))
-	if err != nil {
-		return nil, err
+	if opts.ClaimTimeout <= 0 {
+		opts.ClaimTimeout = 10 * time.Second
 	}
+	meter := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/relay")
 	missing, err := meter.Int64Counter("outbox_relay_signal_target_missing",
 		metric.WithDescription("Signal rows marked dead because their workflow was not found or had completed. Alert on any increase; the workflow id is in the log line, not here."))
 	if err != nil {
@@ -155,12 +172,24 @@ func NewDispatcher(r *Relay, tc Temporal, tp trace.TracerProvider, mp metric.Met
 	if err != nil {
 		return nil, err
 	}
-	return &Dispatcher{
+	d := &Dispatcher{
 		relay: r, temporal: tc, log: log, opts: opts,
-		tracer:     tp.Tracer("github.com/Navaladi2019/TicketingSystem/internal/relay"),
-		dispatches: dispatches, missing: missing, refused: refused,
+		tracer:  tp.Tracer("github.com/Navaladi2019/TicketingSystem/internal/relay"),
+		missing: missing, refused: refused,
 		beforeStart: crashSeam, now: time.Now,
-	}, nil
+	}
+	// Starts at the start time, so a loop that hangs on its first claim shows.
+	d.lastPoll.Store(d.now().UnixNano())
+	_, err = meter.Float64ObservableGauge(LastPollMetric,
+		metric.WithDescription("Unix time when the last relay poll returned, with or without an error; the start time before the first."),
+		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
+			o.Observe(float64(d.lastPoll.Load()) / float64(time.Second))
+			return nil
+		}))
+	if err != nil {
+		return nil, fmt.Errorf("relay: %s: %w", LastPollMetric, err)
+	}
+	return d, nil
 }
 
 // Run polls until ctx is done, every interval when a poll claimed nothing and
@@ -200,9 +229,15 @@ func (d *Dispatcher) Run(ctx context.Context, interval time.Duration) {
 // be taken over and its successor dispatched, so a late call could reorder
 // the target. A row the poll reaches after the deadline is backed off without
 // a Temporal call.
+//
+// The claim itself ends after ClaimTimeout. If that hits just after the
+// database committed, the claimed rows come back when their lease ends.
 func (d *Dispatcher) Poll(ctx context.Context) (int, error) {
+	defer func() { d.lastPoll.Store(d.now().UnixNano()) }()
 	deadline := d.now().Add(d.relay.opts.Lease / 2)
-	rows, err := d.relay.Claim(ctx)
+	claimCtx, cancel := context.WithTimeout(ctx, d.opts.ClaimTimeout)
+	rows, err := d.relay.Claim(claimCtx)
+	cancel()
 	if err != nil {
 		return 0, err
 	}
@@ -223,13 +258,7 @@ func (d *Dispatcher) Poll(ctx context.Context) (int, error) {
 // producer's trace (decision log 2026-10-25, T29), and carries only the
 // outbox id; the SDK's child span adds the workflow and run id.
 func (d *Dispatcher) dispatch(ctx context.Context, c Claimed, deadline time.Time) {
-	op := opSignal
-	switch {
-	case outbox.IsFieldIndexKind(c.Kind):
-		op = opSignalWithStart
-	case c.IsStart():
-		op = opStart
-	}
+	op := c.op()
 	ctx, span := d.tracer.Start(ctx, "outbox.dispatch "+op,
 		trace.WithNewRoot(), trace.WithSpanKind(trace.SpanKindProducer),
 		trace.WithLinks(producerLink(c.TraceContext)...),
@@ -338,7 +367,7 @@ func (d *Dispatcher) settle(ctx context.Context, log *slog.Logger, c Claimed, op
 			slog.String("outcome", outcome), slog.Any("error", err))
 		outcome = outcomeSettleFailed
 	}
-	d.dispatches.Add(ctx, 1, metric.WithAttributes(attrOp.String(op), attrOutcome.String(outcome)))
+	d.relay.dispatches.Add(ctx, 1, dispatchAttrs(op, outcome))
 
 	switch outcome {
 	case outcomeTargetMissing:
