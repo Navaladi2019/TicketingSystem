@@ -4,7 +4,7 @@ id: PLAN-024-A1
 title: Implementing ADR-024-A1 (a workflow step that calls an installed app, waits for it, and never repeats a call that may have gone out)
 adr: "[[ADR-024-A1-workflow-step-calls-an-app]] (ACCEPTED 2026-12-26, TICK-1738; PR #1499, `main` at `fef32d546`); RFC-056 rev 1 §3, §4 and §9 are normative with it"
 issue: TICK-1837
-status: PROPOSED (waiting for the Solution Architect's PLAN VERDICT on TICK-1837)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1837, three corrections folded in)
 date: 2026-12-27
 owner: Technical Lead
 ---
@@ -82,16 +82,22 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1840 (P24A1-01) 
 | **D-24A1-8** | **The approver needs no new screen in S116.** S96's page shows the whole manifest as text, so every input value is on it. S117 adds the readable form. |
 | **D-24A1-9** | **No grooming meeting** (as D-26-12): three reviewers checked the design twice. Fresh readers checked both stories: no blocker, two mistakes in the texts corrected. Tasks get that check just before their story is released, against what S88, S94, S96 and S97 built by then. |
 
-## Questions for the Solution Architect
+## Confirmed by the Solution Architect
 
-| # | Question | Proposal |
+PLAN VERDICT: APPROVED on 2026-12-26 (TICK-1837). None of the answers needs an erratum.
+
+| # | Question | Answer |
 |---|---|---|
 | **C1** | Keep the order, and merge the slices (D-24A1-1, D-24A1-2)? | Yes to both |
-| **C2** | When is `may_have_sent` true? The ADR gives the sentence, not the rule | If `unanswered` or `acted` is true, or if the run was stopped while an attempt was active. The third case is the call that had passed its check and may still go out |
+| **C2** | When is `may_have_sent` true? | False while the execution is open. Once it is closed: if `unanswered` is true, or if `acted` is true and it didn't end normally (stopped, timed out, failed). **Accepted:** it is also true if the app only changed the ticket. My proposal was wrong: it would have been true after every success, and it needed a fact that no column stores |
 | **C3** | `unanswered` for every kind, `acted` only for `workflow` (D-24A1-6)? | Yes |
-| **C4** | A version with only form handlers has no code. Does it need a `check` run? | No. The manifest check is enough; it is `ready` at once |
-| **C5** | How many results may a form handler have? RFC-056 says "gives its result" | Exactly one. A form has no conditions, so it couldn't choose |
-| **C6** | Who creates the 5 `form` rows? | Publishing the tenant's first version with a form handler, as S96 does for `engine` |
+| **C4** | Does a version with only form handlers need a `check` run? | No. It is `ready` only if every manifest rule passed in the same request |
+| **C5** | How many results may a form handler have? | Exactly one |
+| **C6** | Who creates the 5 `form` rows? | The tenant's first publish of a form handler, in its transaction. Two at once still leave exactly 5 |
+
+**Two more corrections, both in the tasks:**
+- **Retry after a loop stop** (P24A1-05): refused with 409 `not_retryable` before the Retry table is read. Such an execution has `acted` = false, so the table alone would have booked a new one.
+- **Lock order in P24A1-04:** each close there writes the signal's number into the run's row, so it locks the run before the execution. The other closes and the proof (CI-W4) stay in P24A1-05.
 
 ## Changes to issues that existed already
 
