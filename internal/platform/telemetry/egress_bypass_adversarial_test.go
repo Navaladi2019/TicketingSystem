@@ -137,7 +137,7 @@ func TestEgressAllowHTTPStillRefusesDowngrade(t *testing.T) {
 	}
 	opts := telemetry.WithEgressHooksForTest(telemetry.OutboundOptions{
 		EgressAllowHTTP: true,
-		TLSConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		TLSConfig:       &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 	}, lookup, dial)
 	c, _, _ := outbound(t, telemetry.EgressPublicOnly, opts)
 	if err := get(telemetry.WithRedirects(t.Context()), t, c, "https://example.com/"); !errors.Is(err, telemetry.ErrRedirectRefused) {
