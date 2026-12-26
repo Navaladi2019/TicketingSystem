@@ -541,7 +541,9 @@
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
           - page: stories/s70.md
-            label: "Customers sign in on a support page (in progress)"
+            label: "Customers sign in on a support page"
+          - page: stories/s71.md
+            label: "Customers sign in through their company (in progress)"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md

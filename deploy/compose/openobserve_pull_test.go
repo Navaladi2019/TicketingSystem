@@ -58,7 +58,8 @@ func openobservePin(t *testing.T) (repo, tag, digest string) {
 // contains a word of $FAKE_REFUSE and sleeps 60 s, ignoring SIGTERM when
 // $FAKE_STUBBORN is set, for one that contains a word of $FAKE_HANG; `image inspect` reports $FAKE_DIGEST, when
 // set, for the refs that contain $FAKE_DIGEST_FOR, and otherwise the digest
-// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services.
+// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services;
+// a bake and `compose build` run $FAKE_BAKE.
 const fakeDocker = `#!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_LOG"
 for ref; do :; done
@@ -80,6 +81,7 @@ image)
 run) echo "openobserve $FAKE_VERSION" ;;
 compose)
     case " $* " in
+    *" build "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
     *" config --images "*) printf 'registry.example.test/db:1\nnava/nava-core:dev\nopenobserve:1@sha256:0\n' ;;
     *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;;
     esac ;;

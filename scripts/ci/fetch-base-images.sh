@@ -15,6 +15,7 @@ here=$(dirname "$0")
 plan=$(docker buildx bake --print "$@")
 # bake --print writes one "context" and then one "dockerfile" line per target.
 files=$(printf '%s\n' "$plan" | awk -F'"' '
+    { gsub(/\\\\/, "/") } # Windows paths, escaped in the JSON
     $2 == "context" { c = $4 }
     $2 == "dockerfile" { print (c == "." ? "" : c "/") $4 }' | sort -u)
 [ -n "$files" ] || { echo "fetch-base-images: the bake names no Dockerfile" >&2; exit 1; }

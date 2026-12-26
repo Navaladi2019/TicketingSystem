@@ -2,16 +2,16 @@
 title: "nava-purge"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-purge/main.go, db/grants.yaml, internal/purge/purge.go, db/migrations/20261113210800_record_counters_purge.sql, db/migrations/20261224100000_portal_tables.sql]
+sources: [compose.yaml, cmd/nava-purge/main.go, db/grants.yaml, internal/purge/purge.go, db/migrations/20261113210800_record_counters_purge.sql, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261225100000_external_connection.sql]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-017-E2]
-stories: [S18, S70]
-tables: [idempotency_keys, outbox, workflow_ref, record_counters, external_challenge, external_bot_proof, external_session]
+stories: [S18, S70, S71]
+tables: [idempotency_keys, outbox, workflow_ref, record_counters, external_challenge, external_bot_proof, external_session, external_login_state]
 packages: [cmd/nava-purge, internal/purge]
 invariants: [I3]
 tests: [TestT13PurgeRoleCannotWidenItsReach, TestT13PurgeDeletesExpiredRowsOfTwoTenants, TestP610PurgeDeletesExpiredPeriodCountersOnly, TestP610PurgeBatchesCounterRows, TestP610PurgeRoleReachOnCounters, TestTICK1534Purge, TestT13PurgeRoleHasOnlyEighteenPolicies]
 ---
 
-The retention purge: on a ticker, deletes expired `idempotency_keys`, `outbox` and `workflow_ref` rows and expired period counters in `record_counters` (S18), deletes outside users' expired sign-in rows (S70), and counts dead audit seal lineages. It does not use Temporal and holds no certificate.
+The retention purge: on a ticker, deletes expired `idempotency_keys`, `outbox` and `workflow_ref` rows and expired period counters in `record_counters` (S18), deletes outside users' expired sign-in rows (S70, S71), and counts dead audit seal lineages. It does not use Temporal and holds no certificate.
 
 | | |
 |---|---|
@@ -38,6 +38,7 @@ Since S18 a dated number format (`{yyyy}{MM}`) starts a new `record_counters` ro
 |---|---|
 | `external_challenge` | 24 hours after it was created, **not** when its code expires: until then it counts toward the ten codes a day |
 | `external_bot_proof` | expired |
+| `external_login_state` | expired: a company sign-in under way lives 10 minutes ([S71](../stories/s71.md)) |
 | `external_session` | expired. A session that is only idle stays until then, and is refused meanwhile |
 
 The windows are fixed, like their policies. The role reads only the keys and the expiry column, and it now has eighteen policies (`TestT13PurgeRoleHasOnlyEighteenPolicies`). If the purge stops, nothing expired starts working again: the sign-in service and the session check test the time themselves.
