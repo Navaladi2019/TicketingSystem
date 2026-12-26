@@ -255,7 +255,7 @@ describe("consent", () => {
     const { server, leave } = await open(start(() => new Promise((r) => (release = () => r({ body: { location: "https://login.example/authorize?state=s" } })))), consentAt)
     await accept()
     await expect.element(h1("Taking you to your sign-in page")).toHaveFocus()
-    expect(server.of("POST /portal/sso/start")[0]!.body).toEqual({ connection: ID, consent_version: "1" })
+    await expect.poll(() => server.of("POST /portal/sso/start")[0]?.body).toEqual({ connection: ID, consent_version: "1" })
     expect(leave).not.toHaveBeenCalled()
     release()
     await expect.poll(() => leave.mock.calls).toEqual([["https://login.example/authorize?state=s", false]])

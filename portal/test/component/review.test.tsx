@@ -457,13 +457,16 @@ describe("My tickets", () => {
 
   it("draws three rows of three lines while loading on a narrow screen", async () => {
     await page.viewport(320, 800)
+    // Answered at the end: a read that never settles keeps one of the app's few turns for the tests after this one.
+    let answer = () => {}
     try {
-      await open(signedIn({ "GET /api/v1/records/delivery": () => new Promise(() => {}) }))
+      await open(signedIn({ "GET /api/v1/records/delivery": () => new Promise((r) => (answer = () => r({ body: { items: [] } }))) }))
       await expect.element(page.getByRole("status")).toBeInTheDocument()
       const shown = [...document.querySelectorAll('[data-slot="skeleton"]')].filter((b) => b.getClientRects().length)
       expect(shown).toHaveLength(9)
       expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(9)
     } finally {
+      answer()
       await page.viewport(1280, 800)
     }
   })
