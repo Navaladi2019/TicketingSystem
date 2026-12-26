@@ -66,10 +66,24 @@ func trust(cas ...*x509.Certificate) *x509.CertPool {
 	return pool
 }
 
-// handshake runs one TLS handshake in memory and returns each side's error.
+// handshake runs one TLS handshake and returns each side's error. It needs a
+// real connection: net.Pipe has no buffer, so a side that refuses would block
+// while it says so.
 func handshake(t *testing.T, server, client *tls.Config) (serverErr, clientErr error) {
 	t.Helper()
-	sc, cc := net.Pipe()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	cc, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(30 * time.Second)
 	for _, c := range []net.Conn{sc, cc} {
 		if err := c.SetDeadline(deadline); err != nil {
