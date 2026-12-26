@@ -1,0 +1,130 @@
+# TICK-40 / RFC-053 functional spike, PostgreSQL 16.10, throwaway container, 2026-12-26
+# psql prints errors on stderr, so an ERROR line can appear one label late. S2 = RLS refusal, S3 = permission denied, S4 = RLS refusal.
+
+## Output: support.sql
+\set ON_ERROR_STOP 0
+SET ROLE nava_onboard; SELECT set_config('app.tenant_id',:A,false) \g /dev/null
+S1 operator files request: expect INSERT
+S2 operator role files an already approved grant: expect refusal
+S3 operator role approves: expect refusal
+ERROR:  new row violates row-level security policy for table "support_grant"
+S4 session before approval: expect refusal
+ERROR:  permission denied for table support_grant
+SET ROLE nava_app;
+ERROR:  new row violates row-level security policy for table "support_session"
+S5 app approves for longer than the window: expect refusal
+ERROR:  new row for relation "support_grant" violates check constraint "support_grant_check"
+\echo S6 app approves: expect UPDATE 1
+S6 app approves: expect UPDATE 1
+SET ROLE nava_onboard;
+S7 other operator, longer than grant, other tenant: expect three refusals
+ERROR:  new row violates row-level security policy for table "support_session"
+ERROR:  new row violates row-level security policy for table "support_session"
+ERROR:  new row violates row-level security policy for table "support_session"
+S8 the named operator: expect INSERT
+SET ROLE nava_app;
+S9 read-only transaction with set_config first: read works, then write refused
+     1
+ERROR:  cannot execute INSERT in a read-only transaction
+S10 turning it back to read-write after the first statement: two forms
+ERROR:  transaction read-write mode must be set before any query
+ERROR:  transaction read-write mode must be set before any query
+S11 SELECT FOR SHARE in a read-only transaction
+ERROR:  cannot execute SELECT FOR SHARE in a read-only transaction
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+
+## Output: race.sh
+R1: revoke is open, then a release asks
+release asks|2026-12-26 07:48:09.324672+00
+revoke commits|2026-12-26 07:48:11.838096+00
+release rows|0
+release answered|2026-12-26 07:48:11.841381+00
+R2: release holds the share lock, then a revoke asks
+release rows|1
+revoke asks|2026-12-26 07:48:13.447484+00
+release commits|2026-12-26 07:48:15.923931+00
+revoke done|2026-12-26 07:48:15.932521+00
+
+## support.sql
+\set VERBOSITY terse
+\set ON_ERROR_STOP 0
+CREATE ROLE nava_app LOGIN; CREATE ROLE nava_onboard LOGIN;
+CREATE TABLE tenants(id uuid PRIMARY KEY, state text NOT NULL);
+CREATE TABLE support_grant(tenant_id uuid REFERENCES tenants, id uuid, operator_sub text NOT NULL, state text NOT NULL DEFAULT 'pending',
+ window_minutes int NOT NULL CHECK (window_minutes BETWEEN 15 AND 1440), decided_by uuid, decided_at timestamptz, expires_at timestamptz,
+ PRIMARY KEY(tenant_id,id), CHECK (expires_at IS NULL OR expires_at <= decided_at + make_interval(mins=>window_minutes)));
+CREATE TABLE support_session(tenant_id uuid, id uuid, grant_id uuid, operator_sub text, expires_at timestamptz NOT NULL, PRIMARY KEY(tenant_id,id),
+ FOREIGN KEY(tenant_id,grant_id) REFERENCES support_grant);
+CREATE TABLE records(tenant_id uuid, id int, note text);
+CREATE TABLE audit(tenant_id uuid, what text);
+ALTER TABLE support_grant ENABLE ROW LEVEL SECURITY; ALTER TABLE support_grant FORCE ROW LEVEL SECURITY;
+ALTER TABLE support_session ENABLE ROW LEVEL SECURITY; ALTER TABLE support_session FORCE ROW LEVEL SECURITY;
+CREATE FUNCTION t() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT NULLIF(current_setting('app.tenant_id',true),'')::uuid$$;
+CREATE POLICY g_app ON support_grant TO nava_app USING (tenant_id=t()) WITH CHECK (tenant_id=t());
+CREATE POLICY g_on_s ON support_grant FOR SELECT TO nava_onboard USING (tenant_id=t());
+CREATE POLICY g_on_i ON support_grant FOR INSERT TO nava_onboard WITH CHECK (tenant_id=t() AND state='pending' AND decided_by IS NULL AND expires_at IS NULL);
+CREATE POLICY s_app ON support_session TO nava_app USING (tenant_id=t()) WITH CHECK (tenant_id=t());
+CREATE POLICY s_on_i ON support_session FOR INSERT TO nava_onboard WITH CHECK (tenant_id=t() AND EXISTS (SELECT 1 FROM support_grant g
+ WHERE g.tenant_id=support_session.tenant_id AND g.id=grant_id AND g.state='approved' AND g.expires_at>clock_timestamp()
+ AND g.operator_sub=support_session.operator_sub AND support_session.expires_at<=g.expires_at));
+GRANT SELECT,INSERT ON support_grant TO nava_onboard; GRANT INSERT ON support_session TO nava_onboard;
+GRANT SELECT,UPDATE(state,decided_by,decided_at,expires_at) ON support_grant TO nava_app; GRANT SELECT ON support_session,records TO nava_app;
+GRANT INSERT ON records,audit TO nava_app;
+INSERT INTO tenants VALUES('00000000-0000-0000-0000-00000000000a','active'),('00000000-0000-0000-0000-00000000000b','active');
+INSERT INTO records VALUES('00000000-0000-0000-0000-00000000000a',1,'x');
+\set A '''00000000-0000-0000-0000-00000000000a'''
+\set B '''00000000-0000-0000-0000-00000000000b'''
+\set G '''00000000-0000-0000-0000-000000000001'''
+SET ROLE nava_onboard; SELECT set_config('app.tenant_id',:A,false) \g /dev/null
+\echo S1 operator files request: expect INSERT
+INSERT INTO support_grant(tenant_id,id,operator_sub,window_minutes) VALUES(:A,:G,'op1',240);
+\echo S2 operator role files an already approved grant: expect refusal
+INSERT INTO support_grant(tenant_id,id,operator_sub,window_minutes,state,decided_at,expires_at) VALUES(:A,gen_random_uuid(),'op1',240,'approved',now(),now()+interval '1h');
+\echo S3 operator role approves: expect refusal
+UPDATE support_grant SET state='approved';
+\echo S4 session before approval: expect refusal
+INSERT INTO support_session VALUES(:A,gen_random_uuid(),:G,'op1',now()+interval '10min');
+SET ROLE nava_app;
+\echo S5 app approves for longer than the window: expect refusal
+UPDATE support_grant SET state='approved',decided_at=now(),expires_at=now()+interval '9h' WHERE id=:G;
+\echo S6 app approves: expect UPDATE 1
+UPDATE support_grant SET state='approved',decided_by=gen_random_uuid(),decided_at=now(),expires_at=now()+interval '4h' WHERE id=:G;
+SET ROLE nava_onboard;
+\echo S7 other operator, longer than grant, other tenant: expect three refusals
+INSERT INTO support_session VALUES(:A,gen_random_uuid(),:G,'op2',now()+interval '10min');
+INSERT INTO support_session VALUES(:A,gen_random_uuid(),:G,'op1',now()+interval '9h');
+SELECT set_config('app.tenant_id',:B,false) \g /dev/null
+INSERT INTO support_session VALUES(:B,gen_random_uuid(),:G,'op1',now()+interval '10min');
+SELECT set_config('app.tenant_id',:A,false) \g /dev/null
+\echo S8 the named operator: expect INSERT
+INSERT INTO support_session VALUES(:A,gen_random_uuid(),:G,'op1',now()+interval '10min');
+SET ROLE nava_app;
+\echo S9 read-only transaction with set_config first: read works, then write refused
+BEGIN READ ONLY; SELECT set_config('app.tenant_id',:A,true) \g /dev/null
+SELECT count(*) FROM records; INSERT INTO records VALUES(:A,2,'y'); ROLLBACK;
+\echo S10 turning it back to read-write after the first statement: two forms
+BEGIN READ ONLY; SELECT set_config('app.tenant_id',:A,true) \g /dev/null
+SET TRANSACTION READ WRITE; ROLLBACK;
+BEGIN READ ONLY; SELECT set_config('app.tenant_id',:A,true) \g /dev/null
+SELECT set_config('transaction_read_only','off',true); ROLLBACK;
+\echo S11 SELECT FOR SHARE in a read-only transaction
+BEGIN READ ONLY; SELECT set_config('app.tenant_id',:A,true) \g /dev/null
+SELECT 1 FROM support_grant FOR SHARE; ROLLBACK;
+SELECT version();
+
+## race.sh
+A=00000000-0000-0000-0000-00000000000a
+P="psql -h 127.0.0.1 -U nava_app -d postgres -qAt"
+S="SELECT set_config('app.tenant_id','$A',true) \g /dev/null"
+q(){ echo "SELECT set_config('app.tenant_id','$A',false) \g /dev/null
+$1" | $P; }
+q "UPDATE support_grant SET state='approved';"
+echo "R1: revoke is open, then a release asks"
+printf '%s\n' "BEGIN;" "$S" "UPDATE support_grant SET state='ended';" "SELECT pg_sleep(4);" "SELECT 'revoke commits', clock_timestamp();" "COMMIT;" | $P & sleep 1.5
+printf '%s\n' "BEGIN;" "$S" "SELECT 'release asks', clock_timestamp();" "SELECT 'release rows', count(*) FROM (SELECT 1 FROM support_grant WHERE state='approved' AND expires_at>clock_timestamp() FOR SHARE) x;" "SELECT 'release answered', clock_timestamp();" "ROLLBACK;" | $P; wait
+q "UPDATE support_grant SET state='approved';"
+echo "R2: release holds the share lock, then a revoke asks"
+printf '%s\n' "BEGIN;" "$S" "SELECT 'release rows', count(*) FROM (SELECT 1 FROM support_grant WHERE state='approved' FOR SHARE) x;" "SELECT pg_sleep(4);" "SELECT 'release commits', clock_timestamp();" "COMMIT;" | $P & sleep 1.5
+q "SELECT 'revoke asks', clock_timestamp();
+UPDATE support_grant SET state='ended';
+SELECT 'revoke done', clock_timestamp();"; wait
