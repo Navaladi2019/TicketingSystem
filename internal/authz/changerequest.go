@@ -39,6 +39,9 @@ var (
 	ErrApproverNotSeparate = errors.New("authz: the approver is not separate from the requester")
 	// ErrApproverNotUser: an integration, an AI or a system actor (403).
 	ErrApproverNotUser = errors.New("authz: the approver is not a person")
+	// ErrApproverClient: the approval came through a host application or the
+	// external-user portal, not a first-party client (403).
+	ErrApproverClient = errors.New("authz: the approval did not come through a first-party client")
 	// ErrRequestExpired: 409 request_expired.
 	ErrRequestExpired = errors.New("authz: the change request has expired")
 	// ErrRequestStale: what the request was filed against has changed (409
@@ -313,9 +316,9 @@ func lockRequest(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (*ChangeR
 // (A1-8). An acl request publishes exactly the stored policy as the version
 // after its base, published by the approver, and the version is returned. A
 // setting request sets tenants.access_two_person, and the result is nil. The
-// approver must be an admin of the tenant, a user, and separate from the
-// requester. A stored policy that names something the tenant no longer has is
-// an *InvalidPolicyError.
+// approver must be an admin of the tenant, a user, on a first-party client, and
+// separate from the requester. A stored policy that names something the tenant
+// no longer has is an *InvalidPolicyError.
 func ApproveChangeRequest(ctx context.Context, tx pgx.Tx, id uuid.UUID, by Publisher) (*Published, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
