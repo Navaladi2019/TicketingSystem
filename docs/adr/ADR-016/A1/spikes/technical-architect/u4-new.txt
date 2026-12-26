@@ -1,0 +1,4 @@
+server: 26.8.1
+realm-management roles: ['create-client', 'impersonation', 'manage-authorization', 'manage-clients', 'manage-events', 'manage-identity-providers', 'manage-organizations', 'manage-realm', 'manage-users', 'query-clients', 'query-groups', 'query-organizations', 'query-realms', 'query-users', 'realm-admin', 'view-authorization', 'view-clients', 'view-events', 'view-identity-providers', 'view-organizations', 'view-realm', 'view-users']
+manage-organizations present: True | view-organizations present: True
+realm-admin composite includes manage-organizations: True

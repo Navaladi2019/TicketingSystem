@@ -19,6 +19,8 @@ deciders: "Solution Architect (author); Technical Architect (critique round 1: C
 >
 > **Invariants source.** As in ADR-010: ADR-001 I1 to I9; the project description is empty. This amendment touches I1 (tenant wall), I3 (database roles, no `SECURITY DEFINER`), I5 (the caps exist because access rules become a database filter) and I8 (configuration over code). The others are unchanged.
 
+> **Amended by [ADR-016-A1](ADR-016-A1-operator-service-least-access.md)** (PROPOSED). A1-3: `nava_onboard` may also insert version 1 of a tenant's access rules, only while the tenant is being set up.
+
 ## In plain words
 
 - **What changes:**
