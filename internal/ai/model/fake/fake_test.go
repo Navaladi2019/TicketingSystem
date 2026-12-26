@@ -2,6 +2,7 @@ package fake_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,5 +134,94 @@ func TestServerRefusesWhatItDoesNotKnow(t *testing.T) {
 	}
 	if r := s.Report(); r.Remaining != 1 {
 		t.Error("a refused script replaced the old one")
+	}
+}
+
+// Gemini answers 400 to a tool result whose call lost its provider data
+// (measured in TICK-1342). The step stays unplayed, so a corrected request
+// still works.
+func TestProviderDataMustComeBack(t *testing.T) {
+	t.Parallel()
+	const data = `{"google":{"signature":"abc"},"n":1}`
+	call := func(data string) []model.ToolCall {
+		return []model.ToolCall{{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)}}
+	}
+	result := model.Message{Role: model.RoleTool, ToolCallID: "c1", Text: "ok"}
+	for name, c := range map[string]struct {
+		history []model.Message
+		ok      bool
+	}{
+		"same":            {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(data)}, result}, true},
+		"reformatted":     {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{ "n": 1.0, "google": {"signature": "abc"} }`)}, result}, true},
+		"another call":    {[]model.Message{{Role: model.RoleTool, ToolCallID: "c0", Text: "ok"}}, true},
+		"missing":         {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("")}, result}, false},
+		"null":            {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("null")}, result}, false},
+		"altered":         {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abd"},"n":1}`)}, result}, false},
+		"field dropped":   {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abc"}}`)}, result}, false},
+		"call left out":   {[]model.Message{result}, false},
+		"no tool results": {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("")}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := &recorder{}
+			p := fake.New(r,
+				fake.Step{Reply: fake.Reply{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)}}}},
+				fake.Step{Reply: fake.Reply{Text: "done"}})
+			req := request("hello")
+			if _, err := p.Chat(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+			req.Messages = append(req.Messages, c.history...)
+			_, err := p.Chat(t.Context(), req)
+			if c.ok {
+				if err != nil || len(r.failures) != 0 {
+					t.Fatalf("err = %v, failures = %q", err, r.failures)
+				}
+				return
+			}
+			if pe, ok := errors.AsType[*model.ProviderError](err); !ok || pe.Code != model.CodeBadRequest || len(r.failures) != 1 {
+				t.Errorf("err = %v, failures = %q; want bad_request and one failure", err, r.failures)
+			}
+			if strings.Contains(fmt.Sprint(r.failures), "abc") {
+				t.Errorf("the failure quotes the data: %q", r.failures)
+			}
+		})
+	}
+}
+
+func TestServerProviderData(t *testing.T) {
+	t.Parallel()
+	const script = `[{"reply":{"tool_calls":[{"id":"c1","name":"t","arguments":{},"provider_data":{"k":"v"}}]}},{"reply":{"text":"done"}}]`
+	second := func(extra string) string {
+		return `{"model":"m","messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function"` + extra +
+			`,"function":{"name":"t","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c1","content":"ok"}]}`
+	}
+	s := fake.NewServer()
+	if code, body := do(t, s, "PUT", "/fake/script", script); code != http.StatusNoContent {
+		t.Fatalf("loading a script = %d %s", code, body)
+	}
+	if code, body := do(t, s, "POST", "/v1/chat/completions", `{"model":"m","messages":[{"role":"user","content":"hello"}]}`); code != http.StatusOK || !strings.Contains(body, `"extra_content":{"k":"v"}`) {
+		t.Fatalf("first turn = %d %s", code, body)
+	}
+	for _, extra := range []string{``, `,"extra_content":null`, `,"extra_content":"v"`, `,"extra_content":{"k":"w"}`} {
+		if code, _ := do(t, s, "POST", "/v1/chat/completions", second(extra)); code != http.StatusBadRequest {
+			t.Errorf("second turn with %q = %d, want 400", extra, code)
+		}
+	}
+	if r := s.Report(); len(r.Unexpected) != 4 || r.Remaining != 1 {
+		t.Errorf("report = %+v, want four unexpected and the step unplayed", r)
+	}
+	if code, body := do(t, s, "POST", "/v1/chat/completions", second(`,"extra_content":{"k":"v"}`)); code != http.StatusOK {
+		t.Errorf("second turn with the data = %d %s", code, body)
+	}
+}
+
+// A request without provider data must look as it did before the field existed.
+func TestServerRefusesNullProviderData(t *testing.T) {
+	t.Parallel()
+	s := fake.NewServer(fake.Step{})
+	body := `{"model":"m","messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"x","type":"function","extra_content":null,"function":{"name":"t","arguments":"{}"}}]}]}`
+	if code, _ := do(t, s, "POST", "/v1/chat/completions", body); code != http.StatusBadRequest {
+		t.Errorf("extra_content null = %d, want 400", code)
 	}
 }

@@ -334,6 +334,8 @@ func ticketTools() []model.ToolSpec {
 	}
 }
 
+const maxTurns = 5
+
 func TestSP1_02_ToolRoundTrip(t *testing.T) {
 	for name, schema := range map[string]json.RawMessage{"tools": nil, "tools and schema": json.RawMessage(triageSchema)} {
 		t.Run(name, func(t *testing.T) {
@@ -360,14 +362,19 @@ func TestSP1_02_ToolRoundTrip(t *testing.T) {
 				if c := resp.ToolCalls[0]; c.Name == "get_ticket" && json.Unmarshal(c.Arguments, &args) == nil && args.Key == "INC-4711" {
 					rightArgs++
 				}
-				req.Messages = append(req.Messages, resp.Message)
-				for _, c := range resp.ToolCalls {
-					req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: `{"key":"INC-4711","summary":"The zeppelin mooring mast is broken","priority":"P2","category":"hardware"}`})
+				// A model may ask for the tool again instead of answering.
+				turn := 1
+				for err == nil && len(resp.ToolCalls) > 0 && turn < maxTurns {
+					turn++
+					req.Messages = append(req.Messages, resp.Message)
+					for _, c := range resp.ToolCalls {
+						req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: `{"key":"INC-4711","summary":"The zeppelin mooring mast is broken","priority":"P2","category":"hardware"}`})
+					}
+					resp, err = r.chat(t.Context(), req)
 				}
-				resp, err = r.chat(t.Context(), req)
 				e := r.lastExchange()
 				if e.status != http.StatusOK {
-					t.Errorf("the server refused the second turn: %d %s", e.status, clip(string(e.body)))
+					t.Errorf("the server refused turn %d: %d %s", turn, e.status, clip(string(e.body)))
 				}
 				want := "mooring"
 				if schema != nil {
@@ -375,8 +382,9 @@ func TestSP1_02_ToolRoundTrip(t *testing.T) {
 				}
 				if err == nil && strings.Contains(resp.Message.Text, want) {
 					answered++
+					r.log(name, "answered in turn %d", turn)
 				} else {
-					r.log(name, "turn 2: %v, %s", err, clip(string(e.body)))
+					r.log(name, "no answer by turn %d: %v, %s", turn, err, clip(string(e.body)))
 				}
 			}
 			r.log(name, "of %d runs: %d called a tool, %d with the right name and arguments, %d used its result", n, called, rightArgs, answered)
@@ -620,12 +628,12 @@ func TestSP1_10_BadKey(t *testing.T) {
 	r.noProviderText(err, e.errorText())
 }
 
-// Gemini puts a thought_signature in a tool call's extra_content, and the
-// adapter drops it. "kept" puts it back in the second turn, so a difference
-// between the two is the signature's doing.
-func TestSP1_11_ToolCallExtraContent(t *testing.T) {
-	for _, keep := range []bool{false, true} {
-		t.Run(fmt.Sprintf("kept=%v", keep), func(t *testing.T) {
+// Gemini puts a thought_signature in a tool call's extra_content and wants it
+// back. "sent" returns it reformatted, as a jsonb column would. "stripped" is
+// the control: the proxy removes it from the second turn.
+func TestSP1_11_ProviderData(t *testing.T) {
+	for _, mode := range []string{"sent", "stripped"} {
+		t.Run(mode, func(t *testing.T) {
 			r := newRig(t)
 			req := r.request("Read ticket INC-4711 with the tool, then say what is broken.", 1024)
 			req.Tools = ticketTools()
@@ -633,61 +641,46 @@ func TestSP1_11_ToolCallExtraContent(t *testing.T) {
 			if len(resp.ToolCalls) == 0 {
 				t.Fatalf("turn 1 called no tool: %s", clip(resp.Message.Text))
 			}
-			extra := extraContent(r.lastExchange().body)
-			if len(extra) == 0 {
-				t.Skip("the server sent no extra_content")
+			if resp.ToolCalls[0].ProviderData == nil {
+				t.Skip("the server sent no provider data")
+			}
+			r.log("provider data", "%d bytes with the first of %d calls", len(resp.ToolCalls[0].ProviderData), len(resp.ToolCalls))
+			for i, c := range resp.Message.ToolCalls {
+				var values any
+				if json.Unmarshal(c.ProviderData, &values) == nil {
+					resp.Message.ToolCalls[i].ProviderData, _ = json.MarshalIndent(values, "", "  ")
+				}
 			}
 			req.Messages = append(req.Messages, resp.Message)
 			for _, c := range resp.ToolCalls {
 				req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: `{"summary":"The zeppelin mooring mast is broken"}`})
 			}
-			restored := 0
-			if keep {
-				r.edit = func(body map[string]any) { restored = restoreExtra(body, extra) }
+			stripped := 0
+			if mode == "stripped" {
+				r.edit = func(body map[string]any) { stripped = stripExtra(body) }
 			}
-			_, err := r.chat(t.Context(), req)
+			got, err := r.chat(t.Context(), req)
 			e := r.lastExchange()
-			if keep && restored == 0 {
-				t.Error("no extra_content was put back")
+			r.log("provider data "+mode, "turn 2: status %d, %v, %s", e.status, err, clip(string(e.body)))
+			if mode == "stripped" && stripped == 0 {
+				t.Error("the adapter sent no extra_content")
 			}
-			r.log(fmt.Sprintf("extra_content kept=%v", keep), "turn 2: status %d, %v, %s", e.status, err, clip(string(e.body)))
+			if mode == "sent" && (err != nil || !strings.Contains(got.Message.Text, "mooring")) {
+				t.Errorf("turn 2 = %+v, %v", got, err)
+			}
 		})
 	}
 }
 
-// extraContent is the extra_content of each tool call in a reply, by call id.
-func extraContent(body []byte) map[string]any {
-	var b struct {
-		Choices []struct {
-			Message struct {
-				ToolCalls []struct {
-					ID    string `json:"id"`
-					Extra any    `json:"extra_content"`
-				} `json:"tool_calls"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	_ = json.Unmarshal(body, &b)
-	out := map[string]any{}
-	for _, choice := range b.Choices {
-		for _, c := range choice.Message.ToolCalls {
-			if c.Extra != nil {
-				out[c.ID] = c.Extra
-			}
-		}
-	}
-	return out
-}
-
-func restoreExtra(body map[string]any, extra map[string]any) int {
+func stripExtra(body map[string]any) int {
 	n := 0
 	messages, _ := body["messages"].([]any)
 	for _, m := range messages {
 		calls, _ := m.(map[string]any)["tool_calls"].([]any)
 		for _, c := range calls {
 			call := c.(map[string]any)
-			if x, ok := extra[fmt.Sprint(call["id"])]; ok {
-				call["extra_content"] = x
+			if _, ok := call["extra_content"]; ok {
+				delete(call, "extra_content")
 				n++
 			}
 		}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -43,10 +44,15 @@ type Reply struct {
 }
 
 // ToolCall is model.ToolCall in a script file.
+//
+// After a reply whose call has ProviderData, a request that names the call must
+// carry the same JSON values with it, or it is unexpected, as Gemini has it.
+// The ids of such calls must be unique in the script.
 type ToolCall struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Arguments    json.RawMessage `json:"arguments"`
+	ProviderData json.RawMessage `json:"provider_data,omitempty"`
 }
 
 // TB is the part of testing.TB the fake uses.
@@ -62,6 +68,8 @@ type script struct {
 	mu         sync.Mutex
 	steps      []Step
 	unexpected []string
+	// data is the provider data of the calls answered so far, by call id.
+	data map[string]json.RawMessage
 }
 
 func (s *script) next(req model.ChatRequest) (Reply, bool) {
@@ -75,9 +83,44 @@ func (s *script) next(req model.ChatRequest) (Reply, bool) {
 		s.unexpected = append(s.unexpected, why)
 		return Reply{}, false
 	}
+	if why := s.dataMismatch(req); why != "" {
+		s.unexpected = append(s.unexpected, why)
+		return Reply{}, false
+	}
 	r := s.steps[0].Reply
 	s.steps = s.steps[1:]
+	if r.Error == "" {
+		for _, c := range r.ToolCalls {
+			if d := model.ObjectOrNil(c.ProviderData); d != nil {
+				s.data[c.ID] = d
+			}
+		}
+	}
 	return r, true
+}
+
+// dataMismatch says which call of the request lacks the provider data it was
+// answered with. It does not quote the data.
+func (s *script) dataMismatch(req model.ChatRequest) string {
+	present := map[string]bool{}
+	for _, m := range req.Messages {
+		for _, c := range m.ToolCalls {
+			present[c.ID] = true
+			if want, ok := s.data[c.ID]; ok && !sameJSON(want, c.ProviderData) {
+				return fmt.Sprintf("call %q came back with missing or altered provider data", c.ID)
+			}
+		}
+		if _, ok := s.data[m.ToolCallID]; ok && m.Role == model.RoleTool && !present[m.ToolCallID] {
+			return fmt.Sprintf("a result for call %q came without the call, which has provider data", m.ToolCallID)
+		}
+	}
+	return ""
+}
+
+// sameJSON compares values, so spacing, key order and 1 or 1.0 do not matter.
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 func (s *script) refuse(why string) {
@@ -89,7 +132,7 @@ func (s *script) refuse(why string) {
 func (s *script) load(steps []Step) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.steps, s.unexpected = slices.Clone(steps), nil
+	s.steps, s.unexpected, s.data = slices.Clone(steps), nil, map[string]json.RawMessage{}
 }
 
 func (s *script) report() Report {
@@ -123,6 +166,7 @@ func (e Expect) mismatch(req model.ChatRequest) string {
 func (r Reply) response(req model.ChatRequest) model.ChatResponse {
 	resp := model.ChatResponse{Message: model.Message{Role: model.RoleAssistant, Text: r.Text}, Finish: r.Finish}
 	for _, c := range r.ToolCalls {
+		c.ProviderData = model.ObjectOrNil(c.ProviderData)
 		resp.Message.ToolCalls = append(resp.Message.ToolCalls, model.ToolCall(c))
 	}
 	resp.ToolCalls = resp.Message.ToolCalls

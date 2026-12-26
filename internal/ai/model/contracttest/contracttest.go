@@ -114,6 +114,35 @@ func Run(t *testing.T, newProvider Factory) {
 		}
 	})
 
+	// The host stores a message as jsonb between turns, so the data comes back
+	// reformatted, and a nil field as null. The fake refuses the second turn
+	// when the first call's data is missing or altered.
+	t.Run("provider data round trip", func(t *testing.T) {
+		t.Parallel()
+		const data = `{"z":{"signature":"a<b/+=="},"a":[1, 2.0]}`
+		p, ref := newProvider(t,
+			fake.Step{Reply: fake.Reply{ToolCalls: []fake.ToolCall{
+				{ID: "c1", Name: "ping", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)},
+				{ID: "c2", Name: "ping", Arguments: json.RawMessage(`{}`)},
+			}}},
+			fake.Step{Expect: fake.Expect{LastRole: model.RoleTool}, Reply: fake.Reply{Text: "done"}})
+		req := request(ref)
+		req.Tools = []model.ToolSpec{{Name: "ping"}}
+		got, err := p.Chat(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.ToolCalls) != 2 || len(got.ToolCalls[0].ProviderData) == 0 || got.ToolCalls[1].ProviderData != nil {
+			t.Fatalf("calls = %+v, want provider data on the first only", got.ToolCalls)
+		}
+		req.Messages = append(req.Messages, stored(t, got.Message),
+			model.Message{Role: model.RoleTool, ToolCallID: "c1", Text: "ok"},
+			model.Message{Role: model.RoleTool, ToolCallID: "c2", Text: "ok"})
+		if got, err = p.Chat(t.Context(), req); err != nil || got.Message.Text != "done" {
+			t.Fatalf("second turn = %+v, %v", got, err)
+		}
+	})
+
 	t.Run("output schema", func(t *testing.T) {
 		t.Parallel()
 		p, ref := newProvider(t,
@@ -171,4 +200,26 @@ func Run(t *testing.T, newProvider Factory) {
 			t.Errorf("error = %v, want context.Canceled", err)
 		}
 	})
+}
+
+// stored returns m as it comes back from a jsonb column: the same values with
+// other spacing and key order.
+func stored(t *testing.T, m model.Message) model.Message {
+	t.Helper()
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = json.MarshalIndent(values, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	var out model.Message
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

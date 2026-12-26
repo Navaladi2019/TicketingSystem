@@ -24,9 +24,11 @@ type wireMessage struct {
 }
 
 type wireToolCall struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Function struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// ExtraContent is where Gemini puts the thought signature it wants back.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+	Function     struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"` // JSON in a string
 	} `json:"function"`
@@ -89,7 +91,7 @@ func encode(req model.ChatRequest) ([]byte, error) {
 			wm.Content = &m.Text
 		}
 		for _, c := range m.ToolCalls {
-			wc := wireToolCall{ID: c.ID, Type: "function"}
+			wc := wireToolCall{ID: c.ID, Type: "function", ExtraContent: model.ObjectOrNil(c.ProviderData)}
 			wc.Function.Name, wc.Function.Arguments = c.Name, string(c.Arguments)
 			wm.ToolCalls = append(wm.ToolCalls, wc)
 		}
@@ -116,7 +118,10 @@ func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok boo
 			resp.Message.Text = *choice.Message.Content
 		}
 		for _, c := range choice.Message.ToolCalls {
-			call := model.ToolCall{ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments)}
+			call := model.ToolCall{
+				ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments),
+				ProviderData: model.ObjectOrNil(c.ExtraContent),
+			}
 			if len(call.Arguments) == 0 { // how some servers spell "no arguments"
 				call.Arguments = json.RawMessage(`{}`)
 			}

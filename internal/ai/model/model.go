@@ -103,6 +103,11 @@ type ToolCall struct {
 	ID        string
 	Name      string
 	Arguments json.RawMessage
+	// ProviderData is an opaque JSON object the provider wants back with this
+	// call on every later turn, or nil. Gemini refuses the turn without it. It
+	// must return with the same JSON values; spacing and key order may change,
+	// as they do in a jsonb column. It is provider text: never log or show it.
+	ProviderData json.RawMessage
 }
 
 // ChatResponse is the model's answer. ToolCalls are those of Message, so

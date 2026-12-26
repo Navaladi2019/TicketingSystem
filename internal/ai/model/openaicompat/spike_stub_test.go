@@ -39,6 +39,9 @@ func newStub() http.Handler {
 			MaxNew    int `json:"max_completion_tokens"`
 			Messages  []struct {
 				Role, Content string
+				ToolCalls     []struct {
+					Extra json.RawMessage `json:"extra_content"`
+				} `json:"tool_calls"`
 			}
 			Tools  []json.RawMessage
 			Format *struct {
@@ -52,6 +55,12 @@ func newStub() http.Handler {
 		if in.Model != stubModel {
 			fail(w, http.StatusNotFound, "stub: no model "+in.Model)
 			return
+		}
+		for _, m := range in.Messages {
+			if len(m.ToolCalls) > 0 && m.ToolCalls[0].Extra == nil { // as Gemini has it
+				fail(w, http.StatusBadRequest, "stub: a call is missing its thought_signature")
+				return
+			}
 		}
 		select {
 		case slot <- struct{}{}:

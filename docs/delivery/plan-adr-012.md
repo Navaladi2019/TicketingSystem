@@ -226,7 +226,7 @@ type ChatRequest struct {
 }
 type ChatResponse struct {
     Message   Message
-    ToolCalls []ToolCall           // id, name, JSON arguments
+    ToolCalls []ToolCall           // id, name, JSON arguments, ProviderData (nil = none)
     Usage     Usage                // input, output tokens; cost micro-units; Estimated
     Finish    FinishReason         // enum
 }
@@ -241,6 +241,16 @@ Settled while building P13-11 (Technical Lead, TICK-1349, 2026-12-25):
 - **Failed calls** return their `Usage` with the error when the provider may have billed them: once the request is sent, on a timeout, a cancellation, a dropped connection or any failure after a 200. It is zero for a call never sent, a refused endpoint or a non-200 status.
 - **Response cap:** 1 MiB per call. A larger response is `too_large`.
 - **Cancelled call:** `timeout`, matching `context.Canceled` with `errors.Is`, and not retryable. A passed deadline is also `timeout`, and is retryable.
+
+Settled by SP-1 (Technical Lead, TICK-1342, 2026-12-26):
+
+- **`ToolCall.ProviderData`** (`json.RawMessage`) is an opaque JSON object the provider wants back with the call on every later turn. Gemini 3 and later refuse the second turn of a tool call without it. The adapter fills it from the call's whole `extra_content` and sends it back there.
+  - Missing, `null` or not an object is `nil`, and the call still succeeds. When it is `nil`, the request has no `extra_content`.
+  - "Unchanged" means the same JSON values, not the same bytes: `agent_turn.content` is `jsonb`, which may change spacing and key order. The host stores the field with the turn and sends it back.
+  - It is provider text: never in a log, a span, an error or the run view. Masking does not change it. It counts towards the input estimate.
+  - Only tool calls have it. A signature on a plain text reply is dropped.
+  - The fake refuses a later request when a scripted call's `provider_data` is missing or altered.
+- **Thinking tokens** count in `Usage.OutputTokens`, and they use up `MaxOutputTokens`. A small limit can leave a thinking model no room for its answer.
 
 SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch and merged into `main`, never as a new issue.
 
