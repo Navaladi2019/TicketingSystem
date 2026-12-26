@@ -460,6 +460,8 @@
         label: "ADR-027 Encrypted connections and the outage alert"
       - page: adr/adr-028.md
         label: "ADR-028 Environments and customer data"
+      - page: adr/adr-029.md
+        label: "ADR-029 Support access with the customer's approval"
     - page: stories/index.md
       label: "Stories"
       children:
