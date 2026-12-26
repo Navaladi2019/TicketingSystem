@@ -2,6 +2,7 @@
 package contracttest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,7 +120,7 @@ func Run(t *testing.T, newProvider Factory) {
 	// when the first call's data is missing or altered.
 	t.Run("provider data round trip", func(t *testing.T) {
 		t.Parallel()
-		const data = `{"z":{"signature":"a<b/+=="},"a":[1, 2.0]}`
+		const data = `{"z":{"signature":"a<b/+=="},"a":[1, 2.0, 9007199254740993]}`
 		p, ref := newProvider(t,
 			fake.Step{Reply: fake.Reply{ToolCalls: []fake.ToolCall{
 				{ID: "c1", Name: "ping", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)},
@@ -210,8 +211,10 @@ func stored(t *testing.T, m model.Message) model.Message {
 	if err != nil {
 		t.Fatal(err)
 	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber() // jsonb keeps every digit
 	var values any
-	if err := json.Unmarshal(raw, &values); err != nil {
+	if err := d.Decode(&values); err != nil {
 		t.Fatal(err)
 	}
 	if raw, err = json.MarshalIndent(values, "", "  "); err != nil {

@@ -142,22 +142,32 @@ func TestServerRefusesWhatItDoesNotKnow(t *testing.T) {
 // still works.
 func TestProviderDataMustComeBack(t *testing.T) {
 	t.Parallel()
-	const data = `{"google":{"signature":"abc"},"n":1}`
+	// The number is the first whole number a float64 cannot hold.
+	const data = `{"google":{"signature":"abc"},"n":1,"big":[9007199254740993]}`
 	call := func(data string) []model.ToolCall {
 		return []model.ToolCall{{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)}}
 	}
 	result := model.Message{Role: model.RoleTool, ToolCallID: "c1", Text: "ok"}
+	renamed := func(data string) []model.Message {
+		c := call(data)
+		c[0].ID = "other"
+		return []model.Message{{Role: model.RoleAssistant, ToolCalls: c}, {Role: model.RoleTool, ToolCallID: "other", Text: "ok"}}
+	}
 	for name, c := range map[string]struct {
 		history []model.Message
 		ok      bool
 	}{
 		"same":            {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(data)}, result}, true},
-		"reformatted":     {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{ "n": 1.0, "google": {"signature": "abc"} }`)}, result}, true},
+		"reformatted":     {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{ "n": 1.0, "big": [9007199254740993.0], "google": {"signature": "abc"} }`)}, result}, true},
 		"another call":    {[]model.Message{{Role: model.RoleTool, ToolCallID: "c0", Text: "ok"}}, true},
 		"missing":         {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("")}, result}, false},
 		"null":            {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("null")}, result}, false},
-		"altered":         {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abd"},"n":1}`)}, result}, false},
-		"field dropped":   {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abc"}}`)}, result}, false},
+		"altered":         {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abd"},"n":1,"big":[9007199254740993]}`)}, result}, false},
+		"number rounded":  {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abc"},"n":1,"big":[9007199254740992]}`)}, result}, false},
+		"number as text":  {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abc"},"n":"1","big":[9007199254740993]}`)}, result}, false},
+		"id changed":      {renamed(""), false},
+		"only id changed": {renamed(data), false},
+		"field dropped":   {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call(`{"google":{"signature":"abc"},"big":[9007199254740993]}`)}, result}, false},
 		"call left out":   {[]model.Message{result}, false},
 		"no tool results": {[]model.Message{{Role: model.RoleAssistant, ToolCalls: call("")}}, false},
 	} {
@@ -184,6 +194,45 @@ func TestProviderDataMustComeBack(t *testing.T) {
 			}
 			if strings.Contains(fmt.Sprint(r.failures), "abc") {
 				t.Errorf("the failure quotes the data: %q", r.failures)
+			}
+		})
+	}
+}
+
+// The ids are only checked once a call had provider data.
+func TestUnknownCallWithoutProviderData(t *testing.T) {
+	t.Parallel()
+	p := fake.New(t,
+		fake.Step{Reply: fake.Reply{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`)}}}},
+		fake.Step{Reply: fake.Reply{Text: "done"}})
+	req := request("hello")
+	if _, err := p.Chat(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	req.Messages = append(req.Messages,
+		model.Message{Role: model.RoleAssistant, ToolCalls: []model.ToolCall{{ID: "other", Name: "t", Arguments: json.RawMessage(`{}`)}}},
+		model.Message{Role: model.RoleTool, ToolCallID: "other", Text: "ok"})
+	if _, err := p.Chat(t.Context(), req); err != nil {
+		t.Error(err)
+	}
+}
+
+// A number too large to work out is compared as written.
+func TestProviderDataWithHugeNumber(t *testing.T) {
+	t.Parallel()
+	for sent, ok := range map[string]bool{`{"n":1e9999999}`: true, `{"n":1e9999998}`: false} {
+		t.Run(sent, func(t *testing.T) {
+			t.Parallel()
+			call := fake.ToolCall{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(`{"n":1e9999999}`)}
+			p := fake.New(&recorder{}, fake.Step{Reply: fake.Reply{ToolCalls: []fake.ToolCall{call}}}, fake.Step{Reply: fake.Reply{Text: "done"}})
+			req := request("hello")
+			if _, err := p.Chat(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+			req.Messages = append(req.Messages, model.Message{Role: model.RoleAssistant, ToolCalls: []model.ToolCall{
+				{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(sent)}}})
+			if _, err := p.Chat(t.Context(), req); (err == nil) != ok {
+				t.Errorf("err = %v, want accepted = %t", err, ok)
 			}
 		})
 	}

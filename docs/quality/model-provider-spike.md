@@ -12,7 +12,7 @@ author: Senior Software Engineer
 
 **Verdict: the adapter works with Gemini (`gemini-3.8-flash`), after two fixes made here.** Chat, JSON Schema answers, tool calls, cancellation, the response cap and error mapping all behave as contract C2 says.
 
-**Not tested: any self-hosted server, and any cloud provider other than Gemini.** The owner chose cloud models first (vknavaladi, 2026-12-26, TICK-1342; PLAN-013 D-13-17). The Ollama run is parked in TICK-1722 and must happen before an installation uses a self-hosted model. Until then nothing here says that Ollama, vLLM, OpenAI, Azure OpenAI or Bedrock work.
+**Not tested: any self-hosted server, and any cloud provider other than Gemini.** The owner chose cloud models first (vknavaladi, 2026-12-26, TICK-1342; PLAN-013 D-13-17). The Ollama run is parked in TICK-1722 and must happen before the first installation or customer uses a self-hosted model. Until then nothing here says that Ollama, vLLM, OpenAI, Azure OpenAI or Bedrock work.
 
 The two fixes:
 

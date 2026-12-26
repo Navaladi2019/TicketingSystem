@@ -5,9 +5,11 @@
 package fake
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"reflect"
 	"slices"
 	"strings"
@@ -47,7 +49,9 @@ type Reply struct {
 //
 // After a reply whose call has ProviderData, a request that names the call must
 // carry the same JSON values with it, or it is unexpected, as Gemini has it.
-// The ids of such calls must be unique in the script.
+// From then on every call in a request must be one the script made, so that data
+// lost together with the call's id is noticed. The ids of calls with
+// ProviderData must be unique in the script.
 type ToolCall struct {
 	ID           string          `json:"id"`
 	Name         string          `json:"name"`
@@ -70,6 +74,8 @@ type script struct {
 	unexpected []string
 	// data is the provider data of the calls answered so far, by call id.
 	data map[string]json.RawMessage
+	// made has the id of every call answered so far.
+	made map[string]bool
 }
 
 func (s *script) next(req model.ChatRequest) (Reply, bool) {
@@ -91,6 +97,7 @@ func (s *script) next(req model.ChatRequest) (Reply, bool) {
 	s.steps = s.steps[1:]
 	if r.Error == "" {
 		for _, c := range r.ToolCalls {
+			s.made[c.ID] = true
 			if d := model.ObjectOrNil(c.ProviderData); d != nil {
 				s.data[c.ID] = d
 			}
@@ -100,12 +107,15 @@ func (s *script) next(req model.ChatRequest) (Reply, bool) {
 }
 
 // dataMismatch says which call of the request lacks the provider data it was
-// answered with. It does not quote the data.
+// answered with, or has an id the script never gave. It does not quote the data.
 func (s *script) dataMismatch(req model.ChatRequest) string {
 	present := map[string]bool{}
 	for _, m := range req.Messages {
 		for _, c := range m.ToolCalls {
 			present[c.ID] = true
+			if len(s.data) > 0 && !s.made[c.ID] {
+				return fmt.Sprintf("call %q is not one the script made, and an earlier call has provider data", c.ID)
+			}
 			if want, ok := s.data[c.ID]; ok && !sameJSON(want, c.ProviderData) {
 				return fmt.Sprintf("call %q came back with missing or altered provider data", c.ID)
 			}
@@ -118,9 +128,37 @@ func (s *script) dataMismatch(req model.ChatRequest) string {
 }
 
 // sameJSON compares values, so spacing, key order and 1 or 1.0 do not matter.
+// Numbers are compared exactly, not as float64.
 func sameJSON(a, b json.RawMessage) bool {
-	var x, y any
-	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+	return json.Valid(a) && json.Valid(b) && reflect.DeepEqual(exact(a), exact(b))
+}
+
+// exact decodes valid JSON with each number in one exact form.
+func exact(raw json.RawMessage) any {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	_ = d.Decode(&v) // the caller checked that raw is valid
+	return normalize(v)
+}
+
+func normalize(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		for k := range v {
+			v[k] = normalize(v[k])
+		}
+	case []any:
+		for i := range v {
+			v[i] = normalize(v[i])
+		}
+	case json.Number:
+		// SetString refuses a huge exponent; such a number stays as written.
+		if n, ok := new(big.Rat).SetString(v.String()); ok {
+			return json.Number(n.RatString())
+		}
+	}
+	return v
 }
 
 func (s *script) refuse(why string) {
@@ -132,7 +170,8 @@ func (s *script) refuse(why string) {
 func (s *script) load(steps []Step) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.steps, s.unexpected, s.data = slices.Clone(steps), nil, map[string]json.RawMessage{}
+	s.steps, s.unexpected = slices.Clone(steps), nil
+	s.data, s.made = map[string]json.RawMessage{}, map[string]bool{}
 }
 
 func (s *script) report() Report {

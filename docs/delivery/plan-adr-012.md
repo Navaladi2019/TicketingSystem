@@ -5,7 +5,7 @@ title: Implementing ADR-012 (AI in durable workflows)
 adr: "[[ADR-012-ai-in-workflows]] (ACCEPTED 2026-12-08, TICK-1311; docs PR #1166, `main` at `0506faa3d`)"
 amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449)"
 issue: TICK-1327 (plan), TICK-1311 (design record)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658); updated for cloud models first (D-13-17), APPROVED (Solution Architect, 2026-12-26, on TICK-1342)
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -175,7 +175,7 @@ flowchart LR
   classDef later fill:#f6f6ff,stroke:#99c,stroke-dasharray: 2 2
 ```
 
-**Critical path (milestone 1):** SP-0 → SP-3 → P13-16 → P13-17 → P13-18 → S86 (P23-08 to P23-12) → P13-22/23/24 → P13-25 → P13-26 → P13-27 → S40 accepted. A second path runs S85 (P23-02 to P23-07) → S86; if S85 is accepted later than S38, it becomes critical. SP-1 no longer waits for a CPU slot (D-13-17).
+**Critical path (milestone 1):** SP-0 → SP-3 → P13-16 → P13-17 → P13-18 → S86 (P23-08 to P23-12) → P13-22/23/24 → P13-25 → P13-26 → P13-27 → S40 accepted. A second path runs S85 (P23-02 to P23-07) → S86; if S85 is accepted later than S38, it becomes critical. S86 is also never open together with S39: if S39 is late, it delays S86 and so S40. SP-1 no longer waits for a CPU slot (D-13-17).
 
 **Parallel from the owner's go-ahead (D-13-14; no loop-host dependency, as the CTO asked):** S36 (all of it), S37 (tables, models port, model API), SP-6 then the A2A client library P13-06, and S39 (the run view API) once S37 merges. Only S38, S86 and S40 wait for SP-0. S85 doesn't, but follows D-23-3.
 
@@ -260,7 +260,9 @@ Settled by SP-1 (Technical Lead, TICK-1342, 2026-12-26):
   - "Unchanged" means the same JSON values, not the same bytes: `agent_turn.content` is `jsonb`, which may change spacing and key order. The host stores the field with the turn and sends it back.
   - It is provider text: never in a log, a span, an error or the run view. Masking does not change it. It counts towards the input estimate.
   - Only tool calls have it. A signature on a plain text reply is dropped.
-  - The fake refuses a later request when a scripted call's `provider_data` is missing or altered.
+  - The host sends `ProviderData` only to the run's pinned model. "Pinned model" means `agent_run.model_config_id` and `model_config_version`, read again for every call.
+  - The fake refuses a later request when a scripted call's `provider_data` is missing or altered. Once a scripted call had `provider_data`, it also refuses a call with an id the script never gave.
+- **Tools and an output schema:** never send tools and an output schema in the same request. Offer the tools first, then send the schema in a last request without tools.
 - **Thinking tokens** count in `Usage.OutputTokens`, and they use up `MaxOutputTokens`. A small limit can leave a thinking model no room for its answer.
 
 SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch and merged into `main`, never as a new issue.
@@ -332,7 +334,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 
 | # | Decision |
 |---|---|
-| **D-13-1** | **Three phases.** Milestone 1 = S36 to S40 (walking skeleton). Phase 2 = S41 (A2A sync, run tokens, tool surface), S42 (`act`, tenant agent versions, publish eval gate, tenant eval sets per Q4). Phase 3 = S43 (A2A async and doorbell), S44 (Azure OpenAI, Bedrock), S45 (shadow runs, feedback, calibration, drift). Milestone 1 uses only `suggest` and `apply` autonomy and builtin agents. |
+| **D-13-1** | **Three phases.** Milestone 1 = S36 to S40, S85 and S86 (walking skeleton; S85 and S86 added 2026-12-26 by D-13-17). Phase 2 = S41 (A2A sync, run tokens, tool surface), S42 (`act`, tenant agent versions, publish eval gate, tenant eval sets per Q4). Phase 3 = S43 (A2A async and doorbell), S44 (Azure OpenAI, Bedrock), S45 (shadow runs, feedback, calibration, drift). Milestone 1 uses only `suggest` and `apply` autonomy and builtin agents. |
 | **D-13-2** | **SP-0 carries the Temporal allow-list work.** P13-01 first lands, as its own PR into `main` reviewed by Security, the D9 entry for workflow type `nava.agent` and one queue `nava-agent-<pin>` for the pin SP-0 tests, so SP-0 runs against the real authorizer. If SP-0 picks the fallback (D3, no child workflow), P13-16 removes the entry in the same PR that lands the loop. No separate issue (CTO). |
 | **D-13-3** | **S36 ships in its own release, before any AI producer** (Technical Architect's condition). S36's story → `main` PR merges and is deployed before S38's story → `main` PR is opened. The `greatest(signal_seq + 1, records.version)` cut-over rule stays until every open run started before S36 has closed; removing it is a later one-line change, trigger: the 30-day bound after S36's deploy, owner Technical Lead. |
 | **D-13-4** | **Milestone 1 needs no secrets port.** The skeleton runs on an installation-configured model (D7: "on-premise models are installation configuration") or a tenant endpoint that needs no credential, and on the fake model in CI and on the stack. `ai_model_config.credential_ref` exists and is nullable; a credentialed config returns `422 secret_store_not_available` until Epic 17's port exists (C5). No stand-in secret store is built (same reasoning as PLAN-012 D-12-3). **2026-12-25:** S86 (TICK-1662) lifts the refusal, after S38 (PLAN-023 D-23-4). **Changed 2026-12-26 by D-13-17:** milestone 1 now needs the secret store, because S86 comes before S40. S37 still refuses keys until S86. |
@@ -348,7 +350,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | **D-13-14** | **Release trigger: the owner's go-ahead. Given by vknavaladi on 2026-12-25 (recorded on TICK-1327).** SP-0 (TICK-1339), SP-6 (TICK-1341) and the model port (TICK-1349) started that day. TICK-1345 (S36) and TICK-1348 (S37) wait for S71 (TICK-1506) to merge, because they change the same database and isolation files. Everything else in milestone 1 follows its `Depends on:` line. SP-1 and SP-5 still need a CPU slot from the owner (since 2026-12-26 only SP-5 and TICK-1722 do, D-13-17). **The rule until then** (vknavaladi on TICK-1311, relayed by the Solution Architect on TICK-1327): "We can plan it but implementation and spike can be done later." After `PLAN VERDICT: APPROVED`, every story, spike and task stays in `backlog`, including SP-0, SP-1, SP-3, SP-5 and SP-6. Nothing moves to `todo` and no CPU slot is requested. The plan issue is set `done` with the stories parked. The release trigger is vknavaladi's explicit go-ahead on TICK-1327. When it comes, SP-0 (TICK-1339) is released first, then SP-6, S36 and S37, as in this plan. Owner of the release: Technical Lead. |
 | **D-13-15** | **S43 owns the answer half of ADR-012-E2's E2-1 to E2-3, and S41 the start half.** The Solution Architect's request listed E2-1 to E2-3 under S41. But a retried answer needs `ext_continue`, and that step and `on_needs_input` are in S43, so S41 couldn't run those tests. S41 builds what both need, for any round: opening an attempt, the message ids and the landing rule. S43 then adds no second version of them. The answer half is in S43's first slice, poll-only, so it doesn't wait for ADR-011's S34 (E2-7). |
 | **D-13-16** | **Cut from S41: answering a question from a sync agent.** Until S43, `input-required` ends the step through `on_error` with reason `external_input_required`. `auth-required` does the same with `external_auth_required`, in S41 and S43 alike (E2-6). Neither uses `external_retry_conflict`, whose rate E2-R1 watches. The remote task is cancelled, and publishing `on_needs_input` on an external agent step is refused, so nobody configures a path that can't run. Trigger: S43, which removes the refusal. |
-| **D-13-17** | **Cloud models first** (vknavaladi, 2026-12-26, TICK-1342: "skip for now. ours should work with cloud models for now"). S86 comes before S40. Changes D-13-4: milestone 1 now needs the secret store. The order is S85, S38, S86, S40; S85 and S38 don't wait for each other. SP-1 is accepted on Gemini, the only provider tested. The self-hosted test is TICK-1722, and it must run before the first installation uses a self-hosted model. Azure OpenAI and Bedrock stay in S44. |
+| **D-13-17** | **Cloud models first** (vknavaladi, 2026-12-26, TICK-1342: "skip for now. ours should work with cloud models for now"). S86 comes before S40. Changes D-13-4: milestone 1 now needs the secret store. The order is S85, S38, S86, S40; S85 and S38 don't wait for each other. S86 is never open together with S39 (TICK-1662), so if S39 is late, it delays S86 and so S40. SP-1 is accepted on Gemini, the only provider tested. The self-hosted test is TICK-1722, and it must run before the first installation or customer uses a self-hosted model: S37 accepts any public model address that needs no key, so a customer could connect one without us. Azure OpenAI and Bedrock stay in S44. |
 
 ## The cut, said out loud
 
@@ -368,7 +370,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | ~~D21 RFC (TICK-1325)~~ **ADR-023 accepted 2026-12-25.** S85 (TICK-1661) merged | Technical Lead | S86, and so S40 (D-13-17); S41, S43, S44 |
 | S86 (TICK-1662) accepted | Technical Lead | S40 (D-13-17) |
 | ~~CPU slot for SP-1 (P13-04)~~ **Not needed since 2026-12-26** (D-13-17) | Owner (vknavaladi) | Closed |
-| CPU slot for the self-hosted model test (TICK-1722) | Owner (vknavaladi) | The first installation that uses a self-hosted model |
+| CPU slot for the self-hosted model test (TICK-1722) | Owner (vknavaladi) | The first installation or customer that uses a self-hosted model |
 | Run view screen cut (D-13-7) | Solution Architect at verdict; owner informed | Milestone 1 scope |
 | Copy C3's final signatures into P13-22/23 | Technical Lead | Releasing S40 |
 | ~~Go-ahead to start SP-0 and milestone 1 (D-13-14)~~ **Given 2026-12-25** | Owner (vknavaladi), on TICK-1327 | Closed |
