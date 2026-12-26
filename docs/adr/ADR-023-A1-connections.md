@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 **Status: ACCEPTED, 2026-12-26**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-051 rev 1 and found no tenant-isolation gap. Their last corrections and the CTO's rulings are in this text. Nothing is built, neither this nor the secret store and app accounts that it rests on.
 
+> **Amended by [ADR-023-E1](ADR-023-E1-key-again-for-changed-operations.md)** (PROPOSED, 2026-12-26). A1-3: more changes to an operation, and any change to how the key is sent, need the key again. A1-4: a value such as `..;` or `;` is refused. A1-8: at most 50 query names per operation and 1,024 bytes per path template. Two more header names are refused.
+
 **What changes:** an admin can give an installed app a named connection to one outside system: its address, a key (the password or token that this system asks for) and a list of allowed actions. The app asks for "create an issue in Jira"; our platform adds the address and the key and makes the call.
 **Why:** apps can't call other systems today. If they could do it freely, an app could leak a customer's key, reach our internal network, or send tickets anywhere.
 **What you'll see when it's done:** an app creates an issue in the customer's Jira. We never show the key on a screen, write it to a log or hand it to the app. If Jira's answer gets lost, the app is told that the outcome is unknown, and we don't create the issue a second time. (An admin can allow repeats for a system that recognises them.)

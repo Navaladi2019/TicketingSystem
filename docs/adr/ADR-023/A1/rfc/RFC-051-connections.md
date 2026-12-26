@@ -20,6 +20,8 @@ main_read_at: 30adf313
 > 5. Uninstall updates the installation row before it deletes connections.
 > 6. After a suspension, the guessed key isn't always gone: an admin can enter the same one again.
 > 7. AR-033 ships in TICK-1703.
+>
+> **[ADR-023-E1](../../../ADR-023-E1-key-again-for-changed-operations.md)** (PROPOSED, 2026-12-26) changes D2 to D4, "Refused header names", §4 (Size), CI-C3 and CI-C11, and wins over both.
 
 **What changes:** an admin can give an installed app a named connection to one outside system. The app asks for "create an issue in Jira"; our platform adds the address and the key and makes the call.
 **Why:** apps can't call other systems today. If they could do it freely, an app could leak a customer's key, reach our internal network, or send tickets anywhere.
@@ -190,6 +192,7 @@ Under `/api/v1/app-installations/{id}/connections`. Only a tenant admin who is a
 | Calls in flight | 5 per tenant per worker | A slow system holds five calls, not the whole worker |
 | Rate | 120 a minute per tenant, of which one installation gets at most half; above that `rate_limited`, nothing sent | Same half share as ADR-025 D12 |
 | Size | 10 connections per installation, 50 operations each | |
+| Size, added by ADR-023-E1 | 50 query names per operation, 1,024 bytes per path template | Comparing every name with all others takes seconds on a long list |
 
 The existing limiter (`internal/platform/ratelimit`) counts per process, so with *n* workers a tenant can reach *n* times the rate. Accepted as C3 below.
 
