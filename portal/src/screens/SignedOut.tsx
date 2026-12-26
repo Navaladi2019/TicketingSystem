@@ -9,7 +9,9 @@ import type { Notice } from "../App"
 import { useServices } from "../context"
 import { contactHref, safeLink } from "../format"
 import { t } from "../i18n"
-import { BusyButton, CARD, ErrorBox, ErrorText, Title } from "../ui"
+import { startAddress } from "../router"
+import { BusyButton, CARD, ErrorBox, ErrorText, OUTLINE_LINK, Title, useShownAgain } from "../ui"
+import { SendingYou } from "./SendingYou"
 
 const LINK = "inline-flex min-h-11 items-center text-nava-accent-text underline"
 
@@ -24,7 +26,7 @@ export function NotAvailable() {
   )
 }
 
-function Card({ config, notice, title, children }: { config: PortalConfig; notice?: Notice; title: string; children: React.ReactNode }) {
+export function Card({ config, notice, title, describedBy, children }: { config: PortalConfig; notice?: Notice; title: string; describedBy?: string; children: React.ReactNode }) {
   const contact = config.support_contact
   const href = contactHref(contact)
   const terms = safeLink(config.terms_url)
@@ -39,7 +41,9 @@ function Card({ config, notice, title, children }: { config: PortalConfig; notic
           </p>
         ) : null}
         <p className="text-sm font-semibold break-words text-muted-foreground">{config.tenant_name}</p>
-        <Title className="mt-1">{title}</Title>
+        <Title className="mt-1 text-balance" describedBy={describedBy}>
+          {title}
+        </Title>
         {children}
       </section>
       <div className="mt-6 text-center text-sm break-words text-muted-foreground">
@@ -94,23 +98,38 @@ export function SignedOut({ config, notice, onSignedIn }: { config: PortalConfig
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConfig; notice: Notice; email: string; onEmail: (v: string) => void; onSent: () => void }) {
-  const { portal, solve } = useServices()
+  const { portal, solve, leave } = useServices()
   const queryClient = useQueryClient()
   const [busy, setBusy] = React.useState(false)
-  const [error, setError] = React.useState<"invalid" | "later">()
+  const [error, setError] = React.useState<"invalid" | "later" | "unusable">()
+  const [sending, setSending] = React.useState(false)
+  const submitButton = React.useRef<HTMLDivElement>(null)
+  const emailed = config.emailed_code
+  const consent = config.consent.text
+  useShownAgain(() => {
+    inFlight.current = false
+    setSending(false)
+    setBusy(false)
+  })
   const field = React.useRef<HTMLInputElement>(null)
   const inFlight = React.useRef(false)
 
   async function send(address: string) {
     const attempt = async () => {
       const { puzzle, bits } = await portal.puzzle()
-      await portal.requestCode({ email: address, puzzle, solution: await solve(puzzle, bits) })
+      return portal.requestCode({ email: address, puzzle, solution: await solve(puzzle, bits) })
     }
     // A puzzle lives five minutes and is good once: a refused proof gets one fresh puzzle.
-    await attempt().catch((e: unknown) => {
+    return attempt().catch((e: unknown) => {
       if (e instanceof NavaProblem && e.code === "bot_proof_refused") return attempt()
       throw e
     })
+  }
+
+  /** To the company's page. With a consent text the answer is our consent page, so nothing is said first. */
+  function goToCompany(url: string) {
+    if (!consent) setSending(true)
+    leave(url, false)
   }
 
   async function submit(e: React.FormEvent) {
@@ -126,24 +145,35 @@ function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConf
     setBusy(true)
     setError(undefined)
     try {
-      await send(address)
-      onSent()
+      const company = await send(address)
+      // The browser is leaving: the form stays busy.
+      if (company) return goToCompany(startAddress(company.connection))
+      if (emailed) onSent()
+      else setError("unusable")
     } catch (failure) {
       if (failure instanceof NavaProblem && failure.status === 404) await queryClient.invalidateQueries({ queryKey: ["portal-config"] })
       const invalid = failure instanceof NavaProblem && failure.status === 422
       setError(invalid ? "invalid" : "later")
       if (invalid) field.current?.focus()
-    } finally {
-      inFlight.current = false
-      setBusy(false)
     }
+    inFlight.current = false
+    setBusy(false)
   }
+  // With emailed code off, both refusals move focus: to the address, or to the button that tries again.
+  React.useEffect(() => {
+    if (error === "unusable") field.current?.focus()
+    if (error === "later" && !emailed) submitButton.current?.querySelector("button")?.focus()
+  }, [error, emailed])
+
+  if (sending) return <SendingYou config={config} />
+
+  const fieldError = error === "invalid" ? "signin.invalid" : error === "unusable" ? "signin.unusable" : undefined
 
   return (
     <Card config={config} notice={notice} title={t("signin.title")}>
-      <p className="mt-2 text-muted-foreground">{t("signin.body")}</p>
+      <p className="mt-2 text-muted-foreground">{t(emailed ? "signin.body" : "signin.body.noCode")}</p>
       <form noValidate className="mt-6 flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-        {error === "later" ? <ErrorBox>{t("signin.later")}</ErrorBox> : null}
+        {error === "later" ? <ErrorBox>{t(emailed ? "signin.later" : "signin.later.noCode")}</ErrorBox> : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">{t("signin.email")}</Label>
           <Input
@@ -153,24 +183,52 @@ function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConf
             autoComplete="email"
             value={email}
             readOnly={busy}
-            aria-invalid={error === "invalid" || undefined}
-            aria-describedby={error === "invalid" ? "email-error" : undefined}
+            aria-invalid={fieldError !== undefined || undefined}
+            aria-describedby={fieldError ? "email-error" : undefined}
             onChange={(e) => {
               onEmail(e.target.value)
               setError(undefined)
             }}
           />
-          {error === "invalid" ? <ErrorText id="email-error">{t("signin.invalid")}</ErrorText> : null}
+          {fieldError ? <ErrorText id="email-error">{t(fieldError)}</ErrorText> : null}
         </div>
-        <BusyButton type="submit" className="w-full" busy={busy} busyText={t("signin.checking")}>
-          {t("signin.send")}
-        </BusyButton>
+        <div ref={submitButton} className="contents">
+          <BusyButton type="submit" className="w-full text-base" busy={busy} busyText={t("signin.checking")}>
+            {t(emailed ? "signin.send" : "signin.continue")}
+          </BusyButton>
+        </div>
         {busy ? (
           <p role="status" className="text-center text-sm text-muted-foreground">
             {t("signin.wait")}
           </p>
         ) : null}
       </form>
+      {config.sign_in_buttons.length ? (
+        <>
+          <p className="my-5 flex items-center gap-3 text-sm text-muted-foreground">
+            <span aria-hidden="true" className="h-px flex-1 bg-border" />
+            {t("signin.or")}
+            <span aria-hidden="true" className="h-px flex-1 bg-border" />
+          </p>
+          <div className="flex flex-col gap-3">
+            {config.sign_in_buttons.map((b) => (
+              <a
+                key={b.id}
+                href={startAddress(b.id)}
+                className={OUTLINE_LINK}
+                onClick={(e) => {
+                  // A new tab or window is the browser's to open.
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  e.preventDefault()
+                  goToCompany(startAddress(b.id))
+                }}
+              >
+                {t("signin.with", { label: b.label })}
+              </a>
+            ))}
+          </div>
+        </>
+      ) : null}
     </Card>
   )
 }
@@ -238,7 +296,7 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
   return (
     <Card config={config} title={t("code.title")}>
       <p className="mt-2 text-muted-foreground">{t("code.sent")}</p>
-      <p className="mt-2 flex items-center gap-x-3">
+      <p className="mt-2 flex items-center gap-x-2">
         <span className="min-w-0 font-medium break-all">{email}</span>
         <Button type="button" variant="link" className="shrink-0 px-0 text-nava-accent-text underline" disabled={busy} onClick={onChange}>
           {t("code.change")}

@@ -94,6 +94,18 @@ describe("enter code", () => {
     await expect.element(email()).toHaveValue("pat@customer.example")
   })
 
+  it("keeps pat@customer.example on one line beside Change at 320 px", async () => {
+    await page.viewport(320, 800)
+    try {
+      await open(signedOut())
+      await askForCode()
+      expect(page.getByText("pat@customer.example").element().getClientRects()).toHaveLength(1)
+      expect(page.getByText("pat@customer.example").element().getBoundingClientRect().height).toBeLessThan(30)
+    } finally {
+      await page.viewport(1280, 800)
+    }
+  })
+
   it("gives one message for every refused code", async () => {
     await open(signedOut({ "POST /portal/code/verify": problem(401, "code_refused") }))
     await askForCode()

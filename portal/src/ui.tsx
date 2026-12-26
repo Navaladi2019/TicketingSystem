@@ -9,22 +9,36 @@ import { Link, paths } from "./router"
 /** The name the tab carries after the screen's H1. Without one (no portal here) the tab says only "Support". */
 export const TabName = React.createContext<string | undefined>(undefined)
 
-/** A screen's one H1. Focus moves to it when the screen appears, and the tab is named after it. */
-export function Title({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  const ref = React.useRef<HTMLHeadingElement>(null)
+/** Names the tab for a screen: `name`, then the tenant. */
+export function useTabName(name: () => string) {
   const tenant = React.useContext(TabName)
-  React.useEffect(() => ref.current?.focus(), [])
   React.useEffect(() => {
-    document.title = tenant === undefined ? t("tenant.fallback") : `${ref.current!.textContent} - ${tenant}`
+    document.title = tenant === undefined ? t("tenant.fallback") : `${name()} - ${tenant}`
   })
+}
+
+/** A screen's one H1. Focus moves to it when the screen appears, and the tab is named after it, or `tab`. */
+export function Title({ children, className = "", tab, describedBy }: { children: React.ReactNode; className?: string; tab?: string; describedBy?: string }) {
+  const ref = React.useRef<HTMLHeadingElement>(null)
+  React.useEffect(() => ref.current?.focus(), [])
+  useTabName(() => tab ?? ref.current!.textContent!)
   return (
-    <h1 ref={ref} tabIndex={-1} className={`text-2xl font-semibold break-words outline-none ${className}`}>
+    <h1 ref={ref} tabIndex={-1} aria-describedby={describedBy} className={`text-2xl font-semibold break-words outline-none ${className}`}>
       {children}
     </h1>
   )
 }
 
-export const Spinner = () => <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+export const Spinner = ({ className = "size-4" }: { className?: string }) => <Loader2Icon aria-hidden="true" className={`${className} motion-safe:animate-spin`} />
+
+/** Runs `restore` when the browser shows this page again from its back-forward cache, frozen as it was left. */
+export function useShownAgain(restore: () => void) {
+  React.useEffect(() => {
+    const shown = (e: PageTransitionEvent) => e.persisted && restore()
+    window.addEventListener("pageshow", shown)
+    return () => window.removeEventListener("pageshow", shown)
+  })
+}
 
 /** A button that keeps focus while busy: `aria-disabled`, and the form ignores repeat presses. */
 export function BusyButton({ busy, busyText, children, className = "", ...props }: Omit<React.ComponentProps<typeof Button>, "children" | "className"> & { busy: boolean; busyText: string; className?: string; children: React.ReactNode }) {
@@ -53,6 +67,11 @@ export function ErrorBox({ children, className = "" }: { children: React.ReactNo
 }
 
 export const CARD = "rounded-xl border bg-card"
+
+/** A link drawn as a button. A long label wraps and is never cut off. */
+const LINK_BUTTON = "inline-flex min-h-11 w-full items-center justify-center rounded-lg border px-4 py-2 text-center text-base font-medium wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+export const PRIMARY_LINK = `${LINK_BUTTON} border-transparent bg-primary text-primary-foreground hover:bg-nava-accent-hover`
+export const OUTLINE_LINK = `${LINK_BUTTON} border-input bg-card hover:bg-muted`
 
 /** A state that replaces a screen's content: nothing found, or it couldn't be loaded. */
 export function StateCard({ title, body, page = false, alert = false, children }: { title: string; body?: React.ReactNode; page?: boolean; alert?: boolean; children?: React.ReactNode }) {

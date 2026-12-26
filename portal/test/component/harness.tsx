@@ -1,6 +1,6 @@
 import { createClient, createPortalClient } from "@nava/sdk"
 import axe from "axe-core"
-import { expect } from "vitest"
+import { expect, vi } from "vitest"
 import { render } from "vitest-browser-react"
 
 import "../../src/styles.css"
@@ -11,10 +11,11 @@ export async function open(routes: Record<string, Route>, path = "/portal/") {
   window.history.replaceState(null, "", path)
   const server = fake(routes)
   const baseUrl = window.location.origin
+  const leave = vi.fn<(url: string, replace: boolean) => void>()
   const screen = await render(
-    <App api={createClient({ baseUrl, cookie: true, fetch: server.fetch })} portal={createPortalClient({ baseUrl, fetch: server.fetch })} solve={async () => "1"} />,
+    <App leave={leave} api={createClient({ baseUrl, cookie: true, fetch: server.fetch })} portal={createPortalClient({ baseUrl, fetch: server.fetch })} solve={async () => "1"} />,
   )
-  return { server, screen }
+  return { server, screen, leave }
 }
 
 export const text = () => document.body.textContent ?? ""

@@ -337,6 +337,40 @@ describe("Ticket", () => {
     expect(text()).not.toContain("20418")
   })
 
+  it("takes a ticket off the screen when a refresh answers 403", async () => {
+    let lost = false
+    await open(signedIn({ [`GET /api/v1/records/delivery/${ticket().id}`]: () => (lost ? problem(403, "forbidden") : { body: ticket() }) }), at)
+    await expect.element(h1("Parcel arrived with a broken lid")).toBeVisible()
+    lost = true
+    refocus()
+    await expect.element(h1("We couldn't load this ticket")).toBeVisible()
+    expect(text()).not.toContain("broken lid")
+    expect(text()).not.toContain("20418")
+  })
+
+  it("never names the tab after the summary: the number once shown, Ticket while loading", async () => {
+    const titles: string[] = []
+    const observer = new MutationObserver(() => titles.push(document.title))
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true })
+    let release = () => {}
+    await open(
+      signedIn({
+        [`GET /api/v1/records/delivery/${second.id}`]: () => new Promise((r) => (release = () => r({ body: second }))),
+        [`GET /api/v1/records/delivery/${second.id}/comments`]: { body: { items: [] } },
+      }),
+      at,
+    )
+    await expect.poll(() => document.title).toBe("CASE-0412 - Acme")
+    window.history.pushState(null, "", `/portal/tickets/delivery/${second.id}`)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    await expect.poll(() => document.title).toBe("Ticket - Acme")
+    release()
+    await expect.poll(() => document.title).toBe("CASE-0001 - Acme")
+    observer.disconnect()
+    expect(titles).toContain("Ticket - Acme")
+    expect(titles.join()).not.toMatch(/broken lid/)
+  })
+
   it("keeps the key when the first send of a reply is still being worked on", async () => {
     let n = 0
     const { server } = await open(signedIn({ [`POST ${commentsPath}`]: () => (n++ ? { status: 201, body: reply({}) } : problem(409, "idempotency_in_flight")) }), at)
@@ -394,7 +428,7 @@ describe("every screen", () => {
   it.each([
     ["/portal/", "My tickets - Acme"],
     ["/portal/raise/delivery", "Raise a ticket - Acme"],
-    [at, "Parcel arrived with a broken lid - Acme"],
+    [at, "CASE-0412 - Acme"],
   ])("names the tab after %s", async (path, title) => {
     await open(signedIn(), path)
     await expect.poll(() => document.title).toBe(title)
@@ -419,6 +453,19 @@ describe("My tickets", () => {
     await open(signedIn({ [`GET ${held}`]: () => new Promise(() => {}) }), path)
     await expect.element(page.getByRole("status")).toBeInTheDocument()
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(count)
+  })
+
+  it("draws three rows of three lines while loading on a narrow screen", async () => {
+    await page.viewport(320, 800)
+    try {
+      await open(signedIn({ "GET /api/v1/records/delivery": () => new Promise(() => {}) }))
+      await expect.element(page.getByRole("status")).toBeInTheDocument()
+      const shown = [...document.querySelectorAll('[data-slot="skeleton"]')].filter((b) => b.getClientRects().length)
+      expect(shown).toHaveLength(9)
+      expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(9)
+    } finally {
+      await page.viewport(1280, 800)
+    }
   })
 
   it("says when more tickets can't be loaded, above the button", async () => {
