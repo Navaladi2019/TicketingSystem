@@ -147,8 +147,8 @@ func TestAfterLockSeesWhatCommittedDuringTheWait(t *testing.T) {
 	errClosed := errors.New("run closed")
 
 	// race parks the write behind a holder of the record's lock that runs
-	// during and commits, and returns the write's error and the hook's calls.
-	race := func(t *testing.T, id, run uuid.UUID, during string, args ...any) (error, int) {
+	// during and commits, and returns the hook's calls and the write's error.
+	race := func(t *testing.T, id, run uuid.UUID, during string, args ...any) (int, error) {
 		t.Helper()
 		// Its own connection: waitForLockWait polls on e.super.
 		conn, err := pgx.ConnectConfig(ctx, e.super.Config())
@@ -190,14 +190,15 @@ func TestAfterLockSeesWhatCommittedDuringTheWait(t *testing.T) {
 		if err := holder.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		return <-done, calls
+		err = <-done
+		return calls, err
 	}
 
 	t.Run("the run is closed", func(t *testing.T) {
 		id := mustCreate(t, e, p, f, map[string]any{"title": "t"}).RecordID
 		run, _ := openRun(t, e, f, id, false)
 		before := footprintOf(t, e, f.id, id)
-		err, calls := race(t, id, run, `UPDATE workflow_ref SET closed_at = now() WHERE outbox_id = $1`, run)
+		calls, err := race(t, id, run, `UPDATE workflow_ref SET closed_at = now() WHERE outbox_id = $1`, run)
 		if !errors.Is(err, errClosed) || calls != 1 {
 			t.Errorf("err = %v after %d hook calls, want the hook's refusal after 1", err, calls)
 		}
@@ -208,7 +209,7 @@ func TestAfterLockSeesWhatCommittedDuringTheWait(t *testing.T) {
 	t.Run("nothing changed", func(t *testing.T) {
 		id := mustCreate(t, e, p, f, map[string]any{"title": "t"}).RecordID
 		run, _ := openRun(t, e, f, id, false)
-		if err, calls := race(t, id, run, `SELECT 1`); err != nil || calls != 1 {
+		if calls, err := race(t, id, run, `SELECT 1`); err != nil || calls != 1 {
 			t.Errorf("err = %v after %d hook calls, want nil after 1", err, calls)
 		}
 		if got := footprintOf(t, e, f.id, id); got.version != 2 {
