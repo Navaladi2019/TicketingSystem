@@ -205,7 +205,7 @@ func as(name, url string) a2a.Config {
 func local(t *testing.T, cfg a2a.Config) (*a2a.Adapter, *tracetest.InMemoryExporter) {
 	t.Helper()
 	tel, spans := newTelemetry(t)
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

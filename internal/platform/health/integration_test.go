@@ -110,7 +110,7 @@ func TestReadyzTracksPostgresStopAndStart(t *testing.T) {
 	t.Cleanup(closePG)
 
 	kc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	kcOut, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: time.Second})
+	kcOut, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
