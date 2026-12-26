@@ -18,13 +18,14 @@ let server: Server
 let base = ""
 let session = false
 /** What the next answers are like, so every screen and state can be reached. */
-let is: { gone?: boolean; pending?: boolean; twoTypes?: boolean; unavailable?: boolean; empty?: boolean; broken?: boolean; refusesLogout?: boolean } = {}
+let is: { gone?: boolean; pending?: boolean; twoTypes?: boolean; unavailable?: boolean; empty?: boolean; broken?: boolean; refusesLogout?: boolean; refusesStart?: boolean } = {}
 
 function api(method: string, path: string): Answer {
   if (path === "/portal/config" && is.gone) return problem(404, "not_found")
   if (path === "/portal/config") return { body: { ...CONFIG, consent: { version: "1", text: "We keep your tickets." }, banner: "Planned work tonight." } }
   if (path === "/portal/puzzle") return { body: { puzzle: "p", bits: 8 } }
   if (path === "/portal/code") return { status: 202, body: {} }
+  if (path === "/portal/sso/start") return is.refusesStart ? problem(500, "internal_error") : { body: { location: "/portal/company/failed" } }
   if (path === "/portal/code/verify") {
     if (is.pending) return { body: { status: "pending" } }
     session = true
@@ -53,7 +54,7 @@ function api(method: string, path: string): Answer {
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const path = new URL(req.url!, "http://localhost").pathname
-    const page = path.startsWith("/portal/") && !/^\/portal\/(config|puzzle|code|code\/verify|logout)$/.test(path)
+    const page = path.startsWith("/portal/") && !/^\/portal\/(config|puzzle|code|code\/verify|logout|sso\/start)$/.test(path)
     if (!page) {
       const answer = api(req.method!, path)
       res.writeHead(answer.status ?? 200, { "Content-Type": "application/json" })
@@ -129,6 +130,22 @@ test("no screen breaks the content policy, and nothing is loaded from elsewhere"
   is = {}
   await page.getByRole("button", { name: "Sign out" }).click()
   await heading("Sign in to support")
+
+  // Company sign-in's pages (ADR-017-E3).
+  await open("company/consent?connection=c", { refusesStart: true })
+  await page.getByRole("checkbox").check()
+  await page.getByRole("button", { name: "Continue" }).click()
+  await expect(page.getByRole("alert")).toContainText("We can't sign you in right now.")
+  is = {}
+  await page.getByRole("button", { name: "Continue" }).click()
+  await heading("We couldn't sign you in")
+  await open("company/pending")
+  await heading("Waiting for approval")
+  await open("company/unreachable?connection=c")
+  await heading("We can't reach your sign-in page")
+  session = true
+  await open("company/done")
+  await heading("My tickets")
 
   expect(violations).toEqual([])
   expect(elsewhere).toEqual([])
