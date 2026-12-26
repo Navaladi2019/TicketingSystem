@@ -75,6 +75,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S68: Group sync ignores outside users](s68.md)
 - [S69: Outside users are limited to their own tickets](s69.md)
 - [S70: Customers sign in on a support page with an emailed code](s70.md)
+- [S71: Customers sign in through their own company](s71.md) (in progress, story branch)
 - [S75: Cancel a customer setup that failed halfway](s75.md)
 - [S76: See and hand out tickets that no team has](s76.md)
 - [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md)

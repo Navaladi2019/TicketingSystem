@@ -2,7 +2,7 @@
 title: "Local stack"
 section: operations
 status: delivered
-sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, deploy/compose/compose.internal.yaml, make/temporal-server.mk, .env.example, docs/acceptance/guide/tools/seed.sh, docs/acceptance/guide/troubleshooting.html]
+sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, deploy/compose/compose.internal.yaml, make/temporal-server.mk, .env.example, docs/acceptance/guide/tools/seed.sh, docs/acceptance/guide/troubleshooting.html, deploy/compose/compose.portal.yaml, scripts/acceptance/s71.sh]
 tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs, TestConnectionBudgetFits]
 ---
 
@@ -49,7 +49,7 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 | `nava-core` | The public API | `default`, `internal` | `127.0.0.1:18080` (`NAVA_CORE_PORT`) |
 | `nava-worker`, `nava-relay`, `nava-purge`, `nava-groupsync` | Workflow worker, outbox relay, retention and seal checks, Keycloak group sync | `internal` | No |
 | `nava-onboard` | Operators' web app and API on `:8081` | `internal`, `operator-edge` | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`) |
-| `nava-portal` | Outside users' sign-in on `:8082` (S70) | `internal` | No: add the support page overlay, below |
+| `nava-portal` | Outside users' sign-in on `:8082` (S70, S71) | `internal` | No: add the support page overlay, below |
 
 Every published port binds `127.0.0.1` only. Each component has its own page in the [system section](../system/index.md).
 
@@ -57,7 +57,7 @@ Every published port binds `127.0.0.1` only. Each component has its own page in 
 
 - **Ports taken.** Set `NAVA_CORE_PORT`, `KEYCLOAK_PORT` and `KEYCLOAK_PUBLIC_URL=http://localhost:<KEYCLOAK_PORT>` in `.env` together. A token's issuer must match `KEYCLOAK_PUBLIC_URL`, or every call answers 401.
 - **No egress.** `docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d` makes every network internal. Published ports stop working; use `docker compose exec`.
-- **The support page.** `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build` adds a proxy on `127.0.0.1:18083` and a mail catcher on `127.0.0.1:18084`, and gives `nava-core` and `nava-onboard` the portal domain. Without it, `nava-portal` runs but nothing reaches it ([more](support-portal.md#on-a-developers-machine)).
+- **The support page.** `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build` adds a proxy on `127.0.0.1:18083` and a mail catcher on `127.0.0.1:18084`, and gives `nava-core` and `nava-onboard` the portal domain. It also lets `nava-portal` reach the stand-in company, the Keycloak realm `standin-company`, whose people register themselves; [S71's kit](../stories/s71.md#how-to-try-it) connects it (`NAVA_PORTAL_DEV_IDP_HOSTS`, development only). Without it, `nava-portal` runs but nothing reaches it ([more](support-portal.md#on-a-developers-machine)). `task stack:down` doesn't know the overlay; to stop it and delete all data, run `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml --profile operator down -v`.
 - **A second stack on the same host** (`COMPOSE_PROJECT_NAME`, `NAVA_IMAGE_TAG` and the port variables) is what the isolated CI runs use; see `docs/quality/ci-pipeline.md`.
 - **Group sync on demand:** `docker compose run --rm --no-deps nava-groupsync --once` runs one cycle instead of waiting for `NAVA_GROUPSYNC_INTERVAL` (default 5 minutes).
 

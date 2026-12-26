@@ -82,10 +82,13 @@ gantt
 | (design) | TICK-1631 | UX Design Lead | Stitch screens of the support page. Its title says P17-14, a number S71 already had | | none |
 | P17-12 | TICK-1538 | `frontend-dev` | Support page; S70 kit | | P17-09 to P17-11, TICK-1631 |
 | P17-13 | TICK-1539 | Technical Lead | Handbook | | P17-08 to P17-12 |
-| **S71** | *written when S70 starts* | | | | |
-| P17-14 | | `core-dev` | OpenID Connect adapter, its tables, `/external-connections` | CI-X8, X12; company sign-in parts of X6, X9, X20 | S70 |
-| P17-15 | | `frontend-dev` | Page and kit | | P17-14 |
-| P17-16 | | Technical Lead | Handbook | | P17-14, P17-15 |
+| **S71** | TICK-1506 | | | | |
+| P17-25 (design) | TICK-1635 | UX Design Lead | Stitch screens of company sign-in | | none |
+| P17-26 (erratum) | TICK-1636 | Solution Architect | ADR-017-E3: consent, typed address, return path | | none |
+| P17-14a | TICK-1639 | `core-dev` | Connections: tables, `/external-connections`, the switches that end sessions | company sign-in part of X9; X20 | S70, E3 |
+| P17-14b | TICK-1640 | `core-dev` | The sign-in itself, in `nava-portal` | CI-X8, X12, X22, X24 to X28; company sign-in parts of X6, X9, X20 | P17-14a |
+| P17-15 | TICK-1641 | `frontend-dev` | Page and kit | browser parts of X20, X24, X26, X27 | P17-14b, TICK-1635 |
+| P17-16 | TICK-1642 | Technical Lead | Handbook, and two test gaps from Security's review of P17-15 | | P17-14a, P17-14b, P17-15 |
 | **S72** | *written when S71 starts* | | | | |
 | P17-17 | | `backend-dev` | Guest start, lookup, claim, revoke, reissue | CI-X11, X18; guest part of X9 | S71 |
 | P17-18 | | `frontend-dev` | Page and kit | | P17-17 |
@@ -98,6 +101,8 @@ gantt
 | P17-23 | | Technical Lead | Handbook | | P17-22 |
 
 The Security & Multi-Tenancy Reviewer reviews every PR but the handbook's; the Postgres & Data Modeling Specialist writes or reviews every migration.
+
+**P17-14 was split in two** (2026-12-25): erratum E3 and S70's leftovers made it too big for one PR. P17-14a holds the tables, the operator's routes and the session check; P17-14b holds everything that talks to a company ([decision](decisions/2026-12-25-s71-p17-14-split.md)).
 
 ## Decisions this plan makes
 

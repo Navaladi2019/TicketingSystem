@@ -655,6 +655,14 @@ stories:
     evidence:
       - docs/acceptance/S70/README.md
       - docs/acceptance/S70/fresh-stack-run.txt
+  - id: S71
+    issue: TICK-1506
+    title: Customers sign in through their own company
+    status: in-progress
+    bruno: S71
+    evidence:
+      - docs/acceptance/S71/README.md
+      - docs/acceptance/S71/fresh-stack-run.txt
   - id: S75
     issue: TICK-1521
     title: Cancel a customer setup that failed halfway

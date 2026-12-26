@@ -180,6 +180,8 @@ test("S71 in a browser: the same three points", async ({ browser, browserName })
     const received = who.received.join("\n")
     expect(received).not.toContain(company.name)
     expect(received).not.toContain("admin@tenant-a.test")
+    // The refused person only: Sam and Pat have addresses at the accepted domain.
+    if (who === mallory) expect(received).not.toContain(company.domain)
     await who.context.close()
   }
 })

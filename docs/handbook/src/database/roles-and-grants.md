@@ -3,9 +3,9 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2]
-stories: [S23, S33, S63, S75, S70]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3]
+stories: [S23, S33, S63, S75, S70, S71]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -83,6 +83,13 @@ It cannot read which organization the binding names.
 | `nava_purge` | Reads the key and the expiry of three tables, and deletes [expired rows](../system/nava-purge.md#sign-in-rows-s70) |
 | `nava_erasure` | May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30) |
 
+**Company sign-in (S71, TICK-1639).** No new role. `nava_onboard` writes
+`external_connection`, and reads which connection an identity came through
+(`tenant_id` and `connection_id` of `external_identity`, nothing else); `nava_portal` reads it and writes `external_login_state`;
+`nava_app` reads a connection without its issuer, client id, secret's name,
+version or date; `nava_purge` deletes expired sign-in states
+(`TestTICK1639ConnectionReach`).
+
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
 holds the whole list.
@@ -98,8 +105,8 @@ write fail unless it wrote its audit entry in the same transaction, or exempt
 with a reason (`db/audited-tables.yaml`, ADR-004 R12). The gate fails on a
 table that is neither.
 
-Of S70's tables, `external_customer`, `external_customer_domain` and
-`portal_address` are audited. The seven that `nava_portal` writes are exempt
+Of the outside users' tables, `external_customer`, `external_customer_domain`,
+`portal_address` and `external_connection` are audited. The eight that `nava_portal` writes are exempt
 (ADR-017-E2 E2-2), so there **a test, not the database**, catches an administrator's
 route that forgets its entry: `TestTICK1534PinnedWritesOnExemptTables` pins the
 columns `nava_app` may write (AR-TICK-1517-01).
