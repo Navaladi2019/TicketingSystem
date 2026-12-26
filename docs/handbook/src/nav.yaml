@@ -376,6 +376,8 @@
             label: "E4: plain ids, one address per agent run, and the ADK ceiling"
           - page: adr/adr-012-e5.md
             label: "E5: waits end at a fixed moment, retries are 35 s apart"
+          - page: adr/adr-012-e6.md
+            label: "E6: one key per agent run, deleted with the text"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
