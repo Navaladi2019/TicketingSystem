@@ -14,6 +14,8 @@ supersedes: none. Amends ADR-004 R1 (audit envelope v2, D5 below).
 
 **Status: ACCEPTED** on 2026-11-14 by the Solution Architect (merge policy set by vknavaladi). Technical Architect critique round 1 had no blocking findings, so no CTO tie-break was needed. Verdict on TICK-792, PR #644.
 
+> **Amendment by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md) (PROPOSED 2026-12-26, TICK-39).** D13: `http://localhost` origins get a switch of their own, `NAVA_ALLOW_LOCALHOST_ORIGINS`, instead of `NAVA_ENV=dev`. Not in force until accepted.
+
 > **Invariants source.** The project description defines no invariants; this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
 ## Decision

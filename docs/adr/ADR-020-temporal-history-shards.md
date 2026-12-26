@@ -13,6 +13,8 @@ supersedes: none
 
 **Status: ACCEPTED, 2026-12-16** by the Solution Architect. The decision was uncontested and needed no tie-break. Round 1: the Technical Architect approved and gave four points, all included here. The Security & Multi-Tenancy Reviewer has no objection, and the Postgres & Data Modeling Specialist raised none.
 
+> **Amendment by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md) (PROPOSED 2026-12-26, TICK-39).** Beside the shard check, `temporal-server` also checks that both its databases carry the label of its own environment and pod. Not in force until accepted.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead: none changes.
 
 **What changes:** before the first customer goes live, we settle one setting of our workflow engine (the software that runs automatic steps), and the engine refuses to start if that setting is wrong.

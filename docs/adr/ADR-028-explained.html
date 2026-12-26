@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-028 explained: environments and where customer data lives</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+</style></head><body><main>
+
+<span class="pill prop">PROPOSED · 2026-12-26</span> <span class="src">ADR-028 · issue TICK-39 · from RFC-053</span>
+
+<h1>Four copies of the platform, and customer data in only one of them</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Test every release on a realistic copy of the platform before customers get it, and keep customers' data in one place only: the live system.</dd>
+<dt>Today</dt><dd>There is only a setup for developers. No live system exists yet. Nothing forbids copying live data to a test system later, and nothing stops a program from connecting to the wrong copy's database.</dd>
+<dt>What's new</dt><dd>We define four copies of the platform: for development, for automatic tests, for rehearsal ("staging") and the live one ("production"). Customer data stays in production. Every database carries a label that says which copy it belongs to, and programs refuse a database with the wrong label.</dd>
+<dt>Who is affected</dt><dd>Customers can try out their own settings in a separate trial area inside the live system. Our developers can no longer expect real data for finding faults. Our operators practise restoring a backup.</dd>
+<dt>Risks</dt><dd>Some faults show only with real data and will be harder to find. Someone who has a login to the live database could still copy data out. A separate design for access by our support staff must limit that before the first customer.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests connect programs to databases with a wrong label or none, and all must refuse. A test shows that staging can't reach production. We restore a backup once before the first customer.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<p>Before the first customer arrives, we need to say where releases are tested and where customer data may be. Without rules, three accidents are likely sooner or later:</p>
+<ul>
+<li><strong>Live data in a weaker place.</strong> Someone copies the live database to a test system to find a fault. More people can read it there, and when the customer leaves, that copy is forgotten.</li>
+<li><strong>The wrong database.</strong> One wrong setting, and a test program changes live data.</li>
+<li><strong>A copy that comes to life.</strong> A restored backup still holds messages waiting to be sent. If our programs start on it, customers get them a second time.</li>
+</ul>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>A separate rehearsal copy with generated data</strong></td><td><span class="good">Chosen</span></td></tr>
+<tr><td>A rehearsal copy with masked live data (names removed)</td><td><span class="bad">Rejected:</span> people type names and passwords into comments, and we can’t prove that masking finds them all</td></tr>
+<tr><td>Rehearse inside the live system</td><td><span class="bad">Rejected:</span> an upgrade of the database can’t be rehearsed there</td></tr>
+<tr><td>One more permanent test system</td><td><span class="bad">Rejected:</span> the automatic tests already build a fresh one each time</td></tr>
+<tr><td>A missing setting means "live system"</td><td><span class="bad">Rejected:</span> a forgotten setting on a test system would accept a live database</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Four environments, with customer data only in production" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="40" width="140" height="60" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="80.0" y="66.0" text-anchor="middle" font-weight="700">Development</text><text x="80.0" y="84.0" text-anchor="middle">a laptop</text><line x1="150" y1="70" x2="180" y2="70" stroke="#59636e" marker-end="url(#a)"/><rect x="180" y="40" width="140" height="60" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="250.0" y="66.0" text-anchor="middle" font-weight="700">Automatic tests</text><text x="250.0" y="84.0" text-anchor="middle">new for each change</text><line x1="320" y1="70" x2="350" y2="70" stroke="#59636e" marker-end="url(#a)"/><rect x="350" y="40" width="140" height="60" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="420.0" y="66.0" text-anchor="middle" font-weight="700">Staging</text><text x="420.0" y="84.0" text-anchor="middle">the rehearsal copy</text><line x1="490" y1="70" x2="520" y2="70" stroke="#59636e" marker-end="url(#a)"/><rect x="520" y="40" width="170" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="605.0" y="66.0" text-anchor="middle" font-weight="700">Production</text><text x="605.0" y="84.0" text-anchor="middle">the live system</text><text x="250" y="25" text-anchor="middle" font-weight="700">Generated data only</text><text x="605" y="25" text-anchor="middle" font-weight="700">Customer data</text><line x1="505" y1="10" x2="505" y2="235" stroke="#cf222e" stroke-dasharray="6 4" stroke-width="2"/><rect x="520" y="120" width="170" height="46" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="605.0" y="148.0" text-anchor="middle" font-weight="700">Customer’s trial area</text><rect x="520" y="180" width="170" height="46" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="605.0" y="208.0" text-anchor="middle" font-weight="700">Practice restore</text><text x="250" y="150" text-anchor="middle">No customer data crosses the red line,</text><text x="250" y="168" text-anchor="middle">not even masked copies or pasted text.</text><text x="250" y="200" text-anchor="middle">Releases move to the right, each one tested first.</text></svg><figcaption>The four copies of the platform. Data moves nowhere; tested releases move from left to right.</figcaption></figure>
+<ol>
+<li><strong>Four copies:</strong> development, automatic tests, one staging, production.</li>
+<li><strong>Customer data only in production.</strong> This also covers backups, logs and text pasted into a ticket, a chat or an AI tool.</li>
+<li><strong>A label in every database.</strong> Programs refuse a wrong label or none, and no command changes a label.</li>
+<li><strong>Backups are encrypted before they leave the database's server.</strong> The key stays in production and, offline, with two people. How backups are made is a separate design (TICK-1732).</li>
+<li><strong>Nothing is shared</strong> between the copies: no passwords, keys or network connection. The one exception is a small message from production's monitoring to staging's.</li>
+<li><strong>What was tested is what goes live.</strong> The same built program goes to staging first, and to production after its tests pass and 24 hours without a serious alarm.</li>
+<li><strong>Customers try out settings inside production,</strong> in a second area of their own.</li>
+<li><strong>We practise restoring a backup</strong> inside production's protection, and delete the copy within 7 days (proposed).</li>
+</ol>
+<figure><svg viewBox="0 0 700 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A program compares its settings with the database label" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="45" width="190" height="60" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="105.0" y="71.0" text-anchor="middle" font-weight="700">Program</text><text x="105.0" y="89.0" text-anchor="middle">settings say: staging</text><line x1="200" y1="75" x2="260" y2="75" stroke="#59636e" marker-end="url(#a)"/><rect x="260" y="45" width="180" height="60" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="350.0" y="71.0" text-anchor="middle" font-weight="700">Compare</text><text x="350.0" y="89.0" text-anchor="middle">at every new connection</text><line x1="440" y1="75" x2="490" y2="28" stroke="#59636e" marker-end="url(#a)"/><line x1="440" y1="75" x2="490" y2="122" stroke="#59636e" marker-end="url(#a)"/><rect x="490" y="3" width="200" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="590.0" y="24.0" text-anchor="middle" font-weight="700">Label: staging</text><text x="590.0" y="42.0" text-anchor="middle">works</text><rect x="490" y="97" width="200" height="50" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="590.0" y="118.0" text-anchor="middle" font-weight="700">Label: production, or none</text><text x="590.0" y="136.0" text-anchor="middle">refuses and says why</text></svg><figcaption>Each database says which copy it belongs to. A program that expects another one doesn’t use it.</figcaption></figure>
+<p><strong>Practice copies get a mark of their own.</strong> Every program refuses a marked database, so a practice copy can't send anything. Marking the live system by mistake would be serious: every new connection would fail, and no command undoes it. So the command makes the operator type which system it is, and it refuses while anything else is connected. It marks all four databases of a copy, not just one.</p>
+
+<h2>5. What must be true before the first customer</h2>
+<table><thead><tr><th>#</th><th>Condition</th><th>Where it is tracked</th></tr></thead><tbody>
+<tr><td>1</td><td>Encrypted connections, and alarms that reach two people</td><td>The plan for ADR-027, once accepted</td></tr>
+<tr><td>2</td><td>A decision on the connection from the public entry point to our main program, which carries every user’s login</td><td><strong>No issue yet.</strong> The CTO creates it; the Solution Architect decides it</td></tr>
+<tr><td>3</td><td>Rules and tools for access by our support staff</td><td>TICK-40</td></tr>
+<tr><td>4</td><td>Backups, designed and built</td><td>TICK-1732</td></tr>
+<tr><td>5</td><td>Labels in all databases</td><td>The plan for this record, once accepted</td></tr>
+<tr><td>6</td><td>Staging exists and can’t reach production</td><td>The same plan. Waits for the owner’s answers</td></tr>
+<tr><td>7</td><td>One practised restore</td><td>The same plan, after 4 and 5</td></tr>
+<tr><td>8</td><td>Two people who keep the offline keys</td><td>TICK-1675 for the master keys; the other keys are an open question</td></tr>
+</tbody></table>
+<p>Other decision records add conditions of their own. No existing customer has to be moved, because none is live. Developers recreate their database or label it once.</p>
+
+<h2>6. Open questions for the owner</h2>
+<p><strong>None of these is decided.</strong></p>
+<table><thead><tr><th>Question</th><th>What the answer changes</th></tr></thead><tbody>
+<tr><td><strong>Where does production run?</strong></td><td>The cost, the country where the data is stored, and how we separate the copies. The rules above stay the same. Conditions 2 and 6 wait for it</td></tr>
+<tr><td><strong>Is staging permanent?</strong> We recommend yes</td><td><strong>Yes:</strong> about $259 a month at example prices, not a quote. It also watches production’s monitoring. <strong>No:</strong> cheaper, but each release waits until a staging is built, and an outside service must watch the monitoring. Two decisions here would then be amended</td></tr>
+<tr><td>Do we run the database ourselves, or rent it?</td><td>If rented, the provider makes the backups, and our rule for the backup key must be met in another way</td></tr>
+<tr><td>Who holds the certificate and backup keys?</td><td>We propose the same two people as for the master keys. The design stays the same</td></tr>
+</tbody></table>
+
+<h2>7. What we are accepting</h2>
+<ul>
+<li><strong>Labels stop programs, not people.</strong> Someone with a database login can still read or copy a database with other tools.</li>
+<li><strong>Some faults are harder to find,</strong> because real data can't be taken out of production.</li>
+<li><strong>If a copy of the login server's database gets out, it is too late to stop it.</strong> It holds keys that can sign logins, so we replace them at once.</li>
+<li><strong>A connection that is already open isn't checked again</strong> for up to an hour if someone redirects it. The instructions say to restart all programs after such a change.</li>
+</ul>
+
+<h2>8. Evidence</h2>
+<table><thead><tr><th>Claim</th><th>How we know</th></tr></thead><tbody>
+<tr><td>No live or rehearsal copy exists, and nothing checks which database a program uses</td><td>Read in the code</td></tr>
+<tr><td>The rules for labels leave no gap for the program that changes our tables</td><td>Checked by the database specialist against the code. Not run</td></tr>
+<tr><td>The workflow engine and the login server ignore our extra tables</td><td><strong>Not tested.</strong> An automatic test will show it</td></tr>
+<tr><td>Staging’s cost</td><td>Our own cost model with example prices. <strong>Not a quote</strong></td></tr>
+<tr><td>The whole design works together</td><td><strong>Not built yet</strong></td></tr>
+</tbody></table>
+<p><strong>Reviews:</strong> two rounds by the Technical Architect, the security reviewer and the database specialist. All three approved, and no objection is open.</p>
+</main></body></html>
