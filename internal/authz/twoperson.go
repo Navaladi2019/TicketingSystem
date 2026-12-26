@@ -14,6 +14,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 )
 
@@ -143,11 +144,17 @@ JOIN principals q ON q.tenant_id = r.tenant_id AND q.id = r.requested_by
 JOIN principals a ON a.tenant_id = r.tenant_id AND a.id = $3
 WHERE r.tenant_id = $1 AND r.id = $2`
 
-// checkApprover is who may approve r (A1-8): an admin who is a user, is not
-// the requester, and does not look like the requester's second account.
+// checkApprover is who may approve r (A1-8): an admin who is a user, is on a
+// first-party client, is not the requester, and does not look like the
+// requester's second account. The client matters because a script on a host
+// application's page can read the signed-in person's token (AR-TICK-792-01), so
+// an approval through one does not show that a second person agreed.
 func checkApprover(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *ChangeRequest, by Publisher) error {
 	if by.Principal == nil || by.Source != audit.SourceUser {
 		return ErrApproverNotUser
+	}
+	if _, embedded := embedding.FromContext(ctx); embedded {
+		return ErrApproverClient
 	}
 	if err := requireAdmin(ctx, tx, by); err != nil {
 		return err

@@ -1,7 +1,8 @@
 // Package embedding is contract C1 of PLAN-008 (ADR-007 D2, D5, D6): the
 // request-scoped record of the embedding client (host app) a tenant request
 // came through. The client gate (TICK-813) is its only writer; the rate
-// limiter (TICK-816) and audit (TICK-817) read it.
+// limiter (TICK-816), audit (TICK-817) and the approver check of the two-person
+// rule (internal/authz, TICK-1730) read it.
 //
 // A Client is in the context only for an enabled, non-first-party client.
 // A first-party request (ClientID in NAVA_FIRST_PARTY_CLIENTS) carries none,
