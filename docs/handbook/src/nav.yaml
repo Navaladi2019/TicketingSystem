@@ -456,6 +456,8 @@
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
         label: "ADR-026 Apps platform"
+      - page: adr/adr-027.md
+        label: "ADR-027 Encrypted connections and the outage alert"
     - page: stories/index.md
       label: "Stories"
       children:
