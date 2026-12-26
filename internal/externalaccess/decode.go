@@ -254,9 +254,7 @@ func DecodeSettings(raw json.RawMessage, maxNewCodes int) (Settings, error) {
 func (d *decoder) methods(raw json.RawMessage, to *Methods) {
 	o := d.object(raw, "/methods", "email", "oidc", "guest")
 	d.value(o, "email", "/methods", &to.Email)
-	if d.value(o, "oidc", "/methods", &to.OIDC) && to.OIDC {
-		d.bad("/methods/oidc", RuleMethodNotAvailable) // S71
-	}
+	d.value(o, "oidc", "/methods", &to.OIDC)
 	if d.value(o, "guest", "/methods", &to.Guest) && to.Guest {
 		d.bad("/methods/guest", RuleMethodNotAvailable) // S72
 	}

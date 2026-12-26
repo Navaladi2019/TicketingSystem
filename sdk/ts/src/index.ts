@@ -17,4 +17,4 @@ export { SDK_VERSION } from "./version.ts";
 export { describeTotal } from "./total.ts";
 export type { TotalState, TotalView } from "./total.ts";
 export { createPortalClient } from "./portal.ts";
-export type { PortalClient, PortalClientOptions, PortalConfig, PortalPuzzle, PortalSignIn } from "./portal.ts";
+export type { PortalClient, PortalClientOptions, PortalConfig, PortalConnection, PortalLocation, PortalPuzzle, PortalSignIn } from "./portal.ts";

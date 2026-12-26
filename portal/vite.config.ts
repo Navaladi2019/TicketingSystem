@@ -21,5 +21,5 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true, sourcemap: false, assetsInlineLimit: 0 },
   worker: { format: "es" },
   // The development proxy of compose.portal.yaml: a tenant's address picks the tenant, so keep the Host.
-  server: { port: 5174, proxy: { "/api": "http://127.0.0.1:18083", "^/portal/(config|puzzle|code|logout)": "http://127.0.0.1:18083" } },
+  server: { port: 5174, proxy: { "/api": "http://127.0.0.1:18083", "^/portal/(config|puzzle|code|logout|sso)": "http://127.0.0.1:18083" } },
 })

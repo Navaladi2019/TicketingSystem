@@ -9,11 +9,16 @@ type Schemas = components["schemas"];
 export type PortalConfig = Schemas["PortalConfig"];
 export type PortalPuzzle = Schemas["PortalPuzzle"];
 export type PortalSignIn = Schemas["PortalSignIn"];
+export type PortalConnection = Schemas["PortalConnection"];
+export type PortalLocation = Schemas["PortalLocation"];
 
 export interface PortalClient {
   config(): Promise<PortalConfig>;
   puzzle(): Promise<PortalPuzzle>;
-  requestCode(body: Schemas["PortalCodeRequest"]): Promise<void>;
+  /** A connection when the address's domain signs in on its company's own page (200); nothing when the answer is the 202. */
+  requestCode(body: Schemas["PortalCodeRequest"]): Promise<PortalConnection | undefined>;
+  /** From the consent page: where to go for the company's sign-in. */
+  startCompanySignIn(body: Schemas["PortalCompanyStart"]): Promise<PortalLocation>;
   /** `signed_in` sets the session cookie, which script can't read. */
   verifyCode(body: Schemas["PortalVerifyRequest"]): Promise<PortalSignIn>;
   logout(): Promise<void>;
@@ -47,8 +52,10 @@ export function createPortalClient(opts: PortalClientOptions): PortalClient {
     config: async () => (await send("GET", "/portal/config")).json() as Promise<PortalConfig>,
     puzzle: async () => (await send("GET", "/portal/puzzle")).json() as Promise<PortalPuzzle>,
     async requestCode(body) {
-      await send("POST", "/portal/code", body);
+      const res = await send("POST", "/portal/code", body);
+      return res.status === 200 ? ((await res.json()) as PortalConnection) : undefined;
     },
+    startCompanySignIn: async (body) => (await send("POST", "/portal/sso/start", body)).json() as Promise<PortalLocation>,
     verifyCode: async (body) => (await send("POST", "/portal/code/verify", body)).json() as Promise<PortalSignIn>,
     async logout() {
       await send("POST", "/portal/logout");
