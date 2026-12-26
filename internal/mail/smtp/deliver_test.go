@@ -291,8 +291,8 @@ func TestQueueSendsThroughTheRelay(t *testing.T) {
 				if c.took > 0 {
 					time.Sleep(c.took - time.Second)
 					synctest.Wait()
-					if log.Len() != 0 {
-						t.Errorf("gave up early: %s", log.String())
+					if counted(t, reader, c.result) != 0 { // not the log: the queue writes to it later, unsynchronised
+						t.Error("gave up early")
 					}
 					time.Sleep(time.Second)
 				}
