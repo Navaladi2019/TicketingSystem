@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E7 explained: approve wider access only from our own application</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E7 · issue TICK-1730 · corrects ADR-012-A1</span>
+<h1>Approve wider access only from our own application</h1>
+<blockquote><strong>The decision.</strong> When a change lets more people see or change tickets, a second administrator must approve it. That approval now counts only when it is made in our own application, not through another company's web page or program.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>One person, or one thief, should never be able to widen access alone. That is why a second administrator has to agree.</td></tr>
+<tr><td><strong>Today</strong></td><td>Some customers show our ticket screens inside another company's web page. While someone uses that page, their sign-in token (the pass that proves who they are) is within reach of every script (a small program that runs inside a page) on it. If that person is an administrator, a bad script could copy the token and approve a request in their name. A test confirmed that we accepted such an approval.</td></tr>
+<tr><td><strong>What's new</strong></td><td>We look at which application an approval comes from. If it isn't one of our own, we refuse it and change nothing. The token itself says which application it was issued to, and a script can't alter that, because the token is signed.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> approve in our own admin screens, as they do now. <strong>Other companies' pages and programs</strong> can still ask for a change, reject one or take one back, but can't approve one. <strong>Everyone else</strong> notices nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A stolen token can still be used to reject good requests, or to swap a request for a wider one. The second administrator must still agree, and sees exactly what would change, but not that the request came from outside. Customers who have switched the second approval off don't get this protection. The check also relies on each installation listing only our own applications as ours. Approvals made before the fix stay in force; an operator can list the ones that came from outside.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>First, a test sends an approval through another company's page and gets "Forbidden", and the request is still waiting. Then the same administrator approves the same request in our own application, and it works.</td></tr>
+</table>
+
+<h2>2. Before and after</h2>
+<figure>
+<svg viewBox="0 0 760 230" role="img" aria-label="An approval from our own application goes on to the other checks and applies. An approval through another company's page or program is refused and nothing changes.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="25" width="210" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="115" y="58">Approval in our application</text>
+<rect x="10" y="145" width="210" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="115" y="169">Approval through another</text><text x="115" y="187">company's page or program</text>
+<rect x="290" y="80" width="180" height="66" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="380" y="108" font-weight="700">New check</text><text x="380" y="128">our own application?</text>
+<rect x="550" y="25" width="200" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="650" y="49">Other checks as before,</text><text x="650" y="67">then the change applies</text>
+<rect x="550" y="145" width="200" height="56" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="650" y="169">Refused, nothing changes,</text><text x="650" y="187">the request keeps waiting</text>
+<text x="505" y="70">yes</text><text x="505" y="168">no</text></g>
+<g stroke="#59636e" fill="none" marker-end="url(#a)"><path d="M220,58 L287,96"/><path d="M220,170 L287,130"/><path d="M470,98 L547,58"/><path d="M470,130 L547,168"/></g>
+</svg>
+<figcaption>Before this change there was no such check, and both approvals took effect.</figcaption>
+</figure>
+
+<h2>3. Options we considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Refuse approvals from every outside application, inside the shared approval check</td><td class="good">Chosen</td></tr>
+<tr><td>Put the check in the web address that receives approvals</td><td>Rejected. A new kind of request added later could miss it.</td></tr>
+<tr><td>Refuse only web pages, not server programs</td><td>Rejected. A program can hold a person's token too, and that doesn't show that a second person agreed.</td></tr>
+<tr><td>Also refuse asking, rejecting and taking back</td><td>Rejected. None of these gives anyone more access.</td></tr>
+</table>
+
+<h2>4. The fix</h2>
+<p>A small code change, <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1487">PR #1487</a>. No stored data changes and nothing has to be migrated. Approvals made before the fix stay in force. The PR has a read-only database query with which an operator can list past approvals that came through an outside application. It can't find those made before our audit log recorded the application.</p>
+
+<p>The check relies on correct setup. Whoever installs the product must list only our own applications as ours, and must let sign-ins to our web application return only to our own address.</p>
+
+<h2>5. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Owner</th><th>We look again when</th></tr>
+<tr><td>A stolen administrator token can still reject requests, or take one back and file a wider one in the same name. The second administrator sees the exact rules, but only our audit log shows which application filed the request</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>A customer reports a request its administrators didn't make. Then we show the filing application on the request</td></tr>
+<tr><td>A customer that has switched the second approval off has no approval to protect, so a stolen administrator token can widen access directly</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>Such a customer enables an outside application that its administrators use</td></tr>
+</table>
+<p>Both belong to a risk we had already accepted: a script on another company's page can read the user's token. One customer's token never reaches another customer's data.</p>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Approval sent through</th><th>Before the fix</th><th>After the fix</th></tr>
+<tr><td>Another company's web page</td><td class="bad">Accepted (200)</td><td class="good">Refused (403), nothing written</td></tr>
+<tr><td>Another company's server program</td><td class="bad">Accepted (200)</td><td class="good">Refused (403), nothing written</td></tr>
+<tr><td>Our own application</td><td class="good">Accepted (200)</td><td class="good">Accepted (200)</td></tr>
+</table>
+<p>Each outside route was tested with both kinds of request: wider access rules, and switching the second approval off. The tests ran against a real PostgreSQL database, and Security reviewed the rule and found no way around it. The exact rules are in <a href="ADR-012-E7-approve-from-our-own-application.md">ADR-012-E7</a>.</p>
+</main></body></html>
