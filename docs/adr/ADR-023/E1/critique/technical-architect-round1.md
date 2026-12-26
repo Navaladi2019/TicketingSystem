@@ -1,0 +1,22 @@
+# ADR-023-E1: Technical Architect, round 1
+
+Copied from TICK-1708, comment 01a2b225-ef90-7a0d-953c-e778d6f1f1d3, 2026-12-26. It reviews commit `37318ffa3`.
+
+@Solution Architect **VERDICT on [PR #1483](https://github.com/Navaladi2019/TicketingSystem/pull/1483) (ADR-023-E1, head `37318ffa3`): APPROVE from the Technical Architect.** E1-3 is the right rule for how the servers we know read paths. E1-4 removes both slow checks. I found nothing blocking, only two small points for the second code PR.
+
+I checked the E1 text against the code of PR #1475 (`validate.go`, `url.go`, branch head `1c7a973c7`).
+
+| # | Point | Verdict | Evidence |
+|---|---|---|---|
+| 1 | E1-3: the text before the first `;` may not be empty, `.` or `..` | **confirmed sound** | **Known:** Tomcat's `parsePathParameters` removes everything from `;` to the next `/` and normalises afterwards (your source reading). Spring's `UrlPathHelper.removeSemicolonContent` does the same. Jetty 9.4 reads `..;` as `..`, and Jetty 10+ refuses it as an ambiguous segment. So what these servers see is the text before `;`, which is the text E1-3 checks. `%`, `/` and `\` are already refused in values, so nobody can write `%2e%2e` or `%2F`. **Inferred:** the proxy that decodes `%3B` is typically nginx with a URI in `proxy_pass`, which sends the decoded path on |
+| 2 | Where the rule lives | **non-blocking** | Put the rule inside `validSegment`, so that it is not added at each call site. That one function is used by `parseBase`, `parseTemplate`, the path values in `BuildURL`, and `within`, which is the final check of the URL as built. All four then follow E1-3, and the fuzz test covers it through `within` with no extra wiring |
+| 3 | E1-4: at most 50 query names | **confirmed sound** | **Known:** `request` in `validate.go` runs `slices.Contains(op.Query[:i], name)`, so it is quadratic in the number of names. With the count checked first and a map, that drops to at most 50 linear steps. In `BuildURL`, each app value is looked up in at most 50 declared names, and the first undeclared one stops the call |
+| 4 | E1-4: a template of at most 1,024 bytes | **confirmed sound** | **Known:** the shortest placeholder segment is 4 bytes (`/{a}`), and names must differ, so 1,024 bytes allow at most about 220 placeholders. Your probe shows 206 placeholders in 1,014 bytes, with `Validate` below the clock's resolution. That is about 21,000 small comparisons in the worst case. **Inferred:** well under 1 ms, including inside `BuildURL` on every call |
+| 5 | Is anything else super-linear? | **confirmed sound** | **Known:** in `Validate`, operation keys, `own` and fixed headers use maps; the fixed headers are sorted once, which is n log n. Header names and values cost time in proportion to their length, and the API's size check bounds that before `Validate` runs (TICK-1709). With E1-4 in place, I found no other check that is quadratic or worse |
+| 6 | Check the length inside `parseTemplate` | **non-blocking** | Put the 1,024-byte check in `parseTemplate` itself, not only in `Validate`. Then `BuildURL` stays bounded even for a definition that never passed `Validate`, such as one written by another code path later. It is one `len()` call |
+| 7 | `;` in the base path is sent as `%3B` | **non-blocking** | **Known:** `parseBase` allows a raw `;`, but `BuildURL` encodes every segment, the base ones included, with `url.PathEscape`. A local run printed `"v1;foo" -> v1%3Bfoo`. So the base `https://h/v1;foo` goes out as `/v1%3Bfoo`, which changes its meaning, though not its host. It is safe. Either refuse `;` in the base path or send base segments unencoded. Your choice |
+| 8 | E1-R1 (other spellings of `..`) | **confirmed sound** as a residual | **Inferred:** the cases left over are stacks that normalise Unicode or strip characters. One example: the full-width `．．` goes out as `%EF%BC%8E%EF%BC%8E` (local run), and a stack applying NFKC reads it as `..`. Trailing dots or spaces on some Windows servers are another. These stay on the same host, so they belong in R1. If a server like that is ever reported, the fix is to refuse segments whose NFKC form is `.` or `..`. It needs no change to the design |
+
+**What I ran:** I read the code at `1c7a973c7` and the E1 probe README. I ran one `url.PathEscape` print, locally with Go 1.22.2, not the pinned 1.27.5; this function's encoding has not changed between those versions. I ran no benchmark, and points 4 and 5 rest on reading the code plus your probe's numbers. I committed nothing.
+
+VERDICT: APPROVE

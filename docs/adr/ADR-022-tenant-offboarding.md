@@ -16,6 +16,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 **Status: ACCEPTED, 2026-12-18**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-047 rev 1 with no tenant-isolation gap. The CTO's rulings are folded in below; no contested item was left. Three points rest on human answers that are still pending, each marked **[A1]**, **[A2]** or **[A3]**.
 
+> **Amended by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md)** (ACCEPTED, 2026-12-26). D9: `nava-offboard` gets a mode for practice copies of a restored backup that deletes database rows only.
+
 > **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). D9 step 4 deletes the rows that use secrets first, then `tenant_secret_key`, then `tenant_secret`. D13: the report adds "revoke these credentials at the provider", with a count per kind.
 
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md).** D2: the fence covers background jobs only. User requests are refused by the sign-in check, and `nava-offboard` also waits for their older transactions. The fence-overhead spike in "Build order" is dropped.
@@ -23,6 +25,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 > **Corrected by [ADR-018-E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (ACCEPTED, 2026-12-23). D11: how the Keycloak step finds the tenant's organization. D9: which step deletes the domains and the identity bindings.
 
 > **Corrected by [ADR-022-E1](ADR-022-E1-ending-workflow-runs.md)** (ACCEPTED, 2026-12-25). D10: what the Temporal server checks, a 30 s wait before the first list, and when the run-ending step is finished. D13: which time `temporal_history_expires_by` counts from, and what happens if a run is found at the end. R5: the certificate can also list runs.
+
+> **Amended by [ADR-022-A2](ADR-022-A2-delete-in-the-notification-product.md)** (ACCEPTED, 2026-12-26). D9: a new step 2b deletes the tenant in the notification product, with the legal hold read directly before it. D13: the last transaction and the report cover that deletion. Applies once that product ([ADR-030](ADR-030-notification-product.md)) is connected.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 
