@@ -78,7 +78,7 @@ The first sign-in creates the person: an external `principals` row and an `exter
 | Rule | Value |
 |---|---|
 | An attempt | 10 minutes, one use, in the browser that began it, at the connection it began at |
-| Who is let in | For a customer company's connection, addresses at its accepted domains. For the tenant's own, the connection states whether new people may come in |
+| Who is let in | For a customer company's connection, addresses at its accepted domains; with Google, its `hd` claim must also name one of them. For the tenant's own, the connection states whether new people are let in at once. If not, the tenant's registration setting decides: open lets them in, approval makes them wait, invite-only refuses them |
 | Time for a company to answer | 5 seconds a call, 10 for the whole return |
 | The company's settings and keys | Kept up to an hour; a failure is remembered for 30 seconds |
 | `sso_only` | No emailed code works at that company's domains |

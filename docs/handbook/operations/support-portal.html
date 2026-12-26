@@ -195,7 +195,7 @@
 <p>The overlay adds a proxy and a mail catcher, and lets <code>nava-portal</code> reach the stand-in company. A tenant's page is <code>http://&lt;slug&gt;.portal.localhost:18083/portal/</code>; the mails are at <code>http://localhost:18084</code>.</p>
 <h2 id="turning-it-off">Turning it off</h2>
 <ul>
-<li><strong>One tenant:</strong> the administrator sets <code>enabled</code> to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for switching a customer company or a sign-in method off and on.</li>
+<li><strong>One tenant:</strong> the administrator sets <code>enabled</code> to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for a customer company, a sign-in method, and a connection's <code>enabled</code> and <code>sso_only</code>.</li>
 <li><strong>After a suspected break-in, disable the affected people first.</strong> Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.</li>
 <li><strong>Everyone:</strong> unset <code>NAVA_PORTAL_DOMAIN</code> on <code>nava-core</code> and stop <code>nava-portal</code>.</li>
 </ul>

@@ -200,11 +200,11 @@ Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
 
 | Table | One row is | Kept |
 |---|---|---|
-| `external_connection` | the link between one tenant's support page and one company's sign-in system. It holds the name of the client secret, never the secret | for ever; it is disabled, not deleted |
-| `external_login_state` | one sign-in under way at a company: hashes of its state and browser | 10 minutes, then purged |
+| `external_connection` | the link between one tenant's support page and one sign-in system: a customer company's, or the tenant's own with no customer company. It holds the name of the client secret, never the secret | for ever; it is disabled, not deleted |
+| `external_login_state` | one sign-in under way at a company: hashes of its state and browser, and the nonce and PKCE code verifier, which are not hashed | it works for 10 minutes at most; the row stays until the next [purge](../system/nava-purge.md#sign-in-rows-s70), hourly by default |
 
 - **One enabled connection per customer company** (`external_connection_one_enabled`),
-  so a mail domain leads to one place.
+  so a mail domain leads to one place. The tenant's own connections have no such limit.
 - **Only `nava_onboard` writes a connection,** each change with its audit entry.
   `nava_app` reads it for the session check and the administrator's list, but not
   the issuer, client id or secret's name.

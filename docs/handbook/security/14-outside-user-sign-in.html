@@ -22,7 +22,7 @@
 <h1 class="page-title">14. Outside-user sign-in: address, code, company and session</h1>
 <p>Built by <a href="../stories/s70.html">S70</a> (<a href="../adr/adr-017.html">ADR-017</a> D3 to D7, D10 and D18) and, for <a href="#through-a-company-s71">company sign-in</a>, <a href="../stories/s71.html">S71</a> (D11, <a href="../adr/adr-017-e3.html">E3</a>). What an outside user may do once signed in is on <a href="../security/09-acl-masks-read.html#outside-users-s69">ACL and field masks</a>.</p>
 <h2 id="boundary">Boundary</h2>
-<p>An outside user acts in <strong>one tenant, as themselves, on that tenant's support address</strong>. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. One answer depends on the address's <strong>domain</strong>: whether it signs in through a company (accepted, RR4). Nothing here can produce a staff caller.</p>
+<p>An outside user acts in <strong>one tenant, as themselves, on that tenant's support address</strong>. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. One answer depends on the address's <strong>domain</strong>: whether it signs in through a company (accepted, AR-TICK-176-04). Nothing here can produce a staff caller.</p>
 <h2 id="enforcement-point">Enforcement point</h2>
 <p><strong>Before sign-in</strong> (<a href="../system/nava-portal.html">nava-portal</a>) the address chooses the tenant, through <code>portal_address</code>. Security's conditions for that:</p>
 <ul>
@@ -223,7 +223,7 @@
 </tr>
 <tr>
 <td>Find an address, a token or the company's own error text in the log</td>
-<td>None is written, only a reason from a fixed list</td>
+<td>None is written: only ids, a reason from a fixed list and sometimes our own <code>cause</code></td>
 <td><code>TestCompanySignInLog</code></td>
 </tr>
 </tbody>
@@ -246,6 +246,15 @@
 </thead>
 <tbody>
 <tr>
+<td>AR-TICK-176-01 (a customer's leaver keeps access up to 8 hours)</td>
+<td>🟠 Medium†</td>
+<td>ADR-017 RR1. When only the customer's sign-in system disables someone, their session here runs to its end.</td>
+<td>Accepted (ADR-017, 2026-12-10)</td>
+<td>Solution Architect</td>
+<td>A customer needs less</td>
+<td><a href="../../../docs/adr/ADR-017-outside-users.md#risks-and-residuals">ADR-017 Risks</a></td>
+</tr>
+<tr>
 <td>AR-TICK-176-02 (a reassigned mailbox opens the previous owner's tickets)</td>
 <td>🟠 Medium†</td>
 <td>ADR-017 RR2. Whoever holds the mailbox can receive the code. Control: the tenant disables the person.</td>
@@ -261,6 +270,15 @@
 <td>Accepted (ADR-017, 2026-12-10)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>First report</td>
+<td><a href="../../../docs/adr/ADR-017-outside-users.md#risks-and-residuals">ADR-017 Risks</a></td>
+</tr>
+<tr>
+<td>AR-TICK-176-04 (typing an address reveals a customer's sign-in connection)</td>
+<td>🟡 Low†</td>
+<td>ADR-017 RR4. The support page sends that address to its company's sign-in, so the link between the two companies shows.</td>
+<td>Accepted (ADR-017, 2026-12-10)</td>
+<td>Solution Architect</td>
+<td>A tenant objects</td>
 <td><a href="../../../docs/adr/ADR-017-outside-users.md#risks-and-residuals">ADR-017 Risks</a></td>
 </tr>
 <tr>

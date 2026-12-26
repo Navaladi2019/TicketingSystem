@@ -9,7 +9,7 @@ invariants: [I1, I3]
 stories: [S2, S68, S77, S70, S71]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639ConnectionReach]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit]
 ---
 
 ## Boundary
@@ -99,7 +99,7 @@ roles):
   `TestTICK1534PortalReach`).
   `nava_onboard` may write and read audit entries of a live tenant only for
   limits and for company connections (`audit_log_connection_onboard_insert` and
-  `_select`, S71, `TestTICK1639ConnectionReach`).
+  `_select`, S71, `TestTICK1639AuditAtCommit`).
   A cancel of a failed setup (S75) may delete only its own
   tenant's binding and domains, and only once that tenant is `abandoned`
   ([Tenancy](../database/tenancy.md#a-cancelled-setup-s75)).

@@ -84,7 +84,8 @@ It cannot read which organization the binding names.
 | `nava_erasure` | May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30) |
 
 **Company sign-in (S71, TICK-1639).** No new role. `nava_onboard` writes
-`external_connection`; `nava_portal` reads it and writes `external_login_state`;
+`external_connection`, and reads which connection an identity came through
+(`tenant_id` and `connection_id` of `external_identity`, nothing else); `nava_portal` reads it and writes `external_login_state`;
 `nava_app` reads a connection without its issuer, client id, secret's name,
 version or date; `nava_purge` deletes expired sign-in states
 (`TestTICK1639ConnectionReach`).

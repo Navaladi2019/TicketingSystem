@@ -597,7 +597,7 @@ settings write, with pointers under <code>/types</code>.</p>
 <p><strong>From <code>nava-portal</code>:</strong></p>
 <ul>
 <li><strong><code>consent_required</code></strong> also answers <code>POST /portal/sso/start</code>.</li>
-<li><strong>503 <code>retry_later</code></strong> answers <code>POST /portal/code/verify</code> when an administrator's change holds the tenant's rules for more than 2 seconds. No try is used (<code>TestLockHeldTooLong</code>).</li>
+<li><strong>503 <code>retry_later</code></strong> answers <code>POST /portal/code/verify</code> when an administrator's or operator's change holds the tenant's rules for more than 2 seconds. No try is used (<code>TestLockHeldTooLong</code>).</li>
 <li><strong>A failed company sign-in has no code.</strong> The browser goes to a fixed page with no reason; the reason is in the log.</li>
 </ul>
 <h2 id="suspension-codes-s67">Suspension codes (S67)</h2>

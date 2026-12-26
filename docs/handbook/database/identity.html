@@ -299,19 +299,19 @@ and <code>display_name</code> (<code>principals_external_update</code>), and nev
 <tbody>
 <tr>
 <td><code>external_connection</code></td>
-<td>the link between one tenant's support page and one company's sign-in system. It holds the name of the client secret, never the secret</td>
+<td>the link between one tenant's support page and one sign-in system: a customer company's, or the tenant's own with no customer company. It holds the name of the client secret, never the secret</td>
 <td>for ever; it is disabled, not deleted</td>
 </tr>
 <tr>
 <td><code>external_login_state</code></td>
-<td>one sign-in under way at a company: hashes of its state and browser</td>
-<td>10 minutes, then purged</td>
+<td>one sign-in under way at a company: hashes of its state and browser, and the nonce and PKCE code verifier, which are not hashed</td>
+<td>it works for 10 minutes at most; the row stays until the next <a href="../system/nava-purge.html#sign-in-rows-s70">purge</a>, hourly by default</td>
 </tr>
 </tbody>
 </table>
 <ul>
 <li><strong>One enabled connection per customer company</strong> (<code>external_connection_one_enabled</code>),
-so a mail domain leads to one place.</li>
+so a mail domain leads to one place. The tenant's own connections have no such limit.</li>
 <li><strong>Only <code>nava_onboard</code> writes a connection,</strong> each change with its audit entry.
 <code>nava_app</code> reads it for the session check and the administrator's list, but not
 the issuer, client id or secret's name.</li>

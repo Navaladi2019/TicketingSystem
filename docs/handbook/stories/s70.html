@@ -40,7 +40,7 @@
   P-&gt;&gt;N: GET /portal/puzzle
   P-&gt;&gt;P: solve the puzzle
   P-&gt;&gt;N: POST /portal/code (address, solution)
-  N--&gt;&gt;P: 202, the same for every address
+  N--&gt;&gt;P: 202, the same for every address (S71 adds one exception)
   opt the address may sign in
     N-&gt;&gt;M: the code
   end
@@ -86,6 +86,7 @@
 </tr>
 </tbody>
 </table>
+<p>Since <a href="../stories/s71.html">S71</a>, an address whose domain signs in through its own company gets no code. The answer is 200 with the connection to use, not 202.</p>
 <p>Nobody gets a code when their domain is blocked, or they or their company are disabled. The rules are checked again when the code is entered.</p>
 <h2 id="api-operations">API operations</h2>
 <p>On the support address, <code>nava-portal</code> serves five sign-in operations from its own contract, <code>api/portal.openapi.yaml</code> (<a href="../system/nava-portal.html#what-it-serves">list</a>). The administrator's and the operator's operations:</p>

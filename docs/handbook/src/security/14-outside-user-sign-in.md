@@ -15,7 +15,7 @@ Built by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md) D3 to D7, D10 an
 
 ## Boundary
 
-An outside user acts in **one tenant, as themselves, on that tenant's support address**. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. One answer depends on the address's **domain**: whether it signs in through a company (accepted, RR4). Nothing here can produce a staff caller.
+An outside user acts in **one tenant, as themselves, on that tenant's support address**. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. One answer depends on the address's **domain**: whether it signs in through a company (accepted, AR-TICK-176-04). Nothing here can produce a staff caller.
 
 ## Enforcement point
 
@@ -91,7 +91,7 @@ The company says who the person is. `nava-portal` believes it only for that comp
 | Slip in while a switch is turned | The rules are read again under the same lock | `TestSwitchesRacingASignIn` |
 | Point us at an address inside our network | Refused | `TestCompaniesArePublicOnly` |
 | Get one tenant's client secret sent to another tenant's company | The tenant's folder must be a real folder, and no link may lead out of it | `TestSecretOfAnotherTenant`, `TestSecretNamedPipe` |
-| Find an address, a token or the company's own error text in the log | None is written, only a reason from a fixed list | `TestCompanySignInLog` |
+| Find an address, a token or the company's own error text in the log | None is written: only ids, a reason from a fixed list and sometimes our own `cause` | `TestCompanySignInLog` |
 
 Turning on `sso_only` does not stop a company sign-in that is under way: the person is signed in and stays so ([decision](../../../delivery/decisions/2026-12-25-s71-sso-only-during-sign-in.md)).
 
@@ -101,7 +101,7 @@ PR #1433 lists deliberate breaks of the session check and the address rules, eac
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01,AR-TICK-1640-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-176-01,AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-04,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01,AR-TICK-1640-01 -->
 
 One tenant's flood can also delay or drop another tenant's codes, because the mail queue is shared. The Security & Multi-Tenancy Reviewer rated it Low ([decision](../../../delivery/decisions/2026-12-24-s70-shared-mail-queue.md)).
 

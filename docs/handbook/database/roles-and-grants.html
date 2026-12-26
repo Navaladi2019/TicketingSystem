@@ -122,7 +122,8 @@ It cannot read which organization the binding names.</p>
 </tbody>
 </table>
 <p><strong>Company sign-in (S71, TICK-1639).</strong> No new role. <code>nava_onboard</code> writes
-<code>external_connection</code>; <code>nava_portal</code> reads it and writes <code>external_login_state</code>;
+<code>external_connection</code>, and reads which connection an identity came through
+(<code>tenant_id</code> and <code>connection_id</code> of <code>external_identity</code>, nothing else); <code>nava_portal</code> reads it and writes <code>external_login_state</code>;
 <code>nava_app</code> reads a connection without its issuer, client id, secret's name,
 version or date; <code>nava_purge</code> deletes expired sign-in states
 (<code>TestTICK1639ConnectionReach</code>).</p>

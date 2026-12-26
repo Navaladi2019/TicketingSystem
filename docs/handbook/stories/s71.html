@@ -62,7 +62,7 @@
 <tr>
 <td>Who gets in</td>
 <td>People at that company's accepted domains</td>
-<td>Anyone with an account there. The operator must state whether new people are let in</td>
+<td>People with an account there. The operator states whether new people are let in at once. If not, the tenant's registration setting decides: open lets them in, approval makes them wait, invite-only refuses them, even if they were invited</td>
 </tr>
 <tr>
 <td>How people reach it</td>
@@ -76,7 +76,7 @@
 </tr>
 </tbody>
 </table>
-<p>A company session lasts at most 8 hours, an emailed-code session 7 days.</p>
+<p>A company session lasts at most 8 hours, an emailed-code session 7 days. Both also end after 12 hours without use.</p>
 <h2 id="what-the-switches-do">What the switches do</h2>
 <table>
 <thead>
@@ -88,11 +88,11 @@
 <tbody>
 <tr>
 <td>Connection off</td>
-<td>Everyone who signed in through it is out</td>
+<td>Everyone who signed in through it is out. If it was <code>sso_only</code>, that company's people can use emailed codes again</td>
 </tr>
 <tr>
 <td><code>sso_only</code> on</td>
-<td>Everyone at that company's domains who used a code is out, and no code works there. Company sign-ins stay, also one that is under way</td>
+<td>Everyone at that company's domains who used a code is out, and no code works there. Company sign-ins stay, also one that is under way. Codes stay blocked even while the tenant has company sign-in switched off, and then nobody there can sign in</td>
 </tr>
 <tr>
 <td>Customer company off</td>
@@ -185,6 +185,8 @@
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>Not yet checked by hand</strong> with a keyboard and a screen reader. Automated tests cover focus and tab order. The Technical Lead does this before accepting the story.</li>
+<li><strong>Someone who leaves the company can keep access for up to 8 hours</strong> if only the company's own system disables them (AR-TICK-176-01). Disabling the person on our side ends it at once.</li>
+<li><strong>The kit never uses a client secret.</strong> Reading the secret file is covered by <code>TestClientSecretOfTheTenant</code>, not by a run on the full stack.</li>
 <li><strong>WebKit is tested against a fake company only,</strong> because it drops our secure cookie over the local stack's plain <code>http</code>.</li>
 <li><strong>OpenID Connect only.</strong> SAML is not in release 1.</li>
 <li><strong>Only the operator connects a company,</strong> in two steps: a secret file and an API call. The API accepts a secret's name with no file behind it, so try one sign-in afterwards.</li>

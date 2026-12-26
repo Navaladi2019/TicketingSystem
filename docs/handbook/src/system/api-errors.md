@@ -257,7 +257,7 @@ Added by [S71](../stories/s71.md) ([ADR-017-E3](../adr/adr-017-e3.md)).
 **From `nava-portal`:**
 
 - **`consent_required`** also answers `POST /portal/sso/start`.
-- **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
+- **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's or operator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
 - **A failed company sign-in has no code.** The browser goes to a fixed page with no reason; the reason is in the log.
 
 ## Suspension codes (S67)
