@@ -440,6 +440,8 @@
         children:
           - page: adr/adr-022-a1.md
             label: "A1: the fence covers background jobs only"
+          - page: adr/adr-022-a2.md
+            label: "A2: also delete in the notification product"
           - page: adr/adr-022-e1.md
             label: "E1: ending a tenant's workflow runs"
       - page: adr/adr-023.md
@@ -454,6 +456,8 @@
             label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
+      - page: adr/adr-030.md
+        label: "ADR-030 Notifications as a separate product"
     - page: stories/index.md
       label: "Stories"
       children:

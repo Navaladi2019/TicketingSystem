@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-022-A2 explained: also delete a customer in the notification service</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+a{color:var(--acc)}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-022-A2 · issue TICK-478 · changes ADR-022 (removing a customer)</span>
+<h1>Removing a customer also clears the notification service</h1>
+<blockquote><strong>The decision.</strong> When we remove a departed customer, we also delete it in the notification service, and we check for an order to keep the data immediately before that.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>When we tell a departed customer “everything is deleted”, that must include the service that sends our notices.</td></tr>
+<tr><td><strong>Today</strong></td><td>Removing a customer is designed but not finished. The design covers the platform’s own database only. The notification service, decided at the same time, will have a database of its own with mail addresses and messages.</td></tr>
+<tr><td><strong>What’s new</strong></td><td>The removal command gets one more step: it asks the notification service to delete the customer and waits until nothing is left. Just before, it checks whether someone has ordered us to keep the data, for example because of a court case.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Departing customers:</strong> their data is gone from both live systems, and the report proves it. Backup copies expire later, on the date in the report. <strong>Our operators:</strong> the same command, one more line in the report, and one more access key (a secret file) on their machine. <strong>Everyone else:</strong> nothing changes.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If the order to keep data arrives in the moment between the check and the deletion, the notification service still deletes its part. The tickets are still there then, and the removal stops.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td>Mid-way, a test sets the order just before this step, and the notification service still has all its data. At the end, the report for a removed customer says “finished, 0 left” for the notification service.</td></tr>
+</table>
+
+<h2>2. The order of the steps</h2>
+<figure>
+<svg viewBox="0 0 760 210" role="img" aria-label="Order of the removal. All running work ends, the hold is checked, the notification service deletes, then the platform deletes its own data. If the hold is set, everything stops."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="30" width="150" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="56.5">Running work</text><text x="85" y="73.5">has ended</text><rect x="205" y="30" width="150" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="280" y="56.5">Order to keep</text><text x="280" y="73.5">the data?</text><rect x="400" y="30" width="160" height="60" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="480" y="56.5">Notification service</text><text x="480" y="73.5">deletes its part</text><rect x="605" y="30" width="145" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="677.5" y="56.5">Platform deletes</text><text x="677.5" y="73.5">the rest</text><rect x="205" y="140" width="150" height="50" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="280" y="161.5">Stop. Nothing is</text><text x="280" y="178.5">deleted there</text><path d="M160,60 L205,60" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M355,60 L400,60" fill="none" stroke="#59636e" marker-end="url(#a)"/><text x="378" y="50" font-size="12" fill="#59636e">no</text><path d="M560,60 L605,60" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M280,90 L280,140" fill="none" stroke="#59636e" marker-end="url(#a)"/><text x="296" y="118" font-size="12" fill="#59636e">yes</text>
+</g></svg>
+<figcaption>The question is asked immediately before the deletion, because that deletion can’t be stopped.</figcaption>
+</figure>
+
+<h2>3. What happens if something goes wrong</h2>
+<table>
+<tr><th>Situation</th><th>What the command does</th></tr>
+<tr><td>The notification service can’t be reached</td><td>It stops and says so. The customer isn’t marked as deleted. Run it again later</td></tr>
+<tr><td>The service doesn’t know this customer</td><td>It writes down that this customer is deleted, so that nothing can arrive for it later, and answers “finished, 0 left”. The report says “not known to the product”</td></tr>
+<tr><td>The key belongs to another application, or is limited to one customer</td><td>The service refuses and changes nothing. The command stops</td></tr>
+<tr><td>The command crashes and is started again</td><td>It asks again and gets the same deletion. It never relies on an earlier answer</td></tr>
+<tr><td>The key is missing on the operator’s machine</td><td>It stops. Our platform’s database says that a service is connected, so a missing key can’t pass for “no service”</td></tr>
+<tr><td>No notification service was ever connected</td><td>It skips the step, and the report says so</td></tr>
+<tr><td>The service gives any other answer, or isn’t finished after 30 minutes</td><td>It stops and says why</td></tr>
+<tr><td>The service was restored from an old backup, so a removed customer is back</td><td>A second command asks the service which customers it has and deletes those that our platform has removed. Sending stays stopped until it is done</td></tr>
+<tr><td>Our platform was restored from a backup older than the connection</td><td>The operator saves the connection again first. Until then, the key on the machine makes the command stop</td></tr>
+</table>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Check immediately before the deletion</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Check only once, at the start</td><td><span class="bad">Rejected.</span> An order that arrives during the earlier steps would be missed.</td></tr>
+<tr><td>Make the deletion in the service stoppable, or tell it about such orders</td><td><span class="bad">Rejected.</span> It serves many applications and shouldn’t need to know their legal matters. A second copy of the order could be out of date.</td></tr>
+<tr><td>Note for each customer whether the service knows it</td><td><span class="bad">Rejected.</span> These notes would need repair after every restore, and a restored database can’t tell that they are wrong.</td></tr>
+<tr><td>Delete there last</td><td><span class="bad">Rejected.</span> The platform’s own data matters most for such an order, so it should go last.</td></tr>
+</table>
+
+<h2>5. How it ships</h2>
+<p>Nothing needs to be migrated: neither the removal command nor the notification service is finished. The removal command ships first, without this step. No real customer’s notices may go through the new service until this step works.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>An order that arrives between the check and the deletion comes too late for the notification service</td><td>That moment is very short. The messages hold only a ticket number, what happened and a link; the tickets are still in the platform. Addresses and mute settings in the service are lost</td><td>Messages that contain more of the ticket</td></tr>
+<tr><td>What people have muted, and the record of which notices were sent, are lost and aren’t in the final copy</td><td>The copy says that they are missing. The tickets themselves are in it</td><td>Messages that contain more of the ticket</td></tr>
+<tr><td>Notices expire after 30 days, even while data must be kept</td><td>The ticket and its history are kept. The proof of sending goes after 90 days</td><td>An order needs that proof</td></tr>
+<tr><td>A customer who joined after our platform’s backup is unknown to us after a restore, but its data stays in the service</td><td>The operator compares the two lists of customers as part of the restore</td><td>The first restore of the platform</td></tr>
+<tr><td>The step could be skipped if we restore an old backup and also lose the key</td><td>Both must happen, and notices would stop too, so somebody notices</td><td>The first restore of the platform</td></tr>
+<tr><td>The removal needs one more service to be running</td><td>It can be started again at any time</td><td>A removal is held up for more than a day</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>The existing design doesn’t cover this case</td><td>A reviewer read it against the new product</td><td><span class="good">Confirmed</span>: a running removal stops at its next step, but one call to another service can’t be stopped</td></tr>
+<tr><td>Deletes in the service leave no waiting mail</td><td>Test on PostgreSQL 16 with a message arriving at the same moment</td><td><span class="warn">Only with the lock</span> that <a href="ADR-030-explained.html">ADR-030</a> requires</td></tr>
+<tr><td>“Nothing there” can’t be wrong</td><td>A reviewer’s test on PostgreSQL 16, also with a late registration at the same moment</td><td><span class="good">Yes, with the written mark.</span> A plain “unknown” would have been wrong</td></tr>
+<tr><td>The new step itself</td><td>Nothing is built</td><td><span class="warn">Not yet</span>. Nine tests are listed in the decision</td></tr>
+</table>
+<p class="src">Normative text: <a href="ADR-022-A2-delete-in-the-notification-product.md">ADR-022-A2-delete-in-the-notification-product.md</a>. Review: <a href="ADR-030/critique/security-recheck.md">Security, re-check</a>.</p>
+</main></body></html>

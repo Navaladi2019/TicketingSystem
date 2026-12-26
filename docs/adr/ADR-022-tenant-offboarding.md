@@ -24,6 +24,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Corrected by [ADR-022-E1](ADR-022-E1-ending-workflow-runs.md)** (ACCEPTED, 2026-12-25). D10: what the Temporal server checks, a 30 s wait before the first list, and when the run-ending step is finished. D13: which time `temporal_history_expires_by` counts from, and what happens if a run is found at the end. R5: the certificate can also list runs.
 
+> **Amended by [ADR-022-A2](ADR-022-A2-delete-in-the-notification-product.md)** (PROPOSED, 2026-12-26). D9: a new step 2b deletes the tenant in the notification product, with the legal hold read directly before it. D13: the last transaction and the report cover that deletion. Applies once that product ([ADR-030](ADR-030-notification-product.md)) is connected.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 
 **What changes:** our staff can close a customer's account for good. The customer gets one last copy of all its data, then everything is deleted from the live system, and the customer gets a report of what was deleted and when the last backup copies expire.
