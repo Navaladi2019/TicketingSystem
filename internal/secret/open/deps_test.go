@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -23,7 +22,8 @@ const (
 	openPackage = modulePath + "/internal/secret/open"
 )
 
-// checkDeps applies ADR-023 D9 to one program and everything it links.
+// checkDeps applies ADR-023 D9 to one program, named by its path below cmd/, and
+// everything it links.
 func checkDeps(program string, deps []string) error {
 	contains := func(module string) bool {
 		return slices.ContainsFunc(deps, func(d string) bool {
@@ -54,27 +54,18 @@ func checkDeps(program string, deps []string) error {
 	return nil
 }
 
-// checkBuildTags reports a Dockerfile that builds with tags, so that the plain
-// go list below would no longer describe what ships.
+// checkBuildTags reports a Dockerfile that may build with tags, so that the
+// plain go list below would no longer describe what ships. It knows the two
+// forms in use, an empty ARG and a flag that passes it on, and refuses any
+// other mention.
 func checkBuildTags(dockerfile string) error {
-	var lines []string
-	for line := range strings.Lines(dockerfile) {
-		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			lines = append(lines, strings.TrimRight(line, "\r\n"))
-		}
-	}
-	text := strings.ReplaceAll(strings.Join(lines, "\n"), "\\\n", " ")
-
-	for _, m := range regexp.MustCompile(`-tags(?:=|[ \t]+)(\S*)`).FindAllStringSubmatch(text, -1) {
-		switch strings.Trim(m[1], `"'`) {
-		case "", "$NAVA_BUILD_TAGS", "${NAVA_BUILD_TAGS}":
-		default:
-			return fmt.Errorf("builds with -tags %s", m[1])
-		}
-	}
-	for _, m := range regexp.MustCompile(`(?m)^\s*(?:ARG|ENV)\s.*\bNAVA_BUILD_TAGS(?:=|[ \t]+)(\S*)`).FindAllStringSubmatch(text, -1) {
-		if strings.Trim(m[1], `"'`) != "" {
-			return fmt.Errorf("sets NAVA_BUILD_TAGS to %s", m[1])
+	text := regexp.MustCompile(`(?m)^[ \t]*#.*\n?`).ReplaceAllString(strings.ReplaceAll(dockerfile, "\r\n", "\n"), "")
+	text = regexp.MustCompile(`\\[ \t]*\n`).ReplaceAllString(text, "") // joined as Docker does
+	text = regexp.MustCompile(`(?m)^ARG NAVA_BUILD_TAGS=""$`).ReplaceAllString(text, "")
+	text = strings.ReplaceAll(text, ` -tags "${NAVA_BUILD_TAGS}" `, " ")
+	for line := range strings.Lines(text) {
+		if strings.Contains(line, "-tags") || strings.Contains(line, "NAVA_BUILD_TAGS") {
+			return fmt.Errorf("may build with tags: %s", strings.TrimSpace(line))
 		}
 	}
 	return nil
@@ -167,8 +158,8 @@ func TestCheckBuildTags(t *testing.T) {
 	}
 }
 
-// ADR-023 D9, check 1, on the programs as they ship: linux/amd64, no cgo, no
-// build tags (deploy/compose/<program>/Dockerfile).
+// ADR-023 D9, check 1, on the programs as they ship: linux, no cgo, no build
+// tags (deploy/compose/<program>/Dockerfile).
 func TestOnlyListedProgramsUnlock(t *testing.T) {
 	if got := reflect.TypeFor[open.Opener]().PkgPath(); got != openPackage {
 		t.Fatalf("package open moved to %s: change openPackage", got)
@@ -228,34 +219,28 @@ func TestCheckProgramsFindsHiddenOnes(t *testing.T) {
 		got = append(got, strings.Fields(err.Error())[0])
 	}
 	slices.Sort(got)
+	got = slices.Compact(got) // once per architecture
 	if want := []string{"nava-purge", "nava-relay", "nava-worker/unlock"}; !slices.Equal(got, want) {
 		t.Errorf("refused %v, want %v", got, want)
 	}
 }
 
-// checkPrograms applies checkDeps to the programs of the module at root. It
-// also returns the directories that they are built from.
+// checkPrograms applies checkDeps to every program of the module at root, for
+// both architectures: the Dockerfiles set none, so an image gets the one it is
+// built on. It also returns the directories that the programs are built from.
 func checkPrograms(t *testing.T, root string) (errs []error, roots []string) {
 	t.Helper()
-	entries, err := os.ReadDir(root + "/cmd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var programs []string
-	for _, e := range entries {
-		if e.IsDir() {
-			programs = append(programs, e.Name())
-		}
-	}
-	roots = []string{"cmd", "internal"} // directories that the programs are built from
-	for program, deps := range listDeps(t, root, programs) {
-		if err := checkDeps(program, deps); err != nil {
-			errs = append(errs, err)
-		}
-		for _, d := range deps {
-			if rel, ok := strings.CutPrefix(d, modulePath+"/"); ok {
-				if top, _, _ := strings.Cut(rel, "/"); !slices.Contains(roots, top) {
-					roots = append(roots, top)
+	roots = []string{"cmd", "internal"}
+	for _, arch := range []string{"amd64", "arm64"} {
+		for program, deps := range listPrograms(t, root, arch) {
+			if err := checkDeps(program, deps); err != nil {
+				errs = append(errs, fmt.Errorf("%w (linux/%s)", err, arch))
+			}
+			for _, d := range deps {
+				if rel, ok := strings.CutPrefix(d, modulePath+"/"); ok {
+					if top, _, _ := strings.Cut(rel, "/"); !slices.Contains(roots, top) {
+						roots = append(roots, top)
+					}
 				}
 			}
 		}
@@ -263,18 +248,16 @@ func checkPrograms(t *testing.T, root string) (errs []error, roots []string) {
 	return errs, roots
 }
 
-// listDeps returns what each program links: what go list -deps prints for it,
-// but from one call for all of them, which is many times faster.
-func listDeps(t *testing.T, root string, programs []string) map[string][]string {
+// listPrograms returns what each main package below cmd/ links, by its path
+// there: what go list -deps prints for it, but from one call for all of them,
+// which is many times faster.
+func listPrograms(t *testing.T, root, arch string) map[string][]string {
 	t.Helper()
 	// -tags= also overrides a -tags in the caller's GOFLAGS.
-	args := []string{"list", "-tags=", "-f", `{{.ImportPath}}{{range .Deps}} {{.}}{{end}}`}
-	for _, p := range programs {
-		args = append(args, "./cmd/"+p)
-	}
-	cmd := exec.CommandContext(t.Context(), "go", args...)
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-tags=",
+		"-f", `{{if eq .Name "main"}}{{.ImportPath}}{{range .Deps}} {{.}}{{end}}{{end}}`, "./cmd/...")
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -283,18 +266,22 @@ func listDeps(t *testing.T, root string, programs []string) map[string][]string 
 		}
 		t.Fatalf("go list: %v", err)
 	}
-	deps := map[string][]string{}
+	programs := map[string][]string{}
 	for line := range strings.Lines(string(out)) {
-		if f := strings.Fields(line); len(f) > 1 {
-			deps[path.Base(f[0])] = f[1:]
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
 		}
-	}
-	for _, p := range programs {
-		if !slices.Contains(deps[p], "runtime") {
-			t.Fatalf("go list gave no dependencies for ./cmd/%s", p)
+		program, ok := strings.CutPrefix(f[0], modulePath+"/cmd/")
+		if !ok || !slices.Contains(f, "runtime") {
+			t.Fatalf("go list gave an unexpected path or no dependencies for %s", f[0])
 		}
+		programs[program] = f[1:]
 	}
-	return deps
+	if _, ok := programs["nava-core"]; !ok {
+		t.Fatal("go list didn't list nava-core")
+	}
+	return programs
 }
 
 // touchSources opens what go list read. Go's test cache only sees files that

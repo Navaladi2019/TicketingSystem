@@ -17,6 +17,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/google/uuid"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/secret"
 	"github.com/Navaladi2019/TicketingSystem/internal/secret/internal/keyfile"
 )
@@ -25,8 +27,9 @@ import (
 var (
 	// ErrKeyUnavailable means no key here fits any wrap of the secret.
 	ErrKeyUnavailable = errors.New("open: no key here fits this secret")
-	// ErrCorrupt means the key fits, but the wrap or the value doesn't open: it
-	// was changed, cut, or copied from another place.
+	// ErrCorrupt means the key fits, but the wrap or the value doesn't open (it
+	// was changed, cut, or copied from another place), or the row has a tenant,
+	// id, version or kind that Seal would refuse.
 	ErrCorrupt = errors.New("open: the secret doesn't open")
 )
 
@@ -94,6 +97,9 @@ func (o *Opener) Open(ctx context.Context, s secret.Sealed) (secret.Value, error
 		return secret.Value{}, err
 	}
 	defer clear(dek)
+	if pair, ok := s.Kind.Pair(); !ok || pair != o.ring.pair {
+		return secret.Value{}, fmt.Errorf("%w: kind", ErrCorrupt)
+	}
 	block, err := aes.NewCipher(dek)
 	if err != nil {
 		return secret.Value{}, fmt.Errorf("open: cipher: %w", err)
@@ -145,6 +151,10 @@ func (o *Opener) unwrap(ctx context.Context, s secret.Sealed) ([]byte, error) {
 		key, ok := o.ring.keys[w.KEKID]
 		if !ok {
 			continue
+		}
+		// Only now: a row that no key here fits is ErrKeyUnavailable.
+		if s.Tenant == uuid.Nil || s.ID == uuid.Nil || s.Version < 1 {
+			return nil, fmt.Errorf("%w: tenant, id or version", ErrCorrupt)
 		}
 		dek, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.AES256GCM(),
 			secret.WrapInfo(s.Tenant, s.ID, s.Version, w.KEKID), w.DEK)
