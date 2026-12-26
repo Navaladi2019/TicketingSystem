@@ -1220,8 +1220,14 @@ runs in 2026-11), so that choice no longer holds.
   TICK-1472: we keep no copies of third-party images. Look at it again if it
   fails a run. BuildKit comes from ECR Public first.
 
-Not covered: the acceptance workflows (`acceptance-*.yml`) and a plain
-`docker compose up` pull from Docker Hub as before.
+- **Acceptance kits (TICK-1642).** `scripts/acceptance/fresh-stack.sh` does the same
+  three things, on a laptop too: it fetches the base images one at a time, runs
+  `docker compose build` under `retry-registry.sh`, and pulls the registry images
+  with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
+  refused its build on PRs #1472 and #1484 (run 51945798854).
+
+Not covered: an acceptance workflow that does not start its stack with
+`fresh-stack.sh`, and a plain `docker compose up`, pull as before.
 
 Tests: `tools/ci/pullimages` runs the real script and
 `scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make
@@ -1230,7 +1236,7 @@ persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` (except
 PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
-covers the build retry and the one-at-a-time fetch.
+covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`.
 
 ### Story branches (TICK-322)
 
