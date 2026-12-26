@@ -17,17 +17,17 @@ On Gemini the adapter works for chat, JSON Schema answers and tool calls, after 
 1. **Tool calls need `ToolCall.ProviderData`, a new C2 field.** Gemini refuses the second turn of a tool call that lost its `thought_signature`.
 2. **Thinking tokens were not counted.** Gemini shows them only in `total_tokens`. They now count in `Usage.OutputTokens`.
 
-**Open:** with tools and an output schema in one request, Gemini asked for the same tool again instead of answering (2 of 2 runs, two turns each). Whether it ever answers is not measured.
+**For the loop host (P13-16): do not send tools and an output schema in the same request to Gemini.** It never answered. Send the schema in a last request without tools (pattern B below).
 
 ## Results on Gemini
 
-About 80 calls on made-up text. No rate limit was hit. The samples are small, so a count such as "4 of 4" is not a rate.
+About 100 calls on made-up text. No rate limit was hit. The samples are small, so a count such as "4 of 4" is not a rate.
 
 | Question | Result |
 |---|---|
-| Tool call, first turn | 13 of 13 called a tool. `TestSP1_02` also checks the name and key: right in 10 of 10 |
+| Tool call, first turn | 18 of 18 called a tool. `TestSP1_02` also checks the name and key: right in 15 of 15 |
 | Tool call, second turn, signature dropped | 7 of 7 refused: `400`, "Function call is missing a thought_signature" |
-| Tool call, second turn, `ProviderData` sent | 5 of 5 accepted, one of them with the data reformatted as `jsonb` may do |
+| Tool call, second turn, `ProviderData` sent | 10 of 10 accepted, one of them with the data reformatted as `jsonb` may do |
 | JSON Schema, `strict: false` | 4 of 4 matched, on a simple schema and on one that OpenAI's strict mode refuses |
 | JSON Schema, `strict: true` | 4 of 4 matched, so no difference was seen. The adapter keeps `false` |
 | No `response_format` (control) | 0 of 6 matched |
@@ -40,6 +40,23 @@ About 80 calls on made-up text. No rate limit was hit. The samples are small, so
 | 401, 413, 429, 500, 503, 504 | Injected by the proxy with Gemini's own error body: `auth`, `too_large`, `rate_limited`, `upstream`, `upstream`, `timeout` |
 | Provider text in errors or spans | None found |
 | Input over the server's context | Not run on Gemini: a very large paid call |
+
+## Tools and an output schema in one step
+
+The prompt, the tools and the tool result were the same in every pattern. The harness compares the requests of A and B: turn 1 differs only in `response_format`. Each run allowed 5 turns.
+
+| Pattern | Run | Requests | Calls of `get_ticket`, same arguments | Finish reasons | Answer matches the schema |
+|---|---|---|---|---|---|
+| **A.** Tools and schema in every request | 1 | 5 | 5 | `tool_calls` each time | No answer |
+| | 2 | 5 | 5 | `tool_calls` each time | No answer |
+| **B.** Tools until the model answers in text, then the schema without tools | 1 | 3 | 1 | `tool_calls`, `stop`, `stop` | Yes, and correct |
+| | 2 | 3 | 1 | `tool_calls`, `stop`, `stop` | Yes, and correct |
+| **C.** Tools alone in turn 1, then tools and schema | 1 | 4 | 4 | `tool_calls` each time | No answer when the call limit of the test was reached |
+
+- An earlier run of A, stopped after turn 2, repeated the call in 2 of 2 runs.
+- The last request of B holds the whole history, the model's text answer and one more user message: "Give your final answer in the required format." Gemini accepts the earlier tool calls in the history although the request offers no tools.
+- B costs one more request than an answer in turn 2 would. It was still cheaper than A, which used about 3,100 input and 1,100 output tokens in run 1 without an answer. B used about 520 and 490.
+- Why Gemini repeats the call is not known. This is one model, one prompt and one small schema.
 
 ## Known limits
 

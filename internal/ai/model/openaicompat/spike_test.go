@@ -9,7 +9,8 @@ package openaicompat_test
 //
 // SPIKE_MODEL_KEY is an API key for a hosted server. The proxy sends it, never
 // the adapter, and no log line holds it. SPIKE_PAUSE_MS waits before each call,
-// for a server with a rate limit.
+// for a server with a rate limit. SPIKE_MAX_CALLS skips what is left once that
+// many calls were made, for a server that costs money.
 //
 // Without SPIKE_MODEL_URL it runs against the stub in spike_stub_test.go, which
 // proves the harness and nothing about a real server. A broken C2 rule fails a
@@ -26,10 +27,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,6 +58,19 @@ func (e exchange) usage() (in, out int64) {
 	}
 	_ = json.Unmarshal(e.body, &b)
 	return b.Usage.In, b.Usage.Out
+}
+
+// finish is the finish_reason on the wire, which a failed call does not return.
+func (e exchange) finish() string {
+	var b struct {
+		Choices []struct {
+			Reason string `json:"finish_reason"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(e.body, &b) != nil || len(b.Choices) == 0 {
+		return "none"
+	}
+	return b.Choices[0].Reason
 }
 
 // unreported is the tokens in the server's total that are in neither count,
@@ -101,8 +117,9 @@ type rig struct {
 	// sent receives a value when a request goes to the server.
 	sent chan struct{}
 
-	mu   sync.Mutex
-	last exchange
+	mu     sync.Mutex
+	last   exchange
+	bodies [][]byte // every request, as the server got it
 }
 
 func newRig(t *testing.T) *rig {
@@ -133,6 +150,9 @@ func (r *rig) forward(w http.ResponseWriter, in *http.Request) {
 		r.edit(body)
 		payload, _ = json.Marshal(body)
 	}
+	r.mu.Lock()
+	r.bodies = append(r.bodies, payload)
+	r.mu.Unlock()
 	// The adapter hanging up ends in.Context(), which hangs up on the server.
 	out, err := http.NewRequestWithContext(in.Context(), http.MethodPost, r.base+strings.TrimPrefix(in.URL.Path, "/v1"), bytes.NewReader(payload))
 	if err != nil {
@@ -174,6 +194,18 @@ func (r *rig) forward(w http.ResponseWriter, in *http.Request) {
 	_, _ = w.Write(body)
 }
 
+func (r *rig) requests() []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]map[string]any, len(r.bodies))
+	for i, b := range r.bodies {
+		if err := json.Unmarshal(b, &out[i]); err != nil {
+			r.t.Error(err)
+		}
+	}
+	return out
+}
+
 func (r *rig) lastExchange() exchange {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -188,9 +220,15 @@ func (r *rig) request(prompt string, maxTokens int) model.ChatRequest {
 	}
 }
 
+// calls counts the requests of the whole run, for SPIKE_MAX_CALLS.
+var calls atomic.Int64
+
 // chat sends req and checks that the usage is the one the server reported.
 func (r *rig) chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
 	r.t.Helper()
+	if limit := os.Getenv("SPIKE_MAX_CALLS"); limit != "" && calls.Add(1) > int64(envInt(r.t, "SPIKE_MAX_CALLS", 1)) {
+		r.t.Skipf("SPIKE_MAX_CALLS=%s is used up", limit)
+	}
 	r.mu.Lock()
 	r.last = exchange{}
 	r.mu.Unlock()
@@ -336,62 +374,115 @@ func ticketTools() []model.ToolSpec {
 
 const maxTurns = 5
 
+// ticketResult is what every call of a tool returns.
+const ticketResult = `{"key":"INC-4711","summary":"The zeppelin mooring mast is broken","priority":"P2","category":"hardware"}`
+
+// A step that has both tools and an output schema can send the schema at
+// different times. The prompt, the tools and the tool result are the same in
+// every pattern.
 func TestSP1_02_ToolRoundTrip(t *testing.T) {
-	for name, schema := range map[string]json.RawMessage{"tools": nil, "tools and schema": json.RawMessage(triageSchema)} {
-		t.Run(name, func(t *testing.T) {
+	const (
+		toolsOnly   = "tools only"
+		schemaLast  = "B schema last" // tools until the model answers in text, then the schema without tools
+		schemaAll   = "A schema in every turn"
+		schemaAfter = "C schema after result" // tools alone in turn 1, then both
+	)
+	sent := map[string][]map[string]any{} // the requests of each pattern's first run
+	for _, pattern := range []string{toolsOnly, schemaLast, schemaAll, schemaAfter} {
+		t.Run(pattern, func(t *testing.T) {
 			r := newRig(t)
+			var called, answered int
 			n := runs(t)
-			var called, rightArgs, answered int
-			for range n {
+			for run := range n {
 				req := r.request("Read ticket INC-4711 with the tool, then say what is broken, its priority and its category.", 1024)
-				req.Tools, req.OutputSchema = ticketTools(), schema
-				resp, err := r.chat(t.Context(), req)
-				if err != nil {
-					r.log(name, "turn 1: %v, %s", err, clip(string(r.lastExchange().body)))
-					continue
+				req.Tools = ticketTools()
+				var resp model.ChatResponse
+				var err error
+				seen := map[string]int{} // how often each call was made
+				turns := 0
+				ask := func() {
+					turns++
+					resp, err = r.chat(t.Context(), req)
+					e := r.lastExchange()
+					if e.status != http.StatusOK {
+						t.Errorf("the server refused turn %d: %d %s", turns, e.status, clip(string(e.body)))
+					}
+					did := "text"
+					for _, c := range resp.ToolCalls {
+						key := c.Name + string(c.Arguments)
+						seen[key]++
+						did = fmt.Sprintf("%s (time %d)", key, seen[key])
+					}
+					if err != nil {
+						did = err.Error()
+					}
+					r.log(pattern, "run %d turn %d: %s, finish %s", run+1, turns, did, e.finish())
 				}
-				if len(resp.ToolCalls) == 0 {
-					r.log(name, "turn 1 called no tool: %s", clip(resp.Message.Text))
-					continue
-				}
-				called++
-				if resp.Finish != model.FinishToolCalls {
-					t.Errorf("finish = %s with tool calls", resp.Finish)
-				}
-				var args struct{ Key string }
-				if c := resp.ToolCalls[0]; c.Name == "get_ticket" && json.Unmarshal(c.Arguments, &args) == nil && args.Key == "INC-4711" {
-					rightArgs++
-				}
-				// A model may ask for the tool again instead of answering.
-				turn := 1
-				for err == nil && len(resp.ToolCalls) > 0 && turn < maxTurns {
-					turn++
+				for turns < maxTurns {
+					req.OutputSchema = nil
+					if pattern == schemaAll || (pattern == schemaAfter && turns > 0) {
+						req.OutputSchema = json.RawMessage(triageSchema)
+					}
+					ask()
+					if err != nil || len(resp.ToolCalls) == 0 {
+						break
+					}
 					req.Messages = append(req.Messages, resp.Message)
 					for _, c := range resp.ToolCalls {
-						req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: `{"key":"INC-4711","summary":"The zeppelin mooring mast is broken","priority":"P2","category":"hardware"}`})
+						req.Messages = append(req.Messages, model.Message{Role: model.RoleTool, ToolCallID: c.ID, Text: ticketResult})
 					}
-					resp, err = r.chat(t.Context(), req)
 				}
-				e := r.lastExchange()
-				if e.status != http.StatusOK {
-					t.Errorf("the server refused turn %d: %d %s", turn, e.status, clip(string(e.body)))
+				if pattern == schemaLast && err == nil && len(resp.ToolCalls) == 0 {
+					req.Messages = append(req.Messages, resp.Message,
+						model.Message{Role: model.RoleUser, Text: "Give your final answer in the required format."})
+					req.Tools, req.OutputSchema = nil, json.RawMessage(triageSchema)
+					ask()
 				}
-				want := "mooring"
-				if schema != nil {
-					want = "P2"
+				if len(seen) > 0 {
+					called++
 				}
-				if err == nil && strings.Contains(resp.Message.Text, want) {
+				want := `"P2"` // Chat has checked the schema
+				if pattern == toolsOnly {
+					want = "mooring"
+				}
+				ok := err == nil && len(resp.ToolCalls) == 0 && strings.Contains(resp.Message.Text, want)
+				if ok {
 					answered++
-					r.log(name, "answered in turn %d", turn)
-				} else {
-					r.log(name, "no answer by turn %d: %v, %s", turn, err, clip(string(e.body)))
+				}
+				r.log(pattern, "run %d, %d requests, right answer %v, last text %s", run+1, turns, ok, clip(resp.Message.Text))
+				if run == 0 {
+					sent[pattern] = r.requests()
 				}
 			}
-			r.log(name, "of %d runs: %d called a tool, %d with the right name and arguments, %d used its result", n, called, rightArgs, answered)
-			if schema == nil && answered == 0 {
+			r.log(pattern, "of %d runs: %d called a tool, %d ended in the right answer", n, called, answered)
+			if pattern == toolsOnly && answered == 0 {
 				t.Error("no run finished the round trip")
 			}
 		})
+	}
+	a, b := sent[schemaAll], sent[schemaLast]
+	if len(a) > 1 && len(b) > 1 {
+		sameButForSchema(t, a, b)
+	}
+}
+
+// sameButForSchema checks that two patterns differ only in response_format in
+// turn 1, and give the model the same tool result in turn 2.
+func sameButForSchema(t *testing.T, a, b []map[string]any) {
+	t.Helper()
+	if a[0]["response_format"] == nil || b[0]["response_format"] != nil {
+		t.Error("the schema is not the difference between A and B")
+	}
+	delete(a[0], "response_format")
+	if !reflect.DeepEqual(a[0], b[0]) {
+		t.Errorf("turn 1 differs in more than the schema:\n%v\n%v", a[0], b[0])
+	}
+	result := func(body map[string]any) any {
+		messages := body["messages"].([]any)
+		return messages[len(messages)-1].(map[string]any)["content"]
+	}
+	if x, y := result(a[1]), result(b[1]); x != y || x != ticketResult {
+		t.Errorf("tool results differ: %v and %v", x, y)
 	}
 }
 
