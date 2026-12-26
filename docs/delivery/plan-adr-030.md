@@ -4,7 +4,7 @@ id: PLAN-030
 title: Implementing ADR-030 (notifications as a separate product) and ADR-022-A2 (removing a tenant reaches it)
 adr: "[[ADR-030-notification-product]] and [[ADR-022-A2-delete-in-the-notification-product]] (both ACCEPTED 2026-12-26, TICK-478; PR #1482)"
 issue: TICK-1791
-status: PROPOSED (waits for the Solution Architect's PLAN VERDICT on TICK-1791)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1791, seven edits folded in)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -80,12 +80,12 @@ flowchart LR
 | Task | Issue | Story | Role | What | Depends on |
 |---|---|---|---|---|---|
 | P30-01 | TICK-1824 | S109 | `core-dev` | Repository, `make check`, the merge rule; can InstaBox run it all? | InstaBox |
-| P30-02 | TICK-1825 | S109 | `postgres-dev` | All tables of the first release, seven roles, tests that keep tenants apart | P30-01 |
+| P30-02 | TICK-1825 | S109 | `postgres-dev` | All tables of the first release, seven roles, tests that keep tenants apart | P30-01, ADR-030-E1 (TICK-1834) |
 | P30-03 | TICK-1826 | S109 | `core-dev` | Encryption, `notify key new` and `key add` | P30-01, P30-02 |
 | P30-04 | TICK-1827 | S109 | `backend-dev` | Keys and scopes; tenants, people, topics, texts | P30-02, P30-03 |
 | P30-05, 06 | TICK-1828, 1829 | S109 | `qa`, Technical Lead | Kit, handbook | all of S109 |
 | P30-07 | TICK-1830 | — | `postgres-dev`, `Design spike` | SP-1 | P30-02, P30-03; go-ahead |
-| P30-08 | later | S110 | `backend-dev` | Handover of events, repeats, state per person | P30-04 |
+| P30-08 | later | S110 | `backend-dev` | Handover of events, repeats, state per person; a cap on sends per application (429) | P30-04 |
 | P30-09 | TICK-1831 | S110 | `backend-dev` | Mail adapter and its test suite | P30-01 |
 | P30-10 | later | S110 | `core-dev` | Scheduler, worker, delay, expiry, alerts | P30-07, 08, 09 |
 | P30-11 | later | S110 | `core-dev` | Secret topics | P30-10 |
@@ -100,7 +100,7 @@ flowchart LR
 | P30-22, 23 | later | S112 | `qa`, Technical Lead | Kit, handbook | all of S112 |
 | P30-24 | later | S113 | `core-dev` | Saved connection, key files, generated client | S112, S73, S64 |
 | P30-25 | later | S113 | `core-dev` | Removal step 2b, `product-delete`, restore guide | P30-24 |
-| P30-26 | later | S113 | `backend-dev` | Registration, handover as version 2 | P30-24, P30-25 |
+| P30-26 | later | S113 | `backend-dev` | Registration, suspension passed on, the switch to version 2 | P30-24, P30-25 |
 | P30-27, 28 | later | S113 | `qa`, Technical Lead | Kit, handbook | all of S113 |
 
 **Critical path to release 1.0:** P30-01, 02, 03, 07 (SP-1), 10, 14, 15, 17, 18, then P30-19 to 23. SP-1 and P30-10 are the least certain. No dates: the start waits for InstaBox, and SP-1 for its go-ahead.
@@ -119,17 +119,17 @@ flowchart LR
 
 | # | Decision |
 |---|---|
-| **D-30-1** | **SP-1 is an issue of its own and blocks P30-10 only,** not all of S110. The handover and the mail adapter don't depend on its result. Its harness is written and tried with 1% of the data first. Then the issue is set to `blocked` and asks the owner. |
+| **D-30-1** | **SP-1 is an issue of its own and blocks P30-10 only,** not all of S110. The mail adapter doesn't depend on its result. The handover does only if the small table wins: then P30-10 adds the update of `next_due_at` to it, and Security reviews the new table's policies and grants. Its harness is written and tried with 1% of the data first. Then the issue is set to `blocked` and asks the owner. |
 | **D-30-2** | **The merge rule.** `make check` prints the commit, whether the tree was clean, and the result. The PR shows those lines, and the whole log is on the issue. The reviewer compares the commit with the PR's newest one and checks that the branch contains the current `main`. The merge names that commit (`--match-head-commit`), so a later push can't slip in. |
-| **D-30-3** | **No story branches in the product's repository.** Each task's PR goes straight into `main` after a full test run. Nothing is released before S112, so an unfinished story in `main` reaches nobody, and one test run per task is enough. Stories are accepted on `main`. The platform keeps its story branches. |
+| **D-30-3** | **No story branches in the product's repository.** Each task's PR goes straight into `main` after a full test run. Nothing is released before S112, so an unfinished story in `main` reaches nobody, and one test run per task is enough. Stories are accepted on `main`: the acceptance comment names the story's first and last commit, and that range is reviewed as a whole. No release tag before S112. The platform keeps its story branches. |
 | **D-30-4** | **All tables are built in P30-02,** also those of later stories, because SP-1 must run with the real roles and policies. Later tasks change them with their own migrations. |
 | **D-30-5** | **Issues for later tasks are written when they are close.** SP-1 and the InstaBox findings will change them. The list above is the scope, and nothing leaves it without an entry under "The cut". |
-| **D-30-6** | **Who adds a key's row to `encryption_key`: `notify_rekey`,** through `notify key add`. That role already works with the key, only on the operator's host. No running service can add, change or remove a key. A deleted id is kept in a list and refused for ever. Security reviews the grant in P30-02. |
-| **D-30-7** | **Commands.** Product: `notify serve`, `work`, `migrate`, `key new`, `key add`, `app create`, `app key new`, `app key revoke`, `rekey [--finish]`, `after-restore`. Platform: `nava-db connect-notifications --url … --app-id …` saves the connection, because `nava-db` is run by an operator and is no running service, as A2-4 asks. `nava-onboard register-notification-tenants` registers the tenants that exist, because `nava-onboard` holds the `manage` key and may list tenants. |
+| **D-30-6** | **Who adds a key's row to `encryption_key`: `notify_rekey`,** through `notify key add <id>`. That role already works with the key, only on the operator's host. No running service can add, change or remove a key. A deleted id is kept in a list and refused for ever. Security reviews the grant in P30-02. |
+| **D-30-7** | **Commands.** Product: `notify serve`, `work`, `migrate`, `key new`, `key add <id>`, `app create`, `app key new`, `app key revoke --app <id> <key id>`, `rekey [--finish]`, `after-restore`. Platform: `nava-db connect-notifications --url … --app-id …` saves the connection, because `nava-db` is run by an operator and is no running service, as A2-4 asks. `nava-onboard register-notification-tenants` registers the tenants that exist, because `nava-onboard` holds the `manage` key and may list tenants. |
 | **D-30-8** | **Alerts go to whoever runs the installation.** The product has a metric for each alert and one log line with a fixed code, and ships a rule file for Prometheus. It never mails its own alerts, because they often mean that mail is down. **For our installation** the rules load into the platform's monitoring, so they reach the two people of [[ADR-027-encrypted-connections-and-outage-alert]] D7, through its mailbox. Who they are is ADR-027's open question O3 (TICK-1814). |
-| **D-30-9** | **In S113, the removal step comes before the first handover** (P30-25 before P30-26), as ADR-022-A2 demands. |
+| **D-30-9** | **In S113, the removal step comes before the first handover** (P30-25 before P30-26), as ADR-022-A2 demands. The transaction that writes a notice's outbox row reads the connection row: with it version 2 (the product sends), without it version 1 (the platform sends). `nava-onboard` passes on each suspension and reactivation until the product has the tenant's current state. |
 | **D-30-10** | **Epic 19 (TICK-22) is now the platform's side only:** S113 to S115. The product has an epic of its own, TICK-1816. |
-| **D-30-11** | **TLS for ordinary mail:** required and verified by default. An operator can switch it off for a mail server on the same machine; then no password may be set, and secrets are never sent. No setting accepts a certificate that can't be verified. |
+| **D-30-11** | **TLS for ordinary mail:** required and verified by default. An operator can switch it off only for a mail server on the same machine: `serve` and `work` refuse to start unless its address is loopback. Then no password may be set, and secrets are never sent. No setting accepts a certificate that can't be verified. |
 | **D-30-12** | **Handbook:** each product story gets a short page in this repository's handbook. The install and host guides live in the product's repository. |
 | **D-30-13** | **No grooming meeting** (as D-23-14, D-24-11, D-25-9): three reviewers checked the design twice. Fresh readers checked all seven stories and eight first tasks. They found four blockers: three are answered in the texts, and the fourth is S114's missing list of events, which blocks its release. |
 
@@ -146,15 +146,17 @@ flowchart LR
 
 The 5 minutes are a guess. All are critical except `NotifyUnknownSends`.
 
-## For the Solution Architect to confirm
+## Confirmed by the Solution Architect
 
-| # | Question | Proposed |
+ADR-030-E1 (TICK-1834) puts these answers into the ADR. P30-02 waits for it, because the tasks say that the ADR wins over their text.
+
+| # | Question | Answer |
 |---|---|---|
-| **C1** | RFC section 4a says that `notify_owner` is used by `migrate` only. Which role creates an application and its first key? | `notify_owner`, through the operator commands `notify app …` on the operator's host. No running service has its password. If `notify_api` could do it, a break-in at `serve` could create keys |
-| **C2** | ADR-030's API table has a template only per tenant. A host with 1,000 tenants would have to send each text 1,000 times | One more route, `PUT /topics/{key}/template`, scope `template`: a text for all tenants of the application. A tenant's own text wins |
-| **C3** | D5 says "two keys valid at once". The platform needs five keys with different scopes | Two for the same application, scopes and tenant limit |
-| **C4** | `notify_rekey` may, by D16, only change encrypted values and delete a key's row | D-30-6 adds `INSERT` on `encryption_key`, and `INSERT` and `SELECT` on the list of retired ids |
-| **C5** | RFC section 8 lets an entry have a link, but doesn't say where it comes from. A topic has no name that people can read | The link is a value named `link` in the person's entry at handover. The name is part of the template, per language |
+| **C1** | Which role creates an application and its keys? RFC section 4a gives `notify_owner` to `migrate` only | `notify_owner`, through the operator commands `notify app …` on the operator's host only. One log line, ids only, when a key is created or revoked |
+| **C2** | A text for all tenants of an application? ADR-030 has only one per tenant | Yes: `PUT /topics/{key}/template`, scope `template`. A tenant's own text wins. **Two tables,** so that a tenant's own texts have the tenant in every key and policy |
+| **C3** | What does "two keys valid at once" count? | Two for the same application, set of scopes and tenant limit |
+| **C4** | May `notify_rekey` add a key's row and keep the list of retired ids? | Yes, if Security confirms both grants in P30-02's PR |
+| **C5** | Where do an entry's link and a topic's readable name come from? | `link` is a reserved value in the person's entry: `https` or relative, else 422 at handover, stored encrypted. The name is plain text in the template, per language, without inserted values |
 
 ## Contracts between the tasks
 
@@ -182,6 +184,7 @@ S110 and S111 may be open together. They share `api/openapi.yaml` and the worker
 
 | Left out | Trigger to revisit | Owner |
 |---|---|---|
+| **Removing the platform's old mail code for notices** (version 1). It stays in S113's release, because an installation may upgrade with old notices waiting. Removing it makes the product mandatory for customer emails | A later release, once no version 1 row is waiting or being retried | Technical Lead |
 | Digests, HTML mail | Release 1.0 is out and a host asks | Technical Lead |
 | SP-1's part on digests | Before digests are built | Postgres & Data Modeling Specialist |
 | Other channels, answers from mail providers | A host asks; a paid vendor is the owner's decision | Solution Architect |
@@ -197,7 +200,7 @@ No isolation, encryption, delete or exactly-once work is cut.
 | CI-N1 | P30-21 |
 | CI-N2 | P30-01; the inbox component in P30-15 |
 | CI-N3 | P30-02 (database), P30-04, 08, 14, 19 (routes) |
-| CI-N4 | P30-04 (scopes), P30-14 (browser) |
+| CI-N4 | P30-04 (scopes; the list is built from `api/openapi.yaml`), P30-14 (browser) |
 | CI-N5 | P30-08 |
 | CI-N6 | P30-09 (adapter), P30-10 (killed worker, leases) |
 | CI-N7, N9 | P30-10 |
@@ -227,11 +230,19 @@ No isolation, encryption, delete or exactly-once work is cut.
 | 6 Alerts | D-30-8 |
 | 7 The platform's side last, removal first | D-30-9, D-30-10 |
 
+## Limits on a stolen `send` key (NR1)
+
+| Limit | Task |
+|---|---|
+| One log line, ids only, for each changed address | P30-04 |
+| The same for each browser token | P30-14 |
+| A cap on sends per application; above it 429, and nothing is written | P30-08 |
+
 ## Invariants check (ADR-001, and the product's own P1 to P8)
 
 | # | Where it is enforced |
 |---|---|
-| I1, P1 tenants apart | P30-02: forced row security on every table, `app_id` and `tenant_id` in every key |
+| I1, P1 tenants apart | P30-02: forced row security on every table; `app_id` and `tenant_id` in every key of a tenant's table, a tenant's own texts included |
 | I2, P2 tenant from a verified source | P30-04 (from the key's row), P30-14 (from the token), P30-26 (from the outbox row) |
 | I3, P7 least privilege | P30-02: one grants file, compared after every migration |
 | I4 a write commits with its audit entry | P30-24 (the connection), S115 (texts) |
