@@ -19,7 +19,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold, with one gap in I9 (causation depth, R3).
 
-> **Amended by [ADR-029](ADR-029-support-access.md)** (PROPOSED, 2026-12-26). D3: the token format gains the audience `support`, prefix `nava_sup_`, with its own table.
+> **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). D3: the token format gains the audience `support`, prefix `nava_sup_`, with its own table.
 
 ## In plain words
 

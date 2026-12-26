@@ -19,7 +19,7 @@ deciders: Solution Architect (author); Technical Architect (round 1 CHANGES; rou
 >
 > **Invariants source.** The project description defines no invariants, so this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
-> **Amended by [ADR-029](ADR-029-support-access.md)** (PROPOSED, 2026-12-26). R2 gains the subject types `support_grant` and `support_session` and the source `support`. R12: `nava_onboard` gains policies on `audit_log` for those two subjects only.
+> **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). R2 gains the subject types `support_grant` and `support_session` and the source `support`. R12: `nava_onboard` gains policies on `audit_log` for those two subjects only.
 
 ## Decision
 

@@ -21,7 +21,7 @@ deciders: Solution Architect (author); Technical Architect (round 1 REVISE B1 + 
 >
 > **Invariants source.** The project description defines no invariants. As in ADR-004, this amendment is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
-> **Amended by [ADR-029](ADR-029-support-access.md)** (PROPOSED, 2026-12-26). A3-4 and A3-12 gain the platform subject `support_grant`.
+> **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). A3-4 and A3-12 gain the platform subject `support_grant`.
 
 ## Context
 

@@ -24,7 +24,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-029 · issue TICK-40 · nothing is built yet</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-029 · issue TICK-40 · nothing is built yet</span>
 <h1>Support staff see a customer's data only with the customer's approval</h1>
 <blockquote><strong>The decision.</strong> A member of our team can read a customer's tickets only after one of that customer's administrators approves. They can't change anything, access ends within 24 hours at most, and the customer sees every page that was opened.</blockquote>
 
@@ -36,7 +36,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>What's new</strong></td><td>A support person asks for access and says why. An administrator at the customer sees their name, the reason and the time asked for, picks which kinds of tickets may be seen, and approves or refuses. The support person sees only what that administrator can see, and can't change it. Our server records each page before sending it, so no page goes out without a record.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Customer administrators:</strong> get requests to approve, and a button to end access. <strong>Customer auditors:</strong> see who looked at what. <strong>Our support staff:</strong> must ask first, and can't fix things themselves. <strong>Other users:</strong> notice nothing.</td></tr>
 <tr><td><strong>Risks</strong></td><td>A support person could still photograph a screen. If a customer's only administrator has left, support has to wait until the customer has a new one.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, a test tries to open access that nobody approved, and the database refuses. At the end, an administrator presses "End access" while a page is loading. Either that page is already in the customer's record, or it never arrives.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test tries to open access that nobody approved, and the database refuses. At the end, an administrator presses "End access" while a page is loading. Either that page is already in the customer's record, or it never arrives.</td></tr>
 </table>
 
 <h2>2. How it works</h2>
@@ -67,7 +67,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Why is one administrator enough?</td><td>Support never sees more than that administrator can already open, so nothing new is exposed that a second person would protect</td></tr>
 <tr><td>Who can end access?</td><td>Any administrator of the customer, and any of our operators, at once</td></tr>
 <tr><td>What happens to a page that is loading when access ends?</td><td>It is checked again just before it is sent. If access has ended, it is thrown away. A page already on its way can't be called back</td></tr>
-<tr><td>Can support change something?</td><td>No. The administrator makes the change while support watches</td></tr>
+<tr><td>Can support change something?</td><td>No. The administrator makes the change, and support reloads the ticket to see the result</td></tr>
 <tr><td>What does the customer see afterwards?</td><td>The name of the support person, the reason, the approval, and each page with the tickets that were on it</td></tr>
 <tr><td>Can support see everything an administrator can?</td><td>No. Only the ticket types chosen, plus ticket type settings and number formats. Access rules, workflow definitions, the audit log and user administration stay closed</td></tr>
 </table>
@@ -101,7 +101,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
 <tr><td>The few people who run the servers and backups can technically reach stored data. This decision covers support staff, not them</td><td>Solution Architect</td><td>A customer asks for proof</td></tr>
-<tr><td>Someone who can create users in the customers' login area could create an administrator and approve their own request. Every administrator would see it</td><td>Security reviewer</td><td>The work on our operator service (TICK-1731) ships</td></tr>
+<tr><td>Someone who can create users in the customers' login area could create an administrator and approve their own request. Every administrator would see it</td><td>Security reviewer</td><td>The work on our operator service (TICK-1731) ships. The service that keeps groups in step also has this right, so part of the risk stays</td></tr>
 <tr><td>A support person can photograph what they see</td><td>CTO</td><td>The first misuse</td></tr>
 <tr><td>A support person who leaves keeps an open session for up to an hour, unless we end it. The leaving checklist says to</td><td>Security reviewer</td><td>Someone is dismissed for cause</td></tr>
 <tr><td>Support also sees the approving administrator's own private tickets of the chosen types. The approval screen says so</td><td>Solution Architect</td><td>A customer objects</td></tr>
