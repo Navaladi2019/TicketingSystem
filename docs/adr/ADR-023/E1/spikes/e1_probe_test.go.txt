@@ -1,0 +1,40 @@
+package spec
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func probeDef(path string, query []string) Definition {
+	return Definition{BaseURL: "https://h.example/v1", AuthScheme: AuthNone, Operations: []Operation{{
+		Key: "op", Method: "GET", Path: path, Query: query, RequestType: RequestNone,
+	}}}
+}
+
+// What BuildURL makes of values whose text before the first ";" is a dot
+// segment or empty.
+func TestE1Values(t *testing.T) {
+	for _, v := range []string{"..;", ".;", "..;a=b", ";", ";a=b", "a;b", "...;"} {
+		u, err := BuildURL(probeDef("/issues/{id}/x", nil), "op", Values{Path: map[string]string{"id": v}})
+		t.Logf("%-8q -> %v refused=%t", v, u, errors.Is(err, ErrInvalidParameter))
+	}
+}
+
+// One path template with many placeholders, inside the 65,536 bytes that the
+// operations column allows.
+func TestE1Placeholders(t *testing.T) {
+	for _, size := range []int{1024, 16384, 65000} {
+		var b strings.Builder
+		n := 0
+		for ; b.Len() < size-10; n++ {
+			fmt.Fprintf(&b, "/{%x}", n)
+		}
+		d := probeDef(b.String(), nil)
+		start := time.Now()
+		p := Validate(d)
+		t.Logf("%6d bytes, %5d placeholders: Validate %v, problems %d", b.Len(), n, time.Since(start), len(p))
+	}
+}

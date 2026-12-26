@@ -24,18 +24,18 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E7 · issue TICK-1730 · corrects ADR-012-A1</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E7 · issue TICK-1730 · corrects ADR-012-A1 and A2</span>
 <h1>Approve wider access only from our own application</h1>
-<blockquote><strong>The decision.</strong> When a change lets more people see or change tickets, a second administrator must approve it. That approval now counts only when it is made in our own application, not through another company's web page or program.</blockquote>
+<blockquote><strong>The decision.</strong> When a change lets more people see or change tickets, a second administrator must approve it. That approval now counts only when it is made in our own application, not through another company's web page or program. The same will hold for giving an installed app a key or more permissions, once apps exist.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>One person, or one thief, should never be able to widen access alone. That is why a second administrator has to agree.</td></tr>
-<tr><td><strong>Today</strong></td><td>Some customers show our ticket screens inside another company's web page. While someone uses that page, their sign-in token (the pass that proves who they are) is within reach of every script (a small program that runs inside a page) on it. If that person is an administrator, a bad script could copy the token and approve a request in their name. A test confirmed that we accepted such an approval.</td></tr>
-<tr><td><strong>What's new</strong></td><td>We look at which application an approval comes from. If it isn't one of our own, we refuse it and change nothing. The token itself says which application it was issued to, and a script can't alter that, because the token is signed.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> approve in our own admin screens, as they do now. <strong>Other companies' pages and programs</strong> can still ask for a change, reject one or take one back, but can't approve one. <strong>Everyone else</strong> notices nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>A stolen token can still be used to reject good requests, or to swap a request for a wider one. The second administrator must still agree, and sees exactly what would change, but not that the request came from outside. Customers who have switched the second approval off don't get this protection. The check also relies on each installation listing only our own applications as ours. Approvals made before the fix stay in force; an operator can list the ones that came from outside.</td></tr>
+<tr><td><strong>Before the fix</strong></td><td>Some customers show our ticket screens inside another company's web page. While someone uses that page, their sign-in token (the pass that proves who they are) is within reach of every script (a small program that runs inside a page) on it. If that person is an administrator, a bad script could copy the token and approve a request in their name. A test confirmed that we accepted such an approval.</td></tr>
+<tr><td><strong>What's new</strong></td><td>We look at which application an approval comes from. If it isn't one of our own, we refuse it and change nothing. The token itself says which application it was issued to, and a script can't alter that, because the token is signed. Later, customers will be able to install apps: add-on programs that get a key (a password) of their own. A key works for up to 90 days, a stolen token for 5 minutes at most. So calls that hand out a key, give an app more permissions or switch a disabled app back on will be refused from outside too.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> approve in our own admin screens, as they do now. <strong>Other companies' pages and programs</strong> can still ask for a change, reject one or take one back, but can't approve one. They will be able to switch an app or its key off, but not on. <strong>Everyone else</strong> notices nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A stolen token can still be used to reject good requests, or to swap a request for a wider one. The second administrator must still agree, and sees exactly what would change, but not that the request came from outside. Customers who have switched the second approval off have no approval to protect. The refusals for app keys still hold for them, but a stolen token could later change an installed app's code or connections. The teams that build those calls must decide before release whether to refuse them. The check also relies on setup: whoever runs a copy of the product must list only our own applications as ours. Approvals made before the fix stay in force; an operator can list the ones that came from outside.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>First, a test sends an approval through another company's page and gets "Forbidden", and the request is still waiting. Then the same administrator approves the same request in our own application, and it works.</td></tr>
 </table>
 
@@ -61,6 +61,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Refuse approvals from every outside application, inside the shared approval check</td><td class="good">Chosen</td></tr>
 <tr><td>Put the check in the web address that receives approvals</td><td>Rejected. A new kind of request added later could miss it.</td></tr>
 <tr><td>Refuse only web pages, not server programs</td><td>Rejected. A program can hold a person's token too, and that doesn't show that a second person agreed.</td></tr>
+<tr><td>For app keys: refuse only the call that uses an approval</td><td>Rejected. Some calls hand out a key without any approval, such as installing the app.</td></tr>
 <tr><td>Also refuse asking, rejecting and taking back</td><td>Rejected. None of these gives anyone more access.</td></tr>
 </table>
 
@@ -69,11 +70,13 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 
 <p>The check relies on correct setup. Whoever installs the product must list only our own applications as ours, and must let sign-ins to our web application return only to our own address.</p>
 
+<p>The rule for app keys has no code yet, because app keys aren't built. The team that builds them adds the check and its tests.</p>
+
 <h2>5. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Owner</th><th>We look again when</th></tr>
 <tr><td>A stolen administrator token can still reject requests, or take one back and file a wider one in the same name. The second administrator sees the exact rules, but only our audit log shows which application filed the request</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>A customer reports a request its administrators didn't make. Then we show the filing application on the request</td></tr>
-<tr><td>A customer that has switched the second approval off has no approval to protect, so a stolen administrator token can widen access directly</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>Such a customer enables an outside application that its administrators use</td></tr>
+<tr><td>A customer that has switched the second approval off has no approval to protect, so a stolen administrator token can widen access directly. Later it could also change an installed app's code, settings or connections, and so keep reading tickets after the token has expired. The teams that build those calls must decide before release whether to refuse them from outside</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>Such a customer enables an outside application that its administrators use</td></tr>
 </table>
 <p>Both belong to a risk we had already accepted: a script on another company's page can read the user's token. One customer's token never reaches another customer's data.</p>
 

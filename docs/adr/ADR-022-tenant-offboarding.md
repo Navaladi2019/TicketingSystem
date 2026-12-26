@@ -16,6 +16,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 **Status: ACCEPTED, 2026-12-18**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-047 rev 1 with no tenant-isolation gap. The CTO's rulings are folded in below; no contested item was left. Three points rest on human answers that are still pending, each marked **[A1]**, **[A2]** or **[A3]**.
 
+> **Amended by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md)** (ACCEPTED, 2026-12-26). D9: `nava-offboard` gets a mode for practice copies of a restored backup that deletes database rows only.
+
 > **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). D9 step 4 deletes the rows that use secrets first, then `tenant_secret_key`, then `tenant_secret`. D13: the report adds "revoke these credentials at the provider", with a count per kind.
 
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md).** D2: the fence covers background jobs only. User requests are refused by the sign-in check, and `nava-offboard` also waits for their older transactions. The fence-overhead spike in "Build order" is dropped.

@@ -19,7 +19,7 @@ deciders: "Solution Architect (author; verdict); Technical Architect (round 1 CH
 
 > **Corrected by [[ADR-012-E1-requester-is-a-person-missing-email]] (ACCEPTED 2026-12-17).** A1-8 and A1-12: only a `user` files a change request, and a missing email refuses the approval.
 
-> **Corrected by [ADR-012-E7](ADR-012-E7-approve-from-our-own-application.md) (PROPOSED 2026-12-26).** A1-8 and A1-12: an approval is accepted only through a first-party client, never through a host application.
+> **Corrected by [ADR-012-E7](ADR-012-E7-approve-from-our-own-application.md) (ACCEPTED 2026-12-26).** A1-8 and A1-12: an approval is accepted only through a first-party client, never through a host application.
 
 > **Amendment [ADR-012-A2](ADR-012-A2-app-keys-need-second-admin.md) (ACCEPTED 2026-12-25).** A1-6, A1-8 and A1-12: naming an app is always widening, and a new request kind covers app keys that reach records.
 
