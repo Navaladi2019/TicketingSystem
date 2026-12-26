@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
-.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
 .src{color:var(--muted);font-size:13px}
 table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
 th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
@@ -23,7 +23,7 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 a{color:var(--acc)}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-030 · issue TICK-478 · builds on RFC-055</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-030 · issue TICK-478 · builds on RFC-055</span>
 <h1>Notifications become a product of their own</h1>
 <blockquote><strong>The decision.</strong> Notifications become a separate product that any application can call: one program and one PostgreSQL database. The first release sends email and fills an inbox. A speed test must pass before we build the part that decides what is sent when.</blockquote>
 
@@ -35,7 +35,7 @@ a{color:var(--acc)}
 <tr><td><strong>What’s new</strong></td><td>A separate service with a database of its own. An application gives it a message for a person. The service checks what that person has muted, sends the email, and shows the message in an inbox on the application’s page. We expect it to work because it needs little: PostgreSQL, a database many companies already run, and a mail server.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Customers and staff:</strong> they get notices and can mute them. <strong>Other applications:</strong> they can use the service without any of our ticket code. <strong>Our operators:</strong> one more service and database to run. <strong>Engineers:</strong> a second product to maintain. The first three ticket emails don’t wait for any of this.</td></tr>
 <tr><td><strong>Risks</strong></td><td>We don’t know its speed yet. In rare cases nobody can tell whether a mail arrived; we then don’t send it again, so a person could miss one. Someone who steals the key for sending could send false notices, but couldn’t read anyone’s inbox.</td></tr>
-<tr><td><strong>How we’ll know it worked</strong></td><td>Mid-way, a speed test passes three limits before we build the sending part. At the end, a small example application with none of our code installs the service and sends one message, and its user gets exactly one email and one inbox entry.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td>Mid-way, a speed test passes three limits at 1,000 customers before we build the sending part. At the end, a small example application with none of our code installs the service and sends one message, and its user gets exactly one email and one inbox entry.</td></tr>
 </table>
 
 <h2>2. How it fits together</h2>
@@ -123,7 +123,8 @@ a{color:var(--acc)}
 <tr><td>A worker whose claim has run out can’t send</td><td>Test on PostgreSQL 16.10, repeated by a reviewer</td><td><span class="good">Yes</span></td></tr>
 <tr><td>No mail leaves before the final step</td><td>Test of the Go mail library by the Technical Architect</td><td><span class="good">Yes</span></td></tr>
 <tr><td>An erased person stays erased</td><td>Test with two things happening at once, in all orders</td><td><span class="good">Yes</span></td></tr>
-<tr><td>A recalled ticket or deleted customer gets no late mail</td><td>The same</td><td><span class="warn">Only with the lock</span> that this decision now requires. A test in the first release must prove it</td></tr>
+<tr><td>Deletes and sending don’t block each other for good</td><td>A reviewer’s test on PostgreSQL 16.10</td><td><span class="warn">Only with a fixed order</span> of locks, which this decision now requires</td></tr>
+<tr><td>A recalled ticket or deleted customer gets no late mail</td><td>The same kind of test</td><td><span class="warn">Only with the lock</span> that this decision now requires. A test in the first release must prove it</td></tr>
 <tr><td>It is fast enough</td><td>Not measured</td><td><span class="warn">Unknown</span> until the speed test</td></tr>
 <tr><td>Everything works together</td><td>Nothing is built</td><td><span class="warn">Not yet</span></td></tr>
 </table>

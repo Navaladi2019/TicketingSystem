@@ -2,18 +2,19 @@
 type: adr
 id: ADR-030
 title: "Notifications are a separate product: one Go service and one PostgreSQL database that any application can call"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-26
+accepted: 2026-12-26 (Solution Architect verdict, TICK-478)
 issue: TICK-478
 rfc: RFC-055 rev 1 (docs/adr/ADR-030/rfc/RFC-055-notification-product.md; rev 0 in rfc/rev-0/; reviewed under the number RFC-053)
 supersedes: none
-amends: "ADR-022 D9, D12, D13 and the restore runbook, through ADR-022-A2 (same PR). Needed later, not in this PR: ADR-013 D2 (the console calls the product's inbox), before the platform shows the inbox"
+amends: "ADR-022 D8, D9, D12, D13, D14 and the restore runbook, through ADR-022-A2 (same PR). Needed later, not in this PR: ADR-013 D2 (the console calls the product's inbox), before the platform shows the inbox"
 deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer, Postgres & Data Modeling Specialist (each round 1 CHANGES, re-check APPROVE); CTO (SP-1 before the scheduler, the lease rule, 5xx only from MAIL onwards)"
 ---
 
 # ADR-030: notifications are a separate product
 
-**Status: PROPOSED.** All three reviewers approved RFC-055 rev 1 in the re-check. No tie-break is open. Nothing is built yet.
+**Status: ACCEPTED, 2026-12-26**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold.
 
@@ -23,10 +24,10 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
 - **Why:** the owner wants to use it anywhere. Built inside the ticket platform, that isn't possible.
 - **What you'll see when it's done:** a small example application, with none of our ticket code, installs the product and sends one message. Its user gets one email and one inbox entry. Later, ticket notifications go the same way.
 - **Codes used below:**
-  - **The product** = the notification product, which has no name yet. **Platform** = our ticket platform. **Host** = any application that uses the product. **Tenant** = one customer of a host. **Topic** = a kind of notification, such as `ticket.updated`. **Channel** = email or inbox. **Delivery** = one message to one person on one channel. **Digest** = several notifications in one message. **Handover** = a host giving a notification to the product. **Subject** = the thing a notification is about, such as one ticket.
+  - **The product** = the notification product, which has no name yet. **Platform** = our ticket platform. **Host** = any application that uses the product. **Tenant** = one customer of a host. **Topic** = a kind of notification, such as `ticket.updated`. **Channel** = email or inbox. **Delivery** = one message to one person on one channel. **Digest** = several notifications in one message. **Event** = one thing that happened in the host; it becomes one **notification** for each person who is told. **Handover** = a host giving an event and its people to the product. **Subscriber** = such a person, as the product stores them. **Disabled** = a person or tenant switched off by the host, which can be undone; **erased** can't. **Subject** = the thing a notification is about, such as one ticket. **Recall** = the host deletes everything about one subject. **Novu** = an existing open-source notification product, which we used as a reference.
   - **R1, R2** = the product's first and second release. **S73** = the platform story that emails customers about their tickets (tasks TICK-1734 to TICK-1736).
-  - **RLS** = the database refuses rows of other tenants; *forced* = even the table's owner is refused. **SMTP** = the standard way to hand mail to a mail server; `MAIL` is the command that starts one message. **Lease** = a time-limited claim on a piece of work. **Attempt** = a counter that rises with every claim. **Scope** = what a key may do. **p95** = 95 of 100 are at least this fast.
-  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10. **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer.
+  - **RLS** = the database refuses rows of other tenants; *forced* = even the table's owner is refused. **SMTP** = the standard way to hand mail to a mail server; `MAIL` is the command that starts one message. **Lease** = a time-limited claim on a piece of work. **Attempt** = a counter that rises with every claim. **Key** = a secret text with which a host's server signs in. **Scope** = what a key may do. **p95** = 95 of 100 are at least this fast.
+  - **D*n*** = a decision here, numbered as in the RFC. **P*n*** = a ground rule of the product. **NR*n*** = a risk. **SP-1** = the speed test. **CI-N*n*** = a test in RFC-055 section 10. **I1–I9** = the platform's ground rules in ADR-001. **Outbox** = the platform's table of follow-up work, saved together with the change that caused it. **`nava-worker`** and **`nava-core`** = the platform's background and API services. **`nava-offboard`** = its command that deletes a departed customer. **Competitive Gate** = the check of each decision against our product goals ([ADR-008](ADR-008-competitive-gate.md)).
 
 **What is normative.** This file, plus these parts of [RFC-055](ADR-030/rfc/RFC-055-notification-product.md): 4a (roles), 5 (sending), 6 (content), 7 (the platform's side), 8 (API, releases) and 10 (tests). Where they differ, this file wins.
 
@@ -52,7 +53,7 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
 
 ### Sending (D9)
 
-Directly before the step that can't be undone, the worker runs this. **If it changes 0 rows or fails, the worker closes the connection without ending the message,** and the mail server discards it.
+Directly before the step that can't be undone, the worker runs this. **If it changes 0 rows or fails, the worker closes the connection without ending the message,** and the mail server discards it. After 0 rows the worker doesn't own the delivery any more and writes nothing else to it. A delivery that was cancelled ends as `cancelled`, never as `waiting`.
 
 ```sql
 UPDATE delivery SET state = 'committing',
@@ -67,13 +68,20 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 | **5xx before `MAIL`: greeting, `EHLO`, `STARTTLS`, sign-in** | **`retry`** | **`waiting`, with a growing gap, and an alert** |
 | 5xx from `MAIL` onwards, the answer to the finished message included | `refused` | `failed` |
 | 2xx to the finished message | `accepted` | `accepted` |
-| No answer after the message was ended | `unknown` | `unknown`, counted, never sent again |
+| No answer after the message was ended, or the lease ran out in `committing` (the worker died) | `unknown` | `unknown`, counted, never sent again |
 
 **The second row replaces RFC section 5** ("5xx at any step is final"). An error before `MAIL` is about the connection or the account, not about this mail. If it were final, one wrong password would drop every waiting mail. Retries stop at the topic's expiry, 24 hours by default.
 
 ### Deletes that stay deleted (D12)
 
-- **Locks.** A handover takes a shared lock on the tenant's row and on the subject, and checks both in a later statement. A delete takes the exclusive lock first. A subject has no row until it is recalled, so its lock is an advisory lock on application, tenant and the subject's hash. A person is locked by their own row. **Everyone locks in the same order:** tenant, subject, then people in a fixed order.
+- **Locks.** Everyone locks in the same order: **tenant, subject, people by id, deliveries by id, then texts.** Nobody goes back to an earlier step in the same transaction.
+  - **Handover, and every other write for a person** (address, preferences, token): a shared lock on the tenant. A handover also takes one on the subject and on each person's row. The state of each is checked in a later statement. New notifications are inserted in the order of the people.
+  - **Delete:** the exclusive lock on what it deletes, and a shared lock on the tenant if that is something smaller. It locks the deliveries it cancels by id before it changes them.
+  - **Tenant and subject locks are advisory locks,** on application and tenant, and on application, tenant and the subject's hash. A subject has no row until it is recalled. On a tenant's row, later handovers could overtake a waiting delete. A person is locked by their own row.
+  - **Claiming, expiry, lapsed leases and purging** lock only rows that are free (`FOR UPDATE SKIP LOCKED`) and never wait. **Saving `committing` and finishing** lock their one delivery and, after it, its text. None of these locks a tenant, subject or person.
+  - **No transaction stays open while the worker talks to the mail server.** `committing` is committed before the message is ended.
+  - **A tenant delete holds its exclusive lock only while it sets the state to deleted.** The rows then go in batches.
+- **CI-N11 gets three more cases:** a recall and an erase at once on the same deliveries, an erase during the scheduler's round, and an address update during a tenant delete.
 - **Erasing a person removes** their address, the host's id for them, language, time zone, inbox texts, the data of their email notifications, preferences and browser tokens. Waiting mail is cancelled, and a claimed one can no longer be sent. **What stays:** the row with a hash of the host's id and the state `erased`, until the tenant is deleted, and the send record (event, channel, state, times), for 90 days.
 - **The host's guide says: don't use mail addresses as ids.** Someone who steals the database could test guessed addresses against the hash. For random ids that is harmless.
 - **A legal hold blocks deletes, not expiry.** The platform's part, with the check directly before a tenant delete, is [ADR-022-A2](ADR-022-A2-delete-in-the-notification-product.md).
@@ -81,7 +89,7 @@ WHERE app_id = $1 AND tenant_id = $2 AND id = $3
 ### Ground rules of the product
 
 - **P1** Every table is under forced RLS. **P2** Application, tenant and person come from the key or token, and are looked up under the application.
-- **P3** No shared content between recipients. **P4** A notification is in at most one message per channel, and a message is ended at most once.
+- **P3** No shared content between recipients. **P4** A notification is in at most one message per channel, and a message is ended again only after the mail server has clearly said that it didn't take it.
 - **P5** No secret, address or text in logs. **P6** No knowledge of any host.
 - **P7** No running role is a superuser, has `BYPASSRLS`, owns an object or is a member of a role. No `SECURITY DEFINER` function. All grants come from one file.
 
@@ -98,8 +106,8 @@ Label `Design spike`. It blocks the scheduler story, not this ADR. One CPU slot 
 | Mark (a proposal until measured) | Limit | Can reopen D3? |
 |---|---|---|
 | One poll, at 1,000 **and** at 10,000 tenants | p95 at most 50 ms | Yes |
-| Claimed and finished, 4 workers, without the mail server | at least 100 mails a second | Yes |
-| Quiet tenants' mail, from due to claimed | p95 at most 5 s | Yes |
+| Claimed and finished, 4 workers, without the mail server, at 1,000 **and** at 10,000 tenants | at least 100 mails a second | Yes |
+| Quiet tenants' mail, from due to claimed, at 1,000 tenants | p95 at most 5 s | Yes |
 | One inbox page | p95 at most 50 ms | **No.** It changes R1's indexes |
 
 | Result on the three claiming marks | Then |
@@ -133,7 +141,7 @@ All under `/v1`. **For every operation:** 401 without a key or token; 403 for a 
 |---|---|
 | `PUT`, `GET /tenants/{t}` | Create, suspend and resume 200; 410 when deleted |
 | `DELETE /tenants/{t}`, `GET /deletions/{id}` | 202, then "finished, 0 left"; a repeat returns the same deletion; `tenant_delete` only; at the same moment as a handover, in both orders |
-| `PUT`, `DELETE /tenants/{t}/subscribers/{s}` | An older version changes nothing; after an erase the answer is `erased` and nothing is stored; the delete removes everything on the list above |
+| `PUT`, `DELETE /tenants/{t}/subscribers/{s}` | An older version changes nothing; 410 when the tenant is deleted, also at the same moment; after an erase the answer is `erased` and nothing is stored; the delete removes everything on the list above |
 | `POST /tenants/{t}/events` | 202 with an answer per person (`created`, `exists`, `erased`, `recalled`, `unknown_person`); 409 suspended; 410 deleted; 422 unknown topic, older than 30 days, over 100 people or 16 KiB each |
 | `GET /tenants/{t}/events/{e}` | State per person and channel; no address, no text |
 | `DELETE /tenants/{t}/subjects/{ref}` | 202; a later handover gets `recalled`; both orders |
@@ -170,9 +178,10 @@ NR7 in the RFC isn't a design risk and is left out.
 | One shared payload per event | People may see different fields |
 | Sending unclear mail again, always or as an option | Two mails for one event (P4, I7) |
 | Forgetting an erased person completely | A late handover would bring them back |
+| A lock on the tenant's row | Later handovers overtake a waiting delete, so a busy tenant could hold up its own delete |
 | 5xx final at any step (RFC rev 1) | One wrong password would drop all waiting mail |
 
-**Dissent:** none open. The Technical Architect wanted the speed test before R2 and Postgres before the scheduler; the CTO decided for the scheduler.
+**Dissent:** none open. The Technical Architect wanted the speed test before R2, the Postgres specialist before the scheduler is built. The CTO decided for the second.
 
 ## Competitive Gate (ADR-008)
 

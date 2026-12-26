@@ -33,7 +33,7 @@ a{color:var(--acc)}
 <tr><td><strong>Goal</strong></td><td>When we tell a departed customer “everything is deleted”, that must include the service that sends our notices.</td></tr>
 <tr><td><strong>Today</strong></td><td>Removing a customer is designed but not finished. The design covers the platform’s own database only. The notification service, decided at the same time, will have a database of its own with mail addresses and messages.</td></tr>
 <tr><td><strong>What’s new</strong></td><td>The removal command gets one more step: it asks the notification service to delete the customer and waits until nothing is left. Just before, it checks whether someone has ordered us to keep the data, for example because of a court case.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Departing customers:</strong> their data is gone from both places, and the report proves it. <strong>Our operators:</strong> the same command, one more line in the report, and one more key on their machine. <strong>Everyone else:</strong> nothing changes.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Departing customers:</strong> their data is gone from both live systems, and the report proves it. Backup copies expire later, on the date in the report. <strong>Our operators:</strong> the same command, one more line in the report, and one more access key (a secret file) on their machine. <strong>Everyone else:</strong> nothing changes.</td></tr>
 <tr><td><strong>Risks</strong></td><td>If the order to keep data arrives in the moment between the check and the deletion, the notification service still deletes its part. The tickets are still there then, and the removal stops.</td></tr>
 <tr><td><strong>How we’ll know it worked</strong></td><td>Mid-way, a test sets the order just before this step, and the notification service still has all its data. At the end, the report for a removed customer says “finished, 0 left” for the notification service.</td></tr>
 </table>
@@ -50,9 +50,13 @@ a{color:var(--acc)}
 <table>
 <tr><th>Situation</th><th>What the command does</th></tr>
 <tr><td>The notification service can’t be reached</td><td>It stops and says so. The customer isn’t marked as deleted. Run it again later</td></tr>
-<tr><td>The service doesn’t know this customer</td><td>It stops. Every customer is registered there, so this means a wrong key or address, not “nothing to delete”</td></tr>
+<tr><td>The service doesn’t know this customer</td><td>If our platform has noted that it registered this customer there, it stops. That means a wrong key or address, or a restored service, never “nothing to delete”</td></tr>
 <tr><td>The command crashes and is started again</td><td>It continues with the same deletion</td></tr>
-<tr><td>This installation has no notification service</td><td>It skips the step, and the report says so</td></tr>
+<tr><td>The customer was never registered in the notification service</td><td>It skips the step, and the report says so. Our own database decides this, not a setting on the operator’s machine, because a setting can be missing by mistake</td></tr>
+<tr><td>The address or key of the service is missing, although the customer is registered</td><td>It stops</td></tr>
+<tr><td>The service gives any other answer, or isn’t finished after 30 minutes</td><td>It stops and says why</td></tr>
+<tr><td>The service was restored from an old backup, so a removed customer is back</td><td>A second command deletes all customers there who were removed after that backup. Sending stays stopped until it is done</td></tr>
+<tr><td>Our platform was restored from an old backup and forgot that this customer is registered</td><td>Nobody can be removed until a command has asked the notification service which customers it knows. <strong>New, still to be reviewed</strong></td></tr>
 </table>
 
 <h2>4. Options considered</h2>
@@ -71,7 +75,7 @@ a{color:var(--acc)}
 <table>
 <tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
 <tr><td>An order that arrives between the check and the deletion comes too late for the notification service</td><td>That moment is very short. The messages hold only a ticket number, what happened and a link; the tickets are still in the platform. Addresses and mute settings in the service are lost</td><td>Messages that contain more of the ticket</td></tr>
-<tr><td>What people have muted is lost and isn’t in the final copy</td><td>It has no use without the account</td><td>A customer asks for it</td></tr>
+<tr><td>What people have muted, and the record of which notices were sent, are lost and aren’t in the final copy</td><td>The copy says that they are missing. The tickets themselves are in it</td><td>Messages that contain more of the ticket</td></tr>
 <tr><td>Notices expire after 30 days, even while data must be kept</td><td>The ticket and its history are kept. The proof of sending goes after 90 days</td><td>An order needs that proof</td></tr>
 <tr><td>The removal needs one more service to be running</td><td>It can be started again at any time</td><td>A removal is held up for more than a day</td></tr>
 </table>
@@ -81,7 +85,7 @@ a{color:var(--acc)}
 <tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
 <tr><td>The existing design doesn’t cover this case</td><td>A reviewer read it against the new product</td><td><span class="good">Confirmed</span>: a running removal stops at its next step, but one call to another service can’t be stopped</td></tr>
 <tr><td>Deletes in the service leave no waiting mail</td><td>Test on PostgreSQL 16 with a message arriving at the same moment</td><td><span class="warn">Only with the lock</span> that <a href="ADR-030-explained.html">ADR-030</a> requires</td></tr>
-<tr><td>The new step itself</td><td>Nothing is built</td><td><span class="warn">Not yet</span>. Six tests are listed in the decision</td></tr>
+<tr><td>The new step itself</td><td>Nothing is built</td><td><span class="warn">Not yet</span>. Nine tests are listed in the decision</td></tr>
 </table>
 <p class="src">Normative text: <a href="ADR-022-A2-delete-in-the-notification-product.md">ADR-022-A2-delete-in-the-notification-product.md</a>. Review: <a href="ADR-030/critique/security-recheck.md">Security, re-check</a>.</p>
 </main></body></html>
