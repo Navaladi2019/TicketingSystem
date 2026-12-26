@@ -187,7 +187,9 @@ func FuzzBuildURL(f *testing.F) {
 		if strings.ContainsAny(gotPath, `\#`) || strings.ContainsAny(query, `?#&\/`) {
 			t.Fatalf("a separator came through: %q", text)
 		}
-		prefix := strings.TrimSuffix(basePath, "/")
+		// The base path may hold these, and they go out encoded.
+		prefix := strings.NewReplacer("!", "%21", "'", "%27", "(", "%28", ")", "%29", "*", "%2A", ",", "%2C", "[", "%5B", "]", "%5D").
+			Replace(strings.TrimSuffix(basePath, "/"))
 		rest, ok := strings.CutPrefix(gotPath, prefix+"/")
 		if !ok {
 			t.Fatalf("path of %q leaves %q", text, prefix)
