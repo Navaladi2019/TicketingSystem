@@ -1,0 +1,154 @@
+package spike
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/model"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/spike/rows"
+)
+
+// TestStoppedRunWakes: a run is ended in the database while its workflow
+// sleeps, and only then does the workflow wake.
+func TestStoppedRunWakes(t *testing.T) {
+	const completed, failedRun, running = enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, enumspb.WORKFLOW_EXECUTION_STATUS_FAILED, enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING
+	for _, c := range []struct {
+		name         string
+		ended, warm  bool   // warm: the worker lives on, nothing is replayed
+		text         string // which text is gone: all, one, none
+		can          bool   // the wait follows a continue-as-new, so the input holds text
+		openAs       string // status of a run that stays open
+		siblingEnded bool   // another agent of the tenant has ended
+		decide       bool   // the decision is there when it wakes
+		want         enumspb.WorkflowExecutionStatus
+	}{
+		{name: "ended, all text gone", ended: true, text: "all", want: completed},
+		{name: "ended, one text gone", ended: true, text: "one", want: completed},
+		{name: "ended, text there, replayed", ended: true, text: "none", want: completed},
+		{name: "ended, text there, cache warm", ended: true, text: "none", warm: true, want: completed},
+		{name: "ended, text there, cache warm, approved", ended: true, text: "none", warm: true, decide: true, want: completed},
+		{name: "ended, text gone, after continue-as-new", ended: true, text: "all", can: true, want: failedRun},
+		{name: "open as waiting, text gone", text: "all", openAs: "waiting", want: running},
+		{name: "open as starting, text gone, sibling ended", text: "all", openAs: "starting", siblingEnded: true, want: running},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := startWorker(t, st.cur, hostADK, queueCur)
+			s := start(t, hostADK, rows.Run{CANPending: c.can})
+			s.waitPending(t, model.Escalate)
+			if c.can {
+				eventually(t, "continued as new", func() bool { return len(chain(t, s.target)) > 1 })
+			}
+			time.Sleep(time.Second) // let it reach the wait
+			if !c.warm {
+				w.kill() // nothing cached: the wake replays from the start
+			}
+			if c.decide {
+				if err := st.db.Decide(t.Context(), s.tenant, s.id, model.Escalate, rows.Approved); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.ended {
+				if err := st.db.CloseRun(t.Context(), s.tenant, s.id, "cancelled", ""); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := st.super.Exec(t.Context(), `UPDATE agent_run SET status = $2 WHERE tenant_id = $1`, s.tenant, c.openAs); err != nil {
+				t.Fatal(err)
+			}
+			if c.siblingEnded {
+				sib := uuid.New()
+				if err := st.db.CreateRun(t.Context(), s.tenant, "sibling", rows.Run{ID: sib}); err != nil {
+					t.Fatal(err)
+				}
+				if err := st.db.CloseRun(t.Context(), s.tenant, sib, "succeeded", ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q, args := `DELETE FROM agent_payload WHERE tenant_id = $1`, []any{s.tenant}
+			if c.text == "one" {
+				q, args = q+` AND data = $2`, append(args, lostBlob())
+			}
+			if c.text != "none" {
+				if tag, err := st.super.Exec(t.Context(), q, args...); err != nil || tag.RowsAffected() == 0 {
+					t.Fatalf("deleted %d, err %v", tag.RowsAffected(), err)
+				}
+			}
+			calls := s.modelCalls(t)
+			s.wake(t)
+			if !c.warm {
+				w = startWorker(t, st.cur, hostADK, queueCur)
+			}
+			if c.ended {
+				eventually(t, "agent closed", func() bool { return status(t, s.target) != running })
+			} else {
+				eventually(t, "alert", func() bool { return strings.Contains(w.log.String(), "ALERT claim-check") })
+				time.Sleep(3 * time.Second)
+			}
+			failed := 0
+			for _, h := range chain(t, s.target) {
+				for _, e := range h.Events {
+					if e.GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_FAILED {
+						failed++
+					}
+				}
+			}
+			alert := strings.Contains(w.log.String(), "ALERT claim-check")
+			t.Logf("RESULT status=%s failedTasks=%d alert=%v effects=%d newModelCalls=%d row=%s", status(t, s.target), failed, alert,
+				s.effects(t, model.Escalate), s.modelCalls(t)-calls, s.row(t).Status)
+			if status(t, s.target) != c.want || alert == c.ended || (c.ended && failed != 0) {
+				t.Error("wrong end")
+			}
+			if c.ended && strings.Contains(w.log.String(), `"alert":true`) {
+				t.Error("the guard raised an alert")
+			}
+			if s.effects(t, model.Escalate) != 0 || s.modelCalls(t) != calls {
+				t.Error("a write or a model call")
+			}
+			requireNoText(t, s.histories(t))
+		})
+	}
+}
+
+// TestStoppedInsideADK: the run ends just before ADK's next tool or model
+// call, so ADK is the one that gets the error.
+func TestStoppedInsideADK(t *testing.T) {
+	for name, on := range map[string]string{"tool": "model_call", "model": "agent_payload"} {
+		t.Run(name, func(t *testing.T) {
+			// The first model call has been made, or the ticket has been read.
+			when := ""
+			if name == "model" {
+				when = ` WHEN (convert_from(NEW.data, 'UTF8') LIKE '{"ticket"%')`
+			}
+			if _, err := st.super.Exec(t.Context(), `CREATE OR REPLACE FUNCTION stop_run() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN UPDATE agent_run SET status = 'cancelled', closed_at = now() WHERE tenant_id = NEW.tenant_id AND closed_at IS NULL; RETURN NEW; END $$`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.super.Exec(t.Context(), `CREATE TRIGGER stop_run AFTER INSERT ON `+on+` FOR EACH ROW`+when+` EXECUTE FUNCTION stop_run()`); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _, _ = st.super.Exec(t.Context(), `DROP TRIGGER stop_run ON `+on) }()
+			w := startWorker(t, st.cur, hostADK, queueCur)
+			s := start(t, hostADK, rows.Run{})
+			eventually(t, "agent closed", func() bool {
+				return status(t, s.target) != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING && s.row(t).Status == "cancelled"
+			})
+			hs := chain(t, s.target)
+			failed := 0
+			for _, h := range hs {
+				for _, e := range h.Events {
+					if e.GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_FAILED {
+						failed++
+					}
+				}
+			}
+			t.Logf("RESULT status=%s failedTasks=%d effects=%d modelCalls=%d toolRuns=%d errorLines=%d", status(t, s.target), failed,
+				s.effects(t, model.Escalate), s.modelCalls(t), scheduled(hs, model.ReadTicket), len(w.errors()))
+			if status(t, s.target) != enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED || failed != 0 || s.modelCalls(t) != 1 || strings.Contains(w.log.String(), `"alert":true`) {
+				t.Error("wrong end")
+			}
+		})
+	}
+}
