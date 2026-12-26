@@ -4,7 +4,7 @@ id: PLAN-026
 title: Implementing ADR-026 (a customer's own code reacts to tickets and schedules, in a sandbox that can only ask our worker for things)
 adr: "[[ADR-026-apps-platform]] (ACCEPTED 2026-12-26, TICK-706; PR #1473, merged through PR #1491, `main` at `f2096884`); RFC-052 rev 1 §3, §4, §5, §8 and §10 are normative with it"
 issue: TICK-1741
-status: PROPOSED (2026-12-26, waits for the Solution Architect's PLAN VERDICT)
+status: APPROVED (2026-12-26, PLAN VERDICT by the Solution Architect on TICK-1741, seven edits folded in)
 date: 2026-12-26
 owner: Technical Lead
 ---
@@ -110,28 +110,32 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1748 (P26-01) to
 | **D-26-1** | **Slice 1 becomes two stories.** One story would have ten tasks and only one thing to try at the end. S96 can be tried alone, and it puts the sandbox and the approval on `main` before any code sees a ticket. **"Slice 1" in the ADR is S97** wherever something waits for it. |
 | **D-26-2** | **Apps installed in S96 start to react when S97 arrives.** S96 already writes the triggers, and the approval covers the manifest that names them. The API text says it. |
 | **D-26-3** | **The approval screen for code moves from slice 4 to S96.** ADR-012-A2 wants the approver to see what they approve. Without a screen, Ben would approve code he has never seen. |
-| **D-26-4** | **`app_execution` gets `app_id`,** and a check of a new version has neither an installation nor a handler, because nothing is installed yet. RFC-052 §4 doesn't say how that row looks. A connection test stores its HTTP status in a column of its own (P26-16). |
-| **D-26-5** | **The worker reserves an engine before it starts an attempt.** A tenant's slot says that it may use an engine, not that one is free: with two engines and three tenants, the third has a slot and no engine. Reserving first keeps that wait uncounted (R8). The start of an attempt itself stays exactly as in the ADR. |
+| **D-26-4** | **`app_execution` gets `app_id`,** and a check of a new version has neither an installation nor a handler, because nothing is installed yet. RFC-052 §4 doesn't say how that row looks. For a connection test, `app_id` may be empty (C2). `nava_worker` may also read triggers and insert executions, because workflows save tickets there. A connection test stores its HTTP status in a column of its own (P26-16). |
+| **D-26-5** | **The worker reserves an engine before it starts an attempt.** A tenant's slot says that it may use an engine, not that one is free: with two engines and three tenants, the third has a slot and no engine. Reserving first keeps that wait uncounted (R8). Before that, a look without a lock turns away runs that are closed or have no free slot, so they touch no engine (C3). The start of an attempt itself stays exactly as in the ADR. |
 | **D-26-6** | **What isn't built yet is refused when an app is published,** with 422 `not_available_yet`: schedules until S98, connections until S94. Otherwise an app would be "ready" and never do its work. |
 | **D-26-7** | **`log` ships with `kv` in S98.** The ADR's slices don't name it. It needs the same uninstall lock, and the clock run deletes old logs. |
-| **D-26-8** | **Schedules at a clock change:** a time that doesn't exist runs at the next valid minute; a time that comes twice runs the first time only. |
+| **D-26-8** | **Schedules at a clock change:** for `daily` and `weekly`, a time that doesn't exist runs at the next valid minute, and one that comes twice runs the first time only. `every_minutes` counts elapsed time and ignores clock changes. |
 | **D-26-9** | **One screens story, last.** The ADR lets screens start after S92 and slice 1. S99 also waits for S94 and S98, so the pages are designed and built once. Until then the API does everything. |
 | **D-26-10** | **One request for a CPU slot.** Each spike reports "harness ready" and stops. The Technical Lead then asks the owner once, for both. |
 | **D-26-11** | **Room for RFC-056** (a workflow step that calls an app, TICK-1738, read in rev 1, not accepted). P26-03 uses text columns with one named CHECK per rule, a partial claim index, and no UPDATE right for `nava_app`. Then the later trigger adds columns and replaces a CHECK, and rebuilds nothing. Nothing else of it is in this plan. |
 | **D-26-12** | **No grooming meeting** (as D-23A1-7, D-25-9): three reviewers checked the design twice and the CTO ruled on it. Fresh readers checked the four stories (no blocker) and the two spikes (one blocker: C7). The other tasks get that check just before their story is released, with the spikes' results in. |
 
-## Questions to the Solution Architect
+## Confirmed by the Solution Architect
 
-| # | Question | Proposal |
+PLAN VERDICT: APPROVED on 2026-12-26 (TICK-1741), with seven edits, all folded in. None needs an erratum: they settle details or follow what ADR-026 and RFC-052 already say.
+
+| # | Question | Answer |
 |---|---|---|
-| **C1** | RFC-052 D4a says existing installations start with `records_ever = true`; the ADR says that is only so if the column comes after the first `records:*` scopes. It now ships with them, in S91 | Start with **false**: S20's API and database refuse these scopes, so no installation can ever have had one |
-| **C2** | D-26-4: `app_id`, and an empty installation for a check | As described |
-| **C3** | D-26-5: reserve an engine before the start of an attempt | As described |
-| **C4** | D-26-6: `not_available_yet` for schedules and connections | As described |
-| **C5** | D-26-3 and D-26-9: one screen earlier than the ADR's slice 4, the others later | As described |
-| **C6** | D-26-7 and D-26-8: `log` in S98; clock changes | As described |
-| **C7** | **The kill limit contradicts itself.** D22 sends the kill 5 ms after the turn's limit. SP-2's pass line wants the child dead at most 5 ms after the limit | Pass = dead at most 5 ms after the **kill signal**, so at most 10 ms after the limit. That is what CI-A7 asks. **Needed before the CPU slot**, not before the harness |
-| **C8** | SP-1 has no pass line for 10 handlers, but says what to do "if 10 misses" | A miss is p95 above 50 ms for a create, `gaps`. Then 3 and 5 are run too, and the highest number within 50 ms becomes the limit, unless fallback (b) is chosen |
+| **C1** | Does `records_ever` start as false for installations from S20? | Yes. S20's API and database refuse ticket scopes, so none can have had one |
+| **C2** | `app_id` on an execution, and no installation for a check (D-26-4)? | Yes. For a connection test, `app_id` and `app_version` may be empty too: an app that runs elsewhere has connections but no code here |
+| **C3** | Reserve an engine before an attempt starts (D-26-5)? | Yes, after a look without a lock, so that waiting runs don't reserve engines they may not use |
+| **C4** | Refuse schedules and connections with `not_available_yet` until they are built (D-26-6)? | Yes. A manifest doesn't name `kv` and `log`, so the API text says that they don't answer until S98 |
+| **C5** | One screen earlier than the ADR's slice 4, the others later (D-26-3, D-26-9)? | Yes to both. The second admin has to see the code |
+| **C6** | `log` in S98, and the rule for clock changes (D-26-7, D-26-8)? | Yes. The clock rule is for `daily` and `weekly`; `every_minutes` counts elapsed time |
+| **C7** | How soon after a turn's limit must the child be dead? D22 and SP-2's pass line disagreed | **At most 10 ms after the limit, 50 of 50,** as CI-A7 says. The supervisor's clock starts when it hands over the turn; the child's own report is only for diagnosis |
+| **C8** | What is a miss for 10 handlers in SP-1? | p95 above 50 ms for a create, `gaps`. If "today" is itself above 50 ms in the session: more than 2.8 ms over "today", for 1, 3, 5 and 10 handlers; the run is flagged, not voided |
+
+**Also settled:** installing an app checks scopes only. A connection belongs to an installation, so none can exist when the app is installed; the reply lists what is missing, and switching versions keeps its 409 (P26-16).
 
 ## Contracts between the tasks
 
@@ -208,6 +212,7 @@ No isolation, approval or exactly-once work is cut.
 | The CTO's conditions for the purge | P26-03: `created_at` in no INSERT right; another cross-tenant policy needs a new sign-off |
 | `engine_losses` checked by the Postgres specialist | P26-03 |
 | Room for RFC-056 | D-26-11, P26-03 |
+| No change of code version or settings through a host application (ADR-012-E7, E7-R2) | P26-06, with tests for both kinds of host application |
 
 ## Invariants check (ADR-001)
 
