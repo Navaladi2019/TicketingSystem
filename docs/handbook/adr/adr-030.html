@@ -67,6 +67,14 @@
 <td>Erased people, recalled subjects and deleted tenants stay deleted. One lock order for everyone.</td>
 </tr>
 <tr>
+<td>D16</td>
+<td>Texts, template data and mail addresses are stored encrypted. The key is a file outside the database and its backups.</td>
+</tr>
+<tr>
+<td>D17</td>
+<td>Secret topics for one-time codes: email only, over verified TLS, 60 minutes at most, deleted in the transaction that ends sending. Passwords are never mailed.</td>
+</tr>
+<tr>
 <td>D13 to D15</td>
 <td><code>accepted</code>, never <code>delivered</code>; one mail account per installation; no Novu adapter.</td>
 </tr>
@@ -74,7 +82,7 @@
 </table>
 <p><a href="../adr/adr-022-a2.html">ADR-022-A2</a> covers what happens when the platform removes a tenant.</p>
 <h2 id="proposed-risks">Proposed risks</h2>
-<p>AR-TICK-478-01 to AR-TICK-478-09. See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
+<p>AR-TICK-478-01 to AR-TICK-478-09, and AR-TICK-478-14 to AR-TICK-478-18. See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-025.html">&larr; ADR-025: apps get their own account and key</a><a class="next" href="../stories/index.html">Stories &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>

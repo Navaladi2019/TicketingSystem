@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-022-A2: also delete the tenant in the notification product</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-26 (TICK-478). Nothing is built yet. Amends <a href="../adr/adr-022.html">ADR-022</a> D8, D9, D12, D13 and D14. Normative text: <a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md">the A2 record</a>; explainer: <a href="../../../docs/adr/ADR-022-A2-explained.html">ADR-022-A2-explained.html</a>.</p>
+<p>Status: <strong>PROPOSED</strong>, 2026-12-26 (TICK-478). Nothing is built yet. Amends <a href="../adr/adr-022.html">ADR-022</a> D9, D12, D13 and D14. Normative text: <a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md">the A2 record</a>; explainer: <a href="../../../docs/adr/ADR-022-A2-explained.html">ADR-022-A2-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The notification product (<a href="../adr/adr-030.html">ADR-030</a>) has a database of its own. Without a new step, a removed tenant's addresses and messages would stay there.</p>
@@ -40,11 +40,11 @@
 </tr>
 <tr>
 <td>A2-3, A2-5</td>
-<td>Only "finished, 0 left" counts as deleted. Anything else stops the job.</td>
+<td>Only "finished, 0 left" counts as deleted. Anything else stops the job. A tenant the product doesn't know is recorded there as deleted, so nothing can arrive later.</td>
 </tr>
 <tr>
 <td>A2-4</td>
-<td>A mark on the tenant's row, not a setting, decides whether the step is needed.</td>
+<td>One saved connection for the installation, not a setting, decides whether the step is needed. Its application id can't be changed.</td>
 </tr>
 <tr>
 <td>A2-6</td>
@@ -52,14 +52,12 @@
 </tr>
 <tr>
 <td>A2-7</td>
-<td>After restoring the product, <code>product-delete --since</code> removes returned tenants again.</td>
-</tr>
-<tr>
-<td>A2-8 to A2-10</td>
-<td>Rules for a restored platform, for unknown tenants and for an unfinished registration.</td>
+<td>After restoring the product, <code>product-delete</code> removes returned tenants again.</td>
 </tr>
 </tbody>
 </table>
+<h2 id="proposed-risks">Proposed risks</h2>
+<p>AR-TICK-478-10 to AR-TICK-478-13. See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-022-a1.html">&larr; ADR-022-A1: the fence covers background jobs only</a><a class="next" href="../adr/adr-022-e1.html">ADR-022-E1: ending a tenant&#x27;s workflow runs &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>

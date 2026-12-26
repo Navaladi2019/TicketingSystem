@@ -73,7 +73,17 @@ a{color:var(--acc)}
 <li><strong>An order to keep data</strong> (a legal hold) stops deletes, but texts still expire after 30 days. The ticket and its history stay in our platform. What the platform does when it removes a whole customer is in a separate decision, <a href="ADR-022-A2-explained.html">ADR-022-A2</a>.</li>
 </ul>
 
-<h2>5. The speed test that comes first</h2>
+<h2>5. Codes, passwords and other secrets</h2>
+<p>Everything people could read is <strong>encrypted before it is saved</strong>: message texts, the data for a mail, and mail addresses. The key is a file outside the database and outside its backups. A stolen database or backup alone shows none of it.</p>
+<table>
+<tr><th>Content</th><th>What we do</th></tr>
+<tr><td>Ordinary messages</td><td>Encrypted. Kept 30 days in the inbox, or 7 days after sending if there is only a mail</td></tr>
+<tr><td>One-time codes and links to reset a password</td><td>The application marks them as secret. Mail only, over a verified encrypted connection; otherwise we don’t send. They expire after 10 minutes, or 60 at most, and are deleted at the moment sending ends, whether it worked or not. They never appear in the inbox, in logs, in a subject line or in any answer</td></tr>
+<tr><td>Passwords</td><td><strong>Never by mail.</strong> Send a link that works once and expires soon. We can’t recognise a password, so the guide for applications says this</td></tr>
+</table>
+<p>Two things we can’t protect: a mail that has arrived can be read in the mailbox, and a secret that the application didn’t mark is treated like any other message. Our ticket platform’s own sign-in codes never go through this service.</p>
+
+<h2>6. The speed test that comes first</h2>
 <p>PostgreSQL is a database, not a scheduler (a program that decides what runs when). We use it as one because it saves every installation a second system. The test checks that this holds up. It runs on a rented test machine with 4 processors and 8 GB of memory for at most 2 hours, once the owner agrees. The report names the size of the machine, because the results depend on it.</p>
 <table>
 <tr><th>What we measure</th><th>Limit (95 of 100 cases)</th><th>If missed at 1,000 customers</th></tr>
@@ -84,7 +94,7 @@ a{color:var(--acc)}
 </table>
 <p>A miss only at 10,000 customers doesn’t stop the first release. We then publish the limit.</p>
 
-<h2>6. Options considered</h2>
+<h2>7. Options considered</h2>
 <table>
 <tr><th>Option</th><th>Result</th></tr>
 <tr><td>A separate service on PostgreSQL only</td><td><span class="good">Chosen</span></td></tr>
@@ -92,10 +102,12 @@ a{color:var(--acc)}
 <tr><td>Build it in the platform’s code and move it out later</td><td><span class="bad">Rejected, the runner-up.</span> Less work at the start, but untangling it later is the expensive part.</td></tr>
 <tr><td>Use Novu, an existing open-source product</td><td><span class="bad">Rejected.</span> It needs two more databases and several services, and our customers’ data would sit outside our own walls. We learn from it, but use neither its name nor its paid code.</td></tr>
 <tr><td>Use Temporal, the workflow engine our platform runs on</td><td><span class="bad">Rejected.</span> Every installation would have to run it, for a short wait and one mail.</td></tr>
+<tr><td>Keep secrets only in memory, never in the database</td><td><span class="bad">Rejected.</span> Two programs share the work, and a restart would lose the code.</td></tr>
+<tr><td>Encrypt only the disk</td><td><span class="bad">Rejected.</span> A copied database or backup would still show every text.</td></tr>
 <tr><td>Send again when the answer is unclear</td><td><span class="bad">Rejected.</span> People would get the same mail twice.</td></tr>
 </table>
 
-<h2>7. How it ships</h2>
+<h2>8. How it ships</h2>
 <ol>
 <li>The database and its walls, in the product’s own private repository, <code>NotificationSystem</code>. <strong>Coding can’t start until the agents have access to InstaBox,</strong> the service that lends us test machines.</li>
 <li>The speed test.</li>
@@ -105,7 +117,7 @@ a{color:var(--acc)}
 <p><strong>Tests run in InstaBox only,</strong> not on GitHub, as the owner decided. One command runs all of them. A change may be merged only if its page shows a passed run for exactly that version of the code, and the reviewer checks this. The test machines get made-up data only. The product’s code is copied to them for each run.</p>
 <p>Collecting several notices into one mail (a digest) comes in the second release. No paid service is needed for either.</p>
 
-<h2>8. What we accept</h2>
+<h2>9. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
 <tr><td>A mail with an unclear outcome may never have arrived</td><td>The inbox still shows the message. Customers who have only email could miss one</td><td>More than 1 in 10,000 mails</td></tr>
@@ -115,10 +127,12 @@ a{color:var(--acc)}
 <tr><td>During a legal hold, the proof that a notice was sent expires after 90 days</td><td>The ticket and its history stay</td><td>A hold needs that proof</td></tr>
 <tr><td>After restoring a backup, erased people are back until the operator follows the guide</td><td>A command stops all sending until that is done</td><td>The first restore</td></tr>
 <tr><td>Nothing automatic stops a change that wasn’t tested</td><td>The reviewer must compare the tested version with the one to be merged</td><td>An untested change gets in</td></tr>
+<tr><td>Someone who steals the key and the database, or takes over the running service, can read what is stored</td><td>Both are kept apart, old texts are deleted, and secrets live for minutes</td><td>A customer asks for a key of its own</td></tr>
+<tr><td>If every copy of the key is lost, stored messages and addresses are lost too</td><td>Two copies are kept offline. Applications can send the addresses again</td><td>A test of a copy fails</td></tr>
 <tr><td>One more product to run and repair</td><td>That is the price of using it anywhere</td><td>No second application a year after the first release</td></tr>
 </table>
 
-<h2>9. Evidence</h2>
+<h2>10. Evidence</h2>
 <table>
 <tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
 <tr><td>Customers and applications can’t see each other’s rows</td><td>Tests on PostgreSQL 16. The first draft had a gap, which a reviewer found</td><td><span class="good">Yes, after the fix</span></td></tr>
@@ -127,6 +141,8 @@ a{color:var(--acc)}
 <tr><td>An erased person stays erased</td><td>Test with two things happening at once, in all orders</td><td><span class="good">Yes</span></td></tr>
 <tr><td>Deletes and sending don’t block each other for good</td><td>A reviewer’s test on PostgreSQL 16.10</td><td><span class="warn">Only with a fixed order</span> of locks, which this decision now requires</td></tr>
 <tr><td>A recalled ticket or deleted customer gets no late mail</td><td>The same kind of test</td><td><span class="warn">Only with the lock</span> that this decision now requires. A test in the first release must prove it</td></tr>
+<tr><td>A secret is deleted in the same step that ends its sending</td><td>Test on PostgreSQL 16.10 of the database rights</td><td><span class="good">Yes</span>, and the part that plans the sending can’t read it</td></tr>
+<tr><td>The encryption works as described</td><td>Not built</td><td><span class="warn">Not yet.</span> Six tests are listed in the decision</td></tr>
 <tr><td>It is fast enough</td><td>Not measured</td><td><span class="warn">Unknown</span> until the speed test</td></tr>
 <tr><td>Everything works together</td><td>Nothing is built</td><td><span class="warn">Not yet</span></td></tr>
 </table>

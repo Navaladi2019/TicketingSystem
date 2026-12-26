@@ -2878,6 +2878,87 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>An untested commit is merged</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
 </tr>
+<tr>
+<td>AR-TICK-478-10 (A2-R1, a hold set at the last moment)</td>
+<td>🟡 Low</td>
+<td>A legal hold set between the check and the call doesn't save the notification product's rows. Tickets and the audit log are still there, and the job stops at its next batch.</td>
+<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>Field values are handed over to the product</td>
+<td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-11 (A2-R2, one more system for a removal)</td>
+<td>🟡 Low †</td>
+<td>The notification product must be reachable for a tenant's removal to finish.</td>
+<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Technical Lead</td>
+<td>A removal is held up for more than a day</td>
+<td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-12 (A2-R3, the step wrongly skipped)</td>
+<td>🟡 Low</td>
+<td>Only if the platform was restored from before the connection and the operator host has lost its key. Notices also stop then.</td>
+<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>First platform restore</td>
+<td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-13 (A2-R4, a tenant newer than the platform's backup)</td>
+<td>🟡 Low</td>
+<td>After a platform restore it is unknown to the platform, but its data stays in the product. The operator compares the two lists.</td>
+<td>Proposed with ADR-022-A2 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>First platform restore</td>
+<td><a href="../../../docs/adr/ADR-022-A2-delete-in-the-notification-product.md#risks-and-residuals">ADR-022-A2</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-14 (NR13, key and database together)</td>
+<td>🟠 Medium †</td>
+<td>Whoever has both, or controls a running <code>serve</code> or <code>work</code>, can read the stored texts and addresses.</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A second host shares an installation, or a customer asks for its own key</td>
+<td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-15 (NR14, a delivered mail)</td>
+<td>🟡 Low †</td>
+<td>It can be read in the mailbox and on the mail servers behind ours.</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A host needs to send something that must stay secret after delivery</td>
+<td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-16 (NR15, an unmarked secret)</td>
+<td>🟡 Low †</td>
+<td>A host that doesn't mark a topic as <code>secret</code>, or mails a password, gets ordinary handling: encrypted, kept 7 days after sending.</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Solution Architect</td>
+<td>First such case</td>
+<td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-17 (NR16, the key is lost)</td>
+<td>🟡 Low †</td>
+<td>If every copy is lost, stored texts and addresses can't be read again.</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Technical Lead</td>
+<td>First loss, or a failed test of the offline copy</td>
+<td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
+</tr>
+<tr>
+<td>AR-TICK-478-18 (NR17, deleted secrets in backups)</td>
+<td>⚪ Info †</td>
+<td>They remain, encrypted, in the change log and backups until those expire.</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A host sends secrets that stay valid for days</td>
+<td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>

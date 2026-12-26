@@ -50,13 +50,14 @@ a{color:var(--acc)}
 <table>
 <tr><th>Situation</th><th>What the command does</th></tr>
 <tr><td>The notification service can’t be reached</td><td>It stops and says so. The customer isn’t marked as deleted. Run it again later</td></tr>
-<tr><td>The service doesn’t know this customer</td><td>If our platform has noted that it registered this customer there, it stops. That means a wrong key or address, or a restored service, never “nothing to delete”</td></tr>
-<tr><td>The command crashes and is started again</td><td>It continues with the same deletion</td></tr>
-<tr><td>The customer was never registered in the notification service</td><td>It skips the step, and the report says so. Our own database decides this, not a setting on the operator’s machine, because a setting can be missing by mistake</td></tr>
-<tr><td>The address or key of the service is missing, although the customer is registered</td><td>It stops</td></tr>
+<tr><td>The service doesn’t know this customer</td><td>It writes down that this customer is deleted, so that nothing can arrive for it later, and answers “finished, 0 left”. The report says “not known to the product”</td></tr>
+<tr><td>The key belongs to another application, or is limited to one customer</td><td>The service refuses and changes nothing. The command stops</td></tr>
+<tr><td>The command crashes and is started again</td><td>It asks again and gets the same deletion. It never relies on an earlier answer</td></tr>
+<tr><td>The key is missing on the operator’s machine</td><td>It stops. Our platform’s database says that a service is connected, so a missing key can’t pass for “no service”</td></tr>
+<tr><td>No notification service was ever connected</td><td>It skips the step, and the report says so</td></tr>
 <tr><td>The service gives any other answer, or isn’t finished after 30 minutes</td><td>It stops and says why</td></tr>
-<tr><td>The service was restored from an old backup, so a removed customer is back</td><td>A second command deletes all customers there who were removed after that backup. Sending stays stopped until it is done</td></tr>
-<tr><td>Our platform was restored from an old backup and forgot that this customer is registered</td><td>Nobody can be removed until a command has asked the notification service which customers it knows. <strong>New, still to be reviewed</strong></td></tr>
+<tr><td>The service was restored from an old backup, so a removed customer is back</td><td>A second command asks the service which customers it has and deletes those that our platform has removed. Sending stays stopped until it is done</td></tr>
+<tr><td>Our platform was restored from a backup older than the connection</td><td>The operator saves the connection again first. Until then, the key on the machine makes the command stop</td></tr>
 </table>
 
 <h2>4. Options considered</h2>
@@ -65,6 +66,7 @@ a{color:var(--acc)}
 <tr><td>Check immediately before the deletion</td><td><span class="good">Chosen</span></td></tr>
 <tr><td>Check only once, at the start</td><td><span class="bad">Rejected.</span> An order that arrives during the earlier steps would be missed.</td></tr>
 <tr><td>Make the deletion in the service stoppable, or tell it about such orders</td><td><span class="bad">Rejected.</span> It serves many applications and shouldn’t need to know their legal matters. A second copy of the order could be out of date.</td></tr>
+<tr><td>Note for each customer whether the service knows it</td><td><span class="bad">Rejected.</span> These notes would need repair after every restore, and a restored database can’t tell that they are wrong.</td></tr>
 <tr><td>Delete there last</td><td><span class="bad">Rejected.</span> The platform’s own data matters most for such an order, so it should go last.</td></tr>
 </table>
 
@@ -77,6 +79,8 @@ a{color:var(--acc)}
 <tr><td>An order that arrives between the check and the deletion comes too late for the notification service</td><td>That moment is very short. The messages hold only a ticket number, what happened and a link; the tickets are still in the platform. Addresses and mute settings in the service are lost</td><td>Messages that contain more of the ticket</td></tr>
 <tr><td>What people have muted, and the record of which notices were sent, are lost and aren’t in the final copy</td><td>The copy says that they are missing. The tickets themselves are in it</td><td>Messages that contain more of the ticket</td></tr>
 <tr><td>Notices expire after 30 days, even while data must be kept</td><td>The ticket and its history are kept. The proof of sending goes after 90 days</td><td>An order needs that proof</td></tr>
+<tr><td>A customer who joined after our platform’s backup is unknown to us after a restore, but its data stays in the service</td><td>The operator compares the two lists of customers as part of the restore</td><td>The first restore of the platform</td></tr>
+<tr><td>The step could be skipped if we restore an old backup and also lose the key</td><td>Both must happen, and notices would stop too, so somebody notices</td><td>The first restore of the platform</td></tr>
 <tr><td>The removal needs one more service to be running</td><td>It can be started again at any time</td><td>A removal is held up for more than a day</td></tr>
 </table>
 
@@ -85,6 +89,7 @@ a{color:var(--acc)}
 <tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
 <tr><td>The existing design doesn’t cover this case</td><td>A reviewer read it against the new product</td><td><span class="good">Confirmed</span>: a running removal stops at its next step, but one call to another service can’t be stopped</td></tr>
 <tr><td>Deletes in the service leave no waiting mail</td><td>Test on PostgreSQL 16 with a message arriving at the same moment</td><td><span class="warn">Only with the lock</span> that <a href="ADR-030-explained.html">ADR-030</a> requires</td></tr>
+<tr><td>“Nothing there” can’t be wrong</td><td>A reviewer’s test on PostgreSQL 16, also with a late registration at the same moment</td><td><span class="good">Yes, with the written mark.</span> A plain “unknown” would have been wrong</td></tr>
 <tr><td>The new step itself</td><td>Nothing is built</td><td><span class="warn">Not yet</span>. Nine tests are listed in the decision</td></tr>
 </table>
 <p class="src">Normative text: <a href="ADR-022-A2-delete-in-the-notification-product.md">ADR-022-A2-delete-in-the-notification-product.md</a>. Review: <a href="ADR-030/critique/security-recheck.md">Security, re-check</a>.</p>
