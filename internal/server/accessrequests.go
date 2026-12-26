@@ -215,7 +215,7 @@ func (h *handlers) changeRequestProblem(ctx context.Context, err error) error {
 		return maskConflictProblem(&entitytypes.MaskConflictError{Format: token.Format, Field: token.Field}, err)
 	case errors.Is(err, authz.ErrAIRunNotAccepted):
 		return h.invalidPolicy(ctx, []authz.Problem{{Pointer: "/ai_run_id", Rule: authz.RuleValue}})
-	case errors.Is(err, authz.ErrForbidden), errors.Is(err, authz.ErrApproverNotUser):
+	case errors.Is(err, authz.ErrForbidden), errors.Is(err, authz.ErrApproverNotUser), errors.Is(err, authz.ErrApproverClient):
 		code = problem.Forbidden
 	case errors.Is(err, authz.ErrApproverIsRequester):
 		code = problem.ApproverIsRequester
