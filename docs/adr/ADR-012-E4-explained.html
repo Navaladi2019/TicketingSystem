@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E4 explained: how our AI agent sends and receives messages</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E4 · issue TICK-1339 · corrects ADR-012</span>
+<h1>How our AI agent gets its messages, and what we do if its software has a flaw</h1>
+<blockquote><strong>The decision.</strong> We build our AI agent on Google's Agent Development Kit, as planned. Three small messages, which hold record numbers and no ticket text, may be stored as they are. Each time an agent works on a ticket, that work gets one address. If Google's software has a security flaw, we stop our agents. Within 14 days they run again, on a fixed version or on a small program of our own.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let an AI agent work on a ticket, wait for a person's approval and carry on, without copying ticket text into places it shouldn't be.</td></tr>
+<tr><td><strong>Today</strong></td><td>The agent isn't built. We tested the plan first. Two programs could run the agent, Google's and a small one of our own. Both did the sample work correctly, even when we stopped them half-way. We chose Google's, because then we don't have to maintain it. To get there, the test had to depart from our written plan in two places. The plan refused any message stored as it is, even the agent's own start message. And it gave the agent an address that our message sender doesn't accept, so a manager's approval would never have arrived.</td></tr>
+<tr><td><strong>What's new</strong></td><td>We list the only three messages that may be stored as they are: "start", "wake up" and "finished". They hold record numbers and a few counters, never ticket text. Everything else the agent reads or writes is kept in our own database, and the workflow engine (the system that runs our step-by-step processes) keeps only a note of where to find it. The address of a piece of agent work is now its own record number. Our message sender, the service that passes messages to the workflow engine, already accepts that form.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers</strong> see no change. <strong>Engineers</strong> get a clear list of what may be stored where. <strong>Operators</strong> get the steps in section 4 for a security flaw in Google's software, and a switch that turns off only the agents.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Google's software is joined to our workflow engine by a connector, made by the engine's maker. Until they update it, we can't take newer versions of Google's software, security fixes included. If a flaw is found, we stop our AI agents at once, and they may stand still for up to 14 days. Everything else keeps running, because the agents have their own switch. We haven't measured whether our own program can be ready in 14 days.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test makes the agent ask for one of our tools and hides a customer's name in that request. The name must not appear in the workflow engine's records. When it is finished, a person's approval wakes the right agent, and a count shows that the approved action happened once.</td></tr>
+</table>
+
+<h2>2. What travels as it is, and what doesn't</h2>
+<figure>
+<svg viewBox="0 0 760 250" role="img" aria-label="The workflow sends start to the agent, the message sender sends wake up, and the agent sends finished to the workflow. These three hold ids only. Prompts, answers and tool requests go to our database.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="20" y="30" width="170" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="60">Workflow</text>
+<rect x="20" y="170" width="170" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="200">Message sender</text>
+<rect x="330" y="30" width="130" height="190" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="395" y="130">AI agent</text>
+<rect x="590" y="80" width="150" height="90" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="665" y="130">Our database</text>
+<path d="M190,42 L330,42" stroke="#59636e" fill="none" marker-end="url(#a)"/><text x="260" y="35">start (ids)</text>
+<path d="M330,70 L190,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><text x="260" y="90">finished (ids)</text>
+<path d="M190,195 L330,195" stroke="#59636e" fill="none" marker-end="url(#a)"/><text x="260" y="187">wake up (ids)</text>
+<path d="M460,125 L590,125" stroke="#1a7f37" fill="none" marker-end="url(#a)"/><text x="525" y="100">prompts, answers,</text><text x="525" y="116">tool requests</text>
+</g></svg>
+<figcaption>Left: the three messages stored as they are. Right: everything with text in it.</figcaption>
+</figure>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Name three message types and store everything else in our database</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Allow any message whose values are all ids (what the test used)</td><td><span class="bad">Rejected.</span> It refuses our real wake-up message. It also checks the values but not the labels, and the AI can choose some labels, so it could write text there</td></tr>
+<tr><td>Put the workflow's step into the agent's address</td><td><span class="bad">Rejected.</span> Our message sender would need a looser check, and that check keeps text out of every address</td></tr>
+<tr><td>Change the connector ourselves to lift the version limit</td><td><span class="bad">Rejected.</span> We would have to maintain it</td></tr>
+</table>
+
+<h2>4. If Google's software has a flaw</h2>
+<table>
+<tr><th>When</th><th>What we do</th></tr>
+<tr><td>Our automatic scan finds a flaw that our code can reach</td><td>The 14 days start</td></tr>
+<tr><td>At the same time</td><td>We stop the agents, unless our security reviewer has written down that neither a ticket's text nor an AI answer can trigger the flaw. Agent work waits and nothing is applied. All other workflows keep running</td></tr>
+<tr><td>A fixed version that we can use comes out in time</td><td>We update, and running agents finish on the old version first</td></tr>
+<tr><td>It doesn't</td><td>By day 14, new agent work runs on our own small program, which passed the same tests. The operator ends work that was still waiting, and it is shown as failed</td></tr>
+</table>
+
+<h2>5. What we accept</h2>
+<p>Up to 14 days without our AI agents after a flaw is found. During that time the failing scan also blocks some of our other changes. Our own program exists only as a test version, so we don't know yet whether 14 days are enough to make it ready.</p>
+
+<h2>6. Evidence</h2>
+<ul>
+<li>The test of both programs, on our own workflow server with its real access rules: <code>docs/quality/ai-loop-host-spike.md</code>.</li>
+<li>A check of four messages against today's rule: the real wake-up message was refused, and a label with text in it was accepted. <code>docs/adr/ADR-012/E4/spikes/plain-shapes/report.md</code>.</li>
+<li>Not tested yet: the new rule itself. Its tests come with the tasks that build it.</li>
+</ul>
+<p class="src">Full text: <code>docs/adr/ADR-012-E4-agent-plain-ids-and-adk-ceiling.md</code>. Main decision: <a href="ADR-012-explained.html">ADR-012</a>.</p>
+</main></body></html>
