@@ -200,7 +200,7 @@ func TestOutboundHostNotExported(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-	c, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	c, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
