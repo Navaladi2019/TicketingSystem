@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -39,8 +40,16 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	b := &bench{dir: t.TempDir()}
-	b.Issuer = &Issuer{Now: testNow, OpenLog: OpenLog, Out: &b.out}
+	b.Issuer = NewIssuer(&b.out)
+	b.Now, b.derive = testNow, fastKey
 	return b
+}
+
+// fastKey stands in for pbkdf2Key, which takes seconds under the race detector.
+// keyfile_test.go and cmd/nava-certs test the real one.
+func fastKey(passphrase string, salt []byte) ([]byte, error) {
+	sum := sha256.Sum256(append([]byte(passphrase), salt...))
+	return sum[:], nil
 }
 
 func (b *bench) path(name string) string { return filepath.Join(b.dir, name) }

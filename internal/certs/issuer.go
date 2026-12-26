@@ -34,11 +34,12 @@ type Issuer struct {
 	Now     func() time.Time
 	OpenLog func(path string) (LogFile, error) // OpenLog, except in tests
 	Out     io.Writer                          // what the operator reads
+	derive  deriveKey
 }
 
 // NewIssuer returns an Issuer with the real clock and log.
 func NewIssuer(out io.Writer) *Issuer {
-	return &Issuer{Now: time.Now, OpenLog: OpenLog, Out: out}
+	return &Issuer{Now: time.Now, OpenLog: OpenLog, Out: out, derive: pbkdf2Key}
 }
 
 func (i *Issuer) now() time.Time { return i.Now().UTC().Truncate(time.Second) }
@@ -71,7 +72,7 @@ func (i *Issuer) NewCA(r CARequest) error {
 	if err != nil {
 		return err
 	}
-	encrypted, err := encryptKey(ca.key, r.Passphrase)
+	encrypted, err := encryptKey(i.derive, ca.key, r.Passphrase)
 	if err != nil {
 		return err
 	}
@@ -191,7 +192,7 @@ func (i *Issuer) Sign(r SignRequest) error {
 	if err := checkPassphrase(r.Passphrase); err != nil {
 		return err
 	}
-	ca, err := openAuthority(r.CADir, caCert, s, r.Passphrase)
+	ca, err := i.openAuthority(r.CADir, caCert, s, r.Passphrase)
 	if err != nil {
 		return err
 	}
@@ -306,12 +307,12 @@ func readAuthority(path string) (*x509.Certificate, scope, error) {
 	return cert, s, err
 }
 
-func openAuthority(dir string, cert *x509.Certificate, s scope, passphrase string) (*authority, error) {
+func (i *Issuer) openAuthority(dir string, cert *x509.Certificate, s scope, passphrase string) (*authority, error) {
 	encrypted, err := os.ReadFile(filepath.Join(dir, CAKeyFile)) //nolint:gosec // G304: the CA folder that the operator names
 	if err != nil {
 		return nil, err
 	}
-	key, err := decryptKey(encrypted, passphrase)
+	key, err := decryptKey(i.derive, encrypted, passphrase)
 	if err != nil {
 		return nil, err
 	}

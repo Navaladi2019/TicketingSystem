@@ -2,22 +2,27 @@ package certs
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/pbkdf2"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"io"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestEncryptedKeyFile(t *testing.T) {
 	t.Parallel()
 	key := p256(t)
-	file, err := encryptKey(key, testPassphrase)
+	file, err := encryptKey(fastKey, key, testPassphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := decryptKey(file, testPassphrase)
+	got, err := decryptKey(fastKey, file, testPassphrase)
 	if err != nil || !got.Equal(key) {
 		t.Fatalf("the key didn't come back: %v", err)
 	}
@@ -42,7 +47,7 @@ func TestEncryptedKeyFile(t *testing.T) {
 		}
 	}
 
-	again, err := encryptKey(key, testPassphrase)
+	again, err := encryptKey(fastKey, key, testPassphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,9 +56,46 @@ func TestEncryptedKeyFile(t *testing.T) {
 	}
 }
 
+// This opens the file from its written description alone. If it fails, files
+// that people already keep offline no longer open.
+func TestKeyFileFormat(t *testing.T) {
+	t.Parallel()
+	key := p256(t)
+	issuer := NewIssuer(io.Discard)
+	file, err := encryptKey(issuer.derive, key, testPassphrase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(file)
+	salt, err := hex.DecodeString(block.Headers["Salt"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	aesKey, err := pbkdf2.Key(sha256.New, testPassphrase, salt, 600_000, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aesBlock, err := aes.NewCipher(aesKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gcm, err := cipher.NewGCM(aesBlock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := gcm.Open(nil, block.Bytes[:12], block.Bytes[12:], []byte("nava-certs/v1\n"+block.Headers["Salt"]+"\n600000"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := x509.ParsePKCS8PrivateKey(plain)
+	if err != nil || !key.Equal(got) {
+		t.Errorf("another key came back: %v", err)
+	}
+}
+
 func TestWrongPassphraseAndChangedFileLookTheSame(t *testing.T) {
 	t.Parallel()
-	good, err := encryptKey(p256(t), testPassphrase)
+	good, err := encryptKey(fastKey, p256(t), testPassphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,33 +133,29 @@ func TestWrongPassphraseAndChangedFileLookTheSame(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := decryptKey(file, testPassphrase); !errors.Is(err, ErrKeyFile) || err.Error() != ErrKeyFile.Error() {
+			if _, err := decryptKey(fastKey, file, testPassphrase); !errors.Is(err, ErrKeyFile) || err.Error() != ErrKeyFile.Error() {
 				t.Errorf("error %v, want %v", err, ErrKeyFile)
 			}
 		})
 	}
-	if _, err := decryptKey(good, testPassphrase+"x"); !errors.Is(err, ErrKeyFile) || err.Error() != ErrKeyFile.Error() {
+	if _, err := decryptKey(fastKey, good, testPassphrase+"x"); !errors.Is(err, ErrKeyFile) || err.Error() != ErrKeyFile.Error() {
 		t.Errorf("wrong passphrase: error %v, want %v", err, ErrKeyFile)
 	}
 }
 
-// Two billion iterations would take about ten minutes; a refusal takes none.
+// A changed file must not choose how much work is done.
 func TestIterationCountIsRefusedBeforeWorkStarts(t *testing.T) {
 	t.Parallel()
-	block := &pem.Block{Type: encryptedKeyType, Bytes: make([]byte, 64), Headers: map[string]string{
-		"Version": "1", "Salt": strings.Repeat("0", 32), "Iterations": "2000000000",
-	}}
-	done := make(chan error, 1)
-	go func() {
-		_, err := decryptKey(pem.EncodeToMemory(block), testPassphrase)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if !errors.Is(err, ErrKeyFile) {
-			t.Errorf("error %v", err)
+	for _, iterations := range []string{"1", "599999", "2000000000", ""} {
+		file := pem.EncodeToMemory(&pem.Block{Type: encryptedKeyType, Bytes: make([]byte, 64), Headers: map[string]string{
+			"Version": "1", "Salt": strings.Repeat("0", 32), "Iterations": iterations,
+		}})
+		derive := func(string, []byte) ([]byte, error) {
+			t.Errorf("%q iterations: work started", iterations)
+			return make([]byte, 32), nil
 		}
-	case <-time.After(time.Minute):
-		t.Fatal("still working after a minute")
+		if _, err := decryptKey(derive, file, testPassphrase); !errors.Is(err, ErrKeyFile) {
+			t.Errorf("%q iterations: error %v", iterations, err)
+		}
 	}
 }

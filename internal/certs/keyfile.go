@@ -35,6 +35,14 @@ const (
 // that nobody learns from the message which of the two it was.
 var ErrKeyFile = errors.New("the CA key can't be opened: the passphrase is wrong or the file was changed")
 
+// deriveKey turns a passphrase and a salt into an AES-256 key. It is always
+// pbkdf2Key, except in tests that aren't about the key file: it is slow on purpose.
+type deriveKey func(passphrase string, salt []byte) ([]byte, error)
+
+func pbkdf2Key(passphrase string, salt []byte) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, passphrase, salt, kdfIterations, aesKeyBytes)
+}
+
 func checkPassphrase(passphrase string) error {
 	if utf8.RuneCountInString(passphrase) < minPassphrase {
 		return fmt.Errorf("the passphrase must have at least %d characters", minPassphrase)
@@ -42,7 +50,7 @@ func checkPassphrase(passphrase string) error {
 	return nil
 }
 
-func encryptKey(key *ecdsa.PrivateKey, passphrase string) ([]byte, error) {
+func encryptKey(derive deriveKey, key *ecdsa.PrivateKey, passphrase string) ([]byte, error) {
 	plain, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("encode CA key: %w", err)
@@ -51,7 +59,7 @@ func encryptKey(key *ecdsa.PrivateKey, passphrase string) ([]byte, error) {
 	if _, err := rand.Read(rawSalt); err != nil {
 		return nil, fmt.Errorf("create salt: %w", err)
 	}
-	aead, err := keyCipher(passphrase, rawSalt)
+	aead, err := keyCipher(derive, passphrase, rawSalt)
 	if err != nil {
 		return nil, fmt.Errorf("encrypt CA key: %w", err)
 	}
@@ -65,7 +73,7 @@ func encryptKey(key *ecdsa.PrivateKey, passphrase string) ([]byte, error) {
 	}), nil
 }
 
-func decryptKey(file []byte, passphrase string) (*ecdsa.PrivateKey, error) {
+func decryptKey(derive deriveKey, file []byte, passphrase string) (*ecdsa.PrivateKey, error) {
 	block, _ := pem.Decode(file)
 	// PEM readers skip text around the block and forgive odd line breaks.
 	// Comparing with a fresh encoding refuses every such change.
@@ -81,7 +89,7 @@ func decryptKey(file []byte, passphrase string) (*ecdsa.PrivateKey, error) {
 		block.Headers["Iterations"] != strconv.Itoa(kdfIterations) {
 		return nil, ErrKeyFile
 	}
-	aead, err := keyCipher(passphrase, rawSalt)
+	aead, err := keyCipher(derive, passphrase, rawSalt)
 	if err != nil {
 		return nil, ErrKeyFile
 	}
@@ -102,8 +110,8 @@ func decryptKey(file []byte, passphrase string) (*ecdsa.PrivateKey, error) {
 
 // keyCipher returns AES-256-GCM that puts a random 12-byte nonce before the
 // ciphertext.
-func keyCipher(passphrase string, salt []byte) (cipher.AEAD, error) {
-	key, err := pbkdf2.Key(sha256.New, passphrase, salt, kdfIterations, aesKeyBytes)
+func keyCipher(derive deriveKey, passphrase string, salt []byte) (cipher.AEAD, error) {
+	key, err := derive(passphrase, salt)
 	if err != nil {
 		return nil, err
 	}
