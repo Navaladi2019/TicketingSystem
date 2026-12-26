@@ -290,13 +290,13 @@ encrypted. AR-S31-02 and AR-S31-03 are about the S31 upgrade
 <td><a href="../../../docs/data/entity-versions-org-unit-id-reserved.md#if-the-upgrade-stops-later">entity-versions-org-unit-id-reserved.md</a></td>
 </tr>
 <tr>
-<td>AR-TICK-1479-01 (a compromised <code>nava-onboard</code> reads every customer's name, domains and state)</td>
-<td>🟡 Low</td>
-<td>ADR-016 R1. The list role <code>nava_tenant_list</code> reads them read-only, and nothing else. The process could already onboard and bind tenants.</td>
-<td>Accepted (ADR-016, 2026-12-10)</td>
+<td>AR-TICK-1479-01 (a takeover of <code>nava-onboard</code> reads and changes every customer's data)</td>
+<td>🔴 High</td>
+<td>ADR-016 R1. <strong>Re-rated from Low on 2026-12-26 (TICK-40, RFC-053 F1).</strong> The first entry counted only the list role <code>nava_tenant_list</code>, which reads names, domains and state. The process also holds two secrets that each reach every tenant: (1) the <code>nava_app</code> database password (<code>cmd/nava-onboard/main.go</code>, <code>newBackends</code>): RLS trusts the tenant id the connection sets, so its holder reads and writes any tenant; (2) the <code>nava-onboarding</code> Keycloak secret, which can add a signing key and so make valid tokens for any tenant (AR-030). Needs a takeover of the process first (same trust class as AR-001). No request with a tenant's token was found to reach it, so it is not a tenant-isolation gap.</td>
+<td><strong>Open: the High rating has not been accepted by the owner.</strong> The Low rating was accepted with ADR-016, 2026-12-10</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>It gains a tenant-facing route</td>
-<td><a href="../../../docs/adr/ADR-016-operator-tenant-management.md#risks-and-residuals">ADR-016 Risks</a></td>
+<td>S95 (TICK-1731), which reduces what both secrets reach, ships; <code>nava-onboard</code> gains a tenant-facing route, or its first non-local deployment</td>
+<td><a href="../../../docs/adr/ADR-016-operator-tenant-management.md#risks-and-residuals">ADR-016 Risks</a>; TICK-40; TICK-1731</td>
 </tr>
 </tbody>
 </table>
