@@ -449,6 +449,8 @@
         children:
           - page: adr/adr-023-a1.md
             label: "A1: connections, an app's calls to outside systems"
+          - page: adr/adr-023-e1.md
+            label: "E1: the key again for changed operations"
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
         children:
@@ -456,6 +458,14 @@
             label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
+      - page: adr/adr-026.md
+        label: "ADR-026 Apps platform"
+      - page: adr/adr-027.md
+        label: "ADR-027 Encrypted connections and the outage alert"
+      - page: adr/adr-028.md
+        label: "ADR-028 Environments and customer data"
+      - page: adr/adr-029.md
+        label: "ADR-029 Support access with the customer's approval"
       - page: adr/adr-030.md
         label: "ADR-030 Notifications as a separate product"
     - page: stories/index.md

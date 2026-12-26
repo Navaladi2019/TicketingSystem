@@ -28,7 +28,7 @@ func EstimateTokens(n int) int { return (n + bytesPerToken - 1) / bytesPerToken 
 func (m Message) Size() int {
 	n := len(m.Text) + len(m.ToolCallID)
 	for _, c := range m.ToolCalls {
-		n += len(c.ID) + len(c.Name) + len(c.Arguments)
+		n += len(c.ID) + len(c.Name) + len(c.Arguments) + len(c.ProviderData)
 	}
 	return n
 }
@@ -119,11 +119,27 @@ func (r ChatRequest) CheckResponse(resp ChatResponse) error {
 
 func callsWellFormed(calls []ToolCall) bool {
 	for _, c := range calls {
-		if c.ID == "" || c.Name == "" || !isObject(c.Arguments) {
+		if c.ID == "" || c.Name == "" || !isObject(c.Arguments) ||
+			(!isNull(c.ProviderData) && !isObject(c.ProviderData)) {
 			return false
 		}
 	}
 	return true
+}
+
+// isNull reports whether raw is nothing: empty, or the null a nil
+// json.RawMessage becomes when it is stored as JSON.
+func isNull(raw json.RawMessage) bool {
+	raw = bytes.TrimSpace(raw)
+	return len(raw) == 0 || string(raw) == "null"
+}
+
+// ObjectOrNil returns raw when it is a JSON object, else nil.
+func ObjectOrNil(raw json.RawMessage) json.RawMessage {
+	if !isObject(raw) {
+		return nil
+	}
+	return raw
 }
 
 func isObject(raw json.RawMessage) bool {

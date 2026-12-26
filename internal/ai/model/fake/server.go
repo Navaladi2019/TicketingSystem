@@ -95,9 +95,10 @@ type (
 		ToolCalls  []chatCall `json:"tool_calls,omitempty"`
 	}
 	chatCall struct {
-		ID       string       `json:"id"`
-		Type     string       `json:"type"`
-		Function chatFunction `json:"function"`
+		ID           string          `json:"id"`
+		Type         string          `json:"type"`
+		ExtraContent json.RawMessage `json:"extra_content,omitempty"` // the provider data
+		Function     chatFunction    `json:"function"`
 	}
 	chatFunction struct {
 		Name      string `json:"name"`
@@ -116,7 +117,18 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	req := model.ChatRequest{Model: model.ModelRef{Name: in.Model}}
 	for _, m := range in.Messages {
-		req.Messages = append(req.Messages, model.Message{Role: model.Role(m.Role), Text: m.Content, ToolCallID: m.ToolCallID})
+		msg := model.Message{Role: model.Role(m.Role), Text: m.Content, ToolCallID: m.ToolCallID}
+		for _, c := range m.ToolCalls {
+			if c.ExtraContent != nil && model.ObjectOrNil(c.ExtraContent) == nil {
+				s.script.refuse("extra_content is not an object")
+				writeError(w, http.StatusBadRequest, "unexpected request")
+				return
+			}
+			msg.ToolCalls = append(msg.ToolCalls, model.ToolCall{
+				ID: c.ID, Name: c.Function.Name, Arguments: json.RawMessage(c.Function.Arguments), ProviderData: c.ExtraContent,
+			})
+		}
+		req.Messages = append(req.Messages, msg)
 	}
 	for _, t := range in.Tools {
 		req.Tools = append(req.Tools, model.ToolSpec{Name: t.Function.Name})
@@ -156,7 +168,7 @@ func errorStatus(code model.ErrorCode) (int, bool) {
 func completion(name string, r Reply) any {
 	msg := chatMessage{Role: string(model.RoleAssistant), Content: r.Text}
 	for _, c := range r.ToolCalls {
-		msg.ToolCalls = append(msg.ToolCalls, chatCall{ID: c.ID, Type: "function", Function: chatFunction{Name: c.Name, Arguments: string(c.Arguments)}})
+		msg.ToolCalls = append(msg.ToolCalls, chatCall{ID: c.ID, Type: "function", ExtraContent: model.ObjectOrNil(c.ProviderData), Function: chatFunction{Name: c.Name, Arguments: string(c.Arguments)}})
 	}
 	if r.Error == model.CodeSchema {
 		msg.ToolCalls = []chatCall{{ID: "malformed", Type: "function", Function: chatFunction{Name: "malformed", Arguments: "{"}}}

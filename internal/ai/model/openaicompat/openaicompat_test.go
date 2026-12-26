@@ -143,6 +143,66 @@ func TestRequestOnTheWire(t *testing.T) {
 	}
 }
 
+// extra_content is kept when it is an object. Anything else is no reason to
+// fail the call.
+func TestProviderDataDecoded(t *testing.T) {
+	t.Parallel()
+	for extra, want := range map[string]string{
+		``:                               "",
+		`"extra_content":null,`:          "",
+		`"extra_content":"x",`:           "",
+		`"extra_content":[{"a":1}],`:     "",
+		`"extra_content":7,`:             "",
+		`"extra_content":{"a":{"b":1}},`: `{"a":{"b":1}}`,
+	} {
+		url := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"1",`+extra+`"function":{"name":"t","arguments":"{}"}}]}}]}`)
+		})
+		a, _ := adapter(t)
+		got, err := a.Chat(t.Context(), request(model.OriginInstallation, url))
+		if err != nil || len(got.ToolCalls) != 1 {
+			t.Errorf("%s: %+v, %v; want one call", extra, got, err)
+			continue
+		}
+		if d := got.ToolCalls[0].ProviderData; string(d) != want || (want == "") != (d == nil) {
+			t.Errorf("%s: provider data = %q, want %q", extra, d, want)
+		}
+	}
+}
+
+// Without an object to send, the request has no extra_content at all, so a
+// server that does not know the field sees no change.
+func TestProviderDataOnTheWire(t *testing.T) {
+	t.Parallel()
+	for data, want := range map[string]string{
+		"":            `{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"}`,
+		"null":        `{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"}`,
+		`{ "a" : 1 }`: `{"extra_content":{"a":1},"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"}`,
+	} {
+		var body struct {
+			Messages []struct {
+				ToolCalls []any `json:"tool_calls"`
+			} `json:"messages"`
+		}
+		url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+		})
+		a, _ := adapter(t)
+		req := request(model.OriginInstallation, url)
+		req.Messages = append(req.Messages,
+			model.Message{Role: model.RoleAssistant, ToolCalls: []model.ToolCall{{ID: "c1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)}}},
+			model.Message{Role: model.RoleTool, ToolCallID: "c1", Text: "ok"})
+		if _, err := a.Chat(t.Context(), req); err != nil {
+			t.Errorf("%q: %v", data, err)
+			continue
+		}
+		if got, _ := json.Marshal(body.Messages[1].ToolCalls[0]); string(got) != want {
+			t.Errorf("%q: sent %s, want %s", data, got, want)
+		}
+	}
+}
+
 func TestStatusMapping(t *testing.T) {
 	t.Parallel()
 	for status, c := range map[int]struct {
@@ -210,6 +270,7 @@ func TestBadResponses(t *testing.T) {
 		"trailing data":  {`{"choices":[{"message":{"content":"x"}}]}` + secret, model.CodeUpstream},
 		"wrong type":     {`{"choices":"` + secret + `"}`, model.CodeUpstream},
 		"arguments":      {`{"choices":[{"message":{"tool_calls":[{"id":"1","function":{"name":"t","arguments":"` + secret + `"}}]}}]}`, model.CodeSchema},
+		"provider data":  {`{"choices":[{"message":{"tool_calls":[{"id":"1","extra_content":{"s":"` + secret + `"},"function":{"name":"t","arguments":"["}}]}}]}`, model.CodeSchema},
 		"negative usage": {`{"choices":[{"message":{"content":"x"}}],"usage":{"prompt_tokens":-5,"completion_tokens":1}}`, model.CodeUpstream},
 		"absurd usage":   {`{"choices":[{"message":{"content":"x"}}],"usage":{"prompt_tokens":1,"completion_tokens":9000000000000000000}}`, model.CodeUpstream},
 	} {
@@ -343,8 +404,8 @@ func TestDeadline(t *testing.T) {
 	}
 }
 
+// Not parallel: the port freed by Close could go to another test's server.
 func TestUnreachable(t *testing.T) {
-	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
 	a, _ := adapter(t)

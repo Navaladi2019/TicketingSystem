@@ -74,6 +74,10 @@ func TestErrorKeepsNoCauseText(t *testing.T) {
 	}
 }
 
+func callWithData(data string) []model.ToolCall {
+	return []model.ToolCall{{ID: "1", Name: "t", Arguments: json.RawMessage(`{}`), ProviderData: json.RawMessage(data)}}
+}
+
 func TestValidate(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -93,6 +97,9 @@ func TestValidate(t *testing.T) {
 		"bad call arguments": {func(r *model.ChatRequest) {
 			r.Messages[0].ToolCalls = []model.ToolCall{{ID: "1", Name: "t", Arguments: json.RawMessage(`{`)}}
 		}, model.CodeBadRequest},
+		"provider data":      {func(r *model.ChatRequest) { r.Messages[0].ToolCalls = callWithData(`{"a":1}`) }, ""},
+		"null provider data": {func(r *model.ChatRequest) { r.Messages[0].ToolCalls = callWithData(`null`) }, ""},
+		"bad provider data":  {func(r *model.ChatRequest) { r.Messages[0].ToolCalls = callWithData(`"a"`) }, model.CodeBadRequest},
 		"output at cap":      {func(r *model.ChatRequest) { r.MaxOutputTokens = 4096 }, ""},
 		"output over cap":    {func(r *model.ChatRequest) { r.MaxOutputTokens = 4097 }, model.CodeBadRequest},
 		"negative output":    {func(r *model.ChatRequest) { r.MaxOutputTokens = -1 }, model.CodeBadRequest},
@@ -126,6 +133,9 @@ func TestEstimateInputTokens(t *testing.T) {
 		"text": func(r *model.ChatRequest) { r.Messages = []model.Message{{Role: model.RoleUser, Text: kb}} },
 		"call": func(r *model.ChatRequest) {
 			r.Messages = []model.Message{{ToolCalls: []model.ToolCall{{Arguments: raw}}}}
+		},
+		"provider data": func(r *model.ChatRequest) {
+			r.Messages = []model.Message{{ToolCalls: []model.ToolCall{{ProviderData: raw}}}}
 		},
 		"tool":          func(r *model.ChatRequest) { r.Tools = []model.ToolSpec{{Description: kb}} },
 		"tool schema":   func(r *model.ChatRequest) { r.Tools = []model.ToolSpec{{Parameters: raw}} },

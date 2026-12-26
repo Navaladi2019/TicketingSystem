@@ -116,7 +116,7 @@ func TestTick1422ChangeRequestProblems(t *testing.T) {
 		&authz.InvalidPolicyError{Problems: []authz.Problem{{Pointer: "/rules/policies/0", Rule: authz.RuleValue}}},
 		&entitytypes.MaskConflictError{Format: "f", Field: "note"},
 		&entitytypes.FieldTokenError{Format: "f", Field: "note", Rule: entitytypes.RuleMasked},
-		authz.ErrAIRunNotAccepted, authz.ErrForbidden, authz.ErrApproverNotUser, authz.ErrApproverIsRequester,
+		authz.ErrAIRunNotAccepted, authz.ErrForbidden, authz.ErrApproverNotUser, authz.ErrApproverClient, authz.ErrApproverIsRequester,
 		authz.ErrApproverNotSeparate, authz.ErrRequesterNotUser, authz.ErrRequestExpired, authz.ErrRequestStale,
 		authz.ErrRequestDecided, authz.ErrNotWidening,
 	} {
