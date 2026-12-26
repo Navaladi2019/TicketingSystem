@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-030 explained: notifications as a separate product</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+a{color:var(--acc)}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-030 · issue TICK-478 · builds on RFC-055</span>
+<h1>Notifications become a product of their own</h1>
+<blockquote><strong>The decision.</strong> Notifications become a separate product that any application can call: one program and one PostgreSQL database. The first release sends email and fills an inbox. A speed test must pass before we build the part that decides what is sent when.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Tell people that something happened, by email and in an inbox, from any application. Our ticket platform is only the first one.</td></tr>
+<tr><td><strong>Today</strong></td><td>Our platform can send sign-in codes and nothing else. If a colleague answers a customer’s ticket, the customer hears nothing.</td></tr>
+<tr><td><strong>What’s new</strong></td><td>A separate service with a database of its own. An application gives it a message for a person. The service checks what that person has muted, sends the email, and shows the message in an inbox on the application’s page. We expect it to work because it needs little: PostgreSQL, a database many companies already run, and a mail server.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers and staff:</strong> they get notices and can mute them. <strong>Other applications:</strong> they can use the service without any of our ticket code. <strong>Our operators:</strong> one more service and database to run. <strong>Engineers:</strong> a second product to maintain. The first three ticket emails don’t wait for any of this.</td></tr>
+<tr><td><strong>Risks</strong></td><td>We don’t know its speed yet. In rare cases nobody can tell whether a mail arrived; we then don’t send it again, so a person could miss one. Someone who steals the key for sending could send false notices, but couldn’t read anyone’s inbox.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td>Mid-way, a speed test passes three limits before we build the sending part. At the end, a small example application with none of our code installs the service and sends one message, and its user gets exactly one email and one inbox entry.</td></tr>
+</table>
+
+<h2>2. How it fits together</h2>
+<figure>
+<svg viewBox="0 0 760 250" role="img" aria-label="The ticket platform and another application each hand messages to the notification product. The product sends mail through a mail server and fills an inbox shown in the application."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="30" width="190" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="65">Our ticket platform</text><rect x="10" y="150" width="190" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="185">Any other application</text><rect x="290" y="70" width="200" height="100" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="390" y="108">The notification product</text><text x="390" y="125">one program,</text><text x="390" y="142">one PostgreSQL database</text><rect x="580" y="30" width="170" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="665" y="56.5">Mail server</text><text x="665" y="73.5">sends the email</text><rect x="580" y="150" width="170" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="665" y="176.5">Inbox on the</text><text x="665" y="193.5">application’s own page</text><path d="M200,60 L290,100" fill="none" stroke="#59636e" marker-end="url(#a)"/><text x="290" y="48" font-size="12" fill="#59636e">a message for a person</text><path d="M200,180 L290,140" fill="none" stroke="#59636e" marker-end="url(#a)"/><text x="262" y="205" font-size="12" fill="#59636e">the same way</text><path d="M490,100 L580,60" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M490,140 L580,180" fill="none" stroke="#59636e" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>The product knows nothing about tickets. The application decides who is told and what they may read.</figcaption>
+</figure>
+
+<p>Each person’s text is handed over separately. If two people may see different things, neither can receive the other’s text by mistake.</p>
+<p><strong>Three walls</strong> in the database keep data apart: between applications, between the customers of one application, and between people. The database itself refuses the wrong rows, even if our code forgets to ask for the right ones.</p>
+
+<h2>3. Sending a mail once</h2>
+<figure>
+<svg viewBox="0 0 760 270" role="img" aria-label="What happens to one email: it waits, a worker claims it, saves that the final step is next, then ends the message. The answer decides whether it is accepted, tried again, failed or unknown."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="95" width="110" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="65" y="130">Waiting</text><rect x="170" y="95" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="230" y="121.5">Claimed by</text><text x="230" y="138.5">one worker</text><rect x="340" y="95" width="130" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="405" y="121.5">Saved: “final</text><text x="405" y="138.5">step is next”</text><rect x="560" y="10" width="190" height="44" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="655" y="37">Accepted</text><rect x="560" y="74" width="190" height="44" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="655" y="101">“Not now”: try again</text><rect x="560" y="138" width="190" height="44" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="655" y="165">Refused: failed</text><rect x="560" y="202" width="190" height="50" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="655" y="223.5">No answer: unknown,</text><text x="655" y="240.5">never sent again</text><path d="M120,125 L170,125" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M290,125 L340,125" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M470,115 L560,34" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M470,122 L560,96" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M470,128 L560,158" fill="none" stroke="#59636e" marker-end="url(#a)"/><path d="M470,135 L560,222" fill="none" stroke="#59636e" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>If the claim has run out or the person was deleted, the middle step can’t be saved, and the mail is dropped before it leaves.</figcaption>
+</figure>
+<table>
+<tr><th>The mail server says</th><th>What we do</th><th>Why</th></tr>
+<tr><td>Wrong password, or “no” before a message has begun</td><td><span class="warn">Try again, and raise an alert</span></td><td>The problem is our account, not this mail. Giving up would lose every waiting mail because of one wrong password</td></tr>
+<tr><td>“No” to this message</td><td><span class="bad">Stop: failed</span></td><td>Asking again gives the same answer</td></tr>
+<tr><td>“Not now”</td><td><span class="warn">Try again later</span></td><td>For up to 24 hours, unless the kind of notice says otherwise</td></tr>
+<tr><td>Nothing, after we had finished the message</td><td><span class="warn">Stop: unknown</span></td><td>It may have arrived. Sending again could mean two mails</td></tr>
+</table>
+
+<h2>4. Deleting people and customers</h2>
+<ul>
+<li><strong>Erasing a person</strong> removes their address, id, language, time zone, inbox texts, muted topics and access to the inbox. Waiting mail is cancelled.</li>
+<li><strong>They stay erased.</strong> We keep a scrambled code of their id (a “hash”) as a marker, so that a late message can’t bring them back. A bare record that something was sent, without address or text, stays for 90 days.</li>
+<li><strong>Applications shouldn’t use mail addresses as ids.</strong> Someone who stole the database could test guessed addresses against the marker.</li>
+<li><strong>A delete and a new message at the same moment</strong> wait for each other. A reviewer showed that, without this, a mail could still go out after the delete had reported “nothing left”.</li>
+<li><strong>An order to keep data</strong> (a legal hold) stops deletes, but texts still expire after 30 days. The ticket and its history stay in our platform. What the platform does when it removes a whole customer is in a separate decision, <a href="ADR-022-A2-explained.html">ADR-022-A2</a>.</li>
+</ul>
+
+<h2>5. The speed test that comes first</h2>
+<p>PostgreSQL is a database, not a scheduler (a program that decides what runs when). We use it as one because it saves every installation a second system. The test checks that this holds up. It needs 4 processor cores for at most 2 hours, and the owner gives the time slot.</p>
+<table>
+<tr><th>What we measure</th><th>Limit (95 of 100 cases)</th><th>If missed at 1,000 customers</th></tr>
+<tr><td>One round of looking for work</td><td>50 ms or less</td><td>We try a small helper table. If that misses too, we choose the design again</td></tr>
+<tr><td>Mails handled, without the mail server</td><td>100 a second or more (a rate, not 95 of 100)</td><td>The same</td></tr>
+<tr><td>A small customer’s mail, while a big one sends a million</td><td>Picked up within 5 seconds</td><td>The same</td></tr>
+<tr><td>Opening one page of the inbox</td><td>50 ms or less</td><td>We change how the inbox is stored. The design stays</td></tr>
+</table>
+<p>A miss only at 10,000 customers doesn’t stop the first release. We then publish the limit.</p>
+
+<h2>6. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>A separate service on PostgreSQL only</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Build it into the ticket platform</td><td><span class="bad">Rejected.</span> No other application could use it.</td></tr>
+<tr><td>Build it in the platform’s code and move it out later</td><td><span class="bad">Rejected, the runner-up.</span> Less work at the start, but untangling it later is the expensive part.</td></tr>
+<tr><td>Use Novu, an existing open-source product</td><td><span class="bad">Rejected.</span> It needs two more databases and several services, and our customers’ data would sit outside our own walls. We learn from it, but use neither its name nor its paid code.</td></tr>
+<tr><td>Use Temporal, the workflow engine our platform runs on</td><td><span class="bad">Rejected.</span> Every installation would have to run it, for a short wait and one mail.</td></tr>
+<tr><td>Send again when the answer is unclear</td><td><span class="bad">Rejected.</span> People would get the same mail twice.</td></tr>
+</table>
+
+<h2>7. How it ships</h2>
+<ol>
+<li>A new private repository, the database and its walls. <strong>Coding can’t start until the owner has created the repository.</strong></li>
+<li>The speed test.</li>
+<li>Sending, then the inbox and muting, then deletes and the example application: the first release.</li>
+<li>The ticket platform switches over. Each notice records which way it goes when it is created, so none is sent both ways.</li>
+</ol>
+<p>Collecting several notices into one mail (a digest) comes in the second release. No paid service is needed for either.</p>
+
+<h2>8. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>What would change our mind</th></tr>
+<tr><td>A mail with an unclear outcome may never have arrived</td><td>The inbox still shows the message. Customers who have only email could miss one</td><td>More than 1 in 10,000 mails</td></tr>
+<tr><td>A stolen sending key can send false notices to any customer of the platform</td><td>It can’t read inboxes, sending is capped, and the key can be blocked at once</td><td>An application that can use one key per customer</td></tr>
+<tr><td>Mails wait while our mail password is wrong</td><td>They go out once it is fixed. If nobody reacts within 24 hours, they are lost</td><td>The first such outage</td></tr>
+<tr><td>Someone who leaves keeps the inbox for up to 10 minutes</td><td>Our platform can also switch the person off, which ends it at once</td><td>A customer needs less</td></tr>
+<tr><td>During a legal hold, the proof that a notice was sent expires after 90 days</td><td>The ticket and its history stay</td><td>A hold needs that proof</td></tr>
+<tr><td>After restoring a backup, erased people are back until the operator follows the guide</td><td>A command stops all sending until that is done</td><td>The first restore</td></tr>
+<tr><td>One more product to run and repair</td><td>That is the price of using it anywhere</td><td>No second application a year after the first release</td></tr>
+</table>
+
+<h2>9. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Customers and applications can’t see each other’s rows</td><td>Tests on PostgreSQL 16. The first draft had a gap, which a reviewer found</td><td><span class="good">Yes, after the fix</span></td></tr>
+<tr><td>A worker whose claim has run out can’t send</td><td>Test on PostgreSQL 16.10, repeated by a reviewer</td><td><span class="good">Yes</span></td></tr>
+<tr><td>No mail leaves before the final step</td><td>Test of the Go mail library by the Technical Architect</td><td><span class="good">Yes</span></td></tr>
+<tr><td>An erased person stays erased</td><td>Test with two things happening at once, in all orders</td><td><span class="good">Yes</span></td></tr>
+<tr><td>A recalled ticket or deleted customer gets no late mail</td><td>The same</td><td><span class="warn">Only with the lock</span> that this decision now requires. A test in the first release must prove it</td></tr>
+<tr><td>It is fast enough</td><td>Not measured</td><td><span class="warn">Unknown</span> until the speed test</td></tr>
+<tr><td>Everything works together</td><td>Nothing is built</td><td><span class="warn">Not yet</span></td></tr>
+</table>
+<p class="src">Normative text: <a href="ADR-030-notification-product.md">ADR-030-notification-product.md</a>. Proposal: <a href="ADR-030/rfc/RFC-055-notification-product.md">RFC-055</a>. Reviews: <code>docs/adr/ADR-030/critique/</code>. Tests: <a href="ADR-030/spikes/README.md">spikes</a>.</p>
+</main></body></html>

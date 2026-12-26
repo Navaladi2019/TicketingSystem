@@ -1,0 +1,138 @@
+PostgreSQL 16.10, throwaway container, 1 CPU, 1 GB. No timings. F1 and R3/R4 here are superseded by the second run below (fillfactor was not copied; start order depended on docker exec).
+##### RFC-053-data-check.sql
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+== F1 HOT updates, claimed to committing, 1000 rows: n_tup_upd | n_tup_hot_upd
+
+
+d_fin|1000|0
+d_state|1000|0
+== F2 scheduler role whose SELECT policy covers active rows only tries to finish a row
+1|1
+claim by sched:
+claimed|1
+finish by sched:
+ERROR:  new row violates row-level security policy for table "d_fin"
+finish by tenant role:
+1|1
+accepted
+== F3 claim plans as sched with RLS. 1 tenant with 10000 due rows, 2000 tenants with 1 row due in the FUTURE, 1 tenant with 1 due row
+-- F3a oldest first over all tenants, LIMIT 100: rows per tenant
+1|100
+-- F3b loose scan per tenant, 2 each: rows per tenant
+1|1002
+1|1003
+5000|13002
+Nested Loop (actual rows=3 loops=1)
+  Buffers: shared hit=8032
+  CTE t
+    ->  Recursive Union (actual rows=2002 loops=1)
+          Buffers: shared hit=4020
+          ->  Limit (actual rows=1 loops=1)
+                Buffers: shared hit=3
+                ->  Index Only Scan using d_fin_due on d_fin (actual rows=1 loops=1)
+                      Heap Fetches: 0
+                      Buffers: shared hit=3
+          ->  Nested Loop (actual rows=1 loops=2002)
+                Buffers: shared hit=4017
+                ->  WorkTable Scan on t t_1 (actual rows=1 loops=2002)
+                ->  Limit (actual rows=1 loops=2002)
+                      Buffers: shared hit=4017
+                      ->  Index Only Scan using d_fin_due on d_fin d_1 (actual rows=1 loops=2002)
+                            Index Cond: (ROW(app_id, tenant_id) > ROW(t_1.app_id, t_1.tenant_id))
+                            Heap Fetches: 0
+                            Buffers: shared hit=4017
+  ->  CTE Scan on t (actual rows=2002 loops=1)
+        Buffers: shared hit=4020
+  ->  Subquery Scan on p (actual rows=0 loops=2002)
+        Buffers: shared hit=4012
+        ->  Limit (actual rows=0 loops=2002)
+              Buffers: shared hit=4012
+              ->  LockRows (actual rows=0 loops=2002)
+                    Buffers: shared hit=4012
+                    ->  Index Scan using d_fin_due on d_fin d (actual rows=0 loops=2002)
+                          Index Cond: ((app_id = t.app_id) AND (tenant_id = t.tenant_id) AND (due_at <= now()))
+                          Filter: ((finished_at IS NULL) AND (finished_at IS NULL))
+                          Buffers: shared hit=4006
+-- F3c same poll, the 2000 future tenants removed
+Nested Loop (actual rows=3 loops=1)
+  Buffers: shared hit=21
+  CTE t
+    ->  Recursive Union (actual rows=2 loops=1)
+          Buffers: shared hit=9
+          ->  Limit (actual rows=1 loops=1)
+                Buffers: shared hit=3
+                ->  Index Only Scan using d_fin_due on d_fin (actual rows=1 loops=1)
+                      Heap Fetches: 0
+                      Buffers: shared hit=3
+          ->  Nested Loop (actual rows=0 loops=2)
+                Buffers: shared hit=6
+                ->  WorkTable Scan on t t_1 (actual rows=1 loops=2)
+                ->  Limit (actual rows=0 loops=2)
+                      Buffers: shared hit=6
+                      ->  Index Only Scan using d_fin_due on d_fin d_1 (actual rows=0 loops=2)
+                            Index Cond: (ROW(app_id, tenant_id) > ROW(t_1.app_id, t_1.tenant_id))
+                            Heap Fetches: 0
+                            Buffers: shared hit=6
+  ->  CTE Scan on t (actual rows=2 loops=1)
+        Buffers: shared hit=9
+  ->  Subquery Scan on p (actual rows=2 loops=2)
+        Buffers: shared hit=12
+        ->  Limit (actual rows=2 loops=2)
+              Buffers: shared hit=12
+              ->  LockRows (actual rows=2 loops=2)
+                    Buffers: shared hit=12
+                    ->  Index Scan using d_fin_due on d_fin d (actual rows=2 loops=2)
+                          Index Cond: ((app_id = t.app_id) AND (tenant_id = t.tenant_id) AND (due_at <= now()))
+                          Filter: ((finished_at IS NULL) AND (finished_at IS NULL))
+                          Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=42
+== F4 sizes, 50000 notifications, one mail delivery each, all finished, uuid event ids: bytes per row
+d_fin|101
+d_fin_app_id_tenant_id_notification_id_channel_key|85
+d_fin_due|0
+d_fin_pkey|69
+notification|109
+notification_app_id_tenant_id_event_id_subscriber_id_key|111
+notification_pkey|69
+##### RFC-053-data-races.sh
+== R1 same event twice at once, people in opposite order
+B: ERROR:  deadlock detected
+B: DETAIL:  Process 102 waits for ShareLock on transaction 772; blocked by process 95.
+B: Process 95 waits for ShareLock on transaction 773; blocked by process 102.
+B: HINT:  See server log for query details.
+B: CONTEXT:  while inserting index tuple (0,1) in relation "n"
+A: 
+== R2 same, both sorted
+A: 
+A: ok
+B: ok
+== R3 RFC's add (ON CONFLICT DO UPDATE): second add with lock_timeout 500ms while first is open
+second: 1
+== R4 add with FOR SHARE: second add same conditions, then a close
+2
+second add not blocked
+close reads|n1,n2
+== R5 add waiting behind a close: rows found (0 = must open a new batch)
+0
+##### RFC-053-data-check-locks.sh
+== F1 claimed to committing: updates, of which HOT
+
+
+d_fin|250|250
+d_state|250|0
+== F1b same update that also moves due_at
+
+
+d_fin|500|250
+== R3 RFC add: second add while the first is open
+holder active: 1
+ERROR:  canceling statement due to lock timeout
+CONTEXT:  while inserting index tuple (0,1) in relation "b"
+== R4 FOR SHARE add: second add, then close, while the first is open
+holder active: 1
+2
+second add not blocked
+ERROR:  canceling statement due to lock timeout
+CONTEXT:  while updating tuple (0,2) in relation "b"
+close waited, reads n1,n2
