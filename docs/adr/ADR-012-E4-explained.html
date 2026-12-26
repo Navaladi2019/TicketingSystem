@@ -23,19 +23,19 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E4 · issue TICK-1339 · corrects ADR-012</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E4 · issue TICK-1339 · corrects ADR-012</span>
 <h1>How our AI agent gets its messages, and what we do if its software has a flaw</h1>
-<blockquote><strong>The decision.</strong> We build our AI agent on Google's agent software, as planned. Three small messages, which hold only ids, may be stored as they are. Each piece of agent work gets one address. If a security flaw in Google's software can't be fixed in 14 days, we switch to a small program of our own.</blockquote>
+<blockquote><strong>The decision.</strong> We build our AI agent on Google's Agent Development Kit, as planned. Three small messages, which hold record numbers and no ticket text, may be stored as they are. Each time an agent works on a ticket, that work gets one address. If Google's software has a security flaw, we stop our agents. Within 14 days they run again, on a fixed version or on a small program of our own.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Let an AI agent work on a ticket, wait for a person's approval and carry on, without copying ticket text into places it shouldn't be.</td></tr>
-<tr><td><strong>Today</strong></td><td>The agent isn't built. We tested the plan first. Two programs could run the agent, Google's and a small one of our own. Both passed, and Google's was chosen. The test also showed that our plan was too strict: it would have refused the agent's own start message, and a manager's approval would never have reached it.</td></tr>
-<tr><td><strong>What's new</strong></td><td>We list the only three messages that may be stored as they are: "start", "wake up" and "finished". They hold ids and a few small numbers, never ticket text. Everything else the agent reads or writes is kept in our own database, and the workflow engine (the system that runs our step-by-step processes) keeps only a pointer to it. Each piece of agent work gets one address, in the form our message sender already accepts.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Customers</strong> see no change. <strong>Engineers</strong> get a rule they can build. <strong>Operators</strong> get written steps for a security flaw in Google's software.</td></tr>
-<tr><td><strong>Risks</strong></td><td>We can't take newer versions of Google's software until the company that makes our workflow engine updates its connector. If a flaw is found, it could stay for up to 14 days. If a ticket's text could trigger the flaw, we stop the agents at once instead of waiting. The 14 days are an estimate.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, a test sends the agent a tool request with a customer's name hidden in it, and the name must not appear in the workflow engine's records. At the end, a real approval wakes the right agent, and the approved action happens exactly once.</td></tr>
+<tr><td><strong>Today</strong></td><td>The agent isn't built. We tested the plan first. Two programs could run the agent, Google's and a small one of our own. Both did the sample work correctly, even when we stopped them half-way. We chose Google's, because then we don't have to maintain it. To get there, the test had to depart from our written plan in two places. The plan refused any message stored as it is, even the agent's own start message. And it gave the agent an address that our message sender doesn't accept, so a manager's approval would never have arrived.</td></tr>
+<tr><td><strong>What's new</strong></td><td>We list the only three messages that may be stored as they are: "start", "wake up" and "finished". They hold record numbers and a few counters, never ticket text. Everything else the agent reads or writes is kept in our own database, and the workflow engine (the system that runs our step-by-step processes) keeps only a note of where to find it. The address of a piece of agent work is now its own record number. Our message sender, the service that passes messages to the workflow engine, already accepts that form.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers</strong> see no change. <strong>Engineers</strong> get a clear list of what may be stored where. <strong>Operators</strong> get the steps in section 4 for a security flaw in Google's software, and a switch that turns off only the agents.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Google's software is joined to our workflow engine by a connector, made by the engine's maker. Until they update it, we can't take newer versions of Google's software, security fixes included. If a flaw is found, we stop our AI agents at once, and they may stand still for up to 14 days. Everything else keeps running, because the agents have their own switch. We haven't measured whether our own program can be ready in 14 days.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test makes the agent ask for one of our tools and hides a customer's name in that request. The name must not appear in the workflow engine's records. When it is finished, a person's approval wakes the right agent, and a count shows that the approved action happened once.</td></tr>
 </table>
 
 <h2>2. What travels as it is, and what doesn't</h2>
@@ -68,13 +68,13 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>When</th><th>What we do</th></tr>
 <tr><td>Our automatic scan finds a flaw that our code can reach</td><td>The 14 days start</td></tr>
-<tr><td>A ticket's text or an AI answer could trigger it</td><td>We stop the agents at once. Their work waits, and nothing is applied</td></tr>
+<tr><td>At the same time</td><td>We stop the agents, unless our security reviewer has written down that neither a ticket's text nor an AI answer can trigger the flaw. Agent work waits and nothing is applied. All other workflows keep running</td></tr>
 <tr><td>A fixed version that we can use comes out in time</td><td>We update, and running agents finish on the old version first</td></tr>
-<tr><td>It doesn't</td><td>New agent work runs on our own small program, which passed the same tests</td></tr>
+<tr><td>It doesn't</td><td>By day 14, new agent work runs on our own small program, which passed the same tests. The operator ends work that was still waiting, and it is shown as failed</td></tr>
 </table>
 
 <h2>5. What we accept</h2>
-<p>Up to 14 days with a known flaw that ticket text can't reach. During that time the failing scan also blocks some of our other changes. Our own program exists only as a test version, so the time to make it ready is an estimate.</p>
+<p>Up to 14 days without our AI agents after a flaw is found. During that time the failing scan also blocks some of our other changes. Our own program exists only as a test version, so we don't know yet whether 14 days are enough to make it ready.</p>
 
 <h2>6. Evidence</h2>
 <ul>

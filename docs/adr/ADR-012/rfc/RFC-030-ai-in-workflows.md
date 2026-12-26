@@ -27,7 +27,7 @@ author: Solution Architect
 
 **Codes used below:** I1–I9 = ADR-001 invariants. A.2 = ADR-001 Annex A.2 (Temporal path). D27 = ADR-011's inbound-caller rule. A2A = Agent2Agent protocol. MCP = Model Context Protocol. SEC-Bn / TA-Bn = round-1 blocking findings by Security and by the Technical Architect; SEC-Nn / TA-Nn their non-blocking notes. SP-n spikes, CI-n tests, Q-n open questions.
 
-> **Corrected by [ADR-012-E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (PROPOSED 2026-12-26):** D3-ADK (1) and (2), D37 (1) and (5), and R7. Where they differ, E4 wins.
+> **Corrected by [ADR-012-E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26):** D3-ADK (1) and (2), D37 (1) and (5), and R7. Where they differ, E4 wins.
 
 ## 1. Summary
 
@@ -228,7 +228,7 @@ All tables are tenant tables with RLS and FORCE, `tenant_id` leading every prima
 | R4 | Injection can still steer an `act` agent within its subject scope and non-leaving actions | Security reviewer | Any CI-7 failure |
 | R5 | A leaked run token works until the run closes (at most 30 days), limited to its subject, tools and attempt | Security reviewer | Any token-leak incident; then sender-constrained (mTLS) tokens |
 | R6 | A2A moves; the adapter pins a version | Technical Lead | Next A2A major release |
-| R7 | With ADK: every pin bump is a workflow definition change, needs a per-pin queue, a D9 policy PR, a replay gate and a drain of up to 30 days; while a module is `v0.x`, every bump counts as minor. With the fallback: we maintain our own loop. **The ceiling ([E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md), PROPOSED):** the integration caps ADK: `googleadk v1.0.0` builds only with `adk/v2` ≤ v2.8.0. If a security advisory hits an ADK package we import and no compatible integration release exists within the advisory's fix window, we switch to the D3 loop (`loophost` from SP-0). | Technical Lead | Each ADK pin bump; SP-0 result |
+| R7 | With ADK: every pin bump is a workflow definition change, needs a per-pin queue, a D9 policy PR, a replay gate and a drain of up to 30 days; while a module is `v0.x`, every bump counts as minor. With the fallback: we maintain our own loop. **The ceiling ([E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md)):** the integration caps ADK: `googleadk v1.0.0` builds only with `adk/v2` ≤ v2.8.0. If a security advisory hits an ADK package we import and no compatible integration release exists within the advisory's fix window, we switch to the D3 loop (`loophost` from SP-0). | Technical Lead | Each ADK pin bump; SP-0 result |
 | R8 | An agent that cannot use any D27 scheme is poll-only, so its completion is seen up to 15 min late | Solution Architect | A tenant needs faster completion from such an agent |
 
 ## 8. Invariants

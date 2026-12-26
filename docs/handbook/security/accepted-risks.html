@@ -2680,6 +2680,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A config scope can change who has access</td>
 <td><a href="../../../docs/adr/ADR-005-A1-app-principal-contract.md#residual">ADR-005-A1</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1339-01 (E4-R1, ADK can't be updated above v2.8.0)</td>
+<td>🟡 Low †</td>
+<td><code>googleadk v1.0.0</code> builds only with <code>adk/v2</code> up to v2.8.0. When <code>govulncheck</code> finds a flaw there, that version's worker is stopped and agent steps wait for up to 14 days, until a fixed version or our own loop runs. If Security has confirmed in writing that the flaw can't be reached, agents run on with it. That the fallback can be ready in 14 days is an estimate. Not built yet (TICK-1354).</td>
+<td>Accepted with ADR-012-E4 (ACCEPTED 2026-12-26, TICK-1339)</td>
+<td>Technical Lead</td>
+<td>A <code>govulncheck</code> finding in ADK, or a <code>googleadk</code> release with temporalio/ai-integrations#745</td>
+<td><a href="../../../docs/adr/ADR-012-E4-agent-plain-ids-and-adk-ceiling.md#residual">ADR-012-E4</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -2689,7 +2698,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 6afb51b82495 (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 9212f462d30e (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
