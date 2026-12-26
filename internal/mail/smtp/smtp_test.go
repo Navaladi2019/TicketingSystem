@@ -23,6 +23,22 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/mail/smtp"
 )
 
+// Replies of a scripted relay that are no reply: it says nothing more, or
+// closes the connection.
+const (
+	silent = "silent"
+	drop   = "drop"
+)
+
+// What the relay puts on lines when a message ends, and when the connection
+// ends inside one.
+const (
+	ended   = "<message ended>"
+	cutOff  = "<connection ended inside the message>"
+	inBody  = "body" // the refuse key for the message text
+	greeted = "greeting"
+)
+
 // relay is a scripted SMTP server for one connection. refuse maps a command to
 // the reply it gets instead of success, "." being the end of the message. It sends what it was told on lines and
 // the message on data.
@@ -39,54 +55,79 @@ func relay(t *testing.T, refuse map[string]string) (addr string, data chan strin
 		if err != nil {
 			return
 		}
-		defer func() { _ = c.Close() }()
-		r := bufio.NewReader(c)
-		say := func(s string) { _, _ = io.WriteString(c, s+"\r\n") }
-		say("220 relay.example")
-		for {
-			line, err := r.ReadString('\n')
-			if err != nil {
-				return
-			}
-			line = strings.TrimRight(line, "\r\n")
-			lines <- line
-			verb, _, _ := strings.Cut(line, " ")
-			verb, _, _ = strings.Cut(verb, ":")
-			if reply, ok := refuse[verb]; ok {
-				say(reply)
-				continue
-			}
-			switch verb {
-			case "EHLO":
-				say("250 relay.example")
-			case "DATA":
-				say("354 go on")
-				var b strings.Builder
-				for {
-					l, err := r.ReadString('\n')
-					if err != nil {
-						return
-					}
-					if l == ".\r\n" {
-						break
-					}
-					b.WriteString(strings.TrimPrefix(l, ".")) // undo dot-stuffing
-				}
-				if reply, ok := refuse["."]; ok {
-					say(reply)
-					continue
-				}
-				data <- b.String()
-				say("250 taken")
-			case "QUIT":
-				say("221 bye")
-				return
-			default:
-				say("250 ok")
-			}
-		}
+		serve(c, refuse, data, lines)
 	}()
 	return l.Addr().String(), data, lines
+}
+
+// serve is relay's side of one connection.
+func serve(c net.Conn, refuse map[string]string, data, lines chan string) {
+	defer func() { _ = c.Close() }()
+	r := bufio.NewReader(c)
+	// say answers a step, and is false when the connection is over.
+	say := func(step, reply string) bool {
+		if instead, ok := refuse[step]; ok {
+			reply = instead
+		}
+		switch reply {
+		case silent:
+			_, _ = io.Copy(io.Discard, r)
+			return false
+		case drop:
+			return false
+		}
+		_, err := io.WriteString(c, reply+"\r\n")
+		return err == nil
+	}
+	if !say(greeted, "220 relay.example") {
+		return
+	}
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		line = strings.TrimRight(line, "\r\n")
+		lines <- line
+		verb, _, _ := strings.Cut(line, " ")
+		verb, _, _ = strings.Cut(verb, ":")
+		if _, ok := refuse[verb]; ok || verb != "DATA" {
+			reply := "250 ok"
+			if verb == "QUIT" {
+				reply = "221 bye"
+			}
+			if !say(verb, reply) || verb == "QUIT" {
+				return
+			}
+			continue
+		}
+		if !say(verb, "354 go on") {
+			return
+		}
+		if _, ok := refuse[inBody]; ok {
+			say(inBody, "")
+			return
+		}
+		var b strings.Builder
+		for {
+			l, err := r.ReadString('\n')
+			if err != nil {
+				lines <- cutOff
+				return
+			}
+			if l == ".\r\n" {
+				break
+			}
+			b.WriteString(strings.TrimPrefix(l, ".")) // undo dot-stuffing
+		}
+		lines <- ended
+		if _, ok := refuse["."]; !ok {
+			data <- b.String()
+		}
+		if !say(".", "250 taken") {
+			return
+		}
+	}
 }
 
 func sender(t *testing.T, addr, tls string) *smtp.Sender {
