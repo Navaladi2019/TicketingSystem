@@ -86,7 +86,7 @@ In the Temporal SDK (v1.49.0, our pin), a converter that returns an error while 
 
 Without (c), a stopped agent wouldn't end quietly. Its activity would answer `nava.RunClosed`, but the SDK would panic while encoding that, and the workflow would hear nothing until the activity's timeout ([check](ADR-012/E6/spikes/missing-key/README.md)). A **read** with a missing key follows E1-6: on an ended run, the converter reports "run ended" and the workflow ends without an alert; on an open run, it fails closed with the alert.
 
-The purge policies and column grants that passed the check are in [`schema.sql.txt`](ADR-012/E6/spikes/run-key/schema.sql.txt).
+The purge policies and column grants that passed the check are in [the check's schema](ADR-012/E6/spikes/run-key/README.md#schema).
 
 ```mermaid
 sequenceDiagram
