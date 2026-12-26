@@ -1,11 +1,41 @@
---- a/claimcheck/claimcheck.go
-+++ b/claimcheck/claimcheck.go
-@@ -8,10 +8,12 @@
- 	"encoding/json"
- 	"errors"
- 	"fmt"
-+	"log/slog"
- 	"strings"
+diff --git a/internal/workerguard/results.go b/internal/workerguard/results.go
+index 7767a983..dd24aac2 100644
+--- a/internal/workerguard/results.go
++++ b/internal/workerguard/results.go
+@@ -31,6 +31,12 @@ const ErrTypeOpaque = "nava.Opaque"
+ // canceledMessage is the message the SDK gives a cancel error with none set.
+ const canceledMessage = "canceled"
+ 
++// ErrTypeRunClosed: an activity found its run ended (ADR-024 D11).
++const ErrTypeRunClosed = "nava.RunClosed"
++
++// RunClosedMessage is its one message.
++const RunClosedMessage = "run closed"
++
+ const opaqueMessage = "error withheld from the history; the worker log has its shape"
+ 
+ // sideEffectDenied is what a denied SideEffect records in its marker instead
+@@ -114,7 +120,7 @@ func failureTypeAllowed(t string) bool {
+ 	switch t {
+ 	case ErrTypeTenantGuard, ErrTypeWorkflowRef, ErrTypeWorkflowRejected,
+ 		ErrTypeAuditSealUnsealable, ErrTypeAuditSealHeadNotFound,
+-		ErrTypeTenantSuspended:
++		ErrTypeTenantSuspended, ErrTypeRunClosed:
+ 		return true
+ 	}
+ 	return false
+@@ -130,6 +136,8 @@ func failureMessageAllowed(app *temporal.ApplicationError) bool {
+ 		return rejectionMessageOK(app.Message())
+ 	case ErrTypeTenantSuspended:
+ 		return app.Message() == tenantSuspendedMessage
++	case ErrTypeRunClosed:
++		return app.Message() == RunClosedMessage
+ 	}
+ 	return true
+ }
+--- a/internal/ai/spike/claimcheck/claimcheck.go
++++ b/internal/ai/spike/claimcheck/claimcheck.go
+@@ -12,6 +12,7 @@
  	"time"
  
  	"github.com/google/uuid"
@@ -13,17 +43,17 @@
  	commonpb "go.temporal.io/api/common/v1"
  	failurepb "go.temporal.io/api/failure/v1"
  	"go.temporal.io/sdk/activity"
-@@ -34,6 +36,9 @@
+@@ -34,6 +35,9 @@
  // history as a workflow task failure.
  var ErrClaimCheck = errors.New("nava.ClaimCheck: payload refused")
  
-+// ErrRunEnded means the run's row is closed and its text is deleted.
++// ErrRunEnded means the run's row is closed.
 +var ErrRunEnded = errors.New("nava.RunEnded")
 +
  // StoreTimeout bounds one store or load, below the workflow task timeout.
  const StoreTimeout = 5 * time.Second
  
-@@ -63,6 +68,7 @@
+@@ -63,6 +67,7 @@
  	tenant uuid.UUID // uuid.Nil in an agent context means no verified header
  	inWF   bool
  	latch  *Latch // workflow side only; nil while the run's own input is decoded
@@ -31,7 +61,7 @@
  }
  
  var (
-@@ -77,7 +83,7 @@
+@@ -77,7 +82,7 @@
  
  func (c *Converter) with(workflowType, workflowID string, header any) *Converter {
  	d := *c
@@ -40,24 +70,55 @@
  	// The header is the tenant (D37 (2)); the id must agree with it. This runs
  	// before the guard: the SDK decodes inputs ahead of the interceptors.
  	if h, ok := header.(uuid.UUID); ok {
-@@ -196,6 +202,14 @@
+@@ -195,6 +200,14 @@
+ 	ctx, cancel := context.WithTimeout(context.Background(), StoreTimeout)
  	defer cancel()
  	enc, data, err := c.db.LoadPayload(ctx, c.tenant, r.sum())
- 	if err != nil {
-+		// E1-6: a missing blob of a run that has ended ends the workflow.
-+		if errors.Is(err, pgx.ErrNoRows) && c.latch != nil {
-+			if r, e := c.db.RunOf(ctx, c.tenant, c.wfID); e == nil && r.Status != "running" {
-+				slog.Info("run has ended, blob gone")
-+				c.latch.ended = true
-+				return ErrRunEnded
-+			}
++	if errors.Is(err, pgx.ErrNoRows) && c.inWF && c.ended(ctx) {
++		if c.latch != nil {
++			c.latch.ended = true
 +		}
++		// With no latch this is the run's input: the returned error fails the
++		// workflow for good, before any of our code runs.
++		return ErrRunEnded
++	}
+ 	if err != nil {
  		return c.refuse("blob missing or store unavailable")
  	}
- 	if rows.PayloadHash(enc, data) != r.sum() {
---- a/claimcheck/worker.go
-+++ b/claimcheck/worker.go
-@@ -65,6 +65,7 @@
+@@ -208,6 +221,16 @@
+ 	return nil
+ }
+ 
++// ended reports whether this run's own row (its id ends the workflow id) is closed.
++func (c *Converter) ended(ctx context.Context) bool {
++	run, err := uuid.Parse(c.wfID[strings.LastIndexByte(c.wfID, ':')+1:])
++	if err != nil {
++		return false
++	}
++	ended, err := c.db.Ended(ctx, c.tenant, run)
++	return err == nil && ended
++}
++
+ // ToPayloads implements converter.DataConverter.
+ func (c *Converter) ToPayloads(vs ...any) (*commonpb.Payloads, error) {
+ 	if !c.agent {
+--- a/internal/ai/spike/claimcheck/worker.go
++++ b/internal/ai/spike/claimcheck/worker.go
+@@ -2,11 +2,13 @@
+ 
+ import (
+ 	"context"
++	"errors"
+ 
+ 	"github.com/google/uuid"
+ 	commonpb "go.temporal.io/api/common/v1"
+ 	"go.temporal.io/sdk/converter"
+ 	"go.temporal.io/sdk/interceptor"
++	"go.temporal.io/sdk/temporal"
+ 	"go.temporal.io/sdk/workflow"
+ 
+ 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+@@ -65,6 +67,7 @@
  // alone does not fail the task.
  type Latch struct {
  	err     error
@@ -65,32 +126,122 @@
  	Disable bool // a test shows what happens without it
  }
  
-@@ -76,6 +77,9 @@
+@@ -97,13 +100,29 @@
+ 	return a
+ }
  
- // Check panics if the converter has refused a payload in this workflow.
- func (l *Latch) Check() {
-+	if l.ended {
-+		panic(ErrRunEnded)
++func runClosed() error {
++	return temporal.NewNonRetryableApplicationError(workerguard.RunClosedMessage, workerguard.ErrTypeRunClosed, nil)
++}
++
+ type activityIn struct {
+ 	interceptor.ActivityInboundInterceptorBase
+ 	c *Converter
+ }
+ 
+ func (a *activityIn) ExecuteActivity(ctx context.Context, in *interceptor.ExecuteActivityInput) (any, error) {
++	// Every activity of an ended run stops here, the add-on's model call too.
++	// A write still checks its run's row in its own transaction.
++	if c := a.c.WithContext(ctx).(*Converter); c.agent && c.ended(ctx) {
++		return nil, runClosed()
 +	}
- 	if l.err != nil && !l.Disable {
- 		panic(l.err)
+ 	res, err := a.Next.ExecuteActivity(ctx, in)
++	// The run ended meanwhile: the add-on wraps the error, so take it out.
++	var app *temporal.ApplicationError
++	for e := err; errors.As(e, &app); e = app.Unwrap() {
++		if app.Type() == workerguard.ErrTypeRunClosed {
++			return nil, runClosed()
++		}
++	}
+ 	if err != nil || res == nil {
+ 		return res, err
  	}
-@@ -130,7 +134,17 @@
+@@ -130,7 +149,21 @@
  }
  
  func (w *workflowIn) ExecuteWorkflow(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (any, error) {
 -	res, err := w.Next.ExecuteWorkflow(workflow.WithValue(ctx, latchKey{}, w.latch), in)
-+	return w.run(ctx, in)
-+}
-+
-+func (w *workflowIn) run(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (res any, err error) {
-+	defer func() {
-+		if w.latch.ended {
-+			_ = recover()
-+			res, err = nil, nil
-+		}
-+	}()
-+	res, err = w.Next.ExecuteWorkflow(workflow.WithValue(ctx, latchKey{}, w.latch), in)
++	// The workflow runs beside the root, so that the root can end it even if
++	// it blocks after the error.
++	var res any
++	var err error
++	done := false
++	workflow.Go(ctx, func(ctx workflow.Context) {
++		res, err = w.Next.ExecuteWorkflow(workflow.WithValue(ctx, latchKey{}, w.latch), in)
++		done = true
++	})
++	if aerr := workflow.Await(ctx, func() bool { return done || w.latch.ended }); aerr != nil && !done && !w.latch.ended {
++		return nil, aerr
++	}
++	if w.latch.ended {
++		return nil, nil
++	}
  	w.latch.Check()
  	return res, err
  }
+@@ -179,7 +212,14 @@
+ }
+ 
+ func (o *workflowOut) ExecuteActivity(ctx workflow.Context, name string, args ...any) workflow.Future {
+-	return o.Next.ExecuteActivity(ctx, name, o.encode(ctx, args)...)
++	f := o.Next.ExecuteActivity(ctx, name, o.encode(ctx, args)...)
++	workflow.Go(ctx, func(ctx workflow.Context) {
++		var app *temporal.ApplicationError
++		if err := f.Get(ctx, nil); errors.As(err, &app) && app.Type() == workerguard.ErrTypeRunClosed {
++			o.latch.ended = true
++		}
++	})
++	return f
+ }
+ 
+ func (o *workflowOut) NewContinueAsNewError(ctx workflow.Context, wfn any, args ...any) error {
+--- a/internal/ai/spike/adkhost/adkhost.go
++++ b/internal/ai/spike/adkhost/adkhost.go
+@@ -310,6 +310,9 @@
+ 		return t, rows.Run{}, errors.New("no tenant")
+ 	}
+ 	r, err := a.DB.RunOf(ctx, t, activity.GetInfo(ctx).WorkflowExecution.ID)
++	if ended, e := a.DB.Ended(ctx, t, r.ID); err == nil && e == nil && ended {
++		return t, r, temporal.NewNonRetryableApplicationError(workerguard.RunClosedMessage, workerguard.ErrTypeRunClosed, nil)
++	}
+ 	return t, r, err
+ }
+ 
+--- a/internal/ai/spike/rows/rows.go
++++ b/internal/ai/spike/rows/rows.go
+@@ -89,6 +89,14 @@
+ 	return r, err
+ }
+ 
++// Ended reads the run's own row by its id. No row is an error.
++func (d *DB) Ended(ctx context.Context, tenant, run uuid.UUID) (ended bool, err error) {
++	err = d.tx(ctx, tenant, func(tx pgx.Tx) error {
++		return tx.QueryRow(ctx, `SELECT closed_at IS NOT NULL FROM agent_run WHERE tenant_id = $1 AND id = $2`, tenant, run).Scan(&ended)
++	})
++	return ended, err
++}
++
+ func (d *DB) CreateRun(ctx context.Context, tenant uuid.UUID, workflowID string, r Run) error {
+ 	return d.exec(ctx, tenant, `INSERT INTO agent_run (tenant_id, id, workflow_id, ticket, can_pending, provider_fail, timeout_ms)
+ VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+@@ -96,8 +104,8 @@
+ }
+ 
+ func (d *DB) CloseRun(ctx context.Context, tenant, run uuid.UUID, status, outcome string) error {
+-	return d.exec(ctx, tenant, `UPDATE agent_run SET status = $3, outcome = $4
+-WHERE tenant_id = $1 AND id = $2 AND status = 'running'`, tenant, run, status, outcome)
++	return d.exec(ctx, tenant, `UPDATE agent_run SET status = $3, outcome = $4, closed_at = now()
++WHERE tenant_id = $1 AND id = $2 AND closed_at IS NULL`, tenant, run, status, outcome)
+ }
+ 
+ // Suggestion is a write waiting for a person.
+--- a/internal/ai/spike/rows/schema.sql
++++ b/internal/ai/spike/rows/schema.sql
+@@ -20,6 +20,7 @@
+     timeout_ms    integer NOT NULL DEFAULT 0,
+     status        text NOT NULL DEFAULT 'running',
+     outcome       text NOT NULL DEFAULT '',
++    closed_at     timestamptz,
+     PRIMARY KEY (tenant_id, id),
+     UNIQUE (tenant_id, workflow_id)
+ );

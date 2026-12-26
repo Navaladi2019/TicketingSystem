@@ -60,3 +60,18 @@ sleep 1; stop 1 | $P -q > /dev/null; wait
 echo "SELECT kind, r.outcome, a.status FROM workflow_ref r LEFT JOIN agent_run a ON a.id=r.outbox_id ORDER BY kind;" | $P
 echo "==== 6 creating an agent after the stop: expect no parent row, so nothing is inserted"
 echo "BEGIN; SET LOCAL ROLE nava_worker; $T SELECT 1 AS parent FROM workflow_ref WHERE outbox_id=md5('p1')::uuid AND closed_at IS NULL FOR SHARE; COMMIT;" | $P -q
+late() { # $1 = FOR SHARE or nothing: an agent's write is held between its check and its commit while a stop runs
+echo "TRUNCATE workflow_ref, agent_run; DROP TABLE IF EXISTS wrote; CREATE TABLE wrote (at timestamptz); GRANT INSERT ON wrote TO nava_worker;
+INSERT INTO workflow_ref VALUES ($A, md5('p1')::uuid, 'nava.interpreter'), ($A, md5('c1')::uuid, 'nava.agent'); INSERT INTO agent_run VALUES ($A, md5('c1')::uuid, 'p1', 'running');" | $P -q 2>/dev/null
+echo "BEGIN; SET LOCAL ROLE nava_worker; $T SELECT count(*) AS open FROM (SELECT 1 FROM agent_run WHERE id=md5('c1')::uuid AND closed_at IS NULL $1) x \\gset
+SELECT pg_sleep(20);
+\\if :open
+INSERT INTO wrote VALUES (clock_timestamp());
+\\endif
+COMMIT;" | $P -q >/dev/null 2>&1 &
+sleep 6; stop 1 | $P -q >/dev/null 2>&1; echo "SELECT count(*) AS writes_committed_when_the_stop_returns FROM wrote;" | $P; wait
+echo "SELECT count(*) AS writes_in_the_end FROM wrote;" | $P; }
+echo "==== 7 an agent's write is held between its check and its commit, with FOR SHARE: expect 1 and 1, the stop waited"
+late "FOR SHARE"
+echo "==== 8 control, without FOR SHARE: expect 0 and 1, a write after the stop"
+late ""

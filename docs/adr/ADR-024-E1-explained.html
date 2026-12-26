@@ -53,7 +53,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <ul>
 <li><strong>Both records or neither.</strong> Three things can end an agent: its own finish, a stop, and the hourly check. Each closes both records in one step. If two happen at once, the first one counts.</li>
 <li><strong>A fixed order.</strong> All three take their database locks in the same order. Otherwise two of them could wait for each other, and the database would have to cancel one.</li>
-<li><strong>One narrow new right.</strong> The API's database account may mark an open agent run of the same customer as cancelled. It can't choose another result, reopen a run, or reach another customer's.</li>
+<li><strong>One narrow new right.</strong> The API's database account may mark an open agent run of the same customer as cancelled. It can't choose another result or another time, reopen a run, or reach another customer's.</li>
+<li><strong>No change after the stop.</strong> If the agent is in the middle of a change when someone presses Stop, the stop waits for that change, or the change doesn't happen.</li>
 <li><strong>A quiet end.</strong> If an agent wakes and its text is gone because its run was ended, it ends without raising an alarm. If the text is gone while the run is still open, something is wrong: the agent stops and the alarm is raised.</li>
 <li><strong>Customers' own agents</strong> have no entry in the list of running workflows. They end together with the workflow that called them.</li>
 <li><strong>Finished means finished.</strong> If a workflow had reached its last step, the hourly check records it as finished.</li>
@@ -70,7 +71,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <table><thead><tr><th>Experiment</th><th>Result</th></tr></thead><tbody>
 <tr><td>Stop, finish and hourly check at the same moment, 40 rounds with two agents each (PostgreSQL 16.10)</td><td><span class="good">No blocking, no half-closed agent.</span> With the order reversed on purpose, the database reported deadlocks, so the test can see the fault.</td></tr>
 <tr><td>What the API's database account may do</td><td><span class="good">Only cancel open runs of its own customer.</span></td></tr>
-<tr><td>A stopped agent wakes after its text was deleted (the real agent software and Temporal)</td><td><span class="good">It ended at once:</span> no error, alarm, change or call to the AI model.</td></tr>
+<tr><td>A change by the agent is in progress when the stop arrives</td><td><span class="good">The stop waited.</span> Without our rule, the change landed after the stop.</td></tr>
+<tr><td>The agent of a stopped run carries on or wakes, with its text and without (the real agent software and Temporal, eight cases)</td><td><span class="good">It ended at once:</span> no retry, alarm, change or call to the AI model.</td></tr>
 <tr><td>The same, but the run was still open</td><td><span class="good">Stopped with the alarm,</span> as it should.</td></tr>
 </tbody></table>
 <p>Not tried yet: the real tables, which don't exist; customers' own agents; and the rule for finished workflows. Their tests come with the code.</p>

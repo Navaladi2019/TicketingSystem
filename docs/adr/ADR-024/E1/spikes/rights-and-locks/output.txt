@@ -34,26 +34,37 @@ ERROR:  new row violates row-level security policy for table "agent_run"
 2b set running on an open run: expect a policy error
 ERROR:  new row violates row-level security policy for table "agent_run"
 2c write another column: expect permission denied
-ERROR:  permission denied for table agent_run
 2d reopen or cancel a run that succeeded: expect UPDATE 0 twice
+ERROR:  permission denied for table agent_run
 UPDATE 0
 UPDATE 0
 2e cancel, lock and read a run of tenant B: expect UPDATE 0, then no rows twice
 UPDATE 0
- status 
+ status
 --------
 
- status 
+ status
 --------
 
 2f no tenant set: expect UPDATE 0
 UPDATE 0
+2i cancel a run with a chosen time: expect two errors
+ERROR:  new row violates row-level security policy for table "agent_run"
+ERROR:  new row violates row-level security policy for table "agent_run"
 2g cancel a waiting and a starting run: expect UPDATE 2, then UPDATE 0
 UPDATE 2
 UPDATE 0
 RESET
+2j close a workflow_ref row with a chosen time: expect two errors, then UPDATE 1
+RESET
+INSERT 0 1
+SET
+ERROR:  new row violates row-level security policy for table "workflow_ref"
+ERROR:  new row violates row-level security policy for table "workflow_ref"
+UPDATE 1
+RESET
 2h afterwards: expect cancelled, succeeded, cancelled, and tenant B still waiting
- run |  status   | closed 
+ run |  status   | closed
 -----+-----------+--------
  a1  | cancelled | t
  a2  | succeeded | t
@@ -63,32 +74,54 @@ RESET
 TRUNCATE TABLE
 ==== 3 stop, the agent's own finish and the hourly check at once, 40 runs with two agents each: expect 0 errors, 0 one_open_one_closed, 0 open, 0 disagree
 errors: 0, deadlocks: 0
- agents | one_open_one_closed | open | disagree | stopped | finished | failed 
+ agents | one_open_one_closed | open | disagree | stopped | finished | failed
 --------+---------------------+------+----------+---------+----------+--------
-     80 |                   0 |    0 |        0 |      19 |       33 |     28
+     80 |                   0 |    0 |        0 |      22 |       37 |     21
 (1 row)
 
 ==== 4 the same, but the agent's finish takes agent_run first (the wrong order): expect deadlocks
 errors: 2, deadlocks: 2
- agents | one_open_one_closed | open | disagree | stopped | finished | failed 
+ agents | one_open_one_closed | open | disagree | stopped | finished | failed
 --------+---------------------+------+----------+---------+----------+--------
-     80 |                   0 |    0 |        0 |       4 |        0 |     76
+     80 |                   0 |    0 |        0 |       6 |        0 |     74
 (1 row)
 
 ==== 5 a stop while an agent is being created: the creator holds the parent FOR SHARE, so the stop waits and then finds the new agent. Expect 1 agent, stopped
-       kind       | outcome |  status   
+       kind       | outcome |  status
 ------------------+---------+-----------
  nava.agent       | stopped | cancelled
- nava.interpreter | stopped | 
+ nava.interpreter | stopped |
 (2 rows)
 
 ==== 6 creating an agent after the stop: expect no parent row, so nothing is inserted
-              set_config              
+              set_config
 --------------------------------------
  aaaaaaaa-0000-0000-0000-000000000000
 (1 row)
 
- parent 
+ parent
 --------
 (0 rows)
+
+==== 7 an agent's write is held between its check and its commit, with FOR SHARE: expect 1 and 1, the stop waited
+ writes_committed_when_the_stop_returns
+----------------------------------------
+                                      1
+(1 row)
+
+ writes_in_the_end
+-------------------
+                 1
+(1 row)
+
+==== 8 control, without FOR SHARE: expect 0 and 1, a write after the stop
+ writes_committed_when_the_stop_returns
+----------------------------------------
+                                      0
+(1 row)
+
+ writes_in_the_end
+-------------------
+                 1
+(1 row)
 

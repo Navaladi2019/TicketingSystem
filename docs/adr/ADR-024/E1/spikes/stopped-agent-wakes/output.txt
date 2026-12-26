@@ -1,19 +1,68 @@
+=== RUN   TestSample
+=== RUN   TestSample/adk
+=== RUN   TestSample/loop
+--- PASS: TestSample (19.93s)
+    --- PASS: TestSample/adk (10.08s)
+    --- PASS: TestSample/loop (9.85s)
+=== RUN   TestContinueAsNewWhilePending
+=== RUN   TestContinueAsNewWhilePending/approved
+=== RUN   TestContinueAsNewWhilePending/approved/adk
+=== RUN   TestContinueAsNewWhilePending/approved/loop
+=== RUN   TestContinueAsNewWhilePending/rejected
+=== RUN   TestContinueAsNewWhilePending/rejected/adk
+=== RUN   TestContinueAsNewWhilePending/rejected/loop
+--- PASS: TestContinueAsNewWhilePending (67.64s)
+    --- PASS: TestContinueAsNewWhilePending/approved (26.31s)
+        --- PASS: TestContinueAsNewWhilePending/approved/adk (9.88s)
+        --- PASS: TestContinueAsNewWhilePending/approved/loop (16.43s)
+    --- PASS: TestContinueAsNewWhilePending/rejected (41.33s)
+        --- PASS: TestContinueAsNewWhilePending/rejected/adk (21.63s)
+        --- PASS: TestContinueAsNewWhilePending/rejected/loop (19.70s)
+=== RUN   TestApprovalTimeout
+=== RUN   TestApprovalTimeout/adk
+=== RUN   TestApprovalTimeout/loop
+--- PASS: TestApprovalTimeout (18.02s)
+    --- PASS: TestApprovalTimeout/adk (8.40s)
+    --- PASS: TestApprovalTimeout/loop (9.61s)
 === RUN   TestMissingBlobFailsClosed
 === RUN   TestMissingBlobFailsClosed/with_the_latch
 === RUN   TestMissingBlobFailsClosed/without_the_latch
-    criteria_test.go:415: NOLATCH effects=0 workflow=Failed failed tasks=map[]
---- PASS: TestMissingBlobFailsClosed (42.47s)
-    --- PASS: TestMissingBlobFailsClosed/with_the_latch (28.09s)
-    --- PASS: TestMissingBlobFailsClosed/without_the_latch (14.38s)
+    criteria_test.go:415: NOLATCH effects=0 workflow=Failed failed tasks=map[UnhandledCommand: UnhandledCommand:1]
+--- PASS: TestMissingBlobFailsClosed (56.97s)
+    --- PASS: TestMissingBlobFailsClosed/with_the_latch (32.66s)
+    --- PASS: TestMissingBlobFailsClosed/without_the_latch (24.31s)
 === RUN   TestStoppedRunWakes
 === RUN   TestStoppedRunWakes/ended,_all_text_gone
-    ended_test.go:57: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 blobs=0 row=cancelled
-=== RUN   TestStoppedRunWakes/ended,_part_of_the_text_gone
-    ended_test.go:57: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 blobs=8 row=cancelled
-=== RUN   TestStoppedRunWakes/still_open,_all_text_gone
-    ended_test.go:57: RESULT status=Running failedTasks=1 alert=true effects=0 newModelCalls=0 blobs=1 row=running
---- PASS: TestStoppedRunWakes (35.94s)
-    --- PASS: TestStoppedRunWakes/ended,_all_text_gone (8.73s)
-    --- PASS: TestStoppedRunWakes/ended,_part_of_the_text_gone (14.36s)
-    --- PASS: TestStoppedRunWakes/still_open,_all_text_gone (12.85s)
+    ended_test.go:99: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_one_text_gone
+    ended_test.go:99: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_text_there,_replayed
+    ended_test.go:99: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_text_there,_cache_warm
+    ended_test.go:99: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_text_there,_cache_warm,_approved
+    ended_test.go:99: RESULT status=Completed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/ended,_text_gone,_after_continue-as-new
+    ended_test.go:99: RESULT status=Failed failedTasks=0 alert=false effects=0 newModelCalls=0 row=cancelled
+=== RUN   TestStoppedRunWakes/open_as_waiting,_text_gone
+    ended_test.go:99: RESULT status=Running failedTasks=1 alert=true effects=0 newModelCalls=0 row=waiting
+=== RUN   TestStoppedRunWakes/open_as_starting,_text_gone,_sibling_ended
+    ended_test.go:99: RESULT status=Running failedTasks=1 alert=true effects=0 newModelCalls=0 row=starting
+--- PASS: TestStoppedRunWakes (125.34s)
+    --- PASS: TestStoppedRunWakes/ended,_all_text_gone (15.79s)
+    --- PASS: TestStoppedRunWakes/ended,_one_text_gone (15.69s)
+    --- PASS: TestStoppedRunWakes/ended,_text_there,_replayed (20.79s)
+    --- PASS: TestStoppedRunWakes/ended,_text_there,_cache_warm (10.64s)
+    --- PASS: TestStoppedRunWakes/ended,_text_there,_cache_warm,_approved (6.31s)
+    --- PASS: TestStoppedRunWakes/ended,_text_gone,_after_continue-as-new (15.88s)
+    --- PASS: TestStoppedRunWakes/open_as_waiting,_text_gone (19.14s)
+    --- PASS: TestStoppedRunWakes/open_as_starting,_text_gone,_sibling_ended (21.09s)
+=== RUN   TestStoppedInsideADK
+=== RUN   TestStoppedInsideADK/tool
+    ended_test.go:147: RESULT status=Completed failedTasks=0 effects=0 modelCalls=1 toolRuns=1 errorLines=1
+=== RUN   TestStoppedInsideADK/model
+    ended_test.go:147: RESULT status=Completed failedTasks=0 effects=0 modelCalls=1 toolRuns=1 errorLines=1
+--- PASS: TestStoppedInsideADK (13.34s)
+    --- PASS: TestStoppedInsideADK/tool (5.93s)
+    --- PASS: TestStoppedInsideADK/model (7.41s)
 PASS
