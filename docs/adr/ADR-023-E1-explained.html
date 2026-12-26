@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-023-E1 explained: changing what a connection does needs the key again</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-023-E1 · issue TICK-1708 · corrects ADR-023-A1 (connections) · if this page and the erratum disagree, the erratum wins</span>
+<h1>Changing what a connection does needs the key again</h1>
+<blockquote><strong>The decision.</strong> An admin must enter the outside system's key again when a change lets the stored key do something new, or sends it in another way. Changes that only take something away, or only affect timing and repeats, stay free.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>A customer can let an app (a small program that adds to our product) work with another system, such as Jira (a tool for tracking work). An admin sets this up once: the address, the <em>key</em> (the password or token that system asks for) and a list of allowed actions. We call this a <em>connection</em>. Only someone who has the key should decide what it is used for.</td></tr>
+<tr><td><strong>Today</strong></td><td>Connections are designed, and the first part of the code is written, but nobody can use them yet. The design asks for the key again when an admin changes the address or adds an action. It doesn't ask when an admin <em>changes</em> an existing action. So an admin who was never given the key could turn "read an issue" into "delete an issue", and our service would do it with the stored key.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Such a change is refused unless the key is entered with it. An admin who doesn't have it can only enter a different key. That replaces the stored one, so the stored key is never used for the new action. We also close three smaller gaps: two technical settings, entered by an admin, that can secretly turn "read" into "delete", some odd values from an app, such as two dots and a semicolon, that could make another system open a different page than intended, and very long lists that could keep our server busy.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' admins</strong> will need the key at hand more often, for example to correct a typing error in an action's settings. Shortening a time limit or removing an action still works without it. <strong>App users</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An app's update that changes an action will need someone who has the key. And some outside system may misread an odd value that we haven't thought of. The call would still go to the approved system, but could open another page there.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>First, automatic tests try every kind of change on the rules themselves. Then, once the settings can be saved, a test makes each change without the key and checks that it is refused and that nothing was stored.</td></tr>
+</table>
+
+<h2>2. The gap</h2>
+<figure>
+<svg viewBox="0 0 780 250" role="img" aria-label="Before: an admin without the key changes read to delete, it is saved, and the stored key is used to delete. Now: the change without the key is refused and nothing is saved.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<text x="10" y="20" text-anchor="start" font-weight="700">The design until now</text>
+<rect x="10" y="32" width="220" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="120" y="58">Admin without the key changes</text><text x="120" y="76">"read" to "delete"</text>
+<rect x="290" y="32" width="190" height="60" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="385" y="67">Saved</text>
+<rect x="540" y="32" width="230" height="60" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="655" y="58">The app deletes issues</text><text x="655" y="76">with the stored key</text>
+<path d="M230,62 L290,62" stroke="#59636e" marker-end="url(#a)"/><path d="M480,62 L540,62" stroke="#59636e" marker-end="url(#a)"/>
+<text x="10" y="150" text-anchor="start" font-weight="700">With this correction</text>
+<rect x="10" y="162" width="220" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="120" y="188">Admin without the key changes</text><text x="120" y="206">"read" to "delete"</text>
+<rect x="290" y="162" width="190" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="385" y="188">Refused:</text><text x="385" y="206">"enter the key"</text>
+<rect x="540" y="162" width="230" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="655" y="188">Nothing is saved,</text><text x="655" y="206">the app can still only read</text>
+<path d="M230,192 L290,192" stroke="#59636e" marker-end="url(#a)"/><path d="M480,192 L540,192" stroke="#59636e" marker-end="url(#a)"/>
+</g></svg>
+<figcaption>A second admin's approval doesn't always help: that rule is optional, and covers only apps that can reach tickets.</figcaption>
+</figure>
+
+<h2>3. The decision</h2>
+<table>
+<tr><th>Needs the key again</th><th>Stays free</th></tr>
+<tr><td>A new address</td><td>Removing an action</td></tr>
+<tr><td>A new action</td><td>Another time limit</td></tr>
+<tr><td>Another method (read, create, delete …), path, or kind of content for an action</td><td>Whether, and how, a call may be repeated</td></tr>
+<tr><td>A new query name, which is a setting that the app may fill in, such as <code>page</code></td><td>Removing a query name</td></tr>
+<tr><td>Any change to <em>fixed headers</em>, extra information sent with every call</td><td></td></tr>
+<tr><td>Any change to the way the key is sent. Exception: switching to "no key" deletes the stored key</td><td></td></tr>
+</table>
+<ul>
+<li><strong>Two more forbidden headers,</strong> <code>X-HTTP-Method</code> and <code>X-Method-Override</code>. Some systems let them replace the method, so an action shown as "read" could delete.</li>
+<li><strong>Odd values with a semicolon.</strong> Some web servers ignore everything after a <code>;</code> in an address. They read <code>..;</code> as <code>..</code>, which means "one level up", and <code>;</code> as nothing at all. We refuse both. A value such as <code>a;b</code> is still fine. The connection's own address may not contain a semicolon.</li>
+<li><strong>Two limits.</strong> At most 50 query names per action, and 1,024 characters (bytes) for an action's path.</li>
+</ul>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Ask for the key when a change could give it a new use, form or place</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Ask for the key on every change</td><td><span class="bad">Rejected.</span> An admin without the key couldn't even remove an action, which makes things safer.</td></tr>
+<tr><td>Rely on the second admin's approval</td><td><span class="bad">Rejected.</span> It is optional, and covers only apps that can reach tickets.</td></tr>
+<tr><td>Refuse every semicolon</td><td><span class="bad">Rejected.</span> Some systems use it in their identifiers.</td></tr>
+</table>
+
+<h2>5. How it ships, and what we accept</h2>
+<p>Nothing has to be converted, because no connection exists. One more change to the code brings it in line, and the part that saves connections (TICK-1709) waits for that.</p>
+<table>
+<tr><th>We accept</th><th>We look again when</th></tr>
+<tr><td>App updates and small corrections need the key more often</td><td>We design how apps are updated (TICK-706)</td></tr>
+<tr><td>A server may misread a spelling that we don't refuse. The call stays with the approved system</td><td>Someone reports such a server</td></tr>
+</table>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>The first code accepts these changes without the key</td><td>The security reviewer's test</td><td><span class="bad">Yes</span></td></tr>
+<tr><td>It accepts <code>..;</code> and <code>;</code></td><td>Our own test</td><td><span class="bad">Yes</span></td></tr>
+<tr><td>A common web server reads them as "one level up" and as nothing</td><td>The source code of Tomcat, a Java web server. Not run</td><td><span class="bad">Yes</span>, if a server in between decodes the address first</td></tr>
+<tr><td>Long lists keep our server busy</td><td>Two tests</td><td><span class="bad">Yes</span>: 14.7 seconds for 40,000 query names, about 1 second for one very long path</td></tr>
+<tr><td>50 names and 1,024 bytes are enough for real systems</td><td>Not checked</td><td><span class="warn">Unknown.</span> Both can be raised later</td></tr>
+<tr><td>The new rules work</td><td>Not built yet</td><td><span class="warn">Open</span></td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-023-E1-key-again-for-changed-operations.md</code>. Test: <code>docs/adr/ADR-023/E1/spikes/</code>.</p>
+</main></body></html>

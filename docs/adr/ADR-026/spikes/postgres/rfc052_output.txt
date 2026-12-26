@@ -1,0 +1,164 @@
+CREATE ROLE
+CREATE ROLE
+CREATE ROLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE FUNCTION
+DO
+GRANT
+GRANT
+GRANT
+CREATE POLICY
+CREATE POLICY
+GRANT
+INSERT 0 300000
+INSERT 0 1
+INSERT 0 1
+VACUUM
+    proname     | proleakproof 
+----------------+--------------
+ timestamptz_lt | t
+ timestamptz_gt | t
+ uuid_le        | t
+ uuid_eq        | t
+ uuid_ge        | t
+(5 rows)
+
+SET
+SET
+SET
+== count by created_at on claim index
+                                                                                                                                               QUERY PLAN                                                                                                                                               
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1 loops=1)
+   Buffers: shared hit=664
+   ->  Result (actual rows=20 loops=1)
+         One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+         Buffers: shared hit=664
+         ->  Bitmap Heap Scan on app_execution (actual rows=20 loops=1)
+               Recheck Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'on_updated'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid) AND (trigger_kind = 'event'::text))
+               Filter: (created_at > (now() - '01:00:00'::interval))
+               Rows Removed by Filter: 14980
+               Heap Blocks: exact=320
+               Buffers: shared hit=664
+               ->  Bitmap Index Scan on claim (actual rows=15000 loops=1)
+                     Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'on_updated'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid))
+                     Buffers: shared hit=344
+ Planning:
+   Buffers: shared hit=55 read=1
+ Planning Time: 0.604 ms
+ Execution Time: 5.755 ms
+(18 rows)
+
+== count by origin range on claim index
+                                                                                                                                                                                               QUERY PLAN                                                                                                                                                                                                
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual rows=1 loops=1)
+   Buffers: shared hit=5
+   ->  Limit (actual rows=20 loops=1)
+         Buffers: shared hit=5
+         ->  Result (actual rows=20 loops=1)
+               One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+               Buffers: shared hit=5
+               ->  Index Only Scan using claim on app_execution (actual rows=20 loops=1)
+                     Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = '11111111-0000-0000-0000-000000000001'::uuid) AND (handler_key = 'on_updated'::text) AND (record_id = '22222222-0000-0000-0000-000000000001'::uuid) AND (origin_id >= '01a2b055-7671-7000-0000-000000000000'::uuid) AND (origin_id <= 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                     Heap Fetches: 0
+                     Buffers: shared hit=5
+ Planning:
+   Buffers: shared hit=8 read=1
+ Planning Time: 0.370 ms
+ Execution Time: 0.107 ms
+(15 rows)
+
+== FOR SHARE on app_installation with SELECT only
+ERROR:  permission denied for table app_installation
+RESET
+RESET
+SET
+== purge last batch without index, as p
+                                                        QUERY PLAN                                                         
+---------------------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=0 loops=1)
+   Buffers: shared hit=6383
+   ->  Gather (actual rows=0 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=6383
+         ->  Parallel Seq Scan on app_execution (actual rows=0 loops=3)
+               Filter: ((created_at < (now() - '768:00:00'::interval)) AND (created_at < (now() - '900:00:00'::interval)))
+               Rows Removed by Filter: 100000
+               Buffers: shared hit=6383
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.122 ms
+ Execution Time: 180.360 ms
+(14 rows)
+
+RESET
+CREATE INDEX
+SET
+== with index
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=0 loops=1)
+   Buffers: shared hit=3
+   ->  Index Scan using purge on app_execution (actual rows=0 loops=1)
+         Index Cond: ((created_at < (now() - '768:00:00'::interval)) AND (created_at < (now() - '900:00:00'::interval)))
+         Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=16 read=4
+ Planning Time: 0.493 ms
+ Execution Time: 0.057 ms
+(9 rows)
+
+ purge_sees |        youngest         
+------------+-------------------------
+       8772 | 32 days 00:00:07.432702
+(1 row)
+
+BEGIN
+DELETE 8772
+ROLLBACK
+RESET
+    indexrelname    | pg_size_pretty 
+--------------------+----------------
+ app_execution_pkey | 20 MB
+ claim              | 40 MB
+ purge              | 6600 kB
+(3 rows)
+
+ heap  
+-------
+ 50 MB
+(1 row)
+
+== R1 engine count then update, limit 1
+
+
+running at once: 2
+== R1b slot row, limit 1
+claimed by aaaaaaaa-0000-0000-0000-000000000002
+
+
+== R2 kv.set against uninstall, as written
+worker reads enabled
+worker holds execution lock 1
+
+state uninstalled, kv rows left: 1
+== R2b with shared/exclusive advisory lock: worker first
+
+worker reads enabled
+worker holds execution lock 1
+
+
+state uninstalled, kv rows left: 0
+== R3 late attempt: FOR SHARE vs next claim
+
+old attempt check done
+
+
+
+worker reads uninstalled
