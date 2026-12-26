@@ -1,0 +1,37 @@
+== size without, then with unanswered
+heap bytes 62013440, avg row 197.0
+heap bytes 62013440, avg row 198.0
+== PG-2 first arrival, repeat, repeat after 33 days and the purge
+booked
+uses the row
+app_result_expired
+executions of this run: 0
+== PG-2 a run that took over an execution, before and after its purge
+booked
+uses the row
+app_result_expired
+== PG-1 lost answer, app ends normally, day 8
+booked
+on_unknown
+call rows left 0
+on_unknown
+== PG-1 answered; never sent; one of two answered
+booked
+booked
+booked
+f
+f
+t
+== PG-1 stop waits for a claim in progress; a late answer is refused and changes nothing
+booked
+second session is waiting for the first
+store refused: closed
+closed|cancelled|t
+== PG-1 two transactions at once: late answer for a, new claim of b (expect t), then b answered (expect f)
+booked
+second session is waiting for the first
+t
+f
+== nava_app writes acted or unanswered
+ERROR:  permission denied for table app_execution
+ERROR:  permission denied for table app_execution
