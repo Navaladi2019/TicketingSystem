@@ -1,0 +1,177 @@
+== sizes without created_at index
+ count  | old  | heap  |  idx  
+--------+------+-------+-------
+ 500000 | 2967 | 75 MB | 54 MB
+(1 row)
+
+== NO INDEX: last (empty) batch
+                                                                                                     QUERY PLAN                                                                                                      
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on app_connection_call (actual rows=0 loops=1)
+   Buffers: shared hit=9616
+   ->  Nested Loop (actual rows=0 loops=1)
+         Buffers: shared hit=9616
+         ->  HashAggregate (actual rows=0 loops=1)
+               Group Key: "ANY_subquery".tenant_id, "ANY_subquery".installation_id, "ANY_subquery".execution_id, "ANY_subquery".call_key
+               Batches: 1  Memory Usage: 73kB
+               Buffers: shared hit=9616
+               ->  Subquery Scan on "ANY_subquery" (actual rows=0 loops=1)
+                     Buffers: shared hit=9616
+                     ->  Limit (actual rows=0 loops=1)
+                           Buffers: shared hit=9616
+                           ->  Seq Scan on app_connection_call app_connection_call_1 (actual rows=0 loops=1)
+                                 Filter: ((created_at < (now() - '168:00:00'::interval)) AND (created_at < (now() - '168:00:00'::interval)))
+                                 Rows Removed by Filter: 496540
+                                 Buffers: shared hit=9616
+         ->  Index Scan using app_connection_call_pkey on app_connection_call (never executed)
+               Index Cond: ((tenant_id = "ANY_subquery".tenant_id) AND (installation_id = "ANY_subquery".installation_id) AND (execution_id = "ANY_subquery".execution_id) AND (call_key = "ANY_subquery".call_key))
+               Filter: (created_at < (now() - '168:00:00'::interval))
+ Planning:
+   Buffers: shared hit=97 read=6
+ Planning Time: 0.405 ms
+ Execution Time: 44.252 ms
+(23 rows)
+
+== NO INDEX: 1000-row batch
+                                                                                                     QUERY PLAN                                                                                                      
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on app_connection_call (actual rows=0 loops=1)
+   Buffers: shared hit=4940 read=80
+   ->  Nested Loop (actual rows=1000 loops=1)
+         Buffers: shared hit=3940 read=80
+         ->  HashAggregate (actual rows=1000 loops=1)
+               Group Key: "ANY_subquery".tenant_id, "ANY_subquery".installation_id, "ANY_subquery".execution_id, "ANY_subquery".call_key
+               Batches: 1  Memory Usage: 577kB
+               Buffers: shared hit=20
+               ->  Subquery Scan on "ANY_subquery" (actual rows=1000 loops=1)
+                     Buffers: shared hit=20
+                     ->  Limit (actual rows=1000 loops=1)
+                           Buffers: shared hit=20
+                           ->  Seq Scan on app_connection_call app_connection_call_1 (actual rows=1000 loops=1)
+                                 Filter: ((created_at < (now() - '168:00:00'::interval)) AND (created_at < (now() - '168:00:00'::interval)))
+                                 Buffers: shared hit=20
+         ->  Index Scan using app_connection_call_pkey on app_connection_call (actual rows=1 loops=1000)
+               Index Cond: ((tenant_id = "ANY_subquery".tenant_id) AND (installation_id = "ANY_subquery".installation_id) AND (execution_id = "ANY_subquery".execution_id) AND (call_key = "ANY_subquery".call_key))
+               Filter: (created_at < (now() - '168:00:00'::interval))
+               Buffers: shared hit=3920 read=80
+ Planning:
+   Buffers: shared hit=8
+ Planning Time: 0.248 ms
+ Execution Time: 5.508 ms
+(23 rows)
+
+ created_at_index 
+------------------
+ 11 MB
+(1 row)
+
+== INDEX: 1000-row batch
+                                                                                                                                          QUERY PLAN                                                                                                                                          
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on app_connection_call (actual rows=0 loops=1)
+   Buffers: shared hit=1086 read=8
+   ->  Hash Semi Join (actual rows=1000 loops=1)
+         Hash Cond: ((app_connection_call.tenant_id = "ANY_subquery".tenant_id) AND (app_connection_call.installation_id = "ANY_subquery".installation_id) AND (app_connection_call.execution_id = "ANY_subquery".execution_id) AND (app_connection_call.call_key = "ANY_subquery".call_key))
+         Buffers: shared hit=86 read=8
+         ->  Index Scan using app_connection_call_purge_created on app_connection_call (actual rows=2969 loops=1)
+               Index Cond: (created_at < (now() - '168:00:00'::interval))
+               Buffers: shared hit=63 read=6
+         ->  Hash (actual rows=1000 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 183kB
+               Buffers: shared hit=23 read=2
+               ->  Subquery Scan on "ANY_subquery" (actual rows=1000 loops=1)
+                     Buffers: shared hit=23 read=2
+                     ->  Limit (actual rows=1000 loops=1)
+                           Buffers: shared hit=23 read=2
+                           ->  Index Scan using app_connection_call_purge_created on app_connection_call app_connection_call_1 (actual rows=1000 loops=1)
+                                 Index Cond: ((created_at < (now() - '168:00:00'::interval)) AND (created_at < (now() - '168:00:00'::interval)))
+                                 Buffers: shared hit=23 read=2
+ Planning:
+   Buffers: shared hit=51 read=4
+ Planning Time: 0.536 ms
+ Execution Time: 2.713 ms
+(22 rows)
+
+== INDEX: empty batch
+                                                                                                                                          QUERY PLAN                                                                                                                                          
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on app_connection_call (actual rows=0 loops=1)
+   Buffers: shared hit=69
+   ->  Hash Semi Join (actual rows=0 loops=1)
+         Hash Cond: ((app_connection_call.tenant_id = "ANY_subquery".tenant_id) AND (app_connection_call.installation_id = "ANY_subquery".installation_id) AND (app_connection_call.execution_id = "ANY_subquery".execution_id) AND (app_connection_call.call_key = "ANY_subquery".call_key))
+         Buffers: shared hit=69
+         ->  Index Scan using app_connection_call_purge_created on app_connection_call (actual rows=0 loops=1)
+               Index Cond: (created_at < (now() - '168:00:00'::interval))
+               Buffers: shared hit=69
+         ->  Hash (never executed)
+               ->  Subquery Scan on "ANY_subquery" (never executed)
+                     ->  Limit (never executed)
+                           ->  Index Scan using app_connection_call_purge_created on app_connection_call app_connection_call_1 (never executed)
+                                 Index Cond: ((created_at < (now() - '168:00:00'::interval)) AND (created_at < (now() - '168:00:00'::interval)))
+ Planning:
+   Buffers: shared hit=23
+ Planning Time: 0.336 ms
+ Execution Time: 0.344 ms
+(17 rows)
+
+== purge as role cannot see/delete fresh rows even with no predicate
+ visible_to_purge 
+------------------
+             2969
+(1 row)
+
+ deleted | all_old 
+---------+---------
+    2969 | t
+(1 row)
+
+ERROR:  permission denied for table app_connection_call
+== worker lookup by PK as nava_worker
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+                                                                                    QUERY PLAN                                                                                    
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result (actual rows=0 loops=1)
+   One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+   Buffers: shared hit=21
+   ->  Index Scan using app_connection_call_pkey on app_connection_call (actual rows=0 loops=1)
+         Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = 'fc46f8e7-0489-b90f-a373-d93109479ca5'::uuid) AND (call_key = 'x'::text))
+         Filter: (execution_id = gen_random_uuid())
+         Buffers: shared hit=21
+ Planning:
+   Buffers: shared hit=13
+ Planning Time: 0.179 ms
+ Execution Time: 0.161 ms
+(11 rows)
+
+== call_key without length limit
+ERROR:  index row size 6464 exceeds btree version 4 maximum 2704 for index "app_connection_call_pkey"
+DETAIL:  Index row references tuple (9615,21) in relation "app_connection_call".
+HINT:  Values larger than 1/3 of a buffer page cannot be indexed.
+Consider a function index of an MD5 hash of the value, or use full text indexing.
+== pg_column_size vs text size for the 64 KiB check
+ pg_column_size | octet_length 
+----------------+--------------
+           5745 |       500009
+(1 row)
+
+
+== create reads state without a lock
+create sees|enabled
+final|uninstalled|connections left|1
+== create locks the installation row
+create sees|enabled
+final|uninstalled|connections left|0
+== two attempts, same call
+inserted|1
+done
+inserted|0
+done
+rows|1
+== HOT: update a few rows after insert, by fillfactor
+NOTICE:  table "h" does not exist, skipping
+fillfactor 100|updates|19995|hot|19995|heap|3350528|idx|2686976
+fillfactor 90|updates|19995|hot|19995|heap|6553600|idx|2686976

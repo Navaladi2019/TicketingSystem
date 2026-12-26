@@ -440,6 +440,9 @@
             label: "E1: ending a tenant's workflow runs"
       - page: adr/adr-023.md
         label: "ADR-023 Connectors and stored secrets"
+        children:
+          - page: adr/adr-023-a1.md
+            label: "A1: connections, an app's calls to outside systems"
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
       - page: adr/adr-025.md
