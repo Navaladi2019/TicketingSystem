@@ -1,0 +1,250 @@
+--- a/docs/adr/ADR-012/spikes/sp-0/adkhost/adkhost.go
++++ b/docs/adr/ADR-012/spikes/sp-3/adkhost/adkhost.go
+@@ -57,6 +57,8 @@
+ type Carry struct {
+ 	Session *googleadk.SessionSnapshot
+ 	Waiting []string // confirmation ids no person has decided yet
++	// DeadlineUnixMS is the current wait's approval deadline (SP-3, AbsDeadline).
++	DeadlineUnixMS int64
+ }
+ 
+ // Wake is the doorbell body.
+@@ -101,6 +103,10 @@
+ 		msg = nil
+ 	}
+ 	outcome := ""
++	var deadline time.Time
++	if carry != nil && carry.DeadlineUnixMS != 0 {
++		deadline = time.UnixMilli(carry.DeadlineUnixMS)
++	}
+ 	for {
+ 		if msg != nil {
+ 			var events []*session.Event
+@@ -143,10 +149,37 @@
+ 			sort.Strings(ids)
+ 			return nil, workflow.NewContinueAsNewError(ctx, claimcheck.WorkflowType, in, &Carry{Session: snap, Waiting: ids})
+ 		}
+-		decided, err := decisions(ctx, waiting, time.Duration(run.TimeoutMS)*time.Millisecond)
++		timeout := time.Duration(run.TimeoutMS) * time.Millisecond
++		if run.AbsDeadline && timeout > 0 {
++			if deadline.IsZero() {
++				deadline = workflow.Now(ctx).Add(timeout)
++			}
++			timeout = deadline.Sub(workflow.Now(ctx))
++			if timeout <= 0 {
++				timeout = time.Millisecond
++			}
++		}
++		decided, canNow, err := decisions(ctx, waiting, timeout, run.CANOnWake && carry == nil)
+ 		if err != nil {
+ 			return nil, err
+ 		}
++		if canNow {
++			snap, err := googleadk.ExportSession(actx, svc, app, user, sess)
++			if err != nil {
++				return nil, err
++			}
++			ids := make([]string, 0, len(waiting))
++			for id := range waiting { //workflowcheck:ignore sorted below
++				ids = append(ids, id)
++			}
++			sort.Strings(ids)
++			c := &Carry{Session: snap, Waiting: ids}
++			if !deadline.IsZero() {
++				c.DeadlineUnixMS = deadline.UnixMilli()
++			}
++			return nil, workflow.NewContinueAsNewError(ctx, claimcheck.WorkflowType, in, c)
++		}
++		deadline = time.Time{}
+ 		if decided == nil {
+ 			outcome = "on_timeout"
+ 			break
+@@ -165,7 +198,7 @@
+ // decisions reads the rows first and then waits for a wake: a signal only
+ // wakes, and one that arrived before a continue-as-new is not needed. It
+ // returns nil at the approval timeout.
+-func decisions(ctx workflow.Context, waiting map[string]bool, timeout time.Duration) ([]googleadk.ConfirmationDecision, error) {
++func decisions(ctx workflow.Context, waiting map[string]bool, timeout time.Duration, canOnWake bool) ([]googleadk.ConfirmationDecision, bool, error) {
+ 	wake := workflow.GetSignalChannel(ctx, WakeSignal)
+ 	var deadline workflow.Future
+ 	if timeout > 0 {
+@@ -174,7 +207,7 @@
+ 	for {
+ 		var rs []rows.Suggestion
+ 		if err := workflow.ExecuteActivity(ctx, "agent.Decisions").Get(ctx, &rs); err != nil {
+-			return nil, err
++			return nil, false, err
+ 		}
+ 		var out []googleadk.ConfirmationDecision
+ 		for _, s := range rs {
+@@ -183,19 +216,36 @@
+ 			}
+ 		}
+ 		if len(out) > 0 {
+-			return out, nil
++			return out, false, nil
+ 		}
+-		timedOut := false
++		timedOut, woke := false, false
+ 		sel := workflow.NewSelector(ctx).AddReceive(wake, func(c workflow.ReceiveChannel, _ bool) {
+ 			var w Wake
+ 			c.Receive(ctx, &w)
++			woke = true
+ 		})
+ 		if deadline != nil {
+ 			sel.AddFuture(deadline, func(workflow.Future) { timedOut = true })
+ 		}
+ 		sel.Select(ctx)
+ 		if timedOut {
+-			return nil, nil
++			return nil, false, nil
++		}
++		if woke && canOnWake {
++			// SP-3: stands for GetContinueAsNewSuggested() turning true mid-wait.
++			var rs2 []rows.Suggestion
++			if err := workflow.ExecuteActivity(ctx, "agent.Decisions").Get(ctx, &rs2); err != nil {
++				return nil, false, err
++			}
++			pending := true
++			for _, s := range rs2 {
++				if waiting[s.ConfirmID] && s.Decision != rows.Pending {
++					pending = false
++				}
++			}
++			if pending {
++				return nil, true, nil
++			}
+ 		}
+ 	}
+ }
+@@ -315,6 +365,9 @@
+ 
+ func (a *Activities) loadRun(ctx context.Context) (*rows.Run, error) {
+ 	_, r, err := a.run(ctx)
++	if err == nil {
++		a.Crash("LoadRun:after")
++	}
+ 	return &r, err
+ }
+ 
+@@ -323,7 +376,11 @@
+ 	if err != nil {
+ 		return err
+ 	}
+-	return a.DB.Stage(ctx, t, r.ID, s)
++	if err := a.DB.Stage(ctx, t, r.ID, s); err != nil {
++		return err
++	}
++	a.Crash("Stage:after:" + s.Tool)
++	return nil
+ }
+ 
+ func (a *Activities) decisions(ctx context.Context) ([]rows.Suggestion, error) {
+@@ -331,7 +388,11 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	return a.DB.Suggestions(ctx, t, r.ID)
++	out, err := a.DB.Suggestions(ctx, t, r.ID)
++	if err == nil {
++		a.Crash("Decisions:after")
++	}
++	return out, err
+ }
+ 
+ func (a *Activities) finish(ctx context.Context, outcome string) error {
+@@ -339,7 +400,11 @@
+ 	if err != nil {
+ 		return err
+ 	}
+-	return a.DB.CloseRun(ctx, t, r.ID, "done", outcome)
++	if err := a.DB.CloseRun(ctx, t, r.ID, "done", outcome); err != nil {
++		return err
++	}
++	a.Crash("Finish:after")
++	return nil
+ }
+ 
+ func (a *Activities) tool(ctx context.Context, in ToolArgs) (map[string]string, error) {
+@@ -349,6 +414,7 @@
+ 	}
+ 	name := activity.GetInfo(ctx).ActivityType.Name
+ 	if name == model.ReadTicket {
++		a.Crash("read_ticket:after")
+ 		return map[string]string{"ticket": r.Ticket}, nil
+ 	}
+ 	a.Crash(name + ":before")
+@@ -399,6 +465,27 @@
+ 			return
+ 		}
+ 		f.a.Crash("model")
++		if r.LongTurns > 0 {
++			n := 0
++			for _, c := range req.Contents {
++				for _, p := range c.Parts {
++					if p.FunctionResponse != nil {
++						n++
++					}
++				}
++			}
++			if n >= 2*r.LongTurns {
++				yield(googleadk.TextResponse("category=network "+model.ReplyCanary), nil)
++				return
++			}
++			parts := []*genai.Part{}
++			for k := range 2 {
++				parts = append(parts, &genai.Part{FunctionCall: &genai.FunctionCall{
++					ID: fmt.Sprintf("call-%d", n+k), Name: model.ReadTicket, Args: map[string]any{}}})
++			}
++			yield(&adkmodel.LLMResponse{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}}, nil)
++			return
++		}
+ 		answered := map[string]bool{}
+ 		for _, c := range req.Contents {
+ 			for _, p := range c.Parts {
+--- a/docs/adr/ADR-012/spikes/sp-0/rows/rows.go
++++ b/docs/adr/ADR-012/spikes/sp-3/rows/rows.go
+@@ -76,23 +76,26 @@
+ 	CANPending   bool // continue as new while a confirmation is pending (criterion e)
+ 	ProviderFail bool // the model provider fails with text in its error (criterion a)
+ 	TimeoutMS    int
++	CANOnWake    bool // SP-3: continue as new on a wake with no decision
++	AbsDeadline  bool // SP-3: carry the approval deadline as an instant
++	LongTurns    int  // SP-3: turns of two read_ticket calls each
+ 	Status       string
+ 	Outcome      string
+ }
+ 
+ func (d *DB) RunOf(ctx context.Context, tenant uuid.UUID, workflowID string) (r Run, err error) {
+ 	err = d.tx(ctx, tenant, func(tx pgx.Tx) error {
+-		return tx.QueryRow(ctx, `SELECT id, ticket, can_pending, provider_fail, timeout_ms, status, outcome
++		return tx.QueryRow(ctx, `SELECT id, ticket, can_pending, provider_fail, timeout_ms, can_on_wake, abs_deadline, long_turns, status, outcome
+ FROM agent_run WHERE tenant_id = $1 AND workflow_id = $2`, tenant, workflowID).
+-			Scan(&r.ID, &r.Ticket, &r.CANPending, &r.ProviderFail, &r.TimeoutMS, &r.Status, &r.Outcome)
++			Scan(&r.ID, &r.Ticket, &r.CANPending, &r.ProviderFail, &r.TimeoutMS, &r.CANOnWake, &r.AbsDeadline, &r.LongTurns, &r.Status, &r.Outcome)
+ 	})
+ 	return r, err
+ }
+ 
+ func (d *DB) CreateRun(ctx context.Context, tenant uuid.UUID, workflowID string, r Run) error {
+-	return d.exec(ctx, tenant, `INSERT INTO agent_run (tenant_id, id, workflow_id, ticket, can_pending, provider_fail, timeout_ms)
+-VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+-		tenant, r.ID, workflowID, r.Ticket, r.CANPending, r.ProviderFail, r.TimeoutMS)
++	return d.exec(ctx, tenant, `INSERT INTO agent_run (tenant_id, id, workflow_id, ticket, can_pending, provider_fail, timeout_ms, can_on_wake, abs_deadline, long_turns)
++VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
++		tenant, r.ID, workflowID, r.Ticket, r.CANPending, r.ProviderFail, r.TimeoutMS, r.CANOnWake, r.AbsDeadline, r.LongTurns)
+ }
+ 
+ func (d *DB) CloseRun(ctx context.Context, tenant, run uuid.UUID, status, outcome string) error {
+--- a/docs/adr/ADR-012/spikes/sp-0/rows/schema.sql
++++ b/docs/adr/ADR-012/spikes/sp-3/rows/schema.sql
+@@ -18,6 +18,9 @@
+     can_pending   boolean NOT NULL DEFAULT false,
+     provider_fail boolean NOT NULL DEFAULT false,
+     timeout_ms    integer NOT NULL DEFAULT 0,
++    can_on_wake   boolean NOT NULL DEFAULT false,
++    abs_deadline  boolean NOT NULL DEFAULT false,
++    long_turns    integer NOT NULL DEFAULT 0,
+     status        text NOT NULL DEFAULT 'running',
+     outcome       text NOT NULL DEFAULT '',
+     PRIMARY KEY (tenant_id, id),
