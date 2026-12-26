@@ -43,8 +43,14 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
 
 ## Story independence
 
-- **Stories must be independent: no two stories may touch the same file.** When a plan or grooming splits work into stories, list the files and packages each story is expected to change. Check the lists for overlap before any story starts.
-- **A dependent story waits.** If story 2 depends on story 1, because they share files or story 2 needs story 1's code:
+- **Up to three stories may be open at once** (owner, 2026-12-26). The only files they may share are:
+  - new database migrations;
+  - permission and registration lists: `db/grants.yaml`, `db/audited-tables.yaml`, `db/tenant-tables.yaml`, the isolation registry and seed;
+  - API definitions: `api/` and the route registration in `internal/server`;
+  - generated files.
+- **The story that merges second** merges `main` into its branch first, orders its migrations after the ones already there, regenerates the generated files and reruns the full CI, isolation tests included. Security reviews stay as they are.
+- **Two open stories never change the same hand-written code.** When a plan or grooming splits work into stories, list the files and packages each story is expected to change. Check the lists for overlap before any story starts.
+- **A dependent story waits.** If story 2 needs story 1's code, or they share any file not listed above:
   - keep story 2 in `backlog` with `Depends on: <story 1>`;
   - do not create its story branch until story 1 has merged into `main`;
   - then create it from the updated `main`.
@@ -57,7 +63,7 @@ Take the utmost care here. Before the story PR opens:
 1. Merge the current `main` into the story branch and resolve any conflict there, never on `main`. Re-run GitHub Actions on the result, including the tenancy-isolation tests: the story PR carries the `ci:run` label, so it runs every job the whole story diff needs (`gh workflow run ci --ref <story-branch>` does the same without a PR; TICK-563).
 2. The Principal Software Engineer reviews the whole story diff against `main`, not task by task. The Security & Multi-Tenancy Reviewer joins when the diff touches tenant data, auth or ACLs.
 3. The Quality, Testing & CI Advisor confirms that every job is green and that the story's acceptance kit passed on a fresh stack (`story-acceptance`).
-4. The story PR lists the files it changes and confirms that no other open story touches them.
+4. The story PR lists the files it changes and names those it shares with another open story. They may only be of the kinds listed under [Story independence](#story-independence).
 
 Every task PR must already have merged into the story branch. Then the Technical Lead verifies the acceptance kit end-to-end on a fresh stack, posts `VERDICT: ACCEPTED` on the story, approves and merges the story PR (CI green, whole-story diff reviewed) and sets the story `done`. No `MergePr` label and no owner merge. On failure the Technical Lead posts `VERDICT: REJECTED` and creates a fix task per failure. Only the Technical Lead merges a story PR into `main`.
 

@@ -18,7 +18,7 @@ owner: Technical Lead
 | Order | Issue | Role | What | ADR-023 | Depends on |
 |---|---|---|---|---|---|
 | 1 | TICK-1663 P23-01 | `core-dev` | Encryption, values that can't be printed, key files, the check on who may unlock. **Starts on approval**, into `main` | D2, D3, D6, D9 (1); CI-K2, CI-K3 (part) | — |
-| 2 | **TICK-1661 S85** | Technical Lead | Story: the store and the registry | | P23-01, S71, S80 |
+| 2 | **TICK-1661 S85** | Technical Lead | Story: the store and the registry | | P23-01, S71 |
 | | TICK-1664 P23-02 | `postgres-dev` | Three tables, `nava_rekey`, grants, policies | D1, D3, D8, D14, D16 | story start |
 | | TICK-1665 P23-03 | `core-dev` | `Put`, `Replace`, `Delete`, `Load`; `nava-secrets`; CI-K1, K5, K6, K7, K10 | D5, D8, D10 to D13 | P23-01, P23-02 |
 | | TICK-1666 P23-04 | `backend-dev` | Public key files and pepper in `nava-core`; secret-bearing routes; CI-K4 (part), CI-K8 | D3, D7 | P23-01 |
@@ -35,13 +35,13 @@ owner: Technical Lead
 
 **The one risk that matters most: a key rotation that loses a secret or makes a customer's request fail.** A lost wrap can't be repaired; the customer has to enter the secret again. The spikes found three ways to lose one (T13, T25, T28c). Each is a named regression case in P23-03, which the Postgres specialist reviews for locking.
 
-**Second risk: waiting.** S85 needs the database, API and server files that S71 and S80 are changing now, so it starts after both are merged. That moves S34 too. P23-01 doesn't wait.
+**Second risk: waiting.** S85 needs the database, API and server files that S71 is changing now, so it starts after S71 is merged. That moves S34 too. P23-01 doesn't wait.
 
 ## Task graph
 
 ```mermaid
 flowchart LR
-  X["S71 and S80 merged"]:::ext
+  X["S71 merged"]:::ext
   P1["P23-01 encryption<br/>into main, now"]
   subgraph SA["S85 store and registry"]
     P2["P23-02 schema"] --> P3["P23-03 store functions,<br/>nava-secrets"]
@@ -91,7 +91,7 @@ gantt
   P23-12 and acceptance :l, after k, 1d
 ```
 
-**Critical path:** S71 and S80, P23-02, P23-03, P23-06, P23-07, then S34. **Estimate:** 1 to 3 runs per task, 13 to 21 in all, plus reviews. These are guesses based on tasks of similar shape. P23-03 is the widest. No step needs a CPU slot: the time to open a secret (budget 1 ms at p99) is measured in S34's latency run (TICK-1322).
+**Critical path:** S71, P23-02, P23-03, P23-06, P23-07, then S34. **Estimate:** 1 to 3 runs per task, 13 to 21 in all, plus reviews. These are guesses based on tasks of similar shape. P23-03 is the widest. No step needs a CPU slot: the time to open a secret (budget 1 ms at p99) is measured in S34's latency run (TICK-1322).
 
 ## Interface contracts
 
@@ -129,7 +129,7 @@ The exact text is in the task that produces it; this table says who relies on it
 |---|---|
 | **D-23-1** | **Two stories, split by who can try them:** S85 by an operator and an admin, S86 by an admin with a model. The store and the registry share one story, because both change the same database and API files and S34 needs both. Two stories would run one after the other, with a second kit and handbook round. |
 | **D-23-2** | **P23-01 starts now, outside any story,** as TICK-1316 did (branching exception "task with no parent story"). It is pure code in a new package, and an error there is the hardest to repair later. |
-| **D-23-3** | **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
+| **D-23-3** | **Replaced 2026-12-26** (vknavaladi, up to three open stories, `branching-strategy.md`): S85 starts when S71 is merged, beside S72 and S36, and no longer waits for S80. Before: **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
 | **D-23-4** | **S86 waits for S38,** although ADR-023 says that customer keys need only the store. Before S38 no workflow step calls a model, so nobody could see the key work. S86 is a new story, not part of S37, so milestone 1 doesn't wait for S85. **Changed 2026-12-26** (vknavaladi, cloud models first; PLAN-013 D-13-17): S86 now comes before S40, so milestone 1 does wait for S85 and S86. |
 | **D-23-5** | **`tenant_adapter` gets an `id` column** that RFC-049 §5 doesn't list. The audit check at commit needs a uuid that names the row. The key stays `(tenant_id, adapter_key)`. |
 | **D-23-6** | **`webhook.generic` is built in S85, not in TICK-1319.** The suite needs a real adapter, and the kit something to switch on. The start-up rule of D15a sits in the registry, with its unit test there; CI-D9 stays S34's, run against `nava-inbound` in TICK-1319. |
@@ -189,4 +189,4 @@ The exact text is in the task that produces it; this table says who relies on it
 | Item | Owner | Needed for |
 |---|---|---|
 | **Q1:** who are the two key holders? | Owner (vknavaladi), TICK-1675 | Go-live, not building |
-| S71 and S80 merged | Technical Lead | Starting S85 |
+| S71 merged | Technical Lead | Starting S85 |
