@@ -42,13 +42,15 @@ const (
 	UnlistedCN = "nava-unknown"
 )
 
-// PlatformCNs are the five identities of the installation. WriteInstallation
+// PlatformCNs are the six identities of the installation. WriteInstallation
 // issues exactly these.
-var PlatformCNs = []string{"nava-relay", "nava-core", "nava-worker", "nava-operator", "temporal-system"}
+func PlatformCNs() []string {
+	return []string{"nava-relay", "nava-core", "nava-worker", "nava-operator", "nava-offboard", "temporal-system"}
+}
 
 // ClientCNs are the client certificates Write issues for tests: the platform
 // identities plus one CN that the ClaimMapper does not know.
-var ClientCNs = append(append([]string(nil), PlatformCNs...), UnlistedCN)
+func ClientCNs() []string { return append(PlatformCNs(), UnlistedCN) }
 
 // ServerNames are the DNS SANs on the frontend and internode certificates (also
 // 127.0.0.1): the in-container name, the gateway name clients dial, and the
@@ -63,20 +65,20 @@ type keyPair struct {
 // Write generates, for tests, everything WriteInstallation does plus a
 // certificate with an unknown CN and the rogue one.
 func Write(dir string, validFor time.Duration) error {
-	return write(dir, validFor, ClientCNs, true)
+	return write(dir, validFor, ClientCNs(), true)
 }
 
 // WriteInstallation generates the installation CA, the frontend certificate,
 // the separate internode CA and certificate, and one client certificate for
 // each of PlatformCNs. It is what `make dev-ca` runs.
 func WriteInstallation(dir string, validFor time.Duration) error {
-	return write(dir, validFor, PlatformCNs, false)
+	return write(dir, validFor, PlatformCNs(), false)
 }
 
 // WriteInstallationWithUnlisted is WriteInstallation plus UnlistedCN, for the
 // compose stack's CI-6 suite (T32a). Nothing in the stack mounts UnlistedCN.
 func WriteInstallationWithUnlisted(dir string, validFor time.Duration) error {
-	return write(dir, validFor, ClientCNs, false)
+	return write(dir, validFor, ClientCNs(), false)
 }
 
 // WriteRogue writes RogueCN: a nava-relay certificate from an unrelated CA,

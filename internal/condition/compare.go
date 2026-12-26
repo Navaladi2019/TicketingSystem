@@ -25,14 +25,19 @@ import (
 // float64 numbers are both accepted. A Value that does not decode, or an
 // unknown Op (never the case after Parse), makes the leaf false.
 func (f Field) Holds(record map[string]any) bool {
+	got, found := lookup(record, f.Path)
+	return compare(got, found, f.Op, f.Value)
+}
+
+// compare is the contract above for a value that was, or was not, found.
+func compare(got any, found bool, op string, value json.RawMessage) bool {
 	var want any
-	dec := json.NewDecoder(bytes.NewReader(f.Value))
+	dec := json.NewDecoder(bytes.NewReader(value))
 	dec.UseNumber()
 	if err := dec.Decode(&want); err != nil {
 		return false
 	}
-	got, found := lookup(record, f.Path)
-	switch f.Op {
+	switch op {
 	case OpEq:
 		return found && equal(got, want)
 	case OpNe:

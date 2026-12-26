@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 amendment A2 explained: tickets on hold, and who is the least busy</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-019-A2 · issue TICK-1592 · amends ADR-019, ADR-019-A1 and ADR-019-A3</span>
+<h1>Tickets on hold, and who is really the least busy</h1>
+<blockquote><strong>The decision.</strong> For each kind of ticket, administrators list which states mean "finished" and which mean "on hold". A "least busy" rule, which an administrator sets up, then gives each new ticket to the person with the fewest tickets they can work on now.</blockquote>
+<blockquote><strong>Status: accepted on 25 December 2026,</strong> except the part set aside. The design was reviewed on 16 December. This version fits it to two decisions accepted since then: <a href="ADR-019-A1-explained.html">fair assignment (A1)</a> and <a href="ADR-019-A3-explained.html">actions and rules for each kind of record (A3)</a>.
+<br><strong>Set aside, not accepted:</strong> a second part, about closing an account with a million old tickets. It needs rules that look through links (connections between records, such as a ticket and the organization it belongs to), and the owner postponed those on 16 December. Section 7 keeps a summary.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Give new tickets to the person who really has the least to do.</td></tr>
+<tr><td><strong>Today</strong></td><td>None of this is built yet. In the current design an administrator makes one list of "open" states for each kind of ticket. A ticket on hold doesn't fit it: the work isn't over, but nobody can do it today. And if someone forgets to list a state, tickets in it would not count as work, and nobody would notice.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Two lists instead of one: "finished" and "on hold". Everything else is active work.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators who want tickets to go to the least busy person fill in the "finished" list. Our handbook will suggest one for incidents, requests and changes. Nobody has to change anything that exists today.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Someone who puts many tickets on hold looks idle and gets more.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: on a test system, a ticket on hold isn't counted, and it counts again when it is taken off hold. At the end: an administrator changes a list, and the very next ticket follows it.</td></tr>
+</table>
+
+<h2>2. What a ticket on hold counts as</h2>
+<table>
+<tr><th>The ticket is</th><th>Is the work over?</th><th>Does it count as work for its owner?</th></tr>
+<tr><td>Finished</td><td>Yes</td><td>No</td></tr>
+<tr><td>On hold</td><td><strong>No</strong></td><td><strong>No</strong></td></tr>
+<tr><td>In any other state</td><td>No</td><td>Yes</td></tr>
+</table>
+<p>A state nobody put on a list counts as active work. So a forgotten state can make someone look busier, and an administrator can see that in the lists and correct it.</p>
+<p>A ticket wakes when someone changes its state, or when a date in the ticket is reached, if the administrator set up a workflow for that. It stays with the same person, even if they are away, and counts as their work again.</p>
+
+<h2>3. How busy someone is</h2>
+<figure>
+<svg viewBox="0 0 720 210" role="img" aria-label="Example. Asha has 6 tickets: 2 active, 3 on hold, 1 finished, so a load of 2. Ravi has 4 tickets: 3 active and 1 finished, so a load of 3. The next ticket goes to Asha.">
+<g font-size="12" fill="#1f2328">
+<text x="10" y="48" font-weight="600">Asha</text><text x="10" y="118" font-weight="600">Ravi</text>
+<g text-anchor="middle">
+<rect x="70" y="24" width="64" height="38" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="102" y="48">active</text>
+<rect x="142" y="24" width="64" height="38" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="174" y="48">active</text>
+<rect x="214" y="24" width="64" height="38" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="246" y="48">on hold</text>
+<rect x="286" y="24" width="64" height="38" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="318" y="48">on hold</text>
+<rect x="358" y="24" width="64" height="38" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="390" y="48">on hold</text>
+<rect x="430" y="24" width="64" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="462" y="48">finished</text>
+<rect x="70" y="94" width="64" height="38" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="102" y="118">active</text>
+<rect x="142" y="94" width="64" height="38" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="174" y="118">active</text>
+<rect x="214" y="94" width="64" height="38" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="246" y="118">active</text>
+<rect x="286" y="94" width="64" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="318" y="118">finished</text>
+<rect x="550" y="24" width="160" height="38" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="630" y="48">2: gets the next ticket</text>
+<rect x="550" y="94" width="160" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="630" y="118">3</text>
+<text x="360" y="180" fill="#59636e">With one list that counts "on hold" as open, Asha would have 5 and Ravi would get the ticket.</text></g></g>
+</svg>
+<figcaption>Only active tickets of the same kind count.</figcaption>
+</figure>
+<p>In the first version this is a plain count. A highest number of tickets per person, shifts, and heavier weight for urgent tickets can all be added later without rebuilding what we build first.</p>
+<p>The highest number per person is the first candidate. It isn't in the first version because half of it is missing: when everyone is full, something must hand out the waiting tickets as soon as someone finishes one.</p>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>Tickets on hold</td><td><span class="good">Two lists, "finished" and "on hold"</span></td><td><span class="bad">One list of open states.</span> It can't say "not finished" and "not work for today" together. <span class="bad">A separate "sleeping" mark on the ticket.</span> The mark and the state could disagree.</td></tr>
+<tr><td>Where the lists are kept</td><td><span class="good">Beside the rules that use them, for each kind of ticket</span></td><td><span class="bad">With the description of the ticket's fields and states.</span> A rule and its list could then be out of step.</td></tr>
+<tr><td>How busy someone is</td><td><span class="good">A count</span></td><td><span class="bad">A formula each customer writes.</span> An administrator couldn't see why someone was chosen. <span class="bad">Weights for priority now.</span> Every customer would pay for them, also those who never use them.</td></tr>
+</table>
+
+<h2>5. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Someone with many tickets on hold looks idle and gets more</td><td>They can't work on those tickets now. A highest number per person can follow.</td><td>A customer reports it</td></tr>
+</table>
+
+<h2>6. How it ships</h2>
+<p>In three releases that haven't been started. The first teaches the system the two lists, but an administrator who tries to save them still gets an error. The second counts with them on a test system. The third lets administrators publish them, together with the "least busy" rules. A "least busy" rule can't be published while the "finished" list is missing or empty.</p>
+<p>The lists take the place of the "open" list, which was never built, so no customer has to change over.</p>
+
+<h2>7. Set aside: closing an account with a million old tickets</h2>
+<p><strong>The problem:</strong> a rule such as "close the account only if no ticket is unfinished" would read the finished tickets too and give up after 1,000. An organization with a million closed tickets could never be closed.</p>
+<p><strong>The design we keep:</strong> each connection between two records carries a small mark when the record at one end is finished, so the system can skip it without opening it. The mark is either right or missing, and a missing mark only means the system opens the ticket and looks.</p>
+<p><strong>Why it waits:</strong> the owner postponed rules that look through links until a customer needs one that a field on the ticket can't handle. The design was reviewed, but its speed was never tested, and it must first be fitted to the newer design (A3), in which each kind of record has its own set of rules instead of one set shared by all. Nothing in this decision's first part depends on it. When it restarts, a ticket on hold will count as unfinished, so it will stop an account from being closed.</p>
+
+<h2>8. Evidence</h2>
+<ul>
+<li><strong>Read, not run:</strong> we compared the two lists with A1 and A3. A1 plans a table that keeps, for each person, the number of tickets in every state. It isn't built yet either. The two lists need no change to that plan, because it already covers every state.</li>
+<li><strong>Not measured:</strong> the count now also looks at a person's finished and on-hold totals, at most one more row for each state. We expect that to cost little, but haven't tested it.</li>
+<li><strong>Reviews:</strong> the technical architect, the database specialist and the security reviewer reviewed the design on 16 December. The technical architect checked this version against A1 and A3 on 25 December, and the three additions they asked for are in.</li>
+<li><strong>For the part set aside:</strong> tests of correctness are archived with the decision record. Its speed test was not run.</li>
+</ul>
+</main></body></html>

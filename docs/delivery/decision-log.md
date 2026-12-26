@@ -6,6 +6,10 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-26: PLAN-025: ADR-025 (app accounts and keys) lands as S20, S91 and S92, number formats first](decisions/2026-12-26-plan-025-adr-025.md)
+- [2026-12-26: PLAN-023-A1: ADR-023-A1 (connections) lands as S93 and S94, after the apps platform is designed](decisions/2026-12-26-plan-023-a1-adr-023-a1.md)
+- [2026-12-25: PLAN-024: ADR-024 (workflow builder and run view) lands as S89, S90, S87 and S88, run view first](decisions/2026-12-25-plan-024-adr-024.md)
+- [2026-12-25: PLAN-019 takes in ADR-019-A2: finished and paused states replace the list of open states](decisions/2026-12-25-plan-019-a2.md)
 - [2026-12-25: S71 (company sign-in, TICK-1640): turning on `sso_only` lets a company sign-in under way finish](decisions/2026-12-25-s71-sso-only-during-sign-in.md)
 - [2026-12-25: S71 (company sign-in, TICK-1506): P17-14 becomes two tasks](decisions/2026-12-25-s71-p17-14-split.md)
 - [2026-12-25: S71 (company sign-in, TICK-1506): what switching a customer company off covers](decisions/2026-12-25-s71-customer-company-switch.md)

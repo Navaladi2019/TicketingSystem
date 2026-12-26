@@ -55,6 +55,11 @@ const (
 	// ReasonStartRetryPolicy is a relay start that sets a workflow RetryPolicy
 	// (TICK-573).
 	ReasonStartRetryPolicy = "start_retry_policy"
+	// ReasonListQuery is a nava-offboard list that is not one tenant's running
+	// workflows, and ReasonLinks one of its terminates that carries links
+	// (ADR-022 D10).
+	ReasonListQuery = "list_query_not_allowed"
+	ReasonLinks     = "links_not_allowed"
 )
 
 // maxLoggedNamespace bounds the client-supplied namespace written to the log.
@@ -186,6 +191,10 @@ var workloadChecks = map[Identity]map[string]workloadCheck{
 		wf + "ShutdownWorker":               {"D9g", checkShutdownWorker},
 		wf + "RecordWorkerHeartbeat":        {"D9g", checkRecordWorkerHeartbeat},
 	},
+	Offboard: {
+		wf + "ListWorkflowExecutions":     {"ADR-022 D10", checkOffboardList},
+		wf + "TerminateWorkflowExecution": {"ADR-022 D10", checkOffboardTerminate},
+	},
 }
 
 // checkStartRequest is D9a for starts: the workflow type and the task queue are
@@ -310,6 +319,42 @@ func checkWorkerHistory(request any) *commandDenial {
 		return malformed(request)
 	}
 	return tenantPrefixDenial(req.GetExecution().GetWorkflowId())
+}
+
+// checkOffboardTerminate is ADR-022 D10: the workflow id is under a tenant
+// prefix, so nava-offboard never ends one of Temporal's own workflows. It
+// proves the id is a tenant's, not which tenant's: the certificate names none,
+// and internal/offboard/temporalruns checks the id against the tenant.
+func checkOffboardTerminate(request any) *commandDenial {
+	req, ok := request.(*workflowservice.TerminateWorkflowExecutionRequest)
+	if !ok {
+		return malformed(request)
+	}
+	id := req.GetWorkflowExecution().GetWorkflowId()
+	d := &commandDenial{command: commandNone, index: -1, workflowID: id}
+	switch {
+	case !offboardWorkflowID.MatchString(id):
+		d.reason = ReasonNoTenantPrefix
+	case len(req.GetLinks()) > 0:
+		d.reason = ReasonLinks
+	default:
+		return nil
+	}
+	return d
+}
+
+// checkOffboardList is ADR-022 D10: the query is the one string the adapter
+// sends, so nava-offboard never lists more than one tenant's running workflows.
+func checkOffboardList(request any) *commandDenial {
+	req, ok := request.(*workflowservice.ListWorkflowExecutionsRequest)
+	if !ok {
+		return malformed(request)
+	}
+	if offboardListQuery.MatchString(req.GetQuery()) {
+		return nil
+	}
+	return &commandDenial{reason: ReasonListQuery, command: commandNone, index: -1,
+		detail: "query " + strconv.Quote(truncate(req.GetQuery(), maxLoggedName))}
 }
 
 // checkTaskToken is D9d: the task token decodes as token.v1.Task and names a

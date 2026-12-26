@@ -85,7 +85,7 @@ func OSEnv(ctx context.Context) (Env, func(), error) {
 	if err != nil {
 		return Env{}, nil, errors.New("cannot start the HTTP client")
 	}
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: 60 * time.Second})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 60 * time.Second})
 	if err != nil {
 		_ = tel.Shutdown(ctx)
 		return Env{}, nil, errors.New("cannot start the HTTP client")

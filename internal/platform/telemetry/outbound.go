@@ -36,10 +36,6 @@ type OutboundOptions struct {
 	// TLSConfig is the client TLS configuration (CA pool, client certificate).
 	// Nil uses the system roots.
 	TLSConfig *tls.Config
-	// Egress is the destination policy. The zero value, EgressAny, is for
-	// URLs the platform configures; a URL a tenant or a third party controls
-	// needs EgressPublicOnly.
-	Egress Egress
 	// EgressPorts are the ports EgressPublicOnly allows. Empty means 443 and
 	// 8443.
 	EgressPorts []int
@@ -170,9 +166,11 @@ type OutboundClient struct {
 	hc *http.Client
 }
 
-// NewOutboundClient builds the client. It reports an error for a negative
-// timeout, an unknown Egress or an egress port outside 1-65535.
-func NewOutboundClient(tel *Telemetry, opts OutboundOptions) (*OutboundClient, error) {
+// NewOutboundClient builds the client. egress is the destination policy: a URL
+// a tenant or a third party controls needs EgressPublicOnly. It reports an
+// error for an unset or unknown egress, a negative timeout or an egress port
+// outside 1-65535.
+func NewOutboundClient(tel *Telemetry, egress Egress, opts OutboundOptions) (*OutboundClient, error) {
 	for _, d := range []time.Duration{opts.Timeout, opts.DialTimeout, opts.TLSHandshakeTimeout} {
 		if d < 0 {
 			return nil, errors.New("telemetry: outbound timeouts must not be negative")
@@ -184,7 +182,9 @@ func NewOutboundClient(tel *Telemetry, opts OutboundOptions) (*OutboundClient, e
 
 	dial := (&net.Dialer{Timeout: opts.DialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	var guard *egressGuard
-	switch opts.Egress {
+	switch egress {
+	case egressUnset:
+		return nil, errors.New("telemetry: egress policy not set")
 	case EgressAny:
 	case EgressPublicOnly:
 		g, err := newEgressGuard(opts)

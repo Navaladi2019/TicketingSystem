@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E5 explained: fixed end times and spaced retries</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E5 · issue TICK-1340 · corrects ADR-012</span>
+<h1>An AI step's wait ends on time, and a short fault doesn't fail it</h1>
+<blockquote><strong>The decision.</strong> We store the moment a wait ends instead of how long is left. We space our retries to a customer's AI agent 35 seconds apart. We keep asking an agent we can't reach until the deadline. And we check all our servers before customers can switch AI steps on.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>A customer's workflow can have steps done by AI: by ours, or by the customer's own AI program, called its <em>agent</em>. These steps should end when the customer said they should, and should survive short faults.</td></tr>
+<tr><td><strong>Today</strong></td><td>AI steps aren't built yet. A test of the design found two faults. A wait could start counting again after a restart: an 8-second wait ended 5 seconds late. And after a failed message to a customer's agent, all our retries were used up in about 3 seconds, although our own rule says to wait 30 seconds before checking whether the message arrived.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The end time is written down once, so a restart can't move it. Retries come 35 seconds apart, so each one can do its job. In our test, the step also survived when the first check failed too. With the closest alternative it didn't.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Approvers:</strong> an approval that expires at 15:00 can't be accepted after 15:00. <strong>Customers with their own agent:</strong> a connection that drops for a few seconds no longer fails the step. <strong>Our operators:</strong> once a customer uses an AI step, they can't go back to a version from before AI steps.</td></tr>
+<tr><td><strong>Risks</strong></td><td>After a failed attempt to hand over work, the step takes 35 seconds longer, and after three it fails. While our own service is down, no wait can end; it ends when the service is back.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a test restarts an approval halfway, and it still expires within 1.5 seconds of its time. At the end: a customer's agent has the work and can't be reached for 10 minutes, and the workflow still finishes with its answer.</td></tr>
+</table>
+
+<h2>2. The late wait</h2>
+<figure>
+<svg viewBox="0 0 760 210" role="img" aria-label="Before: after a restart the wait counts its full length again and ends late. After: the wait keeps its stored end time and ends on time.">
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#1f2328">
+<text x="10" y="50">Before</text>
+<rect x="90" y="30" width="200" height="32" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="190" y="51" text-anchor="middle">waits 4 h of 8 h</text>
+<rect x="290" y="30" width="400" height="32" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="490" y="51" text-anchor="middle">restart: counts 8 h again</text>
+<text x="10" y="140">After</text>
+<rect x="90" y="120" width="200" height="32" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="190" y="141" text-anchor="middle">waits 4 h of 8 h</text>
+<rect x="290" y="120" width="200" height="32" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="390" y="141" text-anchor="middle">restart: 4 h left</text>
+<line x1="490" y1="15" x2="490" y2="170" stroke="#0969da" stroke-dasharray="5 4"/><text x="490" y="192" text-anchor="middle" fill="#0969da">15:00, the promised end</text>
+</g></svg>
+<figcaption>An example with an 8-hour approval. The timer only wakes us. The database then decides whether the time is really over, so a person's "yes" and the timeout can never both count.</figcaption>
+</figure>
+
+<h2>3. The wasted retries</h2>
+<p>We send work to a customer's agent and the reply gets lost. We must not send it twice, so we first look whether it arrived. Because agents can take a moment to show a new message, we don't look in the first 30 seconds. Each step has three attempts. We chose 35 seconds between them: the 30, plus 5 because two clocks are never exactly equal.</p>
+<table>
+<tr><th>What went wrong</th><th>Retry after 1 s, then 2 s</th><th>Let the refused retry set the next time</th><th>Retry at a fixed interval (chosen)</th></tr>
+<tr><td>The reply was lost</td><td class="bad">Step failed</td><td class="good">Worked</td><td class="good">Worked</td></tr>
+<tr><td>Our server died during the call</td><td class="bad">Step failed</td><td class="good">Worked</td><td class="good">Worked</td></tr>
+<tr><td>The reply was lost, and then one check failed too</td><td>Not tested</td><td class="bad">Step failed</td><td class="good">Worked</td></tr>
+</table>
+<p class="src">Measured with the 30 seconds shortened to 6, against a stand-in for the agent. The message was sent once in every case.</p>
+
+<h2>4. The other two rules</h2>
+<ul>
+<li><strong>Can't reach the agent.</strong> An agent may take up to 30 days. If we can't ask it how far it is, or it says it is too busy, we try again a minute later, then less often, up to every 15 minutes, until the deadline.</li>
+<li><strong>Switching AI steps on.</strong> First, all our servers learn what an AI step is. Then customers can use them. A server that missed the first part would fail the workflow, so the switch checks the list of running servers and stays off if one is too old.</li>
+</ul>
+
+<h2>5. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why not</th></tr>
+<tr><td>Remember how much time is left</td><td>An outage would still be added to the wait</td></tr>
+<tr><td>Let the timer decide that an approval expired</td><td>A late "yes" and the timeout could both count</td></tr>
+<tr><td>More retries, still seconds apart</td><td>Five attempts still end after about 15 seconds</td></tr>
+<tr><td>Look sooner than 30 seconds</td><td>A message that did arrive could look missing, and we would send it twice</td></tr>
+</table>
+
+<h2>6. What it takes</h2>
+<p>Nothing has to be migrated, because none of this is built. One new column goes into a table that is about to be created, and the task that builds the agent loop gets the new waiting rule.</p>
+
+<h2>7. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Owner</th><th>We look again when</th></tr>
+<tr><td>While our service is down, no wait ends</td><td>Technical Lead</td><td>An approval ends more than 15 minutes late</td></tr>
+<tr><td>An old server that is off during the check and comes back later is missed. The workflow then fails visibly, and nothing is applied</td><td>Technical Lead</td><td>The first such failure</td></tr>
+</table>
+
+<h2>8. Evidence</h2>
+<p>The test SP-3 (issue TICK-1340) measured the late wait, the wasted retries and the old server. A second test compared the three retry settings: <a href="ADR-012/E5/spikes/retry-interval/report.md">report</a>. The exact rules are in <a href="ADR-012-E5-deadlines-and-retry-spacing.md">ADR-012-E5</a>.</p>
+</main></body></html>

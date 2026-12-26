@@ -1,0 +1,138 @@
+\set VERBOSITY terse
+\set ON_ERROR_STOP 0
+CREATE ROLE nava_app; CREATE ROLE nava_onboard;
+CREATE FUNCTION t() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT NULLIF(current_setting('app.tenant_id',true),'')::uuid$$;
+CREATE TABLE support_grant(tenant_id uuid, id uuid, operator_sub text NOT NULL, scopes text[] NOT NULL, state text NOT NULL DEFAULT 'pending',
+ window_minutes int NOT NULL CHECK (window_minutes BETWEEN 60 AND 1440), decided_by uuid, decided_at timestamptz, expires_at timestamptz,
+ PRIMARY KEY(tenant_id,id), CHECK (expires_at <= decided_at + make_interval(mins=>window_minutes)));
+ALTER TABLE support_grant ENABLE ROW LEVEL SECURITY; ALTER TABLE support_grant FORCE ROW LEVEL SECURITY;
+CREATE POLICY a ON support_grant TO nava_app USING (tenant_id=t()) WITH CHECK (tenant_id=t());
+CREATE POLICY os ON support_grant FOR SELECT TO nava_onboard USING (tenant_id=t());
+CREATE POLICY oi ON support_grant FOR INSERT TO nava_onboard WITH CHECK (tenant_id=t() AND state='pending' AND decided_by IS NULL AND expires_at IS NULL);
+GRANT SELECT,INSERT ON support_grant TO nava_onboard;
+GRANT SELECT,UPDATE(state,decided_by,decided_at,expires_at) ON support_grant TO nava_app;
+-- PART 1: the RFC as written: a trigger that lets only nava_app set 'approved' and keeps final states final; update privilege unspecified, here table-wide
+CREATE FUNCTION g() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+ IF OLD.state IN ('ended','rejected','withdrawn') AND NEW.state<>OLD.state THEN RAISE EXCEPTION 'final'; END IF;
+ IF NEW.state='approved' AND OLD.state<>'approved' AND current_user<>'nava_app' THEN RAISE EXCEPTION 'only nava_app approves'; END IF;
+ RETURN NEW; END$$;
+CREATE TRIGGER g BEFORE UPDATE ON support_grant FOR EACH ROW EXECUTE FUNCTION g();
+GRANT UPDATE ON support_grant TO nava_onboard;
+CREATE POLICY ou ON support_grant FOR UPDATE TO nava_onboard USING (tenant_id=t()) WITH CHECK (tenant_id=t());
+SELECT set_config('app.tenant_id','00000000-0000-0000-0000-00000000000a',false) \g /dev/null
+\set G '''00000000-0000-0000-0000-000000000001'''
+SET ROLE nava_onboard;
+INSERT INTO support_grant(tenant_id,id,operator_sub,scopes,window_minutes) VALUES(t(),:G,'op1','{config:read}',60);
+\echo P1 onboard approves: expect refusal
+UPDATE support_grant SET state='approved' WHERE id=:G;
+SET ROLE nava_app;
+UPDATE support_grant SET state='approved',decided_by=gen_random_uuid(),decided_at=now(),expires_at=now()+interval '1h' WHERE id=:G;
+SET ROLE nava_onboard;
+\echo P2 onboard widens an APPROVED grant (scope, operator): UPDATE 1 = hole
+UPDATE support_grant SET scopes='{config:read,records:read}',operator_sub='op2' WHERE id=:G;
+SET ROLE nava_app;
+\echo P3 app re-dates an approved grant past its window: UPDATE 1 = hole
+UPDATE support_grant SET decided_at=now()+interval '30 days',expires_at=now()+interval '30 days 1h' WHERE id=:G;
+RESET ROLE; SELECT operator_sub,scopes,state,expires_at-now() AS left FROM support_grant;
+-- PART 2: proposed fix
+REVOKE UPDATE ON support_grant FROM nava_onboard; GRANT UPDATE(state) ON support_grant TO nava_onboard;
+DROP POLICY ou ON support_grant;
+CREATE POLICY ou ON support_grant FOR UPDATE TO nava_onboard USING (tenant_id=t() AND state IN ('pending','approved')) WITH CHECK (tenant_id=t() AND state IN ('withdrawn','ended'));
+CREATE OR REPLACE FUNCTION g() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+ IF (OLD.state,NEW.state) NOT IN (('pending','approved'),('pending','rejected'),('pending','withdrawn'),('approved','ended')) THEN RAISE EXCEPTION 'transition % to %',OLD.state,NEW.state; END IF;
+ IF NEW.state IN ('approved','rejected') THEN
+  IF NEW.decided_at IS DISTINCT FROM now() THEN RAISE EXCEPTION 'decided_at must be now()'; END IF;
+ ELSIF (NEW.decided_by,NEW.decided_at,NEW.expires_at) IS DISTINCT FROM (OLD.decided_by,OLD.decided_at,OLD.expires_at) THEN RAISE EXCEPTION 'decision is final'; END IF;
+ IF (to_jsonb(NEW)-'{state,decided_by,decided_at,expires_at}'::text[]) IS DISTINCT FROM (to_jsonb(OLD)-'{state,decided_by,decided_at,expires_at}'::text[]) THEN RAISE EXCEPTION 'request is immutable'; END IF;
+ RETURN NEW; END$$;
+TRUNCATE support_grant;
+SET ROLE nava_onboard;
+INSERT INTO support_grant(tenant_id,id,operator_sub,scopes,window_minutes) VALUES(t(),:G,'op1','{config:read}',60);
+\echo F1 onboard approves: expect refusal
+UPDATE support_grant SET state='approved' WHERE id=:G;
+\echo F2 onboard widens pending request: expect refusal
+UPDATE support_grant SET scopes='{records:read}' WHERE id=:G;
+SET ROLE nava_app;
+\echo F3 app approves dated ahead: expect refusal
+UPDATE support_grant SET state='approved',decided_by=gen_random_uuid(),decided_at=now()+interval '30 days',expires_at=now()+interval '30 days' WHERE id=:G;
+\echo F4 app approves: expect UPDATE 1
+UPDATE support_grant SET state='approved',decided_by=gen_random_uuid(),decided_at=now(),expires_at=now()+interval '1h' WHERE id=:G;
+\echo F5 app re-dates approved: expect refusal
+UPDATE support_grant SET decided_at=now()+interval '30 days',expires_at=now()+interval '30 days 1h' WHERE id=:G;
+SET ROLE nava_onboard;
+\echo F6 onboard widens approved: expect refusal
+UPDATE support_grant SET scopes='{records:read}',operator_sub='op2' WHERE id=:G;
+\echo F7 onboard, tenant B set, ends A grant: expect UPDATE 0
+SELECT set_config('app.tenant_id','00000000-0000-0000-0000-00000000000b',false) \g /dev/null
+UPDATE support_grant SET state='ended' WHERE id=:G;
+SELECT set_config('app.tenant_id','00000000-0000-0000-0000-00000000000a',false) \g /dev/null
+\echo F8 onboard ends: expect UPDATE 1
+UPDATE support_grant SET state='ended' WHERE id=:G;
+SET ROLE nava_app;
+\echo F9 app revives ended: expect refusal
+UPDATE support_grant SET state='approved',decided_at=now(),expires_at=now()+interval '1h' WHERE id=:G;
+
+
+===== OUTPUT, PostgreSQL 16.10, throwaway container, 2026-12-26 =====
+CREATE ROLE
+CREATE ROLE
+CREATE FUNCTION
+CREATE TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+CREATE POLICY
+GRANT
+GRANT
+CREATE FUNCTION
+CREATE TRIGGER
+GRANT
+CREATE POLICY
+SET
+INSERT 0 1
+P1 onboard approves: expect refusal
+SET
+ERROR:  only nava_app approves
+UPDATE 1
+SET
+P2 onboard widens an APPROVED grant (scope, operator): UPDATE 1 = hole
+UPDATE 1
+SET
+P3 app re-dates an approved grant past its window: UPDATE 1 = hole
+UPDATE 1
+RESET
+ operator_sub |           scopes           |  state   |          left          
+--------------+----------------------------+----------+------------------------
+ op2          | {config:read,records:read} | approved | 30 days 00:59:59.99503
+(1 row)
+
+REVOKE
+GRANT
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+TRUNCATE TABLE
+SET
+INSERT 0 1
+F1 onboard approves: expect refusal
+ERROR:  decided_at must be now()
+F2 onboard widens pending request: expect refusal
+ERROR:  permission denied for table support_grant
+SET
+F3 app approves dated ahead: expect refusal
+ERROR:  decided_at must be now()
+F4 app approves: expect UPDATE 1
+UPDATE 1
+F5 app re-dates approved: expect refusal
+ERROR:  transition approved to approved
+SET
+F6 onboard widens approved: expect refusal
+ERROR:  permission denied for table support_grant
+F7 onboard, tenant B set, ends A grant: expect UPDATE 0
+UPDATE 0
+F8 onboard ends: expect UPDATE 1
+UPDATE 1
+SET
+F9 app revives ended: expect refusal
+ERROR:  transition ended to approved

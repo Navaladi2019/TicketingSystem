@@ -217,7 +217,7 @@ func ci5Adapter(t *testing.T, issuers []string, store identity.Store) *keycloak.
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: 10 * time.Second})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

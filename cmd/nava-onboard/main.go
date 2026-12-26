@@ -213,7 +213,7 @@ func newBackends(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry
 		onboardPool.Close()
 		appPool.Close()
 	}
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		b.close()
 		return nil, err

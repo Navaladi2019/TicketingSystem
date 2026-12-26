@@ -139,3 +139,28 @@ ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, a
 | `ApplyStep`, `linked` from a record with 10,000 links | Same | p95 ≤ 50 ms | Capped at 1,000 a level, 1 client (second run): 11 to 14 ms. First run, no cap, 8 clients: **over**, exists 81 to 90 ms, count 346 to 699 ms | ADR-019 D7 | Postgres & Data Modeling Specialist |
 | A condition asked by a person or an AI, by total links read | `bench/adr019-sp2/run.sh a1cells`, 1 client | p95 ≤ 50 ms | Links are postponed with S83 and S84; the total limit is not decided. 5,000 links: 40 ms. 10,000: **over**, 60 ms. 20,000: **over**, 114 ms | ADR-019-A1 A1-8 | Postgres & Data Modeling Specialist |
 | A sweep day of 10,000 due records, one worker | `bench/adr019-sp2/run.sh sweep` | 50 minutes | 68 s (side table), 82 s (promoted column) | ADR-019 D11, annex 5 | Postgres & Data Modeling Specialist |
+
+## Agent loop host (ADR-012)
+
+SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is not built yet (TICK-1353, TICK-1354). [Report](quality/ai-crash-rollout-spike.md).
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| History length at which `nava.agent` continues as new | `GetCurrentHistoryLength()`, checked before each wait and after each wake | 2,000 events, or earlier if the server suggests it | Chosen, not measured: 2,000 plus the largest step is about 2,800 events | SP-3, "The continue-as-new threshold" | Principal Software Engineer |
+| Largest agent step: 50 turns, 100 tool calls | `TestSP3HistoryLimits` | ≤ 800 events, ≤ 160 KB of history, ≤ 600 KB in `agent_payload` | 776 events, 155 KB, 561 KB | SP-3, F9 and F10 | Principal Software Engineer |
+| Cold replay of that step | Same | ≤ 304 tenant transactions, ≤ 10 s | 304 transactions, 7.3 s. **Unverified on CI.** TICK-1353 replaces this row with its own measurement, because it reads a run's blobs together and saves nothing on replay | SP-3, F9 | Principal Software Engineer |
+| `nava.agent` workflow task timeout | `WorkflowTaskTimeout` in the child options | 60 s | Inferred: a replay of 2,800 events would take about 26 s at the prototype's rate | SP-3, F9 | Principal Software Engineer |
+
+## Apps platform (ADR-026)
+
+Not built yet. The limits come from [RFC-052 §5](adr/ADR-026/rfc/RFC-052-apps-platform.md). SP-1 and SP-2 measure them before the first app story.
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| Ticket create with 1 matching handler, `gaps` type, 8 clients | SP-1 | p95 ≤ 50 ms | **Unverified.** 47.2 ms today without apps, on a small tenant | ADR-026 D6 | Postgres & Data Modeling Specialist |
+| Ticket create with 0 matching handlers | SP-1, alternating runs | Within 1 ms of today | **Unverified** | ADR-026 D6 | Postgres & Data Modeling Specialist |
+| One turn of app code; all code of one execution; one execution | SP-2, CI-A7 | 50 ms; 500 ms; 120 s | 50 ms from TICK-705. The other two are **unverified** | ADR-026 D21 | Technical Architect |
+| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.75 ms on Linux (TICK-705), before each execution got a new process | ADR-026 D18, D23 | Technical Architect |
+| Kill after a turn's limit | SP-2, unpatched engine, 50 runs | ≤ 5 ms | **Unverified** | ADR-026 D22 | Technical Architect |
+| Replacing a child process under load | SP-2 | p95 ≤ 75 ms | 63 to 71 ms in TICK-705. **Unverified** under load | ADR-026 D23 | Technical Architect |
+| Peak memory of an engine container, with spare and kill | SP-2, 20 `mem-loop` runs | < 450 of 512 MiB | **Unverified** | ADR-026 D18 | Technical Architect |

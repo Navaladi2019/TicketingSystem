@@ -65,10 +65,9 @@ func (f *fakeInternet) client(t *testing.T, answers ...netip.Addr) *telemetry.Ou
 	}
 	roots := f.srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs //nolint:forcetypeassert // the httptest client
 	opts := telemetry.WithEgressHooksForTest(telemetry.OutboundOptions{
-		Egress:    telemetry.EgressPublicOnly,
 		TLSConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
 	}, lookup, dial)
-	c, _, _ := outbound(t, opts)
+	c, _, _ := outbound(t, telemetry.EgressPublicOnly, opts)
 	return c
 }
 
@@ -143,7 +142,7 @@ func TestEgressRefusesLoopbackWithRealDialer(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	t.Cleanup(srv.Close)
 	port := srv.Listener.Addr().(*net.TCPAddr).Port //nolint:forcetypeassert // a TCP listener
-	c, _, _ := outbound(t, telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly, EgressPorts: []int{port}})
+	c, _, _ := outbound(t, telemetry.EgressPublicOnly, telemetry.OutboundOptions{EgressPorts: []int{port}})
 	for _, host := range []string{"127.0.0.1", "localhost"} {
 		u := "https://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
 		if err := get(t.Context(), t, c, u); !errors.Is(err, telemetry.ErrEgressRefused) {
@@ -158,7 +157,7 @@ func TestEgressRefusesLoopbackWithRealDialer(t *testing.T) {
 // The Control hook re-checks the address the socket connects to.
 func TestEgressControlHook(t *testing.T) {
 	t.Parallel()
-	control, err := telemetry.EgressControlForTest(telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	control, err := telemetry.EgressControlForTest(telemetry.OutboundOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,14 +310,28 @@ func TestEgressIgnoresEnvironmentProxy(t *testing.T) {
 
 func TestEgressRejectsBadOptions(t *testing.T) {
 	t.Parallel()
-	_, tel, _ := outbound(t, telemetry.OutboundOptions{})
-	for _, o := range []telemetry.OutboundOptions{
-		{Egress: telemetry.EgressPublicOnly, EgressPorts: []int{0}},
-		{Egress: telemetry.EgressPublicOnly, EgressPorts: []int{70000}},
-		{Egress: telemetry.Egress(99)},
-	} {
-		if _, err := telemetry.NewOutboundClient(tel, o); err == nil {
+	_, tel, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
+	for _, port := range []int{0, 70000} {
+		o := telemetry.OutboundOptions{EgressPorts: []int{port}}
+		if _, err := telemetry.NewOutboundClient(tel, telemetry.EgressPublicOnly, o); err == nil {
 			t.Errorf("%+v accepted", o)
+		}
+	}
+}
+
+// A caller that leaves the policy out gets no client (AR-033), and neither
+// does one that passes a value this package does not define.
+func TestOutboundRequiresKnownEgress(t *testing.T) {
+	t.Parallel()
+	_, tel, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
+	for egress, want := range map[telemetry.Egress]string{
+		telemetry.Egress(0):  "telemetry: egress policy not set",
+		telemetry.Egress(99): "telemetry: unknown egress policy",
+		telemetry.Egress(-1): "telemetry: unknown egress policy",
+	} {
+		c, err := telemetry.NewOutboundClient(tel, egress, telemetry.OutboundOptions{})
+		if c != nil || err == nil || err.Error() != want {
+			t.Errorf("Egress(%d): client = %v, err = %v, want nil and %q", egress, c, err, want)
 		}
 	}
 }

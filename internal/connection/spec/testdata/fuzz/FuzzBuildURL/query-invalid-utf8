@@ -1,0 +1,5 @@
+go test fuzz v1
+string("https://api.example.com/v1")
+string("/issues/{id}")
+string("1")
+string("\xff")

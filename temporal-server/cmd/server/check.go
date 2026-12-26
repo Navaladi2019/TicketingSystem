@@ -81,18 +81,23 @@ type SecurityConfigError struct {
 
 func (e *SecurityConfigError) Error() string { return e.Key + " " + e.Reason }
 
-const httpPortKey = "services.frontend.rpc.httpPort"
+const (
+	httpPortKey            = "services.frontend.rpc.httpPort"
+	archivalKey            = "archival"
+	archivalNamespaceDfKey = "namespaceDefaults.archival"
+)
 
 // checkSecurityConfig refuses to start on a config that weakens the
 // Authorizer: no frontend mTLS, a frontend client CA that is not a dedicated
-// path-length-0 root, the same CA on frontend and internode, or any D6-K
-// setting with a forbidden value. A nil dc has no values, so every
+// path-length-0 root, the same CA on frontend and internode, any archival
+// setting (ADR-022 D10), or any D6-K setting with a forbidden value. A nil dc has no values, so every
 // requireExplicit key refuses.
 func checkSecurityConfig(cfg *config.Config, dc dynamicconfig.Client) error {
 	errs := []error{tlsErrors(cfg)}
 	if cfg.Services["frontend"].RPC.HTTPPort != 0 {
 		errs = append(errs, &SecurityConfigError{httpPortKey, "must not be set: the HTTP API bypasses the gRPC Authorizer setup"})
 	}
+	errs = append(errs, archivalErrors(cfg)...)
 	for _, g := range d6kKeys {
 		errs = append(errs, g.check(dc))
 	}
@@ -100,6 +105,23 @@ func checkSecurityConfig(cfg *config.Config, dc dynamicconfig.Client) error {
 		return fmt.Errorf("refusing to start: %w", err)
 	}
 	return nil
+}
+
+// archivalErrors refuses every archival setting, a disabled one included:
+// archival copies ended runs out of the database, where neither the retention
+// period nor a tenant's removal reaches them (ADR-022 D10). A block with no
+// settings in it reads as no block, and the server then archives nothing.
+// Dynamic config cannot turn archival on: the server needs the static state too.
+func archivalErrors(cfg *config.Config) []error {
+	const reason = "must not be set: archival keeps a removed tenant's workflow runs"
+	var errs []error
+	if cfg.Archival != (config.Archival{}) {
+		errs = append(errs, &SecurityConfigError{archivalKey, reason})
+	}
+	if cfg.NamespaceDefaults.Archival != (config.ArchivalNamespaceDefaults{}) {
+		errs = append(errs, &SecurityConfigError{archivalNamespaceDfKey, reason})
+	}
+	return errs
 }
 
 func (g guardedKey) check(dc dynamicconfig.Client) error {

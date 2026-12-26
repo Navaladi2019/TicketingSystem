@@ -1,0 +1,5 @@
+go test fuzz v1
+string("https://api.example.com")
+string("//attacker.net/x")
+string("1")
+string("")

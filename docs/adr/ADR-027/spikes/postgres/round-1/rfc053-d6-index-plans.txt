@@ -1,0 +1,340 @@
+CREATE ROLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+CREATE POLICY
+CREATE POLICY
+GRANT
+CREATE FUNCTION
+INSERT 0 200000
+VACUUM
+==== NORMAL, no index
+SET
+                                               QUERY PLAN                                               
+--------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.011..0.012 rows=0 loops=1)
+   Buffers: shared hit=1
+   ->  Sort (actual time=0.009..0.010 rows=0 loops=1)
+         Sort Key: created_at
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=1
+         ->  Index Scan using outbox_pending_target on outbox (actual time=0.003..0.004 rows=0 loops=1)
+               Filter: (attempts >= 2)
+               Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=67
+ Planning Time: 0.354 ms
+ Execution Time: 0.033 ms
+(13 rows)
+
+RESET
+==== OUTAGE 150k pending, no index
+INSERT 0 150000
+VACUUM
+SET
+                                           QUERY PLAN                                            
+-------------------------------------------------------------------------------------------------
+ Limit (actual time=185.542..195.952 rows=1 loops=1)
+   Buffers: shared hit=8679 read=54
+   ->  Gather Merge (actual time=185.539..195.946 rows=1 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=8679 read=54
+         ->  Sort (actual time=180.588..180.590 rows=1 loops=3)
+               Sort Key: created_at
+               Sort Method: top-N heapsort  Memory: 25kB
+               Buffers: shared hit=8679 read=54
+               Worker 0:  Sort Method: top-N heapsort  Memory: 25kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 25kB
+               ->  Parallel Seq Scan on outbox (actual time=22.953..82.114 rows=50000 loops=3)
+                     Filter: ((dispatched_at IS NULL) AND (dead_at IS NULL) AND (attempts >= 2))
+                     Rows Removed by Filter: 66667
+                     Buffers: shared hit=8609 read=50
+ Planning:
+   Buffers: shared hit=73
+ Planning Time: 0.368 ms
+ Execution Time: 195.998 ms
+(20 rows)
+
+                                           QUERY PLAN                                            
+-------------------------------------------------------------------------------------------------
+ Limit (actual time=191.846..201.642 rows=1 loops=1)
+   Buffers: shared hit=8715 read=18
+   ->  Gather Merge (actual time=191.843..201.635 rows=1 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=8715 read=18
+         ->  Sort (actual time=187.362..187.364 rows=1 loops=3)
+               Sort Key: created_at
+               Sort Method: top-N heapsort  Memory: 25kB
+               Buffers: shared hit=8715 read=18
+               Worker 0:  Sort Method: top-N heapsort  Memory: 25kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 25kB
+               ->  Parallel Seq Scan on outbox (actual time=82.913..174.007 rows=50000 loops=3)
+                     Filter: ((dispatched_at IS NULL) AND (dead_at IS NULL) AND (attempts >= 2))
+                     Rows Removed by Filter: 66667
+                     Buffers: shared hit=8641 read=18
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.224 ms
+ Execution Time: 201.697 ms
+(20 rows)
+
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=2.461..2.466 rows=1 loops=1)
+   Buffers: shared hit=450
+   CTE t
+     ->  Recursive Union (actual time=0.042..1.482 rows=102 loops=1)
+           Buffers: shared hit=247
+           ->  Limit (actual time=0.040..0.041 rows=1 loops=1)
+                 Buffers: shared hit=3
+                 ->  Index Only Scan using outbox_pending_available on outbox (actual time=0.038..0.038 rows=1 loops=1)
+                       Heap Fetches: 0
+                       Buffers: shared hit=3
+           ->  WorkTable Scan on t t_1 (actual time=0.013..0.013 rows=1 loops=102)
+                 Filter: (tenant_id IS NOT NULL)
+                 Rows Removed by Filter: 0
+                 Buffers: shared hit=244
+                 SubPlan 1
+                   ->  Limit (actual time=0.011..0.011 rows=1 loops=101)
+                         Buffers: shared hit=244
+                         ->  Index Only Scan using outbox_pending_available on outbox o_1 (actual time=0.010..0.010 rows=1 loops=101)
+                               Index Cond: (tenant_id > t_1.tenant_id)
+                               Heap Fetches: 0
+                               Buffers: shared hit=244
+   ->  Nested Loop (actual time=0.063..2.425 rows=101 loops=1)
+         Buffers: shared hit=450
+         ->  CTE Scan on t (actual time=0.047..1.559 rows=101 loops=1)
+               Filter: (tenant_id IS NOT NULL)
+               Rows Removed by Filter: 1
+               Buffers: shared hit=247
+         ->  Limit (actual time=0.008..0.008 rows=1 loops=101)
+               Buffers: shared hit=203
+               ->  Index Only Scan using outbox_pending_available on outbox o (actual time=0.007..0.007 rows=1 loops=101)
+                     Index Cond: (tenant_id = t.tenant_id)
+                     Heap Fetches: 0
+                     Buffers: shared hit=203
+ Planning:
+   Buffers: shared hit=17 read=5
+ Planning Time: 0.653 ms
+ Execution Time: 2.544 ms
+(37 rows)
+
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=1.727..1.730 rows=1 loops=1)
+   Buffers: shared hit=450
+   CTE t
+     ->  Recursive Union (actual time=0.027..0.981 rows=102 loops=1)
+           Buffers: shared hit=247
+           ->  Limit (actual time=0.025..0.026 rows=1 loops=1)
+                 Buffers: shared hit=3
+                 ->  Index Only Scan using outbox_pending_available on outbox (actual time=0.024..0.024 rows=1 loops=1)
+                       Heap Fetches: 0
+                       Buffers: shared hit=3
+           ->  WorkTable Scan on t t_1 (actual time=0.008..0.008 rows=1 loops=102)
+                 Filter: (tenant_id IS NOT NULL)
+                 Rows Removed by Filter: 0
+                 Buffers: shared hit=244
+                 SubPlan 1
+                   ->  Limit (actual time=0.008..0.008 rows=1 loops=101)
+                         Buffers: shared hit=244
+                         ->  Index Only Scan using outbox_pending_available on outbox o_1 (actual time=0.007..0.007 rows=1 loops=101)
+                               Index Cond: (tenant_id > t_1.tenant_id)
+                               Heap Fetches: 0
+                               Buffers: shared hit=244
+   ->  Nested Loop (actual time=0.047..1.668 rows=101 loops=1)
+         Buffers: shared hit=450
+         ->  CTE Scan on t (actual time=0.031..1.038 rows=101 loops=1)
+               Filter: (tenant_id IS NOT NULL)
+               Rows Removed by Filter: 1
+               Buffers: shared hit=247
+         ->  Limit (actual time=0.006..0.006 rows=1 loops=101)
+               Buffers: shared hit=203
+               ->  Index Only Scan using outbox_pending_available on outbox o (actual time=0.005..0.005 rows=1 loops=101)
+                     Index Cond: (tenant_id = t.tenant_id)
+                     Heap Fetches: 0
+                     Buffers: shared hit=203
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.409 ms
+ Execution Time: 1.792 ms
+(37 rows)
+
+RESET
+==== WAL of one claim+backoff round, 20k rows, no index
+CHECKPOINT
+ pg_stat_reset 
+---------------
+ 
+(1 row)
+
+BEGIN
+                                QUERY PLAN                                
+--------------------------------------------------------------------------
+ Update on outbox (actual time=282.629..282.631 rows=0 loops=1)
+   Buffers: shared hit=169715 read=36 dirtied=4542 written=310
+   WAL: records=60486 fpi=4228 bytes=30460890
+   ->  Seq Scan on outbox (actual time=36.597..52.206 rows=10000 loops=1)
+         Filter: (dedupe_key ~~ 'e1____'::text)
+         Rows Removed by Filter: 340000
+         Buffers: shared hit=8659
+ Planning:
+   Buffers: shared hit=10 read=5 dirtied=2
+ Planning Time: 0.301 ms
+ Execution Time: 282.732 ms
+(11 rows)
+
+ROLLBACK
+VACUUM
+CREATE INDEX
+==== with index
+CHECKPOINT
+BEGIN
+                                QUERY PLAN                                
+--------------------------------------------------------------------------
+ Update on outbox (actual time=266.848..266.850 rows=0 loops=1)
+   Buffers: shared hit=200098 read=42 dirtied=4562 written=33
+   WAL: records=70369 fpi=4283 bytes=31012721
+   ->  Seq Scan on outbox (actual time=21.210..38.550 rows=10000 loops=1)
+         Filter: (dedupe_key ~~ 'e1____'::text)
+         Rows Removed by Filter: 340000
+         Buffers: shared hit=8892 read=11
+ Planning:
+   Buffers: shared hit=55 read=1 dirtied=3
+ Planning Time: 0.264 ms
+ Execution Time: 266.883 ms
+(11 rows)
+
+ROLLBACK
+VACUUM
+ relname |     sz     
+---------+------------
+ outbox  | 13 MB
+ outbox  | 1472 kB
+ outbox  | 21 MB
+ outbox  | 23 MB
+ outbox  | 3536 kB
+ outbox  | 4408 kB
+ outbox  | 8192 bytes
+(7 rows)
+
+           indexrelid            | pg_size_pretty 
+---------------------------------+----------------
+ outbox_pkey                     | 21 MB
+ outbox_tenant_id_dedupe_key_key | 23 MB
+ outbox_purge_dead               | 8192 bytes
+ outbox_pending_available        | 1472 kB
+ outbox_pending_target           | 13 MB
+ outbox_purge_dispatched         | 4408 kB
+ outbox_retrying_created         | 3536 kB
+(7 rows)
+
+SET
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.025..0.026 rows=1 loops=1)
+   Buffers: shared hit=3 read=1
+   ->  Index Scan using outbox_retrying_created on outbox (actual time=0.023..0.024 rows=1 loops=1)
+         Buffers: shared hit=3 read=1
+ Planning:
+   Buffers: shared hit=11
+ Planning Time: 0.189 ms
+ Execution Time: 0.038 ms
+(8 rows)
+
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.015..0.015 rows=1 loops=1)
+   Buffers: shared hit=4
+   ->  Index Scan using outbox_retrying_created on outbox (actual time=0.014..0.014 rows=1 loops=1)
+         Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.104 ms
+ Execution Time: 0.026 ms
+(8 rows)
+
+==== generic plan, attempts as parameter vs literal
+SET
+PREPARE
+                                            QUERY PLAN                                            
+--------------------------------------------------------------------------------------------------
+ Limit (actual time=69.923..147.231 rows=1 loops=1)
+   Buffers: shared hit=8854 read=123
+   ->  Gather Merge (actual time=69.922..147.227 rows=1 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=8854 read=123
+         ->  Sort (actual time=67.535..67.536 rows=1 loops=3)
+               Sort Key: created_at
+               Sort Method: top-N heapsort  Memory: 25kB
+               Buffers: shared hit=8854 read=123
+               Worker 0:  Sort Method: top-N heapsort  Memory: 25kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 25kB
+               ->  Parallel Seq Scan on outbox (actual time=40.886..58.254 rows=50000 loops=3)
+                     Filter: ((dispatched_at IS NULL) AND (dead_at IS NULL) AND (attempts >= $1))
+                     Rows Removed by Filter: 66667
+                     Buffers: shared hit=8780 read=123
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.141 ms
+ Execution Time: 147.265 ms
+(20 rows)
+
+RESET
+==== first attempt in normal running: dispatch does not touch new index
+==== DRAIN: all dispatched, before vacuum
+RESET
+ALTER TABLE
+UPDATE 150000
+SET
+                                              QUERY PLAN                                              
+------------------------------------------------------------------------------------------------------
+ Limit (actual time=28.977..28.978 rows=0 loops=1)
+   Buffers: shared hit=4157 read=381 dirtied=382
+   ->  Index Scan using outbox_retrying_created on outbox (actual time=28.974..28.975 rows=0 loops=1)
+         Buffers: shared hit=4157 read=381 dirtied=382
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.140 ms
+ Execution Time: 29.001 ms
+(8 rows)
+
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.568..0.569 rows=0 loops=1)
+   Buffers: shared hit=440
+   ->  Index Scan using outbox_retrying_created on outbox (actual time=0.567..0.567 rows=0 loops=1)
+         Buffers: shared hit=440
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.137 ms
+ Execution Time: 0.585 ms
+(8 rows)
+
+RESET
+VACUUM
+SET
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.016..0.017 rows=0 loops=1)
+   Buffers: shared hit=1
+   ->  Index Scan using outbox_retrying_created on outbox (actual time=0.014..0.014 rows=0 loops=1)
+         Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=51
+ Planning Time: 0.918 ms
+ Execution Time: 0.045 ms
+(8 rows)
+
+RESET
+ pg_size_pretty 
+----------------
+ 3536 kB
+(1 row)

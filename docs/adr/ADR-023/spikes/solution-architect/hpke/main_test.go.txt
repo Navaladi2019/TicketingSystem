@@ -1,0 +1,73 @@
+package spike
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hpke"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"testing"
+)
+
+func aad(parts ...string) []byte {
+	var b []byte
+	for _, p := range parts {
+		b = binary.BigEndian.AppendUint32(b, uint32(len(p)))
+		b = append(b, p...)
+	}
+	return b
+}
+
+func gcm(k []byte) cipher.AEAD {
+	c, _ := aes.NewCipher(k)
+	g, _ := cipher.NewGCMWithRandomNonce(c)
+	return g
+}
+
+func TestEnvelope(t *testing.T) {
+	kem, kdf, ae := hpke.MLKEM768X25519(), hpke.HKDFSHA256(), hpke.AES256GCM()
+	priv1, err := kem.GenerateKey()
+	if err != nil { t.Fatal(err) }
+	priv2, _ := kem.GenerateKey()
+	pubBytes := priv1.PublicKey().Bytes()
+	pub1, err := kem.NewPublicKey(pubBytes) // what the write-only service loads
+	if err != nil { t.Fatal(err) }
+	pb, _ := priv1.Bytes()
+	re, err := kem.NewPrivateKey(pb)
+	if err != nil { t.Fatal(err) }
+	id := func(p hpke.PublicKey) string { h := sha256.Sum256(p.Bytes()); return "local:" + hex.EncodeToString(h[:16]) }
+
+	dek := make([]byte, 32); rand.Read(dek)
+	val := []byte("whsec_example")
+	valAAD := aad("nava.secret/v1", "tenantA", "secret1", "1", "inbound_hmac")
+	ct := gcm(dek).Seal(nil, nil, val, valAAD)
+	info := func(k string) []byte { return aad("nava.secret.wrap/v1", "tenantA", "secret1", "1", k) }
+	w1, err := hpke.Seal(pub1, kdf, ae, info(id(pub1)), dek)
+	if err != nil { t.Fatal(err) }
+	t.Logf("pub=%dB priv=%dB wrap=%dB value overhead=%dB", len(pubBytes), len(pb), len(w1), len(ct)-len(val))
+
+	d, err := hpke.Open(re, kdf, ae, info(id(pub1)), w1)
+	if err != nil || !bytes.Equal(d, dek) { t.Fatal("open with reloaded key", err) }
+	if p, err := gcm(d).Open(nil, nil, ct, valAAD); err != nil || !bytes.Equal(p, val) { t.Fatal(err) }
+
+	for n, a := range map[string][]byte{
+		"tenant": aad("nava.secret/v1", "tenantB", "secret1", "1", "inbound_hmac"),
+		"id": aad("nava.secret/v1", "tenantA", "secret2", "1", "inbound_hmac"),
+		"version": aad("nava.secret/v1", "tenantA", "secret1", "2", "inbound_hmac"),
+		"kind": aad("nava.secret/v1", "tenantA", "secret1", "1", "ai_model_key"),
+	} {
+		if _, err := gcm(d).Open(nil, nil, ct, a); err == nil { t.Errorf("value moved across %s opened", n) }
+	}
+	if _, err := hpke.Open(priv1, kdf, ae, aad("nava.secret.wrap/v1", "tenantB", "secret1", "1", id(pub1)), w1); err == nil { t.Error("wrap moved across tenant opened") }
+	if _, err := hpke.Open(priv2, kdf, ae, info(id(pub1)), w1); err == nil { t.Error("other key opened") }
+
+	// rewrap: needs the wrap and the old private key only, never ct
+	pub2 := priv2.PublicKey()
+	w2, _ := hpke.Seal(pub2, kdf, ae, info(id(pub2)), d)
+	d2, err := hpke.Open(priv2, kdf, ae, info(id(pub2)), w2)
+	if err != nil { t.Fatal(err) }
+	if p, err := gcm(d2).Open(nil, nil, ct, valAAD); err != nil || !bytes.Equal(p, val) { t.Fatal("after rewrap", err) }
+}

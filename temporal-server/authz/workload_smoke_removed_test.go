@@ -35,6 +35,7 @@ func TestSmokeTypesDenied(t *testing.T) {
 // unless it is child-only (TICK-745), and a worker's child and continue-as-new
 // unless it is start-only (TICK-438); a child-only type only from its
 // tenant's coordinator, or a run of itself for continue-as-new (TICK-750),
+// except nava.agent, whose parent is the interpreter (workload_agent_test.go),
 // with the tenantA prefix and header. A start-only type is denied as a child
 // or continue-as-new.
 func TestChildAndContinueAsNewAllowEveryPlatformType(t *testing.T) {
@@ -63,6 +64,9 @@ func TestChildAndContinueAsNewAllowEveryPlatformType(t *testing.T) {
 			} else {
 				requireWorkloadAllow(t, Relay, wf+"StartWorkflowExecution", start)
 				requireWorkloadAllow(t, Relay, wf+"SignalWithStartWorkflowExecution", sws)
+			}
+			if wt == agentType {
+				return
 			}
 			child := interpreterChild("t:tenantA:wf:1:child", jsonString("tenantA"))
 			child.GetStartChildWorkflowExecutionCommandAttributes().WorkflowType.Name = wt

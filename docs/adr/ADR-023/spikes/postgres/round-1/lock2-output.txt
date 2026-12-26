@@ -1,0 +1,47 @@
+f004e1d2f3f06e37cebc55881b4d938e9d07bf7b365a23400afc2a58ddeb59e2
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+NOTICE:  truncate cascades to table "tenant_secret_key"
+NOTICE:  truncate cascades to table "consumer"
+## T15d run 1: as T15a, but Replace pauses 1.5 s before inserting its wrap. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle in transaction
+   app errors: ERROR:  deadlock detected 
+   rk  errors: 
+   end state: new@v1, old@v1, secret rows 1
+## T15d run 2: as T15a, but Replace pauses 1.5 s before inserting its wrap. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle in transaction
+   app errors: ERROR:  deadlock detected 
+   rk  errors: 
+   end state: new@v1, old@v1, secret rows 1
+## T15d run 3: as T15a, but Replace pauses 1.5 s before inserting its wrap. No mitigation
+   app: idle in transaction
+   rk: WAITS(transactionid)
+   app: WAITS(transactionid)
+   after 1.6 s: app=idle in transaction (aborted) rk=idle in transaction
+   app errors: ERROR:  deadlock detected 
+   rk  errors: 
+   end state: new@v1, old@v1, secret rows 1
+## T15e as T15d, rekey SET LOCAL lock_timeout='200ms'
+   app: idle in transaction
+   app: idle in transaction
+   after 1.6 s: app=idle in transaction rk=idle in transaction (aborted)
+   app errors: 
+   rk  errors: ERROR:  canceling statement due to lock timeout 
+   end state: new@v2, secret rows 1
+## T17b drop, one secret per tx, vs the same two-secret app tx
+   app: idle in transaction
+   rk: idle
+   rk: WAITS(transactionid)
+   app: idle in transaction
+   app: idle in transaction
+   app: idle
+   after 1.6 s: app=idle rk=idle in transaction
+   app errors: 
+   rk  errors: 
+   end state: new@v2, secret rows 1
+DONE

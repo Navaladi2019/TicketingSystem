@@ -1,0 +1,28 @@
+0d2ea67e517e71e3e12cc3e006c4b5168854fea08024748df154bcaefd47f828
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+## T28a opposite drops, READ COMMITTED, second waits longer than 200 ms
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: idle
+   rk2 errors: ERROR:  canceling statement due to lock timeout
+   end state: new@v1
+## T28b same, second run allowed to wait, so it really runs after the first
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: new@v1
+## T28c same as b, but both runs in REPEATABLE READ
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: no wraps
+## T28c same as b, but both runs in REPEATABLE READ
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: no wraps
+## T28c same as b, but both runs in REPEATABLE READ
+   rk: idle in transaction
+   rk2 while rk1 holds the lock: WAITS(advisory)
+   rk2 errors: 
+   end state: no wraps
+DONE

@@ -18,6 +18,9 @@ const (
 	Core     Identity = "nava-core"
 	Worker   Identity = "nava-worker"
 	Operator Identity = "nava-operator"
+	// Offboard is the nava-offboard command, which ends the runs of a tenant
+	// being deleted (ADR-022 D10).
+	Offboard Identity = "nava-offboard"
 	// System is the server's own system worker, on the `systemWorker` certificate.
 	System Identity = "temporal-system"
 )
@@ -26,10 +29,12 @@ const (
 const Namespace = "nava"
 
 // Identities lists every identity the ClaimMapper can produce.
-var Identities = []Identity{Relay, Core, Worker, Operator, System}
+func Identities() []Identity {
+	return []Identity{Relay, Core, Worker, Operator, Offboard, System}
+}
 
 func identityFromCN(cn string) (Identity, bool) {
-	for _, id := range Identities {
+	for _, id := range Identities() {
 		if cn == string(id) {
 			return id, true
 		}

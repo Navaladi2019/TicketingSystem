@@ -14,6 +14,8 @@ t_temporal_custody() {
                 */certs/temporal-system.*|*/certs/internode*|*/certs/server.*) [ "$svc" = temporal-server ] || bad="$bad $svc:$src" ;;
                 */certs/nava-core.*) [ "$svc" = nava-core ] || bad="$bad $svc:$src" ;;
                 */certs/nava-operator.*) [ "$svc" = temporal-ui ] || bad="$bad $svc:$src" ;;
+                # nava-offboard has no service yet: its command (S64, P22-04) mounts it.
+                */certs/nava-offboard.*) [ "$svc" = nava-offboard ] || bad="$bad $svc:$src" ;;
                 */certs/nava-worker.*) [ "$svc" = nava-worker ] || bad="$bad $svc:$src" ;;
                 */certs/nava-relay.*) [ "$svc" = nava-relay ] || bad="$bad $svc:$src" ;;
                 */certs/nava-unknown.*) bad="$bad $svc:$src" ;;

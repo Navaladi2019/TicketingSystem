@@ -56,7 +56,7 @@ CERT_DIR ?= deploy/compose/certs
 
 ## Dev installation CA for the compose stack (ADR-001 D22, T28): the installation
 ## (frontend client) CA, a separate internode CA, the frontend and internode
-## certificates, the five platform certificates and nava-unknown (a CN that is
+## certificates, the six platform certificates and nava-unknown (a CN that is
 ## no identity, for the CI-6 suite; never mounted), written to
 ## deploy/compose/certs/ (git-ignored). Keeps existing certificates; FORCE=1 reissues.
 dev-ca:

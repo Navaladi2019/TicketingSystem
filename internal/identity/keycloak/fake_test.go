@@ -267,7 +267,7 @@ func newHarnessFor(t *testing.T, idp *fakeIdP, trusted []string) *harness {
 		roots.AddCert(crt)
 		opts.TLSConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	out, err := telemetry.NewOutboundClient(tel, opts)
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

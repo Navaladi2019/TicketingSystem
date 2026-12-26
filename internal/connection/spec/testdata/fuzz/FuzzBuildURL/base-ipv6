@@ -1,0 +1,5 @@
+go test fuzz v1
+string("https://[2606:4700::1111]:443/x/")
+string("/issues/{id}")
+string("1")
+string("")

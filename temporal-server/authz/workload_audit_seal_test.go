@@ -31,14 +31,14 @@ func auditSealSignalWithStart(wfID, wt string) *workflowservice.SignalWithStartW
 		SignalName: "event", WorkflowType: &commonpb.WorkflowType{Name: wt}, TaskQueue: interpreterQueue()}
 }
 
-// The sets hold exactly what R18, TICK-745, TICK-920, TICK-750, TICK-1220
-// and TICK-1574 add: audit.seal, the five field-index types, schema.backfill
-// and date.sweep join nava.interpreter; audit.seal, date.sweep and
-// schema.backfill are the start-only types; and schema-backfill is the one
-// queue beside nava-tq.
+// The sets hold exactly what R18, TICK-745, TICK-920, TICK-750, TICK-1220,
+// TICK-1574 and TICK-1339 add: audit.seal, the five field-index types,
+// schema.backfill, date.sweep and nava.agent join nava.interpreter;
+// audit.seal, date.sweep and schema.backfill are the start-only types; and
+// schema-backfill and the agent's pin queue are the queues beside nava-tq.
 func TestAuditSealIsAllowListed(t *testing.T) {
 	want := []string{auditSealType, dateSweepType, fieldIndexBackfillType, fieldIndexCoordinatorType, fieldIndexDemoteType,
-		fieldIndexPromoteType, fieldIndexRemoveType, interpreterType, schemaBackfillType}
+		fieldIndexPromoteType, fieldIndexRemoveType, agentType, interpreterType, schemaBackfillType}
 	if got := sortedKeys(platformWorkflowTypes()); !slices.Equal(got, want) {
 		t.Fatalf("platformWorkflowTypes = %v, want exactly %v", got, want)
 	}
@@ -52,8 +52,8 @@ func TestAuditSealIsAllowListed(t *testing.T) {
 			t.Errorf("start-only type %q is not in platformWorkflowTypes", wt)
 		}
 	}
-	if got := sortedKeys(platformTaskQueues()); len(got) != 2 || got[0] != "nava-tq" || got[1] != schemaBackfillQueue {
-		t.Fatalf("platformTaskQueues = %v, want exactly [nava-tq %s]", got, schemaBackfillQueue)
+	if got, want := sortedKeys(platformTaskQueues()), []string{agentQueue, "nava-tq", schemaBackfillQueue}; !slices.Equal(got, want) {
+		t.Fatalf("platformTaskQueues = %v, want exactly %v", got, want)
 	}
 }
 

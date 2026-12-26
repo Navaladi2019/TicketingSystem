@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-005-A1 explained: apps that make ticket numbers</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-005-A1 · issue TICK-703 · part of ADR-025</span>
+<h1>Apps that make ticket numbers use our key</h1>
+<blockquote><strong>The decision.</strong> An app may create number formats with a key from us. It doesn't need an account in our login server.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let an installed app create ticket-number formats, such as INC-2026-0001, without giving it more power than that.</td></tr>
+<tr><td><strong>Today</strong></td><td>Apps may not do this yet. An earlier decision set five conditions first. One of them asked for a separate account in our login server for each app and customer.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The app uses an account and key from us instead. The other conditions stay, and we say openly where the wording changes.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Admins:</strong> install a number-format app in one step. <strong>App makers:</strong> get a key per customer. <strong>Engineers:</strong> the story for app-made formats can start once this is accepted.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An app with the number-format permission can publish formats without a second admin. It still can't use one on a ticket type. A person must do that.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, an app creates a format and the history names the app. At the end, the same app tries to change a ticket type and is refused, with nothing saved.</td></tr>
+</table>
+<h2>2. The conditions, before and after</h2>
+<table>
+<tr><th>Condition</th><th>Before</th><th>Now</th></tr>
+<tr><td>Never one credential for many customers</td><td>One login-server account per app and customer</td><td><span class="warn">Changed:</span> one installation per app and customer, with our key</td></tr>
+<tr><td>The customer never comes from what the caller sends</td><td>From the login server's link</td><td>Met: from our record of the key</td></tr>
+<tr><td>The app has a real account that the history points to</td><td>Copied from the login server</td><td><span class="warn">Changed:</span> created by the installation itself</td></tr>
+<tr><td>Permissions only narrow, never add</td><td>Permission and access rules, both</td><td>Met for tickets. <span class="warn">Changed</span> for settings: no access rule exists there, so the ticked permission is what counts</td></tr>
+<tr><td>Making formats doesn't include changing ticket types</td><td>Same</td><td>Met</td></tr>
+<tr><td>The history names the app, set by us</td><td>The login-server account's id</td><td><span class="warn">Changed:</span> the installation's id</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 760 130" role="img" aria-label="The app may create formats. Only a person may use a format on a ticket type.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="35" width="150" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="61.5">App with</text><text x="85" y="78.5">format key</text>
+<path d="M160,65 L230,65" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="230" y="35" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="330" y="70">Creates a number format</text>
+<path d="M430,65 L510,65" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="510" y="35" width="240" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="630" y="61.5">A person uses it on</text><text x="630" y="78.5">a ticket type</text>
+</g></svg>
+<figcaption>The app makes the format. A person decides where it is used.</figcaption>
+</figure>
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Our own key</td><td><span class="good">Chosen.</span> Installing is one step in one database</td></tr>
+<tr><td>Keep the login-server account</td><td><span class="bad">Rejected.</span> Two systems per installation, and our public API would need wide rights over the login server</td></tr>
+</table>
+<h2>4. What we accept, and why we trust it</h2>
+<p>Publishing formats takes one person. The Solution Architect looks again when a settings permission could change who has access. The Security reviewer checked that the purpose of the old condition is kept: no credential works for two customers or can choose one. The CTO accepted the change. The feature isn't built yet; two tests from the earlier decision stay and must pass.</p>
+<p class="src">Full text: <code>docs/adr/ADR-005-A1-app-principal-contract.md</code>. Main decision: <a href="ADR-025-explained.html">ADR-025</a>.</p>
+</main></body></html>

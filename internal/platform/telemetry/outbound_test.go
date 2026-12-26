@@ -15,7 +15,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
 
-func outbound(t *testing.T, opts telemetry.OutboundOptions) (*telemetry.OutboundClient, *telemetry.Telemetry, *tracetest.InMemoryExporter) {
+func outbound(t *testing.T, egress telemetry.Egress, opts telemetry.OutboundOptions) (*telemetry.OutboundClient, *telemetry.Telemetry, *tracetest.InMemoryExporter) {
 	t.Helper()
 	spans := tracetest.NewInMemoryExporter()
 	tel, err := telemetry.New(t.Context(), load(t, nil), telemetry.WithSpanExporter(spans))
@@ -23,7 +23,7 @@ func outbound(t *testing.T, opts telemetry.OutboundOptions) (*telemetry.Outbound
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-	c, err := telemetry.NewOutboundClient(tel, opts)
+	c, err := telemetry.NewOutboundClient(tel, egress, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func closedPort(t *testing.T) string {
 
 func TestOutboundErrorHasNoQueryOrEmail(t *testing.T) {
 	t.Parallel()
-	c, _, _ := outbound(t, telemetry.OutboundOptions{})
+	c, _, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	addr := closedPort(t)
 	ctx := telemetry.WithRoute(t.Context(), "/users/{id}")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
@@ -74,7 +74,7 @@ func TestOutboundErrorHasNoQueryOrEmail(t *testing.T) {
 
 func TestOutboundErrorWithoutRouteKeepsOnlyHost(t *testing.T) {
 	t.Parallel()
-	c, _, _ := outbound(t, telemetry.OutboundOptions{})
+	c, _, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	addr := closedPort(t)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/a/b?x=1", nil)
 	err := doErr(c, req)
@@ -93,7 +93,7 @@ func TestOutboundTimeoutAndRedirectDoNotLeak(t *testing.T) {
 		}
 	}))
 	t.Cleanup(slow.Close)
-	c, _, _ := outbound(t, telemetry.OutboundOptions{Timeout: 100 * time.Millisecond})
+	c, _, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 100 * time.Millisecond})
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, slow.URL+"/slow?email=alice@tenant-a.test", nil)
 	start := time.Now()
 	err := doErr(c, req)
@@ -130,7 +130,7 @@ func TestOutboundTracesAndPropagates(t *testing.T) {
 		traceparent = r.Header.Get("Traceparent")
 	}))
 	t.Cleanup(srv.Close)
-	c, _, spans := outbound(t, telemetry.OutboundOptions{})
+	c, _, spans := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	req, _ := http.NewRequestWithContext(telemetry.WithRoute(t.Context(), "/ping"), http.MethodGet, srv.URL+"/ping?email=a@b.test", nil)
 	resp, err := c.Do(req)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestOutboundWithoutTraceMakesNoSpan(t *testing.T) {
 		traceparent = r.Header.Get("Traceparent")
 	}))
 	t.Cleanup(srv.Close)
-	c, _, spans := outbound(t, telemetry.OutboundOptions{})
+	c, _, spans := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	ctx := telemetry.WithoutTrace(telemetry.WithRoute(t.Context(), "/ping"))
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/ping", nil)
 	resp, err := c.Do(req)
@@ -176,9 +176,9 @@ func TestOutboundWithoutTraceMakesNoSpan(t *testing.T) {
 
 func TestOutboundRejectsNegativeTimeout(t *testing.T) {
 	t.Parallel()
-	_, tel, _ := outbound(t, telemetry.OutboundOptions{})
+	_, tel, _ := outbound(t, telemetry.EgressAny, telemetry.OutboundOptions{})
 	for _, o := range []telemetry.OutboundOptions{{Timeout: -1}, {DialTimeout: -1}, {TLSHandshakeTimeout: -1}} {
-		if _, err := telemetry.NewOutboundClient(tel, o); err == nil {
+		if _, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, o); err == nil {
 			t.Errorf("%+v accepted", o)
 		}
 	}

@@ -1,0 +1,294 @@
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+       k       | count 
+---------------+-------
+ tokens        | 22990
+ installations |  1045
+ principals    | 21045
+(3 rows)
+
+     proname     | proleakproof 
+-----------------+--------------
+ byteaeq         | t
+ current_setting | f
+ current_setting | f
+ uuid_eq         | t
+(4 rows)
+
+===== V1: D5 as drafted + explicit WHERE token_hash
+                                                                                      QUERY PLAN                                                                                       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using scoped_token_hash_key on scoped_token (actual rows=1 loops=1)
+   Index Cond: (token_hash = '\x555a15998e22781e4c097be265f40e557be465ba029af34aa60815c8e3ee7d92'::bytea)
+   Filter: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=16
+(6 rows)
+
+===== V2: D5 as drafted, policy only (no WHERE, needed when token_hash has no SELECT grant)
+                                                                                         QUERY PLAN                                                                                          
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on scoped_token (actual rows=1 loops=1)
+   Recheck Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Heap Blocks: exact=1
+   Buffers: shared hit=4
+   ->  BitmapOr (actual rows=0 loops=1)
+         Buffers: shared hit=3
+         ->  Bitmap Index Scan on scoped_token_pkey (actual rows=0 loops=1)
+               Index Cond: (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+         ->  Bitmap Index Scan on scoped_token_hash_key (actual rows=1 loops=1)
+               Index Cond: (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))
+               Buffers: shared hit=3
+(11 rows)
+
+ v2_rows 
+---------
+       1
+(1 row)
+
+===== V2b: policy only, tenant also set (what N1 describes)
+ rows_seen | foreign_rows 
+-----------+--------------
+       111 |            1
+(1 row)
+
+===== V3: Security N1 form + N4 (no SELECT on token_hash), policy only
+                                                                                                                              QUERY PLAN                                                                                                                              
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on scoped_token (actual rows=1 loops=1)
+   Recheck Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Filter: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))))
+   Heap Blocks: exact=1
+   Buffers: shared hit=4
+   ->  BitmapOr (actual rows=0 loops=1)
+         Buffers: shared hit=3
+         ->  Bitmap Index Scan on scoped_token_pkey (actual rows=0 loops=1)
+               Index Cond: (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+         ->  Bitmap Index Scan on scoped_token_hash_key (actual rows=1 loops=1)
+               Index Cond: (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=5
+(14 rows)
+
+ v3_rows 
+---------
+       1
+(1 row)
+
+ERROR:  permission denied for table scoped_token
+===== V3b: with tenant set and hash set: tenant-scoped reads (list tokens of one installation)
+                                                                                                                                                                                                     QUERY PLAN                                                                                                                                                                                                     
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on scoped_token (actual rows=2 loops=1)
+   Recheck Cond: (((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid)) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Filter: ((revoked_at IS NULL) AND (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = $0) AND (expires_at > now()) AND ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))))
+   Rows Removed by Filter: 1098
+   Heap Blocks: exact=133
+   Buffers: shared hit=148
+   InitPlan 1 (returns $0)
+     ->  Limit (actual rows=1 loops=1)
+           Buffers: shared hit=3
+           ->  Result (actual rows=1 loops=1)
+                 One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                 Buffers: shared hit=3
+                 ->  Index Only Scan using app_installation_tenant_id_id_principal_id_key on app_installation (actual rows=1 loops=1)
+                       Index Cond: (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                       Heap Fetches: 0
+                       Buffers: shared hit=3
+   ->  BitmapOr (actual rows=0 loops=1)
+         Buffers: shared hit=12
+         ->  Bitmap Index Scan on scoped_token_pkey (actual rows=1100 loops=1)
+               Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid))
+               Buffers: shared hit=9
+         ->  Bitmap Index Scan on scoped_token_hash_key (actual rows=1 loops=1)
+               Index Cond: (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=11
+(26 rows)
+
+===== V3c: same, with index (tenant_id, installation_id)
+                                                                                                                                                        QUERY PLAN                                                                                                                                                        
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using scoped_token_installation on scoped_token (actual rows=2 loops=1)
+   Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (installation_id = $0))
+   Filter: ((revoked_at IS NULL) AND (expires_at > now()) AND ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))))
+   Rows Removed by Filter: 20
+   Buffers: shared hit=25 read=2
+   InitPlan 1 (returns $0)
+     ->  Limit (actual rows=1 loops=1)
+           Buffers: shared hit=3
+           ->  Result (actual rows=1 loops=1)
+                 One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+                 Buffers: shared hit=3
+                 ->  Index Only Scan using app_installation_tenant_id_id_principal_id_key on app_installation (actual rows=1 loops=1)
+                       Index Cond: (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                       Heap Fetches: 0
+                       Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=36 read=1
+(17 rows)
+
+===== V3d: custom vs generic plan for lookup
+                                                                                                                              QUERY PLAN                                                                                                                              
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on scoped_token (actual rows=1 loops=1)
+   Recheck Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Filter: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))))
+   Heap Blocks: exact=1
+   Buffers: shared hit=4
+   ->  BitmapOr (actual rows=0 loops=1)
+         Buffers: shared hit=3
+         ->  Bitmap Index Scan on scoped_token_installation (actual rows=0 loops=1)
+               Index Cond: (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+         ->  Bitmap Index Scan on scoped_token_hash_key (actual rows=1 loops=1)
+               Index Cond: (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))
+               Buffers: shared hit=3
+(12 rows)
+
+===== V3e: empty hash / malformed hash / unset
+ unset 
+-------
+     0
+(1 row)
+
+ empty 
+-------
+     0
+(1 row)
+
+===== V4: tenant id carried in the token (portal session pattern): no lookup policy, no global unique
+                                                                                            QUERY PLAN                                                                                             
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result (actual rows=1 loops=1)
+   One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-0000-0000-000000000001'::uuid)
+   Buffers: shared hit=9 read=3
+   ->  Nested Loop (actual rows=1 loops=1)
+         Buffers: shared hit=9 read=3
+         ->  Nested Loop (actual rows=1 loops=1)
+               Buffers: shared hit=6 read=3
+               ->  Nested Loop (actual rows=1 loops=1)
+                     Buffers: shared hit=3 read=3
+                     ->  Index Scan using scoped_token_tenant_hash on scoped_token s (actual rows=1 loops=1)
+                           Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (token_hash = '\x555a15998e22781e4c097be265f40e557be465ba029af34aa60815c8e3ee7d92'::bytea))
+                           Buffers: shared hit=1 read=3
+                     ->  Seq Scan on tenants t (actual rows=1 loops=1)
+                           Filter: (id = '00000000-0000-0000-0000-000000000001'::uuid)
+                           Rows Removed by Filter: 199
+                           Buffers: shared hit=2
+               ->  Index Scan using principals_tenant_id_id_kind_key on principals p (actual rows=1 loops=1)
+                     Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (id = s.principal_id))
+                     Buffers: shared hit=3
+         ->  Index Scan using app_installation_tenant_id_id_principal_id_key on app_installation a (actual rows=1 loops=1)
+               Index Cond: ((tenant_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (id = s.installation_id))
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=136 read=2
+(24 rows)
+
+ wrong_tenant_claimed 
+----------------------
+                    0
+(1 row)
+
+        indexrelname        |    b    
+----------------------------+---------
+ scoped_token_pkey          | 1343488
+ scoped_token_hash_key      | 1761280
+ scoped_token_purge_expires |  163840
+ scoped_token_installation  |  229376
+ scoped_token_tenant_hash   | 1802240
+(5 rows)
+
+  heap   | count 
+---------+-------
+ 4595712 | 22990
+(1 row)
+
+===== A: few tenants. 2 tenants, 20k + 20k tokens
+-- policy only (N1+N4)
+                                                                                                                              QUERY PLAN                                                                                                                              
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on scoped_token (actual rows=1 loops=1)
+   Recheck Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text)))
+   Filter: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))))
+   Heap Blocks: exact=1
+   Buffers: shared hit=4
+   ->  BitmapOr (actual rows=0 loops=1)
+         Buffers: shared hit=3
+         ->  Bitmap Index Scan on scoped_token_installation (actual rows=0 loops=1)
+               Index Cond: (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+         ->  Bitmap Index Scan on scoped_token_hash_key (actual rows=1 loops=1)
+               Index Cond: (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=12
+(14 rows)
+
+-- N1 policy, explicit WHERE token_hash
+                                                                                                                              QUERY PLAN                                                                                                                              
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using scoped_token_hash_key on scoped_token (actual rows=1 loops=1)
+   Index Cond: (token_hash = '\x555a15998e22781e4c097be265f40e557be465ba029af34aa60815c8e3ee7d92'::bytea)
+   Filter: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) OR ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text) IS NULL) AND (token_hash = decode(current_setting('app.token_hash'::text, true), 'hex'::text))))
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=5
+(6 rows)
+
+===== B: global UNIQUE(token_hash) and time partitioning
+===== C: principal/installation mismatch (Security N2 FK), then day vs hour
+ERROR:  unique constraint on partitioned table must include all partitioning columns
+DETAIL:  UNIQUE constraint on table "p" lacks column "expires_at" which is part of the partition key.
+ERROR:  insert or update on table "scoped_token" violates foreign key constraint "scoped_token_installation_fkey"
+DETAIL:  Key (tenant_id, installation_id, principal_id)=(00000000-0000-0000-0000-000000000001, 7ed36a58-aa1d-75d1-681b-bc36e5699630, 03bf63b8-0c17-4429-8b63-a591df275973) is not present in table "app_installation".
+===== D: groupsync read on app rows with todays policy text and todays query
+ app_rows_visible | app_rows_in_sync_query 
+------------------+------------------------
+               50 |                      0
+(1 row)
+
+===== E: composite FK reuse / purge plan
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Delete on scoped_token (actual rows=0 loops=1)
+   Buffers: shared hit=426
+   ->  Hash Semi Join (actual rows=400 loops=1)
+         Hash Cond: ((scoped_token.tenant_id = "ANY_subquery".tenant_id) AND (scoped_token.id = "ANY_subquery".id))
+         Buffers: shared hit=26
+         ->  Index Scan using scoped_token_purge_expires on scoped_token (actual rows=400 loops=1)
+               Index Cond: (expires_at < (now() - '24:00:00'::interval))
+               Buffers: shared hit=13
+         ->  Hash (actual rows=400 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 54kB
+               Buffers: shared hit=13
+               ->  Subquery Scan on "ANY_subquery" (actual rows=400 loops=1)
+                     Buffers: shared hit=13
+                     ->  Limit (actual rows=400 loops=1)
+                           Buffers: shared hit=13
+                           ->  Index Scan using scoped_token_purge_expires on scoped_token scoped_token_1 (actual rows=400 loops=1)
+                                 Index Cond: ((expires_at < (now() - '24:00:00'::interval)) AND (expires_at < (now() - '24:00:00'::interval)))
+                                 Buffers: shared hit=13
+ Planning:
+   Buffers: shared hit=98
+(20 rows)
+
+
+== race2.sh, no lock (run 1 of race2.out; its second half is void: app_installation had no UPDATE policy, so FOR UPDATE locked 0 rows)
+== no lock
+b sees 1 live, may issue: t
+a sees 1 live, may issue: t
+live after: 3
+== installation row FOR UPDATE
+a sees 1 live, may issue: t
+b sees 1 live, may issue: t
+live after: 3
+== race2.sh, installation row locked, UPDATE policy added
+a sees 1 live, may issue: t
+b sees 2 live, may issue: f
+live after: 2

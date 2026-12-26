@@ -1,0 +1,31 @@
+package authz
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+)
+
+// An app has no groups (RFC-048 D1). Kind integration stands in for it: the
+// RFC's default (Q2) treats both alike.
+func TestRFC048NewAppPassesNotMemberOf(t *testing.T) {
+	const admins, appID = "0b0b0b0b-0000-4000-8000-000000000001", "0c0c0c0c-0000-4000-8000-000000000002"
+	notAdmins := `{"not":{"member_of":{"groups":["` + admins + `"]}}}`
+	old := prepBody(t, clDoc(clList(clPol("p", `["read","write"]`, notAdmins)), `[]`))
+	pol := &Policy{Version: 1, Document: old.Document}
+	admin := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser, Groups: []uuid.UUID{uuid.MustParse(admins)}}
+	app := identity.Principal{PrincipalID: uuid.MustParse(appID), Kind: identity.PrincipalKindIntegration}
+	row := Row{ID: uuid.New(), State: "new"}
+	for _, op := range []string{OpRead, OpWrite} {
+		_, _, a := Allows(pol, admin, op, row)
+		_, _, b := Allows(pol, app, op, row)
+		t.Logf("op=%s installing admin allowed=%v, freshly installed app allowed=%v", op, a, b)
+		if b {
+			t.Errorf("app got %s with no access version published", op)
+		}
+	}
+	named := prepBody(t, clDoc(clList(clPol("p", `["read","write"]`, notAdmins), clPol("app", `["read"]`, `{"member_of":{"users":["`+appID+`"]}}`)), `[]`))
+	t.Logf("publishing a policy that names the app: %+v", ClassifyChange(old, named))
+}

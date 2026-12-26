@@ -189,13 +189,13 @@ func newCompanies(tel *telemetry.Telemetry, cfg config.PortalService) (portal.Co
 	if err != nil {
 		return nil, fmt.Errorf("NAVA_PORTAL_CLIENT_SECRETS_DIR: %w", err)
 	}
-	client, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Egress: telemetry.EgressPublicOnly})
+	client, err := telemetry.NewOutboundClient(tel, telemetry.EgressPublicOnly, telemetry.OutboundOptions{})
 	if err != nil {
 		return nil, err
 	}
 	o := oidc.Options{Client: client, Secrets: secrets}
 	if len(cfg.DevIdPHosts) > 0 {
-		if o.DevClient, err = telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{}); err != nil {
+		if o.DevClient, err = telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{}); err != nil {
 			return nil, err
 		}
 		for _, h := range cfg.DevIdPHosts {

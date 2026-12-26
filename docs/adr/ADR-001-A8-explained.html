@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-001-A8 explained: how we know an app's customer</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-001-A8 · issue TICK-703 · part of ADR-025</span>
+<h1>How we know which customer an app belongs to</h1>
+<blockquote><strong>The decision.</strong> We trust our own record of the app's key, never the customer id that the caller sends.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Know for certain which customer an app belongs to, each time it calls us.</td></tr>
+<tr><td><strong>Today</strong></td><td>Our ground rules list the trusted ways to learn the customer. An app's key isn't on the list, because apps with keys don't exist yet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Our own record of a key joins the list. The key contains a customer id, but we use it only to know where to search. A clean-up job may also delete expired keys of all customers.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Nobody notices a difference. <strong>Engineers</strong> get one more allowed source and two more allowed database rules, both checked automatically.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The clean-up job works across customers. It can only see and delete keys that expired more than 24 hours ago, and reads only their id, customer and expiry date.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way, the automatic check of database rules lists exactly the two new ones. At the end, a key with another customer's id written into it is refused and finds nothing.</td></tr>
+</table>
+<h2>2. How we find the customer</h2>
+<figure>
+<svg viewBox="0 0 780 150" role="img" aria-label="The key's customer id picks where to search. The secret's fingerprint must match a record there. The record gives the customer.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="45" width="170" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="71.5">Key: customer id</text><text x="95" y="88.5">and a secret</text>
+<path d="M180,75 L240,75" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="240" y="45" width="230" height="60" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="355" y="71.5">Search only that customer's</text><text x="355" y="88.5">keys for this secret</text>
+<path d="M470,75 L530,75" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="530" y="45" width="240" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="650" y="71.5">Our record found: it</text><text x="650" y="88.5">names the customer</text>
+<text x="355" y="130">nothing found: refused</text></g></svg>
+<figcaption>Someone who changes the id searches in the wrong place and finds nothing.</figcaption>
+</figure>
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Search in the customer named by the key, trust only the record</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Search all customers' keys by the secret</td><td><span class="bad">Rejected.</span> It needs a database rule that looks across customers</td></tr>
+<tr><td>Believe the id in the key</td><td><span class="bad">Rejected.</span> The caller would choose the customer</td></tr>
+</table>
+<h2>4. What changes in the database</h2>
+<ul><li>The API may create accounts of the new kind "app".</li><li>The job that copies people from our login server no longer sees those accounts.</li><li>The clean-up job gets its two rules. The CTO signed them off. Any further one needs a new sign-off.</li></ul>
+<h2>5. What we accept</h2>
+<p>Whoever holds a key can read the customer's id in it. The id opens nothing. The Security reviewer looks again if that id ever becomes secret.</p>
+<h2>6. Evidence</h2>
+<p>Security tried a changed key, a reused connection and another customer's exact secret on a real database, directly and through its connection pooler. Each found nothing. The tables were cut down, so the finished code gets the same tests again.</p>
+<p class="src">Full text: <code>docs/adr/ADR-001-A8-app-key-as-tenant-source.md</code>. Main decision: <a href="ADR-025-explained.html">ADR-025</a>.</p>
+</main></body></html>

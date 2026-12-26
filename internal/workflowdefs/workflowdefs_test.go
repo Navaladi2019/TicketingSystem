@@ -110,6 +110,21 @@ func TestPublishRefusesBeforeTheDatabase(t *testing.T) {
 	}{
 		{"malformed when", `{"on":"record.created","entity":"ticket","when":{"cmp":{}}}`, false,
 			[]FieldError{{"/trigger/when/cmp", RuleInvalid}}},
+		// TICK-1643 (ADR-019 A3-4, D-19-11): linked is a part not built yet,
+		// so it says so; every other key when does not know stays invalid.
+		{"linked", `{"on":"record.created","entity":"ticket","when":{"linked":{}}}`, false,
+			[]FieldError{{"/trigger/when/linked", RuleNotAvailable}}},
+		{"linked nested", `{"on":"record.updated","entity":"ticket","when":{"all":[{"field":{"path":"/a","op":"eq","value":1}},{"not":{"any":[{"linked":{"type":"x"}}]}}]}}`, false,
+			[]FieldError{{"/trigger/when/all/1/not/any/0/linked", RuleNotAvailable}}},
+		{"linked beside other problems", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P3651D","when":{"any":[{"linked":1},{"cmp":{}}]}}`, false,
+			[]FieldError{{"/trigger/offset", RuleInvalid}, {"/trigger/when/any/0/linked", RuleNotAvailable}, {"/trigger/when/any/1/cmp", RuleInvalid}}},
+		{"param", `{"on":"record.created","entity":"ticket","when":{"param":{"name":"a","op":"eq","value":1}}}`, false,
+			[]FieldError{{"/trigger/when/param", RuleInvalid}}},
+		{"member_of", `{"on":"record.created","entity":"ticket","when":{"member_of":{"groups":["7f0a1c9e-0000-4000-8000-000000000001"]}}}`, false,
+			[]FieldError{{"/trigger/when/member_of", RuleInvalid}}},
+		// A3-T6, the publish part.
+		{"in_group_param", `{"on":"record.created","entity":"ticket","when":{"not":{"in_group_param":{"principal":"p","group":"g"}}}}`, false,
+			[]FieldError{{"/trigger/when/not/in_group_param", RuleInvalid}}},
 		{"malformed when on date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":{}}`, false,
 			[]FieldError{{"/trigger/when", RuleInvalid}}},
 		{"bad offset", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P3651D"}`, false,

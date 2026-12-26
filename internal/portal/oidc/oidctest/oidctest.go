@@ -110,7 +110,7 @@ func Client(t testing.TB, companies ...*Company) *telemetry.OutboundClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{TLSConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}})
+	client, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{TLSConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}})
 	if err != nil {
 		t.Fatal(err)
 	}

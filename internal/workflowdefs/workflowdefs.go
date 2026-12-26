@@ -32,6 +32,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
@@ -66,6 +67,9 @@ const (
 	// RuleDateFieldRequired: a date.due trigger's field is not a filterable
 	// property of the trigger entity with format: date (ADR-019 D10).
 	RuleDateFieldRequired = "date_field_required"
+	// RuleNotAvailable: trigger.when uses linked, which is not built yet
+	// (ADR-019-A3 A3-4).
+	RuleNotAvailable = condition.RuleNotAvailable
 )
 
 // FieldError is one failing position. Pointer is an RFC 6901 pointer into the
@@ -210,7 +214,11 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 	d, err := def.Parse(in.Body)
 	if err != nil {
 		if inv, ok := errors.AsType[*def.ErrInvalidDefinition](err); ok {
-			return nil, &InvalidError{Fields: parseFields(in.Body, inv.Paths)}
+			fields := parseFields(in.Body, inv.Paths)
+			for i := range fields { // one per path, in order
+				fields[i].Rule = inv.Rule(inv.Paths[i])
+			}
+			return nil, &InvalidError{Fields: fields}
 		}
 		return nil, err
 	}

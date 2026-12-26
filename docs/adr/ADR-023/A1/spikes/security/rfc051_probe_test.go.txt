@@ -1,0 +1,32 @@
+package p
+import ("bytes";"compress/flate";"encoding/json";"fmt";"io";"net/http";"net/http/httptest";"net/url";"strings";"testing")
+func TestTemplate(t *testing.T){
+ base:="https://api.example.com"
+ for _,tpl:=range []string{".attacker.net/x","@attacker.net/x","/v1/../../admin"}{
+  s:=base+tpl; u,err:=url.Parse(s); if err!=nil{t.Fatal(err)}
+  fmt.Printf("template %-20q prefix_ok=%v host=%s path=%s\n",tpl,strings.HasPrefix(s,base),u.Host,u.Path)}
+ // path-only prefix
+ s:="https://api.example.com/acme"+"-evil/x"; fmt.Println("base /acme template -evil/x prefix_ok=",strings.HasPrefix(s,"https://api.example.com/acme"))
+}
+func TestEcho(t *testing.T){
+ key:="ab/cd+EF/0123456789=="
+ php:=strings.ReplaceAll(`{"auth":"`+key+`"}`,"/",`\/`)
+ var m map[string]string; json.Unmarshal([]byte(php),&m)
+ fmt.Println("json-escaped: scan hits=",strings.Contains(php,key)," app parses key=",m["auth"]==key)
+ // unrequested content-encoding: Go does not decode anything but gzip
+ srv:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  w.Header().Set("Content-Encoding","deflate"); var b bytes.Buffer; f,_:=flate.NewWriter(&b,9); f.Write([]byte(r.Header.Get("X-Key"))); f.Close(); w.Write(b.Bytes())})); defer srv.Close()
+ rq,_:=http.NewRequest("GET",srv.URL,nil); rq.Header.Set("X-Key",key); rs,err:=http.DefaultClient.Do(rq); if err!=nil{t.Fatal(err)}
+ b,_:=io.ReadAll(rs.Body); d,_:=io.ReadAll(flate.NewReader(bytes.NewReader(b)))
+ fmt.Println("deflate: scan hits=",bytes.Contains(b,[]byte(key))," app inflates key=",string(d)==key)
+}
+// The outside system echoes the posted body (as most "create" calls do); D7 is the only signal the app gets.
+func TestOracle(t *testing.T){
+ secret:="Password417233"; calls,max:=0,0
+ hit:=func(g []string)bool{calls++; body:=strings.Join(g,"\n"); if len(body)>max{max=len(body)}; return strings.Contains(body,secret)}
+ var words []string; for i:=0;i<1000000;i++{words=append(words,fmt.Sprintf("Password%d",i))}
+ const n=16000
+ for i:=0;i<len(words);i+=n{ g:=words[i:min(i+n,len(words))]; if !hit(g){continue}
+  for len(g)>1{h:=g[:len(g)/2]; if hit(h){g=h}else{g=g[len(g)/2:]}}
+  fmt.Printf("oracle: recovered %q from 1000000 guesses in %d calls, largest body %d bytes\n",g[0],calls,max); return}
+}

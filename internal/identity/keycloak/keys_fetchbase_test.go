@@ -91,7 +91,7 @@ func TestDiscoverViaFetchBase(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-			out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: 2 * time.Second})
+			out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 2 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}

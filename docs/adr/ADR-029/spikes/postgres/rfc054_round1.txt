@@ -1,0 +1,160 @@
+# TICK-40 / RFC-053 critique round 1, data layer. PostgreSQL 16.10, throwaway container (1 CPU, 512 MB), functional only, no load.
+# Simplified tables. "asis" = the RFC's spike shape plus the trigger and UPDATE policy D1/D3/D10 describe. "prop" = proposed shape.
+# race.sh section Q is INVALID (script error: no release ran). race2.sh replaces it.
+
+## Output: a.sql
+A1 approve 4h: approved
+A2 nava_app moves decided_at/expires_at of the approved grant by +30 days, no state change: approved | 724 hours left
+A3 tenant suspended, operator ends the grant, onboard policies on state=active: rows seen 0, rows changed 0; after reactivation: approved
+P  50 role x from x to cases, 5 allowed:
+   nava_app: approved->ended, pending->approved, pending->rejected; nava_onboard: approved->ended, pending->withdrawn
+P2 redate an approved grant: ERROR support_grant: approved to approved by nava_app refused
+P3 approve past the window: ERROR violates check constraint "prop_check"
+P4 approve a request older than 72 h: ERROR support_grant: pending to approved by nava_app refused
+P5 operator ends in a suspended tenant: 9 rows (all approved test grants); files a new request: ERROR violates row-level security policy
+
+## Output: race.sh (E1 and L)
+E1 live before wait: true / release rows: 1 / expired by then: true
+L  end 08:44:41.167686 / read 08:44:43.167411   (occurred_at; the read committed first)
+
+## Output: race2.sh
+Q (SHARE)          End waited s: 13.1, releases logged: 6
+Q (NO KEY UPDATE)  End waited s: 3.0,  releases logged: 1
+E2 fix, lock first then check the clock: release rows: 0
+
+## a.sql
+\set VERBOSITY terse
+\pset format unaligned
+\pset tuples_only on
+CREATE ROLE nava_app LOGIN; CREATE ROLE nava_onboard LOGIN;
+CREATE FUNCTION t() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT NULLIF(current_setting('app.tenant_id',true),'')::uuid$$;
+CREATE TABLE tenants(id uuid PRIMARY KEY, state text NOT NULL);
+GRANT SELECT ON tenants TO nava_onboard,nava_app;
+INSERT INTO tenants VALUES('00000000-0000-0000-0000-00000000000a','active');
+-- "asis": the RFC's spike shape plus the onboard UPDATE policy D3/D10 imply
+CREATE TABLE asis(tenant_id uuid, id uuid, operator_sub text, state text NOT NULL DEFAULT 'pending', window_minutes int NOT NULL CHECK (window_minutes BETWEEN 15 AND 1440),
+ decided_by uuid, decided_at timestamptz, expires_at timestamptz, PRIMARY KEY(tenant_id,id),
+ CHECK (expires_at IS NULL OR expires_at <= decided_at + make_interval(mins=>window_minutes)));
+ALTER TABLE asis ENABLE ROW LEVEL SECURITY; ALTER TABLE asis FORCE ROW LEVEL SECURITY;
+CREATE POLICY p1 ON asis TO nava_app USING (tenant_id=t()) WITH CHECK (tenant_id=t());
+CREATE POLICY p2 ON asis FOR SELECT TO nava_onboard USING (tenant_id=t() AND EXISTS (SELECT 1 FROM tenants x WHERE x.id=tenant_id AND x.state='active'));
+CREATE POLICY p3 ON asis FOR UPDATE TO nava_onboard USING (tenant_id=t() AND EXISTS (SELECT 1 FROM tenants x WHERE x.id=tenant_id AND x.state='active')) WITH CHECK (tenant_id=t() AND state IN ('withdrawn','ended'));
+GRANT SELECT,UPDATE(state,decided_by,decided_at,expires_at) ON asis TO nava_app; GRANT SELECT,UPDATE(state) ON asis TO nava_onboard;
+-- minimal D1/D10 trigger as the RFC words it
+CREATE FUNCTION asis_tr() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+ IF OLD.state IN ('rejected','withdrawn','ended') AND NEW.state<>OLD.state THEN RAISE EXCEPTION 'final state' USING ERRCODE='42501'; END IF;
+ IF NEW.state='approved' AND OLD.state<>'approved' AND current_user<>'nava_app' THEN RAISE EXCEPTION 'only nava_app approves' USING ERRCODE='42501'; END IF;
+ RETURN NEW; END$$;
+CREATE TRIGGER asis_tr BEFORE UPDATE OF state ON asis FOR EACH ROW EXECUTE FUNCTION asis_tr();
+-- "prop": proposed shape
+CREATE TABLE prop(tenant_id uuid REFERENCES tenants, id uuid, operator_sub text NOT NULL, state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','rejected','withdrawn','ended')),
+ version bigint NOT NULL DEFAULT 1, window_minutes int NOT NULL CHECK (window_minutes IN (60,240,480,1440)), created_at timestamptz NOT NULL DEFAULT now(),
+ decided_by uuid, decided_at timestamptz, expires_at timestamptz, ended_at timestamptz, PRIMARY KEY(tenant_id,id),
+ CHECK (CASE WHEN state IN ('pending','withdrawn') THEN num_nonnulls(decided_by,decided_at,expires_at)=0
+             WHEN state='rejected' THEN num_nonnulls(decided_by,decided_at)=2 AND expires_at IS NULL
+             ELSE num_nonnulls(decided_by,decided_at,expires_at)=3 AND expires_at>decided_at AND expires_at<=decided_at+make_interval(mins=>window_minutes) END));
+ALTER TABLE prop ENABLE ROW LEVEL SECURITY; ALTER TABLE prop FORCE ROW LEVEL SECURITY;
+CREATE POLICY p1 ON prop FOR SELECT TO nava_app USING (tenant_id=t());
+CREATE POLICY p2 ON prop FOR UPDATE TO nava_app USING (tenant_id=t()) WITH CHECK (tenant_id=t() AND state IN ('approved','rejected','ended'));
+CREATE POLICY p3 ON prop FOR SELECT TO nava_onboard USING (tenant_id=t() AND EXISTS (SELECT 1 FROM tenants x WHERE x.id=tenant_id AND x.state IN ('provisioning','active','suspended')));
+CREATE POLICY p4 ON prop FOR INSERT TO nava_onboard WITH CHECK (tenant_id=t() AND state='pending' AND EXISTS (SELECT 1 FROM tenants x WHERE x.id=tenant_id AND x.state='active'));
+CREATE POLICY p5 ON prop FOR UPDATE TO nava_onboard USING (tenant_id=t() AND EXISTS (SELECT 1 FROM tenants x WHERE x.id=tenant_id AND x.state IN ('provisioning','active','suspended'))) WITH CHECK (tenant_id=t() AND state IN ('withdrawn','ended'));
+GRANT SELECT,UPDATE(state,decided_by,expires_at) ON prop TO nava_app; GRANT SELECT,INSERT(tenant_id,id,operator_sub,window_minutes),UPDATE(state) ON prop TO nava_onboard;
+CREATE FUNCTION prop_tr() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public AS $$
+DECLARE v timestamptz := clock_timestamp(); BEGIN
+ IF NOT ((OLD.state='pending' AND NEW.state IN ('approved','rejected') AND current_user='nava_app' AND v<OLD.created_at+interval '72 hours')
+   OR (OLD.state='pending' AND NEW.state='withdrawn' AND current_user='nava_onboard')
+   OR (OLD.state='approved' AND NEW.state='ended' AND current_user IN ('nava_app','nava_onboard'))) THEN
+  RAISE EXCEPTION 'support_grant: % to % by % refused',OLD.state,NEW.state,current_user USING ERRCODE='42501'; END IF;
+ NEW.version:=OLD.version+1;
+ IF OLD.state='pending' AND NEW.state<>'withdrawn' THEN NEW.decided_at:=v; END IF;
+ IF NEW.state='ended' THEN NEW.ended_at:=v;
+  IF (NEW.decided_by,NEW.expires_at) IS DISTINCT FROM (OLD.decided_by,OLD.expires_at) THEN RAISE EXCEPTION 'support_grant: decision is fixed' USING ERRCODE='42501'; END IF; END IF;
+ RETURN NEW; END$$;
+CREATE TRIGGER prop_tr BEFORE UPDATE ON prop FOR EACH ROW EXECUTE FUNCTION prop_tr();
+SELECT set_config('app.tenant_id','00000000-0000-0000-0000-00000000000a',false) \g /dev/null
+INSERT INTO asis(tenant_id,id,operator_sub,window_minutes) SELECT t(),gen_random_uuid(),'op1',240;
+SET ROLE nava_app;
+\echo A1 approve 4h
+UPDATE asis SET state='approved',decided_by=gen_random_uuid(),decided_at=now(),expires_at=now()+interval '4h' RETURNING state;
+\echo A2 nava_app moves decided_at/expires_at of the approved grant to +30 days, no state change
+UPDATE asis SET decided_at=now()+interval '30d',expires_at=now()+interval '30d 4h' RETURNING state, round(extract(epoch from expires_at-now())/3600) AS hours_left;
+RESET ROLE; UPDATE tenants SET state='suspended'; SET ROLE nava_onboard;
+\echo A3 tenant suspended, operator ends the grant, onboard policies on state=active
+UPDATE asis SET state='ended' RETURNING state;
+\echo A3 rows seen:
+SELECT count(*) FROM asis;
+RESET ROLE; UPDATE tenants SET state='active';
+\echo A3 state after reactivation:
+SELECT state FROM asis;
+\echo P: every transition by both roles on the proposed trigger (allowed ones only are listed)
+CREATE TABLE res(who text, f text, g text, ok bool); GRANT INSERT ON res TO nava_app,nava_onboard;
+DO $$ DECLARE f text; g text; w text; i uuid; ok bool; n int; BEGIN
+ FOREACH w IN ARRAY ARRAY['nava_app','nava_onboard'] LOOP FOREACH f IN ARRAY ARRAY['pending','approved','rejected','withdrawn','ended'] LOOP FOREACH g IN ARRAY ARRAY['pending','approved','rejected','withdrawn','ended'] LOOP
+  i:=gen_random_uuid();
+  INSERT INTO prop(tenant_id,id,operator_sub,window_minutes,state,decided_by,decided_at,expires_at) VALUES(t(),i,'op1',240,f,CASE WHEN f NOT IN ('pending','withdrawn') THEN i END,CASE WHEN f NOT IN ('pending','withdrawn') THEN now() END,CASE WHEN f IN ('approved','ended') THEN now()+interval '1h' END);
+  EXECUTE 'SET ROLE '||w; ok:=false;
+  BEGIN IF w='nava_app' AND f='pending' AND g IN ('approved','rejected') THEN UPDATE prop SET state=g,decided_by=i,expires_at=CASE WHEN g='approved' THEN now()+interval '1h' END WHERE id=i; ELSE UPDATE prop SET state=g WHERE id=i; END IF; GET DIAGNOSTICS n=ROW_COUNT; ok:=n=1; EXCEPTION WHEN OTHERS THEN ok:=false; END;
+  INSERT INTO res VALUES(w,f,g,ok); RESET ROLE; END LOOP; END LOOP; END LOOP; END$$;
+SELECT who,f||' -> '||g FROM res WHERE ok ORDER BY 1,2; SELECT count(*)||' cases, '||count(*) FILTER (WHERE ok)||' allowed' FROM res;
+SET ROLE nava_app;
+\echo P2 redate an approved grant
+UPDATE prop SET expires_at=now()+interval '3h' WHERE state='approved';
+\echo P3 approve past the window
+UPDATE prop SET state='approved',decided_by=gen_random_uuid(),expires_at=now()+interval '9h' WHERE state='pending';
+RESET ROLE; ALTER TABLE prop DISABLE TRIGGER prop_tr; UPDATE prop SET created_at=now()-interval '73h' WHERE state='pending'; ALTER TABLE prop ENABLE TRIGGER prop_tr; SET ROLE nava_app;
+\echo P4 approve a request older than 72 h
+UPDATE prop SET state='approved',decided_by=gen_random_uuid(),expires_at=now()+interval '1h' WHERE state='pending';
+RESET ROLE; UPDATE tenants SET state='suspended'; SET ROLE nava_onboard;
+\echo P5 operator ends in a suspended tenant (rows), then files a new request
+WITH u AS (UPDATE prop SET state='ended' WHERE state='approved' RETURNING 1) SELECT count(*) FROM u;
+INSERT INTO prop(tenant_id,id,operator_sub,window_minutes) VALUES(t(),gen_random_uuid(),'op1',240);
+RESET ROLE; UPDATE tenants SET state='active';
+CREATE TABLE g(id int PRIMARY KEY, state text, expires_at timestamptz); GRANT SELECT,UPDATE ON g TO nava_app;
+CREATE TABLE log(what text, occurred_at timestamptz DEFAULT now()); GRANT ALL ON log TO nava_app;
+
+## race.sh
+P="psql -U nava_app -d postgres -qAt"; S="psql -U postgres -d postgres -qAt"
+LIVE="SELECT count(*) FROM (SELECT 1 FROM g WHERE id=1 AND state='approved' AND expires_at>clock_timestamp() FOR SHARE) x;"
+$S -c "INSERT INTO g VALUES(1,'approved',clock_timestamp()+interval '4s')"
+echo "E1 expiry passes while release waits on the lock; holder then rolls back"
+$P -c "BEGIN; SELECT 1 FROM g WHERE id=1 FOR UPDATE; SELECT pg_sleep(8); ROLLBACK;" >/dev/null & sleep 1.5
+echo "BEGIN; SELECT 'live before wait: '||(expires_at>clock_timestamp()) FROM g; SELECT 'release rows: '||count(*) FROM (SELECT 1 FROM g WHERE id=1 AND state='approved' AND expires_at>clock_timestamp() FOR SHARE) x; SELECT 'expired by then: '||(expires_at<clock_timestamp()) FROM g; COMMIT;" | $P; wait
+for M in "SHARE" "NO KEY UPDATE"; do
+$S -c "UPDATE g SET state='approved', expires_at=clock_timestamp()+interval '1h'; TRUNCATE log"
+echo "Q ($M) six releases, each holds 4 s, started 2 s apart; End asked after the first"
+for i in 1 2 3 4 5 6; do ( sleep $(( (i-1)*2 )); echo "BEGIN; SELECT 1 FROM g WHERE id=1 AND state='approved' FOR $M \gset x_
+\if :{?x_?column?}
+SELECT pg_sleep(4) \g /dev/null
+INSERT INTO log VALUES('release $i');
+\endif
+COMMIT;" | $P >/dev/null 2>&1 ) & done
+( sleep 1; echo "SELECT clock_timestamp() AS a \gset
+UPDATE g SET state='ended' WHERE id=1;
+SELECT 'End waited s: '||round(extract(epoch from clock_timestamp()-:'a'::timestamptz)::numeric,1);" | $P ) & wait
+$S -c "SELECT 'releases logged: '||count(*) FROM log"; done
+$S -c "UPDATE g SET state='approved', expires_at=clock_timestamp()+interval '1h'; TRUNCATE log"
+echo "L End transaction begins first, release begins later but commits first"
+echo "BEGIN; INSERT INTO log VALUES('end'); SELECT pg_sleep(5) \g /dev/null
+UPDATE g SET state='ended'; COMMIT;" | $P & sleep 2
+echo "BEGIN; SELECT 1 FROM g WHERE state='approved' FOR SHARE \g /dev/null
+INSERT INTO log VALUES('read'); COMMIT;" | $P; wait
+$S -c "SELECT what||' '||occurred_at::time FROM log ORDER BY occurred_at"
+
+## race2.sh
+P="psql -U nava_app -d postgres -qAt"; S="psql -U postgres -d postgres -qAt"
+for M in "SHARE" "NO KEY UPDATE"; do
+$S -c "UPDATE g SET state='approved', expires_at=clock_timestamp()+interval '1h'; TRUNCATE log"
+echo "Q ($M) six releases, each holds 4 s, started 2 s apart; End asked 1 s after the first"
+for i in 1 2 3 4 5 6; do ( sleep $(( (i-1)*2 )); echo "BEGIN; SELECT 1 FROM g WHERE id=1 FOR $M;
+WITH c AS (INSERT INTO log SELECT 'release $i' FROM g WHERE id=1 AND state='approved' RETURNING 1) SELECT pg_sleep(4*(SELECT count(*) FROM c));
+COMMIT;" | $P >/dev/null ) & done
+( sleep 1; echo "SELECT clock_timestamp() AS a \gset
+UPDATE g SET state='ended' WHERE id=1;
+SELECT 'End waited s: '||round(extract(epoch from clock_timestamp()-:'a'::timestamptz)::numeric,1);" | $P ) & wait
+$S -c "SELECT 'releases logged: '||count(*) FROM log"; done
+$S -c "UPDATE g SET state='approved', expires_at=clock_timestamp()+interval '4s'"
+echo "E2 fix: lock first, check the clock in the next statement"
+$P -c "BEGIN; SELECT 1 FROM g WHERE id=1 FOR UPDATE; SELECT pg_sleep(8); ROLLBACK;" >/dev/null & sleep 1.5
+echo "BEGIN; SELECT 1 FROM g WHERE id=1 FOR NO KEY UPDATE \g /dev/null
+SELECT 'release rows: '||count(*) FROM g WHERE id=1 AND state='approved' AND expires_at>clock_timestamp(); COMMIT;" | $P; wait

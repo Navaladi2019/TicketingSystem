@@ -1,0 +1,36 @@
+--- a/options.go
++++ b/options.go
+@@ -9,6 +9,7 @@
+ 	"path/filepath"
+ 
+ 	"github.com/tetratelabs/wazero"
++	"github.com/tetratelabs/wazero/sys"
+ )
+ 
+ const (
+@@ -58,6 +59,8 @@
+ 	// spent in Go functions counts, but these functions are not interrupted.
+ 	MaxExecutionTime int
+ 	GCThreshold      int
++	// Nanosleep, when set, replaces time.Sleep for every guest sleep (TICK-705 spike fork).
++	Nanosleep sys.Nanosleep
+ 	QuickJSWasmBytes []byte
+ 	ProxyFunction    any
+ 	Stdout           io.Writer
+@@ -232,9 +235,15 @@
+ 		WithStartFunctions(o.StartFunctionName).
+ 		WithSysWalltime().
+ 		WithSysNanotime().
+-		WithSysNanosleep().
+ 		WithStdout(o.Stdout).
+ 		WithStderr(o.Stderr)
++	// TICK-705 spike fork: let the embedder bound every guest sleep (os.sleep,
++	// the timer wait) by the script deadline instead of time.Sleep(ns).
++	if o.Nanosleep != nil {
++		config = config.WithNanosleep(o.Nanosleep)
++	} else {
++		config = config.WithSysNanosleep()
++	}
+ 
+ 	switch {
+ 	case o.DisableFilesystem:

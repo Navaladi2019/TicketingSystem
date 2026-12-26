@@ -1,0 +1,5 @@
+go test fuzz v1
+string("https://api.example.com:8443")
+string("/{a}/{b}")
+string("x")
+string("y")

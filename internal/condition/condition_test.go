@@ -162,7 +162,18 @@ func TestParseRefuses(t *testing.T) {
 			[]string{"/all/0/cmp", "/all/1/field/op", "/all/1/field/path"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, got := Parse(json.RawMessage(tc.node))
+			_, problems := Parse(json.RawMessage(tc.node))
+			var got []string
+			for _, p := range problems {
+				got = append(got, p.Pointer)
+				rule := RuleInvalid
+				if strings.HasSuffix(p.Pointer, "/linked") {
+					rule = RuleNotAvailable
+				}
+				if p.Rule != rule {
+					t.Errorf("%s: rule %q, want %q", p.Pointer, p.Rule, rule)
+				}
+			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("problems = %q, want %q", got, tc.want)
 			}
@@ -176,7 +187,8 @@ func TestParseProblemsCarryNoValues(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("no problems")
 	}
-	for _, p := range got {
+	for _, problem := range got {
+		p := problem.Pointer
 		if strings.Contains(p, "secret_path") || strings.Contains(p, "secret_op") || strings.Contains(p, "secret_value") {
 			t.Errorf("problem %q carries a value", p)
 		}
@@ -221,6 +233,59 @@ func TestJSONRoundTrip(t *testing.T) {
 	if !errors.As(err, &pe) || !reflect.DeepEqual(pe.Pointers, []string{"/cmp"}) {
 		t.Fatalf("Unmarshal error = %v, want *Error at /cmp", err)
 	}
+}
+
+// The criteria leaves survive a round trip, and a when refuses each of them.
+func TestCriteriaLeaves(t *testing.T) {
+	const id = "7f0a1c9e-0000-4000-8000-000000000001"
+	src := `{"all":[{"param":{"name":"p","op":"in","value":[1,"x"]}},{"not":{"member_of":{"groups":["` + id + `"]}}},` +
+		`{"any":[{"in_group_param":{"principal":"a","group":"b"}},{"field":{"path":"/n","op":"eq","value":1}}]}]}`
+	n, bad := ParseCriteria(json.RawMessage(src))
+	if len(bad) > 0 {
+		t.Fatal(bad)
+	}
+	if b, err := json.Marshal(n); err != nil || string(b) != src {
+		t.Fatalf("Marshal = %s, %v", b, err)
+	}
+	var ptrs []string
+	n.Leaves(func(ptr string, _ Node) { ptrs = append(ptrs, ptr) })
+	if want := []string{"/all/0/param", "/all/1/not/member_of", "/all/2/any/0/in_group_param", "/all/2/any/1/field"}; !reflect.DeepEqual(ptrs, want) {
+		t.Errorf("Leaves = %q, want %q", ptrs, want)
+	}
+	// Only the field leaf reads the record.
+	if got, want := n.Properties(), []PathRef{{Property: "n", Pointer: "/all/2/any/1/field/path"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Properties = %+v, want %+v", got, want)
+	}
+	want := []Problem{{"/all/0/param", RuleInvalid}, {"/all/1/not/member_of", RuleInvalid}, {"/all/2/any/0/in_group_param", RuleInvalid}}
+	if _, got := Parse(json.RawMessage(src)); !reflect.DeepEqual(got, want) {
+		t.Errorf("as a when: %+v, want %+v", got, want)
+	}
+	// Without its two ids the pair does not hold; the empty node never does.
+	if (Node{InGroupParam: &InGroupParam{"a", "b"}}).Eval(Env{Members: map[Pair]bool{{}: true}}) || (Node{}).Eval(Env{}) {
+		t.Error("a leaf without ids, or no leaf, holds")
+	}
+	if _, bad := ParseCriteria(json.RawMessage(`{"param":{"name":"a","name":"b"}}`)); !reflect.DeepEqual(bad, []Problem{{"/param", RuleInvalid}}) {
+		t.Errorf("a repeated member: %+v", bad)
+	}
+}
+
+func FuzzParseCriteria(f *testing.F) {
+	f.Add([]byte(`{"any":[{"param":{"name":"p","op":"eq","value":1}},{"not":{"member_of":{"users":["7f0a1c9e-0000-4000-8000-000000000001"]}}}]}`))
+	f.Add([]byte(`{"in_group_param":{"principal":"a","group":"b"}}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		n, bad := ParseCriteria(json.RawMessage(b))
+		if len(bad) > 0 {
+			return
+		}
+		n.Eval(Env{})
+		out, err := json.Marshal(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, bad := ParseCriteria(out); len(bad) > 0 || !reflect.DeepEqual(again, n) {
+			t.Fatalf("re-parse of %s: %q", out, bad)
+		}
+	})
 }
 
 func FuzzParse(f *testing.F) {

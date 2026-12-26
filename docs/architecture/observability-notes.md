@@ -68,10 +68,12 @@ by default. The list:
 
 | Kept | Why |
 |---|---|
-| `server.address`, `http.request.method`, `http.response.status_code`, `http.response.body.size`, `http.route`, `url.scheme` | The server span keys the golden test pins; all bounded or server-chosen. `server.address` is fixed to `nava-core` (`WithServerName`) |
+| `server.address`, `http.request.method`, `http.response.status_code`, `http.response.body.size`, `http.route`, `url.scheme` | The server span keys the golden test pins; all bounded or server-chosen. `server.address` is fixed to `nava-core` (`WithServerName`); outbound HTTP client spans drop it (below) |
 | `error.type`, `exception.type`, `exception.stacktrace` | Error class without its text |
 | `nava.tenant_id`, `nava.request_id`, `nava.outbox_id` | Platform-generated ids, each a named constant in `filter.go` |
 | `temporalWorkflowID`, `temporalRunID` | Workflow id (built only by the relay) and run id |
+| `gen_ai.request.model` | Model name, set only by `internal/ai/model/openaicompat`. An operator-configured model keeps its name; a tenant's model is `_OTHER`. The filter also replaces any value that is not 1 to 128 characters of `A-Z a-z 0-9 _ . : / @ -` |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | Token counts, kept only as integers |
 
 Everything else is dropped, including raw paths and queries, client
 identity and headers, client-chosen values, SQL text and `exception.message`.
@@ -79,6 +81,11 @@ An undeclared `nava.*` key is dropped too. The status keeps its code; the
 description is replaced with the span's `error.type` (empty without one),
 because instrumentation fills it with `err.Error()`. Link `tracestate` is
 cleared.
+
+Outbound client spans created by `otelhttp` drop `server.address`, whichever
+client made the call: a tenant or a third party can choose that host. The
+route in the span name identifies the call. Server and database spans keep
+the key, because we set those values.
 
 Span id policy: only ids the platform generates go on spans. Principal ids,
 emails, names, raw paths, queries, payloads and SQL parameters never do;
@@ -89,18 +96,24 @@ principal id goes in logs only (T17). The auth middleware sets
 Backing tests, all on the exporter's output: `filter_test.go` covers the
 TICK-94 bypass case, unlisted keys and the status description.
 `TestServerSpanAttributeKeysAreGolden` pins the server span's exact key set,
-so the allow-list and the expected keys change together. `edge_adversarial_test.go` writes crafted requests onto raw
+so the allow-list and the expected keys change together.
+`TestGenAIAttributes` and `TestGenAITokenKeysOnlyAsIntegers` cover the
+`gen_ai.*` keys, and `TestOutboundHostNotExported` covers the outbound host
+in spans, metric labels and exemplars. `edge_adversarial_test.go` writes crafted requests onto raw
 TCP with a marker in every client-controlled slot and fails if it reaches a
 span, link, metric or log.
 
 ### 2.3 Metrics are bounded
 
-- The View keeps only method (standard, else `_OTHER`), status, route
-  pattern (never the raw path), scheme, protocol name and `error.type`.
-  Otherwise a client could create a series per request and exhaust
-  Prometheus memory.
+- The `http.server.*` View keeps only method (standard, else `_OTHER`),
+  status, route pattern (never the raw path), scheme, protocol name and
+  `error.type`. Otherwise a client could create a series per request and
+  exhaust Prometheus memory.
+- The `http.client.*` View keeps the same keys except the route. It drops
+  `server.address`, `server.port` and the protocol version, so a tenant
+  can't add a series per hostname.
 - Exemplars carry only trace and span id. Without the wrapping reservoir the
-  SDK attached the View's dropped attributes as exemplar labels, putting
+  SDK attached a View's dropped attributes as exemplar labels, putting
   client values back on `/metrics` and breaking the 128-character limit.
 - Our own registry, never the Prometheus default one.
 - Tenant and user ids are never metric labels (section 5).
@@ -150,7 +163,7 @@ rule:
 | Store | May carry error text? | What enforces it |
 |---|---|---|
 | Spans | No | `filter.go`'s allow-list keeps no free-text key: `exception.message`, `db.statement` / `db.query.text` and every unlisted key are dropped, and the status description becomes `error.type`. An error shows as status `Error` and `error.type`; `exception.type` / `exception.stacktrace` are kept if recorded |
-| Metrics | No, for the HTTP metrics | The View allow-list matches only `http.server.*` and keeps bounded attributes (section 2.3); `error.type` is the only error signal there. Runtime metrics have fixed attributes. Any new instrument needs its own View or a review |
+| Metrics | No, for the HTTP metrics | The View allow-lists match `http.server.*` and `http.client.*` and keep bounded attributes (section 2.3); `error.type` is the only error signal there. Runtime metrics have fixed attributes. Any new instrument needs its own View or a review |
 | Logs, stdout JSON | Yes | No deny-list, now or later. Nothing inspects keys or values |
 | Logs, OTLP via the Collector | Yes | Once T01e (TICK-101) lands: a deny-list on attribute **keys** only, values are not inspected. T01e is not in place yet |
 

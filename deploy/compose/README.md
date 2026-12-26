@@ -30,8 +30,12 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 **Temporal mTLS (T28).** `make dev-ca` writes, to `deploy/compose/certs/`
 (git-ignored): the installation CA (`ca.pem`, path length 0, signs the frontend
 certificate and the client certificates), a separate internode CA and
-certificate, and `nava-relay`, `nava-core`, `nava-worker`, `nava-operator` and
-`temporal-system`. Each is mounted only into its own service. Internode and
+certificate, and `nava-relay`, `nava-core`, `nava-worker`, `nava-operator`,
+`nava-offboard` and `temporal-system`. Each is mounted only into its own service.
+`nava-offboard` (ADR-022 D10) has no service: it is for the one-shot
+`nava-offboard` command, which takes it as `NAVA_TEMPORAL_TLS_CERT_FILE` and
+`NAVA_TEMPORAL_TLS_KEY_FILE` with the same address, CA and server name as
+`nava-relay`. Certificates made before it existed lack it: reissue them. Internode and
 membership ports (7234, 7235, 7239, 6933-6939) are on `temporal-backplane`, which
 no platform process joins; the gateway forwards 7233 only. `FORCE=1 make dev-ca`
 reissues. Cron on a started workflow cannot be seen by the Authorizer (T27b).

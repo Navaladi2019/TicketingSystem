@@ -77,7 +77,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer, once b
 		_ = flush()
 		return err
 	}
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{})
 	if err != nil {
 		_ = flush()
 		return err

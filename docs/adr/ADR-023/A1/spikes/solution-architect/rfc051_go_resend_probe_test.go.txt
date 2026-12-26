@@ -1,0 +1,99 @@
+package probe
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptrace"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// The server answers request 1, reads request 2 fully, then drops the
+// connection without an answer: what a crash after receipt looks like.
+func run(t *testing.T, hdr string) (seen int32, err error) {
+	ln, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer ln.Close()
+	var posts atomic.Int32
+	go func() {
+		for {
+			c, e := ln.Accept()
+			if e != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				br := bufio.NewReader(c)
+				for {
+					r, e := http.ReadRequest(br)
+					if e != nil {
+						return
+					}
+					io.Copy(io.Discard, r.Body)
+					if r.Method == "POST" && posts.Add(1) == 1 {
+						return
+					}
+					fmt.Fprint(c, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+				}
+			}()
+		}
+	}()
+	cl := &http.Client{Transport: &http.Transport{}}
+	u := "http://" + ln.Addr().String()
+	r, e := cl.Get(u)
+	if e != nil {
+		t.Fatal(e)
+	}
+	io.Copy(io.Discard, r.Body)
+	r.Body.Close()
+	req, _ := http.NewRequest("POST", u, strings.NewReader("{}"))
+	if hdr != "" {
+		req.Header.Set(hdr, "k")
+	}
+	r, err = cl.Do(req)
+	if err == nil {
+		r.Body.Close()
+	}
+	return posts.Load(), err
+}
+
+func TestReplay(t *testing.T) {
+	for _, h := range []string{"", "Idempotency-Key", "X-Idempotency-Key"} {
+		n, err := run(t, h)
+		t.Logf("header=%q posts received=%d err=%v", h, n, err)
+	}
+}
+
+func TestGotConn(t *testing.T) {
+	for _, u := range []string{"https://127.0.0.1:1/", "https://no-such-host.invalid/"} {
+		got := false
+		req, _ := http.NewRequest("POST", u, strings.NewReader("{}"))
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { got = true }}))
+		_, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
+		t.Logf("%s GotConn=%v err=%v", u, got, err != nil)
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	go func() { for { c, e := ln.Accept(); if e != nil { return }; c.Close() } }()
+	got := false
+	req, _ := http.NewRequest("POST", "https://"+ln.Addr().String(), strings.NewReader("{}"))
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { got = true }}))
+	_, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
+	t.Logf("TLS handshake fails: GotConn=%v err=%v", got, err)
+}
+//     replay_test.go:69: header="" posts received=1 err=Post "http://127.0.0.1:61003": EOF
+//     replay_test.go:69: header="Idempotency-Key" posts received=2 err=<nil>
+//     replay_test.go:69: header="X-Idempotency-Key" posts received=2 err=<nil>
+// --- PASS: TestReplay (0.26s)
+//     replay_test.go:79: https://127.0.0.1:1/ GotConn=false err=true
+//     replay_test.go:79: https://no-such-host.invalid/ GotConn=false err=true
+//     replay_test.go:88: TLS handshake fails: GotConn=false err=Post "https://127.0.0.1:61013": read tcp 127.0.0.1:61014->127.0.0.1:61013: wsarecv: An established connection was aborted by the software in your host machine.
+// --- PASS: TestGotConn (0.37s)
+// PASS
+// ok  	probe	6.064s

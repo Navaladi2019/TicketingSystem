@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,21 @@ const (
 	temporalRunIDKey      = attribute.Key("temporalRunID")
 )
 
+// The OpenTelemetry GenAI keys of a model call (RFC-030 D30). The keys of the
+// same convention that hold prompts and answers are not declared.
+const (
+	// GenAIModelKey is the model's name. Only internal/ai/model/openaicompat
+	// sets it, and only for a model the operator configured: a tenant types its
+	// model's name, and no pattern tells a name from a pasted key. A GenAI
+	// instrumentation library would set it from tenant input, so adding one is
+	// a cross-cutting choice (review-standard-core, rule 2).
+	GenAIModelKey = attribute.Key("gen_ai.request.model")
+	// GenAIInputTokensKey and GenAIOutputTokensKey are counts, exported only
+	// as integers.
+	GenAIInputTokensKey  = attribute.Key("gen_ai.usage.input_tokens")
+	GenAIOutputTokensKey = attribute.Key("gen_ai.usage.output_tokens")
+)
+
 // spanAttributeAllowed is the span attribute allow-list, applied to span,
 // event and link attributes. Any other key is dropped, so a key a new library
 // or a library upgrade emits never leaves the process until someone adds it
@@ -59,7 +75,7 @@ const (
 // database role) and the pgx.* keys.
 func spanAttributeAllowed(kv attribute.KeyValue) bool {
 	switch kv.Key {
-	case "server.address", // nava-core (otelhttp.WithServerName), or the database host from config
+	case "server.address", // nava-core (otelhttp.WithServerName), or the database host from config; see filteredSpan.Attributes
 		"http.request.method", // standard methods, else _OTHER
 		"http.response.status_code",
 		"http.response.body.size",
@@ -73,8 +89,11 @@ func spanAttributeAllowed(kv attribute.KeyValue) bool {
 		"db.operation.name",
 		"db.operation.batch.size",
 		TenantIDKey, RequestIDKey, OutboxIDKey,
+		GenAIModelKey,
 		temporalWorkflowIDKey, temporalRunIDKey:
 		return true
+	case GenAIInputTokensKey, GenAIOutputTokensKey:
+		return kv.Value.Type() == attribute.INT64
 	}
 	return false
 }
@@ -88,12 +107,22 @@ const otherValue = "_OTHER"
 // stack trace there produces something else, which becomes _OTHER.
 var boundedToken = regexp.MustCompile(`^[A-Za-z0-9_.*/\[\]-]{1,64}$`)
 
+// modelName is the shape a model name must have to be exported, a backstop to
+// the rule at GenAIModelKey. It is wider than boundedToken: names hold ':'
+// (llama3:8b) and can pass 64 characters.
+var modelName = regexp.MustCompile(`^[A-Za-z0-9_.:/@-]{1,128}$`)
+
 // boundAttribute returns an allowed attribute with any value that must be a
 // bounded token, and is not, replaced by _OTHER.
 func boundAttribute(kv attribute.KeyValue) attribute.KeyValue {
 	switch kv.Key {
 	case semconv.ErrorTypeKey, semconv.ExceptionTypeKey, semconv.ExceptionStacktraceKey:
 		if kv.Value.Type() == attribute.STRING && boundedToken.MatchString(kv.Value.AsString()) {
+			return kv
+		}
+		return kv.Key.String(otherValue)
+	case GenAIModelKey:
+		if kv.Value.Type() == attribute.STRING && modelName.MatchString(kv.Value.AsString()) {
 			return kv
 		}
 		return kv.Key.String(otherValue)
@@ -196,14 +225,25 @@ func (s filteredSpan) Name() string {
 	switch scope := s.InstrumentationScope().Name; {
 	case scope == otelpgxScope:
 		return dbSpanName(name)
-	case scope == otelhttpScope && s.SpanKind() == trace.SpanKindClient:
+	case s.outboundClient():
 		return outboundSpanName(name)
 	}
 	return name
 }
 
+// Attributes drops server.address from an outbound client span as well: a
+// tenant or a third party can choose that host. The route in the span's name
+// says which call it was.
 func (s filteredSpan) Attributes() []attribute.KeyValue {
-	return filterAttributes(s.ReadOnlySpan.Attributes())
+	kvs := filterAttributes(s.ReadOnlySpan.Attributes())
+	if s.outboundClient() {
+		kvs = slices.DeleteFunc(kvs, func(kv attribute.KeyValue) bool { return kv.Key == semconv.ServerAddressKey })
+	}
+	return kvs
+}
+
+func (s filteredSpan) outboundClient() bool {
+	return s.InstrumentationScope().Name == otelhttpScope && s.SpanKind() == trace.SpanKindClient
 }
 
 func (s filteredSpan) Events() []sdktrace.Event {
@@ -260,6 +300,25 @@ func httpServerMetricsView() sdkmetric.View {
 				"http.route", // the ServeMux pattern's path, never the raw path
 				"url.scheme",
 				"network.protocol.name", // network.protocol.version is client-chosen (HTTP/1.0 to 1.9)
+				"error.type",
+			),
+			ExemplarReservoirProviderSelector: traceOnlyExemplars,
+		},
+	)
+}
+
+// httpClientMetricsView is the same for the otelhttp client metrics. It leaves
+// out server.address and server.port: a tenant or a third party can choose
+// them, so they could hold a secret, and each new host would add series.
+func httpClientMetricsView() sdkmetric.View {
+	return sdkmetric.NewView(
+		sdkmetric.Instrument{Name: "http.client.*"},
+		sdkmetric.Stream{
+			AttributeFilter: attribute.NewAllowKeysFilter(
+				"http.request.method",
+				"http.response.status_code",
+				"url.scheme",
+				"network.protocol.name", // network.protocol.version is the server's choice
 				"error.type",
 			),
 			ExemplarReservoirProviderSelector: traceOnlyExemplars,

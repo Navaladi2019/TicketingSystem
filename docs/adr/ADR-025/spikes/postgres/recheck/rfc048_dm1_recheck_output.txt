@@ -1,0 +1,48 @@
+== 1 install + token, no audit: refused
+ERROR:  audit_missing: app_installation app_installation 00000000-0000-0000-0000-0000000000a1 written without an audit entry in this transaction
+CONTEXT:  PL/pgSQL function audit_commit_check() line 33 at RAISE
+== 2 install + token, with audit: commits
+ tokens | revoked | version | audit_rows 
+--------+---------+---------+------------
+      1 |       0 |       1 |          1
+(1 row)
+
+== 3 issue with D15 update, no audit: refused
+ERROR:  audit_missing: app_installation app_installation 00000000-0000-0000-0000-0000000000a1 written without an audit entry in this transaction
+CONTEXT:  PL/pgSQL function audit_commit_check() line 33 at RAISE
+== 4 rotate (issue + shorten old) with D15 update, no audit: refused
+== 5 revoke with D15 update, no audit: refused
+ERROR:  audit_missing: app_installation app_installation 00000000-0000-0000-0000-0000000000a1 written without an audit entry in this transaction
+CONTEXT:  PL/pgSQL function audit_commit_check() line 33 at RAISE
+ERROR:  audit_missing: app_installation app_installation 00000000-0000-0000-0000-0000000000a1 written without an audit entry in this transaction
+CONTEXT:  PL/pgSQL function audit_commit_check() line 33 at RAISE
+ tokens | revoked | version | audit_rows 
+--------+---------+---------+------------
+      1 |       0 |       1 |          1
+(1 row)
+
+== 6 rotate, then revoke, each with D15 update and audit: commit
+ tokens | revoked | version | audit_rows 
+--------+---------+---------+------------
+      2 |       1 |       3 |          3
+(1 row)
+
+== 7 last_used_at touch needs no audit: commits
+== 8 issue WITHOUT the D15 update and without audit: what happens?
+ tokens | revoked | version | audit_rows 
+--------+---------+---------+------------
+      3 |       1 |       3 |          3
+(1 row)
+
+== 9 purge deletes an expired token with no audit entry
+ ?column? 
+----------
+ purged
+(1 row)
+
+token a: sees 1 live, may issue t
+token b: sees 2 live, may issue f
+live tokens after: 2
+install a: sees 1 live, limit 2 for the test, may install t
+install b: sees 2 live, limit 2 for the test, may install f
+installations after: 2

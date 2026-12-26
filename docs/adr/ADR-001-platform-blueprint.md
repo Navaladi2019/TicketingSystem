@@ -14,9 +14,19 @@ supersedes: none
 
 **Status: ACCEPTED** on 2026-10-15. nava replied `APPROVED`, accepted residuals R1, R2, R3, R7, R8 and R9, and accepted the CTO's ruling to keep Keycloak behind a thin identity port (Annex A.4). Changing an invariant or a decision here now needs a superseding ADR signed by nava.
 
+> **Amended by [ADR-023](ADR-023-adapters-and-secrets.md)** (ACCEPTED, 2026-12-25). A.3 gains the role `nava_rekey` and four allow-listed policies for it. R1 (encrypting workflow history) stays deferred; its new trigger is the first tenant with regulated data.
+
 **Changes on acceptance:** the status above, Annex A.4 (identity port), the Zitadel row in §4, the consequence line in §3, and CI-11. No decision changed.
 
+> **Amended by [ADR-023-A1](ADR-023-A1-connections.md)** (ACCEPTED, 2026-12-26). A.3 gains two allow-listed policies for `nava_purge` on `app_connection_call`, both limited to rows older than 168 hours.
+
+> **Amended by [ADR-026](ADR-026-apps-platform.md)** (ACCEPTED, 2026-12-26). A.2 gains the workflow types `nava.app` and `app.clock` and the task queue `nava-app-tq`. A.3 gains four allow-listed policies for `nava_purge`: SELECT and DELETE on `app_execution` (rows older than 768 hours) and `app_execution_content` (older than 25 hours). **I8, clarified:** for tenant code that we run ourselves, the worker's channel to the engine takes the place of the scoped token. Apps that run elsewhere still need one, and ADR-012's text about AI is unchanged.
+
 > **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.
+
+> **Amendment [ADR-001-A8](ADR-001-A8-app-key-as-tenant-source.md)** (ACCEPTED, 2026-12-25). I2 gains one source, the `scoped_token` row behind an app's key. A.3 gains two purge policies.
+
+> **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). I2 gains one source, the `support_session` row behind a support key.
 
 The body is the decision. **Annex A** holds the binding contracts that Epics 02, 03, 07 and 08 implement against. **Annex B** is the acceptance tests.
 
@@ -182,6 +192,8 @@ temporal custom server module: go.temporal.io/server v1.28.4 + go.temporal.io/ap
 
 **Command inspection (TA-B3, adopted as written; its continue-as-new clause is replaced by erratum E1, below):**
 
+> **Amended by [[ADR-024-workflow-builder-and-run-view]] D7:** `nava-worker` may also call `DescribeWorkflowExecution`, on an id with the `t:<tenant>:` prefix.
+
 > "The Authorizer also inspects `CallTarget.Request` for `RespondWorkflowTaskCompleted` from `nava-worker`. It decodes the task token's `WorkflowId`. It denies the call if any `StartChildWorkflowExecution`, `SignalExternalWorkflowExecution` or `RequestCancelExternalWorkflowExecution` command targets a workflow id whose tenant prefix differs, or if a `ContinueAsNewWorkflowExecution` command changes the workflow id. CI-6 asserts both the deny and the allow path."
 
 A denied task retries until someone acts, so **each deny raises an alert** that includes the certificate, the workflow id and the command.
@@ -225,6 +237,8 @@ A denied task retries until someone acts, so **each deny raises an alert** that 
 > **Amended by [[ADR-017-outside-users]].**
 >
 > **Amended by [[ADR-016-operator-tenant-management]] D1:** adds the role `nava_tenant_list` and the allow-listed policies `tenants_list` and `email_domain_list`, both `FOR SELECT`.
+>
+> **Amended by [[ADR-024-workflow-builder-and-run-view]]:** `nava_app` may update `closed_at` and `outcome` of its own tenant's open `workflow_ref` rows, and close one only as `stopped`.
 
 **Global settings (first migration):**
 - `REVOKE ALL ON DATABASE nava FROM PUBLIC`

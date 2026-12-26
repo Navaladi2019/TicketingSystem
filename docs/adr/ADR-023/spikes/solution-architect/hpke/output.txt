@@ -1,0 +1,5 @@
+=== RUN   TestEnvelope
+    main_test.go:50: pub=1216B priv=32B wrap=1168B value overhead=28B
+--- PASS: TestEnvelope (0.01s)
+PASS
+ok  	spike	7.073s

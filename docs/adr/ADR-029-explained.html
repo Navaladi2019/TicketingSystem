@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-029 explained: support staff see a customer's data only with the customer's approval</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-029 · issue TICK-40 · nothing is built yet</span>
+<h1>Support staff see a customer's data only with the customer's approval</h1>
+<blockquote><strong>The decision.</strong> A member of our team can read a customer's tickets only after one of that customer's administrators approves. They can't change anything, access ends within 24 hours at most, and the customer sees every page that was opened.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let our support staff see the problem a customer is describing, while the customer stays in charge of who looks at their data.</td></tr>
+<tr><td><strong>Today</strong></td><td>There is no approved way to look. Support works from screenshots and guesses. A login that ignores the walls between customers would be easy to make, and we have forbidden it.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A support person asks for access and says why. An administrator at the customer sees their name, the reason and the time asked for, picks which kinds of tickets may be seen, and approves or refuses. The support person sees only what that administrator can see, and can't change it. Our server records each page before sending it, so no page goes out without a record.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customer administrators:</strong> get requests to approve, and a button to end access. <strong>Customer auditors:</strong> see who looked at what. <strong>Our support staff:</strong> must ask first, and can't fix things themselves. <strong>Other users:</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A support person could still photograph a screen. If a customer's only administrator has left, support has to wait until the customer has a new one.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test tries to open access that nobody approved, and the database refuses. At the end, an administrator presses "End access" while a page is loading. Either that page is already in the customer's record, or it never arrives.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<figure>
+<svg viewBox="0 0 780 250" role="img" aria-label="Support asks and gives a reason. The customer's administrator approves and picks ticket types. Support reads, and each page is recorded before it is sent. Access ends when time runs out or when someone ends it.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="50" width="150" height="80" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="78">1. Support asks</text><text x="85" y="95">and gives a reason</text><text x="85" y="112">and a time</text>
+<path d="M160,90 L205,90" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="205" y="50" width="165" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="287" y="78">2. The customer's</text><text x="287" y="95">administrator approves</text><text x="287" y="112">and picks ticket types</text>
+<path d="M370,90 L415,90" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="415" y="50" width="160" height="80" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="495" y="78">3. Support reads.</text><text x="495" y="95">Each page is recorded,</text><text x="495" y="112">then sent</text>
+<path d="M575,90 L620,90" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="620" y="50" width="150" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="695" y="78">4. Access ends</text><text x="695" y="95">by itself, or when</text><text x="695" y="112">someone ends it</text>
+<text x="287" y="165">refused, or no answer in</text><text x="287" y="182">72 hours: nothing opens</text>
+<text x="495" y="165">can't change anything</text>
+<text x="695" y="165">1 to 24 hours,</text><text x="695" y="182">never extended</text>
+<text x="390" y="25">The customer can follow every step in its own audit log.</text>
+<text x="390" y="230">A longer case needs a new request.</text>
+</g></svg>
+<figcaption>One support case. Only the person named in the request can use the approval.</figcaption>
+</figure>
+
+<h2>3. The questions people ask</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Who can approve?</td><td>Any one administrator of that customer, in our own console. They must have been an administrator before the request was made, and must not have the same email address as the support person</td></tr>
+<tr><td>Why is one administrator enough?</td><td>Support never sees more than that administrator can already open, so nothing new is exposed that a second person would protect</td></tr>
+<tr><td>Who can end access?</td><td>Any administrator of the customer, and any of our operators, at once</td></tr>
+<tr><td>What happens to a page that is loading when access ends?</td><td>It is checked again just before it is sent. If access has ended, it is thrown away. A page already on its way can't be called back</td></tr>
+<tr><td>Can support change something?</td><td>No. The administrator makes the change, and support reloads the ticket to see the result</td></tr>
+<tr><td>What does the customer see afterwards?</td><td>The name of the support person, the reason, the approval, and each page with the tickets that were on it</td></tr>
+<tr><td>Can support see everything an administrator can?</td><td>No. Only the ticket types chosen, plus ticket type settings and number formats. Access rules, workflow definitions, the audit log and user administration stay closed</td></tr>
+</table>
+
+<h2>4. When no administrator can approve</h2>
+<p>Then nobody looks. We help the customer get an administrator back, and that person decides. This is <strong>option A</strong> in the note to the owner.</p>
+<table>
+<tr><th>Option</th><th>State</th></tr>
+<tr><td><strong>A.</strong> No approval, no access</td><td><span class="good">Written into this decision.</span> It is the only one with no exception to the promise</td></tr>
+<tr><td><strong>B.</strong> Two of our staff can open one hour of emergency access, and the customer is told</td><td><span class="warn">Open.</span> Could be added later. Hard to withdraw once it is in contracts</td></tr>
+<tr><td><strong>C.</strong> The customer switches approval on in advance</td><td><span class="warn">Open.</span> Could be added later, for a customer who asks</td></tr>
+</table>
+<p>The owner has been asked to choose and hasn't answered yet. This decision doesn't wait, because A gives nobody any extra access. Helping a customer restore an administrator needs its own small feature, with its own security review.</p>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Borrow the approving administrator's view, read-only</td><td><span class="good">Chosen.</span> Nobody sees more than the approver, and there are no extra rules to maintain</td></tr>
+<tr><td>A separate database login that can only read</td><td><span class="warn">Runner-up.</span> A second lock on changes, but every table would need another rule and the ticket list would have to be tuned again</td></tr>
+<tr><td>Invite support as a user of the customer</td><td><span class="bad">Rejected.</span> No enforced end, no record of what was read, and forgotten accounts</td></tr>
+<tr><td>Let support act as any user</td><td><span class="bad">Rejected.</span> The record would name the customer's employee, who never agreed</td></tr>
+<tr><td>Record what was read afterwards</td><td><span class="bad">Rejected.</span> After a crash, some reads would have no record</td></tr>
+<tr><td>A login that ignores the walls between customers</td><td><span class="bad">Rejected.</span> One stolen password would open every customer</td></tr>
+</table>
+
+<h2>6. What we change to get there</h2>
+<p>No customer data has to be moved. There are two new tables, one for approvals and one for sign-ins, and a page in the customer's console.</p>
+<p><strong>One change affects our own team's sign-in.</strong> Today a support person's sign-in doesn't tell our service their name or email, and they can change their own email. A customer must be able to trust the name on a request. So the sign-in will carry both, only an administrator of our login server can change them, and the self-service account page is closed. Installations that already run need an upgrade step for this.</p>
+
+<h2>7. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
+<tr><td>The few people who run the servers and backups can technically reach stored data. This decision covers support staff, not them</td><td>Solution Architect</td><td>A customer asks for proof</td></tr>
+<tr><td>Someone who can create users in the customers' login area could create an administrator and approve their own request. Every administrator would see it</td><td>Security reviewer</td><td>The work on our operator service (TICK-1731) ships. The service that keeps groups in step also has this right, so part of the risk stays</td></tr>
+<tr><td>A support person can photograph what they see</td><td>CTO</td><td>The first misuse</td></tr>
+<tr><td>A support person who leaves keeps an open session for up to an hour, unless we end it. The leaving checklist says to</td><td>Security reviewer</td><td>Someone is dismissed for cause</td></tr>
+<tr><td>Support also sees the approving administrator's own private tickets of the chosen types. The approval screen says so</td><td>Solution Architect</td><td>A customer objects</td></tr>
+<tr><td>If a customer is switched off at the very moment a page is sent, that one page may still go out</td><td>Solution Architect</td><td>Switching off must be instant</td></tr>
+<tr><td>The email comparison finds the same address, not the same person. Someone who still has an account at the customer under another address could approve</td><td>Security reviewer</td><td>The first such approval is found</td></tr>
+</table>
+<p><strong>A related problem that exists today.</strong> Someone who took over our operator service could reach every customer's data. This decision neither causes nor worsens that. It has its own work item, TICK-1731.</p>
+
+<h2>8. Evidence</h2>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>Can access be opened, extended or widened without approval?</td><td>In the first draft, an approval could be extended and widened, and all three reviewers sent it back. In the revised design the database refused every such attempt: 18 cases, re-run by a second reviewer with the same results</td></tr>
+<tr><td>Does "End access" stop a page that is loading?</td><td>Yes, in all four orders we tried on a real database. With six slow pages in progress it took effect in 3.0 seconds, against 13.1 with the first draft's lock</td></tr>
+<tr><td>Can a support person change their own email?</td><td>Today, yes. With the new setting, none of the three self-service ways worked</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>The same for first and last name, a first sign-in with no email, the closed account page, and the upgrade step. If the name or email lock fails, both will instead come from a list that only whoever installs the system can edit</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>The finished tables and the connection pooler. The tests so far used simplified tables and no load</td></tr>
+</table>
+<p class="src">Full decision: <a href="ADR-029-support-access.md">ADR-029-support-access.md</a>. Proposal and reviews: <a href="ADR-029/rfc/RFC-054-support-access.md">RFC-054</a>, <a href="ADR-029/critique/">critique</a>, <a href="ADR-029/spikes/README.md">spikes</a>. Note to the owner: <a href="ADR-029/rfc/owner-decision-no-consent.md">options A, B and C</a>.</p>
+</main></body></html>

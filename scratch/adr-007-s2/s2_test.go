@@ -275,7 +275,7 @@ func outbound(t *testing.T) (*telemetry.OutboundClient, *telemetry.Telemetry) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	out, err := telemetry.NewOutboundClient(tel, telemetry.OutboundOptions{Timeout: 20 * time.Second})
+	out, err := telemetry.NewOutboundClient(tel, telemetry.EgressAny, telemetry.OutboundOptions{Timeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
