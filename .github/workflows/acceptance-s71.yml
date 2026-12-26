@@ -68,7 +68,7 @@ jobs:
         if: always()
         run: docker compose down -v || true
 
-  s70-kit:
+  s71-s70-kit:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
