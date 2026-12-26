@@ -1,0 +1,6 @@
+arrives from P, one leaving walk     extra rule=no  bad   0 of  36  
+arrives from P, one leaving walk     extra rule=yes bad   0 of  36  
+first step is S                      extra rule=no  bad   3 of  36  ((1, 0, 2), 'late walk 0 after 1 moved T>S')
+first step is S                      extra rule=yes bad   0 of  36  
+rev 0: early wake S>S                extra rule=no  bad  12 of 240  ((0, 2, 1, 3), 'late walk 1 after 2 moved T>S')
+rev 0: early wake S>S                extra rule=yes bad  12 of 240  ((0, 2, 1, 3), 'late walk 1 after 2 moved T>S')

@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 
 **Status: ACCEPTED, 2026-12-26** by the Solution Architect, after the Technical Architect and the Security & Multi-Tenancy Reviewer approved, their changes went in, and the comprehension check.
 
+> **Extended by [ADR-024-A1](ADR-024-A1-workflow-step-calls-an-app.md)** (ACCEPTED 2026-12-26): E1-1 to E1-4 hold for a run's app execution too. It is locked last: record, run, agents, execution.
+
 **What changes:** when an administrator stops a workflow, the AI agent working for it is marked as ended too, in the same step. And a workflow that finished its work is never shown as failed only because its last bookkeeping step failed.
 **Why:** today's design ends the agent's entry in the list of running workflows, but not the agent's own record. That record would stay open, and the ticket text saved with it would never be deleted.
 **What you'll see when it's done:** nothing yet, because neither part is built. Once they are, a stopped workflow's agent shows as cancelled, and its saved text is deleted on the customer's normal schedule.
