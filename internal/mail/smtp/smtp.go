@@ -42,6 +42,7 @@ type Sender struct {
 	cfg  Config
 	host string
 	from *netmail.Address
+	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // New checks cfg. It does not connect.
@@ -68,13 +69,13 @@ func New(cfg Config) (*Sender, error) {
 	if cfg.Username != "" && cfg.TLS == TLSNone {
 		return nil, errors.New("smtp: a password is never sent without TLS")
 	}
-	return &Sender{cfg: cfg, host: host, from: from}, nil
+	return &Sender{cfg: cfg, host: host, from: from, dial: new(net.Dialer).DialContext}, nil
 }
 
 // Send implements mail.Sender. Its error names the step and the relay's reply
 // code, never the reply: relays repeat the address in it.
 func (s *Sender) Send(ctx context.Context, m mail.Message) error {
-	conn, err := new(net.Dialer).DialContext(ctx, "tcp", s.cfg.Addr)
+	conn, err := s.dial(ctx, "tcp", s.cfg.Addr)
 	if err != nil {
 		return safe(ctx, "connect", err)
 	}
@@ -123,6 +124,11 @@ func (s *Sender) Send(ctx context.Context, m mail.Message) error {
 	}
 	_ = c.Quit() // the relay has taken the message
 	return nil
+}
+
+// Deliver is a stub.
+func (s *Sender) Deliver(ctx context.Context, m mail.Message, _ func(context.Context) error) (mail.Outcome, error) {
+	return "", s.Send(ctx, m)
 }
 
 func (s *Sender) render(m mail.Message) []byte {
