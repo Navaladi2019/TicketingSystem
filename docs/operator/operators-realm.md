@@ -7,7 +7,7 @@ ADR-016 D12 (S67). Operators sign in at a Keycloak realm of their own, `nava-ope
 ## Steps, in this order
 
 1. **Import the realm.** Import `deploy/keycloak/realm-nava-operators.production.json` (production; it holds no user and no credential) into the same Keycloak. The development stack imports `deploy/compose/keycloak/import/realm-nava-operators.json` by itself. Check in the admin console: no identity providers, no organizations, brute-force lock on, one-time codes **not** reusable.
-2. **Create each operator.** In `nava-operators`: create the user with a **first and last name** (without them sign-in is refused with "Account is not fully set up"), give them the realm role `nava-operator`, set a password, and have them register their one-time code (authenticator app). **Set the code up before the operator's id goes into `NAVA_OPERATORS` (step 4).** Note each user's Keycloak id.
+2. **Create each operator.** In `nava-operators`: create the user with a **first and last name** (without them sign-in is refused with "Account is not fully set up") and their work email, give them the realm role `nava-operator`, set a password, and have them register their one-time code (authenticator app). **Set the code up before the operator's id goes into `NAVA_OPERATORS` (step 4).** Note each user's Keycloak id.
 3. **Finish stuck setups, on the previous release.**
    - Start no new onboarding from here until this release is deployed.
    - List the tenants in `provisioning` (`nava-operator tenant list --state provisioning`). For each, replay `POST /api/v1/operator/tenants` with its original key and body until it is `active`. One that cannot finish stays stuck and its domains stay claimed until it is cancelled, once every `nava-onboard` runs a release that has it: [Cancel a failed setup](onboarding.md#cancel-a-failed-setup).
@@ -50,9 +50,34 @@ It changes only the operators' realm (`OPERATORS_REALM`, default the file's). A 
 
 In the development stack the app is at `http://localhost:18082`, published on `127.0.0.1` only. `NAVA_OPERATOR_PORT` moves the port. The development realm accepts sign-in on that one port: Keycloak fills it into the redirect URIs when it imports the realm, so a stack whose realm already exists keeps the port it was imported with.
 
+## An operator's name and email
+
+ADR-029 D3a. An operator's access token carries their name and email, and the operator can change neither: a customer who is asked for access must be able to trust the name on the request.
+
+- **Only an administrator sets them**, in `nava-operators` (Users > Details). Check them when you create the user: the operator can't correct a mistake.
+- An operator without an email can sign in, and stays without one. They can't ask for support access until an administrator adds it.
+- The account console is closed to operators. New passwords and codes are set up during sign-in.
+
+### A realm imported before this release
+
+Importing never changes a realm that exists. **Upgrade the realm first, then deploy `nava-onboard`**: until the realm is upgraded, tokens carry no name or email.
+
+1. Run the upgrade step. If the realm has no `nava-operator-web` yet, [add it](#the-operator-web-app-in-production) first; otherwise the step skips it and must be run again later.
+   ```sh
+   read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD
+   KEYCLOAK_URL=<keycloak admin URL> OPERATORS_REALM_FILE=deploy/keycloak/realm-nava-operators.production.json \
+     node tools/realm-upgrade/realm-upgrade.mjs --lock-operator-profile
+   ```
+2. **Check every operator's name and email** in the admin console. Until now operators could change their own; the step locks what is there and corrects nothing.
+3. Deploy `nava-onboard`.
+
+The step changes only the operators' realm (`OPERATORS_REALM`, default the file's), prints each change, and prints `no changes` on a second run. It makes email, first name and last name editable by administrators only and keeps the rest of your user profile settings. It takes `manage-account` and `view-profile` from the default role and from users who hold them directly, disables `account-console`, and adds the client scope `nava-operator-profile` to `nava-operator-cli` and `nava-operator-web`. It refuses, changing nothing, if the realm or `nava-operator-cli` doesn't exist. After an error, run it again: it finishes what is left. It runs alone, not together with another option.
+
+It does not look at groups: if you gave a group `manage-account` of the client `account`, remove it by hand.
+
 ## Adding an operator later
 
-Create the user in `nava-operators` (with a first and last name), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up is treated differently by the two clients. The CLI gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code. **The web sign-in instead offers to set up a new code**, so anyone who has only the password can set up their own and get a token. Never leave a listed operator without a code.
+Create the user in `nava-operators` (with a first and last name and their work email), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up is treated differently by the two clients. The CLI gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code. **The web sign-in instead offers to set up a new code**, so anyone who has only the password can set up their own and get a token. Never leave a listed operator without a code.
 
 ## A lost phone or code
 
