@@ -1,0 +1,118 @@
+# Story S71 acceptance kit (TICK-1506, ADR-017-E3): sign-in through a customer's company, through the API and in
+# real browsers, on a fresh stack with the portal overlay. Runs scripts/acceptance/s71.sh, which a human runs the
+# same way on a laptop (docs/acceptance/S71/README.md), and then S70's kit, which must still pass. Not part of the
+# ci workflow.
+#
+# Triggers: a pull request into the S71 story branch, and a manual run (workflow_dispatch).
+name: acceptance-s71
+
+on:
+  pull_request:
+    branches: ['TICK-1506/s71-company-sign-in']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-s71-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s71-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      COMPOSE_PROJECT_NAME: nava-s71
+      COMPOSE_PATH_SEPARATOR: ':'
+      COMPOSE_FILE: compose.yaml:deploy/compose/compose.portal.yaml
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Playwright and its three browsers
+        run: |
+          npm ci
+          sh scripts/ci/playwright-deps.sh chromium firefox webkit
+          cd portal && npx playwright install --with-deps chromium firefox webkit
+      - name: Image tag
+        run: echo "NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)" >> "$GITHUB_ENV"
+      - name: Fresh stack
+        run: sh scripts/acceptance/fresh-stack.sh
+      - name: S71 kit
+        shell: bash
+        run: sh scripts/acceptance/s71.sh 2>&1 | tee docs/acceptance/S71/fresh-stack-run.txt
+      - name: Stack state on failure
+        if: failure()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail 400 nava-portal nava-core nava-onboard portal-proxy mail-catcher || true
+      - name: S71 transcript, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s71-acceptance
+          path: |
+            docs/acceptance/S71/fresh-stack-run.txt
+            docs/acceptance/S71/evidence
+            portal/test-results
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v || true
+
+  s70-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_PROJECT_NAME: nava-s70
+      COMPOSE_PATH_SEPARATOR: ':'
+      COMPOSE_FILE: compose.yaml:deploy/compose/compose.portal.yaml
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Playwright and its Chromium
+        run: |
+          npm ci
+          sh scripts/ci/playwright-deps.sh chromium
+          cd portal && npx playwright install --with-deps chromium
+      - name: Image tag
+        run: echo "NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)" >> "$GITHUB_ENV"
+      - name: Fresh stack
+        run: sh scripts/acceptance/fresh-stack.sh
+      - name: S70 kit
+        shell: bash
+        run: sh scripts/acceptance/s70.sh 2>&1 | tee docs/acceptance/S70/fresh-stack-run.txt
+      - name: Stack state on failure
+        if: failure()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail 400 nava-portal nava-core nava-onboard portal-proxy mail-catcher || true
+      - name: S70 transcript, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s70-acceptance
+          path: |
+            docs/acceptance/S70/fresh-stack-run.txt
+            docs/acceptance/S70/evidence
+            portal/test-results
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v || true
