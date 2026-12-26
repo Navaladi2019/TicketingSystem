@@ -4,7 +4,7 @@ id: PLAN-023
 title: Implementing ADR-023 (connectors and stored secrets)
 adr: "[[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449, `main` at `d3ccc7193`)"
 issue: TICK-1658 (plan), TICK-20 (Epic 17)
-status: APPROVED (Solution Architect, 2026-12-25, on TICK-1658)
+status: APPROVED (Solution Architect, 2026-12-25, on TICK-1658); D-23-3 and D-23-4 updated for cloud models first (PLAN-013 D-13-17), APPROVED (Solution Architect, 2026-12-26, on TICK-1342)
 date: 2026-12-25
 owner: Technical Lead
 ---
@@ -129,8 +129,8 @@ The exact text is in the task that produces it; this table says who relies on it
 |---|---|
 | **D-23-1** | **Two stories, split by who can try them:** S85 by an operator and an admin, S86 by an admin with a model. The store and the registry share one story, because both change the same database and API files and S34 needs both. Two stories would run one after the other, with a second kit and handbook round. |
 | **D-23-2** | **P23-01 starts now, outside any story,** as TICK-1316 did (branching exception "task with no parent story"). It is pure code in a new package, and an error there is the hardest to repair later. |
-| **D-23-3** | **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. |
-| **D-23-4** | **S86 waits for S38,** although ADR-023 says that customer keys need only the store. Before S38 no workflow step calls a model, so nobody could see the key work. S86 is a new story, not part of S37, so milestone 1 doesn't wait for S85. |
+| **D-23-3** | **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
+| **D-23-4** | **S86 waits for S38,** although ADR-023 says that customer keys need only the store. Before S38 no workflow step calls a model, so nobody could see the key work. S86 is a new story, not part of S37, so milestone 1 doesn't wait for S85. **Changed 2026-12-26** (vknavaladi, cloud models first; PLAN-013 D-13-17): S86 now comes before S40, so milestone 1 does wait for S85 and S86. |
 | **D-23-5** | **`tenant_adapter` gets an `id` column** that RFC-049 §5 doesn't list. The audit check at commit needs a uuid that names the row. The key stays `(tenant_id, adapter_key)`. |
 | **D-23-6** | **`webhook.generic` is built in S85, not in TICK-1319.** The suite needs a real adapter, and the kit something to switch on. The start-up rule of D15a sits in the registry, with its unit test there; CI-D9 stays S34's, run against `nava-inbound` in TICK-1319. |
 | **D-23-7** | **S86 adds `DELETE /api/v1/ai/models/{id}`.** D4 says that deleting an owner deletes its secrets, and S37 has no way to delete one. The rows stay, marked `deleted`, because runs refer to them; the secrets go. Setting `credential: null` makes a version without a key, and older versions keep theirs for runs pinned to them (D5). |
