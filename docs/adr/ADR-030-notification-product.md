@@ -2,9 +2,8 @@
 type: adr
 id: ADR-030
 title: "Notifications are a separate product: one Go service and one PostgreSQL database that any application can call"
-status: ACCEPTED
+status: PROPOSED
 date: 2026-12-26
-accepted: 2026-12-26 (Solution Architect verdict, TICK-478)
 issue: TICK-478
 rfc: RFC-055 rev 1 (docs/adr/ADR-030/rfc/RFC-055-notification-product.md; rev 0 in rfc/rev-0/; reviewed under the number RFC-053)
 supersedes: none
@@ -14,7 +13,7 @@ deciders: "vknavaladi (a separate product, usable anywhere); Solution Architect 
 
 # ADR-030: notifications are a separate product
 
-**Status: ACCEPTED, 2026-12-26**, by the Solution Architect, after the comprehension check. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
+**Status: PROPOSED.** The verdict is on hold for two requirements the owner added on 2026-12-26: secret content in messages (Security reviews it), and tests that run in InstaBox only. Neither is in this text yet. All three reviewers approved RFC-055 rev 1. Security and Postgres then reviewed this text, and their wording is included. No tie-break is open. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold.
 

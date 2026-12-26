@@ -2801,7 +2801,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-01 (NR1, a stolen sending key)</td>
 <td>🟠 Medium †</td>
 <td>The platform's <code>send</code> key for the notification product can send false notices to every tenant and change addresses. It can't open inboxes. Limited by a cap, a log line per change, and revocation.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A host that runs one process per tenant</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2810,7 +2810,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-02 (NR2, a mail with an unclear outcome)</td>
 <td>🟡 Low †</td>
 <td>It is never sent again, so it may never have arrived. Customers on the support page have email only.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Solution Architect</td>
 <td>More than 1 in 10,000 mails</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2819,7 +2819,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-03 (NR4, ticket numbers in a second database)</td>
 <td>🟡 Low †</td>
 <td>Ticket numbers and links sit in the product's database for up to 90 days.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Field values are requested</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2828,7 +2828,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-04 (NR5, a leaver keeps the inbox)</td>
 <td>🟡 Low †</td>
 <td>For up to 10 minutes, unless the platform also disables them.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Solution Architect</td>
 <td>A customer needs less</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2837,7 +2837,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-05 (NR8, expiry goes on during a legal hold)</td>
 <td>🟡 Low †</td>
 <td>The proof that a notice was sent is gone after 90 days. The ticket and its audit log stay.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Field values are handed over, or a hold needs that proof</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2846,7 +2846,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-06 (NR9, a restore without the guide)</td>
 <td>🟡 Low †</td>
 <td>Erased people return and old mail goes out again if the operator skips <code>notify after-restore</code>.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Technical Lead</td>
 <td>First restore</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2855,7 +2855,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-07 (NR10, the hash of an erased person)</td>
 <td>⚪ Info †</td>
 <td>It stays until the tenant is deleted.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A regulator or customer objects</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
@@ -2864,7 +2864,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-478-08 (NR11, the mail server refuses our sign-in)</td>
 <td>🟡 Low †</td>
 <td>Every mail waits and an alert is raised. Mails that reach their expiry, 24 hours by default, are never sent.</td>
-<td>Accepted with ADR-030 (ACCEPTED 2026-12-26, TICK-478)</td>
+<td>Proposed with ADR-030 (PROPOSED, TICK-478)</td>
 <td>Technical Lead</td>
 <td>First such outage</td>
 <td><a href="../../../docs/adr/ADR-030-notification-product.md#risks-and-residuals">ADR-030</a></td>
