@@ -54,12 +54,12 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
   | Error codes | `internal/platform/problem`: the constant, its line in `Codes()` and the count in the test | Add its own codes |
   | Route registration | `internal/server/api.go`: only the lines that register the story's own routes, which are its entries in the body-refusal, idempotency-pattern and error-code lists | Add its own lines |
   | Acceptance guide | `docs/acceptance/guide/build/collection.py`: only the import, the function and the `FOLDERS` entry of the story's own `kits_s<NN>.py` | Add its own lines |
-  | Handbook | `docs/handbook/src/stories/stories.yaml` | Add its own entry |
+  | Handbook | the pages in `docs/handbook/src/`, `stories.yaml` included | Edit only what the story changed. The later story takes `main` first, keeps the other's text and regenerates the generated parts |
   | Generated files | whatever a generator writes | Regenerate, never merge by hand |
 
 - **The isolation lists hold the accepted exceptions to tenant isolation,** so they have stricter rules:
   - A story only adds its own entries. It never changes or removes another entry, and a merge conflict keeps both sides' entries.
-  - A story that must change or remove an existing entry needs a CTO ruling first, before another story that uses the same file is open beside it.
+  - A story that must change or remove an existing entry needs a CTO ruling first, before another story that uses the same file is open beside it. The ruling says which side wins a merge conflict on that entry.
   - `policy.go` and `registry.go` still need CTO sign-off as well as the security review (`docs/delivery/review-paths.yaml`).
 - **Never shared, because they switch checks off:** `db/global-tables.yaml` (a table listed there skips the tenant checks), `api/approved-breaking-changes.txt`, `api/integration-coverage-exempt.json` and `docs/acceptance/guide/build/coverage-exempt.json`. Only one open story may change each of them.
 - **The rest of `internal/server/api.go` is never shared.** It builds the sign-in and access checks.

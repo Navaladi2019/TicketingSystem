@@ -159,10 +159,16 @@ Compared on 2026-12-26 from the task texts, `main` and S71's branch. S72 is gues
 | `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
 | `internal/server/api.go`, outside route registration | S72 (P17-17d: the claim limit), S85 (P23-04: the idempotency middleware) | P23-04 goes into `main` as a standalone PR, before P17-17d's second PR starts. After that S85 only registers routes there |
 | `internal/records/pipeline/pipeline.go` | S72 (P17-17b: `rowOf`), S36 (P24-01: `AfterLock`) | `AfterLock` goes into `main` first, as TICK-1676 PR 1, before P17-17b starts |
-| `internal/db/catalog/policy.go` | S85 adds four entries for `nava_rekey`; S36 (TICK-1589) **changes three existing ones**: `outbox_purge`, `outbox_purge_select`, `workflow_ref_purge_select` | Needs the CTO's ruling, because the shared-file rule allows additions only |
+| `internal/db/catalog/policy.go` | S85 adds four entries for `nava_rekey`; S36 (TICK-1589) **changes three existing ones**: `outbox_purge`, `outbox_purge_select`, `workflow_ref_purge_select` | Allowed by the CTO (2026-12-26, TICK-1661), on the conditions below |
 | `sdk/ts/src/` | S72 writes the new calls; S85 | S85 only regenerates `sdk/ts/src/generated/` |
 | `docs/acceptance/guide/build/collection.py` | S72, S85 | Each story writes its requests in its own `kits_s<NN>.py`. Only S72 changes the existing step S70.13 |
 | `.github/workflows/ci.yml` | S85 (image of `nava-secrets`), perhaps S36 (P13-08) | S85 only. S36 puts its job in a new workflow file |
+
+**CTO ruling on `policy.go`:** S36 may change those three entries while S85 is open.
+- **Only these three.** `workflow_ref_purge`, which decides what may be deleted, stays exactly as it is. It shares the `refExpired` text with `workflow_ref_purge_select`, so S36 changes only the `_select` entry, not `refExpired`.
+- **`workflow_ref_purge_select` becomes `USING (true)`,** so the purge role sees every customer's open runs. It may read only the columns TICK-1589 names, besides those it reads today. TICK-1589's tests show that it can't read any other column or delete an open run.
+- **In a merge conflict** S36's new version of the three wins, and S85's four entries stay.
+- The CTO still signs off both PRs that change `policy.go`, and the security review stays.
 
 P23-04 is safe on `main` without S85: no `/api/v1` write carries a secret today, so without the pepper file no existing request is refused. The readiness check of each story repeats this comparison before its branch is created.
 
@@ -205,4 +211,4 @@ P23-04 is safe on `main` without S85: no `/api/v1` write carries a secret today,
 | Item | Owner | Needed for |
 |---|---|---|
 | **Q1:** who are the two key holders? | Owner (vknavaladi), TICK-1675 | Go-live, not building |
-| S71 merged; TICK-1726 PR 1 in `main` before P23-06, P23-04 in `main` before P23-05's routes; CTO ruling on S36's three changed policies | Technical Lead | Starting S85 |
+| S71 merged; TICK-1726 PR 1 in `main` before P23-06, P23-04 in `main` before P23-05's routes | Technical Lead | Starting S85 |
