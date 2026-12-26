@@ -24,18 +24,18 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-024-E1 · issue TICK-1719 · corrects ADR-024 and completes ADR-012-E4 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-024-E1 · issue TICK-1719 · corrects ADR-024 and completes ADR-012-E4 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Stopping a workflow also ends its AI agent</h1>
 
 <h2>1. In plain words</h2>
 <dl>
 <dt>Goal</dt><dd>When an administrator stops a workflow (a series of automatic steps on a ticket), everything that works for it should end, and nothing should be kept longer than the customer chose.</dd>
-<dt>Today</dt><dd>Neither the stop button nor the AI agent is built yet. The approved design has a gap: a stop closes the workflow and the agent in our list of running workflows, but not the agent's own record. The text the agent read from the ticket is deleted only after that record is closed. So it would be kept forever.</dd>
-<dt>What's new</dt><dd>One step closes all of them, or none. The agent's text is then deleted on the customer's normal schedule. We also fix a smaller point: a workflow that did all its work, but failed while noting that it was done, will be shown as finished and not as failed.</dd>
+<dt>Today</dt><dd>An AI agent is a program that does one step of a workflow with an AI model, such as reading a ticket and suggesting a team. Neither it nor the stop button is built yet. Our design for them (ADR-024) has a gap. We keep two notes about an agent: a line in the list of running workflows, and its own record, which says how its work ended and which text belongs to it. A stop closes the first, but not the second. The text the agent read from the ticket is deleted only after that record is closed. So it would be kept forever.</dd>
+<dt>What's new</dt><dd>One database step closes all of them. If it fails, none is closed, and the administrator is told to try again. The agent's text is then deleted when the customer's own setting says so: 30 days after the end, unless they chose another number. We also fix a smaller point: a workflow that did all its work, but failed while noting that it was done, will be shown as finished and not as failed.</dd>
 <dt>Who is affected</dt><dd>Administrators of customers who will use AI steps, and people whose tickets an agent reads. Nobody notices anything today.</dd>
-<dt>Risks</dt><dd>A stopped agent may sleep for up to 30 days before it notices. It can't change anything in that time. When it wakes, it ends quietly. That quiet end depends on how the workflow software we use behaves inside, so we test it again at every upgrade of that software.</dd>
-<dt>How we'll know it worked</dt><dd>Before the build: we tried the main rules in small experiments, and they held. After it: a test stops a workflow while its agent waits for an approval, then checks that every record is closed, the text is deleted, and the agent changes nothing when it wakes.</dd>
+<dt>Risks</dt><dd>A stopped agent may sleep for up to 30 days before it notices. It can't change anything in that time, because every change first checks that its record is still open. When it wakes, it finds the record closed and ends, without an alarm. That relies on a detail of Temporal, the software that runs our workflows, which its makers don't promise to keep. So we test it again at every upgrade. If it changed, stopped agents would keep trying, but still change nothing.</dd>
+<dt>How we'll know it worked</dt><dd>Before the build: we tried the main rules in small experiments, listed in section 6, and they held. After it: a test stops a workflow while its agent waits for an approval, then checks that every record is closed, the text is deleted, and the agent changes nothing when it wakes.</dd>
 </dl>
 
 <h2>2. The problem</h2>

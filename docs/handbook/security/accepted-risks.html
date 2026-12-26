@@ -2779,6 +2779,24 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>Any <code>nava.WorkflowRejected</code> on an AI step</td>
 <td><a href="../../../docs/adr/ADR-012-E5-deadlines-and-retry-spacing.md#residuals">ADR-012-E5</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1719-01 (E1-R1, the API can cancel any open agent run of its tenant)</td>
+<td>🟡 Low</td>
+<td>The database doesn't check that the workflow was really stopped before <code>nava_app</code> cancels its agent's <code>agent_run</code> row. Only the stop route's code does. It can't reach another tenant's run, choose another status, or choose another time. Not built yet (TICK-1348).</td>
+<td>Accepted with ADR-024-E1 (ACCEPTED 2026-12-26, TICK-1719)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A second API route writes <code>agent_run</code>, or any other policy lets <code>nava_app</code> update it</td>
+<td><a href="../../../docs/adr/ADR-024-E1-stop-ends-agent-run.md#risks-and-residuals">ADR-024-E1</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1719-02 (E1-R2, a stopped agent's quiet end relies on SDK internals)</td>
+<td>🟡 Low †</td>
+<td>A live Temporal worker doesn't compare a completed workflow with its history. That isn't documented. If it changed, stopped agents whose text is gone would retry until someone terminates them. They still write nothing. Not built yet (TICK-1353, TICK-1354).</td>
+<td>Accepted with ADR-024-E1 (ACCEPTED 2026-12-26, TICK-1719)</td>
+<td>Technical Architect</td>
+<td>Any upgrade of the Temporal SDK</td>
+<td><a href="../../../docs/adr/ADR-024-E1-stop-ends-agent-run.md#risks-and-residuals">ADR-024-E1</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -2788,7 +2806,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ d50db487c9ef (2026-12-26)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 84d46dbb538f (2026-12-26)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

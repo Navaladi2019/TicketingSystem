@@ -2,8 +2,9 @@
 type: adr-erratum
 id: ADR-024-E1
 title: "Erratum E1 to ADR-024: a stop also ends the agent run, and a finished run isn't shown as failed"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-26
+accepted: 2026-12-26 (Solution Architect verdict, TICK-1719, PR #1471)
 issue: TICK-1719
 rfc: "none (a gap found by the Technical Lead on TICK-1339, and question C3 of PLAN-024)"
 supersedes: none
@@ -14,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 
 # ADR-024 erratum E1: a stop also ends the agent run
 
-**Status: PROPOSED, 2026-12-26.** Waits for the Technical Architect and the Security & Multi-Tenancy Reviewer.
+**Status: ACCEPTED, 2026-12-26** by the Solution Architect, after the Technical Architect and the Security & Multi-Tenancy Reviewer approved, their changes went in, and the comprehension check.
 
 **What changes:** when an administrator stops a workflow, the AI agent working for it is marked as ended too, in the same step. And a workflow that finished its work is never shown as failed only because its last bookkeeping step failed.
 **Why:** today's design ends the agent's entry in the list of running workflows, but not the agent's own record. That record would stay open, and the ticket text saved with it would never be deleted.
@@ -24,9 +25,10 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 - **[ADR-024](ADR-024-workflow-builder-and-run-view.md)** = the workflow builder and run view. **D7** = its rule for how a run ends, with an **hourly check** for runs that ended without telling us. **D11** = its rule for stopping a run. **[ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md)** = how agent runs are addressed; **E4-3** is its rule for creating one. **RFC-030 D37** = the [rule](ADR-012/rfc/RFC-030-ai-in-workflows.md) for the converter. **PLAN-024 C3** = the plan's question on the hourly check.
 - **Tenant** = one customer. **Run** = one execution of a workflow for one record. **Interpreter** = the Temporal workflow that executes it; **Temporal** = our workflow engine. **`nava.agent`** = the child workflow that the interpreter, its **parent**, starts for our own AI agent. **Outside agent** = a customer's own agent, called by the interpreter itself, so it has no child workflow.
 - **`workflow_ref`** = the table with one row per running workflow, parent or agent. **Its `outcome`** = `completed`, `failed` or `stopped`. **`agent_run`** = the table with one row per agent run, of either sort. **`agent_run.workflow_id`** = the parent's workflow id. An `agent_run` is **open** while its status is `starting`, `running` or `waiting`, and **ended** once it is `succeeded`, `failed` or `cancelled`.
+- **The record** = the ticket, or other item, that the workflow works on; a write to it locks its row first. **Saved step** = the step a run is on, kept in its `workflow_ref` row. **`end` step** = the last step of a workflow. **Definition version** = the published version of the workflow that the run follows. **D7's table** = ADR-024's list of what the hourly check does for each answer from Temporal.
 - **`agent_payload`** and **`agent_turn`** = the agent's stored text. **Purge** = the job that deletes expired rows. **Converter** = our code that keeps that text out of Temporal's history and loads it when needed. **History** = Temporal's record of a workflow, which it re-runs the code against when the workflow wakes. **ADK** = the library that runs the agent's loop; its **add-on** connects it to Temporal. **Activity** = one piece of work outside the workflow code, such as a model call or a write. **Interceptor** = our code that wraps every workflow or activity. **Guard** = our check of what may enter a history. **Continue-as-new** = Temporal's restart of a long workflow with a short history.
 - **`nava_app`**, **`nava_worker`** = the database roles of the API and of the workers. **`FOR SHARE`** = a row lock that lets others read but not change. **`CloseWorkflowRef`** = the existing activity that closes a `workflow_ref` row.
-- **TICK-1348, 1353, 1354** = the tasks for the AI tables, the converter and the agent loop. **TICK-1677** = the run view story: **P24-04** is its hourly check, **P24-06** its stop route.
+- **TICK-1348, 1353, 1354** = the tasks for the AI tables, the converter and the agent loop. **TICK-1677** = the run view story: **P24-02** is its tables, **P24-04** its hourly check, **P24-06** its stop route. **S40** = the story that lets tenants publish AI steps.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead. Tenant isolation (I1, I2): `nava_app` gets one new right, held to its own tenant by row security. Nothing happens twice (I7): kept, because one transaction ends both rows. The others aren't touched.
 
@@ -37,7 +39,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 | **E1-1 · both rows or neither** | No transaction closes a `nava.agent` row of `workflow_ref` without also ending its `agent_run`. This binds the three places that close one: the agent's own finish, the stop and the hourly check. Each closes the `workflow_ref` row with `closed_at IS NULL`. If that changes no row, another place was first, and it writes nothing more. `CloseWorkflowRef` refuses the kind `nava.agent` with an error that isn't retried. |
 | **E1-2 · outside agents** | Such a run has no `workflow_ref` row of its own. So whatever closes the **parent's** row also ends the parent's open outside-agent runs, in the same transaction: as `cancelled` if the parent was stopped, otherwise as `failed`. This includes the interpreter's own last step. |
 | **E1-3 · the stop** | One transaction, in this order: (1) lock the parent's row; if it isn't open, 409 `run_closed`. (2) In a new statement, lock the open `workflow_ref` rows of its agents, found by `agent_run.workflow_id`. (3) Lock the open `agent_run` rows. (4) Set `closed_at` and `outcome = 'stopped'` on the first two, `closed_at` and `status = 'cancelled'` on the third, and write the audit entry. An agent being created meanwhile isn't missed: E4-3 creates it while holding the parent's row `FOR SHARE`, so the stop waits for it. |
-| **E1-4 · lock order** | The record, if it is locked at all; then the parent's `workflow_ref` row; then agents' `workflow_ref` rows by rising id; then `agent_run` rows by rising id. **Parent first, not lowest id first:** ids come from the clocks of several machines, so an agent's id can be lower than its parent's. Whoever holds an agent's row never locks its parent's. So the hourly check closes **one run per transaction** and reads the parent's state without a lock. |
+| **E1-4 · lock order** | The record, if it is locked at all; then the parent's `workflow_ref` row; then agents' `workflow_ref` rows by rising id; then `agent_run` rows by rising id. **Parent first, not lowest id first:** ids come from the clocks of several machines, so an agent's id can be lower than its parent's. Whoever holds an agent's row never locks its parent's. So the hourly check closes **one `workflow_ref` row per transaction**, with the `agent_run` rows that end with it (E1-1, E1-2), and reads the parent's state without a lock. |
 | **E1-5 · rights and table rules** | See the SQL below. |
 | **E1-6 · an agent whose run has ended** | [Details below](#an-agent-whose-run-has-ended-e1-6). It writes nothing and calls no model, and its workflow ends without an alert. It can sleep in Temporal for up to 30 days first, and its text may be gone by then. |
 | **E1-7 · purge by state** | An activity that was running during the stop can still store a text afterwards. So the purge looks at the run's state each time, not at a moment: a text is due when every run that uses it has ended and its time is up. A text stored late goes in the next pass. |
@@ -79,7 +81,7 @@ CREATE POLICY workflow_ref_app_update ON workflow_ref FOR UPDATE TO nava_app
 | **It gets `nava.RunClosed`** | Our workflow interceptor ends the workflow as completed, with an empty result. |
 | **A stored text is missing** | The converter reads the row. If the run has ended, the workflow ends in the same way, with no failed task. |
 | **The missing text is part of its input** | After a continue-as-new, the saved conversation is an input (E4-1), and Temporal decodes inputs before any interceptor runs. Then the converter returns an error, and Temporal closes the workflow as failed at once: no retry, no alert. Nothing reads that status, because the rows are closed. |
-| **Anything else** | Fails closed with the alert, as in D37 (5): an open run in any of its three statuses, no `agent_run` row, a database that can't be reached, or a wrong tenant or hash, also when the run has ended. |
+| **Anything else** | Fails closed with the alert, as in D37 (5): an open run in any of its three statuses, no `agent_run` row, a database that can't be reached, or a reference whose tenant or checksum is wrong. The last one alerts even if the run has ended. |
 
 - **How the workflow is ended.** The agent's code runs in a coroutine beside the root, and the root waits for "done" or "run ended". So it ends even if ADK swallows the error and waits for something else.
 - **The parent** takes the outcome only from `agent_run` (E4-4), by the id it already holds, never from the child's status or its empty result. If the parent was stopped too, its own activities return `nava.RunClosed` as well.
@@ -87,13 +89,13 @@ CREATE POLICY workflow_ref_app_update ON workflow_ref FOR UPDATE TO nava_app
 
 **What the hourly check writes for a `nava.agent` row** (E4-3 names two of these; D7 decides `outcome`):
 
-| Temporal says | `workflow_ref.outcome` | `agent_run.status` |
+| Temporal says | `workflow_ref.outcome` (empty = closed, but we can't know how it ended) | `agent_run.status` |
 |---|---|---|
 | Failed or timed out | `failed` | `failed`, alert |
 | Terminated or cancelled | `stopped` | `cancelled` |
-| Completed, but the rows are open | none | `failed`, alert |
+| Completed, but the rows are open | empty | `failed`, alert |
 | Doesn't know it, and the parent is open | row left alone | left alone |
-| Doesn't know it, and the parent is closed | none | `cancelled` if the parent was stopped, otherwise `failed` with an alert |
+| Doesn't know it, and the parent is closed | empty | `cancelled` if the parent was stopped, otherwise `failed` with an alert |
 
 ```mermaid
 sequenceDiagram
@@ -136,7 +138,7 @@ sequenceDiagram
 
 **API scenarios added to `POST /workflow-runs/{id}:stop`:** 200 with an open agent ends all rows; the same `Idempotency-Key` again writes nothing more; 409 `run_closed` leaves `agent_run` as it was; another tenant's run is 404 and none of its rows change. Accepting a suggestion of the stopped run is refused and writes nothing.
 
-If P24-06 merges before the AI tables exist, the later of TICK-1354 and P24-06 adds the agent part of the stop and its tests. **Publishing workflows with AI steps stays off until then.**
+If P24-06 merges before the AI tables exist, the later of TICK-1354 and P24-06 adds the agent part of the stop and its tests. Until S40, the publish check refuses workflows with AI steps, and S40 may not open it before this is in.
 
 ## Risks and residuals
 

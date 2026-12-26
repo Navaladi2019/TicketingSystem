@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 
-> **Erratum [ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md) (PROPOSED 2026-12-26).** D11: a stop also ends the open `agent_run` rows of the stopped run, with a new right for `nava_app`, and `closed_at` must be the current time in both policies. D7: a run whose saved step is an `end` step is closed as `completed`, even if Temporal says it failed.
+> **Erratum [ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md) (ACCEPTED 2026-12-26).** D11: a stop also ends the open `agent_run` rows of the stopped run, with a new right for `nava_app`, and `closed_at` must be the current time in both policies. D7: a run whose saved step is an `end` step is closed as `completed`, even if Temporal says it failed.
 
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 
