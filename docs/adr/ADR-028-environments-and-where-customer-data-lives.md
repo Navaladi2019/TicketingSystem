@@ -73,7 +73,7 @@ These come from RFC-053. Other records add their own, for example ADR-021 (TICK-
 | # | Condition | Issue |
 |---|---|---|
 | 1 | Connections are encrypted and the outage alerts reach two people (ADR-027) | The plan for ADR-027, created when it is accepted |
-| 2 | **The connection from the public entry point to `nava-core` is decided.** It carries every user's token. The Solution Architect decides it in an RFC, after O1 | **None yet.** The CTO creates it |
+| 2 | **The connection from the public entry point to `nava-core` is decided.** It carries every user's token. The Solution Architect decides it in an RFC, after O1 | TICK-1737. Waits for O1 |
 | 3 | Access by our support staff to tenant data is decided and built | TICK-40 |
 | 4 | Backups are designed and built, encrypted as in D17 | TICK-1732, then its plan |
 | 5 | Labels and checks work in all four databases (D11) | The plan for this record, created when it is accepted |
