@@ -15,7 +15,7 @@ supersedes: none
 
 > **Amended by [ADR-027](ADR-027-encrypted-connections-and-outage-alert.md)** (ACCEPTED, 2026-12-26). The production configuration also encrypts and checks both database connections, and `temporal-server` refuses a store without that.
 
-> **Amendment by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md) (PROPOSED 2026-12-26, TICK-39).** Beside the shard check, `temporal-server` also checks that both its databases carry the label of its own environment and pod. Not in force until accepted.
+> **Amended by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md)** (ACCEPTED, 2026-12-26). Beside the shard check, `temporal-server` also checks that both its databases carry the label of its own environment and pod.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead: none changes.
 
