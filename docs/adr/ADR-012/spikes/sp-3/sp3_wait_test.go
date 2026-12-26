@@ -166,8 +166,8 @@ func TestSP3RetryWindowVsAttempts(t *testing.T) {
 		defer mu.Unlock()
 		at, retry := opened[id]
 		if !retry {
-			opened[id] = time.Now() // attempt row committed before the send
-			sent[id]++              // the remote takes the message and stages its action...
+			opened[id] = time.Now()                   // attempt row committed before the send
+			sent[id]++                                // the remote takes the message and stages its action...
 			return "", errors.New("connection reset") // ...and the reply is lost
 		}
 		if age := time.Since(at); age < window {
