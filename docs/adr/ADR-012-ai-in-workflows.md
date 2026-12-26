@@ -29,6 +29,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Erratum [ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26).** D1a: SP-0 chose ADK. The child's start input, signals and result stay plain, the result is the run id only, and a run is addressed as `nava.agent:<agent_run.id>`. R7: the ADK version ceiling.
 
+> **Erratum [ADR-012-E6](ADR-012-E6-one-key-per-agent-run.md) (PROPOSED 2026-12-26).** D1a and D10: stored agent text and the turn log are hashed with a secret key, one per run, which is deleted with the text.
+
 ## In plain words
 
 - **What changes:** AI can work in any workflow. It can sort a ticket, choose a path, draft a reply, or run an *agent*: a program that reads the ticket, looks things up, asks a person and takes actions. The agent is either our own or an enterprise's own agent system, reached over *A2A*, an open standard for agents talking to each other. Each tenant can use its own AI model.

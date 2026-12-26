@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E6 explained: one key per agent run</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-26</span> <span class="src">ADR-012-E6 · issue TICK-1348 · corrects ADR-012</span>
+<h1>Nobody can guess an AI agent's deleted text from what we keep</h1>
+<blockquote><strong>The decision.</strong> Our records keep a fingerprint in place of the text an AI agent worked with. We now make that fingerprint with a secret key. Each run of an agent has its own key, and we delete the key together with the text.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>When a customer's text is deleted, it should be gone. What we keep must not help anyone find out what it said.</td></tr>
+<tr><td><strong>Today</strong></td><td>AI agents aren't built yet. The plan was to keep the text in one table and to put only a <em>fingerprint</em> of it in our permanent records: a short code computed from the text. The same text always gives the same code. So someone could compute the code for "approved", or for a known email address, and see whether it matches. That works for short texts, and it works even after the text is deleted.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The code is now computed from the text <strong>and</strong> a secret key. Without the key, a guess can't be checked. Every run of an agent gets a new key, which is never changed and is deleted with the text.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers:</strong> deleted text can't be guessed from our records. <strong>A customer's staff</strong> who may see that an agent ran, but not what it read, can't work it out either. <strong>Our operators:</strong> there is no new key for them to look after.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If the same text appears twice in one run, a person who can read our workflow records can see that the two are equal. A backup made before the deletion still holds the text and its key until the backup expires.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: a test stores the same text in two runs and gets two different fingerprints. At the end: after a run's text is deleted, a test finds neither the text nor the key.</td></tr>
+</table>
+
+<h2>2. Before and after</h2>
+<figure>
+<svg viewBox="0 0 760 250" role="img" aria-label="Before: a guess hashed by anyone matches the stored fingerprint. After: the fingerprint needs the run's key, and the key is deleted with the text, so a guess can't be checked.">
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#1f2328">
+<text x="10" y="55">Before</text>
+<rect x="80" y="32" width="170" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="165" y="56" text-anchor="middle">guess: "approved"</text>
+<path d="M250 51 H300" stroke="#59636e"/><path d="M300 51 l-8 -4 v8 z" fill="#59636e"/>
+<rect x="302" y="32" width="170" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="387" y="56" text-anchor="middle">fingerprint 7c1e…</text>
+<path d="M472 51 H522" stroke="#59636e"/><path d="M522 51 l-8 -4 v8 z" fill="#59636e"/>
+<rect x="524" y="32" width="226" height="38" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="637" y="56" text-anchor="middle">matches the record: text known</text>
+<text x="10" y="155">After</text>
+<rect x="80" y="132" width="170" height="38" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="165" y="156" text-anchor="middle">guess: "approved"</text>
+<path d="M250 151 H300" stroke="#59636e"/><path d="M300 151 l-8 -4 v8 z" fill="#59636e"/>
+<rect x="302" y="132" width="170" height="38" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="387" y="156" text-anchor="middle">needs this run's key</text>
+<path d="M472 151 H522" stroke="#59636e"/><path d="M522 151 l-8 -4 v8 z" fill="#59636e"/>
+<rect x="524" y="132" width="226" height="38" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="637" y="156" text-anchor="middle">can't be checked</text>
+<text x="387" y="200" text-anchor="middle" fill="#59636e">only our workers can read the key,</text>
+<text x="387" y="218" text-anchor="middle" fill="#59636e">and it is deleted with the text</text>
+</g></svg>
+<figcaption>The fingerprint shown is made up. Real ones are 64 characters long.</figcaption>
+</figure>
+
+<h2>3. The rules</h2>
+<ul>
+<li><strong>The key never changes.</strong> Our workflow engine sometimes runs a workflow's code again to rebuild its state. It must then get the same fingerprints. With one fixed key per run, it does.</li>
+<li><strong>The log of what the agent said is covered too.</strong> It has its own fingerprints, and the planned screen would show them to staff who may not see the text. A text that appears twice there gets two different fingerprints.</li>
+<li><strong>The log can still be checked for tampering</strong> after the text is deleted, because each entry is linked to the one before by its fingerprint, not by its text.</li>
+<li><strong>An ended run can't get a new key.</strong> The database refuses it.</li>
+<li><strong>Late text is cleaned up.</strong> An agent can still be busy while its run is being stopped. Text that arrives late is refused or deleted by the next clean-up.</li>
+<li><strong>The part of our system that answers users' requests can't read the keys.</strong> A mistake there can't reveal one.</li>
+</ul>
+
+<h2>4. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why not</th></tr>
+<tr><td>Fingerprints without a key</td><td>Short texts can be guessed, even after they are deleted</td></tr>
+<tr><td>One key for each customer</td><td>It would have to live longer than the text, so deleted text could still be guessed. Replacing it would mean keeping the old ones for a while</td></tr>
+<tr><td>One key in a file, or in the planned store for passwords and keys</td><td>The same, and one more key for operators to manage. The work on AI would also have to wait for that store</td></tr>
+<tr><td>Random codes instead of fingerprints</td><td>When the engine runs the code again, it would get new codes that match nothing</td></tr>
+</table>
+
+<h2>5. What it takes</h2>
+<p>Nothing has to be migrated, because none of this is built. One small table is added to a set of tables that is about to be created, and three planned tasks follow the new rules. Texts are no longer shared between runs. That costs some storage; we have no figure for it.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Owner</th><th>We look again when</th></tr>
+<tr><td>In one run, equal texts have equal fingerprints in the workflow records</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>A run holds short texts about more than one person</td></tr>
+<tr><td>The run screen can't notice if someone with direct access to the database changed a text but nothing else</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>An auditor or a customer needs proof of the text itself</td></tr>
+<tr><td>A backup made before the deletion holds both the text and its key until it expires</td><td>Technical Lead</td><td>The rules for backups or for deletion change</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<p>We ran 13 checks on a real database with simplified tables, and all gave the expected result: <a href="ADR-012/E6/spikes/run-key/README.md">report</a>. Our security reviewer found two gaps in the first proposal by testing it, and both are closed here: <a href="ADR-012/E6/critique/security-round1.md">review</a>. The code that makes the fingerprints doesn't exist yet, so it is untested. The exact rules are in <a href="ADR-012-E6-one-key-per-agent-run.md">ADR-012-E6</a>.</p>
+</main></body></html>
