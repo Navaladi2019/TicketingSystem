@@ -404,8 +404,8 @@ func TestDeadline(t *testing.T) {
 	}
 }
 
+// Not parallel: the port freed by Close could go to another test's server.
 func TestUnreachable(t *testing.T) {
-	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
 	a, _ := adapter(t)
