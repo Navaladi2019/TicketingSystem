@@ -139,3 +139,14 @@ ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, a
 | `ApplyStep`, `linked` from a record with 10,000 links | Same | p95 ≤ 50 ms | Capped at 1,000 a level, 1 client (second run): 11 to 14 ms. First run, no cap, 8 clients: **over**, exists 81 to 90 ms, count 346 to 699 ms | ADR-019 D7 | Postgres & Data Modeling Specialist |
 | A condition asked by a person or an AI, by total links read | `bench/adr019-sp2/run.sh a1cells`, 1 client | p95 ≤ 50 ms | Links are postponed with S83 and S84; the total limit is not decided. 5,000 links: 40 ms. 10,000: **over**, 60 ms. 20,000: **over**, 114 ms | ADR-019-A1 A1-8 | Postgres & Data Modeling Specialist |
 | A sweep day of 10,000 due records, one worker | `bench/adr019-sp2/run.sh sweep` | 50 minutes | 68 s (side table), 82 s (promoted column) | ADR-019 D11, annex 5 | Postgres & Data Modeling Specialist |
+
+## Agent loop host (ADR-012)
+
+SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is not built yet (TICK-1353, TICK-1354). [Report](quality/ai-crash-rollout-spike.md).
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| History length at which `nava.agent` continues as new | `GetCurrentHistoryLength()`, checked before each wait and after each wake | 2,000 events, or earlier if the server suggests it | Chosen, not measured: 2,000 plus the largest step is about 2,800 events | SP-3, "The continue-as-new threshold" | Principal Software Engineer |
+| Largest agent step: 50 turns, 100 tool calls | `TestSP3HistoryLimits` | ≤ 800 events, ≤ 160 KB of history, ≤ 600 KB in `agent_payload` | 776 events, 155 KB, 561 KB | SP-3, F9 and F10 | Principal Software Engineer |
+| Cold replay of that step | Same | ≤ 304 tenant transactions, ≤ 10 s | 304 transactions, 7.3 s. **Unverified on CI.** TICK-1353 replaces this row with its own measurement, because it reads a run's blobs together and saves nothing on replay | SP-3, F9 | Principal Software Engineer |
+| `nava.agent` workflow task timeout | `WorkflowTaskTimeout` in the child options | 60 s | Inferred: a replay of 2,800 events would take about 26 s at the prototype's rate | SP-3, F9 | Principal Software Engineer |
