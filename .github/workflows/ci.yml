@@ -151,9 +151,9 @@ on:
   workflow_dispatch:
     inputs:
       # How the stack job builds its images (TICK-628). auto: cichanged
-      # -images (real when the change touches a Dockerfile, .dockerignore,
-      # go.mod, go.sum or a compose build: block, else thin). Ignored on main,
-      # which always builds the real Dockerfiles.
+      # -images (real when the change touches a Dockerfile, make image-ci,
+      # .dockerignore, go.mod, go.sum or a compose build: block, else thin).
+      # Ignored on main, where a manual run always builds the real Dockerfiles.
       images:
         description: 'Stack images: auto, real (the Dockerfiles) or thin (Dockerfile.ci over host-built binaries)'
         type: choice
