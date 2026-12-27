@@ -286,6 +286,28 @@ tenant = tenant 5 (0.3% of rows).
  Execution Time: 0.119 ms
 ```
 
+## Signal numbers
+
+TICK-1345: ADR-012 D11, and ADR-021 "Saving workflow positions". How producers
+use the counter is in
+[outbox-producer.md](../architecture/outbox-producer.md#signal-numbers).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227033000_workflow_ref_signal_seq.sql` | Adds `workflow_ref.signal_seq`, seeds every open run with its record's `version`, adds `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `records`, then `workflow_ref`, until the seed commits; `lock_timeout` 5 s |
+| `20261227033100_outbox_interpreter_target_seq.sql` | Counts repeated numbers and stops if there are any, then builds the unique index | `ACCESS EXCLUSIVE` on `outbox` for the count; the build is `CONCURRENTLY` |
+
+**Evidence** (`scratch/tick-1345/explain.sql`): PostgreSQL 16.10 in Docker on a
+shared 16-CPU laptop, one tenant with 100,000 runs and one with 1,000, 303,000
+outbox rows, as `nava_app` under RLS. Times are left out: the host was busy.
+
+- **Taking a number** is an index scan on `workflow_ref_record`: 4 buffers to
+  find the row, 424 bytes of WAL. No new index is needed for it.
+- **`outbox_interpreter_target_seq`** takes 136 bytes a row (39 MB, against 70 MB
+  for the table). It adds 210 bytes of WAL to a signal's insert, from 700 to
+  911 (+30%). Only rows aimed at an interpreter run pay it, and purge bounds
+  its size. It is there to refuse a repeat, not for reads.
+
 ## Entity types and versions (P3-02)
 
 Scope: TICK-340, PLAN-003 D-3-2 and D-3-4 (groomed on TICK-360, TICK-363).
