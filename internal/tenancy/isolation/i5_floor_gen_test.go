@@ -16,10 +16,15 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
-// i5External is p as an outside user: its id, and no groups.
-func i5External(p identity.Principal) identity.Principal {
-	return identity.Principal{TenantID: p.TenantID, PrincipalID: p.PrincipalID, Kind: identity.PrincipalKindExternal}
+// i5External is p as an outside user who signed in by method: its id, and no
+// groups.
+func i5External(p identity.Principal, method string) identity.Principal {
+	return identity.Principal{TenantID: p.TenantID, PrincipalID: p.PrincipalID, Kind: identity.PrincipalKindExternal, ExternalMethod: method}
 }
+
+// i5Methods are the methods of a case's external callers, in turn: customers
+// and guests, one of them with its method lost.
+func i5Methods() []string { return []string{"email", "guest", "oidc", ""} }
 
 // i5FloorCases are the wide documents an external caller must not be able to
 // use, then the format-2 run's, for each case's first n principals as external
@@ -27,8 +32,8 @@ func i5External(p identity.Principal) identity.Principal {
 func i5FloorCases(w *i5World, cases []i5F2Case, n int) []i5F2Case {
 	external := func(ps []identity.Principal) []identity.Principal {
 		out := make([]identity.Principal, 0, n)
-		for _, p := range ps[:n] {
-			out = append(out, i5External(p))
+		for i, p := range ps[:n] {
+			out = append(out, i5External(p, i5Methods()[i%len(i5Methods())]))
 		}
 		return out
 	}
@@ -59,7 +64,7 @@ func i5FloorCases(w *i5World, cases []i5F2Case, n int) []i5F2Case {
 func TestI5FloorAllowsMatchesTheReference(t *testing.T) {
 	i5Quiet(t)
 	w, cases := i5F2Generate(i5DefaultSeed)
-	granted, refused := 0, 0
+	granted, refused, named := 0, 0, 0
 	for ci, c := range i5FloorCases(w, cases, i5F2UnitPrincipals) {
 		for ki, p := range c.Principals {
 			staff := p
@@ -74,8 +79,13 @@ func TestI5FloorAllowsMatchesTheReference(t *testing.T) {
 					switch _, _, asStaff := authz.Allows(c.bound(staff), staff, op, row); {
 					case got && (op == authz.OpInternal || row.RequesterID == nil || *row.RequesterID != p.PrincipalID):
 						t.Fatalf("doc #%d principal #%d %s record %s: an external caller got a record it did not request, or internal", ci, ki, op, row.ID)
+					case got && i5Guest(p) && (row.CreatedBy == nil || *row.CreatedBy != p.PrincipalID):
+						t.Fatalf("doc #%d principal #%d %s record %s: a guest got a record it did not raise", ci, ki, op, row.ID)
 					case got:
 						granted++
+						if !i5Guest(p) && (row.CreatedBy == nil || *row.CreatedBy != p.PrincipalID) {
+							named++
+						}
 					case asStaff:
 						refused++
 					}
@@ -83,10 +93,15 @@ func TestI5FloorAllowsMatchesTheReference(t *testing.T) {
 			}
 		}
 	}
-	if granted == 0 || refused == 0 {
-		t.Fatalf("%d granted, %d refused that staff would get: the run does not discriminate", granted, refused)
+	if granted == 0 || refused == 0 || named == 0 {
+		t.Fatalf("%d granted (%d to a customer who did not raise it), %d refused that staff would get: the run does not discriminate", granted, named, refused)
 	}
 	t.Logf("%d granted; %d refused by the floor alone", granted, refused)
+}
+
+// i5Guest reports whether p has the guest's floor.
+func i5Guest(p identity.Principal) bool {
+	return p.Kind == identity.PrincipalKindExternal && p.ExternalMethod != "email" && p.ExternalMethod != "oidc"
 }
 
 // TestI5FloorListIsOneTerm: every external list is one term, never AllRows.
@@ -125,7 +140,7 @@ func TestI5ReferenceKnowsTheFloor(t *testing.T) {
 		requester *uuid.UUID
 		want      bool
 	}{
-		{"own record", me, identity.PrincipalKindExternal, authz.OpRead, &me, true},
+		{"a customer's own record", me, identity.PrincipalKindExternal, authz.OpRead, &me, true},
 		{"another's record", me, identity.PrincipalKindExternal, authz.OpRead, &other, false},
 		{"no requester", me, identity.PrincipalKindExternal, authz.OpRead, nil, false},
 		{"internal on own", me, identity.PrincipalKindExternal, authz.OpInternal, &me, false},
@@ -134,7 +149,23 @@ func TestI5ReferenceKnowsTheFloor(t *testing.T) {
 		{"kind unset", me, "", authz.OpRead, &me, false},
 		{"kind unknown", me, "guest", authz.OpRead, &me, false},
 	} {
-		if got := i5Reference(pol, identity.Principal{PrincipalID: tc.id, Kind: tc.kind}, tc.op, authz.Row{State: "open", RequesterID: tc.requester}); got != tc.want {
+		if got := i5Reference(pol, identity.Principal{PrincipalID: tc.id, Kind: tc.kind, ExternalMethod: "email"}, tc.op, authz.Row{State: "open", RequesterID: tc.requester}); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name, method string
+		creator      *uuid.UUID
+		want         bool
+	}{
+		{"a customer, raised by staff", "oidc", &other, true},
+		{"a guest, raised by them", "guest", &me, true},
+		{"a guest, raised by staff", "guest", &other, false},
+		{"a guest, raised by nobody known", "guest", nil, false},
+		{"no method, raised by staff", "", &other, false},
+	} {
+		p := identity.Principal{PrincipalID: me, Kind: identity.PrincipalKindExternal, ExternalMethod: tc.method}
+		if got := i5Reference(pol, p, authz.OpRead, authz.Row{State: "open", RequesterID: &me, CreatedBy: tc.creator}); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}

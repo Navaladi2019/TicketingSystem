@@ -164,7 +164,10 @@ type Row struct {
 	State                                      string
 	RequesterID, AssigneeID, AssignmentGroupID *uuid.UUID
 	OrgUnitID                                  *uuid.UUID
-	SharedWith                                 []uuid.UUID
+	// CreatedBy is who raised the record, nil when nobody known did. Only the
+	// guest's floor reads it (ADR-017-E4 E4-1).
+	CreatedBy  *uuid.UUID
+	SharedWith []uuid.UUID
 }
 
 // Allows reports whether pol lets p perform op on r: ok, the name of the

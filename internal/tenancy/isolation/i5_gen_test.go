@@ -134,6 +134,18 @@ func (w *i5World) allGroups() []uuid.UUID {
 	return append(append(slices.Clone(w.Groups), w.OutsiderGroups...), w.DecoyGroup)
 }
 
+// i5Creator is who raised record i: its requester, somebody else or nobody
+// known, in turn. It draws nothing, so a seed keeps its run.
+func i5Creator(w *i5World, i int, requester *uuid.UUID) *uuid.UUID {
+	switch i % 3 {
+	case 0:
+		return requester
+	case 1:
+		return &w.Users[i%len(w.Users)]
+	}
+	return nil
+}
+
 func newI5World(r *rand.Rand) *i5World {
 	w := &i5World{Tenant: i5UUID(r), Definition: i5UUID(r)}
 	w.Users, w.Outsiders = i5UUIDs(r, 6), i5UUIDs(r, 3)
@@ -164,6 +176,7 @@ func newI5World(r *rand.Rand) *i5World {
 				rec.Shares = append(rec.Shares, s)
 			}
 		}
+		rec.Row.CreatedBy = i5Creator(w, len(w.Records), rec.Row.RequesterID)
 		w.Records = append(w.Records, rec)
 	}
 	w.orgTree()

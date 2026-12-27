@@ -24,8 +24,9 @@ const (
 	i5RowFloorMutant = "I5 own-tickets floor mutant %s: the suite catches it"
 )
 
-// i5FloorMutants are the ADR's two mutants as list compilers. Each reads the
-// plan the same person has as staff.
+// i5FloorMutants are the ADR's two mutants as list compilers, which read the
+// plan the same person has as staff, and E4-1's: a guest with the customer's
+// floor.
 func i5FloorMutants() map[string]i5F2Compiler {
 	staff := func(p identity.Principal) identity.Principal {
 		p.Kind = identity.PrincipalKindUser
@@ -34,6 +35,10 @@ func i5FloorMutants() map[string]i5F2Compiler {
 	return map[string]i5F2Compiler{
 		"floor_removed": func(c *i5F2Case, p identity.Principal, alias string, argBase int) (string, []any) {
 			return authz.CompileRead(c.bound(staff(p)), staff(p), alias, argBase)
+		},
+		"guest_as_customer": func(c *i5F2Case, p identity.Principal, alias string, argBase int) (string, []any) {
+			p.ExternalMethod = "email"
+			return authz.CompileRead(c.bound(p), p, alias, argBase)
 		},
 		// A list with AllRows set drops the access predicate, so a floor
 		// applied after it narrows nothing.
@@ -127,6 +132,9 @@ func i5FloorLists(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5F2Case) 
 						want[rec.Row.ID] = true
 						if rec.Row.RequesterID == nil || *rec.Row.RequesterID != p.PrincipalID {
 							return 0, fmt.Errorf("document #%d principal #%d: record %s is not the caller's own", ci, ki, rec.Row.ID)
+						}
+						if i5Guest(p) && (rec.Row.CreatedBy == nil || *rec.Row.CreatedBy != p.PrincipalID) {
+							return 0, fmt.Errorf("document #%d principal #%d: record %s was not raised by the guest", ci, ki, rec.Row.ID)
 						}
 					}
 				}

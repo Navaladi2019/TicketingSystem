@@ -226,7 +226,7 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_app external_customer_domain INSERT customer_id,domain,tenant_id",
 		"nava_app external_customer_domain SELECT customer_id,domain,tenant_id",
 		"nava_app external_identity SELECT connection_id,created_at,customer_id,email_domain,id,method,principal_id,principal_kind,state,subject,tenant_id",
-		"nava_app external_identity UPDATE state",
+		"nava_app external_identity UPDATE state,subject",
 		"nava_app external_invitation INSERT created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at",
 		"nava_app external_invitation SELECT created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at",
 		"nava_app external_invitation UPDATE used_at,withdrawn_at",
@@ -279,6 +279,8 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal principals INSERT display_name,email,enabled,id,kind,synced_at,tenant_id",
 		"nava_portal principals SELECT deleted_at,display_name,email,enabled,id,kind,tenant_id",
 		"nava_portal tenants SELECT display_name,id,state",
+		// nava_worker
+		"nava_worker external_identity SELECT method,principal_id,tenant_id",
 		// nava_purge
 		"nava_purge external_bot_proof DELETE",
 		"nava_purge external_bot_proof SELECT expires_at,proof_hash,tenant_id",
@@ -329,7 +331,7 @@ func TestTICK1534PinnedWritesOnExemptTables(t *testing.T) {
 		  UNION ALL
 		  SELECT r || ':' || t || ':DELETE' FROM unnest($1::text[]) t CROSS JOIN unnest(ARRAY['nava_app', 'nava_worker']) r
 		  WHERE has_table_privilege(r, t, 'DELETE')) x`, exempt)
-	want := "nava_app:external_identity:UPDATE:state" +
+	want := "nava_app:external_identity:UPDATE:state,subject" +
 		" nava_app:external_invitation:INSERT:created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at" +
 		" nava_app:external_invitation:UPDATE:used_at,withdrawn_at" +
 		" nava_app:external_session:DELETE nava_app:external_session:UPDATE:idle_at" +

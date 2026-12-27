@@ -1028,7 +1028,7 @@ func TestRemovingADomainMovesPeopleBackToPending(t *testing.T) {
 func TestOutsideLabelsAfterATicketMoves(t *testing.T) {
 	e, first := newPortalEnv(t)
 	second := e.oaSeedPerson(t, e.a.id, "second@other.example", "active")
-	e.tokens["outside-2"] = identity.Principal{TenantID: e.a.id, PrincipalID: second, Kind: identity.PrincipalKindExternal}
+	e.tokens["outside-2"] = identity.Principal{TenantID: e.a.id, PrincipalID: second, Kind: identity.PrincipalKindExternal, ExternalMethod: "email"}
 	e.publishACL(t, e.a.id, "portal", acltest.AllowUsers(e.a.admin.PrincipalID, e.a.user.PrincipalID),
 		authz.Rule{ID: "outside", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Users: []uuid.UUID{first, second}}})
 	e.oaMustPut(t, strings.Replace(portalOpen, `{"enabled": true,`, `{"enabled": true, "support": {"name": "Acme Care"},`, 1))
