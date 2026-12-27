@@ -50,6 +50,7 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
   | Migrations | new files in `db/migrations/` | Add files |
   | Permission lists | `db/grants.yaml`, `db/audited-tables.yaml`, `db/tenant-tables.yaml` (from S64), `internal/audit/subjects` | Add or change its own entries |
   | Isolation lists | `internal/db/catalog/policy.go`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` | Add its own entries, nothing else (see below) |
+  | Expected lists in database tests | the lists in `internal/db/dbtest`, `internal/db/grants/manifest_test.go` and `internal/db/audited/manifest_test.go` that repeat what the files above say. Test logic is not covered | Add its own entries. A merge conflict keeps every side's entries. Removing or changing another story's entry, or loosening a check, needs a CTO ruling (CTO, 2026-12-27, TICK-1569) |
   | API definitions | `api/openapi.yaml`, `api/paths/`, `api/portal.openapi.yaml`, `api/errors.yaml`, `api/CHANGELOG.md` | Add or change its own operations, codes and lines |
   | Error codes | `internal/platform/problem`: the constant, its line in `Codes()` and the count in the test | Add its own codes |
   | Route registration | `internal/server/api.go`: only the lines that register the story's own routes, which are its entries in the body-refusal, idempotency-pattern and error-code lists | Add its own lines |

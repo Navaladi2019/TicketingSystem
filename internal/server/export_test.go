@@ -21,6 +21,9 @@ import (
 // so the write-chain tripwire classifies routes the way the handler does.
 const OperatorPrefix = operatorPrefix
 
+// SecretRoutes are the routes registered with idempotency.SecretRoutes.
+func SecretRoutes() []string { return secretRoutes() }
+
 // WithClock sets the clock of the portal's and the outside users' limits.
 func WithClock(now func() time.Time) Option { return func(o *options) { o.clock = now } }
 

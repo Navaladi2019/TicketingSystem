@@ -64,6 +64,9 @@
 // after a timeout needs the ETag for its next If-Match. A row stored before
 // that column existed replays without them.
 //
+// A route whose request or response holds a secret is registered with
+// SecretRoutes, which says what is stored for it.
+//
 // A row is purged after expires_at (24 h) by nava-purge; until then the key
 // stays bound to its first request.
 package idempotency
@@ -167,6 +170,11 @@ type Middleware struct {
 	// trials: the route patterns whose request may be a trial run
 	// (PassTrials). Set before the middleware serves.
 	trials map[string]func(*http.Request) bool
+	// secret: the route patterns whose request or response holds a secret
+	// (SecretRoutes), and the key of their request hashes; nil without a
+	// pepper (SetPepper). Set before the middleware serves.
+	secret  map[string]bool
+	hashKey []byte
 }
 
 // PassTrials makes a request to the route with this pattern (http.Request.Pattern)
@@ -281,7 +289,13 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			return
 		}
 
-		req := request{p: p, key: key, hash: RequestHash(r.Method, r.URL.RequestURI(), body)}
+		hash, ok := m.requestHash(r, body)
+		if !ok {
+			m.count(ctx, resultRejected)
+			m.reg.Write(w, r, problem.SecretStoreNotAvailable)
+			return
+		}
+		req := request{p: p, key: key, hash: hash, secret: m.secret[r.Pattern]}
 		run := func(sc *scope) *captured {
 			return capture(next, r.WithContext(context.WithValue(ctx, scopeKey{}, sc)))
 		}
@@ -337,9 +351,10 @@ func validKey(vals []string) (string, bool) {
 }
 
 type request struct {
-	p    identity.Principal
-	key  string
-	hash []byte
+	p      identity.Principal
+	key    string
+	hash   []byte
+	secret bool // a route of SecretRoutes
 }
 
 type outcomeKind int
@@ -476,6 +491,11 @@ func (m *Middleware) runInTx(ctx context.Context, req request, run func(*scope) 
 func (m *Middleware) complete(ctx context.Context, req request, resp *captured) {
 	if !resp.storable() {
 		return
+	}
+	if req.secret {
+		// The handler gave no safe body, so nothing it wrote may be stored:
+		// a header could hold the secret too.
+		resp = &captured{status: resp.status}
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), completeTimeout)
 	defer cancel()
