@@ -23,6 +23,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 > **This removes something we shipped.** Story S24, accepted, lets a customer's own server sign in and work with tickets today. That stops when this is built, and works again, through apps, when S91 ships.
 >
 > **Two planned stories must now wait for S20 and S91:** S34 (incoming webhooks) and S40 (the first AI agent on a ticket). Both were designed on the sign-ins that end here. All four are in `backlog`.
+>
+> **This conflicts with the owner's order of work of the same day** ([decision](../delivery/decisions/2026-12-27-workflows-ai-connectors-first.md)). It starts S40 in step 4, once S38, S39, S80 and S86 are merged, and pauses every story that isn't in its table, S20 and S91 included. With this ADR, S40 can't start until S20 and S91 are added to that order, before it. S34 is paused there anyway. **Open: the owner decides, through the CTO.**
 
 **Codes used below:**
 - **Tenant** = one customer. **Operator** = one of our staff. **Integration account** = a program's sign-in that an operator registers for one tenant (`kind: integration`). **Secret** = its password.
