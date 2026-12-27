@@ -84,6 +84,15 @@ func checkHistorySet(dir string, want []string) ([]string, error) {
 	for _, p := range got {
 		names = append(names, filepath.Base(p))
 	}
+	if err := compareHistorySet(dir, names, want, "wantHistories"); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// compareHistorySet fails unless names is exactly the set want, the variable
+// listName, and names every difference.
+func compareHistorySet(dir string, names, want []string, listName string) error {
 	var problems []string
 	if len(names) < len(want) {
 		problems = append(problems, "the directory holds "+strconv.Itoa(len(names))+" histories, want at least "+strconv.Itoa(len(want)))
@@ -95,13 +104,13 @@ func checkHistorySet(dir string, want []string) ([]string, error) {
 	}
 	for _, n := range names {
 		if !slices.Contains(want, n) {
-			problems = append(problems, n+" is not in wantHistories (list it so the gate requires it)")
+			problems = append(problems, n+" is not in "+listName+" (list it so the gate requires it)")
 		}
 	}
 	if len(problems) > 0 {
-		return nil, errors.New("histories in " + dir + ":\n" + strings.Join(problems, "\n"))
+		return errors.New("histories in " + dir + ":\n" + strings.Join(problems, "\n"))
 	}
-	return names, nil
+	return nil
 }
 
 // loadHistories reads every history in wantHistories.

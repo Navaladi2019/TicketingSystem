@@ -596,6 +596,8 @@ rule for `internal/workflow/testdata/`), so the gate always runs.
 | Test (`internal/workflow/interp`) | Fails when |
 | --- | --- |
 | `TestReplayRecordedHistories` | a recorded history no longer replays: the change alters the commands a run already produced (non-determinism) |
+| `TestReplayAcceptanceHistories` | a history that an acceptance kit exported from a real stack (`docs/acceptance/*/history-*.json`, listed in `wantAcceptanceHistories`) no longer replays, is missing or is not listed (TICK-1346) |
+| `TestFailedHistoriesNeedTheirGetVersion` | `failed-apply.json` or `failed-next.json` no longer replays, or replays even without the `GetVersion` around the close of a failed run (ADR-024 CI-6) |
 | `TestHistorySetRequired` + the set check in every gate test | a history in `wantHistories` is missing, the directory holds fewer, or a file is not listed. An empty glob is never green |
 | `TestReplayCatchesNonDeterminism` | a deliberate non-deterministic change (an extra activity before the timer) replays green, so the gate would miss one |
 | `TestReplayGetVersionKeepsHistoriesGreen` | the same change behind `workflow.GetVersion` fails replay |
