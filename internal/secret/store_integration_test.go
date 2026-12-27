@@ -188,6 +188,14 @@ func TestStoreNotFoundIsUniform(t *testing.T) {
 		check("Replace "+name, f.a.in(f.app, func(tx pgx.Tx) error {
 			return f.sealer.Replace(f.a.ctx, tx, ref, secret.KindInboundHMAC, newValue(t, []byte("x")))
 		}))
+		// The superuser passes row-level security, so this is the query's own filter.
+		check("Load as superuser "+name, f.a.in(f.super, func(tx pgx.Tx) error {
+			_, err := secret.Load(f.a.ctx, tx, secret.KindInboundHMAC, ref)
+			return err
+		}))
+		check("Replace as superuser "+name, f.a.in(f.super, func(tx pgx.Tx) error {
+			return f.sealer.Replace(f.a.ctx, tx, ref, secret.KindInboundHMAC, newValue(t, []byte("x")))
+		}))
 		if ref != other {
 			check("Delete "+name, f.a.in(f.app, func(tx pgx.Tx) error { return secret.Delete(f.a.ctx, tx, ref) }))
 		}

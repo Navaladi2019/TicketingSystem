@@ -42,11 +42,11 @@ const (
 func testPassword(role string) (string, bool) { return "test-pw-" + role, true }
 
 type itEnv struct {
-	super      *pgxpool.Pool // the platform database as superuser: seeding and reading back
-	app        *pgxpool.Pool
-	appRR      *pgxpool.Pool // its transactions are REPEATABLE READ
-	appSerial  *pgxpool.Pool // SERIALIZABLE
-	readers    map[secret.Pair]*pgxpool.Pool
+	super     *pgxpool.Pool // the platform database as superuser: seeding and reading back
+	app       *pgxpool.Pool
+	appRR     *pgxpool.Pool // its transactions are REPEATABLE READ
+	appSerial *pgxpool.Pool // SERIALIZABLE
+	readers   map[secret.Pair]*pgxpool.Pool
 }
 
 //nolint:gochecknoglobals // one migrated cluster per package run
