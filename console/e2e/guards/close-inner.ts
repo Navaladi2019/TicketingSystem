@@ -16,7 +16,8 @@ const ORIGIN = "http://console.test"
 
 async function open(guard: Guard) {
   guard.setOrigins(ORIGIN, "http://issuer.test/realms/nava")
-  await guard.context.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>x</title>" }))
+  const busy = "<script>document.addEventListener('DOMContentLoaded', () => { console.log('busy'); for (;;); })</script>"
+  await guard.context.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><title>x</title>${r.request().url().endsWith("/busy") ? busy : ""}` }))
   await guard.page.goto(`${ORIGIN}/`)
 }
 
@@ -45,6 +46,37 @@ test("close never finishes in a test that is meant to fail", async ({ guard }) =
   test.fail()
   await open(guard)
   hangClose(guard)
+})
+
+/**
+ * Makes Playwright's own wait for the recording endless, which is what hangs context.close(): as the close starts, the page
+ * opens a document that never answers again, so the recorder never gets the page data it asks for.
+ */
+function stickRecording(guard: Guard) {
+  const real = guard.context.close.bind(guard.context)
+  guard.context.close = async () => {
+    guard.context.close = real
+    const busy = guard.page.waitForEvent("console", (m) => m.text() === "busy")
+    await guard.page.evaluate(() => void setTimeout(() => (location.href = "/busy"), 0))
+    await busy
+    await new Promise((ok) => setTimeout(ok, 500))
+    await real()
+  }
+}
+
+test("stuck recording", async ({ guard }) => {
+  await open(guard)
+  stickRecording(guard)
+})
+
+test("stuck recording, forbidden text in a network call", async ({ guard }) => {
+  await open(guard)
+  guard.forbid("Acme Corp")
+  await guard.page.evaluate(async () => {
+    /* eslint-disable-next-line no-restricted-globals -- the leak CI-C1 exists to catch */
+    await fetch("/api/v1/me?who=Acme%20Corp")
+  })
+  stickRecording(guard)
 })
 
 test("normal close", async ({ guard }) => {

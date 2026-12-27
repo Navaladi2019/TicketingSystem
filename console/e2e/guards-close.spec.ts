@@ -63,8 +63,17 @@ test("a context that never closes fails its test in 15 to 20 s and says so; a no
     expect(errors("close never finishes in a test that is meant to fail")).toContain("the browser didn't close")
   })
 
+  await test.step("a stuck recording is released: the close finishes, and CI-C1 still reads the recording", () => {
+    expect(errors("stuck recording")).toBe("")
+    expect(get("stuck recording").outcome).toBe("expected")
+    expect(get("stuck recording").stdout.map((s) => s.text ?? "").join("")).toContain("closing the pages to release it. test: stuck recording")
+    expect(get("stuck recording, forbidden text in a network call").outcome).toBe("unexpected")
+    expect(errors("stuck recording, forbidden text in a network call")).toMatch(/CI-C1: .*\/api\/v1\/me.*carries \\"Acme Corp\\"/)
+  })
+
   await test.step("a normal close", () => {
     expect(errors("normal close")).toBe("")
+    expect(get("normal close").stdout.map((s) => s.text ?? "").join("")).not.toContain("closing the pages")
     expect(get("normal close").status).toBe("passed")
     const har = JSON.parse(readFileSync(get("normal close").attachments.find((a) => a.name === "har")!.path!, "utf8")) as Har
     expect(har.log.entries.map((e) => e.request.url)).toContain("http://console.test/")
