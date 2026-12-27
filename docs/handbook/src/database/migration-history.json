@@ -2079,6 +2079,14 @@
     {
       "file": "20261227033100_outbox_interpreter_target_seq.sql",
       "on_main": false
+    },
+    {
+      "file": "20261227120000_workflow_ref_outcome.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261227120100_workflow_ref_outcome_validate.sql",
+      "on_main": false
     }
   ]
 }

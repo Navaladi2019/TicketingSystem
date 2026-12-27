@@ -374,8 +374,12 @@ roles:
       outbox: { SELECT: [tenant_id, id, dedupe_key], INSERT: [] }
       # closed_at: CloseWorkflowRef. record_changed_signal_id: NextStep's
       # waiting state (P3-40, D-3-29). signal_seq: a signal's number (TICK-1345).
-      # Never the key, record_id or kind.
-      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [closed_at, record_changed_signal_id, signal_seq] }
+      # outcome, failed_step_id, failure_code: how the run ended (TICK-1676,
+      # ADR-024 D7), written with closed_at. Never the key, record_id or kind.
+      workflow_ref:
+        SELECT: []
+        INSERT: []
+        UPDATE: [closed_at, record_changed_signal_id, signal_seq, outcome, failed_step_id, failure_code]
       tenant_admin_group: { SELECT: [] }
       tenant_auditor_group: { SELECT: [] }
       entity_definitions: { SELECT: [] }
