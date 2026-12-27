@@ -184,3 +184,40 @@ func TestExternalHiddenTypeIsNotVisible(t *testing.T) {
 		}
 	}
 }
+
+// methodTx answers PrincipalOf's read of an outside user, then fails the read
+// of its sign-in method with err.
+type methodTx struct {
+	pgx.Tx
+	tenant uuid.UUID
+	err    error
+}
+
+func (x methodTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	return rowFunc(func(dest ...any) error {
+		switch {
+		case strings.Contains(sql, "current_setting"):
+			*dest[0].(*string) = x.tenant.String()
+		case strings.Contains(sql, "external_identity"):
+			return x.err
+		default:
+			for _, d := range dest {
+				if kind, ok := d.(*string); ok {
+					*kind = identity.PrincipalKindExternal
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// A sign-in method that cannot be read is an error, never a person with a
+// floor picked by guess (ADR-017-E4 E4-1).
+func TestPrincipalOfFailsWhenTheMethodCannotBeRead(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("injected fault")
+	p, found, err := authz.PrincipalOf(t.Context(), methodTx{tenant: uuid.New(), err: boom}, uuid.New())
+	if !errors.Is(err, boom) || found || p.PrincipalID != uuid.Nil {
+		t.Errorf("PrincipalOf = %+v, found %t, %v; want no one and the read's error", p, found, err)
+	}
+}
