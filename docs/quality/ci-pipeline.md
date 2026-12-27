@@ -164,7 +164,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 60 (was 50, TICK-1538; 40, TICK-1472; 35; 25) |
 | `stack-db` | 381 s / 793 s | 409 s / 789 s | 254 s / 652 s | 43 s / 55 s | 25 |
 | `stack-internal` | 432 s / 795 s | 356 s / 742 s | 256 s / 684 s | 34 s / 47 s | 25 |
-| `lint` | under 5 min | | | | 20 (was 10, TICK-1379) |
+| `lint` | 3 to 10 min with its cache, 12 to 20 min without ("**lint without its cache**" below) | | | | 30 (was 20, TICK-1890; 10, TICK-1379) |
 | `unit` | 5 to 6 min with a warm Go build cache; 9 min 59 s in PR #1254 and cancelled at 10 on `main` (run 48773118046, attempt 1) and PR #1270 after the Go 1.27.5 upgrade left every cache stale (TICK-1527). Only a green `unit` on `main` saves a new cache | | | | 20 (was 10, TICK-1527) |
 | `integration` | 254 s / 581 s over 39 green runs of every branch, 2026-11-07 to 11-11; p95 580 s (TICK-701). Full runs with the isolation suite still in this job took 9.5 to 14 min and were cancelled at 15 (TICK-1003). Over the last 100 `ci` runs (69 green integration jobs, 2026-11-19 to 11-20): 390 s / 800 s, p50 569 s, p90 716 s, and attempt 1 of run 44691312477 cancelled at 15 with no failing test; the serial shared group was the long pole, so `internal/server` got its own cluster (TICK-1021): 391 s in `ci:full` run 44771237892, so 15 is a hang guard with 130 % margin. 58 green runs on 2026-11-27: 395 s / 884 s, p50 535 s, p95 858 s; `main` alone 395 s / 682 s; run 46064898762 (PR #931) cancelled at 15 with every group `ok` (TICK-1199, see **integration budget** below) | | | | 20 (was 15, before that 10) |
 | `integration-solo` (two runners, TICK-1890) | see "**Measured for TICK-1890**" below; 8 to 21 min on one runner before | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
@@ -284,6 +284,24 @@ stayed at 20 for both until TICK-1472.
 - **When a half is over the alert line again:** move shards between
   `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
   third half.
+
+**lint without its cache (TICK-1890).** Run 52142652462 (PR #1509) hit the
+20-minute limit 1,207 s in, during the last step, with every check passed.
+Sample: 58 green `lint` jobs of 2026-12-27.
+
+| Go and golangci-lint cache | Green jobs | Job time |
+|---|---|---|
+| Restored | 38 | 170 to 603 s |
+| None found | 20 | 723 to 1,176 s |
+
+- **Where the time goes:** in the cut-off run `go vet` took 97 s, `go vet` per
+  build-tag set 494 s and golangci-lint 493 s, 90 % of the job.
+- **Why there was no cache:** the repository is at GitHub's 10 GB cache limit
+  (10.7 GB on 2026-12-27). One set of `main`'s Go caches is about 6.7 GB, 3 GB of
+  it `unit`, and every push to `main` writes a new set, so GitHub evicts entries that are
+  still in use. The `lint` entry saved at 16:13 was gone at 16:26.
+- **Fix:** the limit is 30 minutes, about 50 % above the slowest run. The
+  evictions go on, so `lint` still takes 12 to 20 minutes when they hit.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
