@@ -35,7 +35,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Nothing is built yet; we found this in the written guide. The upgrade moves work away from an old account in our sign-in system, the program that checks who people are. The guide switches that account off and leaves it there. At the end, a check looks for accounts that shouldn’t be there, because an attacker could have left one. It would find our own old account.</td></tr>
 <tr><td><strong>What’s new</strong></td><td>One more step deletes the old account. We tried it on the version of the sign-in system that we use: the account and all its rights were gone. We also answer five questions that came up in planning, such as which password the job that deletes a departed customer uses (section 3).</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Whoever runs an upgrade:</strong> one more command. <strong>Whoever deletes a departed customer:</strong> they type the sign-in system’s administrator password. <strong>Customers</strong> notice nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>After the deletion, going back to the old version takes more work, because the account must be created again. And the job that deletes a customer runs with a very powerful password. A person types it each time, and it is stored nowhere.</td></tr>
+<tr><td><strong>Risks</strong></td><td>After the deletion there is no way back to the old version. A problem must then be fixed in the new one. And the job that deletes a customer runs with a very powerful password. A person types it each time. The job keeps it in memory while it runs, which can be long, and it is never saved.</td></tr>
 <tr><td><strong>How we’ll know it worked</strong></td><td>While we build it, a test runs the whole upgrade and looks after each step whether the account is still there. At the end, the check passes and names nothing.</td></tr>
 </table>
 
@@ -66,7 +66,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>5. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
-<tr><td>While the two jobs run, the machine our team works on holds a password that can change everything in the sign-in system. A fault in a job could do more harm than with a weaker password. Two other commands on that machine already use it (register: AR-TICK-1869-01, Medium)</td><td>Security reviewer</td><td>A job is to run without a person, or the sign-in system can limit rights to one customer</td></tr>
+<tr><td>While the two jobs run, which for a deletion has no time limit, the machine our team works on holds a password that can change everything in the sign-in system. A fault in a job could do more harm than with a weaker password. Two other commands on that machine already use it (register: AR-TICK-1869-01, Medium)</td><td>Security reviewer</td><td>A job is to run without a person, or the sign-in system can limit rights to one customer</td></tr>
 <tr><td>The check doesn’t see changes to our staff’s accounts</td><td>Security reviewer</td><td>Before the first live customer</td></tr>
 </table>
 
@@ -78,7 +78,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>And after it is deleted?</td><td><span class="good">None.</span> Its rights are gone too, and what it was signed in with stops working</td></tr>
 <tr><td>Does going back work before the deletion?</td><td>Yes. Switched on again, the account has the same rights</td></tr>
 <tr><td>Can the administrator password do what both jobs need?</td><td>Yes: 32 of 32 requests</td></tr>
-<tr><td>What did go wrong?</td><td>A sign-in with this password lasts 60 seconds. Our first try took longer, and everything after that was refused. The jobs must renew it, and a test covers that</td></tr>
+<tr><td>What did go wrong?</td><td>A sign-in with this password lasts 60 seconds. Our first try took longer, and everything after that was refused. The jobs must renew it, and a test covers that. Also, an account may need a one-time code as a second proof. The sign-in system doesn’t say when that code is missing, so the job asks for it</td></tr>
 <tr><td><span class="warn">Not tested yet</span></td><td>The upgrade as a whole, the check itself and the jobs, because they aren’t built</td></tr>
 </table>
 

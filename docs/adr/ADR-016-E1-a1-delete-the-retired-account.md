@@ -14,7 +14,7 @@ evidence: "docs/adr/ADR-016/E1/spikes/ (Keycloak 26.8.1)"
 
 # ADR-016 erratum E1: the upgrade deletes the retired account
 
-**Status: PROPOSED.** The Technical Architect reviews all points; the Security & Multi-Tenancy Reviewer reviews E1-1, E1-2 and E1-6. Nothing is built yet.
+**Status: PROPOSED.** The Technical Architect approved, and the changes the review asked for are in; the Security & Multi-Tenancy Reviewer reviews E1-1, E1-2 and E1-6. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: none changes.
 
@@ -38,7 +38,7 @@ Step 5 disables `nava-platform`, and nothing deletes it. The realm file no longe
 | # | Corrects | Rule |
 |---|---|---|
 | **E1-1 · delete it** | A1-6, A1-9, runbook step 6 | **Step 6, part 1 ends with `realm-upgrade --delete-platform-client`,** before the 5-minute wait. It deletes the client `nava-platform` in the realm `nava`. While the client is enabled, it refuses and changes nothing, because step 5 hasn't run. If the client is gone, it changes nothing and succeeds. |
-| **E1-2 · `reconcile-auditors`** | A1-7 | It uses **Keycloak's administrator, typed in** by the person who runs it. It works on live tenants, where `nava-directory` refuses to create a group (A1-5), and that limit stays. Points 1 and 5 below apply to it too. |
+| **E1-2 · `reconcile-auditors`** | A1-7 | It uses **Keycloak's administrator, typed in** by the person who runs it. It works on live tenants, where `nava-directory` refuses to create a group (A1-5), and that limit stays. It signs in once; points 1, 2, 5 and 6 below apply, and it ends its session afterwards. |
 | **E1-3 · our own addresses** | Runbook, "Expected-items file" | The file also lists the redirect addresses and web origins **of our own clients**. The production realm file ships `nava-web` with both lists empty, and each installation adds its own, so the check would always report them. An address that isn't listed is a finding. |
 | **E1-4 · one realm** | A1-9 | **The drift check covers only the realm `nava`.** The old service's two accounts have no right in `nava-operators` (tested: `TestNavaServiceAccountsCannotReachTheOperatorsRealm`). A change made there by other means isn't found; that is added to R6. |
 | **E1-5 · the rating** | "Risks and residuals" | AR-TICK-1479-01 and AR-030 are rated **for each installation**: High for the first and today's Medium text for the second until step 8 has passed there, then the new texts. **A new installation** has no step 8; for it, its first passed drift check counts. |
@@ -46,36 +46,37 @@ Step 5 disables `nava-platform`, and nothing deletes it. The realm file no longe
 
 ### E1-1: why in step 6, and what if it stops
 
-- **Step 5 still only disables.** Until step 6 starts, enabling the client brings it back with its four rights (tested), so going back to the old release stays possible. After the deletion, it would have to be created again from the old release's realm file.
+- **Step 5 still only disables.** Until step 6 starts, enabling the client brings it back with its four rights (tested), so going back to the old release stays possible. **After the deletion there is no way back to the old release;** a problem is then fixed going forward. The realm file can't bring the account back, because an existing realm doesn't change on import and a client created again has no rights. Restoring a backup would also bring back the old secrets.
 - **The service account goes with the client** (tested): the account, its rights, and its tokens. A client created later under the same name gets a new account with no admin right.
 - **Afterwards a `nava-platform` in this realm is a finding,** even if it is disabled.
 
 ### E1-6: how the delete job signs in
 
-1. It asks for the password once, on the terminal, and keeps it in memory only. It never takes it from an argument, a setting or a file, and never logs it.
-2. **It signs in before its first delete.** A wrong password stops it with nothing deleted.
-3. It forgets that sign-in. Ending the workflow runs comes next and has no time limit.
-4. **It signs in again when its Keycloak step starts,** and forgets the password when that step has succeeded. If this sign-in fails, the job stops. The person runs it again, and it resumes.
-5. **It renews its token during the step.** The administrator's token lasts 60 seconds. In our first test the calls took longer, and every later call got 401; with renewal, all 32 calls worked.
-6. It calls only what steps 2a to 2g and D11 need, in the realm `nava`, over the connection that [ADR-027](ADR-027-encrypted-connections-and-outage-alert.md) requires.
+1. **It asks on the terminal** for the user name (`admin` is only the default), the password, and a one-time code, which stays empty if the account has none. It has to ask for the code, because Keycloak gives the same answer to a missing code as to a wrong password (tested). It takes the password and code from no argument, setting or file, keeps them in memory only, and never logs them.
+2. **It signs in before its first delete,** and reads one user of the realm `nava`. A wrong password, or an account without rights there, stops it with nothing deleted. An account that may only read passes this and is stopped at the first change of the Keycloak step.
+3. It ends that session. Ending the workflow runs comes next and has no time limit, and the job keeps the password in memory for all of it.
+4. **It signs in again when its Keycloak step starts,** with the same read before the first change. If the person gave a code in point 1, it asks for a new one and waits, because Keycloak accepts a code only once (tested). When the step has succeeded, or the job stops, it ends the Keycloak session with `logout` and forgets the password. After that its tokens are refused (tested).
+5. **It renews its token during the step,** when less than half of the token's lifetime is left, and once after a 401. The administrator's token lasts 60 seconds. In our first test the calls took longer, and every later call got 401; with renewal, all 32 calls worked. If the renewal is refused, it signs in once more, as in point 4. If that fails too, it stops.
+6. **Repeating is safe.** A delete that finds nothing counts as done, but only if the "not found" is Keycloak's own (2g). A search that finds nothing goes on as ADR-018 says. After any stop the person runs the job again, and it resumes.
+7. It calls only what steps 2a to 2g and D11 need, in the realm `nava`, over the connection that [ADR-027](ADR-027-encrypted-connections-and-outage-alert.md) requires.
 
-A finished delete that is run again only prints its report, and asks for nothing.
+A finished delete that is run again only prints its report, and asks for nothing. **The drift check asks for the same three things** as point 1. `realm-upgrade` reads the user name and password from its environment and can't send a one-time code yet; it gains that with the options of S95.
 
 ## Tests
 
 | Test | Change |
 |---|---|
 | **CI-A8** (whole upgrade) | After step 5 the client is disabled and still there. After step 6, part 1, the client and `service-account-nava-platform` are gone. Step 8 passes |
-| **CI-A10** (drift check) | A disabled `nava-platform` is named. An address of `nava-web` that isn't in the expected-items file is named; a listed one isn't |
-| **CI-A12** (new, S95) | `--delete-platform-client`: refused while enabled, and nothing changed; a second run changes nothing |
-| **CI-A13** (new, S95) | `reconcile-auditors` gives a live tenant its group with a typed-in password, and with a wrong one changes nothing. It never reads the `nava-onboarding` secret |
-| **CI-A14** (new, S64) | Wrong password: nothing deleted in the database, the workflow engine or Keycloak. The second sign-in fails: the job stops, and a new run finishes. A Keycloak step longer than 60 seconds finishes. The password isn't in the log, the arguments or the report |
+| **CI-A10** (drift check) | A disabled `nava-platform` is named. An address of `nava-web` that isn't in the expected-items file is named; a listed one isn't. The web origin `+` is compared as that text, not as the addresses it stands for |
+| **CI-A12** (new, S95) | `--delete-platform-client`: refused while enabled, and nothing changed; a second run changes nothing. A client whose name only starts with `nava-platform` stays |
+| **CI-A13** (new, S95) | `reconcile-auditors` gives a live tenant its group with a typed-in password, and with a wrong one, or an account without rights in `nava`, changes nothing. It never reads the `nava-onboarding` secret |
+| **CI-A14** (new, S64) | Wrong password, or an account without rights in `nava`: nothing deleted in the database, the workflow engine or Keycloak. The second sign-in fails: the job stops, and a new run finishes. A Keycloak step longer than 60 seconds finishes. A renewal is refused in the middle of the step: the job signs in again and finishes. An account with a one-time code: the job asks for a new code at the second sign-in. Afterwards the job's session is gone. The password isn't in the log, the arguments or the report |
 
 No API operation is added or changed, so there are no API scenarios.
 
 ## Risk accepted
 
-**E1-R1 (AR-TICK-1869-01), Medium. Owner: Security & Multi-Tenancy Reviewer.** While the delete job or `reconcile-auditors` runs, the operator host holds a password that can change everything in Keycloak, for every tenant and for our staff. That is more than either job needs, and a fault in the job isn't held back by Keycloak. Keycloak's own log names only "admin", not the person. `realm-upgrade` and the drift check already use the same password on the same machine, so no new place holds it. **Revisit** before either job runs without a person, or when Keycloak gains rights for a single tenant.
+**E1-R1 (AR-TICK-1869-01), Medium. Owner: Security & Multi-Tenancy Reviewer.** While the delete job or `reconcile-auditors` runs, the operator host holds a password that can change everything in Keycloak, for every tenant and for our staff. **The delete job holds it for as long as ending the workflow runs takes, which has no limit.** That is more than either job needs, and a fault in the job isn't held back by Keycloak. If people share the account `admin`, Keycloak's log doesn't show which person it was. `realm-upgrade` and the drift check already use the same password on the same machine, so no new place holds it. **Revisit** before either job runs without a person, or when Keycloak gains rights for a single tenant.
 
 **R6 (AR-TICK-1733-04) grows:** the drift check doesn't see changes in the realm `nava-operators`.
 
@@ -91,7 +92,7 @@ No API operation is added or changed, so there are no API scenarios.
 | For the delete job: go through `nava-directory` | That program would have to accept tenants that are leaving and delete their users, in a service that is always on |
 | For the delete job: a copy of the `nava-onboarding` secret | A1-4 leaves it in one place |
 
-**Dissent:** none so far.
+**Dissent:** none so far. One proposed line was changed after a test: the job can't wait for Keycloak to ask for a one-time code, because Keycloak doesn't.
 
 ## Competitive Gate (ADR-008)
 
