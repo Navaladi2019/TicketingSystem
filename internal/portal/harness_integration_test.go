@@ -236,7 +236,7 @@ func newEnv(t *testing.T, change ...func(*Options)) *env {
 	e.opts = Options{
 		Pool:       rolePool(t, as("nava_portal")),
 		Hosts:      portalhost.Rules{Domain: "portal.test", TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.9.0.0/16")}},
-		SessionKey: session, CodeKey: testCodeKey(t, "c"), PuzzleBits: testBits, NewCodesPerDay: 2000,
+		SessionKey: session, CodeKey: testCodeKey(t, "c"), GuestKey: testGuestKey(t, "c"), PuzzleBits: testBits, NewCodesPerDay: 2000,
 		Mail: e.mail, Companies: testCompanies(t, guardedClient(t), ""), Registry: reg, Log: slog.New(slog.NewJSONHandler(e.log, nil)), Telemetry: tel,
 	}
 	for _, f := range change {

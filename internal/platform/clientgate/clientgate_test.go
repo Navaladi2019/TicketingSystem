@@ -370,7 +370,9 @@ func TestPortalClientIDPairings(t *testing.T) {
 // id, or any external identity id or sign-in method (ADR-017 D16, CI-X15). A
 // field is assigned by a composite literal or an assignment, so both are
 // walked: ClientID with the constant or its literal as the value, the other
-// two with any value.
+// two with any value. So is a principal's GuestTicket (ADR-017-E4 E4-2), which
+// is a field of getMe's answer too: only a literal of a Principal, or an
+// assignment, counts.
 func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -412,13 +414,22 @@ func TestOnlyPortalsessionAssignsThePortalClientID(t *testing.T) {
 			}
 			ast.Inspect(f, func(n ast.Node) bool {
 				switch x := n.(type) {
+				case *ast.CompositeLit:
+					if x.Type == nil || field(x.Type) != "Principal" {
+						return true
+					}
+					for _, el := range x.Elts {
+						if kv, ok := el.(*ast.KeyValueExpr); ok && field(kv.Key) == "GuestTicket" {
+							offenders = append(offenders, slash)
+						}
+					}
 				case *ast.KeyValueExpr:
 					if forbidden(x.Key, x.Value) {
 						offenders = append(offenders, slash)
 					}
 				case *ast.AssignStmt:
 					for i, l := range x.Lhs {
-						if i < len(x.Rhs) && forbidden(l, x.Rhs[i]) {
+						if i < len(x.Rhs) && (forbidden(l, x.Rhs[i]) || field(l) == "GuestTicket") {
 							offenders = append(offenders, slash)
 						}
 					}

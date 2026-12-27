@@ -1691,6 +1691,9 @@ type Me struct {
 	// Groups Platform group ids of the tenant, never IdP group names.
 	Groups []openapi_types.UUID `json:"groups"`
 
+	// GuestTicket Only for a guest, an outside user who gave no email address (ADR-017-E4 E4-2): the one ticket they raised, or null while they have raised none. Absent for everyone else, so its presence tells a guest.
+	GuestTicket *json.RawMessage `json:"guest_ticket,omitempty"`
+
 	// IdpAlias Alias of the brokering IdP bound to the tenant; empty for a local login.
 	IdpAlias string `json:"idp_alias"`
 

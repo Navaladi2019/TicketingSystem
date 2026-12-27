@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestticket"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -39,6 +40,8 @@ type Session struct {
 	Idle             bool // not used for 12 hours
 	Stale            bool // idle_at is 5 minutes old
 	Settings         externalaccess.Settings
+	// GuestTicket is the one ticket of a guest who has raised it, else nil.
+	GuestTicket *identity.GuestTicket
 }
 
 // refusal names the first recheck the session fails (ADR-017 D5), or "". The
@@ -61,7 +64,7 @@ func (s Session) refusal() string {
 		return "connection disabled"
 	case s.CompanyOnly:
 		return "company sign-in only"
-	case s.State != stateActive:
+	case s.State != stateActive && !s.unusedGuest():
 		return "identity not active"
 	case s.PrincipalKind != identity.PrincipalKindExternal:
 		return "principal not external"
@@ -75,7 +78,14 @@ func (s Session) refusal() string {
 	return ""
 }
 
-const stateActive = "active"
+const (
+	stateActive = "active"
+	stateUnused = "unused" // a guest who has not raised their ticket (ADR-017 D12)
+)
+
+func (s Session) unusedGuest() bool {
+	return s.Method == externalaccess.MethodGuest && s.State == stateUnused
+}
 
 // Store finds a session and marks it used. Check returns the session of tok
 // with the reason it is refused, "" when it holds; found is false when there
@@ -115,7 +125,13 @@ WHERE s.tenant_id = $1 AND s.token_hash = $2`
 const touchSQL = `UPDATE external_session SET idle_at = now()
 WHERE tenant_id = $1 AND token_hash = $2 AND idle_at <= now() - interval '5 minutes'`
 
-// Check implements Store. A refused session is not marked used.
+const endSQL = `DELETE FROM external_session WHERE tenant_id = $1 AND token_hash = $2`
+
+// ticketGone refuses a guest whose ticket no longer opens (ADR-017-E2 E2-4).
+const ticketGone = "guest ticket not live"
+
+// Check implements Store. A refused session is not marked used. That of a
+// guest whose ticket no longer opens is deleted too.
 func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string) (Session, string, bool, error) {
 	var (
 		s     Session
@@ -145,7 +161,24 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 		if s.Settings, err = externalaccess.ParseSettings(doc); err != nil {
 			return err
 		}
-		if why = s.refusal(); why != "" || !s.Stale {
+		if why = s.refusal(); why != "" {
+			return nil
+		}
+		if s.Method == externalaccess.MethodGuest && s.State == stateActive {
+			t, live, err := guestticket.Find(ctx, tx, s.PrincipalID, s.Settings.ExposedTypes())
+			if err != nil {
+				return err
+			}
+			if !live {
+				why = ticketGone
+				if _, err := tx.Exec(ctx, endSQL, s.TenantID, tok.TokenHash[:]); err != nil {
+					return fmt.Errorf("end session: %w", err)
+				}
+				return nil // commits the delete
+			}
+			s.GuestTicket = &identity.GuestTicket{EntityType: t.EntityType, ID: t.ID, Number: t.Number}
+		}
+		if !s.Stale {
 			return nil
 		}
 		if _, err := tx.Exec(ctx, touchSQL, s.TenantID, tok.TokenHash[:]); err != nil {

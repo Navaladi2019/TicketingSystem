@@ -57,7 +57,7 @@ func readCode(v string) string {
 // codeHMAC is what the database holds of a code. It covers the full address,
 // so a code sent to a+x@d does not work for a+y@d, which has the same key.
 func (k CodeKey) codeHMAC(tenant, challenge uuid.UUID, address, code string) [sha256.Size]byte {
-	m := hmac.New(sha256.New, k.b[:])
+	m := hmac.New(sha256.New, (*k.b)[:])
 	m.Write([]byte("code\x00"))
 	m.Write(tenant[:])
 	m.Write(challenge[:])

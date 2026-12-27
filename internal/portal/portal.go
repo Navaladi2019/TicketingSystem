@@ -29,6 +29,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/apihttp"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
@@ -61,7 +62,8 @@ type Options struct {
 	Hosts      portalhost.Rules
 	SessionKey portalcookie.Key
 	CodeKey    CodeKey
-	PuzzleBits int // 1 to 32
+	GuestKey   guestcode.Key // of guests' codes; the same secret as CodeKey
+	PuzzleBits int           // 1 to 32
 	// NewCodesPerDay is the operator's limit on codes a tenant sends in a UTC
 	// day to addresses it does not know yet. A tenant's own setting can only
 	// lower it.
@@ -75,6 +77,8 @@ type Options struct {
 	// Page serves the support page under /portal/, behind the same host check
 	// and ceiling as the API; nil serves the API alone.
 	Page http.Handler
+
+	lookups *lookupLimits // nil makes new ones; for tests
 }
 
 type handler struct {
@@ -87,12 +91,15 @@ var _ portalapi.ServerInterface = (*handler)(nil)
 
 // NewHandler returns the public handler of nava-portal.
 func NewHandler(o Options) (http.Handler, error) {
-	if o.Pool == nil || o.Hosts.Domain == "" || o.SessionKey.IsZero() || o.CodeKey.IsZero() || o.NewCodesPerDay < 1 ||
+	if o.Pool == nil || o.Hosts.Domain == "" || o.SessionKey.IsZero() || o.CodeKey.IsZero() || o.GuestKey.IsZero() || o.NewCodesPerDay < 1 ||
 		o.Mail == nil || o.Companies == nil || o.Registry == nil || o.Log == nil || o.Telemetry == nil {
-		return nil, errors.New("portal: a pool, a portal domain, two keys, a daily limit, a mailer, the companies, a registry, a logger and telemetry are required")
+		return nil, errors.New("portal: a pool, a portal domain, three keys, a daily limit, a mailer, the companies, a registry, a logger and telemetry are required")
 	}
 	if o.PuzzleBits < 1 || o.PuzzleBits > maxPuzzleBits {
 		return nil, fmt.Errorf("portal: want 1 to %d puzzle bits", maxPuzzleBits)
+	}
+	if o.lookups == nil {
+		o.lookups = newLookupLimits(o.Now)
 	}
 	data, err := api.Files.ReadFile(api.PortalSpecFile)
 	if err != nil {
@@ -155,8 +162,7 @@ func (h *handler) edge(next http.Handler) http.Handler {
 			return
 		}
 		if d := h.networks.Allow(network); !d.Allowed {
-			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(d.RetryAfter.Seconds())))))
-			h.Registry.Write(w, r, problem.RateLimited)
+			h.rateLimited(w, r, d.RetryAfter)
 			return
 		}
 		if err := h.role.confirm(r.Context()); err != nil {
@@ -182,6 +188,10 @@ var (
 )
 
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if over, ok := errors.AsType[*tooManyLookupsError](err); ok {
+		h.rateLimited(w, r, over.after)
+		return
+	}
 	switch {
 	case errors.Is(err, errNotFound):
 		h.Registry.Write(w, r, problem.NotFound)
@@ -199,6 +209,11 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		h.Registry.WriteError(w, r, h.Log, problem.InternalError, err, slog.String("route", r.Pattern))
 	}
+}
+
+func (h *handler) rateLimited(w http.ResponseWriter, r *http.Request, after time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(after.Seconds())))))
+	h.Registry.Write(w, r, problem.RateLimited)
 }
 
 // site is the tenant a request's host names, read in its own transaction.

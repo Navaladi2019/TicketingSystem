@@ -580,7 +580,7 @@ func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.Ge
 		}
 		return nil, err
 	}
-	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone, GuestTicket: guestTicketMember(p)}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and

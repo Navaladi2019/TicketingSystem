@@ -38,6 +38,8 @@ func operations(t *testing.T) map[string]call {
 		"requestPortalCode": {method: http.MethodPost, path: "/portal/code", body: body(t, map[string]string{"email": email, "puzzle": "x", "solution": "1"})},
 		"verifyPortalCode":  {method: http.MethodPost, path: "/portal/code/verify", body: body(t, map[string]string{"email": email, "code": "7KQ4M2XR"})},
 		"logoutPortal":      {method: http.MethodPost, path: "/portal/logout"},
+		"startPortalGuest":  {method: http.MethodPost, path: "/portal/guest", body: body(t, map[string]string{"puzzle": "x", "solution": "1"})},
+		"lookUpPortalGuest": {method: http.MethodPost, path: "/portal/guest/lookup", body: body(t, map[string]string{"code": "7KQ4M2XR0000", "puzzle": "x", "solution": "1"})},
 
 		"startPortalCompanySignIn":    {method: http.MethodGet, path: "/portal/sso/start?connection=" + uuid.NewString()},
 		"continuePortalCompanySignIn": {method: http.MethodPost, path: "/portal/sso/start", body: body(t, map[string]string{"connection": uuid.NewString()})},
@@ -137,6 +139,8 @@ func TestAddressesThatAreNoPortalLookAlike(t *testing.T) {
 // covers: startPortalCompanySignIn 429
 // covers: continuePortalCompanySignIn 429
 // covers: finishPortalCompanySignIn 429
+// covers: startPortalGuest 429
+// covers: lookUpPortalGuest 429
 func TestNetworkCeiling(t *testing.T) {
 	e := newEnv(t, func(o *Options) { o.Now = func() time.Time { return time.Unix(1_800_000_000, 0) } })
 	for i := range 20 {
@@ -169,6 +173,8 @@ func TestNetworkCeiling(t *testing.T) {
 // covers: startPortalCompanySignIn 500
 // covers: continuePortalCompanySignIn 500
 // covers: finishPortalCompanySignIn 500
+// covers: startPortalGuest 500
+// covers: lookUpPortalGuest 500
 func TestDatabaseDown(t *testing.T) {
 	e := newEnv(t)
 	o := e.opts
@@ -191,6 +197,8 @@ func TestDatabaseDown(t *testing.T) {
 // covers: verifyPortalCode 403
 // covers: logoutPortal 403
 // covers: continuePortalCompanySignIn 403
+// covers: startPortalGuest 403
+// covers: lookUpPortalGuest 403
 func TestWritesNeedThisOrigin(t *testing.T) {
 	e := newEnv(t)
 	b := &browser{}
@@ -217,13 +225,18 @@ func TestWritesNeedThisOrigin(t *testing.T) {
 // covers: requestPortalCode 400
 // covers: verifyPortalCode 400
 // covers: continuePortalCompanySignIn 400
+// covers: startPortalGuest 400
+// covers: lookUpPortalGuest 400
 func TestMalformedBodiesWriteNothing(t *testing.T) {
 	e := newEnv(t)
+	e.settings(t, e.a, `{"enabled": true, "methods": {"email": true, "guest": true}, "registration": "open"}`)
 	before := e.rows(t)
 	for path, bodies := range map[string][]string{
-		"/portal/code":        {"", "{", "[]", `{"email":"a@b.example"}`, `{"email":1,"puzzle":"x","solution":"1"}`, `{"email":"a@b.example","email":"c@b.example","puzzle":"x","solution":"1"}`, `{"email":"a@b.example","puzzle":"x","solution":"1","more":1}`},
-		"/portal/code/verify": {"", "{", `{"email":"a@b.example"}`, `{"email":"a@b.example","code":8}`, `{"email":"a@b.example","code":"7KQ4M2XR","tenant_id":"x"}`},
-		"/portal/sso/start":   {"", "{", "[]", `{"connection":7}`, `{"connection":null}`, `{"consent_version":1}`, `{"connection":"x","return_to":"https://evil.example"}`, `{"connection":"x","connection":"y"}`},
+		"/portal/guest":        {"", "{", "[]", "{}", `{"puzzle":"x"}`, `{"puzzle":"x","solution":1}`, `{"puzzle":"x","solution":"1","consent_version":1}`, `{"puzzle":"x","solution":"1","email":"a@b.example"}`, `{"puzzle":"x","puzzle":"y","solution":"1"}`},
+		"/portal/guest/lookup": {"", "{", "[]", `{"puzzle":"x","solution":"1"}`, `{"code":1,"puzzle":"x","solution":"1"}`, `{"code":null,"puzzle":"x","solution":"1"}`, `{"code":"x","puzzle":"x"}`, `{"code":"x","puzzle":"x","solution":"1","consent_version":"1"}`},
+		"/portal/code":         {"", "{", "[]", `{"email":"a@b.example"}`, `{"email":1,"puzzle":"x","solution":"1"}`, `{"email":"a@b.example","email":"c@b.example","puzzle":"x","solution":"1"}`, `{"email":"a@b.example","puzzle":"x","solution":"1","more":1}`},
+		"/portal/code/verify":  {"", "{", `{"email":"a@b.example"}`, `{"email":"a@b.example","code":8}`, `{"email":"a@b.example","code":"7KQ4M2XR","tenant_id":"x"}`},
+		"/portal/sso/start":    {"", "{", "[]", `{"connection":7}`, `{"connection":null}`, `{"consent_version":1}`, `{"connection":"x","return_to":"https://evil.example"}`, `{"connection":"x","connection":"y"}`},
 	} {
 		for _, b := range bodies {
 			wantProblem(t, path+" "+b, e.do(t, e.h, call{method: http.MethodPost, path: path, body: b}), http.StatusBadRequest, "validation_failed")
@@ -417,6 +430,7 @@ func TestWhoGetsMail(t *testing.T) {
 	e.exec(t, "UPDATE principals SET enabled = false WHERE id = $1", disabled)
 	e.person(t, e.a, "staffoff@off.example", "active", &off)
 	e.person(t, e.a, "retired@accepted.example", "retired", nil)
+	e.person(t, e.a, "unused@accepted.example", "unused", nil) // a state of guests only
 	e.person(t, e.a, "pending@else.example", "pending", nil)
 	e.invite(t, e.a, "invited@else.example", nil)
 	e.invite(t, e.a, "invited@blocked.example", nil)
@@ -436,7 +450,7 @@ func TestWhoGetsMail(t *testing.T) {
 		"active@else.example": true, "invited@else.example": true, "new@accepted.example": true,
 		"active@blocked.example": false, "invited@blocked.example": false, "new@blocked.example": false,
 		"disabled@accepted.example": false, "staffoff@off.example": false, "invited@off.example": false, "new@off.example": false,
-		"retired@accepted.example": false,
+		"retired@accepted.example": false, "unused@accepted.example": false,
 	}
 	onlyOpen := []string{
 		"new@else.example", "someone@gmail.com", "expired@else.example", "withdrawn@else.example", "used@else.example",

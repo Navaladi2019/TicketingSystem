@@ -152,6 +152,10 @@ func (h *handlers) CreateRecord(ctx context.Context, req api.CreateRecordRequest
 		if err != nil {
 			return err
 		}
+		// Before the body: a guest who has a ticket gets 409 whatever they send.
+		if err := useGuest(ctx, tx, p); err != nil {
+			return err
+		}
 		// The write authorizer runs inside the pipeline, on the record as the
 		// write leaves it, after the schema check (P3-31).
 		data, perr := parseRecordBody(raw)

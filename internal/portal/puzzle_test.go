@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -119,6 +120,24 @@ func TestLeadingZeroBits(t *testing.T) {
 	sum[2] = 0x20
 	if got := leadingZeroBits(sum); got != 18 {
 		t.Errorf("= %d, want 18", got)
+	}
+}
+
+// A struct that holds the key prints none of its bytes, whichever verb prints
+// it: fmt can't call Format on an unexported field.
+func TestCodeKeyNeverPrints(t *testing.T) {
+	t.Parallel()
+	k := testCodeKey(t, "k")
+	holder := struct{ key CodeKey }{k}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%x", "%X", "%q", "%d"} {
+		for _, v := range []any{k, holder, &holder} {
+			got := fmt.Sprintf(verb, v)
+			for _, leak := range []string{"kkk", "6b6b", "6B6B", "107 107", "0x6b, 0x6b"} {
+				if strings.Contains(got, leak) {
+					t.Errorf("%s of %T prints the key: %s", verb, v, got)
+				}
+			}
+		}
 	}
 }
 
