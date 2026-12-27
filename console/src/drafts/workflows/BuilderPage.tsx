@@ -1,0 +1,334 @@
+// Admin / Workflow builder (Stitch Canvas e8d0989f9663482b88e05016247c6497, Outline, New workflow, Remove step dialog,
+// Loading, Could not load, and the step limit of "Save and limit states"). Canvas and outline edit one draft.
+import * as React from "react"
+import { Button, Skeleton } from "@nava/ui"
+import { CheckIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScanIcon, Undo2Icon } from "lucide-react"
+
+import { useI18n } from "~/i18n/i18n"
+import { DraftTag } from "../DraftTag"
+import { useDraftT } from "../i18n"
+import type { RecordType, WorkflowClient, WorkflowDraft } from "./client"
+import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, redo, removeStep, undo, type History, type Ref } from "./model"
+import { stepName, triggerName, useNarrow } from "./parts"
+import { RemoveStepDialog, StepPanel } from "./StepPanel"
+import { WorkflowCanvas, type CanvasHandle } from "./WorkflowCanvas"
+import { WorkflowOutline } from "./WorkflowOutline"
+
+interface Loaded {
+  types: string[]
+  records: RecordType[]
+  zone: string
+}
+
+type Save = { state: "none" } | { state: "saving" } | { state: "saved"; at: string } | { state: "failed" }
+
+/** Where focus goes after a change: a new step's name field, or a step in the view. */
+type Focus = { name: string } | { step: string }
+
+export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowClient; workflowKey: string; onBack(): void }) {
+  const t = useDraftT()
+  const { locale } = useI18n()
+  const narrow = useNarrow()
+  const [loaded, setLoaded] = React.useState<Loaded | "error" | "denied" | null>(null)
+  const [history, setHistory] = React.useState<History<WorkflowDraft> | null>(null)
+  const [view, setView] = React.useState<"canvas" | "outline">("canvas")
+  const [selected, setSelected] = React.useState<string | null>(null)
+  const [removing, setRemoving] = React.useState<string | null>(null)
+  const [renaming, setRenaming] = React.useState(false)
+  const [save, setSave] = React.useState<Save>({ state: "none" })
+  const [announce, setAnnounce] = React.useState<"added" | "removed" | null>(null)
+  const [focus, setFocus] = React.useState<Focus | null>(null)
+  const canvas = React.useRef<CanvasHandle>(null)
+
+  const load = React.useCallback(() => {
+    setLoaded(null)
+    client.whoami().then(
+      (me) => {
+        if (!me.admin) return setLoaded("denied")
+        Promise.all([client.draft(workflowKey), client.stepTypes(), client.recordTypes()]).then(
+          ([draft, types, records]) => {
+            setHistory(newHistory(draft))
+            setLoaded({ types, records, zone: me.time_zone })
+          },
+          () => setLoaded("error"),
+        )
+      },
+      () => setLoaded("error"),
+    )
+  }, [client, workflowKey])
+  React.useEffect(load, [load])
+
+  // Below 1024px, and for an auditor, a link to a draft opens the list (specs, "Layout by width").
+  const leave = narrow || loaded === "denied"
+  React.useEffect(() => {
+    if (leave) onBack()
+  }, [leave, onBack])
+
+  // Autosave. Saves run one after another, so an older draft never lands on a newer one.
+  const queue = React.useRef(Promise.resolve())
+  const latest = React.useRef(0)
+  const persisted = React.useRef<WorkflowDraft | null>(null)
+  const draft = history?.present
+  const store = React.useCallback(
+    (next: WorkflowDraft) => {
+      const turn = ++latest.current
+      setSave({ state: "saving" })
+      queue.current = queue.current.then(() =>
+        client.saveDraft(workflowKey, next).then(
+          (r) => void (turn === latest.current && setSave({ state: "saved", at: r.saved_at })),
+          () => void (turn === latest.current && setSave({ state: "failed" })),
+        ),
+      )
+    },
+    [client, workflowKey],
+  )
+  React.useEffect(() => {
+    if (!draft) return
+    // The draft as it was loaded needs no save.
+    if (persisted.current !== null && persisted.current !== draft) store(draft)
+    persisted.current = draft
+  }, [draft, store])
+
+  // Menus and dialogs give focus back to their button when they close, so this waits until they have.
+  React.useEffect(() => {
+    if (!focus) return
+    const selector = "name" in focus ? `[data-step-name="${CSS.escape(focus.name)}"]` : `[data-step-key="${CSS.escape(focus.step)}"]`
+    const timer = setTimeout(() => {
+      document.querySelector<HTMLElement>(selector)?.focus()
+      setFocus(null)
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [focus])
+
+  const change = (next: (d: WorkflowDraft) => WorkflowDraft | null, tag?: string) =>
+    setHistory((h) => {
+      if (!h) return h
+      const d = next(h.present)
+      return d ? push(h, d, tag) : h
+    })
+
+  const add = (ref: Ref, type: string) => {
+    if (!draft) return
+    const r = insertStep(draft.body, draft.labels, ref, type)
+    if (!r) return
+    change((d) => ({ ...d, body: r.body }))
+    setSelected(r.key)
+    setAnnounce("added")
+    setFocus({ name: r.key })
+  }
+  const link = (ref: Ref, to: string | undefined) =>
+    change((d) => {
+      const body = connect(d.body, ref, to)
+      return body ? { ...d, body } : null
+    })
+  const rename = (key: string, name: string) =>
+    change((d) => {
+      const labels = { ...d.labels }
+      if (name) labels[key] = name
+      else delete labels[key]
+      return { ...d, labels }
+    }, `name:${key}`)
+  const remove = (key: string, replacement: string | undefined) => {
+    if (!draft) return
+    const body = removeStep(draft.body, key, replacement)
+    setRemoving(null)
+    if (!body) return
+    // Focus goes to the step before the removed one, else the trigger.
+    const before = incoming(draft.body, key).find((r) => r.from)?.from ?? ""
+    change((d) => {
+      const labels = { ...d.labels }
+      delete labels[key]
+      return { ...d, body, labels }
+    })
+    setSelected(null)
+    setAnnounce("removed")
+    setFocus({ step: before })
+  }
+  const back = () => {
+    setHistory((h) => (h ? undo(h) : h))
+    setAnnounce(null)
+  }
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return
+      // A text field keeps its own undo.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      e.preventDefault()
+      setHistory((h) => (h ? (e.shiftKey ? redo(h) : undo(h)) : h))
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  if (leave) return null
+  if (loaded === "error") {
+    return (
+      <div role="alert" className="m-4 grid justify-items-start gap-2 rounded-lg border p-8">
+        <h1 className="font-semibold">{t("drafts.wf.builder.loadTitle")}</h1>
+        <p className="text-sm text-muted-foreground">{t("drafts.wf.error.text")}</p>
+        <Button className="h-11" onClick={load}>
+          {t("drafts.wf.retry")}
+        </Button>
+      </div>
+    )
+  }
+  if (!loaded || !history || !draft) {
+    return (
+      <div role="status" aria-label={t("drafts.wf.builder.loading")} className="grid gap-2 p-4">
+        <Skeleton className="h-10 w-1/2" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    )
+  }
+
+  const trigger = triggerName(t, draft.body.trigger, loaded.records)
+  const shown = selected !== null && (selected === "" || draft.body.steps.some((s) => s.key === selected)) ? selected : null
+  const shared = { t, body: draft.body, labels: draft.labels, trigger, types: loaded.types, selected: shown, onSelect: setSelected, onAdd: add }
+  const time = (iso: string) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: loaded.zone }).format(new Date(iso))
+  const tab = "h-9 rounded-md px-3 text-sm has-checked:border has-checked:bg-background has-checked:font-semibold has-focus-visible:ring-2 has-focus-visible:ring-ring flex items-center"
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
+        <div className="grid gap-1">
+          <nav aria-label={t("drafts.wf.builder.breadcrumb")} className="flex items-center gap-2 text-sm">
+            <button type="button" className="min-h-6 text-primary hover:underline" onClick={onBack}>
+              {t("drafts.wf.title")}
+            </button>
+            <span aria-hidden="true">{">"}</span>
+            <span aria-current="page">{draft.name}</span>
+          </nav>
+          <div className="flex flex-wrap items-center gap-2">
+            {renaming ? (
+              <input
+                autoFocus
+                aria-label={t("drafts.wf.builder.name")}
+                className="h-11 rounded-md border bg-background px-3 text-xl font-semibold"
+                maxLength={120}
+                defaultValue={draft.name}
+                onBlur={(e) => {
+                  const name = e.target.value.trim()
+                  if (name && name !== draft.name) change((d) => ({ ...d, name }))
+                  setRenaming(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") e.currentTarget.value = draft.name
+                  if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur()
+                }}
+              />
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold">{draft.name}</h1>
+                <Button variant="ghost" className="size-11" aria-label={t("drafts.wf.builder.rename")} onClick={() => setRenaming(true)}>
+                  <PencilIcon aria-hidden="true" />
+                </Button>
+              </>
+            )}
+            <span className="rounded-full border px-2 py-0.5 text-xs font-medium">{t("drafts.wf.builder.draft")}</span>
+            <DraftTag />
+            <span className="text-sm text-muted-foreground">{draft.base_version > 0 ? t("drafts.wf.builder.based", { n: draft.base_version }) : t("drafts.wf.builder.neverPublished")}</span>
+            <span role="status" className="flex items-center gap-1 text-sm text-muted-foreground">
+              {save.state === "saving" ? t("drafts.wf.builder.saving") : null}
+              {save.state === "saved" ? (
+                <>
+                  <CheckIcon aria-hidden="true" className="size-4" />
+                  {t("drafts.wf.builder.saved", { time: time(save.at) })}
+                </>
+              ) : null}
+            </span>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" className="h-11" disabled={history.past.length === 0} onClick={back}>
+            <Undo2Icon aria-hidden="true" />
+            {t("drafts.wf.builder.undo")}
+          </Button>
+          <Button className="h-11" disabled title={t("drafts.wf.builder.checkLater")}>
+            {t("drafts.wf.builder.check")}
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+        <fieldset className="flex gap-1 rounded-lg bg-muted p-1">
+          <legend className="sr-only">{t("drafts.wf.builder.view")}</legend>
+          {(["canvas", "outline"] as const).map((v) => (
+            <label key={v} className={tab}>
+              <input type="radio" name="workflow-view" className="sr-only" checked={view === v} onChange={() => setView(v)} />
+              {t(v === "canvas" ? "drafts.wf.builder.canvas" : "drafts.wf.builder.outline")}
+            </label>
+          ))}
+        </fieldset>
+        {view === "canvas" ? (
+          <div className="flex gap-1">
+            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.zoomOut")} onClick={() => canvas.current?.zoomOut()}>
+              <MinusIcon aria-hidden="true" />
+            </Button>
+            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.zoomIn")} onClick={() => canvas.current?.zoomIn()}>
+              <PlusIcon aria-hidden="true" />
+            </Button>
+            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.fit")} onClick={() => canvas.current?.fit()}>
+              <ScanIcon aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      {save.state === "failed" ? (
+        <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border p-3">
+          <div>
+            <p className="text-sm font-semibold">{t("drafts.wf.builder.unsavedTitle")}</p>
+            <p className="text-sm text-muted-foreground">{t("drafts.wf.builder.unsavedText")}</p>
+          </div>
+          <Button variant="outline" className="h-11" onClick={() => store(draft)}>
+            {t("drafts.wf.retry")}
+          </Button>
+        </div>
+      ) : null}
+      {draft.body.steps.length >= MAX_STEPS ? (
+        <p className="m-4 flex items-center gap-2 rounded-lg border bg-muted p-3 text-sm">
+          <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
+          {t("drafts.wf.builder.limit")}
+        </p>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto">
+          {view === "canvas" ? <WorkflowCanvas ref={canvas} {...shared} onConnect={link} /> : <WorkflowOutline {...shared} onRemove={setRemoving} />}
+        </div>
+        {shown !== null ? (
+          <StepPanel
+            t={t}
+            body={draft.body}
+            labels={draft.labels}
+            trigger={trigger}
+            types={loaded.types}
+            stepKey={shown}
+            onClose={() => {
+              setSelected(null)
+              setFocus({ step: shown })
+            }}
+            onName={rename}
+            onConnect={link}
+            onAdd={add}
+            onRemove={setRemoving}
+          />
+        ) : null}
+      </div>
+
+      {announce === "removed" ? (
+        <div className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-foreground px-4 py-2 text-sm text-background">
+          {t("drafts.wf.builder.removed")}
+          <button type="button" className="min-h-11 font-semibold underline" onClick={back}>
+            {t("drafts.wf.builder.undo")}
+          </button>
+        </div>
+      ) : null}
+      <p aria-live="polite" className="sr-only" data-testid="announce">
+        {announce ? `${t(announce === "added" ? "drafts.wf.builder.added" : "drafts.wf.builder.removed")} ${announce === "added" && shown ? stepName(draft.labels, shown) : ""}` : ""}
+      </p>
+      {removing !== null ? <RemoveStepDialog t={t} body={draft.body} labels={draft.labels} stepKey={removing} onCancel={() => setRemoving(null)} onRemove={(to) => remove(removing, to)} /> : null}
+    </div>
+  )
+}

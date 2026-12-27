@@ -11,6 +11,7 @@ import { AccessDraftRoute } from "./access/route"
 import { LayoutDraftRoute } from "./layout/route"
 import { QueueDraftRoute } from "./queue/route"
 import { SuggestionDraftRoute } from "./suggestion/route"
+import { WorkflowBuilderDraftRoute, WorkflowsDraftRoute } from "./workflows/route"
 
 function DraftsNav() {
   const t = useDraftT()
@@ -43,6 +44,11 @@ function DraftsNav() {
             {t("drafts.nav.layout")}
           </Link>
         </li>
+        <li>
+          <Link to={"/drafts/workflows" as never} className="block rounded-md px-2 py-1.5 text-sm hover:bg-accent [&.active]:font-semibold" activeProps={{ "aria-current": "page" }}>
+            {t("drafts.nav.workflows")}
+          </Link>
+        </li>
       </ul>
     </div>
   )
@@ -59,5 +65,7 @@ export const draftExtras: RouterExtras = {
     createRoute({ getParentRoute: () => root, path: "/drafts/catalog", component: CatalogDraftRoute }),
     createRoute({ getParentRoute: () => root, path: "/drafts/access", component: AccessDraftRoute }),
     createRoute({ getParentRoute: () => root, path: "/drafts/layout", component: LayoutDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/workflows", component: WorkflowsDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/workflows/$key", component: WorkflowBuilderDraftRoute }),
   ],
 }
