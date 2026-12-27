@@ -22,7 +22,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-27</span> <span class="src">ADR-017 erratum E5 · issue TICK-1836</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-27</span> <span class="src">ADR-017 erratum E5 · issue TICK-1836</span>
 <h1>Outside users: the email domain a person uses now</h1>
 <blockquote><strong>The decision.</strong> Each time someone signs in through their company, we save the email address the company gives us, in place of the old one. Cutting off an email domain then reaches the people who use it now, and nobody else.</blockquote>
 
@@ -33,7 +33,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Customers can sign in to an organisation's support page through their own company. We save their email domain the first time and never update it. If their address changes, cutting off the new domain doesn't end a session they have open, for up to 8 hours. Cutting off the old domain locks them out, though they no longer use it.</td></tr>
 <tr><td><strong>What's new</strong></td><td>Every successful company sign-in updates the saved address. The checks that end sessions already read the saved address, so they start working for these people without being changed.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td>Only people whose address at their company has changed. Everyone else notices nothing. Administrators see the current address in their list of people.</td></tr>
-<tr><td><strong>Risks</strong></td><td>We learn a new address only when the person signs in again. Until then, a session they already have counts under the old address. It ends within 8 hours.</td></tr>
+<tr><td><strong>Risks</strong></td><td>We learn a new address only when the person signs in again. Until then, a session they already have counts under the old address. It ends within 8 hours. Also, if an organisation's own sign-in system lets people edit their email address, someone who was cut off by domain can change it and get back in. To keep one person out, disable that person.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>A test signs a person in with one address and then another, cuts off each domain in turn, and checks that only the current one signs them out.</td></tr>
 </table>
 
@@ -57,7 +57,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>4. The fix and the upgrade</h2>
-<p>Our sign-in service gets permission to update two saved values, the address and its domain, and only for outside users. The upgrade changes database permissions first, then the sign-in service. No stored data has to be converted. The code can be built once company sign-in is in the main version.</p>
+<p>Our sign-in service gets permission to update two saved values, the address and its domain, and only for people who sign in through their company. The upgrade changes database permissions first, then the sign-in service. No stored data has to be converted. The code can be built once company sign-in is in the main version.</p>
 
 <h2>5. Options we rejected</h2>
 <table>
@@ -69,8 +69,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>6. What we accept</h2>
-<ul><li><strong>A new address counts only after the person signs in with it.</strong> Until then, an open session counts under the old one, for at most 8 hours. An administrator can disable the person at once. We look again when a customer needs less than 8 hours.</li><li><strong>The sign-in service can now change saved addresses.</strong> If someone broke into it, they could keep a person out of reach of a domain switch. They could already act as any outside user, so this adds little. Disabling the person, or the link to their company, would still work.</li></ul>
+<ul><li><strong>A new address counts only after the person signs in with it.</strong> Until then, an open session counts under the old one, for at most 8 hours. An administrator can disable the person at once. We look again when a customer needs less than 8 hours.</li><li><strong>Someone who can edit their own address can leave a domain that was cut off.</strong> This applies only to an organisation's own sign-in system. A customer company's link accepts only that company's domains. We can't tell such a person from someone whose address really changed. The answer is to disable the person, or to stop people editing their address in that system. We look again when an organisation's own system allows it.</li><li><strong>The sign-in service can now change saved addresses.</strong> If someone broke into it, they could keep a person out of reach of a domain switch. They could already act as any outside user, so this adds little. Disabling the person, or the link to their company, would still work.</li></ul>
 
 <h2>7. Evidence</h2>
-<p>The security review of company sign-in found the first gap. Reading the code on that branch confirmed it, and showed the lockout as well: signing in checks the new domain, but the next request checks the old one. Nothing has been run or built yet. The erratum lists one new group of tests and two extended ones, all against a real database; each must fail before the fix and pass after it. No case reaches another organisation's data.</p>
+<p>The security review of company sign-in found the first gap. Reading the code on that branch confirmed it, and showed the lockout as well: signing in checks the new domain, but the next request checks the old one. The security reviewer tried the new permissions on a test database: they reached no other organisation's rows. That test also led us to tighten one permission, and to make a sign-in fail if the new address can't be saved. The fix itself isn't built yet. The erratum lists one new group of tests and two extended ones, all against a real database; each must fail before the fix and pass after it. No case reaches another organisation's data.</p>
 </main></body></html>
