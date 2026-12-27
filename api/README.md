@@ -39,6 +39,15 @@ The bundler (`tools/openapibundle`) fails on a path in the wrong group file, a
 component name defined twice, a group file the root does not reference, or a
 bundle kin-openapi rejects.
 
+## Secrets (`x-nava-secret`)
+
+A property that holds a secret is marked `x-nava-secret: true` (ADR-023 D7).
+Every tenant write whose request or response reaches one must be in
+`secretRoutes` (`internal/server/api.go`), so that the idempotency store keeps
+neither the secret nor a plain hash of it. `TestEverySecretRouteIsRegistered`
+fails if one isn't, and if a property is named like a secret (`secret`,
+`password`, `api_key`, `credential`) without the mark or a reason in the test.
+
 ## Outside users (`x-nava-external`)
 
 An operation marked `x-nava-external: true` is open to outside users
