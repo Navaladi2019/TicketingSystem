@@ -1,0 +1,16 @@
+realm: 201 b''
+admin-permissions client present: True
+user policy: 201 b'{"id":"9b98487e-f782-40f1-ab11-313180aeabd2","name":"fg-sa","type":"user","logic":"POSITIVE","decisionStrategy":"UNANIMOUS","users":["71a9ca92-6637-4246-b98b-eef0f8624e1b"]}'
+scope permission: 201 b'{"id":"9700de50-ac5d-4afa-bf15-bef7bcec9dc1","name":"g1-members","type":"scope","policies":["9b98487e-f782-40f1-ab11-313180aeabd2"],"resources":["f680e58a-0451-4b02-8354-48bebf0d1a1a"],"scopes":["d8ded6ad-1c9d-4d66-a03e-fcdea3e922ec","596a4923-49d8-4f9e-8b8d-566cd5856aeb"],"logic":"POSITIVE","decisi'
+OK 403 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/reset-password [U7 reset outsider BEFORE (control)] {"error":"HTTP 403 Forbidden"}
+403 PUT /users/3ab2cfe4-c8e0-4298-9e34-815d00ebd5c0/groups/6a26f09e-2b10-4111-9de7-b09fbc1f5375 [U7 add victim (not yet in g1) to g1] {"error":"HTTP 403 Forbidden"}
+403 PUT /users/3ab2cfe4-c8e0-4298-9e34-815d00ebd5c0/reset-password [U7 reset victim after joining g1] {"error":"HTTP 403 Forbidden"}
+OK 403 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/reset-password [U7 reset outsider (not in g1)] {"error":"HTTP 403 Forbidden"}
+403 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/groups/6a26f09e-2b10-4111-9de7-b09fbc1f5375 [U7 add outsider to g1] {"error":"HTTP 403 Forbidden"}
+403 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/reset-password [U7 reset outsider after joining g1] {"error":"HTTP 403 Forbidden"}
+--- stage 2a: victim placed in g1 by the master admin
+204 PUT /users/3ab2cfe4-c8e0-4298-9e34-815d00ebd5c0/reset-password [U7 reset victim (member of g1), manage-members on g1] 
+--- stage 2b: add Users:manage-group-membership on all users (what an integration bind needs)
+users perm: 201 b'{"id":"137d647f-4283-4f2c-9769-a26089e2406a","name":"users-gm","type":"scope","policies":["9b98487e-f782-40f1-ab11-313180aeabd2"],"scopes":["abd2bfac-88c0-4a38-a13d-7b994eac1055"],"logic":"POSITIVE","'
+204 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/groups/6a26f09e-2b10-4111-9de7-b09fbc1f5375 [U7 add outsider to g1] 
+204 PUT /users/ed685671-0255-4127-b636-e644fcdfc729/reset-password [U7 reset outsider after joining g1] 
