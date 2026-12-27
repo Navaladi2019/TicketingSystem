@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalhost"
 )
@@ -21,6 +22,10 @@ type Portal struct {
 	// Key is NAVA_PORTAL_SESSION_KEY, 32 bytes as base64, the same in nava-core
 	// and nava-portal. It is never logged or echoed in an error.
 	Key portalcookie.Key
+	// CodeKey is NAVA_PORTAL_CODE_KEY, the same in nava-core and nava-portal.
+	// Load sets it. nava-portal keeps its own in PortalService.CodeKey and
+	// leaves this one zero.
+	CodeKey guestcode.Key
 }
 
 // portalDomain is a lower-case DNS name of two labels or more.
