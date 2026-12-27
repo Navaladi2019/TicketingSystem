@@ -200,3 +200,16 @@ func TestRulesCannotNameCreatedBy(t *testing.T) {
 		t.Error("a published policy may name created_by")
 	}
 }
+
+// A guest is told it may create: a new record's creator is the caller, so the
+// guest's floor can hold on it although no type maps created_by.
+func TestGuestMayCreate(t *testing.T) {
+	t.Parallel()
+	shape := NewRecordShape{InitialState: "open", FixedColumns: map[string]string{"who": "requester_id"}}
+	for _, m := range []string{externalaccess.MethodEmail, externalaccess.MethodGuest} {
+		p := gfCaller(m)
+		if got := opsOf(flPolicies(t, p)["everyone"], p, shape); !slices.Contains(got, OpCreate) {
+			t.Errorf("%s: Ops = %v, want create", m, got)
+		}
+	}
+}

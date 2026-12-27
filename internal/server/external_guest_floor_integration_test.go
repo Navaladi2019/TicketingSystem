@@ -136,6 +136,14 @@ func (e *guestFloorEnv) decision(t *testing.T, typ, id string, who outsideSessio
 func TestGuestSeesOnlyTheTicketTheyRaised(t *testing.T) {
 	e := newGuestFloorEnv(t)
 	e.outsideRules(t, requesterRule(), e.everyoneRule())
+	// The portal offers a type to raise a ticket in only when ops has create.
+	rec := e.as(t, e.guest, http.MethodGet, "/api/v1/entity-types/portal/capabilities", "", "")
+	var caps struct {
+		Ops []string `json:"ops"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil || rec.Code != http.StatusOK || !slices.Contains(caps.Ops, "create") {
+		t.Errorf("the guest's capabilities = %d %s, %v; want create in ops", rec.Code, rec.Body, err)
+	}
 	a := e.raise(t, e.guest)
 	var requester, creator uuid.UUID
 	if err := e.super.QueryRow(t.Context(), "SELECT requester_id, created_by FROM records WHERE tenant_id = $1 AND id = $2", e.a.id, a.ID).Scan(&requester, &creator); err != nil ||
