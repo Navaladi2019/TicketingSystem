@@ -59,6 +59,8 @@ Google (`https://accounts.google.com`) and Microsoft personal accounts sign in p
 
 For a company on Microsoft Entra ID, use the issuer with that company's own tenant id.
 
+**You can always switch a connection off.** A `PUT` that leaves it disabled is never refused with `shared_issuer`, also when its issuer joined our list of shared ones after you made it. Switching it on again is refused, and so is any change that leaves it on. An upgrade that adds an issuer to the list doesn't switch connections off: read the upgrade note, find them in the list and disable them.
+
 ## Change one
 
 `PUT /api/v1/operator/external-connections/{id}` takes the whole document, with `If-Match` set to the `ETag` you last got. **A field you leave out goes back to its default:** leaving out `client_secret_ref` removes it, and leaving out `enabled` turns the connection on.
