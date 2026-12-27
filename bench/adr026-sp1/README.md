@@ -7,11 +7,12 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 | Command | What it does | Needs a CPU slot |
 |---|---|---|
 | `sh bench/adr026-sp1/run.sh build` | Patched source, test binary and relay images. Uses the pinned Go image, not the host's Go | No |
-| `sh bench/adr026-sp1/run.sh check` | Correctness tests, plans, and 16 untimed saves in every state, on 20,000 executions | No |
-| `NAVA_SP1_SLOT=1 sh bench/adr026-sp1/run.sh slot` | The measurement, then the relay run, then the tables | **Yes**; refuses without the variable |
+| `sh bench/adr026-sp1/run.sh check` | On 20,000 executions: correctness tests, plans, 16 untimed saves in every state, and a very short trial of the pairs and rounds, marked as a trial | No |
+| `NAVA_SP1_SLOT=1 NAVA_SP1_ONLY='^create' sh bench/adr026-sp1/run.sh slot` | The measurement, then the relay run, then the tables | **Yes**; refuses without the variable |
 | `sh bench/adr026-sp1/run.sh report DIR` | Tables from the raw output | No |
+| `python bench/adr026-sp1/test_report.py` | Tests of the report's verdicts, on made-up numbers | No |
 
-`NAVA_SP1_ONLY` runs only the tables whose name matches a regular expression. `'^create, gaps'` leaves out updates and `gapless`.
+`NAVA_SP1_ONLY` runs only the tables whose name matches a regular expression. `'^create'` leaves out updates, which the Technical Architect judges from the small-data cost pass and the create tables.
 
 ## What is compared
 
@@ -35,9 +36,14 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 - **Same harness as the budget row** "Create, 8 clients, `gaps` type" (`internal/server/records_perf_integration_test.go`): in-process handler, 8 clients, a PostgreSQL container with 2 GB `shared_buffers` and `fsync` on. `harness.patch` adds this spike's test and makes three seed sizes readable from the environment; the defaults stay.
 - **Data:** the row's 400 tenants and 800,000 records, plus 600 tenants with app rows only. 1,000,000 executions, 100,000 of them in the measured tenant, which has 20 apps and 50 handlers. The others have 5 and 5.
 - **Tenants:** the large tenant in every table. The small tenants also run for create on `gaps`, because the row's 47.2 ms is theirs.
-- **Rounds:** 60 s per state, 5 rounds, the first thrown away. The order moves by one state each round. The result is the median of the rounds' p95.
-- **Nothing voids a round.** A slow host or storage probe, autovacuum still running, other busy containers, failed saves and "today" over 50 ms are flags on the line.
-- **If 10 handlers miss** for create on `gaps`, 3 and 5 run too, with a "today" of their own.
+- **0 handlers on `gaps`: in pairs.** Rounds of the same code differ by more than the 1 ms this line allows. So one run switches between today and the other handler every 5 s, in the order A B B A, for 8 minutes (96 blocks). All 8 clients stop between two blocks. Both sides save over the same `app_trigger` rows, which today never reads.
+    - Three pairs, for the large and for the small tenants: today / no row, today / today, today / 10 false. Today / today is the same code twice and shows the noise.
+    - The result is the difference in p95 with a 95% interval, from 2,000 resamples of whole blocks. The four blocks of one A B B A stay together, because they share the same drift. In a simulation with made-up drift, resampling single blocks gave intervals up to 1.7 times as wide.
+- **Everything else: in rounds.** 60 s per state, 5 rounds, the first thrown away. The result is the median of the rounds' p95.
+    - Before each round and each pair: `VACUUM (ANALYZE)` on `outbox`, `app_execution`, `records` and `app_trigger`, a wait for autovacuum, then `CHECKPOINT`.
+    - The order changes each round. In the counted rounds, today follows a different state each time and never comes first; `TestSP1Order` checks that.
+- **Nothing voids a round or a pair.** A slow host or storage probe, autovacuum still running, other busy containers, failed saves and "today" over 50 ms are flags on the line.
+- **If 10 handlers miss** in either shape for create on `gaps`, 3 and 5 run in both shapes, with a "today" of their own.
 - **Cost per save** comes from a separate pass that isn't timed: 200 saves, 1 client, PostgreSQL's own counters. Buffers leave out the system catalogs. WAL includes background writes, so read it as a rough number.
 - **Relay:** the real `nava-relay`, PgBouncer and Temporal of `compose.yaml` in the project `nava-sp1-relay`, with `fsync` on; 10,000 waiting rows of one tenant, 3 times. The rows have kind `nava.interpreter`, because Temporal's authorizer refuses `nava.app` today. No worker runs, so nothing executes what the relay starts.
 
@@ -45,13 +51,27 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 
 | Case | Line |
 |---|---|
-| Create, `gaps`, 0 handlers, both variants | p95 within 1 ms of today |
-| Create, `gaps`, 1 handler | p95 at most 50 ms. If today is over 50 ms: at most 2.8 ms more than today, flagged |
-| Create, `gaps`, 10 handlers | Same line. The highest count that passes becomes the limit |
-| Updates, `gapless` | Reported, no line |
+| Create, `gaps`, 0 handlers, both variants | In pairs. **Pass:** the whole interval is at or below 1 ms. **Miss:** all of it is above. **Otherwise "not resolved":** the Technical Architect judges it from the interval and the cost pass |
+| Create, `gaps`, 1 handler | p95 at most 50 ms |
+| Create, `gaps`, 3, 5 and 10 handlers | Same line. The highest count that passes becomes the limit |
+| `gapless` creates | Reported beside today, no line |
+
+**Slow day:** if today is over 50 ms, 1 to 10 handlers may add at most 2.8 ms, and the table is flagged. The today / today interval stands beside that line. A result closer to the line than the far end of that interval is "not resolved". The pair compares blocks 5 s apart, so it probably shows less noise than there is between rounds; the p95 of every round is in the table too.
 
 ## Cost of the slot
 
-- 8 clients and PostgreSQL share the host's 16 cores. Nothing else heavy should run.
-- Estimated from the program, not measured: 175 rounds of about 70 s (3.4 h), 45 min for seeding and the cost pass, 15 min for the relay. **About 4.5 h, and 5.5 h if the tables with 3 and 5 handlers run.**
-- With `NAVA_SP1_ONLY='^create, gaps'`, which holds every pass line: about 2.5 h, or 3.5 h with 3 and 5 handlers.
+8 clients and PostgreSQL share the host's 16 cores. Nothing else heavy should run, and the `nava` compose stack must be stopped.
+
+Estimated from the program, not measured, for `NAVA_SP1_ONLY='^create'`:
+
+| Part | Minutes |
+|---|---|
+| Seeding | 25 |
+| 6 pairs of 8 minutes | 51 |
+| 95 rounds of 60 s, each with about 10 s for `VACUUM` and 10 s for the rest | 127 |
+| Cost pass, 23 states | 13 |
+| Relay | 15 |
+| **Total** | **231, about 3.9 h** |
+| If 10 handlers miss for the large and the small tenants | 73 more, **about 5.1 h** |
+
+The 10 s for `VACUUM` is a guess for full-size tables. Every line of the raw output has the real figure (`prep_seconds`).

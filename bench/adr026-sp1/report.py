@@ -1,10 +1,12 @@
 """Tables for docs/adr/ADR-026/spikes/sp1/README.md from one run's raw output."""
 import json
 import os
+import random
 import statistics
 import sys
 
 LINE, ADDED, ZERO = 50.0, 2.8, 1.0
+RESAMPLES = 2000
 
 
 def read(folder, name):
@@ -15,40 +17,108 @@ def read(folder, name):
         return [json.loads(line) for line in f if line.strip()]
 
 
-def verdict(combo, state, today, p95):
-    if not combo.startswith("create, gaps") or state == "today" or today is None:
+def p95(ranked, size, weight):
+    """The p95 of (latency, block) sorted slowest first, block i (size[i] saves) counting weight[i] times."""
+    left = 0.05 * sum(n * w for n, w in zip(size, weight))
+    for value, i in ranked:
+        left -= weight[i]
+        if left < 0:
+            return value
+    raise ValueError("no saves")
+
+
+def pair_difference(blocks, seed=1748):
+    """p95 of arm B minus arm A in ms, each arm's p95, and the difference's 95% interval.
+
+    Whole blocks are resampled, the four of one A B B A together: they ran side
+    by side, so a slow drift stays in both arms and doesn't widen the interval.
+    """
+    ranked = {arm: sorted(((us / 1000, i) for i, b in enumerate(blocks) if b["arm"] == arm for us in b["us"]), reverse=True)
+              for arm in "AB"}
+    size = {arm: [len(b["us"]) if b["arm"] == arm else 0 for b in blocks] for arm in "AB"}
+    a, b = (p95(ranked[arm], size[arm], [1] * len(blocks)) for arm in "AB")
+    groups, rng, diffs = len(blocks) // 4, random.Random(seed), []
+    for _ in range(RESAMPLES):
+        weight = [0] * len(blocks)
+        for g in rng.choices(range(groups), k=groups):
+            for i in range(4 * g, 4 * g + 4):
+                weight[i] += 1
+        diffs.append(p95(ranked["B"], size["B"], weight) - p95(ranked["A"], size["A"], weight))
+    diffs.sort()
+    return b - a, a, b, diffs[int(0.025 * RESAMPLES)], diffs[int(0.975 * RESAMPLES) - 1]
+
+
+def pair_verdict(low, high):
+    if high <= ZERO:
+        return "pass"
+    return "**miss**" if low > ZERO else "**not resolved**"
+
+
+def verdict(combo, state, today, value, noise):
+    """The 50 ms line, or on a slow day at most ADDED more than today, give or take the noise."""
+    if not combo.startswith("create, gaps") or state == "today" or state.startswith("0 handlers") or today is None:
         return ""
-    if state.startswith("0 handlers"):
-        return "pass" if p95 <= today + ZERO else "**miss**"
-    limit = LINE if today <= LINE else today + ADDED
-    return "pass" if p95 <= limit else "**miss**"
+    if today <= LINE:
+        return "pass" if value <= LINE else "**miss**"
+    over = value - today - ADDED
+    if noise is None:
+        return "**not resolved** (no today / today pair)"
+    if abs(over) <= noise:
+        return "**not resolved**"
+    return "pass" if over < 0 else "**miss**"
+
+
+def flags(rows, name):
+    for r in rows:
+        if r.get("flags"):
+            print(f"- Flagged: {name(r)}: {'; '.join(r['flags'])}")
 
 
 def main(folder):
-    rounds, costs = read(folder, "rounds.jsonl"), read(folder, "costs.jsonl")
+    rounds, pairs, costs = read(folder, "rounds.jsonl"), read(folder, "pairs.jsonl"), read(folder, "costs.jsonl")
+    if any(r.get("trial") for r in rounds + pairs):
+        print("**TRIAL on small data: it shows that the harness works. None of its times is a result.**")
+        rounds = []
+    noise = {}
+    for combo in dict.fromkeys(p["combo"] for p in pairs):
+        mine = [p for p in pairs if p["combo"] == combo]
+        print(f"\n### {combo}: 0 handlers against today, in pairs\n")
+        print("| Pair | Blocks | Saves, today / other | p95 ms, today / other | Difference, ms | 95% interval | Failed | Line: at most 1 ms |")
+        print("|---|---|---|---|---|---|---|---|")
+        for p in mine:
+            diff, a, b, low, high = pair_difference(p["blocks"])
+            same = p["state"] == "today"
+            if same:
+                noise[combo] = max(abs(low), abs(high))
+            n = [sum(len(x["us"]) for x in p["blocks"] if x["arm"] == arm) for arm in "AB"]
+            print(f"| today / {p['state']} | {len(p['blocks'])} of {p['block_ms'] / 1000:g} s | {n[0]} / {n[1]} | {a:.1f} / {b:.1f} | **{diff:+.2f}** "
+                  f"| {low:+.2f} to {high:+.2f} | {p['errors']} | {'(the noise)' if same else '(trial)' if p.get('trial') else pair_verdict(low, high)} |")
+        print()
+        flags(mine, lambda p: f"today / {p['state']}")
     for combo in dict.fromkeys(r["combo"] for r in rounds):
         kept = [r for r in rounds if r["combo"] == combo and r["round"] > 0]
-        states = list(dict.fromkeys(r["state"] for r in rounds if r["combo"] == combo))
+        states = sorted(dict.fromkeys(r["state"] for r in rounds if r["combo"] == combo), key=lambda s: (s != "today", s))
         of = lambda s, k: [r[k] for r in kept if r["state"] == s]
         today = statistics.median(of("today", "p95_ms")) if of("today", "p95_ms") else None
-        print(f"\n### {combo}\n")
+        near = noise.get(combo.removesuffix(", 3 and 5 handlers"))
+        print(f"\n### {combo}, in rounds\n")
         if today is not None and today > LINE:
-            print(f"**Flag: slow day.** \"Today\" is {today:.1f} ms, so handlers may add at most {ADDED} ms.\n")
+            print(f"**Flag: slow day.** \"Today\" is {today:.1f} ms, so handlers may add at most {ADDED} ms. "
+                  + (f"The today / today pair differs by up to {near:.2f} ms: closer than that to the line is not resolved.\n" if near is not None
+                     else "There is no today / today pair to judge that by.\n"))
         print("| State | Rounds | Saves | p50 ms | p95 ms (each round) | Against today | p99 ms | Failed | Line |")
         print("|---|---|---|---|---|---|---|---|---|")
         for s in states:
             p95s = of(s, "p95_ms")
             if not p95s:
                 continue
-            p95 = statistics.median(p95s)
-            diff = "" if today is None or s == "today" else f"{p95 - today:+.1f}"
-            print(f"| {s} | {len(p95s)} | {sum(of(s, 'saves'))} | {statistics.median(of(s, 'p50_ms')):.1f} | **{p95:.1f}** "
+            mid = statistics.median(p95s)
+            diff = "" if today is None or s == "today" else f"{mid - today:+.1f}"
+            print(f"| {s} | {len(p95s)} | {sum(of(s, 'saves'))} | {statistics.median(of(s, 'p50_ms')):.1f} | **{mid:.1f}** "
                   f"({', '.join(f'{v:.1f}' for v in p95s)}) | {diff} | {statistics.median(of(s, 'p99_ms')):.1f} "
-                  f"| {sum(of(s, 'errors'))} | {verdict(combo, s, today, p95)} |")
-        for r in kept:
-            if r.get("flags"):
-                print(f"\n- Flagged: {r['state']}, round {r['round']}: {'; '.join(r['flags'])}", end="")
+                  f"| {sum(of(s, 'errors'))} | {verdict(combo, s, today, mid, near)} |")
         print()
+        flags(kept, lambda r: f"{r['state']}, round {r['round']}")
     if costs:
         print("\n### Cost of one save, 1 client, not timed\n")
         print("| Table | State | Round trips | Statements | Buffers | WAL, bytes | Executions | Outbox rows |")

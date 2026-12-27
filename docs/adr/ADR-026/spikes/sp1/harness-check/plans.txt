@@ -1,104 +1,104 @@
 == lookup, 10 handlers
-Sort  (cost=16.50..16.51 rows=1 width=145) (actual time=0.052..0.054 rows=10 loops=1)
+Sort  (cost=16.50..16.51 rows=1 width=145) (actual time=0.214..0.218 rows=10 loops=1)
   Sort Key: t.installation_id, t.handler_key
   Sort Method: quicksort  Memory: 26kB
   Buffers: shared hit=8
-  ->  Result  (cost=0.44..16.49 rows=1 width=145) (actual time=0.031..0.037 rows=10 loops=1)
-        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid)
+  ->  Result  (cost=0.44..16.49 rows=1 width=145) (actual time=0.137..0.153 rows=10 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid)
         Buffers: shared hit=5
-        ->  Nested Loop  (cost=0.44..16.49 rows=1 width=145) (actual time=0.025..0.030 rows=10 loops=1)
+        ->  Nested Loop  (cost=0.44..16.49 rows=1 width=145) (actual time=0.122..0.134 rows=10 loops=1)
               Buffers: shared hit=5
-              ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.004..0.005 rows=1 loops=1)
-                    Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (key = 'ticket'::text))
+              ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.014..0.016 rows=1 loops=1)
+                    Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (key = 'ticket'::text))
                     Buffers: shared hit=2
-              ->  Index Scan using app_trigger_pkey on app_trigger t  (cost=0.28..8.30 rows=1 width=177) (actual time=0.019..0.021 rows=10 loops=1)
-                    Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.created'::text))
+              ->  Index Scan using app_trigger_pkey on app_trigger t  (cost=0.28..8.30 rows=1 width=177) (actual time=0.101..0.107 rows=10 loops=1)
+                    Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.created'::text))
                     Buffers: shared hit=3
 Planning:
-  Buffers: shared hit=98
-Planning Time: 0.374 ms
-Execution Time: 0.080 ms
+  Buffers: shared hit=104
+Planning Time: 1.170 ms
+Execution Time: 0.293 ms
 
 == lookup, no handler for the event
-Sort  (cost=16.50..16.51 rows=1 width=145) (actual time=0.037..0.038 rows=0 loops=1)
+Sort  (cost=16.50..16.51 rows=1 width=145) (actual time=0.068..0.070 rows=0 loops=1)
   Sort Key: t.installation_id, t.handler_key
   Sort Method: quicksort  Memory: 25kB
   Buffers: shared hit=4
-  ->  Result  (cost=0.44..16.49 rows=1 width=145) (actual time=0.032..0.033 rows=0 loops=1)
-        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid)
+  ->  Result  (cost=0.44..16.49 rows=1 width=145) (actual time=0.059..0.061 rows=0 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid)
         Buffers: shared hit=4
-        ->  Nested Loop  (cost=0.44..16.49 rows=1 width=145) (actual time=0.027..0.027 rows=0 loops=1)
+        ->  Nested Loop  (cost=0.44..16.49 rows=1 width=145) (actual time=0.048..0.049 rows=0 loops=1)
               Buffers: shared hit=4
-              ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.015..0.016 rows=1 loops=1)
-                    Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (key = 'ticket'::text))
+              ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.029..0.030 rows=1 loops=1)
+                    Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (key = 'ticket'::text))
                     Buffers: shared hit=2
-              ->  Index Scan using app_trigger_pkey on app_trigger t  (cost=0.28..8.30 rows=1 width=177) (actual time=0.010..0.010 rows=0 loops=1)
-                    Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.updated'::text))
+              ->  Index Scan using app_trigger_pkey on app_trigger t  (cost=0.28..8.30 rows=1 width=177) (actual time=0.016..0.016 rows=0 loops=1)
+                    Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.updated'::text))
                     Buffers: shared hit=2
-Planning Time: 0.175 ms
-Execution Time: 0.064 ms
+Planning Time: 0.366 ms
+Execution Time: 0.125 ms
 
 == lookup of fallback (b)
-Result  (cost=12.50..12.51 rows=1 width=1) (actual time=0.069..0.070 rows=1 loops=1)
+Result  (cost=12.50..12.51 rows=1 width=1) (actual time=0.116..0.118 rows=1 loops=1)
   Buffers: shared hit=5
   InitPlan 1 (returns $1)
-    ->  Result  (cost=0.44..12.50 rows=1 width=0) (actual time=0.067..0.068 rows=1 loops=1)
-          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid)
+    ->  Result  (cost=0.44..12.50 rows=1 width=0) (actual time=0.112..0.113 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid)
           Buffers: shared hit=5
-          ->  Nested Loop  (cost=0.44..12.50 rows=1 width=0) (actual time=0.061..0.061 rows=1 loops=1)
+          ->  Nested Loop  (cost=0.44..12.50 rows=1 width=0) (actual time=0.098..0.099 rows=1 loops=1)
                 Buffers: shared hit=5
-                ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.021..0.021 rows=1 loops=1)
-                      Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (key = 'ticket'::text))
+                ->  Index Scan using entity_definitions_key_key on entity_definitions e  (cost=0.15..8.17 rows=1 width=32) (actual time=0.031..0.031 rows=1 loops=1)
+                      Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (key = 'ticket'::text))
                       Buffers: shared hit=2
-                ->  Index Only Scan using app_trigger_pkey on app_trigger t  (cost=0.28..4.30 rows=1 width=32) (actual time=0.037..0.037 rows=1 loops=1)
-                      Index Cond: ((tenant_id = '5f4a5d78-0547-4c0f-8671-1f948bec9c26'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.created'::text))
+                ->  Index Only Scan using app_trigger_pkey on app_trigger t  (cost=0.28..4.30 rows=1 width=32) (actual time=0.064..0.065 rows=1 loops=1)
+                      Index Cond: ((tenant_id = '72d3379d-8f2d-4e2f-9fc2-2b3bc4763195'::uuid) AND (entity_definition_id = e.id) AND (event = 'record.created'::text))
                       Heap Fetches: 0
                       Buffers: shared hit=3
-Planning Time: 0.262 ms
-Execution Time: 0.106 ms
+Planning Time: 0.417 ms
+Execution Time: 0.234 ms
 
 == each: claim
-Insert on app_execution  (cost=0.00..0.01 rows=1 width=288) (actual time=0.232..0.233 rows=1 loops=1)
+Insert on app_execution  (cost=0.00..0.01 rows=1 width=288) (actual time=0.479..0.482 rows=1 loops=1)
   Conflict Resolution: NOTHING
   Conflict Arbiter Indexes: app_execution_event_claim
   Tuples Inserted: 1
   Conflicting Tuples: 0
   Buffers: shared hit=25
-  ->  Result  (cost=0.00..0.01 rows=1 width=288) (actual time=0.003..0.004 rows=1 loops=1)
+  ->  Result  (cost=0.00..0.01 rows=1 width=288) (actual time=0.006..0.007 rows=1 loops=1)
 Planning:
   Buffers: shared hit=67
-Planning Time: 0.177 ms
-Execution Time: 0.306 ms
+Planning Time: 0.309 ms
+Execution Time: 0.644 ms
 
 == each: outbox row
-Insert on outbox  (cost=0.00..0.01 rows=0 width=0) (actual time=0.862..0.863 rows=0 loops=1)
+Insert on outbox  (cost=0.00..0.01 rows=0 width=0) (actual time=1.232..1.233 rows=0 loops=1)
   Buffers: shared hit=93 dirtied=9 written=5
-  ->  Result  (cost=0.00..0.01 rows=1 width=288) (actual time=0.003..0.005 rows=1 loops=1)
+  ->  Result  (cost=0.00..0.01 rows=1 width=288) (actual time=0.004..0.006 rows=1 loops=1)
 Planning:
   Buffers: shared hit=3
-Planning Time: 0.142 ms
-Execution Time: 0.896 ms
+Planning Time: 0.193 ms
+Execution Time: 1.285 ms
 
 == fallback (a), 10 handlers
-Insert on outbox  (cost=0.16..0.56 rows=0 width=0) (actual time=1.274..1.275 rows=0 loops=1)
+Insert on outbox  (cost=0.16..0.56 rows=0 width=0) (actual time=1.815..1.817 rows=0 loops=1)
   Buffers: shared hit=195
   CTE x
-    ->  Insert on app_execution  (cost=0.01..0.16 rows=10 width=288) (actual time=0.441..0.886 rows=10 loops=1)
+    ->  Insert on app_execution  (cost=0.01..0.16 rows=10 width=288) (actual time=0.621..1.345 rows=10 loops=1)
           Conflict Resolution: NOTHING
           Conflict Arbiter Indexes: app_execution_event_claim
           Tuples Inserted: 10
           Conflicting Tuples: 0
           Buffers: shared hit=141
-          ->  Function Scan on h  (cost=0.01..0.16 rows=10 width=288) (actual time=0.032..0.048 rows=10 loops=1)
-  ->  CTE Scan on x  (cost=0.00..0.40 rows=10 width=288) (actual time=0.453..0.931 rows=10 loops=1)
+          ->  Function Scan on h  (cost=0.01..0.16 rows=10 width=288) (actual time=0.221..0.240 rows=10 loops=1)
+  ->  CTE Scan on x  (cost=0.00..0.40 rows=10 width=288) (actual time=0.634..1.402 rows=10 loops=1)
         Buffers: shared hit=141
-Planning Time: 0.260 ms
-Execution Time: 1.381 ms
+Planning Time: 0.438 ms
+Execution Time: 2.002 ms
 
 == fallback (b)
-Insert on outbox  (cost=0.00..0.02 rows=0 width=0) (actual time=0.437..0.438 rows=0 loops=1)
+Insert on outbox  (cost=0.00..0.02 rows=0 width=0) (actual time=0.528..0.529 rows=0 loops=1)
   Buffers: shared hit=6
-  ->  Result  (cost=0.00..0.02 rows=1 width=288) (actual time=0.013..0.014 rows=1 loops=1)
-Planning Time: 0.141 ms
-Execution Time: 0.476 ms
+  ->  Result  (cost=0.00..0.02 rows=1 width=288) (actual time=0.014..0.016 rows=1 loops=1)
+Planning Time: 0.217 ms
+Execution Time: 0.579 ms
 

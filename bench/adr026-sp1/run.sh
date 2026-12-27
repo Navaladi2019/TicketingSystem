@@ -1,8 +1,8 @@
 #!/bin/sh
 # SP-1 of ADR-026 (TICK-1748): what apps add to saving a ticket. Method: README.md.
 #   sh bench/adr026-sp1/run.sh build    patched source, test binary and relay images, no database
-#   sh bench/adr026-sp1/run.sh check    correctness tests, and every state with 16
-#                                       saves and no timing, on a small seed
+#   sh bench/adr026-sp1/run.sh check    correctness tests, every state with 16
+#                                       untimed saves, short trial pairs, on a small seed
 #   sh bench/adr026-sp1/run.sh slot     THE MEASUREMENT. Only in a CPU slot from the owner
 #   sh bench/adr026-sp1/run.sh report DIR   tables from the raw output
 # Env: NAVA_PERF_SECONDS (60) and NAVA_SP1_ROUNDS (5, the least) per state,
@@ -71,7 +71,7 @@ check)
     NAVA_SP1_TENANTS=1000 NAVA_SP1_ROWS=20000 NAVA_SP1_BIG=2000
     export NAVA_SP1_OUT GOMAXPROCS NAVA_SP1_DRY NAVA_PERF_SMALL_TENANTS NAVA_PERF_LARGE_RECORDS NAVA_PERF_LARGE_USERS \
         NAVA_SP1_TENANTS NAVA_SP1_ROWS NAVA_SP1_BIG
-    harness 40m '^TestSP1(Correct)?$'
+    harness 40m '^TestSP1(Order|Correct)?$'
     ;;
 slot)
     [ "${NAVA_SP1_SLOT:-}" = 1 ] || { echo "needs a CPU slot from the owner; then set NAVA_SP1_SLOT=1" >&2; exit 1; }

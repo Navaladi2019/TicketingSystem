@@ -8,7 +8,7 @@
 
 27 December 2026, PostgreSQL 16.10 in Docker, limited to 3 CPUs, `fsync` off, a 16-CPU Windows host shared with other work. **These are counts and plans, not speeds.**
 
-### The three correctness checks pass
+### The correctness checks pass
 
 Raw output: [`harness-check/tests.txt`](harness-check/tests.txt).
 
@@ -16,6 +16,7 @@ Raw output: [`harness-check/tests.txt`](harness-check/tests.txt).
 |---|---|
 | 1, 3 and 10 matching handlers give exactly that many executions and outbox rows, for create and update, `gaps` and `gapless`, each shape | Pass |
 | A save that fails at COMMIT leaves no execution, outbox row or changed record | Pass |
+| With 1 of 10 handlers already claimed for the same record and origin, 9 executions and 9 outbox rows are added, one statement each and fallback (a) (D17) | Pass |
 | As `nava_app`, another tenant's handlers never match, even when they name this tenant's own ticket type | Pass |
 
 The tests can fail. Broken on purpose, they gave:
@@ -25,6 +26,9 @@ The tests can fail. Broken on purpose, they gave:
 | `when` ignored | `10 executions, 10 outbox rows, 0 match rows; want none` |
 | One outbox row dropped | `10 executions, 9 outbox rows, 0 match rows; want 10, 10, 0` |
 | Tenant predicate and row-level security both removed | `40 rows booked, want none` |
+| The outbox row written although the handler was already claimed, in each shape | `added 9 executions, 10 outbox rows, 0 match rows; want 9, 9, 0` |
+| A pair that never switches | `blocks ABBAABBA, 0 failed saves, 50 executions; want ABBAABBA, 0, 105` |
+| The same order in every round | `today follows "1 outbox row (b)" in two counted rounds` |
 
 The rollback check wasn't broken on purpose. It has a control instead: the same save without the forced failure does write its rows.
 
@@ -54,6 +58,14 @@ Large tenant, 20 tenants, 20,000 executions, 16 saves per state, 1 client. All 3
 
 20 waiting rows of one tenant all started in Temporal ([`harness-check/relay-20-rows.jsonl`](harness-check/relay-20-rows.jsonl)). That proves the wiring; 20 rows are too few for a rate.
 
+### Pairs and rounds
+
+The check also ran the 6 pairs with 8 blocks of 0.2 s and 2 clients, and one round of 0.2 s in each of the 19 states ([`harness-check/trial-report.md`](harness-check/trial-report.md)). This shows only that switching, cleanup and report work. **None of its times is a result:** a pair had about 60 saves on a busy machine, and today differed from itself by up to 42 ms.
+
+- **Switching:** a test runs a pair whose second handler books one execution per save. The executions equal the saves of that handler's blocks, and the blocks ran in the order A B B A A B B A.
+- **Order:** in the counted rounds, today follows a different state each time.
+- **Verdicts:** on made-up numbers with drift, 0 ms added reads "pass", 3 ms "miss" and 1 ms "not resolved".
+
 ## What differs from RFC-052
 
 - **`app_trigger` has one more column, `app_id`.** `app_execution.app_id` must be filled by the save. Without the column, the lookup must also join `app_installation`.
@@ -61,12 +73,12 @@ Large tenant, 20 tenants, 20,000 executions, 16 saves per state, 1 client. All 3
 
 ## Fallback (b) on the worker's side, not measured
 
-The save writes one outbox row with the record's id and version. The worker then reads the handlers, evaluates `when`, and inserts the executions and their outbox rows. That has three costs:
+**(b) departs from D6.** D6 says that the record's own transaction checks for a match. In (b) that transaction only asks whether the type has any handler for the event, and writes one outbox row with the record's id and version. The match on `when` and `fields` moves to the worker, which then inserts the executions and their outbox rows.
 
-- **It needs the values as of that save.** The record may have changed since. The worker would have to rebuild that version and its changed fields from the audit log, using the version in `target_seq`.
+- **The worker must compare two versions.** The record may have changed again before the worker runs. So it needs the values at the version in `target_seq` and those of the version before it, not the current ones. The outbox row names the record and the version, which is enough to find both.
 - **It sees the handlers of a later moment.** An app installed or removed between the save and the match changes what runs.
-- **Every save of a type with any handler starts one more piece of work**, even if no `when` is true, and each execution starts one relay pass later.
+- **Every save of a type with any handler starts one more piece of work,** even if no `when` is true. Each execution starts one relay pass later.
 
 ## Still to come from the slot
 
-p50, p95 and p99 per state, the relay's rows a second for one tenant, the highest number of handlers that passes, one recommendation, and the SP-1 rows in [`docs/budgets.md`](../../../../budgets.md).
+The p95 difference of 0 handlers with its interval, p50, p95 and p99 per state, the relay's rows a second for one tenant, the highest number of handlers that passes, one recommendation, and the SP-1 rows in [`docs/budgets.md`](../../../../budgets.md).
