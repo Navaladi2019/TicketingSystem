@@ -54,6 +54,7 @@ ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_version
 ALTER TABLE acl_versions DISABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions DISABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
 
@@ -422,6 +423,12 @@ INSERT INTO rfv_bool (tenant_id, field_id, record_id, ord, value) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0a000000-0000-4000-8000-0000000000a1', 0, true),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0b000000-0000-4000-8000-0000000000b1', 0, false);
 
+-- TICK-1644 (ADR-019-A3): one version of the ticket type's action document in
+-- tenant A and two in tenant B.
+INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256, published_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000006a1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 2, '{"actions": {"b": {}}}', sha256('{"actions": {"b": {}}}'), '0b000000-0000-4000-8000-0000000003b1');
 -- Comments and links (S12 P3-50, TICK-902). Tenant B comments on and links
 -- its own record whose id is tenant A's record a1, so a lookup by record id
 -- alone reaches tenant B's rows.
@@ -447,6 +454,7 @@ ALTER TABLE acl_versions ENABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE entity_definition_versions ENABLE TRIGGER entity_definition_versions_audit_commit_check;
 ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions ENABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
 COMMIT;

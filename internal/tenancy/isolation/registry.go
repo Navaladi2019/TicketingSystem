@@ -609,6 +609,27 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("access_change_request: the worker reads tenant B's change request", "nava_worker", Denied,
 			"SELECT state FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// TICK-1644 (ADR-019-A3 A3-T1, A3-T2): a type's action document, and the
+		// version a workflow is pinned to. Writes are Denied probes, always
+		// rolled back.
+		sql("entity_action_versions: read tenant B's action documents", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM entity_action_versions WHERE tenant_id = $1", TenantB),
+		sql("entity_action_versions: the worker reads every tenant's action documents", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM entity_action_versions"),
+		sql("entity_action_versions: tenant A publishes for tenant B", "nava_app", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, $2, 3, '{}', sha256('{}'))", TenantB, EntityDefinitionB1),
+		// CI-10: tenant A's tenant_id with tenant B's type; refused by the
+		// composite foreign key (class 23).
+		sql("entity_action_versions: tenant A publishes for tenant B's type", "nava_app", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, $2, 3, '{}', sha256('{}'))", TenantA, EntityDefinitionB1),
+		sql("entity_action_versions: tenant A rewrites tenant B's document", "nava_app", Denied,
+			"UPDATE entity_action_versions SET doc = '{}', doc_sha256 = sha256('{}') WHERE tenant_id = $1", TenantB),
+		sql("entity_action_versions: the worker publishes", "nava_worker", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, '0a000000-0000-4000-8000-0000000006a1', 2, '{}', sha256('{}'))", TenantA),
+		// Version 2 exists only for tenant B's type.
+		sql("workflow_definition_versions: tenant A pins a workflow to tenant B's action document", "nava_app", Denied,
+			"INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id, action_version) "+
+				"VALUES ($1, $2, '0d000000-0000-4000-8000-0000000009d3', 2, '{}', sha256('{}'), '{}', 'record.created', '0a000000-0000-4000-8000-0000000006a1', 2)", TenantA, NewID),
 		// TICK-1575 (ADR-019 D11): the date-sweep tables. Writes are Denied
 		// probes, always rolled back: 0 rows, or 42501 from RLS WITH CHECK.
 		sql("date_sweep_head: read tenant B's chain head", "nava_app", OwnRowsOnly,

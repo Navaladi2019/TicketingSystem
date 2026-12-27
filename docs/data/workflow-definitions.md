@@ -38,6 +38,7 @@ erDiagram
         text trigger_on "record.created | record.updated"
         uuid trigger_entity_definition_id FK
         uuid published_by FK
+        int action_version FK "the pin, NULL = none (TICK-1644)"
     }
     workflow_cause {
         uuid tenant_id PK
@@ -73,6 +74,7 @@ No role has DELETE on any of the three tables, and no role has UPDATE on a versi
 - **Audit.** Both definition tables are `audited` under a new subject type, `workflow_definition` (`20261113123310`/`0123320`), and P3-41's publish writes the config entry. `audit_commit_check` is attached to both by P3-41b (`20261113180000`); a fixture that needs a raw row writes its own audit entry or turns the trigger off for its own seed transaction. `workflow_cause` is exempt: it copies the causation of an outbox row whose write is already audited.
 - **No FK from `workflow_cause` to `outbox` or `workflow_ref`.** Both of those tables are purged, and a NO ACTION key would make the purge fail. `workflow_cause` has no purge yet. It should be purged with `workflow_ref` (30 days after close); that task is open.
 - **`step_ids` is `jsonb`, `CHECK (jsonb_typeof = 'object')`.** It is read whole and never hashed. Validating its contents (UUIDv4 values) stays in `AssignStepIDs` (P3-41).
+- **`action_version` (TICK-1644, ADR-019-A3).** The version of the trigger type's action document that this workflow version is pinned to. It is empty on every version published before `20261227110000`, and nothing sets it in S80. Its foreign key goes through `trigger_entity_definition_id`, so a pin can't name another type's or another tenant's document. See [entity-actions.md](entity-actions.md#the-pin).
 
 ## Evidence
 

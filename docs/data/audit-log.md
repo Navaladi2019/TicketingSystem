@@ -4,7 +4,7 @@ This document covers the [ADR-004](../adr/ADR-004-audit-log.md) data layer, with
 - Migration: `db/migrations/20261102233600_audit_log.sql`; `diff_nul_escaped` in `db/migrations/20261126150000_audit_log_diff_nul_escaped.sql` (TICK-1170). `envelope_version`, `via_client_id` in `db/migrations/20261204100000_audit_log_envelope_v2.sql` (TICK-817).
 - Grants: `db/grants.yaml`.
 - Tests: `internal/db/dbtest/audit_log_test.go`.
-- Subject-type registry: `internal/audit/subjects.go`.
+- Subject-type registry: `internal/audit/subjects/subjects.go`; actions: `audit.Actions()` in `internal/audit/entry.go`. `20261227110000` (TICK-1644) added the subject types `entity_actions` and `action_run` and the action `run`, see [entity-actions.md](entity-actions.md#audit).
 
 ```mermaid
 erDiagram

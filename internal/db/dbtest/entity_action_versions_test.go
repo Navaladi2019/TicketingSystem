@@ -361,7 +361,8 @@ func TestTICK1644UpDownUp(t *testing.T) {
 	if got := schema(); unvalidated(got) != unvalidated(old) {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	// Through the migrate job, which grants the new table's rights again.
+	if _, err := migrateFS(t, m, fsys); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(); got != upgraded {
