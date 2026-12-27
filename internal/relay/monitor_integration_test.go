@@ -305,7 +305,7 @@ func TestGaugesWithdrawnWhileTheTableIsLocked(t *testing.T) {
 }
 
 // AC: as nava_relay each query uses its index, on the data shape of
-// docs/adr/ADR-027/spikes/postgres/round-1 at a tenth of its size: 200
+// docs/adr/ADR-027/spikes/postgres/round-1 at a tenth of its size: 101
 // tenants, one with half the rows, 20,000 rows sent and 15,000 failing.
 func TestMonitorPlans(t *testing.T) {
 	e := migrated(t)
