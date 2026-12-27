@@ -137,7 +137,7 @@
 <h2 id="turning-it-off">Turning it off</h2>
 <ul>
 <li><strong>One tenant:</strong> the administrator sets <code>enabled</code> to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for switching a customer company or a sign-in method off and on.</li>
-<li><strong>After a leak:</strong> disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.</li>
+<li><strong>After a leak:</strong> disabling a person or blocking a domain deletes their sessions. To keep one person out, disable the person: someone whose address changes can leave a blocked domain (<a href="../adr/adr-017-e5.html">E5</a>, once built). To sign everyone out for good, change the session key; this affects all tenants.</li>
 <li><strong>Everyone:</strong> unset <code>NAVA_PORTAL_DOMAIN</code> on <code>nava-core</code> and stop <code>nava-portal</code>.</li>
 </ul>
 </article>

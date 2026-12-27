@@ -1892,9 +1892,18 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1836-01 (a changed mail domain counts only from the next accepted company sign-in)</td>
 <td>🟡 Low†</td>
 <td>ADR-017-E5 RR18. A session opened before then still counts under the old domain, so cutting off the new one doesn't end it. It lasts at most 8 hours and never crosses tenants. Control: disable the person.</td>
-<td>Proposed (ADR-017-E5, 2026-12-27)</td>
+<td>Accepted (ADR-017-E5, 2026-12-27)</td>
 <td>Solution Architect</td>
 <td>A customer needs less than 8 hours (with RR1)</td>
+<td><a href="../../../docs/adr/ADR-017-E5-current-mail-domain.md#risks-accepted">ADR-017-E5 Risks accepted</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1836-02 (someone who can edit their own address can leave a blocked or switched-off mail domain)</td>
+<td>🟡 Low†</td>
+<td>ADR-017-E5 RR19. Only on the tenant's own connection, whose sign-in system decides the address. It never crosses tenants. Control: disable the person, or stop people editing their address in that system.</td>
+<td>Accepted (ADR-017-E5, 2026-12-27)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant's own connection lets people edit their address</td>
 <td><a href="../../../docs/adr/ADR-017-E5-current-mail-domain.md#risks-accepted">ADR-017-E5 Risks accepted</a></td>
 </tr>
 <tr>
