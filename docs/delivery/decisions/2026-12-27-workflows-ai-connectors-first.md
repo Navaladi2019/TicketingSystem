@@ -15,11 +15,11 @@
 
 - **Limits:** at most three of these stories are open at once. S38 and S81 both change the workflow engine, so they are never open together. The rule in `docs/delivery/branching-strategy.md`, "Story independence", stays.
 - **Paused:**
-  - S72 (TICK-1507, guest tickets). TICK-1724, TICK-1725 and the first PR of TICK-1726 are finished and merged; nothing new starts. Its story branch stays.
+  - S72 (TICK-1507, guest tickets). TICK-1724, TICK-1725 and the first PR of TICK-1726 will still be finished and merged; nothing new starts. Its story branch stays.
   - S104 (TICK-1802, encrypted database connections). TICK-1806 is merged; nothing new starts.
   - Every other story that isn't in the table, S34 and S35 (webhooks and email, PLAN-012) included.
 - **Still finished:** S103 (TICK-1801), open PRs that only need CI or a merge, CI fixes, and the security work on TICK-1835, TICK-1836 and TICK-1869.
-- **S80 beside S36 and S85** (compared on 2026-12-27): they share the list files of "Story independence", and expected lists in the database tests (`internal/db/dbtest`), which must follow those files. The Technical Lead treats these test lists the same way: each story adds its own entries only. S80 calls the outbox and the workflow start code that S36 changes, but doesn't edit it.
+- **S80 beside S36 and S85** (compared on 2026-12-27): they share the list files of "Story independence", and the expected lists in database tests that repeat them. **CTO ruling, 2026-12-27:** those test lists may be shared. Each story adds its own entries, and a merge conflict keeps every side's. Removing or changing another story's entry, or loosening a check, needs a CTO ruling. Test logic isn't covered. The rule is now in the "Story independence" table. S80 calls the outbox and the workflow start code that S36 changes, but doesn't edit it.
 - **S80 and S85 both replace the whole list in `audit_log_subject_type_check`.** Git shows no conflict. The story that merges second writes the union of both lists into its migration.
 - **Cost accepted:** guest tickets, encrypted database connections, webhooks and inbound email come later. S72's branch falls behind `main`: when it resumes, it first takes `main`, and its migration `20261227030000` needs a new number, because S85 uses the same one.
 - **New gaps** wait in `backlog` until they are planned: TICK-1871 (AI step in the workflow builder), TICK-1872 (admin screens for AI models, connectors and AI runs), TICK-1873 (fields locked by status).
