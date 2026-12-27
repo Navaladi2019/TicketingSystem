@@ -15,6 +15,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter"
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter/catalog"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
@@ -143,6 +144,10 @@ func (h *handlers) PutAdapter(ctx context.Context, req api.PutAdapterRequestObje
 	var resp adapterResponse
 	var tenant uuid.UUID
 	err := h.asAdminPerson(ctx, func(tx pgx.Tx, p identity.Principal) error {
+		// Put checks this too; here it comes before the body is read.
+		if err := catalog.RefuseHostApp(ctx); err != nil {
+			return err
+		}
 		tenant = p.TenantID
 		in, perr := parseAdapter(rawBody(req.Body))
 		if perr != nil {
@@ -231,8 +236,11 @@ func adapterError(err error) error {
 		}
 		return &problemError{problem.AdapterConfigInvalid, fields, err}
 	}
+	if secret, ok := errors.AsType[*audit.ErrSecretInDiff](err); ok {
+		return &problemError{problem.AdapterConfigInvalid, []problem.FieldError{invalid(string(secret.Path), "secret")}, errors.New("a value looks like a secret")}
+	}
 	switch {
-	case errors.Is(err, authz.ErrForbidden):
+	case errors.Is(err, authz.ErrForbidden), errors.Is(err, catalog.ErrHostApp):
 		return &problemError{problem.Forbidden, nil, err}
 	case errors.Is(err, errAdapterIfMatch):
 		return &problemError{problem.IfMatchRequired, nil, err}

@@ -23,12 +23,14 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/adapter"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	dbcatalog "github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/roles"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -434,6 +436,41 @@ func TestStore(t *testing.T) {
 			var ce *ConfigError
 			if _, err := change(t, tenant, true, 1, `{"note":"`+note+`"}`, 0); !errors.As(err, &ce) || ce.Fields[0].Rule != "storage" {
 				t.Errorf("a note of %d bytes: %v, want a ConfigError", len(note), err)
+			}
+		}
+		s.wantWrites(t, tenant, 0, "")
+	})
+
+	// The audit log refuses the value, so the change is not stored either. The
+	// route turns the path into the pointer of a 422 (TestAdapterErrorNamesASecret).
+	t.Run("put refuses a value that looks like a credential", func(t *testing.T) {
+		tenant := s.tenant(t)
+		var secret *audit.ErrSecretInDiff
+		if _, err := change(t, tenant, true, 1, `{"note":"https://user:pass@example.test"}`, 0); !errors.As(err, &secret) || string(secret.Path) != "/config/note" {
+			t.Errorf("first change: %v, want ErrSecretInDiff at /config/note", err)
+		}
+		s.wantWrites(t, tenant, 0, "")
+		if _, err := change(t, tenant, true, 1, `{}`, 0); err != nil {
+			t.Fatal(err)
+		}
+		secret = nil
+		if _, err := change(t, tenant, true, 1, `{"note":"https://user:pass@example.test"}`, 1); !errors.As(err, &secret) || string(secret.Path) != "/config/note" {
+			t.Errorf("later change: %v, want ErrSecretInDiff at /config/note", err)
+		}
+		s.wantWrites(t, tenant, 1, "update 1")
+	})
+
+	t.Run("Put is refused through a host app", func(t *testing.T) {
+		tenant := s.tenant(t)
+		ctx := embedding.WithClient(t.Context(), embedding.Client{ClientID: "some-host", Share: 1})
+		for _, on := range []bool{true, false} {
+			err := in(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+				_, err := Put(ctx, tx, PutInput{Key: "webhook.generic", Enabled: on, Pin: adapter.Pin{Version: 1, Config: json.RawMessage(`{}`)},
+					Match: func(v int64) bool { return v == 0 }, By: tenant})
+				return err
+			})
+			if !errors.Is(err, ErrHostApp) {
+				t.Errorf("enabled %v: %v, want ErrHostApp", on, err)
 			}
 		}
 		s.wantWrites(t, tenant, 0, "")

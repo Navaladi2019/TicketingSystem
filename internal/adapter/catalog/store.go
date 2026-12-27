@@ -17,6 +17,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -33,6 +34,9 @@ var (
 	ErrDisabled = errors.New("catalog: connector is disabled")
 	// ErrVersionUnsupported means the catalogue lacks the connector's version.
 	ErrVersionUnsupported = errors.New("catalog: connector version is not supported")
+	// ErrHostApp means the request came through a host app, which may not change
+	// a connector.
+	ErrHostApp = errors.New("catalog: a host app may not change a connector")
 	// ErrNoActor means a write has no principal to name in its audit entry.
 	ErrNoActor = errors.New("catalog: write needs a principal")
 )
@@ -319,14 +323,28 @@ func (in PutInput) check(all []adapter.Descriptor) error {
 	return checkConfig(d, in.Pin.Config)
 }
 
+// RefuseHostApp returns ErrHostApp when the request came through a host app of
+// any kind. A script on a host app's page can copy the signed-in admin's token,
+// and a changed connector outlasts that token (ADR-012-E7, AR-TICK-792-01).
+func RefuseHostApp(ctx context.Context) error {
+	if _, embedded := embedding.FromContext(ctx); embedded {
+		return ErrHostApp
+	}
+	return nil
+}
+
 // Put stores the change with its audit entry: enable or disable when the
 // connector's effective state changes, otherwise update. An unchanged setting
-// still gets a new version. It returns what Check returns, or a *ConflictError.
+// still gets a new version. It returns what RefuseHostApp and Check return, or a
+// *ConflictError.
 func Put(ctx context.Context, tx pgx.Tx, in PutInput) (Setting, error) {
 	return put(ctx, tx, descriptors(), in)
 }
 
 func put(ctx context.Context, tx pgx.Tx, all []adapter.Descriptor, in PutInput) (Setting, error) {
+	if err := RefuseHostApp(ctx); err != nil {
+		return Setting{}, err
+	}
 	if err := in.check(all); err != nil {
 		return Setting{}, err
 	}

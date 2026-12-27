@@ -84,9 +84,27 @@ func (d Descriptor) Validate() error {
 	}
 	if err := validateConfigSchema(d.ConfigSchema); err != nil {
 		errs = append(errs, fmt.Errorf("config schema: %w", err))
+	} else if err := d.checkDefault(); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("connector %q version %d: %w", d.Key, d.Version, err)
+	}
+	return nil
+}
+
+// checkDefault refuses a connector that is on by default and does not accept the
+// configuration {}, which a tenant uses until an admin changes it.
+func (d Descriptor) checkDefault() error {
+	if !d.DefaultEnabled {
+		return nil
+	}
+	schema, err := CompileSchema(d.ConfigSchema)
+	if err != nil {
+		return err
+	}
+	if err := schema.Validate(map[string]any{}); err != nil {
+		return fmt.Errorf("on by default, but its config schema refuses {}: %w", err)
 	}
 	return nil
 }

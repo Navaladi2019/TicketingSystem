@@ -144,6 +144,8 @@ The exact text is in the task that produces it; this table says who relies on it
 | **D-23-13** | **The pepper is a file** (`NAVA_INBOUND_FINGERPRINT_PEPPER_FILE`), as RFC-049 §4 says. TICK-1318 had an environment variable. It arrives in S85, because D7 needs it first. |
 | **D-23-14** | **No grooming meeting** (as D-12-9, D-22-8): three reviewers checked the design and its tests twice. The comprehension check ran on both stories (no blockers; unclear terms are now explained). The readiness check ran on P23-01 and found three blockers, all answered in its body. The other tasks get theirs before their story is released. |
 
+**Open point, for the first task that removes a whole connector** (review of TICK-1667): `nava-db precheck` tells the operator to move each tenant to another version. When the connector itself is gone, there is no such version, and no route deletes the `tenant_adapter` row. That task has to answer how the rows go.
+
 ## Files
 
 | Story | Files and packages |

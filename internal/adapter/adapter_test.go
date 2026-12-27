@@ -83,6 +83,21 @@ func TestDescriptorValidateRefuses(t *testing.T) {
 	}
 }
 
+// Without a row a tenant uses the configuration {}, so a connector that is on by
+// default must accept it. One that is off needs a change first, with a
+// configuration of its own.
+func TestDescriptorOnByDefaultAcceptsEmptyConfig(t *testing.T) {
+	d := valid()
+	d.ConfigSchema = json.RawMessage(`{` + dialect + `"type":"object","required":["site"],"properties":{"site":{"type":"string"}},"additionalProperties":false}`)
+	if err := d.Validate(); err != nil {
+		t.Errorf("off by default: %v", err)
+	}
+	d.DefaultEnabled = true
+	if err := d.Validate(); err == nil || !strings.Contains(err.Error(), "on by default") {
+		t.Errorf("on by default: error = %v, want a refusal", err)
+	}
+}
+
 // A validator that fell back to an older draft would ignore prefixItems.
 func TestCompileSchemaIs2020(t *testing.T) {
 	s, err := adapter.CompileSchema(json.RawMessage(`{"prefixItems":[{"type":"string"}]}`))
