@@ -51,6 +51,11 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 <code>portal_address_lookup</code>, which shows <code>nava_portal</code> the live hosts, and six for
 <code>nava_purge</code> on expired sign-in rows
 (<a href="../security/04-database.html#enforcement-point">list</a>).</p>
+<p><a href="../adr/adr-017-e5.html">ADR-017-E5</a> adds two pinned <code>UPDATE</code> policies for
+<code>nava_portal</code>: <code>principals_external_address_update</code> and
+<code>external_identity_address_update</code>. They let it save a changed address, only of
+someone who signs in through a company, and only the columns <code>email</code> and
+<code>email_domain</code> (<code>TestTICK1836PortalUpdatesCompanyAddressesOnly</code>).</p>
 <p>The <code>audit_log</code> policies are built when the migrator runs, from
 <code>db/audited-tables.yaml</code> (ADR-004 R12), so no migration file holds them. They
 appear here because this page reads a migrated database's catalogue
@@ -287,7 +292,7 @@ partition, queried directly, admits no runtime role.</p>
 <td>true</td>
 <td><code>tenant_id</code></td>
 <td><code>external_identity_delete</code> DELETE (nava_erasure), <code>external_identity_insert</code> INSERT (nava_portal), <code>external_identity_select</code> SELECT (nava_app, nava_erasure, nava_onboard, nava_portal), <code>external_identity_update</code> UPDATE (nava_app)</td>
-<td>0</td>
+<td>1</td>
 </tr>
 <tr>
 <td><code>external_invitation</code></td>
@@ -449,7 +454,7 @@ partition, queried directly, admits no runtime role.</p>
 <td>true</td>
 <td><code>tenant_id</code></td>
 <td><code>principals_select</code> SELECT (nava_app, nava_worker)</td>
-<td>6</td>
+<td>7</td>
 </tr>
 <tr>
 <td><code>record_counters</code></td>
@@ -1046,6 +1051,16 @@ partition, queried directly, admits no runtime role.</p>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
 </tr>
 <tr>
+<td><code>external_identity</code></td>
+<td><code>external_identity_address_update</code></td>
+<td>pinned</td>
+<td>permissive</td>
+<td>UPDATE</td>
+<td><code>nava_portal</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (method = &#x27;oidc&#x27;::text))</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (method = &#x27;oidc&#x27;::text))</code></td>
+</tr>
+<tr>
 <td><code>group_members</code></td>
 <td><code>group_members_insert</code></td>
 <td>pinned</td>
@@ -1134,6 +1149,16 @@ partition, queried directly, admits no runtime role.</p>
 <td><code>nava_onboard</code></td>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
+</tr>
+<tr>
+<td><code>principals</code></td>
+<td><code>principals_external_address_update</code></td>
+<td>pinned</td>
+<td>permissive</td>
+<td>UPDATE</td>
+<td><code>nava_portal</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (kind = &#x27;external&#x27;::text) AND (EXISTS ( SELECT 1    FROM external_identity i   WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = &#x27;oidc&#x27;::text)))))</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (kind = &#x27;external&#x27;::text) AND (EXISTS ( SELECT 1    FROM external_identity i   WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = &#x27;oidc&#x27;::text)))))</code></td>
 </tr>
 <tr>
 <td><code>principals</code></td>
@@ -1371,7 +1396,7 @@ partition, queried directly, admits no runtime role.</p>
 <h3>ADR ADR-017-E2</h3><ul><li><a href="../adr/adr-017-e2.html">ADR-017-E2: clean-up, audit and the admin screen</a></li><li><a href="../adr/adr-017-e3.html">ADR-017-E3: the steps of company sign-in</a></li><li><a href="../adr/adr-017-e4.html">ADR-017-E4: which ticket a guest&#x27;s code opens</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../operations/support-portal.html">Run the support page</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code, company and session</a></li><li><a href="../stories/s70.html">S70: Customers sign in on a support page with an emailed code</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li></ul>
 <h3>ADR ADR-018</h3><ul><li><a href="../adr/adr-001-e3.html">ADR-001-E3: the onboarding role reads its own tenant row</a></li><li><a href="../adr/adr-001.html">ADR-001: Platform blueprint</a></li><li><a href="../adr/adr-004-a3.html">ADR-004-A3: a platform audit log tenants can never read</a></li><li><a href="../adr/adr-016.html">ADR-016: operator tenant management</a></li><li><a href="../adr/adr-018-e1.html">ADR-018-E1: finding a tenant&#x27;s Keycloak organization by name and domain</a></li><li><a href="../adr/adr-018.html">ADR-018: cancelling a failed setup</a></li><li><a href="../adr/adr-022.html">ADR-022: removing a tenant and its data</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../operations/cancel-setup.html">Cancel a failed setup</a></li><li><a href="../operations/finish-stuck-setups.html">Upgrade: finish stuck setups</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../stories/s75.html">S75: Cancel a customer setup that failed halfway</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../tour/01-onboard-a-tenant.html">1. Onboard a tenant</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ c060f54db5d1 (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 8f28f91288aa (2026-12-27)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

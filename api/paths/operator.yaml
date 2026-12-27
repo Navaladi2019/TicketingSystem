@@ -885,7 +885,8 @@ paths:
         Turning on `sso_only` ends the emailed-code sessions at that
         company's domains. The body names the tenant; a connection that is
         not its own is 404. Check order: 403, 428, 422
-        `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409
+        `invalid_external_connection`, 404, 412, 422 `shared_issuer` (only
+        when the document leaves the connection enabled), 409
         `connection_in_use`, `connection_exists`,
         `connection_already_enabled`. One audit entry; an unchanged
         document writes nothing.

@@ -144,7 +144,7 @@ func TestTICK1836AddressUpdateDown(t *testing.T) {
 	}
 	updates := func() string {
 		return queryString(t, super, `SELECT coalesce(string_agg(policyname, ' ' ORDER BY policyname COLLATE "C"), '') FROM pg_policies
-			WHERE schemaname = 'public' AND policyname LIKE '%\_address\_update'`)
+			WHERE schemaname = 'public' AND policyname IN ('external_identity_address_update', 'principals_external_address_update')`)
 	}
 	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), db.Migrations(),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
