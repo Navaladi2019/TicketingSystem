@@ -1,5 +1,16 @@
 // Run only by e2e/guards-close.spec.ts, which reads each result.
-import { test, type Guard } from "./fixture.ts"
+import { test as guarded, type Guard } from "./fixture.ts"
+
+/** Automatic, so it is set up before the guard and cleaned up after it: the line marks the end of the guard's clean-up. */
+const test = guarded.extend<{ clock: void }>({
+  clock: [
+    async ({}, use) => {
+      await use()
+      console.log(`guard-ended=${Date.now()}`)
+    },
+    { auto: true },
+  ],
+})
 
 const ORIGIN = "http://console.test"
 

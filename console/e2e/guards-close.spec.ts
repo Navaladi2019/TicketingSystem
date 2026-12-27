@@ -11,8 +11,6 @@ import type { Har } from "./guards/har.ts"
 
 interface Result {
   status: string
-  startTime: string
-  duration: number
   errors: { message?: string }[]
   stdout: { text?: string }[]
   attachments: { name: string; path?: string }[]
@@ -44,10 +42,11 @@ test("a context that never closes fails its test in 15 to 20 s and says so; a no
     const hung = get("close never finishes")
     expect(hung.status).not.toBe("passed")
     expect(errors("close never finishes")).toContain("the browser didn't close")
-    expect(errors("close never finishes")).toContain("test: close-inner.ts › close never finishes")
+    expect(errors("close never finishes")).toContain("test: close never finishes.")
     expect(errors("close never finishes")).toContain("CI-C1's check of the network recording (HAR) didn't run")
-    const started = Number(/close-started=(\d+)/.exec(hung.stdout.map((s) => s.text ?? "").join(""))![1])
-    const took = Date.parse(hung.startTime) + hung.duration - started
+    const out = hung.stdout.map((s) => s.text ?? "").join("")
+    const at = (mark: string) => Number(new RegExp(`${mark}=(\\d+)`).exec(out)![1])
+    const took = at("guard-ended") - at("close-started")
     expect(took).toBeGreaterThanOrEqual(14_900) // timer and clock rounding
     expect(took).toBeLessThan(20_000)
   })
@@ -63,6 +62,6 @@ test("a context that never closes fails its test in 15 to 20 s and says so; a no
     const har = JSON.parse(readFileSync(get("normal close").attachments.find((a) => a.name === "har")!.path!, "utf8")) as Har
     expect(har.log.entries.map((e) => e.request.url)).toContain("http://console.test/")
     expect(get("normal close, forbidden text in a network call").status).toBe("failed")
-    expect(errors("normal close, forbidden text in a network call")).toMatch(/CI-C1: .*\/api\/v1\/me.*carries "Acme Corp"/)
+    expect(errors("normal close, forbidden text in a network call")).toMatch(/CI-C1: .*\/api\/v1\/me.*carries \\"Acme Corp\\"/)
   })
 })
