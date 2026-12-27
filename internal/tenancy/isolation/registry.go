@@ -612,7 +612,7 @@ func Paths() []Path {
 		sql("tenant_secret: tenant A replaces tenant B's secret", "nava_app", Denied,
 			"UPDATE tenant_secret SET ciphertext = sha256('x'), replaced_at = now() WHERE tenant_id = $1", TenantB),
 		sql("tenant_secret: tenant A deletes tenant B's secret", "nava_app", Denied,
-			"DELETE FROM tenant_secret WHERE tenant_id = $1", TenantB),
+			"DELETE FROM tenant_secret WHERE tenant_id = $1 AND id = '0b000000-0000-4000-8000-0000000028b2'", TenantB),
 		sql("tenant_secret: tenant A stores a secret under tenant B", "nava_app", Denied,
 			"INSERT INTO tenant_secret (tenant_id, kind, version, ciphertext) VALUES ($1, 'inbound_hmac', 1, sha256('x'))", TenantB),
 		sql("tenant_secret: the worker reads tenant B's secret", "nava_worker", Denied,

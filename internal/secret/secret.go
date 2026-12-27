@@ -62,5 +62,8 @@ func (k Kind) Pair() (Pair, bool) {
 	return "", false
 }
 
+// Kinds returns every kind of secret.
+func Kinds() []Kind { return []Kind{KindInboundHMAC, KindAIModelKey} }
+
 // Ref is the id of a stored secret.
 type Ref = uuid.UUID

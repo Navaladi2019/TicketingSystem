@@ -3,8 +3,9 @@
 Scope: ADR-023 D1, D3, D8, D10, D11, D14 and D16. Migrations
 `20261227030000_secret_store.sql` and `20261227030100_secret_store_validate.sql`,
 grants in `db/grants.yaml`, gate in `internal/db/catalog/rekey.go`.
-PostgreSQL 16.10. This page covers the database only. The functions that write
-and read these tables come with TICK-1665, the connector routes with TICK-1667.
+PostgreSQL 16.10. The functions that write and read a secret are in
+`internal/secret/store.go`, the key rotation in `cmd/nava-secrets` (TICK-1665).
+The connector routes come with TICK-1667.
 
 A customer's key for an outside system is stored encrypted in `tenant_secret`.
 The key that encrypted it is stored in `tenant_secret_key`, itself locked with a
@@ -78,6 +79,71 @@ TICK-1317, `nava_worker`'s with TICK-1670 and `nava_offboard`'s with TICK-1606.
 `tenant_secret_key` needs no audit entry (`db/audited-tables.yaml` has the
 reason). `version` and `updated_at` of `tenant_adapter` are set by the
 application, not by a trigger.
+
+## Functions
+
+Each works in the caller's open transaction and takes the tenant from it.
+
+| Function (`internal/secret`) | What it does | Refuses with |
+| --- | --- | --- |
+| `Sealer.Put` | Stores version 1 with one wrap | `ErrNoSealingKey` when the service has no public key for the kind's pair |
+| `Sealer.Replace` | Keeps the id, raises the version, swaps all wraps for one new one | `ErrNoSealingKey`, then `ErrIsolation`, then `ErrNotFound` |
+| `Delete` | Deletes the wraps, then the secret. The row that used it goes first | `ErrIsolation`, then `ErrNotFound` |
+| `Load` | Returns the encrypted secrets in the order asked for; decrypt them after the transaction with `internal/secret/open` | `ErrNotFound` for the whole call |
+
+- An unknown id, another tenant's and one of another kind give the same
+  `ErrNotFound`.
+- `ErrIsolation` means that the transaction isn't `READ COMMITTED`. Under a
+  stricter level, `Replace` and `Delete` would miss a wrap that a rotation has
+  just added.
+- The three writes need a principal in the context (`identity.NewContext`), or
+  they return `ErrNoActor`. Each adds one audit entry with the kind and version.
+- `Load` counts a secret that has no wrap in `nava.secrets.no_wrap`, by kind. It
+  uses OpenTelemetry's global meter, and no service sets one yet: the first
+  service that calls `Load` must call `otel.SetMeterProvider`, or nothing is
+  counted.
+
+## Key rotation
+
+`nava-secrets` runs on the operator's host as `nava_rekey`. RFC-049 §4 has the
+seven steps of a rotation; `rekey` is step 4, `drop` step 5 and `status` step 6.
+
+| Command | What it does |
+| --- | --- |
+| `keygen` | Writes a new key pair to two new files. Needs two different `--holder` names unless `NAVA_ENV=dev` |
+| `rekey` | Adds a wrap under the new key to every secret of the pair. Needs `NAVA_SECRETS_PRIVATE_FILE` |
+| `drop` | Deletes a secret's old wrap, if the same version has one under the target key |
+| `status` | Counts the wraps per key, and secrets or wraps that aren't as `--expect` says |
+
+`rekey`, `drop` and `status` connect with `NAVA_SECRETS_DATABASE_URL`. Exit
+codes: 0 done, 1 error, 2 refused input, 3 some secrets were skipped (run it
+again), 4 `status` has a finding.
+
+```mermaid
+sequenceDiagram
+    participant N as nava-secrets
+    participant P as PostgreSQL
+    participant C as Customer's Replace
+    N->>N: make the new wrap (no transaction open)
+    N->>P: BEGIN READ COMMITTED, SET LOCAL limits
+    N->>P: pg_advisory_xact_lock (one rotation change at a time)
+    N->>P: INSERT the wrap
+    alt the customer has the secret's row
+        P-->>N: 55P03 after 200 ms
+        N->>N: skip, try again in the next pass (3 at most)
+        C->>P: goes on
+    else
+        N->>P: COMMIT
+        C->>P: waits for this one secret only
+    end
+```
+
+- **A customer waits** about 200 ms per secret at most, or about 5 s if
+  `nava-secrets` freezes: then PostgreSQL ends its session.
+- **Stopping it** at any point is safe. Running it again ends in the same state.
+- **`status` findings:** `no_wrap` (the customer must enter the secret again),
+  `no_expected_wrap` (rekey isn't finished), `wrong_pair` and `unexpected_key`.
+  Give one `--expect` per pair in use.
 
 ## Indexes
 
