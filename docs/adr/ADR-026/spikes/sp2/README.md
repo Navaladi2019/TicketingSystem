@@ -64,6 +64,7 @@ flowchart LR
 
 - **`os.sleep`:** the patch leaves no route open, so there is nothing to run on the measured engine. The three sleep scripts run on the engine as shipped, for information.
 - **Memory:** `mem-loop` runs twice: killed at the 50 ms limit, and killed after 500 ms, which is all the code time one execution may use. Both must pass. The script starts again just below the 64 MiB cap, because the engine ends a script that hits the cap, and then there is no kill.
+- **Memory fallback of 768 MiB:** the issue names no pass line for it. The harness uses 675 MiB, the same share as 450 of 512. (The recorded trial still used 706.)
 - **Start:** the channel uses TLS with both certificates (RFC-052 D20). Plain TCP is measured beside it, to compare with TICK-705. `host()` is JavaScript, because D21 exposes no Go function.
 - **256 KiB app:** the limit is 2 s in this case, so that a slow turn is measured and not cut off.
 - **A run that ends before the limit is counted as invalid**, not as a pass.

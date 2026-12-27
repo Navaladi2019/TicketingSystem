@@ -76,7 +76,7 @@ title "3a. memory, upper bound: 500 ms of allocation, all the code time of one e
 engine patched 512m "$OFF" mem -n $MEMS -limit 500 || MISS=yes
 if fallback; then
   title "3b. fallback: 768 MiB"
-  engine patched 768m "$OFF" mem -n $MEMS -limit 500 -pass 706 || true
+  engine patched 768m "$OFF" mem -n $MEMS -limit 500 -pass 675 || true
   title "3c. fallback: no spare"
   engine patched 512m "$OFF" mem -n $MEMS -limit 500 -children 1 || true
 fi

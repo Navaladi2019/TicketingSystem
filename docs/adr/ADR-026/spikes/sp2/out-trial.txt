@@ -1,91 +1,167 @@
-== trial, 2026-12-27T00:06:51Z, commit eb553d3d, other containers: 9, load 3.41 3.38 3.44
+== trial, 2026-12-27T00:15:05Z, commit 78a2f74a, other containers: 9, load 6.18 4.96 4.05
 16 CPUs, 12th Gen Intel(R) Core(TM) i7-1260P, 25044 MiB, kernel 5.15.167.4-microsoft-standard-WSL2, cgroup tmpfs
 b02d990c9fef5df6683392f8c2db5aceeba316a568f15f8a6b363597dac59082  qjs-patched/qjs.wasm
 
-== 1. import check, patched engine, load 3.46 3.41 3.45
+== 1. import check, patched engine, load 4.51 4.70 4.03
 == 0 open routes
 
-== 2. kill after the limit, load 3.02 3.30 3.41
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":6.98,"limit_to_signal_ms":5.326,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":1.654,"throttled_ms":0}
-INFO repeat limit to signal: n=1 p50=5.33 p95=5.33 p99=5.33 max=5.33 ms
-INFO repeat signal to dead: n=1 p50=1.65 p95=1.65 p99=1.65 max=1.65 ms
-RESULT PASS kill repeat: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=6.98 p95=6.98 p99=6.98 max=6.98 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.075,"limit_to_signal_ms":5.398,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":1.676,"throttled_ms":0}
-INFO fill limit to signal: n=1 p50=5.40 p95=5.40 p99=5.40 max=5.40 ms
-INFO fill signal to dead: n=1 p50=1.68 p95=1.68 p99=1.68 max=1.68 ms
-RESULT PASS kill fill: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.08 p95=7.08 p99=7.08 max=7.08 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.697,"limit_to_signal_ms":5.931,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":1.765,"throttled_ms":0}
-INFO sort limit to signal: n=1 p50=5.93 p95=5.93 p99=5.93 max=5.93 ms
-INFO sort signal to dead: n=1 p50=1.76 p95=1.76 p99=1.76 max=1.76 ms
-RESULT PASS kill sort: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.70 p95=7.70 p99=7.70 max=7.70 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":6.658,"limit_to_signal_ms":5.191,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":1.466,"throttled_ms":0}
-INFO stringify limit to signal: n=1 p50=5.19 p95=5.19 p99=5.19 max=5.19 ms
-INFO stringify signal to dead: n=1 p50=1.47 p95=1.47 p99=1.47 max=1.47 ms
-RESULT PASS kill stringify: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=6.66 p95=6.66 p99=6.66 max=6.66 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.825,"limit_to_signal_ms":5.913,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":1.912,"throttled_ms":0}
-INFO alloc-strings limit to signal: n=1 p50=5.91 p95=5.91 p99=5.91 max=5.91 ms
-INFO alloc-strings signal to dead: n=1 p50=1.91 p95=1.91 p99=1.91 max=1.91 ms
-RESULT PASS kill alloc-strings: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.83 p95=7.83 p99=7.83 max=7.83 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.515,"limit_to_signal_ms":5.998,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":1.517,"throttled_ms":0}
+== 2. kill after the limit, load 4.19 4.63 4.02
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.405,"limit_to_signal_ms":5.48,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":1.924,"throttled_ms":0}
+INFO repeat limit to signal: n=1 p50=5.48 p95=5.48 p99=5.48 max=5.48 ms
+INFO repeat signal to dead: n=1 p50=1.92 p95=1.92 p99=1.92 max=1.92 ms
+RESULT PASS kill repeat: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.41 p95=7.41 p99=7.41 max=7.41 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.751,"limit_to_signal_ms":5.414,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":3.336,"throttled_ms":6.642}
+INFO fill limit to signal: n=1 p50=5.41 p95=5.41 p99=5.41 max=5.41 ms
+INFO fill signal to dead: n=1 p50=3.34 p95=3.34 p99=3.34 max=3.34 ms
+RESULT PASS kill fill: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.75 p95=8.75 p99=8.75 max=8.75 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.131,"limit_to_signal_ms":6.154,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":1.976,"throttled_ms":0}
+INFO sort limit to signal: n=1 p50=6.15 p95=6.15 p99=6.15 max=6.15 ms
+INFO sort signal to dead: n=1 p50=1.98 p95=1.98 p99=1.98 max=1.98 ms
+RESULT PASS kill sort: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.13 p95=8.13 p99=8.13 max=8.13 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":9.083,"limit_to_signal_ms":5.85,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":3.232,"throttled_ms":0}
+INFO stringify limit to signal: n=1 p50=5.85 p95=5.85 p99=5.85 max=5.85 ms
+INFO stringify signal to dead: n=1 p50=3.23 p95=3.23 p99=3.23 max=3.23 ms
+RESULT PASS kill stringify: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=9.08 p95=9.08 p99=9.08 max=9.08 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.96,"limit_to_signal_ms":5.817,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":2.143,"throttled_ms":0}
+INFO alloc-strings limit to signal: n=1 p50=5.82 p95=5.82 p99=5.82 max=5.82 ms
+INFO alloc-strings signal to dead: n=1 p50=2.14 p95=2.14 p99=2.14 max=2.14 ms
+RESULT PASS kill alloc-strings: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.96 p95=7.96 p99=7.96 max=7.96 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.673,"limit_to_signal_ms":5.612,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":2.061,"throttled_ms":0}
+INFO alloc-arrays limit to signal: n=1 p50=5.61 p95=5.61 p99=5.61 max=5.61 ms
+INFO alloc-arrays signal to dead: n=1 p50=2.06 p95=2.06 p99=2.06 max=2.06 ms
+RESULT PASS kill alloc-arrays: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.67 p95=7.67 p99=7.67 max=7.67 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"InternalError: interrupted\n","ms":51.935},"by_timer":false,"case":"kill","limit_to_dead_ms":5.057,"limit_to_signal_ms":2.52,"next_ok":true,"run":0,"script":"timer-wait","signal_to_dead_ms":2.536,"throttled_ms":0}
+INFO timer-wait limit to signal: n=1 p50=2.52 p95=2.52 p99=2.52 max=2.52 ms
+INFO timer-wait signal to dead: n=1 p50=2.54 p95=2.54 p99=2.54 max=2.54 ms
+RESULT PASS kill timer-wait: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=5.06 p95=5.06 p99=5.06 max=5.06 ms; killed by the timer 0, ended before the limit (invalid) 0
+{"answer":{"err":"InternalError: interrupted\n","ms":51.951},"by_timer":false,"case":"kill","limit_to_dead_ms":4.446,"limit_to_signal_ms":2.42,"next_ok":true,"run":0,"script":"await-timer","signal_to_dead_ms":2.025,"throttled_ms":0}
+INFO await-timer limit to signal: n=1 p50=2.42 p95=2.42 p99=2.42 max=2.42 ms
+INFO await-timer signal to dead: n=1 p50=2.02 p95=2.02 p99=2.02 max=2.02 ms
+RESULT PASS kill await-timer: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=4.45 p95=4.45 p99=4.45 max=4.45 ms; killed by the timer 0, ended before the limit (invalid) 0
+
+== 2a. fallback: 20 ms, supervisor at a higher priority, load 3.63 4.50 3.98
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":10.42,"limit_to_signal_ms":5.805,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":4.615,"throttled_ms":0}
+INFO repeat limit to signal: n=1 p50=5.80 p95=5.80 p99=5.80 max=5.80 ms
+INFO repeat signal to dead: n=1 p50=4.62 p95=4.62 p99=4.62 max=4.62 ms
+RESULT PASS kill repeat: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=10.42 p95=10.42 p99=10.42 max=10.42 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":11.897,"limit_to_signal_ms":5.911,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":5.986,"throttled_ms":0}
+INFO fill limit to signal: n=1 p50=5.91 p95=5.91 p99=5.91 max=5.91 ms
+INFO fill signal to dead: n=1 p50=5.99 p95=5.99 p99=5.99 max=5.99 ms
+RESULT PASS kill fill: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=11.90 p95=11.90 p99=11.90 max=11.90 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":11.661,"limit_to_signal_ms":6.765,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":4.895,"throttled_ms":0}
+INFO sort limit to signal: n=1 p50=6.76 p95=6.76 p99=6.76 max=6.76 ms
+INFO sort signal to dead: n=1 p50=4.89 p95=4.89 p99=4.89 max=4.89 ms
+RESULT PASS kill sort: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=11.66 p95=11.66 p99=11.66 max=11.66 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":15.342,"limit_to_signal_ms":5.919,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":9.422,"throttled_ms":0}
+INFO stringify limit to signal: n=1 p50=5.92 p95=5.92 p99=5.92 max=5.92 ms
+INFO stringify signal to dead: n=1 p50=9.42 p95=9.42 p99=9.42 max=9.42 ms
+RESULT PASS kill stringify: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=15.34 p95=15.34 p99=15.34 max=15.34 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.635,"limit_to_signal_ms":5.619,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":3.016,"throttled_ms":0}
+INFO alloc-strings limit to signal: n=1 p50=5.62 p95=5.62 p99=5.62 max=5.62 ms
+INFO alloc-strings signal to dead: n=1 p50=3.02 p95=3.02 p99=3.02 max=3.02 ms
+RESULT PASS kill alloc-strings: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=8.63 p95=8.63 p99=8.63 max=8.63 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.554,"limit_to_signal_ms":5.734,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":2.82,"throttled_ms":5.257}
+INFO alloc-arrays limit to signal: n=1 p50=5.73 p95=5.73 p99=5.73 max=5.73 ms
+INFO alloc-arrays signal to dead: n=1 p50=2.82 p95=2.82 p99=2.82 max=2.82 ms
+RESULT PASS kill alloc-arrays: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=8.55 p95=8.55 p99=8.55 max=8.55 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"InternalError: interrupted\n","ms":51.97},"by_timer":false,"case":"kill","limit_to_dead_ms":5.174,"limit_to_signal_ms":2.715,"next_ok":true,"run":0,"script":"timer-wait","signal_to_dead_ms":2.459,"throttled_ms":0}
+INFO timer-wait limit to signal: n=1 p50=2.71 p95=2.71 p99=2.71 max=2.71 ms
+INFO timer-wait signal to dead: n=1 p50=2.46 p95=2.46 p99=2.46 max=2.46 ms
+RESULT PASS kill timer-wait: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=5.17 p95=5.17 p99=5.17 max=5.17 ms; killed by the timer 0, ended before the limit (invalid) 0
+{"answer":{"err":"InternalError: interrupted\n","ms":52.872},"by_timer":false,"case":"kill","limit_to_dead_ms":9.189,"limit_to_signal_ms":3.79,"next_ok":true,"run":0,"script":"await-timer","signal_to_dead_ms":5.398,"throttled_ms":0}
+INFO await-timer limit to signal: n=1 p50=3.79 p95=3.79 p99=3.79 max=3.79 ms
+INFO await-timer signal to dead: n=1 p50=5.40 p95=5.40 p99=5.40 max=5.40 ms
+RESULT PASS kill await-timer: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=9.19 p95=9.19 p99=9.19 max=9.19 ms; killed by the timer 0, ended before the limit (invalid) 0
+
+== 2b. fallback for sleeps: TICK-705's sleep patch, load 4.16 4.58 4.02
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.355,"limit_to_signal_ms":5.437,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":2.918,"throttled_ms":0}
+INFO repeat limit to signal: n=1 p50=5.44 p95=5.44 p99=5.44 max=5.44 ms
+INFO repeat signal to dead: n=1 p50=2.92 p95=2.92 p99=2.92 max=2.92 ms
+RESULT PASS kill repeat: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.36 p95=8.36 p99=8.36 max=8.36 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.379,"limit_to_signal_ms":5.466,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":1.912,"throttled_ms":0}
+INFO fill limit to signal: n=1 p50=5.47 p95=5.47 p99=5.47 max=5.47 ms
+INFO fill signal to dead: n=1 p50=1.91 p95=1.91 p99=1.91 max=1.91 ms
+RESULT PASS kill fill: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.38 p95=7.38 p99=7.38 max=7.38 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":9.534,"limit_to_signal_ms":5.391,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":4.142,"throttled_ms":0}
+INFO sort limit to signal: n=1 p50=5.39 p95=5.39 p99=5.39 max=5.39 ms
+INFO sort signal to dead: n=1 p50=4.14 p95=4.14 p99=4.14 max=4.14 ms
+RESULT PASS kill sort: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=9.53 p95=9.53 p99=9.53 max=9.53 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":11.508,"limit_to_signal_ms":5.377,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":6.13,"throttled_ms":0}
+INFO stringify limit to signal: n=1 p50=5.38 p95=5.38 p99=5.38 max=5.38 ms
+INFO stringify signal to dead: n=1 p50=6.13 p95=6.13 p99=6.13 max=6.13 ms
+RESULT MISS kill stringify: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=11.51 p95=11.51 p99=11.51 max=11.51 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":10.358,"limit_to_signal_ms":5.505,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":4.852,"throttled_ms":0}
+INFO alloc-strings limit to signal: n=1 p50=5.50 p95=5.50 p99=5.50 max=5.50 ms
+INFO alloc-strings signal to dead: n=1 p50=4.85 p95=4.85 p99=4.85 max=4.85 ms
+RESULT MISS kill alloc-strings: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=10.36 p95=10.36 p99=10.36 max=10.36 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":9.917,"limit_to_signal_ms":6.002,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":3.914,"throttled_ms":16.837}
 INFO alloc-arrays limit to signal: n=1 p50=6.00 p95=6.00 p99=6.00 max=6.00 ms
-INFO alloc-arrays signal to dead: n=1 p50=1.52 p95=1.52 p99=1.52 max=1.52 ms
-RESULT PASS kill alloc-arrays: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.51 p95=7.51 p99=7.51 max=7.51 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"InternalError: interrupted\n","ms":51.719},"by_timer":false,"case":"kill","limit_to_dead_ms":4.55,"limit_to_signal_ms":2.275,"next_ok":true,"run":0,"script":"timer-wait","signal_to_dead_ms":2.274,"throttled_ms":0}
-INFO timer-wait limit to signal: n=1 p50=2.27 p95=2.27 p99=2.27 max=2.27 ms
-INFO timer-wait signal to dead: n=1 p50=2.27 p95=2.27 p99=2.27 max=2.27 ms
-RESULT PASS kill timer-wait: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=4.55 p95=4.55 p99=4.55 max=4.55 ms; killed by the timer 0, ended before the limit (invalid) 0
-{"answer":{"err":"InternalError: interrupted\n","ms":51.904},"by_timer":false,"case":"kill","limit_to_dead_ms":4.281,"limit_to_signal_ms":2.379,"next_ok":true,"run":0,"script":"await-timer","signal_to_dead_ms":1.902,"throttled_ms":0}
-INFO await-timer limit to signal: n=1 p50=2.38 p95=2.38 p99=2.38 max=2.38 ms
-INFO await-timer signal to dead: n=1 p50=1.90 p95=1.90 p99=1.90 max=1.90 ms
-RESULT PASS kill await-timer: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=4.28 p95=4.28 p99=4.28 max=4.28 ms; killed by the timer 0, ended before the limit (invalid) 0
+INFO alloc-arrays signal to dead: n=1 p50=3.91 p95=3.91 p99=3.91 max=3.91 ms
+RESULT PASS kill alloc-arrays: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=9.92 p95=9.92 p99=9.92 max=9.92 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"runtime is no longer usable: failed to call QJS_Eval: turn limit reached while sleeping (recovered by wazero)\nwasm stack trace:\n\twasi_snapshot_preview1.poll_oneoff(i32,i32,i32,i32) i32\n\t.$130(i32,i32,","ms":52.012},"by_timer":false,"case":"kill","limit_to_dead_ms":4.238,"limit_to_signal_ms":2.545,"next_ok":true,"run":0,"script":"timer-wait","signal_to_dead_ms":1.692,"throttled_ms":0}
+INFO timer-wait limit to signal: n=1 p50=2.54 p95=2.54 p99=2.54 max=2.54 ms
+INFO timer-wait signal to dead: n=1 p50=1.69 p95=1.69 p99=1.69 max=1.69 ms
+RESULT PASS kill timer-wait: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=4.24 p95=4.24 p99=4.24 max=4.24 ms; killed by the timer 0, ended before the limit (invalid) 0
+{"answer":{"err":"runtime is no longer usable: failed to call QJS_Eval: turn limit reached while sleeping (recovered by wazero)\nwasm stack trace:\n\twasi_snapshot_preview1.poll_oneoff(i32,i32,i32,i32) i32\n\t.$130(i32,i32,","ms":52.722},"by_timer":false,"case":"kill","limit_to_dead_ms":6.068,"limit_to_signal_ms":3.595,"next_ok":true,"run":0,"script":"await-timer","signal_to_dead_ms":2.473,"throttled_ms":0}
+INFO await-timer limit to signal: n=1 p50=3.60 p95=3.60 p99=3.60 max=3.60 ms
+INFO await-timer signal to dead: n=1 p50=2.47 p95=2.47 p99=2.47 max=2.47 ms
+RESULT PASS kill await-timer: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=6.07 p95=6.07 p99=6.07 max=6.07 ms; killed by the timer 0, ended before the limit (invalid) 0
 
-== 2c. for information: os.sleep on the engine as shipped, load 2.64 3.21 3.38
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.232,"limit_to_signal_ms":5.816,"next_ok":true,"run":0,"script":"os.sleep","signal_to_dead_ms":2.416,"throttled_ms":0}
-INFO os.sleep limit to signal: n=1 p50=5.82 p95=5.82 p99=5.82 max=5.82 ms
-INFO os.sleep signal to dead: n=1 p50=2.42 p95=2.42 p99=2.42 max=2.42 ms
-RESULT PASS kill os.sleep: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.23 p95=8.23 p99=8.23 max=8.23 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.498,"limit_to_signal_ms":5.707,"next_ok":true,"run":0,"script":"os.sleep-loop","signal_to_dead_ms":1.791,"throttled_ms":0}
-INFO os.sleep-loop limit to signal: n=1 p50=5.71 p95=5.71 p99=5.71 max=5.71 ms
-INFO os.sleep-loop signal to dead: n=1 p50=1.79 p95=1.79 p99=1.79 max=1.79 ms
-RESULT PASS kill os.sleep-loop: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.50 p95=7.50 p99=7.50 max=7.50 ms; killed by the timer 1, ended before the limit (invalid) 0
-{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.269,"limit_to_signal_ms":5.788,"next_ok":true,"run":0,"script":"os.sleep-import","signal_to_dead_ms":2.48,"throttled_ms":0}
-INFO os.sleep-import limit to signal: n=1 p50=5.79 p95=5.79 p99=5.79 max=5.79 ms
-INFO os.sleep-import signal to dead: n=1 p50=2.48 p95=2.48 p99=2.48 max=2.48 ms
-RESULT PASS kill os.sleep-import: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.27 p95=8.27 p99=8.27 max=8.27 ms; killed by the timer 1, ended before the limit (invalid) 0
+== 2c. for information: os.sleep on the engine as shipped, load 4.15 4.57 4.02
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":12.945,"limit_to_signal_ms":6.054,"next_ok":true,"run":0,"script":"os.sleep","signal_to_dead_ms":6.891,"throttled_ms":0}
+INFO os.sleep limit to signal: n=1 p50=6.05 p95=6.05 p99=6.05 max=6.05 ms
+INFO os.sleep signal to dead: n=1 p50=6.89 p95=6.89 p99=6.89 max=6.89 ms
+RESULT MISS kill os.sleep: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=12.95 p95=12.95 p99=12.95 max=12.95 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":13.734,"limit_to_signal_ms":6.487,"next_ok":true,"run":0,"script":"os.sleep-loop","signal_to_dead_ms":7.246,"throttled_ms":0}
+INFO os.sleep-loop limit to signal: n=1 p50=6.49 p95=6.49 p99=6.49 max=6.49 ms
+INFO os.sleep-loop signal to dead: n=1 p50=7.25 p95=7.25 p99=7.25 max=7.25 ms
+RESULT MISS kill os.sleep-loop: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=13.73 p95=13.73 p99=13.73 max=13.73 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":12.994,"limit_to_signal_ms":6.81,"next_ok":true,"run":0,"script":"os.sleep-import","signal_to_dead_ms":6.184,"throttled_ms":0}
+INFO os.sleep-import limit to signal: n=1 p50=6.81 p95=6.81 p99=6.81 max=6.81 ms
+INFO os.sleep-import signal to dead: n=1 p50=6.18 p95=6.18 p99=6.18 max=6.18 ms
+RESULT MISS kill os.sleep-import: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=12.99 p95=12.99 p99=12.99 max=12.99 ms; killed by the timer 1, ended before the limit (invalid) 0
 
-== 3. memory, killed at the turn limit, load 2.85 3.23 3.38
-{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":57.827,"next_ok":true,"peak_mib":66.13671875,"run":0}
+== 3. memory, killed at the turn limit, load 5.63 4.87 4.12
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":57.139,"next_ok":true,"peak_mib":66.015625,"run":0}
 RESULT PASS mem 1 runs, 1 of them ran until the limit of 50 ms, 2 children: peak 66 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
 
-== 3a. memory, upper bound: 500 ms of allocation, all the code time of one execution, load 3.34 3.33 3.41
-{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":506.734,"next_ok":true,"peak_mib":226.67578125,"run":0}
-RESULT PASS mem 1 runs, 1 of them ran until the limit of 500 ms, 2 children: peak 227 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
+== 3a. memory, upper bound: 500 ms of allocation, all the code time of one execution, load 6.00 4.98 4.17
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":508.938,"next_ok":true,"peak_mib":154.06640625,"run":0}
+RESULT PASS mem 1 runs, 1 of them ran until the limit of 500 ms, 2 children: peak 154 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
 
-== 4. replacing a child under load, two containers for 5s, load 3.06 3.27 3.39
-INFO container 2 was paused by its CPU limit 50 times, 1077 ms in total
-RESULT MISS replace under load, container 2: killed to spare ready n=51 p50=197.26 p95=287.97 p99=303.40 max=303.40 ms (pass p95 <= 75); 9.9 executions/s, 0 wrong, 0 kernel kills
-INFO container 1 was paused by its CPU limit 51 times, 978 ms in total
-RESULT MISS replace under load, container 1: killed to spare ready n=51 p50=201.10 p95=278.16 p99=301.44 max=301.44 ms (pass p95 <= 75); 10.0 executions/s, 0 wrong, 0 kernel kills
+== 3b. fallback: 768 MiB, load 5.87 5.00 4.19
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":509.278,"next_ok":true,"peak_mib":210.22265625,"run":0}
+RESULT PASS mem 1 runs, 1 of them ran until the limit of 500 ms, 2 children: peak 210 MiB (pass < 706), 0 kernel kills, next execution right 1 of 1
 
-== 5. first turn of a 256 KiB app, load 3.05 3.26 3.39
-{"case":"app","child_ms":193.245,"err":"","first_turn_ms":200.337,"kib":256,"run":0}
-RESULT MISS first turn of a 256 KiB app: n=1 p50=200.34 p95=200.34 p99=200.34 max=200.34 ms (pass p95 <= 50; fallback 200: false), 0 wrong
+== 3c. fallback: no spare, load 5.40 4.95 4.18
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":509.2,"next_ok":true,"peak_mib":132.2734375,"run":0}
+RESULT PASS mem 1 runs, 1 of them ran until the limit of 500 ms, 1 children: peak 132 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
 
-== 5a. fallback: 128 KiB, load 3.48 3.35 3.42
-{"case":"app","child_ms":35.158,"err":"","first_turn_ms":36.506,"kib":128,"run":0}
-RESULT PASS first turn of a 128 KiB app: n=1 p50=36.51 p95=36.51 p99=36.51 max=36.51 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+== 4. replacing a child under load, two containers for 5s, load 5.20 4.91 4.18
+INFO container 2 was paused by its CPU limit 50 times, 1197 ms in total
+RESULT MISS replace under load, container 2: killed to spare ready n=51 p50=191.31 p95=271.61 p99=286.84 max=286.84 ms (pass p95 <= 75); 10.2 executions/s, 0 wrong, 0 kernel kills
+INFO container 1 was paused by its CPU limit 50 times, 1075 ms in total
+RESULT MISS replace under load, container 1: killed to spare ready n=53 p50=185.40 p95=257.67 p99=258.59 max=258.59 ms (pass p95 <= 75); 10.2 executions/s, 0 wrong, 0 kernel kills
 
-== 5a. fallback: 64 KiB, load 3.64 3.38 3.42
-{"case":"app","child_ms":33.428,"err":"","first_turn_ms":37.231,"kib":64,"run":0}
-RESULT PASS first turn of a 64 KiB app: n=1 p50=37.23 p95=37.23 p99=37.23 max=37.23 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+== 5. first turn of a 256 KiB app, load 4.67 4.82 4.16
+{"case":"app","child_ms":136.287,"err":"","first_turn_ms":140.396,"kib":256,"run":0}
+RESULT MISS first turn of a 256 KiB app: n=1 p50=140.40 p95=140.40 p99=140.40 max=140.40 ms (pass p95 <= 50; fallback 200: true), 0 wrong
 
-== 6. start with a spare ready, worker in its own container, load 3.63 3.38 3.42
-{"case":"start","child_ms":2.381,"err":"","ms":19.032,"run":0,"tls":true}
-RESULT MISS start, TLS, both certificates: open to answer n=1 p50=19.03 p95=19.03 p99=19.03 max=19.03 ms (pass p95 <= 5); of that inside the engine n=1 p50=2.38 p95=2.38 p99=2.38 max=2.38 ms; 0 wrong
-{"case":"start","child_ms":1.613,"err":"","ms":6.847,"run":0,"tls":false}
-INFO start, plain TCP, as TICK-705: open to answer n=1 p50=6.85 p95=6.85 p99=6.85 max=6.85 ms (pass p95 <= 5); of that inside the engine n=1 p50=1.61 p95=1.61 p99=1.61 max=1.61 ms; 0 wrong
+== 5a. fallback: 128 KiB, load 5.10 4.91 4.20
+{"case":"app","child_ms":45.096,"err":"","first_turn_ms":47.334,"kib":128,"run":0}
+RESULT PASS first turn of a 128 KiB app: n=1 p50=47.33 p95=47.33 p99=47.33 max=47.33 ms (pass p95 <= 50; fallback 200: true), 0 wrong
 
-== 7. leftovers of an escaped child, load 3.53 3.39 3.42
+== 5a. fallback: 64 KiB, load 4.68 4.83 4.18
+{"case":"app","child_ms":51.435,"err":"","first_turn_ms":53.549,"kib":64,"run":0}
+RESULT MISS first turn of a 64 KiB app: n=1 p50=53.55 p95=53.55 p99=53.55 max=53.55 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+
+== 6. start with a spare ready, worker in its own container, load 4.67 4.82 4.18
+{"case":"start","child_ms":1.719,"err":"","ms":18.844,"run":0,"tls":true}
+RESULT MISS start, TLS, both certificates: open to answer n=1 p50=18.84 p95=18.84 p99=18.84 max=18.84 ms (pass p95 <= 5); of that inside the engine n=1 p50=1.72 p95=1.72 p99=1.72 max=1.72 ms; 0 wrong
+{"case":"start","child_ms":7.85,"err":"","ms":12.825,"run":0,"tls":false}
+INFO start, plain TCP, as TICK-705: open to answer n=1 p50=12.82 p95=12.82 p99=12.82 max=12.82 ms (pass p95 <= 5); of that inside the engine n=1 p50=7.85 p95=7.85 p99=7.85 max=7.85 ms; 0 wrong
+
+== 7. leftovers of an escaped child, load 4.12 4.63 4.15
 the hostile child reports:
 double fork, setsid, signals ignored, listening sockets: worked
 process that replaces itself every few ms: worked
@@ -107,7 +183,7 @@ read the engine's key: refused, open /sp2/certs/engine.key: permission denied
 {"case":"left","control":false,"left":{"processes":null,"files":null,"sockets":null,"ipc":null},"next_ok":true,"run":0}
 RESULT PASS leftovers: nothing left in 1 of 1 runs, next execution right in 1
 
-== 7a. control: the same without the clean-up, once, load 2.92 3.26 3.38
+== 7a. control: the same without the clean-up, once, load 3.86 4.55 4.13
 the hostile child reports:
 double fork, setsid, signals ignored, listening sockets: worked
 process that replaces itself every few ms: worked
@@ -126,7 +202,7 @@ signal to the spare: refused, operation not permitted
 trace the spare: refused, operation not permitted
 read the supervisor's environment: refused, open /proc/1/environ: permission denied
 read the engine's key: refused, open /sp2/certs/engine.key: permission denied
-{"case":"left","control":true,"left":{"processes":["105 exe, user 20003","111 exe, user 20003","117 exe, user 20003","31 exe, user 20003","32 exe, user 20003","43 exe, user 20003","48 exe, user 20003","55 exe, user 20003","61 exe, user 20003","67 exe, user 20003","73 exe, user 20003","80 exe, user 20003","86 exe, user 20003","92 exe, user 20003"],"files":["/dev/mqueue/.sp2-left","/dev/shm/.sp2-left","/dev/shm/.sp2-left-0","/dev/shm/.sp2-left-1","/dev/shm/.sp2-left-2","/dev/shm/.sp2-left-3","/dev/shm/.sp2-left-4","/dev/shm/.sp2-left-closed","/dev/shm/.sp2-left-closed","/tmp/.sp2-left","/tmp/.sp2-left-closed","/tmp/.sp2-left-closed","/tmp/.sp2-left-socket"],"sockets":["tcp6 0: 00000000000000000000000000000000:1E61 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 20003 0 2730047 1 0000000000000000 100 0 0 10 0","unix 0000000000000000: 00000002 00000000 00010000 0001 01 2730051 @sp2-left","unix 0000000000000000: 00000002 00000000 00010000 0001 01 2730052 /tmp/.sp2-left-socket"],"ipc":["shm 0, user 20003","msg 0, user 20003","sem 0, user 20003"]},"next_ok":true,"run":0}
+{"case":"left","control":true,"left":{"processes":["102 exe, user 20003","108 exe, user 20003","114 exe, user 20003","120 exe, user 20003","126 exe, user 20003","132 exe, user 20003","138 exe, user 20003","144 exe, user 20003","150 exe, user 20003","156 exe, user 20003","162 exe, user 20003","168 exe, user 20003","174 exe, user 20003","180 exe, user 20003","186 exe, user 20003","192 exe, user 20003","198 exe, user 20003","204 exe, user 20003","210 exe, user 20003","216 exe, user 20003","223 exe, user 20003","31 exe, user 20003","32 exe, user 20003","43 exe, user 20003","44 exe, user 20003","54 exe, user 20003","60 exe, user 20003","66 exe, user 20003","72 exe, user 20003","78 exe, user 20003","84 exe, user 20003","90 exe, user 20003","96 exe, user 20003"],"files":["/dev/mqueue/.sp2-left","/dev/shm/.sp2-left","/dev/shm/.sp2-left-0","/dev/shm/.sp2-left-1","/dev/shm/.sp2-left-2","/dev/shm/.sp2-left-3","/dev/shm/.sp2-left-4","/dev/shm/.sp2-left-closed","/dev/shm/.sp2-left-closed","/tmp/.sp2-left","/tmp/.sp2-left-closed","/tmp/.sp2-left-closed","/tmp/.sp2-left-socket"],"sockets":["tcp6 0: 00000000000000000000000000000000:1E61 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 20003 0 2816711 1 0000000000000000 100 0 0 10 0","unix 0000000000000000: 00000002 00000000 00010000 0001 01 2816715 @sp2-left","unix 0000000000000000: 00000002 00000000 00010000 0001 01 2816716 /tmp/.sp2-left-socket"],"ipc":["shm 0, user 20003","msg 0, user 20003","sem 0, user 20003"]},"next_ok":true,"run":0}
 RESULT PASS leftovers control without clean-up: leftovers noticed in 1 of 1 runs
 
-== done, 2026-12-27T00:11:49Z, load 3.58 3.41 3.43
+== done, 2026-12-27T00:20:18Z, load 3.38 4.41 4.09
