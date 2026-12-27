@@ -46,6 +46,12 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 `nava_purge` on expired sign-in rows
 ([list](../security/04-database.md#enforcement-point)).
 
+[ADR-017-E5](../adr/adr-017-e5.md) adds two pinned `UPDATE` policies for
+`nava_portal`: `principals_external_address_update` and
+`external_identity_address_update`. They let it save a changed address, only of
+someone who signs in through a company, and only the columns `email` and
+`email_domain` (`TestTICK1836PortalUpdatesCompanyAddressesOnly`).
+
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They
 appear here because this page reads a migrated database's catalogue

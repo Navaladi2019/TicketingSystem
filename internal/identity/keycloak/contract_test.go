@@ -85,7 +85,7 @@ func TestContract(t *testing.T) {
 		},
 		Operator: h.a,
 		OperatorCases: []contracttest.OperatorCase{
-			{Name: "operator", Token: operator(func(claims) {}), Want: &identity.Operator{PrincipalID: defaultSub}},
+			{Name: "operator", Token: operator(func(claims) {}), Want: &identity.Operator{PrincipalID: defaultSub, Issuer: h.idp.issuer(realmNava)}},
 			{Name: "no role", Token: operator(func(c claims) { delete(c, "realm_access") }), WantErr: identity.ErrInvalidToken},
 			{Name: "tenant token", Token: tenant(func(claims) {}), WantErr: identity.ErrInvalidToken},
 		},

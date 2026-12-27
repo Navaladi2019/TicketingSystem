@@ -183,6 +183,8 @@ The run page links to the audit log for who stopped it.
 | **3. Board and retry** | D9, the board, the failed-runs index | Phase 1; S81 for `action` and `rules` steps |
 | **4. AI drafting** | D10 | Its own amendment |
 
+*Order changed 2026-12-27 (PLAN-024): the builder no longer waits for S80 to S82, nor for the run view. S81 and S82 add their steps as D13 packages.*
+
 - **TICK-1589 grows:** outcome and codes, the two failed histories first, the fence with `walk_step_id`, `from_*`, `definition_id`, and the closed check. [ADR-021-E1](ADR-021-E1-position-fence-and-failed-runs.md) says so in ADR-021.
 - **Order at the upgrade:** stop all old workers first; open runs wait in Temporal and the outbox meanwhile. The stop route ships in the same release as the closed check, or later, so no old worker is left when it opens. The retry route opens one release after relays and workers understand the new start row.
 
