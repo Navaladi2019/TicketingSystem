@@ -8,6 +8,7 @@ package compose
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -84,8 +85,11 @@ func TestOperatorsRealmFiles(t *testing.T) {
 				t.Errorf("one-time code settings are not Keycloak's defaults: %v %v %v %v", r["otpPolicyType"], r["otpPolicyDigits"], r["otpPolicyPeriod"], r["otpPolicyAlgorithm"])
 			}
 			// Role, audience scope and the one public client.
-			if rr := r["roles"].(map[string]any)["realm"].([]any); len(rr) != 1 || rr[0].(map[string]any)["name"] != "nava-operator" {
-				t.Errorf("realm roles = %v, want only nava-operator", rr)
+			// besides them only Keycloak's own (operator_profile_test.go).
+			for _, role := range list(r["roles"].(map[string]any), "realm") {
+				if !slices.Contains([]any{"nava-operator", "offline_access", "uma_authorization", "default-roles-nava-operators"}, role["name"]) {
+					t.Errorf("unexpected realm role %v", role["name"])
+				}
 			}
 			var cli map[string]any
 			for _, c := range list(r, "clients") {
@@ -93,6 +97,7 @@ func TestOperatorsRealmFiles(t *testing.T) {
 				case "nava-operator-cli":
 					cli = c
 				case "nava-operator-api", "nava-operator-web": // the web client: operator_web_test.go
+				case "account", "account-console": // Keycloak's own: operator_profile_test.go
 				default:
 					t.Errorf("unexpected client %v", c["clientId"])
 				}
