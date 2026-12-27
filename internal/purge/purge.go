@@ -18,8 +18,13 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 )
+
+// interpreterKey starts the target_key of every row addressed to an
+// interpreter run; the run's own id follows.
+const interpreterKey = outbox.InterpreterKind + ":"
 
 // MaxBatch is the most rows one DELETE statement removes.
 const MaxBatch = 1000
@@ -125,19 +130,40 @@ func targetList() []target {
 		},
 		{
 			table: TableOutbox,
+			// A signal to an interpreter run goes only once the run took it
+			// or closed (TICK-1589). The rule is the outbox_purge policies'
+			// (20261227190000), repeated here so that the statement asks for
+			// no more than they allow.
 			sql: `DELETE FROM outbox WHERE (tenant_id, id) IN (
-			        SELECT tenant_id, id FROM outbox
-			        WHERE dispatched_at < now() - make_interval(secs => $2)
-			           OR dead_at < now() - make_interval(secs => $3) LIMIT $1)`,
+			        SELECT o.tenant_id, o.id FROM outbox o
+			        WHERE o.dead_at < now() - make_interval(secs => $3)
+			           OR (o.dispatched_at < now() - make_interval(secs => $2) AND CASE
+			               WHEN o.kind = '` + outbox.InterpreterSignalKind + `' AND starts_with(o.target_key, '` + interpreterKey + `') THEN
+			                 COALESCE((SELECT w.closed_at IS NOT NULL OR o.target_seq <= w.signal_taken_seq
+			                           FROM workflow_ref w
+			                           WHERE w.tenant_id = o.tenant_id
+			                             AND w.outbox_id = CASE WHEN o.target_key ~ '^nava\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+			                                                    THEN substr(o.target_key, 18)::uuid END), false)
+			               ELSE true END)
+			        LIMIT $1)`,
 			args: func(batch int, w Windows) []any {
 				return []any{batch, secs(w.OutboxDispatched), secs(w.OutboxDead)}
 			},
 		},
 		{
 			table: TableWorkflowRef,
+			// A run with a signal the outbox purge can still see stays until
+			// that is gone: without its run a signal is never deleted
+			// (TICK-1589). The LIKE is the predicate of the partial index
+			// outbox_interpreter_target_seq.
 			sql: `DELETE FROM workflow_ref WHERE (tenant_id, outbox_id) IN (
-			        SELECT tenant_id, outbox_id FROM workflow_ref
-			        WHERE closed_at < now() - make_interval(secs => $2) LIMIT $1)`,
+			        SELECT w.tenant_id, w.outbox_id FROM workflow_ref w
+			        WHERE w.closed_at < now() - make_interval(secs => $2)
+			          AND (SELECT true FROM outbox o
+			               WHERE o.tenant_id = w.tenant_id AND o.target_key = '` + interpreterKey + `' || w.outbox_id::text
+			                 AND o.target_key LIKE '` + interpreterKey + `%' AND o.kind = '` + outbox.InterpreterSignalKind + `'
+			               LIMIT 1) IS NULL
+			        LIMIT $1)`,
 			args: func(batch int, w Windows) []any { return []any{batch, secs(w.WorkflowRef)} },
 		},
 		{

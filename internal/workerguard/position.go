@@ -1,9 +1,18 @@
 package workerguard
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
 
 // Position is what one NextStep call saves on its run's workflow_ref row
@@ -69,4 +78,141 @@ func ExitID(e Exit) uuid.UUID {
 		}
 	}
 	return uuid.Nil
+}
+
+// ErrLateAttempt means the run is open but its position was saved by a later
+// walk, or a later attempt of this one, so this attempt changed nothing. It is
+// a plain error, so Temporal may retry it: the result of a late attempt is
+// thrown away, and a live one that lost a race succeeds on its next try.
+var ErrLateAttempt = errors.New("workerguard: a later walk or attempt saved the run's position")
+
+// savePositionSQL saves a run's position and its record_changed wait in one
+// statement: a second UPDATE of this row in one transaction can deadlock with
+// a write that numbers a signal (ADR-021-E1).
+//
+//   - wait_until is set when the step changes and kept otherwise, so a retry,
+//     or the first walk after a continue-as-new, does not move the end of a
+//     wait that is already running. $7 is NULL for a step with no wait.
+//   - signal_taken_seq only grows. The number comes from the outbox row the
+//     delivery names, and only if that row is addressed to this run: an id of
+//     another run, an unknown one or none (NULL) leaves it as it is.
+//
+// The last condition is the fence (ADR-021-E1). It accepts the run's first
+// walk; a walk that began where the run stands, unless a later attempt of that
+// walk saved already; and another attempt, or a later scheduling, of the walk
+// that saved last. It refuses every other late attempt. The known exception is
+// in docs/architecture/workflow-interpreter.md, "A late attempt".
+const savePositionSQL = `UPDATE workflow_ref r SET
+    record_changed_signal_id = $4::uuid,
+    step_id = $5::uuid,
+    cause = $6::uuid,
+    wait_until = CASE WHEN r.step_id IS DISTINCT FROM $5::uuid
+                      THEN now() + make_interval(secs => $7::integer) ELSE r.wait_until END,
+    definition_version_id = $8::uuid,
+    definition_id = COALESCE(r.definition_id, (SELECT v.definition_id FROM workflow_definition_versions v
+                                               WHERE v.tenant_id = $1::uuid AND v.id = $8::uuid)),
+    walk_step_id = $9::uuid,
+    walk_scheduled_at = $10::timestamptz,
+    walk_attempt = $11::integer,
+    signal_taken_seq = greatest(r.signal_taken_seq, (SELECT o.target_seq FROM outbox o
+                                                     WHERE o.tenant_id = $1::uuid AND o.id = $13::uuid
+                                                       AND o.target_key = $3::text || ':' || $2::uuid::text))
+WHERE r.tenant_id = $1::uuid AND r.outbox_id = $2::uuid AND r.kind = $3::text
+  AND r.closed_at IS NULL AND (
+        r.step_id IS NULL
+     OR (r.step_id = COALESCE($12::uuid, $9::uuid)
+         AND NOT (r.walk_step_id = $9::uuid AND r.walk_scheduled_at = $10::timestamptz AND r.walk_attempt > $11::integer))
+     OR (r.walk_step_id = $9::uuid
+         AND (r.walk_scheduled_at, r.walk_attempt) <= ($10::timestamptz, $11::integer)))`
+
+// positionRefusedSQL tells why savePositionSQL changed no row. It runs in the
+// same transaction.
+const positionRefusedSQL = `SELECT closed_at IS NOT NULL FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2 AND kind = $3`
+
+// WaitTracker is interp.WaitTracker over workflow_ref (D-3-29, TICK-1589). The
+// row is the calling run's, found from the activity's workflow id as
+// CloseWorkflowRef finds it; the tenant is the activity's verified one.
+type WaitTracker struct {
+	Pool *pgxpool.Pool
+}
+
+// SavePosition saves p on the calling run's row. It returns
+//   - ErrRecordMoved if p.RecordChanged is set and the record is no longer at
+//     p.RecordVersion;
+//   - Rejected(RejectRunClosed), not retryable, if the run is closed;
+//   - ErrLateAttempt if a later walk or attempt saved already;
+//   - a non-retryable ErrTypeWorkflowRef if the workflow has no row.
+//
+// Any error leaves the row as it was. It must run inside an activity.
+func (w WaitTracker) SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p Position) error {
+	return w.save(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, tenantID, recordID, p)
+}
+
+// save is SavePosition for the workflow id workflowID.
+func (w WaitTracker) save(ctx context.Context, workflowID string, tenantID, recordID uuid.UUID, p Position) error {
+	tenant, ok := TenantFromContext(ctx)
+	if !ok || tenant != tenantID {
+		return temporal.NewNonRetryableApplicationError("workflow_ref: no verified tenant", ErrTypeTenantGuard, nil)
+	}
+	kind, ref, err := startRef(workflowID)
+	if err != nil || kind != outbox.InterpreterKind {
+		return temporal.NewNonRetryableApplicationError("workflow_ref: not an interpreter run", ErrTypeWorkflowRef, nil)
+	}
+	return InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		if p.RecordChanged != nil {
+			if err := lockRecordAt(ctx, tx, tenant, recordID, p.RecordVersion); err != nil {
+				return err
+			}
+		}
+		tag, err := tx.Exec(ctx, savePositionSQL, tenant, ref, kind, p.RecordChanged,
+			p.Directive.Step, p.Cause, p.Directive.waits(), p.Version,
+			p.Walk.Step, p.Walk.ScheduledAt.Truncate(time.Microsecond), p.Walk.Attempt, p.From, p.Taken)
+		if err != nil {
+			return fmt.Errorf("workerguard: save position: %w", err)
+		}
+		if tag.RowsAffected() == 1 {
+			return nil
+		}
+		return positionRefused(ctx, tx, tenant, ref, kind)
+	})
+}
+
+// waits is how long d's step waits, or nil if it does not wait.
+func (d Directive) waits() *int32 {
+	if d.Kind != KindTimer && d.Kind != KindWaitSignal {
+		return nil
+	}
+	return &d.WaitSeconds
+}
+
+// lockRecordAt holds the record at version until tx ends, or returns
+// ErrRecordMoved.
+func lockRecordAt(ctx context.Context, tx pgx.Tx, tenant, recordID uuid.UUID, version int64) error {
+	var current int64
+	switch err := tx.QueryRow(ctx, recordVersionSQL, tenant, recordID).Scan(&current); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrRecordMoved
+	case err != nil:
+		return fmt.Errorf("workerguard: lock record: %w", err)
+	}
+	if current != version {
+		return ErrRecordMoved
+	}
+	return nil
+}
+
+// positionRefused is the error for a position that changed no row.
+func positionRefused(ctx context.Context, tx pgx.Tx, tenant, ref uuid.UUID, kind string) error {
+	var closed bool
+	switch err := tx.QueryRow(ctx, positionRefusedSQL, tenant, ref, kind).Scan(&closed); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return temporal.NewNonRetryableApplicationError("workflow_ref: no row for this workflow", ErrTypeWorkflowRef, nil)
+	case err != nil:
+		return fmt.Errorf("workerguard: read refused position: %w", err)
+	}
+	if closed {
+		return Rejected(RejectRunClosed)
+	}
+	return ErrLateAttempt
 }

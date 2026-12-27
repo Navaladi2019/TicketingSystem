@@ -54,6 +54,16 @@ erDiagram
         text outcome "completed | failed | stopped (TICK-1676)"
         uuid failed_step_id "only with failed"
         text failure_code "a fixed word, only with failed"
+        uuid step_id "the saved position (TICK-1589)"
+        uuid cause
+        timestamptz wait_until
+        uuid definition_version_id
+        uuid definition_id
+        uuid walk_step_id "the call that saved it"
+        timestamptz walk_scheduled_at
+        integer walk_attempt
+        bigint signal_taken_seq "number of the last signal taken"
+        boolean position_tracked "set at the start, never updated"
     }
     idempotency_keys {
         uuid tenant_id PK
@@ -120,7 +130,10 @@ refused.
 
 Column grants narrow what the allow-list opens. `nava_relay` cannot read
 `dedupe_key`, `last_error`, `records` or `workflow_ref`, and writes only the
-dispatch columns. `nava_purge` reads only key and expiry columns. `nava_onboard`
+dispatch columns. `nava_purge` reads only key and expiry columns,
+and what tells whether a run took a signal: `kind`, `target_key` and `target_seq`
+of `outbox`, and `signal_taken_seq` of `workflow_ref`. It sees every
+`workflow_ref` row (TICK-1589) and deletes only those closed over 30 days ago. `nava_onboard`
 reads `id`, `state`, `state_version`, `onboarding_request_hash`, `created_at` and
 `access_two_person` of `tenants`
 as a column list, so a column added later stays unreadable to it until
@@ -325,6 +338,25 @@ TICK-1676: ADR-024 D7. What writes the columns is in
   may lack both. A closed row without an outcome means "result not recorded".
 - The CHECKs do not list the failure codes: a new word needs no migration.
 - `nava_worker` may update the three columns, `nava_app` may not.
+
+## The saved position
+
+TICK-1589: ADR-021 "Saving workflow positions", ADR-021-E1. What writes the
+columns is in
+[workflow-interpreter.md](../architecture/workflow-interpreter.md#the-saved-position-adr-021-tick-1589).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227190000_workflow_ref_position.sql` | Adds the ten position columns, sets `fillfactor` 80, and makes the purge keep a signal until its run took it | `ACCESS EXCLUSIVE` on `workflow_ref` and `outbox` for catalogue changes, no scan; `lock_timeout` 5 s |
+
+- No foreign keys: what the ids name can be purged first.
+- `nava_worker` may update every column but `position_tracked`. `nava_app` may
+  update none of them.
+- `fillfactor` 80 applies to pages written from now on.
+- **Purge:** a signal to an interpreter run goes 7 days after dispatch only if
+  its run took it or is closed. A signal whose run is not found, or whose
+  `target_key` does not end in a uuid, is kept. The plans are in
+  [purge-indexes.md](purge-indexes.md#signals-and-their-runs-tick-1589).
 
 ## Entity types and versions (P3-02)
 

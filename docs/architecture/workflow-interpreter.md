@@ -9,7 +9,7 @@ Workflow code holds the definition version id, the record id, the current step i
 | Value in history | Shape | Guard rule |
 |---|---|---|
 | Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}` | `deliveryOK` |
-| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?}` (`signal` omitted, never null; `step` nil = start) | generic: UUID-only object |
+| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?, cause, taken?, from_step_id?, from_exit?}` (an unset field is omitted, never null; `step` nil = start). The last three are for `NextStep` only ([The saved position](#the-saved-position-adr-021-tick-1589)) | generic: UUID-only object |
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
@@ -86,13 +86,60 @@ sequenceDiagram
 ```
 
 - The tenant is the one the guard verified and the run comes from the workflow id, never from the activity's input.
-- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SetRecordChangedWait` use the same order.
+- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SavePosition` use the same order.
 - A step that was saved before the run closed still answers success when it is retried: the saved key is checked first.
 
 ### Upgrade and rollback
 
 - **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
 - **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
+
+## The saved position (ADR-021, TICK-1589)
+
+Every `NextStep` call saves where its run is on the run's `workflow_ref` row, before it returns. Code: `internal/workerguard/position.go` (`WaitTracker.SavePosition`).
+
+| Column | What it holds |
+|---|---|
+| `step_id`, `cause`, `definition_version_id` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`, the version |
+| `wait_until` | the database's clock plus the wait, set when the step changes. A retry, or the first call after a continue-as-new, keeps it. Null for `update_record` and `end` |
+| `record_changed_signal_id` | the `record_changed` signal the run waits on, or null (D-3-29) |
+| `signal_taken_seq` | the number of the last signal the run took; it never goes down |
+| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved: the step it began at, its scheduled time and its attempt |
+| `definition_id`, `position_tracked` | set when the run starts. A run that was open before the upgrade gets `definition_id` from its next call and keeps `position_tracked = false` |
+
+It is one `UPDATE`. A second one on this row in the same transaction could deadlock with a write that numbers a signal.
+
+**What the workflow tells `NextStep`:**
+
+- `taken` is the outbox id of the last delivery a wait received since the call before, used or dropped, also when the wait then timed out. A delivery that a continue-as-new only carries counts once a wait takes it. The number is read from the outbox row, and only if that row is addressed to this run; any other id changes nothing.
+- `from_step_id` is the step the run just left, and `from_exit` stands for the way out (`next` or `on_timeout`, `workerguard.ExitID`). The first call of a run, and of a run that continued as new, sends neither.
+
+### A late attempt
+
+An attempt can stall, be given up by Temporal and still commit after a later one did. The `UPDATE` carries a fence against it (ADR-021-E1). It saves only if the run is open and one of these holds:
+
+1. there is no saved position;
+2. the run stands where this walk came from (`from_step_id`, or the step it began at), and no later attempt of this walk has saved;
+3. this walk is the one that saved last, and this attempt is not older than the one that saved.
+
+```mermaid
+sequenceDiagram
+  participant A1 as NextStep, attempt 1
+  participant A2 as NextStep, attempt 2
+  participant W as workflow_ref row
+  A1->>A1: walks, then stalls
+  A2->>W: saves step R (walk Q, attempt 2)
+  A1->>W: saves step R (walk Q, attempt 1)
+  W-->>A1: 0 rows: ErrLateAttempt, nothing changed
+```
+
+When no row changes, the same transaction reads why: a closed run is `RejectRunClosed` (not retried), an open one is `ErrLateAttempt` (a plain error, so Temporal may retry it), and no row is `nava.WorkflowRefNotFound`.
+
+**Known exception (Technical Lead, 2026-12-28; the architects confirm it in TICK-1891).** One kind of late attempt is accepted: a call without `from_step_id` that begins and ends at the same step, after a later scheduling of that walk (a suspension) or a continue-as-new saved the step already. It writes the same position again. Only `walk_scheduled_at` and `walk_attempt` go back, and the run's next walk is accepted as usual. CI-11 (`internal/records/pipeline/position_integration_test.go`) covers both cases.
+
+### Upgrade order
+
+Run the migrations, stop **all** old workers, then start any new service. An old worker does not save positions or taken signals, so a run it handled would look as if it still waited for a signal it already took.
 
 ## Ports
 

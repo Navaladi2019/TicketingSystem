@@ -681,6 +681,20 @@ func TestCascadeStartGuards(t *testing.T) {
 		if id != c.OutboxID() {
 			t.Errorf("start row %s, want the claim's %s", id, c.OutboxID())
 		}
+		// TICK-1589: the run names its definition and is tracked from its
+		// first step; it has no position yet.
+		var (
+			definition *uuid.UUID
+			tracked    bool
+			step       *uuid.UUID
+		)
+		if err := tx.QueryRow(ctx, "SELECT definition_id, position_tracked, step_id FROM workflow_ref WHERE outbox_id = $1", id).
+			Scan(&definition, &tracked, &step); err != nil {
+			return err
+		}
+		if definition == nil || *definition != d || !tracked || step != nil {
+			t.Errorf("run of definition %v, tracked %v, at step %v; want %s, true, none", definition, tracked, step, d)
+		}
 		// The row's causation is the record's: TestCI10_WriteBackToTriggeringRecordCommits
 		// reads it back (nava_app may not read outbox.causation_*).
 		if o, depth := c.Causation(); o != origin || depth != 2 {

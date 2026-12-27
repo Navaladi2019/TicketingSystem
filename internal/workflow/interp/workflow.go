@@ -197,7 +197,10 @@ func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) erro
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return r.continueAsNew(ctx, d.Step, ref.Cause)
 		}
-		ref.Signal = nil
+		// What the next NextStep says about the step just returned
+		// (TICK-1589). waitSignal sets Taken, and FromExit on a timeout.
+		from, exit := d.Step, workerguard.ExitID(workerguard.ExitNext)
+		ref.Signal, ref.Taken, ref.From, ref.FromExit = nil, nil, &from, &exit
 		var (
 			next uuid.UUID
 			err  error
@@ -251,6 +254,9 @@ func follow(id *uuid.UUID) (uuid.UUID, error) {
 // for the whole wait. A delivery is applied only if its signal is the one
 // awaited and its outbox id is new (AppliedSignals, I7); others are dropped.
 // On the signal it sets ref.Signal and returns Next, on the timeout OnTimeout.
+//
+// Every delivery it takes, dropped ones too, becomes ref.Taken: the run will
+// never look at it again (ADR-021 "Saving workflow positions").
 func (r *run) waitSignal(ctx workflow.Context, d workerguard.Directive, ref *StepRef) (uuid.UUID, error) {
 	if d.Signal == nil {
 		return uuid.Nil, workerguard.Rejected(workerguard.RejectDirective)
@@ -260,6 +266,7 @@ func (r *run) waitSignal(ctx workflow.Context, d workerguard.Directive, ref *Ste
 	for len(r.pending) > 0 {
 		p := r.pending[0]
 		r.pending = r.pending[1:]
+		ref.take(p.outbox)
 		if p.signal == want && r.in.Seen.TryApply(ctx, p.outbox) {
 			ref.Signal, ref.Cause = &want, p.outbox
 			return follow(d.Next)
@@ -289,15 +296,25 @@ func (r *run) waitSignal(ctx workflow.Context, d workerguard.Directive, ref *Ste
 			if timerErr != nil {
 				return uuid.Nil, timerErr
 			}
+			exit := workerguard.ExitID(workerguard.ExitOnTimeout)
+			ref.FromExit = &exit
 			return follow(d.OnTimeout)
 		}
 		if !received {
 			continue
 		}
+		ref.take(got.OutboxID)
 		if sig, ok := signalOf(got); ok && sig == want && r.in.Seen.TryApply(ctx, got.OutboxID) {
 			ref.Signal, ref.Cause = &want, got.OutboxID
 			return follow(d.Next)
 		}
+	}
+}
+
+// take records the delivery id as the last one taken. uuid.Nil names none.
+func (s *StepRef) take(id uuid.UUID) {
+	if id != uuid.Nil {
+		s.Taken = &id
 	}
 }
 

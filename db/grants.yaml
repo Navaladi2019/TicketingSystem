@@ -462,8 +462,11 @@ roles:
     database: [CONNECT]
     schemas: { public: [USAGE] }
     tables:
-      outbox: { SELECT: [tenant_id, id, dispatched_at, dead_at], DELETE: [] }
-      workflow_ref: { SELECT: [tenant_id, outbox_id, closed_at], DELETE: [] }
+      # TICK-1589 (ADR-021): kind, target_key and target_seq, and the run's
+      # signal_taken_seq, tell whether a signal was taken. Never a payload, a
+      # record id or any other part of a run's position.
+      outbox: { SELECT: [tenant_id, id, kind, target_key, target_seq, dispatched_at, dead_at], DELETE: [] }
+      workflow_ref: { SELECT: [tenant_id, outbox_id, closed_at, signal_taken_seq], DELETE: [] }
       idempotency_keys: { SELECT: [tenant_id, principal_id, key, expires_at], DELETE: [] }
       # P5-34f (TICK-590, ADR-004 R17): the dead-lineage gauge reads the key
       # and R17's column behind audit_chain_head_purge_select, whose USING is
