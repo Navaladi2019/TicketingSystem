@@ -25,8 +25,9 @@ import (
 const (
 	secretStoreMigration         = "20261227030000_secret_store.sql"
 	secretStoreValidateMigration = "20261227030100_secret_store_validate.sql"
-	// secretStoreBefore is the version just before it.
-	secretStoreBefore = 20261225100100
+	// secretStoreBefore steps down secretStoreMigration and nothing older. It
+	// needn't be a real version, so an older migration added later can't matter.
+	secretStoreBefore = 20261227030000 - 1
 
 	rekeyRole = "nava_rekey"
 	kekOld    = "inbound:local:s1:00000000000000000000000000000001"
