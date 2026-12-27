@@ -114,7 +114,7 @@
 # then runs about 10 to 12 minutes of stack cases and 2 to 3 of database and
 # overlay cases on a full run (about 2 to 3 of smoke cases and no other phase
 # on a fast run, TICK-652), so its timeout-minutes is 60 (TICK-400, TICK-563, TICK-1472, TICK-1538: the cases take 32 to 40 min, by runner);
-# integration is at 20 (TICK-1199), integration-solo at 28 (TICK-1472), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
+# integration is at 20 (TICK-1199), integration-solo at 28 (TICK-1472), lint at 30 (TICK-1890), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
 # or 5. Each job keeps its
 # own Go build cache (key per job, refreshed every run on main), the CI tools
 # are cached by version, and image layers live in the Actions cache (gha).
@@ -380,7 +380,10 @@ jobs:
     # TICK-1379: 20 on a GitHub-hosted runner. A story-branch pull request starts
     # from a cold Go and golangci-lint cache (golangci-lint ~5 min against 36 s on
     # main), and 10 cut lint off on PR #1183 twice and on TICK-1393.
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
+    # TICK-1890: 30. With no cache entry at all (evicted, see "lint without its
+    # cache" in docs/quality/ci-pipeline.md) a slow runner takes 20 min: run
+    # 52142652462 was cut off in the last step with every check passed.
+    timeout-minutes: 30
     env:
       # check-openapi and review-paths diff against the pull request's base.
       BASE: origin/${{ github.base_ref || 'main' }}
