@@ -1,0 +1,28 @@
+A1 a request bound to tenant 11 writes the shared text; tenant 12 reads it
+   tenant 12 sees: written by tenant 11
+A2 the same with a restrictive INSERT policy: shared texts only without a tenant
+ERROR:  new row violates row-level security policy "no_tenant" for table "topic_template"
+   application key: written
+   tenant 12 still reads rows: 2
+== ISOLATION LEVEL READ COMMITTED
+B retired id: insert starts while the delete is uncommitted
+ERROR:  key id is retired
+   in use: 0, retired: 1
+C two keys at once when one exists
+ERROR:  two live keys already
+   live: 2
+== ISOLATION LEVEL REPEATABLE READ
+B retired id: insert starts while the delete is uncommitted
+   in use: 1, retired: 1
+C two keys at once when one exists
+   live: 3
+== ISOLATION LEVEL SERIALIZABLE
+B retired id: insert starts while the delete is uncommitted
+ERROR:  could not serialize access due to read/write dependencies among transactions
+   in use: 0, retired: 1
+C two keys at once when one exists
+ERROR:  could not serialize access due to read/write dependencies among transactions
+   live: 2
+D two key inserts at the same instant, 60 pairs, other scopes each
+     26 ERROR:  deadlock detected
+FINISHED
