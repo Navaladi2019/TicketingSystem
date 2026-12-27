@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 )
 
 func testCodeKey(t *testing.T, fill string) CodeKey {
@@ -123,16 +121,6 @@ func TestLeadingZeroBits(t *testing.T) {
 	if got := leadingZeroBits(sum); got != 18 {
 		t.Errorf("= %d, want 18", got)
 	}
-}
-
-// testGuestKey is the key of guests' codes from the same secret as testCodeKey.
-func testGuestKey(t *testing.T, fill string) guestcode.Key {
-	t.Helper()
-	k, err := guestcode.ParseKey(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte(fill), 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
 }
 
 // A struct that holds the key prints none of its bytes, whichever verb prints

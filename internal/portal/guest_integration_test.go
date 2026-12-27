@@ -7,6 +7,7 @@
 package portal
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -38,6 +39,16 @@ func newGuestEnv(t *testing.T, change ...func(*Options)) *env {
 	e.settings(t, e.a, guestDoc)
 	e.settings(t, e.b, guestDoc)
 	return e
+}
+
+// testGuestKey is the key of guests' codes from the same secret as testCodeKey.
+func testGuestKey(t *testing.T, fill string) guestcode.Key {
+	t.Helper()
+	k, err := guestcode.ParseKey(base64.StdEncoding.EncodeToString([]byte(strings.Repeat(fill, 32))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }
 
 type fields = map[string]string

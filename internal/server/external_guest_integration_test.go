@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -390,7 +391,11 @@ func TestGuestCreateDoesNotWaitForever(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), "SELECT 1 FROM external_identity WHERE id = $1 FOR UPDATE", g.identity); err != nil {
 		t.Fatal(err)
 	}
-	w := e.raise(t, g.outsideSession, "held", aTicket) // the row stays held until it answers
+	asked := time.Now()
+	w := e.raise(t, g.outsideSession, "held", aTicket)                                  // the row stays held until it answers
+	if waited := time.Since(asked); waited < 2*time.Second || waited > 10*time.Second { // far above 2 s for a slow host
+		t.Errorf("answered after %v, want the 2 seconds of the bound", waited)
+	}
 	wantProblem(t, w, http.StatusServiceUnavailable, problem.RetryLater)
 	if ra := w.Header().Get("Retry-After"); ra != "2" {
 		t.Errorf("Retry-After = %q, want 2", ra)
