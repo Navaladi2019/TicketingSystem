@@ -1,0 +1,6 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-realm', 'manage-users', 'view-clients']
+OK 201 POST /components  [U5 with manage-realm: key provider]
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+OK 403 POST /components  [U5 SAME token after role removal: key provider]  {"error":"HTTP 403 Forbidden"}
+
+== u5: 2 lines, 0 unexpected
