@@ -702,12 +702,14 @@ jobs:
 
   integration-solo:
     # TICK-1228: the NAVA_IT_SOLO groups of make test-integration
-    # (internal/server in three shards, groupsync in two, records/pipeline
-    # with a PgBouncer of its own), in parallel with integration, which runs
+    # (internal/server, groupsync, records/pipeline with a PgBouncer of its
+    # own) on two runners (TICK-1890: on one, a slow runner took over 20 min;
+    # the halves are in scripts/ci/test-integration.sh), in parallel with
+    # integration, which runs
     # the rest. One GitHub-hosted runner is CPU-bound at about eight
     # PostgreSQL clusters: with twelve, run 46298426767 made every group 1.6
     # to 2.2 times slower and the server shards hit the 11m go test -timeout.
-    # Each half starts at most seven. Its profile is merged by coverage, a
+    # Each job starts at most seven. Its profile is merged by coverage, a
     # required check, so a red or missing integration-solo fails coverage
     # too. Reads the integration job's Go build cache and never writes one.
     # 28 on GitHub-hosted, was 20 as integration (TICK-1472): the same groups
@@ -719,6 +721,10 @@ jobs:
     if: needs.changes.outputs.integration == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
     timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 28 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Per-run Docker names (self-hosted)
@@ -743,15 +749,14 @@ jobs:
             go-integration-
       - name: Integration tests, solo groups (-tags integration)
         env:
-          NAVA_IT_PART: solo
+          NAVA_IT_PART: solo-${{ matrix.half }}
           NAVA_IT_GO_TIMEOUT: 20m
-          NAVA_IT_WARN_S: "1060"
         run: make test-integration
       - name: Integration coverage profile, solo groups
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: coverage-integration-solo
-          path: coverage-integration-solo.out
+          name: coverage-integration-solo-${{ matrix.half }}
+          path: coverage-integration-solo-${{ matrix.half }}.out
           if-no-files-found: error
 
   isolation:
@@ -1249,10 +1254,14 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: coverage-integration
-      - name: Download the integration profile, solo groups
+      - name: Download the integration profile, solo groups 1
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: coverage-integration-solo
+          name: coverage-integration-solo-1
+      - name: Download the integration profile, solo groups 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: coverage-integration-solo-2
       - name: Coverage gate (95%, TICK-518)
         run: make check-coverage
       - name: Coverage report
@@ -1263,7 +1272,8 @@ jobs:
           path: |
             coverage.out
             coverage-integration.out
-            coverage-integration-solo.out
+            coverage-integration-solo-1.out
+            coverage-integration-solo-2.out
             coverage-total.out
             coverage.html
           if-no-files-found: error
