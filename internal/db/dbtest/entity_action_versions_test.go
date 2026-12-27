@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -368,4 +369,52 @@ func TestTICK1644UpDownUp(t *testing.T) {
 	if got := schema(); got != upgraded {
 		t.Errorf("schema after up again:\n%s\nwant\n%s", got, upgraded)
 	}
+}
+
+// A record create reads workflow_definition_versions first and writes
+// audit_log last, in one transaction. The migrations wait for one under way,
+// and neither they nor the create fail: no transaction of theirs holds
+// audit_log while it waits for the workflow versions.
+func TestTICK1644MigrateBesideACreate(t *testing.T) {
+	m := freshCluster(t)
+	if _, err := migrateFS(t, m, migrationsBefore(t, actionVersionsMigration)); err != nil {
+		t.Fatalf("migrate to the previous version: %v", err)
+	}
+	super := superNava(t)
+	seedTenants(t, super, []string{tenantA}, nil)
+	fsys := migrationsThrough(t, actionVersionsValidateMigration)
+	migrated := make(chan error, 1)
+	err := inTenantTx(asRole(t, "nava_app"), tenantA, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "SELECT count(*) FROM workflow_definition_versions"); err != nil {
+			return err
+		}
+		go func() { migrated <- migrateOnlyFS(t, m, fsys) }()
+		waitForWorkflowVersionsLock(t, super, migrated)
+		_, err := tx.Exec(t.Context(), `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
+			VALUES ($1, gen_random_uuid(), 'record', 'create', 'record', $1, 'x', 'system', sha256('x'))`, tenantA)
+		return err
+	})
+	if err != nil {
+		t.Errorf("the create: %v (SQLSTATE %q), want it to commit", err, sqlState(err))
+	}
+	if err := <-migrated; err != nil {
+		t.Errorf("the migrations: %v (SQLSTATE %q), want them to finish", err, sqlState(err))
+	}
+}
+
+// waitForWorkflowVersionsLock returns once a session waits for a lock on
+// workflow_definition_versions, and fails if the migrations end before.
+func waitForWorkflowVersionsLock(t *testing.T, super *pgx.Conn, migrated <-chan error) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); {
+		select {
+		case err := <-migrated:
+			t.Fatalf("the migrations ended without waiting for the create: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if queryBool(t, super, "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'workflow_definition_versions'::regclass)") {
+			return
+		}
+	}
+	t.Fatal("the migrations never waited for the create")
 }
