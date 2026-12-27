@@ -103,5 +103,5 @@ The overlay adds a proxy and a mail catcher, and lets `nava-portal` reach the st
 ## Turning it off
 
 - **One tenant:** the administrator sets `enabled` to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for a customer company, a sign-in method, and a connection's `enabled` and `sso_only`.
-- **After a suspected break-in, disable the affected people first.** Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.
+- **After a suspected break-in, disable the affected people first.** Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To keep one person out, disable the person: someone whose address changes can leave a blocked domain ([E5](../adr/adr-017-e5.md), once built). To sign everyone out for good, change the session key; this affects all tenants.
 - **Everyone:** unset `NAVA_PORTAL_DOMAIN` on `nava-core` and stop `nava-portal`.

@@ -101,6 +101,9 @@ type Relay struct {
 	log     *slog.Logger
 	opts    Options
 	scanned metric.Int64Histogram
+	// dispatches is outbox_relay_dispatches. The Dispatcher counts settled
+	// rows on it, Claim the rows it kills.
+	dispatches metric.Int64Counter
 }
 
 // scanBuckets are the boundaries of outbox_relay_rows_scanned (TICK-94 item
@@ -108,8 +111,8 @@ type Relay struct {
 // anything above the cap is not.
 func scanBuckets() []float64 { return []float64{0, 1, 10, 50, 100, 150, 200, 250, 500} }
 
-// New registers outbox_relay_rows_scanned on mp, which must come from
-// internal/platform/telemetry in production.
+// New registers outbox_relay_rows_scanned and outbox_relay_dispatches on mp,
+// which must come from internal/platform/telemetry in production.
 func New(db Querier, mp metric.MeterProvider, log *slog.Logger, opts Options) (*Relay, error) {
 	if opts.Lease <= 0 {
 		opts.Lease = 30 * time.Second
@@ -120,14 +123,27 @@ func New(db Querier, mp metric.MeterProvider, log *slog.Logger, opts Options) (*
 	if opts.BackoffMax <= 0 {
 		opts.BackoffMax = 5 * time.Minute
 	}
-	h, err := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/relay").Int64Histogram(
+	meter := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/relay")
+	h, err := meter.Int64Histogram(
 		"outbox_relay_rows_scanned",
 		metric.WithDescription("Pending outbox rows one relay poll scanned for one tenant. One observation per tenant per poll; never labelled by tenant."),
 		metric.WithExplicitBucketBoundaries(scanBuckets()...))
 	if err != nil {
 		return nil, fmt.Errorf("relay: %w", err)
 	}
-	return &Relay{db: db, log: log, opts: opts, scanned: h}, nil
+	dispatches, err := meter.Int64Counter("outbox_relay_dispatches",
+		metric.WithDescription("Outbox rows the relay dispatched or settled, by op (start, signal, signal_with_start) and outcome. Never labelled by tenant or workflow."))
+	if err != nil {
+		return nil, fmt.Errorf("relay: %w", err)
+	}
+	// The exporter shows a series only after its first Add. The alerts take
+	// increase() of these outcomes, which misses a series that starts at 1.
+	for _, op := range []string{opStart, opSignal, opSignalWithStart} {
+		for _, outcome := range []string{outcomeDead, outcomeDispatched, outcomeAlreadyStarted} {
+			dispatches.Add(context.Background(), 0, dispatchAttrs(op, outcome))
+		}
+	}
+	return &Relay{db: db, log: log, opts: opts, scanned: h, dispatches: dispatches}, nil
 }
 
 // claimSQL is one statement, so its scan, locks and lease are one snapshot
@@ -286,8 +302,8 @@ ORDER BY s.tenant_id, c.target_key, c.target_seq`
 // lower pending target_seq on its target. It records one
 // outbox_relay_rows_scanned observation per tenant, and logs with tenant_id
 // each tenant whose scan reached ScanCap. A row it would take over that was
-// attempted before and is MaxRedeliveryAge old is marked dead, logged and
-// not returned.
+// attempted before and is MaxRedeliveryAge old is marked dead, logged, counted
+// as outcome dead once the whole result was read, and not returned.
 func (r *Relay) Claim(ctx context.Context) ([]Claimed, error) {
 	rows, err := r.db.Query(ctx, claimSQL, ScanCap, PerTenant, r.opts.Lease.Seconds(), MaxRedeliveryAge.Seconds(),
 		TakeoverExpiredError)
@@ -301,8 +317,9 @@ func (r *Relay) Claim(ctx context.Context) ([]Claimed, error) {
 		scanned int64
 	}
 	var (
-		out   []Claimed
-		scans []tenantScan
+		out    []Claimed
+		scans  []tenantScan
+		killed []string // the op of each row marked dead
 	)
 	for rows.Next() {
 		var (
@@ -330,13 +347,14 @@ func (r *Relay) Claim(ctx context.Context) ([]Claimed, error) {
 		if id == nil {
 			continue
 		}
+		c.ID, c.TenantID, c.Kind, c.KindVersion, c.TargetKey, c.TargetSeq = *id, tenant, *kind, *kindV, *key, *seq
 		if *expired {
+			killed = append(killed, c.op())
 			r.log.WarnContext(ctx, "outbox row passed its max redelivery age and was marked dead",
 				slog.String("tenant_id", tenant.String()), slog.String("outbox_id", id.String()),
 				slog.Int("attempts", int(*att)))
 			continue
 		}
-		c.ID, c.TenantID, c.Kind, c.KindVersion, c.TargetKey, c.TargetSeq = *id, tenant, *kind, *kindV, *key, *seq
 		c.CausationDepth, c.CreatedAt, c.Attempts, c.LeaseUntil = *depth, *created, *att, *lease
 		out = append(out, c)
 	}
@@ -344,6 +362,9 @@ func (r *Relay) Claim(ctx context.Context) ([]Claimed, error) {
 		return nil, fmt.Errorf("relay: claim: %w", err)
 	}
 
+	for _, op := range killed {
+		r.dispatches.Add(ctx, 1, dispatchAttrs(op, outcomeDead))
+	}
 	for _, s := range scans {
 		r.scanned.Record(ctx, s.scanned)
 		if s.scanned >= ScanCap {
