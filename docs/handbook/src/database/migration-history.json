@@ -2084,14 +2084,6 @@
       ]
     },
     {
-      "file": "20261227030000_secret_store.sql",
-      "on_main": false
-    },
-    {
-      "file": "20261227030100_secret_store_validate.sql",
-      "on_main": false
-    },
-    {
       "file": "20261227100000_external_address_update.sql",
       "on_main": true,
       "commit": "cf18f569",
@@ -2101,6 +2093,14 @@
       "tickets": [
         "TICK-1836"
       ]
+    },
+    {
+      "file": "20261227224500_secret_store.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261227224600_secret_store_validate.sql",
+      "on_main": false
     }
   ]
 }
