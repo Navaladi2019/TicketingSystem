@@ -2,7 +2,7 @@
 
 // TICK-1724 (S72 P17-17b; ADR-017-E4 E4-1), CI-X29: a guest sees only the
 // ticket they raised, through the real session check, handler and PostgreSQL.
-// No route signs a guest in yet, so the tests insert what one will write.
+// They insert the rows nava-portal writes when a guest starts.
 
 package server_test
 
@@ -37,17 +37,24 @@ func newGuestFloorEnv(t *testing.T) *guestFloorEnv {
 	t.Helper()
 	e := &guestFloorEnv{sessionEnv: newSessionEnv(t)}
 	e.setExternalAccess(t, guestFloorSettings)
+	e.guest = outsideSession{principal: uuid.New(), identity: uuid.New()}
+	e.superExec(t, `INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())`, e.a.id, e.guest.principal)
+	e.superExec(t, `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, state)
+		VALUES ($1, $2, $3, 'guest', $4, 'unused')`, e.a.id, e.guest.identity, e.guest.principal, "code-hash-"+e.guest.identity.String())
+	e.signGuestIn(t)
+	return e
+}
+
+// signGuestIn gives the guest a new session.
+func (e *guestFloorEnv) signGuestIn(t *testing.T) {
+	t.Helper()
 	value, tok, err := e.key.New(e.a.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.guest = outsideSession{principal: uuid.New(), identity: uuid.New(), cookie: value, hash: tok.TokenHash}
-	e.superExec(t, `INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())`, e.a.id, e.guest.principal)
-	e.superExec(t, `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, state)
-		VALUES ($1, $2, $3, 'guest', $4, 'active')`, e.a.id, e.guest.identity, e.guest.principal, "code-hash-"+e.guest.identity.String())
+	e.guest.cookie, e.guest.hash = value, tok.TokenHash
 	e.superExec(t, `INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at)
 		VALUES ($1, $2, $3, now() + interval '168 hours', now())`, e.a.id, e.guest.hash[:], e.guest.identity)
-	return e
 }
 
 // outsideRules publishes rules on both exposed types, after the staff's own.
@@ -252,20 +259,33 @@ func TestGuestFloorHoldsForEveryRuleOrder(t *testing.T) {
 }
 
 // Staff who make someone else the requester take the ticket away from the
-// guest, and giving it back brings it back.
+// guest, though the guest raised it: the rules deny it, and the guest's session
+// ends (ADR-017-E2 E2-4). Giving it back brings it back.
 //
 // covers: patchRecord 200
+// covers: listRecords 200 401
+// covers: explainAccess 200
 func TestGuestLosesATicketGivenToSomeoneElse(t *testing.T) {
 	e := newGuestFloorEnv(t)
 	e.outsideRules(t, requesterRule(), e.everyoneRule())
 	a := e.raise(t, e.guest)
-	for i, c := range []struct {
-		to   outsideSession
-		want []string
-	}{{e.sa, nil}, {e.guest, []string{a.ID}}} {
-		if w := e.patch(t, "user-a", "portal", a.ID, fmt.Sprintf(`W/"%d"`, i+1), fmt.Sprintf(`{"data": {"requester": %q}}`, c.to.principal)); w.Code != http.StatusOK {
+	give := func(version int, to outsideSession) {
+		t.Helper()
+		if w := e.patch(t, "user-a", "portal", a.ID, fmt.Sprintf(`W/"%d"`, version), fmt.Sprintf(`{"data": {"requester": %q}}`, to.principal)); w.Code != http.StatusOK {
 			t.Fatalf("staff change the requester = %d %s", w.Code, w.Body)
 		}
-		e.wantList(t, fmt.Sprintf("after change %d", i+1), e.guest, "portal", c.want...)
 	}
+	give(1, e.sa)
+	if got := e.decision(t, "portal", a.ID, e.guest); got != "deny" {
+		t.Errorf("given away: explained as %s, want deny", got)
+	}
+	if w := e.as(t, e.guest, http.MethodGet, "/api/v1/records/portal", "", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("given away: the guest's list = %d %s, want 401", w.Code, w.Body)
+	}
+	give(2, e.guest)
+	if got := e.decision(t, "portal", a.ID, e.guest); got != "allow" {
+		t.Errorf("given back: explained as %s, want allow", got)
+	}
+	e.signGuestIn(t)
+	e.wantList(t, "given back", e.guest, "portal", a.ID)
 }
