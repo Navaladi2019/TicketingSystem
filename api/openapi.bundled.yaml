@@ -5915,6 +5915,7 @@ components:
           description: "The tenant an `integration` client is bound to."
         client_secret:
           type: string
+          x-nava-secret: true
           description: "One-time secret of an `integration` client, present only on the first 201. Never stored or logged."
         secret_note:
           type: string

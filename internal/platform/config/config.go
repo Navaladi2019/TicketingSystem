@@ -29,6 +29,7 @@ type Config struct {
 	Cursor    Cursor
 	ACL       ACL
 	Portal    Portal
+	Secrets   Secrets
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -214,6 +215,11 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
 	cfg.PortalNewCodesPerDay = r.posInt("NAVA_PORTAL_NEW_CODES_PER_DAY", DefaultPortalNewCodesPerDay)
+	cfg.Secrets = Secrets{
+		InboundPublicFile:     r.str("NAVA_SECRETS_INBOUND_PUBLIC_FILE"),
+		OutboundPublicFile:    r.str("NAVA_SECRETS_OUTBOUND_PUBLIC_FILE"),
+		FingerprintPepperFile: r.str("NAVA_INBOUND_FINGERPRINT_PEPPER_FILE"),
+	}
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),
