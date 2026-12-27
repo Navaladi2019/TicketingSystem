@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	"go.temporal.io/sdk/client"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
@@ -168,8 +169,9 @@ func TestClaimEndsAfterTenSeconds(t *testing.T) {
 	})
 }
 
-// killedRows is a claim result with one killed row, then err.
-type killedRows struct {
+// claimRows is a claim result with one row, killed unless live, then err.
+type claimRows struct {
+	live bool
 	pgx.Rows
 	kind, target string
 	id           uuid.UUID
@@ -177,12 +179,12 @@ type killedRows struct {
 	err          error
 }
 
-func (k *killedRows) Next() bool { next := !k.read; k.read = true; return next }
-func (k *killedRows) Err() error { return k.err }
-func (k *killedRows) Close()     {}
+func (k *claimRows) Next() bool { next := !k.read; k.read = true; return next }
+func (k *claimRows) Err() error { return k.err }
+func (k *claimRows) Close()     {}
 
-func (k *killedRows) Scan(dest ...any) error {
-	version, depth, seq, attempts, expired, now := int16(1), int16(0), int64(1), int32(3), true, time.Now()
+func (k *claimRows) Scan(dest ...any) error {
+	version, depth, seq, attempts, expired, now := int16(1), int16(0), int64(1), int32(3), !k.live, time.Now()
 	*dest[0].(*uuid.UUID) = uuid.MustParse(tenantAID)
 	*dest[1].(*int64) = 1
 	*dest[2].(**uuid.UUID) = &k.id
@@ -191,6 +193,7 @@ func (k *killedRows) Scan(dest ...any) error {
 	*dest[5].(**string) = &k.target
 	*dest[6].(**int64) = &seq
 	*dest[8].(**int16) = &depth
+	*dest[9].(*json.RawMessage) = json.RawMessage(`{"record_id":"` + recordXID + `"}`)
 	*dest[11].(**time.Time) = &now
 	*dest[12].(**int32) = &attempts
 	*dest[13].(**time.Time) = &now
@@ -223,7 +226,7 @@ func TestKilledRowsCountAsDead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tel := newTelemetry(t)
-			r, err := New(&rowsDB{rows: &killedRows{kind: tc.kind, target: tc.target, id: id, err: tc.err}},
+			r, err := New(&rowsDB{rows: &claimRows{kind: tc.kind, target: tc.target, id: id, err: tc.err}},
 				tel.MeterProvider, slog.New(slog.DiscardHandler), Options{})
 			if err != nil {
 				t.Fatal(err)
@@ -241,6 +244,78 @@ func TestKilledRowsCountAsDead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slowClaimDB returns rows after 9 s, and records settles as fakeDB does.
+type slowClaimDB struct {
+	fakeDB
+	rows pgx.Rows
+}
+
+func (s *slowClaimDB) Query(ctx context.Context, _ string, _ ...any) (pgx.Rows, error) {
+	select {
+	case <-time.After(9 * time.Second):
+		return s.rows, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// hangingTemporal blocks every start until its context ends, and records when
+// that was.
+type hangingTemporal struct {
+	nopTemporal
+	ended atomic.Int64 // Unix seconds
+}
+
+func (h *hangingTemporal) ExecuteWorkflow(ctx context.Context, _ client.StartWorkflowOptions, _ any, _ ...any) (client.WorkflowRun, error) {
+	<-ctx.Done()
+	h.ended.Store(time.Now().Unix())
+	return nil, ctx.Err()
+}
+
+// The poll time moves only when a poll has sent and settled its rows, and a
+// Temporal call ends 15 s after the start of the poll, however long the claim
+// took.
+func TestPollTimeAfterASlowSend(t *testing.T) {
+	tel := newTelemetry(t)
+	synctest.Test(t, func(t *testing.T) {
+		id := uuid.Must(uuid.NewV7())
+		db := &slowClaimDB{rows: &claimRows{live: true, kind: "ticket.approval", target: "ticket.approval:" + id.String(), id: id}}
+		tc := &hangingTemporal{}
+		log := slog.New(slog.DiscardHandler)
+		r, err := New(db, tel.MeterProvider, log, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := NewDispatcher(r, tc, tracenoop.NewTracerProvider(), tel.MeterProvider, log, DispatcherOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now().Unix()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if n, err := d.Poll(t.Context()); n != 1 || err != nil {
+				t.Errorf("Poll = %d, %v; want 1 row", n, err)
+			}
+		}()
+
+		advance(14 * time.Second)
+		if got := exposed(t, tel)[LastPollMetric]; got != float64(start) {
+			t.Errorf("while the poll is sending: start + %v s, want the start time", got-float64(start))
+		}
+		<-done
+		if got := tc.ended.Load() - start; got != 15 {
+			t.Errorf("the Temporal call ended %d s after the start of the poll, want 15", got)
+		}
+		if got := exposed(t, tel)[LastPollMetric]; got != float64(start+15) {
+			t.Errorf("after the poll: start + %v s, want start + 15 s", got-float64(start))
+		}
+		if got := db.only(t); got.op != "backoff" || got.id != id {
+			t.Errorf("settled as %+v, want a backoff of row %s", got, id)
+		}
+	})
 }
 
 // gaugeDB answers the monitor's two queries.
