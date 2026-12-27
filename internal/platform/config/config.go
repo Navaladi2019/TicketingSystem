@@ -209,6 +209,7 @@ func Load(lookup LookupFunc) (Config, error) {
 
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
+	cfg.Portal.CodeKey = r.portalCodeKey(cfg.Portal.Rules.Domain)
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
 	cfg.ConsoleIssuer = r.consoleIssuer("NAVA_CONSOLE_ISSUER")
 	cfg.BuildID = r.str("NAVA_BUILD_ID")

@@ -82,9 +82,6 @@ run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
 - Images a script or compose starts: `scripts/ci/pull-images.sh` pulls
   `<source>@<digest>` from the first source that answers and tags it with the
   name in the first column. Docker Hub is the last source.
-- Images a Dockerfile builds `FROM` have one source; the `FROM` line names that
-  source, the tag and the digest, and `make check-pins` holds the three to this
-  table.
 - Alertmanager has Quay as its only source. Docker Hub has the same image for
   each platform, but signs its builds separately, so its index digest differs
   (`sha256:4e3d029e...`) and one row can't cover both.
