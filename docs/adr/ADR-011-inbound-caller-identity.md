@@ -23,6 +23,8 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 >
 > **Amended by [[ADR-011-A2-doorbell-only-callers]] (ACCEPTED 2026-12-25).** D7 to D10: an adapter whose content is never used stores no body, and only such an adapter may use the fixed-secret scheme `a2a-bearer`.
 
+> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (PROPOSED, 2026-12-27; applies once accepted). D5: a webhook address acts as an enabled installed app of its tenant, not as a `kind = 'integration'` principal. The four liveness checks stay and read the installation. IR6 no longer applies. S34 therefore waits for S20 and S91.
+
 > **Invariants source.** The project description defines no invariants. As in ADR-004-A3 and ADR-007, this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
 ## In plain words

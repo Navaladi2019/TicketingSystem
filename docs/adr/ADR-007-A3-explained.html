@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-007-A3 explained: staff can no longer create a program's sign-in that reads a customer's tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-27</span> <span class="src">ADR-007-A3 · issue TICK-1835 · nothing is built yet</span>
+<h1>Staff can no longer create a program's sign-in that reads a customer's tickets</h1>
+<blockquote><strong>The decision.</strong> When a customer wants its own software to work with its tickets, the customer creates the password for it, not our staff. Every such password that our staff created earlier stops working.</blockquote>
+<blockquote><strong>This takes away something we shipped.</strong> Today a customer's own server can sign in and work with tickets (story S24). That stops when this is built. It comes back, in a safer form, with story S91. Two more planned features must now wait for S91 and for S20, the story before it: incoming messages from other products (S34) and the first AI agent on a ticket (S40). All four are still in our backlog.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Our staff read a customer's tickets only when that customer has approved it, for a limited time, with every read listed. There must be no way round that.</td></tr>
+<tr><td><strong>Today</strong></td><td>A staff member can create a sign-in for a customer's software, and is shown its password. The customer then switches it on, for good reasons. From then on the staff member could use the same password to read tickets. Nobody approves it, it doesn't end, and the customer sees no list of what was read. The customer can't change that password either.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The customer's own administrator adds the software as an “app” and gets its key, which is a password for a program. Our staff never see it. The app sees no tickets until a rule names it, and a second administrator normally has to agree to that rule. The database itself refuses any new sign-in of the old kind, so a mistake in our staff tools can't bring them back. We expect this to work because the design of apps is already accepted, and because we tried the database part on the version we use.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers whose software works with tickets through such a sign-in:</strong> it stops, until apps can do the same (S91). We know of no live customer; the product owner has been asked whether anyone was promised this. <strong>Customers' administrators:</strong> they create and withdraw keys themselves. <strong>Our staff:</strong> one task less.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Two related gaps stay open and have their own work item. A staff member who sets up a new customer could also leave themselves a way in. The customer gets a checklist and a warning in the list of apps, but we can't fully prevent it.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test tries to create an old-style sign-in and is refused, by our staff tools and by the database. At the end, a test takes a password that a staff member kept, for a sign-in the customer had switched on, and is refused when it asks for a ticket.</td></tr>
+</table>
+<h2>2. What changes</h2>
+<figure>
+<svg viewBox="0 0 780 240" role="img" aria-label="Today a staff member creates the sign-in and keeps its password. Afterwards the customer creates the key and a second administrator agrees what it may see.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<text x="60" y="24" font-weight="600" text-anchor="start">Today</text><rect x="20" y="36" width="215" height="68" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="127.5" y="57.5" font-weight="600">Staff member</text><text x="127.5" y="74.5">creates the sign-in,</text><text x="127.5" y="91.5">sees its password</text><path d="M235,70 L280,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="280" y="36" width="215" height="68" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="387.5" y="57.5" font-weight="600">Customer</text><text x="387.5" y="74.5">switches it on, and isn't</text><text x="387.5" y="91.5">shown what it can reach</text><path d="M495,70 L540,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="540" y="36" width="220" height="68" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="650.0" y="57.5" font-weight="600">Anyone with the password</text><text x="650.0" y="74.5">reads the tickets,</text><text x="650.0" y="91.5">the staff member included</text><text x="60" y="144" font-weight="600" text-anchor="start">Afterwards</text><rect x="20" y="156" width="215" height="68" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="127.5" y="177.5" font-weight="600">Customer's administrator</text><text x="127.5" y="194.5">installs an app,</text><text x="127.5" y="211.5">sees its key once</text><path d="M235,190 L280,190" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="280" y="156" width="215" height="68" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="387.5" y="177.5" font-weight="600">Second administrator</text><text x="387.5" y="194.5">agrees which tickets</text><text x="387.5" y="211.5">the app may see</text><path d="M495,190 L540,190" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="540" y="156" width="220" height="68" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="650.0" y="177.5" font-weight="600">The customer's program</text><text x="650.0" y="194.5">reads those tickets</text><text x="650.0" y="211.5">and no others</text>
+</g></svg>
+<figcaption>The second administrator's agreement is on by default. A customer can switch that rule off.</figcaption>
+</figure>
+<h2>3. The questions people ask</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Has anyone misused this?</td><td>We don't know of a case, and we couldn't tell. Changes made with these sign-ins are recorded, but reads are not. No live installation exists yet. If a real customer turns out to have had one switched on, we tell them</td></tr>
+<tr><td>Can one customer see another customer's data because of this?</td><td>No. Each of these sign-ins reaches one customer only</td></tr>
+<tr><td>Why not just change the old passwords?</td><td>Only our staff can change them, and whoever does so sees the new one</td></tr>
+<tr><td>Could a staff member still get in after the change?</td><td>Not through this path. Creating a new sign-in is refused, an old one can't be switched back on, and staff can't create or change an app's key. Section 6 lists the other paths that remain</td></tr>
+<tr><td>What if a customer gives us its key?</td><td>We can't stop that. The customer can withdraw the key at any time, and our staff instructions say never to accept one</td></tr>
+<tr><td>What can the old sign-ins do that apps can't?</td><td>Get access through a group, read a ticket's history, or change ticket types and access rules. An app's key also ends after at most 90 days</td></tr>
+<tr><td>Why do webhooks and AI agents have to wait?</td><td>Both were designed to act through the same kind of sign-in. They now act as apps, so apps must exist first. An AI agent never gets a key</td></tr>
+</table>
+<h2>4. The switch-over</h2>
+<figure>
+<svg viewBox="0 0 780 114" role="img" aria-label="Four steps: list every old sign-in, retire all of them in one step, they are refused from the next request on, clean up the sign-in system.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="5" y="20" width="170" height="74" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="90.0" y="44.5" font-weight="600">1. List</text><text x="90.0" y="61.5">every old sign-in,</text><text x="90.0" y="78.5">tell its customer</text><path d="M175,57 L205,57" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="205" y="20" width="170" height="74" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="290.0" y="44.5" font-weight="600">2. Retire all</text><text x="290.0" y="61.5">in one step, each</text><text x="290.0" y="78.5">with a log entry</text><path d="M375,57 L405,57" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="405" y="20" width="170" height="74" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="490.0" y="44.5" font-weight="600">3. Refused</text><text x="490.0" y="61.5">from the next</text><text x="490.0" y="78.5">request on</text><path d="M575,57 L605,57" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="605" y="20" width="170" height="74" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="690.0" y="44.5" font-weight="600">4. Clean up</text><text x="690.0" y="61.5">the sign-in system,</text><text x="690.0" y="78.5">with a check</text>
+</g></svg>
+<figcaption>Retiring happens completely or not at all.</figcaption>
+</figure>
+<p><strong>What customers notice:</strong> software that used an old sign-in is refused. We tell those customers the date beforehand. For everyone else nothing changes.</p>
+<p><strong>Going back</strong> doesn't bring the old sign-ins to life again. But it would let staff create new ones, so we go back only with a plan to finish the change.</p>
+<p><strong>When:</strong> before we release the feature that lets staff read tickets with the customer's approval (S101). That feature promises that the customer sees every read.</p>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>The customer installs an app and creates its key</td><td><span class="good">Chosen.</span> No staff member ever holds a working password, and we build one way to connect software, not two</td></tr>
+<tr><td>Keep today's sign-ins, but show the password only to the customer</td><td><span class="warn">Runner-up.</span> It would connect the service that customers use to the program that can reset anyone's password. We would use it only if someone needs this feature before S91, and after a separate security review</td></tr>
+<tr><td>The customer sends us a public key, so no password exists</td><td><span class="bad">Rejected.</span> A staff member could enter their own key, and only a careful comparison would show it</td></tr>
+<tr><td>Show the customer what the sign-in can reach, and refuse the widest group</td><td><span class="bad">Rejected.</span> The staff member would still hold a working password</td></tr>
+<tr><td>Leave it as it is and list every read</td><td><span class="bad">Rejected.</span> The list would name the customer's software, not our staff member</td></tr>
+<tr><td>Give AI agents a kind of account of their own</td><td><span class="bad">Rejected.</span> We would build the same protections twice, and it wouldn't be faster</td></tr>
+</table>
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
+<tr><td><strong>Staff who set up a new customer could keep a way in.</strong> They enter the first administrator and the customer's sign-in server. They could name themselves, or point to a server of their own. The customer confirms a checklist, and the list of apps marks keys whose creator is no longer an administrator</td><td>Security reviewer</td><td>The app screens ship, the separate work (TICK-1874) is accepted, or the first such key is found</td></tr>
+<tr><td><strong>Two other staff tasks have a similar gap, still open.</strong> Staff can add a web address to a customer's sign-in setup that the customer isn't shown, and could collect a user's sign-in there (rated Medium). They can also connect a sign-in server for the customer's support page (rated Low)</td><td>Architecture team, TICK-1874</td><td>Must be solved before staff access to tickets (S101) is released</td></tr>
+<tr><td>A customer hands its key to our staff</td><td>Security reviewer</td><td>It happens for the first time</td></tr>
+<tr><td>No customer software can work with tickets until S91</td><td>CTO</td><td>Someone tells us they need it sooner</td></tr>
+</table>
+<p><strong>The risk stays in our register</strong> for each installation until the switch-over has run there. Approving this decision doesn't close it.</p>
+
+<h2>7. Evidence</h2>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>Is the gap real?</td><td>Yes. In a test, a sign-in made by staff and switched on by the customer read tickets and fields meant only for administrators</td></tr>
+<tr><td>Can the database retire the old ones and refuse new ones in one step?</td><td>Yes, on PostgreSQL 16.10, the database version we use. Our first plan failed, and a reviewer found the order that works. We then narrowed the temporary rights it needs and ran it again: 3 of 3 old sign-ins retired, each with its log entry, and no temporary right left over</td></tr>
+<tr><td>Does an old sign-in stop at once?</td><td>Yes, by reading the code: the check looks at the register on every request and keeps no copy</td></tr>
+<tr><td>Is there another door that accepts these sign-ins?</td><td>No. The security reviewer went through every place that accepts a customer's sign-in</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>The switch-over on the complete database. Our test that keeps customers apart, after a small change to its setup; the change can't be merged until all five parts of it pass. Whether the sign-in system hands a user's sign-in to an extra web address without asking, which we expect and which belongs to TICK-1874</td></tr>
+</table>
+<p class="src">Full decision: <a href="ADR-007-A3-operators-create-no-ticket-sign-in.md">ADR-007-A3</a>. Proposal: <a href="ADR-007/A3/rfc/RFC-058-integration-accounts-operators-register.md">RFC-058</a>. Reviews: <a href="ADR-007/A3/critique/">critique</a>. Tests: <a href="ADR-007/A3/spikes/README.md">spikes</a>.</p>
+</main></body></html>

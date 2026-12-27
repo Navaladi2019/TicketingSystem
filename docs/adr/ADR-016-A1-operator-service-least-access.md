@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 **Status: ACCEPTED, 2026-12-27**, by the Solution Architect, after the comprehension check. Postgres approved. The Technical Architect and Security approved on condition that their texts go in; they are in, and the CTO checked them. No tie-break was needed. Nothing is built yet.
 
+> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (PROPOSED, 2026-12-27; applies once accepted). `nava-directory` never gets "create an integration client" or "bind an integration account", and A1-8 loses the alert `IntegrationAccountBound`. R1 (AR-TICK-1733-01) closes on each installation once the migration has run there; from then on, the last two sentences of AR-TICK-1479-01's text below, about integration accounts, no longer apply.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: I1 (customers walled off) and I3 (least rights) get stronger, the others hold ("Invariants", below).
 
 **What changes:** the internal service our staff use to manage customers gives up its master database password and both of its passwords for our sign-in system. A new, smaller program with no web page keeps the one sign-in password still needed, and does only a short list of things with it.
