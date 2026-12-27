@@ -87,6 +87,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>3</td><td>An overview of all runs, and retry</td><td>Phase 1</td></tr>
 <tr><td>4</td><td>AI writes a first draft, a person publishes</td><td>Its own decision</td></tr>
 </tbody></table>
+<p><em>Order changed 2026-12-27 (PLAN-024): the builder no longer waits for S80 to S82 (the steps that run named actions and rule tables), nor for the run view. S81 and S82 add their steps later, each as its own package (D13).</em></p>
 <p><strong>At the upgrade,</strong> all old workflow programs are stopped before new ones start. The stop button appears only when every program respects it, and retry one release later.</p>
 
 <h2>6. What we accept</h2>
