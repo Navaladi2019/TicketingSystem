@@ -167,7 +167,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `lint` | under 5 min | | | | 20 (was 10, TICK-1379) |
 | `unit` | 5 to 6 min with a warm Go build cache; 9 min 59 s in PR #1254 and cancelled at 10 on `main` (run 48773118046, attempt 1) and PR #1270 after the Go 1.27.5 upgrade left every cache stale (TICK-1527). Only a green `unit` on `main` saves a new cache | | | | 20 (was 10, TICK-1527) |
 | `integration` | 254 s / 581 s over 39 green runs of every branch, 2026-11-07 to 11-11; p95 580 s (TICK-701). Full runs with the isolation suite still in this job took 9.5 to 14 min and were cancelled at 15 (TICK-1003). Over the last 100 `ci` runs (69 green integration jobs, 2026-11-19 to 11-20): 390 s / 800 s, p50 569 s, p90 716 s, and attempt 1 of run 44691312477 cancelled at 15 with no failing test; the serial shared group was the long pole, so `internal/server` got its own cluster (TICK-1021): 391 s in `ci:full` run 44771237892, so 15 is a hang guard with 130 % margin. 58 green runs on 2026-11-27: 395 s / 884 s, p50 535 s, p95 858 s; `main` alone 395 s / 682 s; run 46064898762 (PR #931) cancelled at 15 with every group `ok` (TICK-1199, see **integration budget** below) | | | | 20 (was 15, before that 10) |
-| `integration-solo` | 8 to 16 min by runner speed (TICK-1472, "**Measured for TICK-1472**" below) | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
+| `integration-solo` (two runners, TICK-1890) | see "**Measured for TICK-1890**" below; 8 to 21 min on one runner before | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
 | `isolation-not-needed` (check name `isolation`) | a pull request with a docs-only diff and no suite run (TICK-1193): one `make isolation-not-needed`, seconds | | | | 5 |
 | `isolation` | full runs and every `ci:run`/`ci:full` pull request run (TICK-1003, TICK-1146): the suite 148 s and `test-integration-cleanup` 50 to 76 s in run 44604840061; measured job times in the TICK-1003 pull request | | | | 15 |
 | `temporal-server` | about 4 min (run 42169424211, PR #484: tests 143 s, golangci-lint 19 s cold) | | | | 10 |
@@ -257,6 +257,32 @@ stayed at 20 for both until TICK-1472.
   packages, upgrades included, with at most 3 tries of 90 s each. A stopped try keeps what it has. It only downloads, so
   stopping it cannot leave a half-installed package; Playwright then installs, and
   fetches whatever is missing.
+
+**Measured for TICK-1890.** Run 52139260517 (PR #1524, docs only) hit the 20m
+`go test` limit in `solo-server-2` with no test failing. Sample: 197
+`integration-solo` jobs, 2026-12-16 to 12-27. Two causes multiply:
+
+| `internal/server` shards 1 / 2 / 3 | Tests | Fast runner | Slow runner |
+|---|---|---|---|
+| 2026-12-16 | 802 to 805 | 336 / 367 / 359 s (49687048132) | 700 / 805 / 715 s (49818464312) |
+| 2026-12-27 | 1,029 to 1,034 | 511 / 512 / 567 s (52115720159) | 1,103 / 1,200 / 1,128 s (52139260517) |
+
+- **Growth:** about 45 to 55 % in 11 days, spread over many stories.
+  `records/pipeline` grew too, from 338 to 449 s on a fast runner. #1515 and
+  #1517 added 5 of the 1,034 server tests.
+- **Runner speed:** a slow runner takes about 2.1 times as long. Every slow run
+  since 2026-12-25 had a shard at 1,000 s or more.
+- **Fix:** the job runs on two runners (`matrix.half`, `NAVA_IT_PART=solo-1` and
+  `solo-2`). `internal/server` has six shards: four on the first runner, two on
+  the second with `groupsync` (two) and `records/pipeline` (now two). More
+  shards on one runner would not help, since it is short of CPU (TICK-1228).
+- **Limits:** unchanged. The alert line is back to the default 900 s.
+- **Guards:** `TestSoloHalvesRunEveryShardOnce` fails when a shard is in
+  neither half or in both. `suiteran` gets each half's test names as `-run`, so an
+  isolation suite is checked in the half that has its tests.
+- **When a half is over the alert line again:** move shards between
+  `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
+  third half.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
@@ -394,7 +420,8 @@ Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
 `NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
 ./internal/groupsync:2 ./internal/records/pipeline:1`, TICK-1199,
-TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo`, while
+TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
+`solo-2` with more shards, TICK-1890, while
 `integration` runs the rest with `NAVA_IT_PART=rest`) as `<n>` (else
 `NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its
 top-level tests dealt round-robin, each shard on a cluster of its own

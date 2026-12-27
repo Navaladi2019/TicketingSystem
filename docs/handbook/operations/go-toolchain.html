@@ -109,7 +109,7 @@ task lint                  # golangci-lint, navalint (uuidv7 among them), workfl
 <p>Two causes, both in <code>docs/quality/ci-pipeline.md</code> (TICK-1472):</p>
 <ul>
 <li><strong>A registry refused a download.</strong> CI pulls images by digest from the sources in <code>docs/pins.md</code> ("Image sources"), mostly ECR Public, Quay and GHCR, with Docker Hub last. It retries, then fails naming the image or the registry. PgBouncer and the Temporal UI are published on Docker Hub only, so a long refusal there still stops a run. The <code>acceptance-*.yml</code> workflows and a plain <code>docker compose up</code> pull ready-made images, such as PostgreSQL, by the names in <code>compose.yaml</code>. Images built from our Dockerfiles get their base images from the new sources everywhere.</li>
-<li><strong>The job ran out of time.</strong> On GitHub's runners, <code>stack</code> may take 60 minutes and <code>integration-solo</code> 28, with 20 for its Go tests. A slow runner can take twice as long as a fast one.</li>
+<li><strong>The job ran out of time.</strong> On GitHub's runners, <code>stack</code> may take 60 minutes and each of the two <code>integration-solo</code> jobs 28, with 20 for its Go tests. A slow runner can take twice as long as a fast one.</li>
 </ul>
 <h2 id="what-changed-with-go-127">What changed with Go 1.27</h2>
 <ul>
@@ -147,7 +147,7 @@ task lint                  # golangci-lint, navalint (uuidv7 among them), workfl
 <section class="backlinks"><h2>Also named by</h2>
 <h3>Story GO127</h3><ul><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/id-generation.html">Id generation</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 1f1e70765320 (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ fb32b6f9fcfc (2026-12-27)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
