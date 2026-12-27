@@ -4,7 +4,7 @@ id: PLAN-016-A1
 title: Implementing ADR-016-A1 (the operator service no longer holds access to every customer's data)
 adr: "[[ADR-016-A1-operator-service-least-access]] (ACCEPTED 2026-12-27, TICK-1733; PR #1514, `main` at `e80e9975c`); RFC-056 final text and the upgrade runbook are normative with it"
 issue: TICK-1857
-status: PROPOSED (waits for the PLAN VERDICT by the Solution Architect on TICK-1857)
+status: APPROVED (2026-12-27, PLAN VERDICT by the Solution Architect on TICK-1857, edits folded in)
 date: 2026-12-27
 owner: Technical Lead
 ---
@@ -13,12 +13,12 @@ owner: Technical Lead
 
 ## Summary
 
-**Decided: one story, S95 (TICK-1731), after S104. The 15-minute token limit ships before it, on its own.**
+**Decided: one story, S95 (TICK-1731), after S104 and erratum E1. The 15-minute token limit ships before it, on its own.**
 
 | Order | Work | Issue | What people get | Starts after |
 |---|---|---|---|---|
 | 0 | P16A1-01, no story | TICK-1858 | A sign-in token made to last for years is refused | TICK-1776 (PR #1509) |
-| 1 | **S95** | TICK-1731 | A break-in at `nava-onboard` no longer reaches customers' tickets, and a check finds what a break-in left in Keycloak | S104 (TICK-1802) |
+| 1 | **S95** | TICK-1731 | A break-in at `nava-onboard` no longer reaches customers' tickets, and a check finds what a break-in left in Keycloak | S104 (TICK-1802); erratum E1 (TICK-1869) |
 | 2 | P16A1-09, no story | TICK-1866 | `nava_app` loses a right it no longer uses | S95 is rolled out |
 | 3 | P16A1-10, a design | TICK-1867 | The check runs on a schedule (R5) and its blind spots are settled (R6) | S95; **built before the first production customer** |
 
@@ -31,6 +31,7 @@ flowchart LR
   K["TICK-1776<br/>PR #1509"]:::ext --> A1["01<br/>15-minute limit"]
   S104["S104<br/>certificates"]:::ext --> A2
   A1 --> A2
+  E1["TICK-1869<br/>erratum E1"]:::ext --> A2
   subgraph S95["S95"]
     A2["02<br/>database"] --> A3["03<br/>without nava_app"]
     A2 --> A4["04<br/>nava-directory"]
@@ -55,7 +56,7 @@ flowchart LR
 | P16A1-03 | TICK-1860 | `backend-dev` | A1-1 (database), A1-7 in part, A1-10: seven uses move off `nava_app` | 02 |
 | P16A1-04 | TICK-1861 | `core-dev` | A1-4, A1-5, A1-8: the program, its limits, its network, its alerts | 02 |
 | P16A1-05 | TICK-1862 | `core-dev` | A1-1 (Keycloak), A1-3, A1-6, A1-7: the switch; `manage-realm` and `nava-platform` go | 03, 04 |
-| P16A1-06 | TICK-1863 | `core-dev` | A1-9: the drift check, `--record-idp`, new keys and registration tokens | 05 |
+| P16A1-06 | TICK-1863 | `core-dev` | A1-9: the drift check, `--record-idp`, new keys and registration tokens, deleting `nava-platform` | 05 |
 | P16A1-07 | TICK-1864 | `qa` | Whole upgrade in order, both runbooks, kit, risk register | 06 |
 | P16A1-08 | TICK-1865 | Technical Lead | Handbook | all of S95 |
 | P16A1-09 | TICK-1866 | `postgres-dev` | Upgrade step 9. Standalone PR into `main` | S95 rolled out |
@@ -80,24 +81,26 @@ flowchart LR
 | **D-16A1-9** | **Order after S104: S95, then S100, S101 and S106.** S95 closes a High risk. S100 was already placed behind it (D-29-3). |
 | **D-16A1-10** | **No grooming meeting** (as D-27-8, D-29-9): three reviewers checked the design twice and the CTO ruled on it. Fresh readers checked the story and tasks 01, 02 and 04: no blocker, and the gaps they found are closed in the texts. 03, 05, 06 and 07 get that check just before the story starts. |
 
-## Questions for the Solution Architect
+## Confirmed by the Solution Architect
 
-The ADR leaves these open, or the code shows something it doesn't mention. The tasks are written with my answers.
+The ADR left these open, or the code shows something it doesn't mention. Security reviews Q5 in erratum E1 (TICK-1869).
 
-| # | Question | My answer |
+| # | Question | Answer |
 |---|---|---|
 | **Q1** | `reconcile-auditors` works on **active** tenants. `nava-directory` allows that call only while `provisioning`. Which credential does the job use (A1-7)? | Keycloak's administrator, typed in by the person who runs it, as for the drift check. No standing secret, and the limit in A1-5 stays as it is |
-| **Q2** | The production realm file ships `nava-web` **without redirect addresses**; each installation adds its own. The check would always report them | The expected-items file lists the addresses of our own clients too, not only those of host applications |
+| **Q2** | The production realm file ships `nava-web` **without redirect addresses**; each installation adds its own. The check would always report them | The expected-items file lists the redirect addresses and web origins of our own clients too, not only those of host applications |
 | **Q3** | Does the check cover the operators' realm? | No, only `nava`. Neither account of the old service has a right in `nava-operators` |
-| **Q4** | The register has one rating, but A1 lowers it for each installation | The new texts go in with S95. Each says: High until step 8 has passed on that installation, Medium after. The kit's run isn't an installation |
-| **Q5** | S64's delete job (TICK-1610) expects "the Keycloak client as in ADR-018". After S95 only `nava-directory` holds that secret, and the check reports any other account with admin rights | You decide the account before TICK-1610 is released. The task says so now. The account then goes into the realm file, so that the check knows it |
+| **Q4** | The register has one rating, but A1 lowers it for each installation | The new texts go in with S95. Each says: High until step 8 has passed on that installation, Medium after. A new installation has no step 8: there it is High until its first drift check has passed. The kit's run isn't an installation |
+| **Q5** | S64's delete job (TICK-1610) expects "the Keycloak client as in ADR-018". After S95 only `nava-directory` holds that secret, and the check reports any other account with admin rights | Keycloak's administrator, typed in on the operator host. No new account and no stored secret. The job signs in once before its first delete, and again when its Keycloak step starts |
+
+**The gap the verdict found:** step 5 disables `nava-platform` but leaves it there with its admin rights, so the drift check could never pass. Step 6, part 1, now also deletes it, before the 5-minute wait. Step 5 still only disables it, so going back stays possible until then. Erratum E1 corrects the ADR and the runbook.
 
 ## Contracts between the tasks
 
 1. **Rights, roles, tables** (02 builds; 03, 04 and 06 use): the ADR's section "Database" and RFC-056 §4. 02 changes nothing that the old code uses.
 2. **`internal/directoryapi`** (04 builds; 05 uses): paths, bodies, codes and client in one package. The codes turn back into the Go errors of today.
 3. **`tenant_idp_settings`** (02 builds; 03 writes version 1; 06 compares and adds versions): `settings` is what setup sent, without the client secret.
-4. **`realm-upgrade` options:** `--check-token-lifetimes` (01), `--directory-account` (04), `--retire-manage-realm` (05), `--replace-registration-tokens`, `--replace-realm-keys`, `--end-sessions` (06). 07 calls them in the runbook's order.
+4. **`realm-upgrade` options:** `--check-token-lifetimes` (01), `--directory-account` (04), `--retire-manage-realm` (05), `--delete-platform-client`, `--replace-registration-tokens`, `--replace-realm-keys`, `--end-sessions` (06). 07 calls them in the runbook's order.
 5. **`check-drift`** (06 builds; 07 and P16A1-10 use): exit codes 0, 1, 2, 3 and the expected-items file.
 
 ## Files, and who else changes them
@@ -118,10 +121,10 @@ The ADR leaves these open, or the code shows something it doesn't mention. The t
 
 ## Upgrade
 
-The runbook's steps 0 to 9, unchanged. Step 0 belongs to 01's release, steps 1 to 8 to S95's, step 9 to the next.
+The runbook's steps 0 to 9, as corrected by erratum E1 (TICK-1869). Step 0 belongs to 01's release, steps 1 to 8 to S95's, step 9 to the next.
 
 - **It interrupts customers:** one PostgreSQL restart (300 connections), two restarts of `nava-core`, and one new sign-in for everybody. No production installation exists.
-- **After step 5,** going back to the old release needs `manage-realm` and `nava-platform` restored first.
+- **After step 5,** going back to the old release needs `manage-realm` and `nava-platform` restored first. After step 6, part 1, `nava-platform` is deleted.
 - **Not measured:** the memory effect of 300 connections. 02 recounts the connections, because S85 and others may add some; the limit is 297.
 
 ## Before the first production customer
@@ -165,7 +168,7 @@ The runbook's steps 0 to 9, unchanged. Step 0 belongs to 01's release, steps 1 t
 | Issue | Change |
 |---|---|
 | TICK-1731 (S95) | New text and acceptance points. The kit says openly that `nava-directory`'s secret can reset a password |
-| TICK-1610 (S64, delete job) | Q5 |
+| TICK-1610 (S64, delete job) | Q5. It replaces "Keycloak admin client as ADR-018" in PLAN-022, contract C2 |
 | TICK-1788 (S101, runbook "Remove an operator") | Restart `nava-directory` too |
 | TICK-1814 (go-live gate) | The table "Before the first production customer" |
 
