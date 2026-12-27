@@ -25,11 +25,11 @@ type fileReader func(file string) ([]byte, error)
 
 // classifyImages returns real when a change touches what the real image
 // build depends on and the thin CI images skip: a Dockerfile under deploy/,
-// Dockerfile.ci itself, .dockerignore, go.mod or go.sum, the npm workspaces'
-// package files, or the build: block of a compose file service. Anything else
-// keeps the thin images: the Go sources the binaries come from are built
-// either way. AR-TICK-628-01 is the
-// risk this rule bounds.
+// Dockerfile.ci itself, the recipe and scripts of make image-ci, .dockerignore,
+// go.mod or go.sum, the npm workspaces' package files, or the build: block of a
+// compose file service. Anything else keeps the thin images: the Go sources the
+// binaries come from are built either way. AR-TICK-628-01 is the risk this rule
+// bounds.
 func classifyImages(files []string, base, head fileReader) (string, []string) {
 	mode := imagesThin
 	var reasons []string
@@ -41,7 +41,7 @@ func classifyImages(files []string, base, head fileReader) (string, []string) {
 		}
 	}
 	if mode == imagesThin {
-		reasons = append(reasons, "images thin: no change to a Dockerfile, .dockerignore, go.mod, go.sum, npm workspace package file or compose build: block")
+		reasons = append(reasons, "images thin: no change to a Dockerfile, make image-ci, .dockerignore, go.mod, go.sum, npm workspace package file or compose build: block")
 	}
 	return mode, reasons
 }
@@ -62,6 +62,11 @@ func fileNeedsRealImages(f string, base, head fileReader) (bool, string) {
 		}
 	case f == ".dockerignore":
 		return true, "the build context of every image"
+	case f == "make/stack.mk",
+		f == "scripts/ci/base-sources.sh",
+		f == "scripts/ci/fetch-base-images.sh",
+		f == "scripts/ci/retry-registry.sh":
+		return true, "how make image-ci builds the images"
 	case f == "deploy/compose/Dockerfile.ci":
 		return true, "the thin CI images' own Dockerfile"
 	case strings.HasPrefix(f, "deploy/") && path.Base(f) == "Dockerfile":

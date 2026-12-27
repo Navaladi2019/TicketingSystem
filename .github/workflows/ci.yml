@@ -151,9 +151,9 @@ on:
   workflow_dispatch:
     inputs:
       # How the stack job builds its images (TICK-628). auto: cichanged
-      # -images (real when the change touches a Dockerfile, .dockerignore,
-      # go.mod, go.sum or a compose build: block, else thin). Ignored on main,
-      # which always builds the real Dockerfiles.
+      # -images (real when the change touches a Dockerfile, make image-ci,
+      # .dockerignore, go.mod, go.sum or a compose build: block, else thin).
+      # Ignored on main, where a manual run always builds the real Dockerfiles.
       images:
         description: 'Stack images: auto, real (the Dockerfiles) or thin (Dockerfile.ci over host-built binaries)'
         type: choice
@@ -923,9 +923,10 @@ jobs:
       # 1: make image-ci builds the Go services from deploy/compose/Dockerfile.ci
       # over the binaries the step before it builds (TICK-628, AR-TICK-628-01).
       IMAGE_THIN: ${{ needs.changes.outputs.images == 'thin' && '1' || '' }}
-      # With thin images, make image-ci also builds nava-worker-interptest, so
-      # the interpreter cases start it without --build (TICK-628 follow-up).
-      NAVA_INTERPTEST_PREBUILT: ${{ needs.changes.outputs.images == 'thin' && '1' || '' }}
+      # make image-ci also builds nava-worker-interptest, thin or real, so the
+      # interpreter cases start it without --build (TICK-628 follow-up). Their
+      # own build could not take a base image from its second source (TICK-1854).
+      NAVA_INTERPTEST_PREBUILT: "1"
       # The stack-case areas the change touches (TICK-563; run-cases.sh).
       AREAS: ${{ needs.changes.outputs.areas }}
       # Only the tier=smoke cases on a fast run, every case on a full run
