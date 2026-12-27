@@ -21,22 +21,22 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 )
 
-// guestOn is portalOn with guests on and type ticket exposed as well.
-const guestOn = `{"enabled": true, "methods": {"email": true, "guest": true}, "types": {
+// guestFloorSettings is portalOn with guests on and type ticket exposed as well.
+const guestFloorSettings = `{"enabled": true, "methods": {"email": true, "guest": true}, "types": {
 	"portal": {"read": ["short_description", "state", "requester"], "write": ["short_description"]},
 	"ticket": {"read": ["short_description", "state", "requester"], "write": ["short_description"]}}}`
 
-type guestEnv struct {
+type guestFloorEnv struct {
 	*sessionEnv
 	guest outsideSession
 }
 
-// newGuestEnv is newSessionEnv with a guest signed in at tenant A. sa is a
+// newGuestFloorEnv is newSessionEnv with a guest signed in at tenant A. sa is a
 // customer of the same tenant.
-func newGuestEnv(t *testing.T) *guestEnv {
+func newGuestFloorEnv(t *testing.T) *guestFloorEnv {
 	t.Helper()
-	e := &guestEnv{sessionEnv: newSessionEnv(t)}
-	e.setExternalAccess(t, guestOn)
+	e := &guestFloorEnv{sessionEnv: newSessionEnv(t)}
+	e.setExternalAccess(t, guestFloorSettings)
 	value, tok, err := e.key.New(e.a.id)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func newGuestEnv(t *testing.T) *guestEnv {
 }
 
 // outsideRules publishes rules on both exposed types, after the staff's own.
-func (e *guestEnv) outsideRules(t *testing.T, rules ...authz.Rule) {
+func (e *guestFloorEnv) outsideRules(t *testing.T, rules ...authz.Rule) {
 	t.Helper()
 	for _, key := range []string{"portal", "ticket"} {
 		e.publishACL(t, e.a.id, key, append([]authz.Rule{acltest.AllowUsers(e.a.admin.PrincipalID, e.a.user.PrincipalID)}, rules...)...)
@@ -62,7 +62,7 @@ func guestOps() []string { return []string{authz.OpRead, authz.OpWrite} }
 
 // everyoneRule has no condition for the outside users of e, so it comes down
 // to the floor alone.
-func (e *guestEnv) everyoneRule() authz.Rule {
+func (e *guestFloorEnv) everyoneRule() authz.Rule {
 	return authz.Rule{ID: "everyone", Ops: guestOps(), Who: authz.Subject{Users: []uuid.UUID{e.guest.principal, e.sa.principal}}}
 }
 
@@ -70,7 +70,7 @@ func requesterRule() authz.Rule {
 	return authz.Rule{ID: "requester", Ops: guestOps(), Who: authz.Subject{Requester: true}}
 }
 
-func (e *guestEnv) as(t *testing.T, who outsideSession, method, path, ifMatch, body string) *httptest.ResponseRecorder {
+func (e *guestFloorEnv) as(t *testing.T, who outsideSession, method, path, ifMatch, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	q := portalReq{method: method, path: path, cookie: who.cookie, ifMatch: ifMatch, body: body}
 	if method != http.MethodGet {
@@ -80,7 +80,7 @@ func (e *guestEnv) as(t *testing.T, who outsideSession, method, path, ifMatch, b
 }
 
 // raise is who's own create through the API.
-func (e *guestEnv) raise(t *testing.T, who outsideSession) recBody {
+func (e *guestFloorEnv) raise(t *testing.T, who outsideSession) recBody {
 	t.Helper()
 	w := e.as(t, who, http.MethodPost, "/api/v1/records/portal", "", `{"data": {"short_description": "mine"}}`)
 	var rec recBody
@@ -91,13 +91,13 @@ func (e *guestEnv) raise(t *testing.T, who outsideSession) recBody {
 }
 
 // staffRaise is a ticket staff raise in who's name.
-func (e *guestEnv) staffRaise(t *testing.T, typ string, who outsideSession) recBody {
+func (e *guestFloorEnv) staffRaise(t *testing.T, typ string, who outsideSession) recBody {
 	t.Helper()
 	return e.mustCreateRec(t, "user-a", typ, uuid.NewString(), fmt.Sprintf(`{"short_description": "staff's", "requester": %q}`, who.principal))
 }
 
 // wantList checks who's list of typ and its count.
-func (e *guestEnv) wantList(t *testing.T, what string, who outsideSession, typ string, want ...string) {
+func (e *guestFloorEnv) wantList(t *testing.T, what string, who outsideSession, typ string, want ...string) {
 	t.Helper()
 	w := e.as(t, who, http.MethodGet, "/api/v1/records/"+typ, "", "")
 	var page struct {
@@ -112,7 +112,7 @@ func (e *guestEnv) wantList(t *testing.T, what string, who outsideSession, typ s
 	}
 }
 
-func (e *guestEnv) decision(t *testing.T, typ, id string, who outsideSession) string {
+func (e *guestFloorEnv) decision(t *testing.T, typ, id string, who outsideSession) string {
 	t.Helper()
 	w := e.explain(t, "admin-a", typ, id, who.principal.String())
 	if w.Code != http.StatusOK {
@@ -134,7 +134,7 @@ func (e *guestEnv) decision(t *testing.T, typ, id string, who outsideSession) st
 // covers: listRecordTransitions 200 404
 // covers: transitionRecord 404
 func TestGuestSeesOnlyTheTicketTheyRaised(t *testing.T) {
-	e := newGuestEnv(t)
+	e := newGuestFloorEnv(t)
 	e.outsideRules(t, requesterRule(), e.everyoneRule())
 	a := e.raise(t, e.guest)
 	var requester, creator uuid.UUID
@@ -201,7 +201,7 @@ func TestGuestSeesOnlyTheTicketTheyRaised(t *testing.T) {
 // covers: getRecord 200 404
 // covers: explainAccess 200
 func TestGuestFloorHoldsForEveryRuleOrder(t *testing.T) {
-	e := newGuestEnv(t)
+	e := newGuestFloorEnv(t)
 	open := e.everyoneRule()
 	open.ID, open.Where = "open", []authz.Cond{{Column: "state", Op: authz.CondIn, Values: []string{"new"}}}
 	e.outsideRules(t, e.everyoneRule())
@@ -248,7 +248,7 @@ func TestGuestFloorHoldsForEveryRuleOrder(t *testing.T) {
 //
 // covers: patchRecord 200
 func TestGuestLosesATicketGivenToSomeoneElse(t *testing.T) {
-	e := newGuestEnv(t)
+	e := newGuestFloorEnv(t)
 	e.outsideRules(t, requesterRule(), e.everyoneRule())
 	a := e.raise(t, e.guest)
 	for i, c := range []struct {
