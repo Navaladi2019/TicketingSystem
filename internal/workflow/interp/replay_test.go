@@ -41,7 +41,10 @@ var historiesDir = filepath.Join("..", "testdata", "histories") //nolint:gocheck
 // and the default, wait_signal, update_record, end), the signal path (with a
 // foreign signal and a redelivery dropped), the timeout path and a
 // continue-as-new that carries a pending signal into the next run, and held.json
-// the hold of a suspended tenant at NextStep and twice at ApplyStep. A new
+// the hold of a suspended tenant at NextStep and twice at ApplyStep.
+// failed-apply.json and failed-next.json are runs that failed before a failing
+// run closed its workflow_ref row: they hold no close, and replay only while
+// the close stays behind workflow.GetVersion (TICK-1676). A new
 // history is added here and recorded; none is ever removed, except by a
 // tombstone (ADR-003): docs/quality/ci-pipeline.md, "Deploy rules (c)".
 //
@@ -53,6 +56,8 @@ var wantHistories = []string{
 	"continue-as-new.run4.json",
 	"continue-as-new.run5.json",
 	"else-default.json",
+	"failed-apply.json",
+	"failed-next.json",
 	"held.json",
 	"signal.json",
 	"timeout.json",
