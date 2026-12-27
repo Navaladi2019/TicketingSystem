@@ -66,6 +66,8 @@ All are in `backlog`. Issue numbers run from TICK-1707 (P23A1-01) to TICK-1718 (
 
 **Reviewers:** the Security & Multi-Tenancy Reviewer on every task PR; the Postgres & Data Modeling Specialist on 01, 07 and the lock in 03; the Technical Architect on 09.
 
+**Changed by [PLAN-026](plan-adr-026.md) (2026-12-26, ADR-026 accepted):** S94 waits for S97 (TICK-1745), the first story that runs app code. P23A1-09 also stores a `once` answer until the execution ends. S94 gains P26-16 (TICK-1763): connections in an app's manifest, and an admin's test call. `execution_id` is `uuid`.
+
 ## Decisions this plan makes
 
 | # | Decision |
@@ -88,7 +90,7 @@ All are in `backlog`. Issue numbers run from TICK-1707 (P23A1-01) to TICK-1718 (
 ## Contracts between the tasks
 
 1. **`internal/connection/spec`** (02 builds; 03 and 08 use): `Definition`, `Validate`, `NeedsCredential`, `BuildURL`. Nothing else decides what an address, path or header may be.
-2. **The entry point of `internal/connection`** (08 builds, 09 extends, the apps platform calls): takes the execution (tenant, installation, id, trigger time) from the worker's record, and connection, operation, values and `call_key` from the app. The Go signature is fixed when TICK-706 is accepted.
+2. **The entry point of `internal/connection`** (08 builds, 09 extends, the apps platform calls): takes the execution (tenant, installation, id, trigger time) from the worker's record, and connection, operation, values and `call_key` from the app. How it is connected is in TICK-1714.
 3. **Tables and grants:** RFC-051 §3, split between 01 and 07.
 
 ## Files, and who else changes them
@@ -114,7 +116,7 @@ No two open stories change the same file, so S94 follows S93, and neither runs b
 |---|---|---|
 | OAuth 2 | First customer system that offers nothing else | Solution Architect |
 | File downloads | An app needs one | Solution Architect |
-| "Test connection" button; the body of a replayed `once` answer | TICK-706 decides (RFC-051 §10, 5 and 8) | Solution Architect |
+| "Test connection" button; the body of a replayed `once` answer | Decided by ADR-026: the test call is P26-16, its button is in S99; the body is in P23A1-09 | Technical Lead |
 
 No isolation, approval or at-most-once work is cut.
 
