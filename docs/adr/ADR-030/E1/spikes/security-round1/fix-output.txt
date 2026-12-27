@@ -1,0 +1,10 @@
+   functions with the guard: 2
+F1 repeatable read is refused for both
+ERROR:  read committed only
+ERROR:  read committed only
+F2 two keys at once when one exists
+ERROR:  two live keys already
+   live: 2
+F3 two key inserts at the same instant, 60 pairs
+   saved: 120
+FINISHED

@@ -1,0 +1,51 @@
+postgres (PostgreSQL) 16.10 (Debian 16.10-1.pgdg13+1)
+T1 one table, optional tenant: tenant 11's request forgets its WHERE
+   shared
+   own 11
+   own 12
+T2 two tables, the same mistake: api, then worker
+   shared
+   own 11
+   shared
+   own 11
+T3 tenant texts without a tenant set
+ERROR:  unrecognized configuration parameter "notify.tenant_id"
+T4 tenant 11 writes a text for tenant 12
+ERROR:  new row violates row-level security policy for table "tenant_topic_template"
+T5 application 2 reads the shared texts of application 1
+   rows: 0
+K1 no lock on the application: one key exists, two more at once
+   live: 3
+K2 with the lock, the same
+ERROR:  two live keys already
+   live: 2
+K3 other scopes, or a tenant limit, count on their own; a revoked key doesn't count; it can't come back as a third
+   both added
+   replaced
+ERROR:  two live keys already
+R1 the check runs BEFORE INSERT: id added again while its delete is being committed
+NOTICE:  trigger "refuse_retired" for relation "encryption_key" does not exist, skipping
+   in use: 1, retired: 1
+R2 the check runs AFTER INSERT, the same
+ERROR:  key id is retired
+   in use: 0, retired: 1
+R3 added again later
+ERROR:  key id is retired
+R4 notify_rekey empties the list, or changes a key's row
+ERROR:  permission denied for table encryption_key_retired
+ERROR:  permission denied for table encryption_key
+R5 api and worker add a key, or read the list
+ERROR:  permission denied for table encryption_key
+ERROR:  permission denied for table encryption_key_retired
+ERROR:  permission denied for table encryption_key
+ERROR:  permission denied for table encryption_key_retired
+S1 two tenants of one application hand over 60 people each at the same moment, cap 100
+   accepted, count 60
+ERROR:  429: cap of 100
+   handovers saved: 1, count: 60
+S2 the refused one again in the next minute
+   accepted, count 60
+S3 application 2 has a count of its own
+   accepted, count 60
+   rows it sees: 1
+FINISHED
