@@ -7,7 +7,7 @@
 # The mails:        http://localhost:18084
 # Browsers send *.localhost to this machine and accept Secure cookies there.
 services:
-  # The five settings nava-portal has in compose.yaml, with the same values:
+  # The six settings nava-portal has in compose.yaml, with the same values:
   # without them nava-core has outside access off and refuses the cookie.
   nava-core:
     environment:
@@ -16,6 +16,7 @@ services:
       NAVA_PORTAL_ORIGIN_PORT: "${NAVA_PORTAL_PORT:-18083}"
       NAVA_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-ZGV2LW9ubHktcG9ydGFsLXNlc3Npb24ta2V5LTAwMDE=}
+      NAVA_PORTAL_CODE_KEY: ${NAVA_PORTAL_CODE_KEY:-ZGV2LW9ubHktcG9ydGFsLWNvZGUta2V5LTAwMDAwMDE=}
 
   # The stand-in company (docs/quality/x1a-first-routed-record.md) signs people
   # in at http://localhost:18081/realms/standin-company, which nava-portal

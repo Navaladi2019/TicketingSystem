@@ -50,6 +50,17 @@ func TestLoadPortalServiceRequires(t *testing.T) {
 	}
 }
 
+// nava-core reads the code key too, in the same package: nava-portal still
+// says once that it is missing.
+func TestLoadPortalServiceReportsAMissingCodeKeyOnce(t *testing.T) {
+	t.Parallel()
+	env := serviceEnv()
+	delete(env, "NAVA_PORTAL_CODE_KEY")
+	if _, err := loadPortalService(env); err == nil || strings.Count(err.Error(), "NAVA_PORTAL_CODE_KEY") != 1 {
+		t.Errorf("err = %v, want NAVA_PORTAL_CODE_KEY named once", err)
+	}
+}
+
 func TestLoadPortalServiceRefusesBadValuesWithoutEchoingThem(t *testing.T) {
 	t.Parallel()
 	same := serviceEnv()["NAVA_PORTAL_SESSION_KEY"]

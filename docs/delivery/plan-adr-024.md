@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-024: workflow builder and run view
 
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): S89 starts when S36, S80 and S85 are merged. S81 no longer waits for S89: it starts when S80 is merged. S90, S87 and S88 follow, once S82 and S89 are merged. This replaces D-24-1. An AI step in the builder is a gap, TICK-1871, in `backlog`.
+
 ## Summary
 
 **Decided: the run view comes first.** It makes failed runs visible, lets an administrator stop a wrong workflow, and doesn't wait for S81 or S82.
@@ -121,7 +123,7 @@ gantt
 
 | # | Decision |
 |---|---|
-| **D-24-1** | **After S80: the secret store (S85), then S89, then S81.** All three change the same database and API files, so they can't be open together. S85 goes first: it has high priority on the board, S89 and S81 have medium, and webhooks (S34) wait for it. S89 goes before S81 because it helps with workflows people already have. **Cost:** the run view waits for S85, and S81 and S82 start about 15 agent-days later than without S89. S86 has medium priority too and also needs S38; it takes its turn when S38 is merged. The owner can turn the order around before a story starts, without a change to the tasks. |
+| **D-24-1** | **After S80: the secret store (S85), then S89, then S81.** All three change the same database and API files, so they can't be open together. S85 goes first: it has high priority on the board, S89 and S81 have medium, and webhooks (S34) wait for it. S89 goes before S81 because it helps with workflows people already have. **Cost:** the run view waits for S85, and S81 and S82 start about 15 agent-days later than without S89. S86 has medium priority too and also needs S38; it takes its turn when S38 is merged. The owner can turn the order around before a story starts, without a change to the tasks. **Replaced 2026-12-27:** [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md). |
 | **D-24-2** | **TICK-1589 is split in two.** With ADR-024 it had grown to the interpreter, the fence, outcomes, the write check and purge, which is more than one agent can do in one PR. The outcome and the write check are now P24-01, and go first, because the failed histories must be recorded before the interpreter changes. Both are in S36, so they ship in one release, as the ADR asks. ADR-021-E1 and the ADR say "TICK-1589 builds this"; read that as both. |
 | **D-24-3** | **Tasks of S87 to S90 are written just before each story starts** (as D-19-4). S80 to S82 change the same files first. Each story names its tasks, roles, tests and dependencies now. S36's two tasks are written in full. |
 | **D-24-4** | **`result` is read in S89 and published in S90.** S89 can then show "Finished: Approved", and an older release never meets a definition it can't read. S89's kit inserts such a definition by SQL, as S81's kit does. The empty columns `name`, `labels` and `result_labels` come with S89; without a label the key is shown. |

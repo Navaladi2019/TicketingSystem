@@ -1,0 +1,16 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+OK 403 POST /components  [U2 key provider]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /components  [U2 import key (rsa)]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /components  [U2 reg policy]  {"error":"HTTP 403 Forbidden"}
+OK 403 DELETE /components/3d1c97f2-6c96-4c1e-a6f1-023f670bd503  [U2 reg policy delete]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /authentication/flows  [U2 flow create]  {"error":"HTTP 403 Forbidden"}
+OK 403 PUT   [U2 flow binding (realm PUT)]  {"error":"HTTP 403 Forbidden"}
+OK 403 PUT   [U2 realm PUT registrationAllowed]  {"error":"HTTP 403 Forbidden"}
+OK 403 PUT /events/config  [U2 events config]  {"error":"HTTP 403 Forbidden"}
+200 GET   [U2 realm GET]
+403 GET /keys  [U2 keys GET]  {"error":"HTTP 403 Forbidden"}
+OK 403 PUT /clients/dd61a125-e93d-4064-80c8-2899b3d9e5cf  [U2 edit nava-web redirect]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /client-scopes  [U2 client-scope create]  {"error":"HTTP 403 Forbidden"}
+403 POST /clients  [create-client: admin POST /clients w/ hardcoded org claim mapper]  {"error":"HTTP 403 Forbidden"}
+
+== u2: 13 lines, 0 unexpected

@@ -405,6 +405,9 @@
         label: "ADR-015 Category fields (extra fields per category in one type)"
       - page: adr/adr-016.md
         label: "ADR-016 Operator: list, suspend and see tenants"
+        children:
+          - page: adr/adr-016-a1.md
+            label: "A1: the operator service no longer reaches every customer's data"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
@@ -416,6 +419,8 @@
             label: "E3: the steps of company sign-in"
           - page: adr/adr-017-e4.md
             label: "E4: which ticket a guest's code opens"
+          - page: adr/adr-017-e5.md
+            label: "E5: the mail domain a person uses now"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:
