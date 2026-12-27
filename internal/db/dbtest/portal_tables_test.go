@@ -267,6 +267,7 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal external_customer_domain SELECT customer_id,domain,tenant_id",
 		"nava_portal external_identity INSERT connection_id,created_at,customer_id,email_domain,id,method,principal_id,principal_kind,state,subject,tenant_id",
 		"nava_portal external_identity SELECT connection_id,created_at,customer_id,email_domain,id,method,principal_id,principal_kind,state,subject,tenant_id",
+		"nava_portal external_identity UPDATE email_domain",
 		"nava_portal external_invitation SELECT created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at",
 		"nava_portal external_invitation UPDATE used_at",
 		"nava_portal external_login_state INSERT browser_hash,code_verifier,connection_id,consent_version,expires_at,nonce,state_hash,tenant_id,used_at",
@@ -278,6 +279,7 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal portal_address SELECT host,tenant_id",
 		"nava_portal principals INSERT display_name,email,enabled,id,kind,synced_at,tenant_id",
 		"nava_portal principals SELECT deleted_at,display_name,email,enabled,id,kind,tenant_id",
+		"nava_portal principals UPDATE email",
 		"nava_portal tenants SELECT display_name,id,state",
 		// nava_purge
 		"nava_purge external_bot_proof DELETE",

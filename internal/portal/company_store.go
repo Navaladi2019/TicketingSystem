@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -157,10 +158,45 @@ func domainAccepted(ctx context.Context, tx pgx.Tx, s site, c connection, a addr
 }
 
 const companyPersonSQL = `
-SELECT i.id, i.principal_id, i.state, COALESCE(p.enabled AND p.deleted_at IS NULL, false)
+SELECT i.id, i.principal_id, i.state, COALESCE(p.enabled AND p.deleted_at IS NULL, false),
+       COALESCE(p.email, ''), COALESCE(i.email_domain, '')
 FROM external_identity i
 LEFT JOIN principals p ON p.tenant_id = i.tenant_id AND p.id = i.principal_id
 WHERE i.tenant_id = $1 AND i.method = 'oidc' AND i.connection_id = $2 AND i.subject = $3`
+
+const (
+	saveEmailSQL  = `UPDATE principals SET email = $3 WHERE tenant_id = $1 AND id = $2`
+	saveDomainSQL = `UPDATE external_identity SET email_domain = $3 WHERE tenant_id = $1 AND id = $2`
+)
+
+// saveAddress replaces the saved address and domain by those of now, each only
+// if it differs, and reports whether any did (ADR-017-E5 E5-1). The switches
+// on a mail domain read what is saved here.
+func saveAddress(ctx context.Context, tx pgx.Tx, tenant, principal, identity uuid.UUID, savedEmail, savedDomain string, now address) (bool, error) {
+	changed := false
+	for _, u := range []struct {
+		sql, saved, now string
+		id              uuid.UUID
+	}{
+		{saveEmailSQL, savedEmail, now.full, principal},
+		{saveDomainSQL, savedDomain, now.domain, identity},
+	} {
+		if u.saved == u.now {
+			continue
+		}
+		tag, err := tx.Exec(ctx, u.sql, tenant, u.id, u.now)
+		if err != nil {
+			return false, fmt.Errorf("portal: save changed address: %w", err)
+		}
+		// Row-level security hides a row without an error. The session would
+		// then run under the old domain.
+		if n := tag.RowsAffected(); n != 1 {
+			return false, fmt.Errorf("portal: save changed address: %d rows updated, want 1", n)
+		}
+		changed = true
+	}
+	return changed, nil
+}
 
 // newPersonState is the state of someone new, or false when they are not let
 // in (E3-8). An invitation to the same address counts for nothing: the address
@@ -206,8 +242,11 @@ func (h *handler) signInCompany(ctx context.Context, tx pgx.Tx, s site, asked co
 		out      signedIn
 		identity uuid.UUID
 		enabled  bool
+		email    string // as saved, like domain
+		domain   string
+		moved    bool
 	)
-	switch err := tx.QueryRow(ctx, companyPersonSQL, s.tenant, c.ID, p.Subject).Scan(&identity, &out.principal, &out.state, &enabled); {
+	switch err := tx.QueryRow(ctx, companyPersonSQL, s.tenant, c.ID, p.Subject).Scan(&identity, &out.principal, &out.state, &enabled, &email, &domain); {
 	case errors.Is(err, pgx.ErrNoRows):
 		if out.state, out.registered = c.newPersonState(s.settings); !out.registered {
 			return signedIn{}, refusedError(reasonPerson)
@@ -224,10 +263,18 @@ func (h *handler) signInCompany(ctx context.Context, tx pgx.Tx, s site, asked co
 		out.principal, identity, err = createPerson(ctx, tx, s.tenant, a, person{
 			method: externalaccess.MethodOIDC, connection: &c.ID, subject: p.Subject, customer: c.customer, state: out.state,
 		})
-		if err != nil {
-			return signedIn{}, err
-		}
+	} else {
+		moved, err = saveAddress(ctx, tx, s.tenant, out.principal, identity, email, domain, a)
 	}
-	out.session, err = h.startSession(ctx, tx, s, identity, out.state, companySession)
-	return out, err
+	if err != nil {
+		return signedIn{}, err
+	}
+	if out.session, err = h.startSession(ctx, tx, s, identity, out.state, companySession); err != nil {
+		return signedIn{}, err
+	}
+	if moved {
+		h.Log.LogAttrs(ctx, slog.LevelInfo, "outside user address changed",
+			slog.String("tenant_id", s.tenant.String()), slog.String("connection_id", c.ID.String()), slog.String("principal_id", out.principal.String()))
+	}
+	return out, nil
 }
