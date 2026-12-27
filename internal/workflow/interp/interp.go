@@ -104,8 +104,9 @@ type RecordReader interface {
 // records pipeline as the workflow actor (P3-43). cause is StepRef.Cause, the
 // workflow_cause row the adapter takes the write's causation from; it is the
 // only causation input. Business rejections wrap
-// ErrValidation, ErrIllegalTransition or ErrForbidden; a missing record wraps
-// ErrNotFound.
+// ErrValidation, ErrIllegalTransition, ErrForbidden or ErrLoopLimit; a missing
+// record wraps ErrNotFound; a run that is closed when the write would happen
+// wraps ErrRunClosed.
 type RecordWriter interface {
 	Write(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) error
 }
@@ -117,6 +118,12 @@ var (
 	ErrValidation        = errors.New("interp: record write failed validation")
 	ErrIllegalTransition = errors.New("interp: record write is an illegal transition")
 	ErrForbidden         = errors.New("interp: record write is forbidden")
+	// ErrLoopLimit: the write is past the depth limit of a chain of workflows
+	// that set each other off (I9).
+	ErrLoopLimit = errors.New("interp: record write is past the loop limit")
+	// ErrRunClosed: the run's workflow_ref row is closed or gone, so the write
+	// was refused and nothing was written (ADR-024 "Stop and retry").
+	ErrRunClosed = errors.New("interp: the run is closed")
 	// ErrStaleCause is the ErrForbidden of a write whose cause is not the
 	// run's newest workflow_cause row and whose key never committed: a newer
 	// delivery reached the run mid-step. ApplyStep retries it with the run's

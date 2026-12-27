@@ -813,7 +813,9 @@ func TestAppendOnlyCheck(t *testing.T) {
 //   - a signal delivery: an outbox.Delivery whose payload is exactly {signal};
 //   - a workerguard.Directive;
 //   - a UUID-only object (StepRef): every value a UUID or a list of UUIDs;
-//   - an empty (binary/null) result.
+//   - an empty (binary/null) result;
+//   - the two events of workflow.GetVersion for a change listed in
+//     versionChanges: constants of the workflow code, matched whole.
 //
 // The one header the platform sets, nava-tenant, must be a UUID string; any
 // other header fails too.
@@ -902,6 +904,62 @@ func TestR1WalkCatchesRecordData(t *testing.T) {
 			}
 		})
 	}
+	// The events of workflow.GetVersion pass only as the constants they are.
+	closed := readHistory(t, filepath.Join(historiesDir, "failed-closed.json"))
+	if errs := walkR1(closed.h); len(errs) > 0 {
+		t.Fatalf("failed-closed.json is not clean: %v", errs)
+	}
+	text, err := converter.GetDefaultDataConverter().ToPayload("printer on fire")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, plant := range map[string]func(e *historypb.HistoryEvent) bool{
+		"version marker, another change": func(e *historypb.HistoryEvent) bool {
+			m := e.GetMarkerRecordedEventAttributes()
+			if m != nil {
+				m.Details["change-id"].Payloads[0] = text
+			}
+			return m != nil
+		},
+		"version marker, one more detail": func(e *historypb.HistoryEvent) bool {
+			m := e.GetMarkerRecordedEventAttributes()
+			if m != nil {
+				m.Details["note"] = &commonpb.Payloads{Payloads: []*commonpb.Payload{text}}
+			}
+			return m != nil
+		},
+		"version marker, one more payload": func(e *historypb.HistoryEvent) bool {
+			m := e.GetMarkerRecordedEventAttributes()
+			if m != nil {
+				m.Details["version"].Payloads = append(m.Details["version"].Payloads, text)
+			}
+			return m != nil
+		},
+		"another marker": func(e *historypb.HistoryEvent) bool {
+			m := e.GetMarkerRecordedEventAttributes()
+			if m != nil {
+				m.MarkerName = "SideEffect"
+			}
+			return m != nil
+		},
+		"one more search attribute": func(e *historypb.HistoryEvent) bool {
+			u := e.GetUpsertWorkflowSearchAttributesEventAttributes()
+			if u != nil {
+				u.SearchAttributes.IndexedFields["Subject"] = text
+			}
+			return u != nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := proto.Clone(closed.h).(*historypb.History)
+			if !slices.ContainsFunc(h.GetEvents(), plant) {
+				t.Fatal("failed-closed.json has no such event to plant into")
+			}
+			if errs := walkR1(h); len(errs) == 0 {
+				t.Fatal("the walk accepted it")
+			}
+		})
+	}
 	t.Run("foreign header", func(t *testing.T) {
 		h := proto.Clone(clean.h).(*historypb.History)
 		start := h.GetEvents()[0].GetWorkflowExecutionStartedEventAttributes()
@@ -934,11 +992,51 @@ var (
 func walkR1(h *historypb.History) []string {
 	var errs []string
 	for _, e := range h.GetEvents() {
+		if isVersionEvent(e) {
+			continue
+		}
 		walkMessage(e.ProtoReflect(), "", func(path string, why string) {
 			errs = append(errs, fmt.Sprintf("event %d (%s) %s: %s", e.GetEventId(), e.GetEventType(), path, why))
 		})
 	}
 	return errs
+}
+
+// versionChanges are the changes nava.interpreter asks workflow.GetVersion
+// about, with the version it records.
+//
+//nolint:gochecknoglobals // the fixed list
+var versionChanges = []struct{ id, version string }{
+	{"interp-close-on-failure", "1"}, // TICK-1676
+}
+
+// isVersionEvent reports whether e is one of the two events GetVersion writes,
+// a marker and a search attribute, for one of versionChanges and holding
+// nothing else.
+func isVersionEvent(e *historypb.HistoryEvent) bool {
+	is := func(p *commonpb.Payload, data string) bool {
+		return string(p.GetMetadata()[converter.MetadataEncoding]) == converter.MetadataEncodingJSON && string(p.GetData()) == data
+	}
+	if m := e.GetMarkerRecordedEventAttributes(); m != nil {
+		id, version := m.GetDetails()["change-id"], m.GetDetails()["version"]
+		if m.GetMarkerName() != "Version" || len(m.GetDetails()) != 2 || m.GetHeader() != nil || m.GetFailure() != nil ||
+			len(id.GetPayloads()) != 1 || len(version.GetPayloads()) != 1 {
+			return false
+		}
+		for _, c := range versionChanges {
+			if is(first(id), `"`+c.id+`"`) && is(first(version), c.version) {
+				return true
+			}
+		}
+		return false
+	}
+	fields := e.GetUpsertWorkflowSearchAttributesEventAttributes().GetSearchAttributes().GetIndexedFields()
+	for _, c := range versionChanges {
+		if len(fields) == 1 && is(fields["TemporalChangeVersion"], `["`+c.id+"-"+c.version+`"]`) {
+			return true
+		}
+	}
+	return false
 }
 
 func walkMessage(m protoreflect.Message, path string, report func(path, why string)) {

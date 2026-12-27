@@ -75,6 +75,10 @@ func rejection(err error) error {
 		return workerguard.Rejected(workerguard.RejectTransition)
 	case errors.Is(err, ErrForbidden):
 		return workerguard.Rejected(workerguard.RejectForbidden)
+	case errors.Is(err, ErrLoopLimit):
+		return workerguard.Rejected(workerguard.RejectLoopLimit)
+	case errors.Is(err, ErrRunClosed):
+		return workerguard.Rejected(workerguard.RejectRunClosed)
 	}
 	return err
 }

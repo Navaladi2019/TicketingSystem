@@ -206,6 +206,7 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 		"SELECT kind, target_key, last_error FROM outbox",
 		"SELECT record_id FROM workflow_ref",
 		"SELECT kind FROM workflow_ref",
+		"SELECT outcome, failed_step_id, failure_code FROM workflow_ref",
 		"SELECT address_key FROM external_challenge",
 		"SELECT code_hmac, browser_hash FROM external_challenge",
 		"SELECT identity_id FROM external_session",

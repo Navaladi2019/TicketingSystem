@@ -39,7 +39,13 @@ const (
 // beforeSignalSeq is m without the grants on workflow_ref.signal_seq when
 // fsys lacks its migration.
 func beforeSignalSeq(fsys fs.FS, m *grants.Manifest) *grants.Manifest {
-	if _, err := fs.Stat(fsys, signalSeqMigration); err == nil {
+	return withoutRunColumns(fsys, m, signalSeqMigration, "signal_seq")
+}
+
+// withoutRunColumns is m without the UPDATE grants on the workflow_ref columns
+// cols when fsys lacks the migration that adds them.
+func withoutRunColumns(fsys fs.FS, m *grants.Manifest, migration string, cols ...string) *grants.Manifest {
+	if _, err := fs.Stat(fsys, migration); err == nil {
 		return m
 	}
 	gm := *m
@@ -48,8 +54,8 @@ func beforeSignalSeq(fsys fs.FS, m *grants.Manifest) *grants.Manifest {
 		if privs, ok := r.Tables["workflow_ref"]; ok {
 			r.Tables = maps.Clone(r.Tables)
 			p := maps.Clone(privs)
-			if cols := slices.DeleteFunc(slices.Clone(p["UPDATE"]), func(c string) bool { return c == "signal_seq" }); len(cols) > 0 {
-				p["UPDATE"] = cols
+			if left := slices.DeleteFunc(slices.Clone(p["UPDATE"]), func(c string) bool { return slices.Contains(cols, c) }); len(left) > 0 {
+				p["UPDATE"] = left
 			} else {
 				delete(p, "UPDATE")
 			}

@@ -13,6 +13,8 @@ Workflow code holds the definition version id, the record id, the current step i
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
+| Close input, only for a run that failed or was cancelled | `workerguard.CloseInput{step, code, version}`, three UUIDs; `code` stands for a fixed word | generic: UUID-only object |
+| Marker and search attribute of `workflow.GetVersion`, only when a run fails | the constants `interp-close-on-failure` and `1` | none: written by the SDK; `TestHistoriesHoldReferencesOnly` accepts only these values |
 | Failure | `nava.WorkflowRejected` with a fixed `Rejection` text, `tenant_suspended` with its one fixed text, else `nava.Opaque` | `recordable` |
 
 Only `NextStep` builds a `Directive`, and the guard enforces it: `directiveAllowed` accepts a `Directive` result only from a regular (never local) activity of type `workerguard.DirectiveActivity`, which `interp.NextStepActivity` is defined as. The calling workflow must also be of type `workerguard.DirectiveWorkflow`, which `interp.WorkflowType` is defined as, so a worker binary that registers its own activity under the `NextStep` name cannot record one (TICK-386). Any other activity that returns one, even a valid one, and a `NextStep` called from any other workflow type, has it withheld with a deny alert (D-P10 regression guard, TICK-367). Every value comes from the published definition and its step-id map. `WaitSeconds` is `def.Step.WaitSeconds()`, never a record field.
@@ -29,15 +31,68 @@ flowchart TD
   K -- wait_signal --> W[one timer for the wait +<br/>signal channel, dedupe on outbox id] -- signal --> N
   W -- timeout --> N
   K -- update_record --> A[ApplyStep activity<br/>RecordWriter.Write, key wf:id:step] --> N
-  K -- end --> E[CloseWorkflowRef] --> R([return])
-  K -- other --> F([fail: RejectDirective])
+  K -- end --> E[CloseWorkflowRef, no input] --> R([return])
+  K -- other --> F[any error, or cancelled:<br/>CloseWorkflowRef step, code, version]
+  N -- error --> F
+  A -- error --> F
+  F --> X([fail with the run's own error])
 ```
 
 - **Continue-as-new happens only between steps.** The check runs after `NextStep` returns and before the Directive's wait starts, never during a wait: `Refs` carries only the step, so a new run would restart the wait. A run continues at `Directive.Step`, which the next run's `NextStep` returns again. Deliveries still buffered on the channel are carried in `Refs.pending_*` and checked first by the next wait.
 - **Signals.** A delivery is applied only when its `signal` is the one the wait awaits and its outbox id is new (`AppliedSignals.TryApply`, I7). Any other delivery is dropped. One timer covers the whole wait.
 - **Retries.** `NextStep` and `ApplyStep` run with an explicit `RetryPolicy` (`interp.ActivityRetryPolicy`: 1 s initial, x2, 1 min maximum interval, `ActivityMaxAttempts` = 10), never the SDK default that retries forever, so a persistent retryable adapter fault fails the run as `nava.Opaque` (TICK-384 review).
-- **Failures.** A business rejection from `RecordWriter` (`ErrValidation`, `ErrIllegalTransition`, `ErrForbidden`) and a missing version, record or step (`ErrNotFound`) are non-retryable `workerguard.Rejected` errors with fixed text. Anything else is retried (the policy above, 10 s per attempt), and the guard withholds its text as `nava.Opaque`. The guard keeps a `nava.WorkflowRejected` message only if it is one `Rejected` writes. AR-044's `guarderrtype` reports the type anywhere else.
+- **Failures.** A business rejection from `RecordWriter` (`ErrValidation`, `ErrIllegalTransition`, `ErrForbidden`, `ErrLoopLimit`, `ErrRunClosed`) and a missing version, record or step (`ErrNotFound`) are non-retryable `workerguard.Rejected` errors with fixed text. Anything else is retried (the policy above, 10 s per attempt), and the guard withholds its text as `nava.Opaque`. The guard keeps a `nava.WorkflowRejected` message only if it is one `Rejected` writes. AR-044's `guarderrtype` reports the type anywhere else.
 - **Tenancy.** The activities take the tenant only from the context the activity guard set from the `nava-tenant` header, and pass it to the ports. The real adapters read in `workerguard.InTenantTx` (P3-22b, P3-43).
+
+## How a run ends (ADR-024 D7, TICK-1676)
+
+Every run closes its `workflow_ref` row, and the row says how the run ended. Code: `closeFailed` (`internal/workflow/interp/workflow.go`), `internal/workerguard/runclose.go` and `workflowref.go`.
+
+| How the run ended | Input of `CloseWorkflowRef` | `outcome` | `failed_step_id`, `failure_code` |
+|---|---|---|---|
+| Reached its end step | none | `completed` | empty |
+| Failed | step, code, version | `failed` | the step, and the word of the code |
+| Cancelled | step, code `canceled`, version | `stopped` | empty |
+| Closed before TICK-1676 | none | empty: "result not recorded" | empty |
+
+- **The step** is the one a `NextStep` call began at while it runs, then the one it returned. A run that failed before it had a step sends the empty UUID, and the activity reads the start step of the version. With no such version the step stays empty.
+- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
+- **The first close wins**, for all four columns. A later close changes nothing and succeeds.
+- **The run fails with its own error**, also when the close fails. That row then stays open.
+- **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
+- **The close of a cancelled run** runs on a disconnected context.
+- **Continue-as-new** closes nothing.
+- **Replay.** The close is behind `workflow.GetVersion("interp-close-on-failure")`, asked only when a run fails. `failed-apply.json` and `failed-next.json` are runs that failed before it; `failed-closed.json` is one that failed with it.
+
+### A closed run writes nothing
+
+`ApplyStep` checks inside its write transaction that its run is still open. `recordports.Writer` sets `pipeline.Command.AfterLock` to `workerguard.LockOpenRun`:
+
+```mermaid
+sequenceDiagram
+  participant A as ApplyStep transaction
+  participant R as records row
+  participant W as workflow_ref row
+  participant C as a close or a stop
+  A->>R: lock
+  A->>W: SELECT ... closed_at IS NULL FOR SHARE
+  alt open
+    C-->>W: waits
+    A->>A: write the record, commit
+    C->>W: close
+  else closed or purged
+    A-->>A: run_closed, not retried, nothing written
+  end
+```
+
+- The tenant is the one the guard verified and the run comes from the workflow id, never from the activity's input.
+- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SetRecordChangedWait` use the same order.
+- A step that was saved before the run closed still answers success when it is retried: the saved key is checked first.
+
+### Upgrade and rollback
+
+- **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
+- **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
 
 ## Ports
 
