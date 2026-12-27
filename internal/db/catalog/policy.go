@@ -79,6 +79,12 @@ func AllowList() map[string]Policy {
 		// nava_tenant_list, in the columns db/grants.yaml lists.
 		"public.tenants.tenants_list":                  {"SELECT", "nava_tenant_list", "true", ""},
 		"public.tenant_email_domain.email_domain_list": {"SELECT", "nava_tenant_list", "true", ""},
+		// TICK-1664 (ADR-023 D14): key rotation, every tenant. Of a secret it
+		// reads the four columns ciRekey pins, never the value.
+		"public.tenant_secret.tenant_secret_rekey_select":         {"SELECT", RekeyRole, "true", ""},
+		"public.tenant_secret_key.tenant_secret_key_rekey_select": {"SELECT", RekeyRole, "true", ""},
+		"public.tenant_secret_key.tenant_secret_key_rekey_insert": {"INSERT", RekeyRole, "", "true"},
+		"public.tenant_secret_key.tenant_secret_key_rekey_delete": {"DELETE", RekeyRole, "true", ""},
 		// TICK-1266 (ADR-004-A3 A3-6, A3-7 C1): the platform audit sink has no
 		// tenant; only nava_onboard reads and appends (PlatformAuditPolicies).
 		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
