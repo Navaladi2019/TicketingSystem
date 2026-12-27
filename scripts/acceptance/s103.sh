@@ -17,7 +17,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 . docs/acceptance/S78/tools/lib.sh
 die() { echo "s103: $*" >&2; exit 2; }
-MAIL="http://localhost:${NAVA_MAIL_PORT:-18084}"
+MAIL="http://127.0.0.1:${NAVA_MAIL_PORT:-18084}"
 PROM="http://localhost:${PROMETHEUS_PORT:-9091}"
 AM="http://localhost:${ALERTMANAGER_PORT:-9093}"
 TYPE=s103_ticket_$RUN
