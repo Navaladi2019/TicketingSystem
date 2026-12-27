@@ -31,6 +31,23 @@ type Portal struct {
 // portalDomain is a lower-case DNS name of two labels or more.
 var portalDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// portalCodeKey reads nava-core's NAVA_PORTAL_CODE_KEY. It is apart from
+// portal because nava-portal checks the key itself (LoadPortalService) and
+// would report it twice. Without a domain the key is not read.
+func (r *reader) portalCodeKey(domain string) guestcode.Key {
+	if domain == "" {
+		return guestcode.Key{}
+	}
+	key, err := guestcode.ParseKey(r.set("NAVA_PORTAL_CODE_KEY"))
+	switch {
+	case err != nil:
+		r.errs = append(r.errs, errors.New("NAVA_PORTAL_CODE_KEY: required with NAVA_PORTAL_DOMAIN; want 32 random bytes as base64"))
+	case r.sameKey("NAVA_PORTAL_SESSION_KEY", "NAVA_PORTAL_CODE_KEY"):
+		r.errs = append(r.errs, errors.New(sameKeyMsg))
+	}
+	return key
+}
+
 // portal reads the portal variables. Errors name the variable only. The rest
 // is not read without a domain.
 func (r *reader) portal() Portal {
