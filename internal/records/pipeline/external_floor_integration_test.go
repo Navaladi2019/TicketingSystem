@@ -26,12 +26,15 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
-// addExternal inserts an outside user in tenant, and a membership of group
-// when it is not nil: the row TICK-1534's constraint will refuse.
+// addExternal inserts a customer (an outside user who signs in by emailed code)
+// in tenant, and a membership of group when it is not nil: the row TICK-1534's
+// constraint will refuse.
 func addExternal(t *testing.T, e env, tenant, id uuid.UUID, group uuid.UUID) {
 	t.Helper()
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, kind, keycloak_user_id, email, enabled, synced_at)
 		VALUES ($1, $2, 'external', NULL, $3, true, now())`, tenant, id, "x-"+id.String()+"@example.test")
+	mustExec(t, e.super, `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, state)
+		VALUES ($1, $2, $3, 'email', $4, 'active')`, tenant, uuid.New(), id, "x-"+id.String()+"@example.test")
 	if group != uuid.Nil {
 		mustExec(t, e.super, `INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $3)`, tenant, group, id)
 	}
@@ -190,8 +193,8 @@ func loadExternal(t *testing.T, pool *pgxpool.Pool, tenant, id uuid.UUID) identi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if p.Kind != identity.PrincipalKindExternal || len(p.Groups) != 0 || p.TenantID != tenant || p.PrincipalID != id {
-		t.Fatalf("PrincipalOf = %+v, want the external principal with no groups", p)
+	if p.Kind != identity.PrincipalKindExternal || p.ExternalMethod != "email" || len(p.Groups) != 0 || p.TenantID != tenant || p.PrincipalID != id {
+		t.Fatalf("PrincipalOf = %+v, want the customer with its method and no groups", p)
 	}
 	return p
 }

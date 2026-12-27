@@ -76,6 +76,39 @@ flowchart LR
     C -- yes --> F["no branch: CompileRead OR form<br/>+1 authz_read_branches_fallback_total"]
 ```
 
+## The outside user's floor (ADR-017 D8, ADR-017-E4 E4-1)
+
+A principal of kind `external` never sees more than the floor, whatever the
+tenant's rules say. `floor` in `internal/authz/plan.go` picks it from the
+sign-in method:
+
+| `identity.Principal.ExternalMethod` | Floor |
+| --- | --- |
+| `email`, `oidc` (a customer) | `requester_id = me` |
+| `guest`, empty, anything else | `requester_id = me AND created_by = me` |
+
+```mermaid
+flowchart LR
+    M["ExternalMethod"] -->|"email, oidc"| C["requester_id = me"]
+    M -->|"anything else"| G["requester_id = me<br/>AND created_by = me"]
+    C --> U["floor: one unit"]
+    G --> U
+    U --> L["list: floor AND (rule 1 OR rule 2 ...)"]
+```
+
+- **One unit.** The floor's tree is marked `isFloor`, so `oneBranch` never
+  takes its two conditions apart. Taken apart, `created_by = me` would land
+  among the rules, and a guest would list a ticket they did not raise. A rule
+  with no condition makes the list the floor alone.
+- **A missing method is a guest's.** A place that forgets to set it shows
+  less, never more. A ticket with no `created_by` is no guest's.
+- **Rules cannot name `created_by`.** `planCond` and the policy check refuse
+  it; only the floor reads `Row.CreatedBy`.
+- **Without a session** (a workflow step's policy test, the explainer),
+  `PrincipalOf` reads the method from `external_identity`, whatever the
+  identity's state. No identity, or identities with different methods, leave it
+  empty; a failed read is an error.
+
 ## Write fields (ADR-010-A7)
 
 A policy with `write` may carry `fields`, the top-level properties it lets its

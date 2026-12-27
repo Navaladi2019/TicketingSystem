@@ -539,6 +539,14 @@ func Paths() []Path {
 			"SELECT tenant_id FROM external_identity WHERE method = 'email' AND subject = 'pat@outside.example.test'"),
 		sql("external_identity: tenant A approves tenant B's identity", "nava_app", Denied,
 			"UPDATE external_identity SET state = 'active' WHERE tenant_id = $1", TenantB),
+		// TICK-1724 (ADR-017-E4 E4-1): the workflow step reads a person's
+		// sign-in method, and the ticket route replaces a guest's code.
+		sql("external_identity: tenant A replaces the code of tenant B's guest", "nava_app", Denied,
+			"UPDATE external_identity SET subject = 'taken' WHERE tenant_id = $1", TenantB),
+		sql("external_identity: the worker reads every tenant's sign-in methods", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM external_identity WHERE method <> ''"),
+		sql("external_identity: the worker reads a code's hash", "nava_worker", Denied,
+			"SELECT subject FROM external_identity WHERE tenant_id = $1", TenantA),
 		sql("external_session: a token hash both tenants hold is tenant A's session only", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM external_session WHERE token_hash = sha256('token')"),
 		sql("external_session: tenant A ends tenant B's sessions", "nava_app", Denied,

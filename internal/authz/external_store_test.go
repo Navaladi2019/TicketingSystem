@@ -149,7 +149,7 @@ func TestExternalReadMasksFailClosed(t *testing.T) {
 func TestExternalHiddenTypeIsNotVisible(t *testing.T) {
 	t.Parallel()
 	tenant := uuid.New()
-	x := identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindExternal}
+	x := identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindExternal, ExternalMethod: "email"}
 	row := authz.Row{ID: uuid.New(), State: "open", RequesterID: &x.PrincipalID}
 	own := pol(rw("outside", authz.Subject{Users: []uuid.UUID{x.PrincipalID}}))
 	a := authz.ACL{Policies: fakePolicies{pol: own}, Definitions: fakeDefs{def: peopleDef(t)}}
@@ -182,5 +182,42 @@ func TestExternalHiddenTypeIsNotVisible(t *testing.T) {
 		if err == nil || errors.Is(err, authz.ErrNotVisible) {
 			t.Errorf("%s: CanRead = %v, want an error", name, err)
 		}
+	}
+}
+
+// methodTx answers PrincipalOf's read of an outside user, then fails the read
+// of its sign-in method with err.
+type methodTx struct {
+	pgx.Tx
+	tenant uuid.UUID
+	err    error
+}
+
+func (x methodTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	return rowFunc(func(dest ...any) error {
+		switch {
+		case strings.Contains(sql, "current_setting"):
+			*dest[0].(*string) = x.tenant.String()
+		case strings.Contains(sql, "external_identity"):
+			return x.err
+		default:
+			for _, d := range dest {
+				if kind, ok := d.(*string); ok {
+					*kind = identity.PrincipalKindExternal
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// A sign-in method that cannot be read is an error, never a person with a
+// floor picked by guess (ADR-017-E4 E4-1).
+func TestPrincipalOfFailsWhenTheMethodCannotBeRead(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("injected fault")
+	p, found, err := authz.PrincipalOf(t.Context(), methodTx{tenant: uuid.New(), err: boom}, uuid.New())
+	if !errors.Is(err, boom) || found || p.PrincipalID != uuid.Nil {
+		t.Errorf("PrincipalOf = %+v, found %t, %v; want no one and the read's error", p, found, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
@@ -18,10 +19,12 @@ import (
 // (SQL equals Go, counts) is in internal/tenancy/isolation and
 // internal/records/pipeline.
 
-// flExternal is an outside user with ptMe's id. It carries ga on purpose: the
-// floor must hold even for a caller somebody built with groups.
+// flExternal is a customer, an outside user who signed in by emailed code, with
+// ptMe's id. It carries ga on purpose: the floor must hold even for a caller
+// somebody built with groups.
 func flExternal() identity.Principal {
-	return identity.Principal{TenantID: utTenant(), PrincipalID: ptCaller(), Kind: identity.PrincipalKindExternal, Groups: []uuid.UUID{ptGA()}}
+	return identity.Principal{TenantID: utTenant(), PrincipalID: ptCaller(), Kind: identity.PrincipalKindExternal,
+		ExternalMethod: externalaccess.MethodEmail, Groups: []uuid.UUID{ptGA()}}
 }
 
 func everyRow() string { return `{"not":{"cmp":{"column":"state","op":"in","values":[]}}}` }
@@ -292,15 +295,32 @@ func TestUnderBindingIsPerKind(t *testing.T) {
 // a change to every staff list, never a reason to regenerate it.
 func TestStaffSQLGolden(t *testing.T) {
 	t.Parallel()
+	noID, lonely := ptNoID(), ptLonely()
+	noID.TenantID, lonely.TenantID = utTenant(), utTenant()
+	sqlGolden(t, "testdata/staff_sql.golden.json", map[string]identity.Principal{"in groups": utMe(), "no groups": lonely, "no id": noID})
+}
+
+// Customer SQL is byte-identical to the planner's before the guest's floor. The
+// golden was written at 9abfe75a (before TICK-1724); a diff here is a change to
+// every customer's list, never a reason to regenerate it.
+func TestCustomerSQLGolden(t *testing.T) {
+	t.Parallel()
+	company := flExternal()
+	company.ExternalMethod, company.Groups = externalaccess.MethodOIDC, nil
+	sqlGolden(t, "testdata/customer_sql.golden.json", map[string]identity.Principal{"email": flExternal(), "oidc": company})
+}
+
+// sqlGolden compares the SQL of every flPolicies policy, op and list shape for
+// each caller with the golden file.
+func sqlGolden(t *testing.T, golden string, callers map[string]identity.Principal) {
+	t.Helper()
 	type entry struct {
 		List ListRead
 		Ops  map[string]string
 		Args string
 	}
 	got := map[string]entry{}
-	noID, lonely := ptNoID(), ptLonely()
-	noID.TenantID, lonely.TenantID = utTenant(), utTenant()
-	for who, p := range map[string]identity.Principal{"in groups": utMe(), "no groups": lonely, "no id": noID} {
+	for who, p := range callers {
 		for name, pol := range flPolicies(t, p) {
 			for shape, s := range map[string]ListShapes{"walk": {}, "c3": FixedListShapes(ShapeC3), "records": FixedListShapes(ShapeRecords)} {
 				e := entry{List: ReadListShaped(pol, p, "r", 2, s), Ops: map[string]string{}}
@@ -318,7 +338,6 @@ func TestStaffSQLGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = append(out, '\n')
-	const golden = "testdata/staff_sql.golden.json"
 	if os.Getenv("NAVA_UPDATE_STAFF_GOLDEN") == "1" {
 		if err := os.WriteFile(golden, out, 0o600); err != nil {
 			t.Fatal(err)
@@ -329,6 +348,6 @@ func TestStaffSQLGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(out) != strings.ReplaceAll(string(want), "\r\n", "\n") {
-		t.Error("staff SQL differs from testdata/staff_sql.golden.json")
+		t.Errorf("the SQL differs from %s", golden)
 	}
 }

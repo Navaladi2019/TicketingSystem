@@ -113,11 +113,16 @@ the tickets it requested, whatever the access document says. The floor is in
 the planner (`internal/authz/plan.go`), not in the document, so no admin can
 switch it off and a policy written for staff opens nothing to an outsider.
 
+A customer's floor is `requester_id = me`. A guest's, and that of an outside
+user whose sign-in method is not known, is `requester_id = me AND
+created_by = me` (ADR-017-E4 E4-1;
+[how it holds together](../architecture/record-acl.md)).
+
 | Caller's kind | What `plan()` returns |
 | --- | --- |
 | `user`, `integration` | the document's policies, as before |
 | `system` (a workflow or tool, in memory only, never stored) | the same |
-| `external` | `requester_id = me AND` each policy; nothing for `internal`, or with no id |
+| `external` | `floor AND` each policy; nothing for `internal`, or with no id |
 | unset or anything else | nothing |
 
 ```mermaid
@@ -125,10 +130,10 @@ flowchart LR
   D[policy document] --> P["plan(): fold each policy for the caller"]
   P --> K{kind}
   K -->|staff, system| R[renderings]
-  K -->|external| F["floor: requester_id = me AND policy"] --> R
+  K -->|external| F["floor AND policy"] --> R
   K -->|unset, unknown| N[no policy]
   R --> A["Allows, explainer, workflow policy test"]
-  R --> L["list: one branch, requester_id = me AND (P1 OR P2 …)"]
+  R --> L["list: one branch, floor AND (P1 OR P2 …)"]
 ```
 
 The floor goes on before anything looks for a policy that is always true, so

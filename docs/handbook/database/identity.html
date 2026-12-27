@@ -1529,7 +1529,7 @@ audit entries are never rewritten (<code>TestTICK1639Down</code>).</li>
 </tbody>
 </table>
 <p>Policies with exactly the tenant predicate on <code>tenant_id</code> (<a href="../database/rls.html">RLS</a>): <code>external_identity_delete</code> (DELETE, nava_erasure), <code>external_identity_insert</code> (INSERT, nava_portal), <code>external_identity_select</code> (SELECT, nava_app, nava_erasure, nava_onboard, nava_portal), <code>external_identity_update</code> (UPDATE, nava_app).</p>
-<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app UPDATE (state); nava_erasure SELECT (tenant_id, id, principal_id); nava_erasure DELETE; nava_onboard SELECT (tenant_id, connection_id); nava_portal SELECT; nava_portal INSERT.</p>
+<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app UPDATE (state, subject); nava_erasure SELECT (tenant_id, id, principal_id); nava_erasure DELETE; nava_onboard SELECT (tenant_id, connection_id); nava_portal SELECT; nava_portal INSERT; nava_worker SELECT (tenant_id, principal_id, method).</p>
 <h4 id="externalinvitation"><code>external_invitation</code></h4>
 <p>Kind: table. Row-level security: enabled true, forced true. Primary key: <code>tenant_id</code>, <code>id</code>.</p>
 <p>Audit: exempt from the audit log: nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2).</p>

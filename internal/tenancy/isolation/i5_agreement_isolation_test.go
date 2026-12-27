@@ -225,9 +225,9 @@ func i5SeedWorld(ctx context.Context, tx pgx.Tx, w *i5World) error {
 		}
 	}
 	for i, rec := range w.Records {
-		b.Queue(`INSERT INTO records (tenant_id, id, entity_definition_id, schema_version, number, state, requester_id, assignee_id, assignment_group_id, org_unit_id)
-			VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8, $9)`,
-			w.Tenant, rec.Row.ID, w.Definition, fmt.Sprintf("IFV%07d", i+1), rec.Row.State, rec.Row.RequesterID, rec.Row.AssigneeID, rec.Row.AssignmentGroupID, rec.Row.OrgUnitID)
+		b.Queue(`INSERT INTO records (tenant_id, id, entity_definition_id, schema_version, number, state, requester_id, assignee_id, assignment_group_id, org_unit_id, created_by)
+			VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8, $9, $10)`,
+			w.Tenant, rec.Row.ID, w.Definition, fmt.Sprintf("IFV%07d", i+1), rec.Row.State, rec.Row.RequesterID, rec.Row.AssigneeID, rec.Row.AssignmentGroupID, rec.Row.OrgUnitID, rec.Row.CreatedBy)
 		for _, s := range rec.Shares {
 			column := "user_id"
 			if s.Kind == "group" {

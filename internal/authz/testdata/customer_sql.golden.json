@@ -1,0 +1,2654 @@
+{
+ "email/a voided one beside it/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/a voided one beside it/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/a voided one beside it/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/any/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/any/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/any/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/distributed all/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/distributed all/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/distributed all/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid)))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))) AND (NOT (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $7::uuid))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/everyone beside mine/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/everyone beside mine/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/everyone beside mine/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/mine beside everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/mine beside everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/mine beside everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/my groups/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/my groups/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/my groups/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid)))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $4::uuid))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000a1]"
+ },
+ "email/names the caller/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/names the caller/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/names the caller/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not a ref/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not a ref/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not a ref/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not requester/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not requester/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not requester/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/not under/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/not under/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/not under/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/open to everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "email/open to everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "email/open to everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "email/several/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/several/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/several/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/shared/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+ },
+ "email/shared/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+ },
+ "email/shared/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 [0b000000-0000-4000-8000-0000000000a1]]"
+ },
+ "email/staff group/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/staff group/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/staff group/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "email/under a unit/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/under a unit/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/under a unit/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/under caller/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/under caller/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "email/under caller/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/a voided one beside it/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/a voided one beside it/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/a voided one beside it/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/any/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/any/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/any/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/distributed all/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/distributed all/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/distributed all/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[]))))))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/everyone beside mine/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/everyone beside mine/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/everyone beside mine/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/mine beside everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/mine beside everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/mine beside everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/my groups/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/my groups/records": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/my groups/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/names the caller/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/names the caller/records": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/names the caller/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "CountBranches": null,
+   "CountWhere": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]",
+   "write": "((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid)) [0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not a ref/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not a ref/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not a ref/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not requester/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not requester/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not requester/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/not under/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/not under/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/not under/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (NOT (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/open to everyone/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "oidc/open to everyone/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "oidc/open to everyone/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[]))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.state = ANY($4::text[])))) [0b000000-0000-4000-8000-0000000000c1 [open]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open]]"
+ },
+ "oidc/several/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/several/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/several/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0)) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND ((r.state = ANY($4::text[])) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $5::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($6::uuid[])))) OR (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $7::uuid AND acl_ou.ancestor_id = ANY($8::uuid[]))) OR (r.requester_id IS NOT NULL AND r.requester_id = $9::uuid)))) [0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 [open] 0b000000-0000-4000-8000-0000000000c1 [] 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001] 0b000000-0000-4000-8000-0000000000c1]"
+ },
+ "oidc/shared/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/shared/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/shared/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[]))))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $4::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($5::uuid[])))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000c1 []]"
+ },
+ "oidc/staff group/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/staff group/records": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/staff group/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "false",
+   "CountBranches": null,
+   "CountWhere": "false",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "false []",
+   "write": "false []"
+  },
+  "Args": "[]"
+ },
+ "oidc/under a unit/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/under a unit/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/under a unit/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/under caller/c3": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/under caller/records": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ },
+ "oidc/under caller/walk": {
+  "List": {
+   "Branches": null,
+   "Where": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND EXISTS (SELECT 1 FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]) AND acl_ou.descendant_id = r.org_unit_id OFFSET 0))))",
+   "CountBranches": null,
+   "CountWhere": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[])))))",
+   "Args": null,
+   "Drivers": [
+    {
+     "From": "",
+     "Key": "",
+     "Col": ""
+    }
+   ],
+   "Materialize": [
+    false
+   ],
+   "AllRows": false
+  },
+  "Ops": {
+   "internal": "false []",
+   "read": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]",
+   "write": "(((r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) AND (r.org_unit_id IS NOT NULL AND r.org_unit_id IN (SELECT acl_ou.descendant_id FROM org_unit_closure acl_ou WHERE acl_ou.tenant_id = $4::uuid AND acl_ou.ancestor_id = ANY($5::uuid[]))))) [0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+  },
+  "Args": "[0b000000-0000-4000-8000-0000000000c1 0b000000-0000-4000-8000-0000000000f0 [0c000000-0000-4000-8000-000000000001]]"
+ }
+}

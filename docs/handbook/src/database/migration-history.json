@@ -2055,6 +2055,10 @@
     {
       "file": "20261225100100_external_connection_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261227030000_external_identity_worker_select.sql",
+      "on_main": false
     }
   ]
 }

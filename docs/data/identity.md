@@ -872,7 +872,7 @@ Two sets of policies cross tenants, both allow-listed:
 | `portal_address` | SELECT `host`, `tenant_id` of every live host (`portal_address_lookup`) | SELECT | `nava_onboard`: SELECT, INSERT, UPDATE `retired_at` |
 | `external_customer` | SELECT | SELECT, INSERT, UPDATE `name`, `enabled`, `version` | |
 | `external_customer_domain` | SELECT | SELECT, INSERT, DELETE | |
-| `external_identity` | SELECT, INSERT | SELECT, UPDATE `state` | `nava_erasure`: DELETE |
+| `external_identity` | SELECT, INSERT | SELECT, UPDATE `state`, `subject` | `nava_worker`: SELECT `tenant_id`, `principal_id`, `method`; `nava_erasure`: DELETE |
 | `external_invitation` | SELECT, UPDATE `used_at` | SELECT, INSERT, UPDATE `used_at`, `withdrawn_at` | `nava_erasure`: DELETE |
 | `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
 | `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
@@ -888,6 +888,13 @@ and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_
 `external_access_settings`, and reads and creates external `principals`.
 `TestTICK1534GrantsAreExactlyThese` holds the whole list, column by column.
 
+- **Sign-in methods without a session (TICK-1724).** `nava_worker` reads how an
+  outside user signs in, because a workflow step's policy test must hold a guest
+  to their own floor ([record ACL](../architecture/record-acl.md)). It never reads
+  `subject`, which holds the hash of a guest's code. `nava_app` updates
+  `subject` to replace that code. The policy came with
+  `db/migrations/20261227030000_external_identity_worker_select.sql`; tests
+  `internal/db/dbtest/identity_method_test.go`.
 - **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO
   NOTHING` with no conflict target and no `RETURNING`, and 0 affected rows.
   Naming the columns would need SELECT.

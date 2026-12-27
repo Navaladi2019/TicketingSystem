@@ -73,8 +73,9 @@ const (
 )
 
 // onNewRecord folds n with what is known of a new record: it has no shares, it
-// is in its initial state, a column the type does not map is NULL, and its org
-// unit is the requester's, so NULL with no requester column.
+// is in its initial state, the caller raised it (created_by, which only the
+// guest's floor tests, against the caller), a column the type does not map is
+// NULL, and its org unit is the requester's, so NULL with no requester column.
 func onNewRecord(n pnode, shape NewRecordShape) verdict {
 	mapped := func(column string) bool {
 		for _, c := range shape.FixedColumns {
@@ -95,6 +96,9 @@ func onNewRecord(n pnode, shape NewRecordShape) verdict {
 				return always
 			}
 			return never
+		}
+		if n.cond.column == columnCreatedBy {
+			return always
 		}
 		if !mapped(n.cond.column) {
 			return never

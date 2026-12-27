@@ -68,6 +68,7 @@ func TestExternalAssigneeAnswersAsAnUnknownUser(t *testing.T) {
 func TestExplainAppliesTheOwnTicketsFloor(t *testing.T) {
 	e := newRecEnv(t)
 	x := e.addExternal(t, e.a.adminGroup)
+	e.superExec(t, `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, state) VALUES ($1, $2, $3, 'email', 'outside@example.test', 'active')`, e.a.id, uuid.New(), x)
 	staffs := e.mustCreateRec(t, "user-a", "ticket", "xf-1", `{"short_description": "staff's"}`)
 	own := e.mustCreateRec(t, "user-a", "ticket", "xf-2", fmt.Sprintf(`{"short_description": "outside user's", "requester": %q}`, x))
 	ops := []string{authz.OpRead, authz.OpWrite, authz.OpInternal}

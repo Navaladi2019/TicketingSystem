@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
@@ -102,7 +103,9 @@ type pnode struct {
 	leaf      *Under
 	// floored marks a policy's tree that starts with the own-tickets floor
 	// (floor): it is never split into branches, and no region drives it.
-	floored bool
+	// isFloor marks the floor itself, whatever conditions it holds: it is one
+	// unit, never taken apart.
+	floored, isFloor bool
 }
 
 func constant(b bool) pnode {
@@ -117,8 +120,8 @@ func (n pnode) isConst() bool { return n.op == pTrue || n.op == pFalse }
 // plannedCond is a cmp resolved to a non-empty set: the column must be
 // non-NULL and one of the values. A uuid column has ids, state has strs.
 // scalar marks a single-id comparison with the caller, which renders as an
-// equality: caller: self (ADR-010-E1 (b)), and caller: my_groups for a caller
-// with exactly one group (ADR-010-E3 E3-1), so the planner can walk
+// equality: caller: self (ADR-010-E1 (b)), the outside user's floor, and
+// caller: my_groups for a caller with exactly one group (ADR-010-E3 E3-1), so the planner can walk
 // records_list_group in index order. A literal list keeps = ANY even with one
 // value (E3-2 (i)).
 type plannedCond struct {
@@ -157,9 +160,9 @@ type namedTree struct {
 //
 // An external caller gets the own-tickets floor (ADR-017 D1, D8): internal
 // plans nothing, and every other policy admits only records the caller
-// requested. The floor is on each tree here, before any rendering looks for a
-// constant true, so Allows, the lists, the explainer and a policy tested by
-// name all have it.
+// requested, and for a guest also raised (ADR-017-E4 E4-1). The floor is on
+// each tree here, before any rendering looks for a constant true, so Allows,
+// the lists, the explainer and a policy tested by name all have it.
 func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
 	if pol == nil || !ValidOp(op) || !mayPlan(p, op) {
 		return nil
@@ -176,7 +179,7 @@ func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
 			continue
 		}
 		if pp.err == nil && p.Kind == identity.PrincipalKindExternal {
-			pp.tree = floor(pp.tree, p.PrincipalID)
+			pp.tree = floor(pp.tree, p)
 		}
 		out = append(out, pp)
 	}
@@ -194,9 +197,25 @@ func mayPlan(p identity.Principal, op string) bool {
 	return false
 }
 
-// floor is requester_id = caller AND t.
-func floor(t pnode, caller uuid.UUID) pnode {
-	own := pnode{op: pCmp, cond: plannedCond{column: metadata.ColumnRequesterID, ids: []uuid.UUID{caller}, scalar: true}, floored: true}
+// columnCreatedBy is who raised the record; no role may change it. Only the
+// floor reads it: planCond and the policy check refuse a rule that names it.
+const columnCreatedBy = "created_by"
+
+// floor is own AND t, where own is requester_id = caller for a customer (signed
+// in by emailed code or through their company), and requester_id = caller AND
+// created_by = caller for a guest. A method that is missing or unknown gets
+// the guest's, so a forgotten value shows less, never more (ADR-017-E4 E4-1).
+func floor(t pnode, p identity.Principal) pnode {
+	is := func(column string) pnode {
+		return pnode{op: pCmp, cond: plannedCond{column: column, ids: []uuid.UUID{p.PrincipalID}, scalar: true}}
+	}
+	own := is(metadata.ColumnRequesterID)
+	switch p.ExternalMethod {
+	case externalaccess.MethodEmail, externalaccess.MethodOIDC:
+	default:
+		own = pnode{op: pAll, kids: []pnode{own, is(columnCreatedBy)}}
+	}
+	own.floored, own.isFloor = true, true
 	if t.op == pTrue {
 		return own
 	}
@@ -204,9 +223,10 @@ func floor(t pnode, caller uuid.UUID) pnode {
 }
 
 // oneBranch is planned as a list reads it: an external caller's policies
-// become one, requester_id = me AND (P1 OR P2 …), so the list walks the
-// requester index once however many policies there are (ADR-017 D8). Any other
-// plan is returned as it is.
+// become one, floor AND (P1 OR P2 …), so the list walks the requester index
+// once however many policies there are (ADR-017 D8). The floor stays whole and
+// outside the OR; a policy that is the floor alone makes the list that. Any
+// other plan is returned as it is.
 func oneBranch(planned []plannedPolicy) []plannedPolicy {
 	var own pnode
 	var rest []pnode
@@ -217,10 +237,10 @@ func oneBranch(planned []plannedPolicy) []plannedPolicy {
 			continue
 		case !pp.tree.floored:
 			return planned
-		case pp.tree.op == pAll:
-			own, rest = pp.tree.kids[0], append(rest, pp.tree.kids[1])
-		default:
+		case pp.tree.isFloor:
 			own, bare = pp.tree, true
+		default:
+			own, rest = pp.tree.kids[0], append(rest, pp.tree.kids[1])
 		}
 	}
 	switch {
@@ -581,6 +601,8 @@ func (c plannedCond) allows(r Row) bool {
 		return slices.Contains(c.strs, r.State)
 	case metadata.ColumnRequesterID:
 		col = r.RequesterID
+	case columnCreatedBy:
+		col = r.CreatedBy
 	case metadata.ColumnAssigneeID:
 		col = r.AssigneeID
 	case metadata.ColumnAssignmentGroupID:

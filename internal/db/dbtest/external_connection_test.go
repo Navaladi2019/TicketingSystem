@@ -256,17 +256,22 @@ func TestTICK1639Down(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const before = 20261224110000
+	const before, validated = 20261224110000, 20261225100100
 	seedTenants(t, super, []string{tenantA}, nil)
 	if _, err := execIn(asRole(t, "nava_onboard"), tenantA, `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
 		VALUES ($1, gen_random_uuid(), 'config', 'create', 'external_connection', $1, 'operator:x', 'system', sha256('x'))`, tenantA); err != nil {
 		t.Fatal(err)
 	}
+	// The migrations after the pair go down first, in transactions of their own.
+	if _, err := p.DownTo(t.Context(), validated); err != nil {
+		t.Fatalf("down to the pair: %v", err)
+	}
+	withPair := schema(super)
 	if _, err := p.DownTo(t.Context(), before); err == nil || !strings.Contains(err.Error(), "audit_log has external_connection rows") {
 		t.Errorf("down with a connection's entry: %v, want refused", err)
 	}
-	if got := schema(super); got != upgraded {
-		t.Errorf("a refused down changed the schema:\n%s\nwant\n%s", got, upgraded)
+	if got := schema(super); got != withPair {
+		t.Errorf("a refused down changed the schema:\n%s\nwant\n%s", got, withPair)
 	}
 	exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'external_connection'")
 	if _, err := p.DownTo(t.Context(), before); err != nil {

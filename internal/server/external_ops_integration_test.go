@@ -19,11 +19,11 @@ import (
 )
 
 // addOutsideToken inserts an outside user in tenant A and signs it in as
-// "outside-a", with no groups, as the resolver builds it.
+// "outside-a", a customer with no groups, as the resolver builds it.
 func (e *etEnv) addOutsideToken(t *testing.T) uuid.UUID {
 	t.Helper()
 	x := e.addExternal(t, e.a.adminGroup)
-	e.tokens["outside-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: x, Kind: identity.PrincipalKindExternal}
+	e.tokens["outside-a"] = identity.Principal{TenantID: e.a.id, PrincipalID: x, Kind: identity.PrincipalKindExternal, ExternalMethod: "email"}
 	return x
 }
 

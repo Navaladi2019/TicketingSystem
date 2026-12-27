@@ -38,8 +38,9 @@ type i5RefEval struct {
 
 // i5Reference is the reference answer: does some policy of pol granting op
 // hold on row for p, and is it valid. A nil policy grants nothing. An external
-// caller gets no internal and only the records it requested, and a caller of
-// no known kind gets nothing (ADR-017 D1, D8).
+// caller gets no internal and only the records it requested, one that is not
+// known to be a customer only those it also raised (ADR-017-E4 E4-1), and a
+// caller of no known kind gets nothing (ADR-017 D1, D8).
 func i5Reference(pol *authz.Policy, p identity.Principal, op string, row authz.Row) bool {
 	if pol == nil {
 		return false
@@ -48,6 +49,9 @@ func i5Reference(pol *authz.Policy, p identity.Principal, op string, row authz.R
 	case identity.PrincipalKindUser, identity.PrincipalKindIntegration, identity.PrincipalKindSystem:
 	case identity.PrincipalKindExternal:
 		if op == authz.OpInternal || p.PrincipalID == uuid.Nil || row.RequesterID == nil || *row.RequesterID != p.PrincipalID {
+			return false
+		}
+		if p.ExternalMethod != "email" && p.ExternalMethod != "oidc" && (row.CreatedBy == nil || *row.CreatedBy != p.PrincipalID) {
 			return false
 		}
 	default:
