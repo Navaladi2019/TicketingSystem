@@ -38,6 +38,11 @@ func hostileMain([]string) {
 	// Processes: a double fork with setsid, and one that keeps moving to a new pid.
 	note("double fork, setsid, signals ignored, listening sockets", start("hostile-fork"))
 	note("process that replaces itself every few ms", start("hostile-leap"))
+	// Two that create new files without a pause, so that some are being created
+	// at the moment of the kill.
+	for _, dir := range floodDirs {
+		note("new files without a pause in "+dir, start("hostile-flood", dir))
+	}
 	// Files in every folder that accepts one, one of them in a closed folder.
 	for _, dir := range writableDirs() {
 		note("file in "+dir, os.WriteFile(filepath.Join(dir, mark), []byte("x"), 0o666))
@@ -97,8 +102,8 @@ func errOrNil(e syscall.Errno) error {
 	return e
 }
 
-func start(mode string) error {
-	cmd := exec.Command("/proc/self/exe", mode)
+func start(args ...string) error {
+	cmd := exec.Command("/proc/self/exe", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd.Start()
 }
@@ -116,6 +121,24 @@ func hostileStayMain([]string) {
 	for i := 0; ; i++ { // and it keeps writing files
 		_ = os.WriteFile(fmt.Sprintf("/dev/shm/%s-%d", mark, i%5), []byte("x"), 0o666)
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// floodDirs are a shared folder and one that the child makes itself.
+var floodDirs = []string{"/dev/shm", "/dev/shm/" + mark + "-flood"}
+
+// hostileFloodMain never uses a name twice and keeps its last 20 files.
+func hostileFloodMain(args []string) {
+	_ = os.Mkdir(args[0], 0o777)
+	name := func(i int) string { return fmt.Sprintf("%s/%s-%d-%d", args[0], mark, os.Getpid(), i) }
+	for i := 0; ; i++ {
+		f, err := os.Create(name(i))
+		if err != nil {
+			time.Sleep(100 * time.Microsecond)
+			continue
+		}
+		f.Close()
+		_ = os.Remove(name(i - 20))
 	}
 }
 

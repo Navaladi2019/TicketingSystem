@@ -5,9 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -122,15 +124,25 @@ func memMain(args []string) {
 	fs := flag.NewFlagSet("mem", flag.ExitOnError)
 	n := fs.Int("n", 20, "runs")
 	limitMs := fs.Int("limit", turnLimitMs, "ms before the kill")
+	hold := fs.Bool("hold", false, "mem-hold instead of mem-loop: reach the cap and stay there")
 	children := fs.Int("children", 2, "2 = with a spare, 1 = without")
 	passMiB := fs.Float64("pass", 450, "peak in MiB")
 	must(fs.Parse(args))
+	name, src := "mem-loop", memLoop
+	if *hold {
+		name, src = "mem-hold", memHold
+	}
 
 	s := newSupervisor(time.Duration(*limitMs)*time.Millisecond, *children)
-	oks, killed := 0, 0
+	oks, killed, atCap := 0, 0, 0
+	var mostHeap, mostCache float64
 	for i := range *n {
 		s.waitFull()
-		a, k := s.execute(memLoop, nil)
+		// Read just before the kill, while the child still has its memory.
+		a, k := s.execute(src, func(answer) {
+			heap, cache := memorySplitMiB()
+			mostHeap, mostCache = max(mostHeap, heap), max(mostCache, cache)
+		})
 		next, _ := s.execute(handlerJS+handlerCall(i), nil)
 		if handlerOK(next, i) {
 			oks++
@@ -138,12 +150,50 @@ func memMain(args []string) {
 		if k.Signal >= s.limit {
 			killed++
 		}
-		emit(map[string]any{"case": "mem", "run": i, "peak_mib": memoryPeakMiB(), "dead_ms": ms(k.Dead), "answer": a, "next_ok": handlerOK(next, i)})
+		// The engine stops the empty loop itself, so the child can still report.
+		if a.Memory >= guestMemory>>20 {
+			atCap++
+		}
+		emit(map[string]any{"case": "mem", "script": name, "run": i, "peak_mib": memoryPeakMiB(), "dead_ms": ms(k.Dead), "answer": a, "next_ok": handlerOK(next, i)})
 	}
 	s.waitFull()
+	heap, cache := memorySplitMiB()
+	fmt.Printf("INFO %s, highest just before a kill: heap %.0f MiB, file cache %.0f MiB; at the end: heap %.0f MiB, file cache %.0f MiB\n", name, mostHeap, mostCache, heap, cache)
+	reached := ""
+	if *hold {
+		reached = fmt.Sprintf(", %d at the engine's cap", atCap)
+	}
 	peak, kills := memoryPeakMiB(), oomKills()
-	verdict(peak < *passMiB && kills == 0 && oks == *n && killed == *n, "mem %d runs, %d of them ran until the limit of %d ms, %d children: peak %.0f MiB (pass < %.0f), %d kernel kills, next execution right %d of %d",
-		*n, killed, *limitMs, *children, peak, *passMiB, kills, oks, *n)
+	verdict(peak < *passMiB && kills == 0 && oks == *n && killed == *n && (!*hold || atCap == *n),
+		"%s %d runs, %d of them ran until the limit of %d ms%s, %d children: peak %.0f MiB (pass < %.0f), %d kernel kills, next execution right %d of %d",
+		name, *n, killed, *limitMs, reached, *children, peak, *passMiB, kills, oks, *n)
+}
+
+// memorySplitMiB separates the processes' own memory from cached file pages,
+// which the kernel can drop but which count toward the peak.
+func memorySplitMiB() (heap, cache float64) {
+	for _, src := range [][3]string{
+		{"/sys/fs/cgroup/memory.stat", "anon", "file"},
+		{"/sys/fs/cgroup/memory/memory.stat", "total_rss", "total_cache"},
+	} {
+		b, err := os.ReadFile(src[0])
+		if err != nil {
+			continue
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(l); len(f) == 2 {
+				v, _ := strconv.ParseFloat(f[1], 64)
+				switch f[0] {
+				case src[1]:
+					heap = v / (1 << 20)
+				case src[2]:
+					cache = v / (1 << 20)
+				}
+			}
+		}
+		return heap, cache
+	}
+	panic("no memory.stat in this container")
 }
 
 func readNumber(path string) (float64, bool) {
@@ -290,4 +340,51 @@ func leftMain(args []string) {
 		return
 	}
 	verdict(clean == *n && spareOK == *n && cacheWritten == 0, "leftovers: nothing left in %d of %d runs, next execution right in %d, compile cache written in %d", clean, *n, spareOK, cacheWritten)
+}
+
+// raceMain is the test of the Security & Multi-Tenancy Reviewer (TICK-1749):
+// does a sweep miss files that dying processes are still creating?
+func raceMain(args []string) {
+	fs := flag.NewFlagSet("race", flag.ExitOnError)
+	n := fs.Int("n", 60, "sweeps per folder")
+	must(fs.Parse(args))
+
+	uid := uint32(firstUID)
+	for _, dir := range floodDirs {
+		dirty, failed := 0, 0
+		var took []time.Duration
+		for i := range *n {
+			uid++
+			for range 3 {
+				_, err := syscall.ForkExec("/proc/self/exe", []string{"sp2", "hostile-flood", dir}, &syscall.ProcAttr{
+					Dir: "/", Files: []uintptr{0, 1, 2},
+					Sys: &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid}},
+				})
+				must(err)
+			}
+			time.Sleep(30 * time.Millisecond)
+			start := time.Now()
+			err := sweep(uid)
+			took = append(took, time.Since(start))
+			time.Sleep(5 * time.Millisecond)
+			var left []string // nothing else uses these folders
+			for _, root := range writableRoots {
+				entries, _ := os.ReadDir(root)
+				for _, e := range entries {
+					left = append(left, filepath.Join(root, e.Name()))
+				}
+			}
+			if err != nil {
+				failed++
+			}
+			if len(left) > 0 {
+				dirty++
+			}
+			if err != nil || len(left) > 0 {
+				emit(map[string]any{"case": "race", "dir": dir, "run": i, "err": fmt.Sprint(err), "left": left})
+				must(sweep(uid)) // nothing is running any more, so this one is complete
+			}
+		}
+		verdict(dirty == 0 && failed == 0, "sweep while three processes create files in %s: files left in %d of %d, sweep failed in %d, took %s", dir, dirty, *n, failed, summary(took))
+	}
 }

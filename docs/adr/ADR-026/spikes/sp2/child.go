@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"time"
@@ -20,6 +21,8 @@ type answer struct {
 	Out   string  `json:"out,omitempty"`
 	Err   string  `json:"err,omitempty"`
 	Ms    float64 `json:"ms,omitempty"` // the child's own time: diagnosis only, it could lie
+	// Memory is the size of the engine's own memory in MiB, for diagnosis.
+	Memory float64 `json:"engine_mib,omitempty"`
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
@@ -34,6 +37,9 @@ func childSetup() (*bufio.Reader, *json.Encoder) {
 
 func readTurn(in *bufio.Reader) turn {
 	line, err := in.ReadBytes('\n')
+	if err == io.EOF {
+		os.Exit(0) // the supervisor ended while this child was a spare
+	}
 	must(err)
 	var t turn
 	must(json.Unmarshal(line, &t))
@@ -52,7 +58,7 @@ func childMain(args []string) {
 
 	t := readTurn(in)
 	took, res, err := timedEval(rt, t.Code)
-	a := answer{Out: res, Ms: ms(took)}
+	a := answer{Out: res, Ms: ms(took), Memory: float64(rt.Mem().Size()) / (1 << 20)}
 	if err != nil {
 		a.Err = fmt.Sprintf("%.200s", err)
 	}

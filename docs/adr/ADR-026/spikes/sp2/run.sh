@@ -8,8 +8,8 @@
 set -eu
 MODE=${1:?trial or full}
 case $MODE in
-  trial) KILLS=1 MEMS=1 LOAD=5s APPS=1 STARTS=1 LEFT=1 ;;
-  full)  KILLS=50 MEMS=20 LOAD=5m APPS=200 STARTS=1000 LEFT=20 ;;
+  trial) KILLS=1 MEMS=1 LOAD=5s APPS=1 STARTS=1 LEFT=1 RACES=60 ;;
+  full)  KILLS=50 MEMS=20 LOAD=5m APPS=200 STARTS=1000 LEFT=20 RACES=60 ;;
   *) echo "trial or full" >&2; exit 2 ;;
 esac
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows
@@ -22,6 +22,24 @@ docker run --rm "$IMG" sh -c 'echo "$(nproc) CPUs,$(grep -m1 "model name" /proc/
 if [ "$MODE" = full ] && [ "$(docker ps -q | wc -l)" != 0 ]; then
   echo "FLAG: other containers are running, so the times below may be too high:"; docker ps --format '{{.Names}}'
 fi
+
+# Every counter a case needs, for cgroup v2 or v1. A missing one would lose its
+# case only after minutes, so the run stops here instead.
+docker run --rm --memory=512m --memory-swap=512m --cpus=2 "$IMG" sh -c '
+  has() { grep -qs "$2" "$1"; }
+  C=/sys/fs/cgroup
+  if [ -f $C/cgroup.controllers ]; then
+    M=$C P=$C/memory.peak E=$C/memory.events S="^anon " U=$C/cpu.stat
+  else
+    M=$C/memory P=$C/memory/memory.max_usage_in_bytes E=$C/memory/memory.oom_control S="^total_rss " U=$C/cpu/cpu.stat
+  fi
+  bad=0
+  has $P "[0-9]" || { echo "STOP: no $P"; bad=1; }
+  has $E "^oom_kill " || { echo "STOP: no oom_kill in $E"; bad=1; }
+  has $M/memory.stat "$S" || { echo "STOP: no $S in $M/memory.stat"; bad=1; }
+  has $U "^nr_throttled " || { echo "STOP: no nr_throttled in $U"; bad=1; }
+  [ $bad = 0 ] && echo "counters: all found ($P)"
+  exit $bad' || exit 4
 
 # 1. Build. "patched" (no modules, no timers) is the engine that is measured.
 #    The two "observe" builds add the sleep hook of TICK-705's patch, only to
@@ -59,7 +77,11 @@ fallback() { [ "$MODE" = trial ] || [ "$MISS" = yes ]; }
 title() { echo; echo "== $*, load $(load)"; }
 
 title "1. import check, patched engine"
-engine patched 512m "$OFF" imports | tail -14
+if ! engine patched 512m "$OFF" imports > build/imports.txt; then
+  cat build/imports.txt
+  echo "STOP: the import check failed, so this engine is not measured"; exit 5
+fi
+tail -14 build/imports.txt
 title "1a. does the engine sleep for an app? and the control on qjs as shipped"
 engine observe 512m "$OFF" sleeps || true
 engine control 512m "$OFF" sleeps control || true
@@ -75,13 +97,15 @@ fi
 title "3. memory, killed at the turn limit"
 MISS=no
 engine patched 512m "$OFF" mem -n $MEMS || MISS=yes
-title "3a. memory, upper bound: 500 ms of allocation, all the code time of one execution"
+title "3a. memory, 500 ms of allocation, all the code time of one execution"
 engine patched 512m "$OFF" mem -n $MEMS -limit 500 || MISS=yes
+title "3b. memory, worst case: at the engine's cap until the kill"
+engine patched 512m "$OFF" mem -n $MEMS -hold -limit 3000 || MISS=yes
 if fallback; then
-  title "3b. fallback: 768 MiB"
-  engine patched 768m "$OFF" mem -n $MEMS -limit 500 -pass 675 || true
-  title "3c. fallback: no spare"
-  engine patched 512m "$OFF" mem -n $MEMS -limit 500 -children 1 || true
+  title "3c. fallback: 768 MiB"
+  engine patched 768m "$OFF" mem -n $MEMS -hold -limit 3000 -pass 675 || true
+  title "3d. fallback: no spare"
+  engine patched 512m "$OFF" mem -n $MEMS -hold -limit 3000 -children 1 || true
 fi
 
 title "4. replacing a child under load, two containers for $LOAD"
@@ -111,7 +135,9 @@ docker network rm sp2 >/dev/null
 
 title "7. leftovers of an escaped child"
 engine patched 512m "$OFF" left -n $LEFT || true
-title "7a. control: the same without the clean-up, once"
+title "7a. files that dying processes are still creating"
+engine patched 512m "$OFF" race -n $RACES || true
+title "7b. control: the same as 7 without the clean-up, once"
 engine patched 512m "$OFF" left -n 1 -control || true
 
 echo; echo "== done, $(date -u +%FT%TZ), load $(load)"

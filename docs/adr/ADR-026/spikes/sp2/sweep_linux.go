@@ -20,30 +20,49 @@ const sweeperUID = 9999
 
 // sweep ends every process of uid and removes its files and System V IPC
 // objects. It works because no two children ever have the same user.
+//
+// The order matters: a process that is being killed can still finish creating a
+// file, so nothing is removed before the last process is gone.
 func sweep(uid uint32) error {
+	if err := asUser(uid, killAll); err != nil {
+		return err
+	}
+	if err := waitGone(uid); err != nil {
+		return err
+	}
+	return asUser(uid, func() error {
+		removeIPC(uid)
+		return removeFiles(uid)
+	})
+}
+
+// asUser runs f on a thread that has the child's user as effective user, so it
+// can signal that user's processes and nobody else's, and they cannot signal
+// it. Credentials belong to a thread in Linux. The thread is never unlocked, so
+// Go throws it away afterwards.
+func asUser(uid uint32, f func() error) error {
 	done := make(chan error)
 	go func() {
-		// Credentials belong to a thread in Linux. This thread takes the child's
-		// user as effective user, so it can signal that user's processes and
-		// nobody else's, and they cannot signal it. It is never unlocked, so Go
-		// throws it away afterwards.
 		runtime.LockOSThread()
 		if _, _, e := syscall.RawSyscall(syscall.SYS_SETRESUID, sweeperUID, uintptr(uid), sweeperUID); e != 0 {
 			done <- fmt.Errorf("setresuid: %w", e)
 			return
 		}
-		// One call reaches them all at once, so forking faster does not help.
-		if _, _, e := syscall.RawSyscall(syscall.SYS_KILL, ^uintptr(0), uintptr(syscall.SIGKILL), 0); e != 0 && e != syscall.ESRCH {
-			done <- fmt.Errorf("kill all: %w", e)
-			return
-		}
-		removeIPC(uid)
-		done <- removeFiles(uid)
+		done <- f()
 	}()
-	if err := <-done; err != nil {
-		return err
+	return <-done
+}
+
+// killAll reaches every process at once, so forking faster does not help.
+func killAll() error {
+	if _, _, e := syscall.RawSyscall(syscall.SYS_KILL, ^uintptr(0), uintptr(syscall.SIGKILL), 0); e != 0 && e != syscall.ESRCH {
+		return fmt.Errorf("kill all: %w", e)
 	}
-	for deadline := time.Now().Add(2 * time.Second); ; {
+	return nil
+}
+
+func waitGone(uid uint32) error {
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(100 * time.Microsecond) {
 		left := 0
 		for _, p := range processes() {
 			if p.uid == uid {
@@ -57,7 +76,6 @@ func sweep(uid uint32) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("%d processes of user %d survived the sweep", left, uid)
 		}
-		time.Sleep(100 * time.Microsecond)
 	}
 }
 

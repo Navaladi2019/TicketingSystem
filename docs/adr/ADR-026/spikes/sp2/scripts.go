@@ -24,6 +24,11 @@ var killScripts = []script{
 // into the cap, and this one has to allocate until it is killed.
 const memLoop = `let a=[]; for(;;){ a.push(new Array(1024).fill(a.length)); if (a.length>7000) a=[] }`
 
+// memHold is the worst case for one child (Technical Architect, TICK-1749): fill
+// the engine's memory up to its cap and hold it until the kill. The catch must
+// not allocate, because there is no memory left for it.
+const memHold = `let a=[]; try { for(;;) a.push(new Array(1024).fill(a.length)) } catch(e) {} for(;;){}`
+
 // handlerJS is TICK-705's handler with 50 fields. host() is JavaScript here:
 // RFC-052 D21 exposes no Go function to app code.
 const handlerJS = `function host(id){ return '{"id":'+id+',"name":"Owner","team":"ops"}'; }

@@ -18,15 +18,17 @@ var commands = map[string]func(args []string){
 	"load":    loadMain,
 	"app":     appMain,
 	"left":    leftMain,
+	"race":    raceMain,
 	"serve":   serveMain,
 	"client":  clientMain,
 	// started by the supervisor
-	"child":        childMain,
-	"hostile":      hostileMain,
-	"hostile-fork": hostileForkMain,
-	"hostile-stay": hostileStayMain,
-	"hostile-leap": hostileLeapMain,
-	"inspect":      inspectMain,
+	"child":         childMain,
+	"hostile":       hostileMain,
+	"hostile-fork":  hostileForkMain,
+	"hostile-stay":  hostileStayMain,
+	"hostile-leap":  hostileLeapMain,
+	"hostile-flood": hostileFloodMain,
+	"inspect":       inspectMain,
 }
 
 var exitCode int

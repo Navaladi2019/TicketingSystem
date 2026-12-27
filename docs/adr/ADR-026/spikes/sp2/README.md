@@ -51,7 +51,7 @@ flowchart LR
 
 - **One child per execution.** A child counts as ready when its runtime exists and it has seen no app code.
 - **Timing.** The supervisor's own monotonic clock starts before it writes the turn. It records the kill signal and the moment the child is reaped. The child's own time is printed for diagnosis only.
-- **Every child gets a user that is never used again.** After the kill, one system call ends every process of that user, and the supervisor removes its files and System V objects. The spare has another user, so it isn't touched.
+- **Every child gets a user that is never used again.** After the kill, one system call ends every process of that user, and the supervisor waits until the last one is gone. Only then does it remove that user's files and System V objects, because a dying process can still finish creating a file. The spare has another user, so it isn't touched.
 - **Child:** `GOMEMLIMIT=192MiB`, `oom_score_adj` 1000, no capabilities. It can read the compile cache but not write it.
 - **No seccomp profile beyond Docker's default.** RFC-052 D23 says a child can't start processes. Here it can, so the leftovers case tests the clean-up alone.
 
@@ -66,13 +66,18 @@ flowchart LR
 
 ### Where the harness goes beyond the issue, or reads it in one way
 
-- **Memory:** `mem-loop` runs twice: killed at the 50 ms limit, and killed after 500 ms, which is all the code time one execution may use. Both must pass. The script starts again just below the 64 MiB cap, because the engine ends a script that hits the cap, and then there is no kill.
-- **Memory fallback of 768 MiB:** the issue names no pass line for it. The harness uses 675 MiB, the same share as 450 of 512.
+- **Memory** has three scripts, each in a container of its own, and all must pass:
+  - `mem-loop`, killed at the 50 ms limit.
+  - `mem-loop`, killed after 500 ms, which is all the code time one execution may use. It starts again just below the 64 MiB cap, because it has to allocate until the kill.
+  - `mem-hold`, the worst case: it fills the engine's memory to the cap and holds it for 3 s. A run that doesn't reach the cap doesn't count. Added by the Technical Architect, because memory stays allocated between turns.
+- **Heap and file cache** are printed for each memory case. Cached file pages count toward the peak, but the kernel can drop them.
+- **Memory fallbacks** run `mem-hold`. For 768 MiB, the issue names no pass line for it. The harness uses 675 MiB, the same share as 450 of 512.
 - **Start:** the channel uses TLS with both certificates (RFC-052 D20). Plain TCP is measured beside it, to compare with TICK-705. `host()` is JavaScript, because D21 exposes no Go function.
 - **256 KiB app:** the limit is 2 s in this case, so that a slow turn is measured and not cut off.
 - **A run that ends before the limit is counted as invalid**, not as a pass.
 - **Throttling:** each kill run records how long the container's CPU limit paused it, to explain a miss.
 - **Leftovers:** beyond the issue's list, the hostile child also leaves System V objects, closed folders and a process that keeps changing its pid. It also tries to signal or trace the spare and to read the engine's key.
+- **Clean-up race** (`sp2 race`, from the Security & Multi-Tenancy Reviewer): three processes create new files without a pause while the sweep runs, 60 times in `/dev/shm` and 60 times in a folder of their own. The first version of the sweep removed files before the processes were gone, and left files behind in 5 of 60 runs.
 - **Leftovers control:** one run without the clean-up has to find leftovers. Otherwise the check proves nothing.
 
 ## 3. Run it
@@ -84,11 +89,16 @@ sh run.sh full  > out-full.txt  2>&1   # the measurement, only inside a CPU slot
 ```
 
 - **Cores:** 4. Two containers with 2 CPUs each run in the load case; every other case uses at most 3.
-- **Duration:** about 25 minutes, or 35 if every fallback runs. Estimated from the trial, first build included.
+- **Duration:** about 30 minutes, or 40 if every fallback runs. Estimated from the trial, first build included.
 - **Needs:** Docker, about 1.5 GiB of memory, and internet access for the first build (Go modules, quickjs-ng, wasi-sdk, two Debian packages).
 - Other running containers are recorded as a `FLAG` line. They don't stop the run.
 
 [`out-trial.txt`](out-trial.txt) shows that every case and fallback runs. **Its times are not results:** one run each, on a laptop that was busy with other work.
+
+**The run stops early in two cases**, so that a slot isn't wasted:
+
+- A kernel counter that a case needs is missing (exit code 4).
+- The import check fails (exit code 5).
 
 ## 4. Results
 
