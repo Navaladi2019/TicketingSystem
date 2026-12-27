@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -236,4 +239,53 @@ func TestLockOperatorProfileLocksAnEditableUsername(t *testing.T) {
 	if got := editRoutes(t, realm, o, true); len(got) != 0 {
 		t.Errorf("the operator changed their profile by: %v", got)
 	}
+}
+
+// An installer may have deleted one of the account roles: there is nothing to
+// remove then, and the rest of the step still runs.
+func TestLockOperatorProfileWithoutAnAccountRole(t *testing.T) {
+	const realm = "p29-no-role"
+	importOperatorsRealm(t, realm, preP29OperatorsRealm)
+	account := clientNamed(t, realm, "account")["id"].(string)
+	mustAdmin(t, realm, http.MethodDelete, "/clients/"+account+"/roles/view-profile", nil, nil)
+
+	mustLock(t, realm)
+	if clientNamed(t, realm, "account-console")["enabled"] != false {
+		t.Error("account-console is still enabled")
+	}
+	for _, id := range []string{"nava-operator-cli", operatorWebClient} {
+		if s := sortedStrings(clientNamed(t, realm, id)["defaultClientScopes"]); !strings.Contains(s, operatorProfileScope) {
+			t.Errorf("client %s default scopes = %s", id, s)
+		}
+	}
+	wantNoChanges(t, realm)
+}
+
+// A role that Keycloak still reports after its removal stops the run; it does
+// not repeat for ever. The proxy accepts the removal and drops it.
+func TestLockOperatorProfileStopsWhenARoleStays(t *testing.T) {
+	const realm = "p29-role-stays"
+	importOperatorsRealm(t, realm, preP29OperatorsRealm)
+	holder := newProfileOperator(t, realm, nil)
+	giveAccountRoles(t, realm, holder.id)
+	target, err := url.Parse(nodeURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	keycloak := httputil.NewSingleHostReverseProxy(target)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/users/"+holder.id+"/role-mappings/") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		keycloak.ServeHTTP(w, r)
+	}))
+	defer proxy.Close()
+	out, err := runUpgradeWith(t, "nava", []string{lockOperatorProfile}, "OPERATORS_REALM="+realm, "KEYCLOAK_URL="+proxy.URL)
+	if err == nil || !strings.Contains(out, holder.id+" still hold manage-account") {
+		t.Errorf("a role that stays: %v\n%s", err, out)
+	}
+	// Without the fault, the next run finishes the work.
+	mustLock(t, realm)
+	wantNoChanges(t, realm)
 }

@@ -313,12 +313,19 @@ async function lockOperatorProfile(kc, realm) {
       changed(`role ${defaultRole.name}: removed ${drop.map((r) => r.name).join(', ')}`);
     }
     for (const name of closed) {
-      const role = await kc('GET', `/clients/${account.id}/roles/${name}`);
+      // An installer may have deleted the role: then there is nothing to remove.
+      const role = (await kc('GET', `/clients/${account.id}/roles`)).find((r) => r.name === name);
+      if (!role) continue;
       // Holders of the role itself, not through the default role. Each page is
-      // emptied, so the next one is the first again.
+      // emptied, so the next one is the first again; the same page twice means
+      // Keycloak kept the mapping.
+      let previous = '';
       for (;;) {
-        const users = await kc('GET', `/clients/${account.id}/roles/${name}/users?max=100`);
+        const users = await kc('GET', `/clients/${account.id}/roles/${encodeURIComponent(name)}/users?max=100`);
         if (!users.length) break;
+        const ids = users.map((u) => u.id).join(',');
+        if (ids === previous) throw new Error(`--lock-operator-profile: users ${ids} still hold ${name} after its removal; remove it by hand, then run this again`);
+        previous = ids;
         for (const u of users) {
           await kc('DELETE', `/users/${u.id}/role-mappings/clients/${account.id}`, [role]);
           changed(`user ${u.id}: removed role ${name}`);

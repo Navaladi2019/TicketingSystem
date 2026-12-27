@@ -68,12 +68,14 @@ Importing never changes a realm that exists. **Upgrade the realm first, then dep
    KEYCLOAK_URL=<keycloak admin URL> OPERATORS_REALM_FILE=deploy/keycloak/realm-nava-operators.production.json \
      node tools/realm-upgrade/realm-upgrade.mjs --lock-operator-profile
    ```
-2. **Check every operator's name and email** in the admin console. Until now operators could change their own; the step locks what is there and corrects nothing.
+2. **Type every operator's first name, last name and email again** in the admin console, from your own records; don't only read them. Until now operators could change their own, and a look-alike or invisible character can't be seen. The step locks what is there and corrects nothing.
 3. Deploy `nava-onboard`.
 
 The step changes only the operators' realm (`OPERATORS_REALM`, default the file's), prints each change, and prints `no changes` on a second run. It makes email, first name and last name editable by administrators only and keeps the rest of your user profile settings. It takes `manage-account` and `view-profile` from the default role and from users who hold them directly, disables `account-console`, and adds the client scope `nava-operator-profile` to `nava-operator-cli` and `nava-operator-web`. It refuses, changing nothing, if the realm or `nava-operator-cli` doesn't exist. After an error, run it again: it finishes what is left. It runs alone, not together with another option.
 
-It does not look at groups: if you gave a group `manage-account` of the client `account`, remove it by hand.
+It does not look at groups, or at other roles that contain `manage-account` of the client `account`: if you gave it to either, remove it by hand.
+
+**After every Keycloak upgrade, run the step again.** It must print `realm-upgrade: no changes`. Any other output means the upgrade loosened the operators' realm. The run has just fixed it; report it to the platform team.
 
 ## Adding an operator later
 
