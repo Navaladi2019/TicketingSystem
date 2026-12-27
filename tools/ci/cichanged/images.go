@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path"
 	"reflect"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -24,22 +23,13 @@ const (
 // error is a file that does not exist there.
 type fileReader func(file string) ([]byte, error)
 
-// imageBuildFiles are the recipe and scripts of make image-ci. A thin run skips
-// part of what they do, such as fetching the Go and Node base images.
-var imageBuildFiles = []string{
-	"make/stack.mk",
-	"scripts/ci/base-sources.sh",
-	"scripts/ci/fetch-base-images.sh",
-	"scripts/ci/retry-registry.sh",
-}
-
 // classifyImages returns real when a change touches what the real image
 // build depends on and the thin CI images skip: a Dockerfile under deploy/,
-// Dockerfile.ci itself, imageBuildFiles, .dockerignore, go.mod or go.sum, the
-// npm workspaces' package files, or the build: block of a compose file service. Anything else
-// keeps the thin images: the Go sources the binaries come from are built
-// either way. AR-TICK-628-01 is the
-// risk this rule bounds.
+// Dockerfile.ci itself, the recipe and scripts of make image-ci, .dockerignore,
+// go.mod or go.sum, the npm workspaces' package files, or the build: block of a
+// compose file service. Anything else keeps the thin images: the Go sources the
+// binaries come from are built either way. AR-TICK-628-01 is the risk this rule
+// bounds.
 func classifyImages(files []string, base, head fileReader) (string, []string) {
 	mode := imagesThin
 	var reasons []string
@@ -72,7 +62,10 @@ func fileNeedsRealImages(f string, base, head fileReader) (bool, string) {
 		}
 	case f == ".dockerignore":
 		return true, "the build context of every image"
-	case slices.Contains(imageBuildFiles, f):
+	case f == "make/stack.mk",
+		f == "scripts/ci/base-sources.sh",
+		f == "scripts/ci/fetch-base-images.sh",
+		f == "scripts/ci/retry-registry.sh":
 		return true, "how make image-ci builds the images"
 	case f == "deploy/compose/Dockerfile.ci":
 		return true, "the thin CI images' own Dockerfile"

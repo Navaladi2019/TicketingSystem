@@ -888,9 +888,10 @@ copies the binary onto the real final stage.
 
 | Run | Images |
 |---|---|
-| Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
-| Any other PR, or a manual run on another branch | Thin |
+| The daily run, or a manual run on `main` | Real Dockerfiles, always |
+| Push to `main` | By the same rule as a PR (TICK-652). `make ci-binaries` always runs, so the Go cache `main` saves is warm for the next PR's build. |
+| PR or push changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| Any other PR or push, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s

@@ -165,8 +165,9 @@ PULL_POLICY := --policy missing
 # IMAGE_THIN=1 (TICK-628): the Go services' images come from
 # deploy/compose/Dockerfile.ci, one target per binary, over the binaries
 # make ci-binaries built on the host into CI_BIN_DIR, so the build does no
-# go build in Docker. Pull request stack runs set it when the change does not
-# touch the image build (cichanged -images); main never does. The images keep
+# go build in Docker. Pull request and main push stack runs set it when the
+# change does not touch the image build (cichanged -images); the daily run and a
+# manual run on main never do (TICK-652). The images keep
 # the real Dockerfiles' final stage (TestDockerfileCIMatchesRealFinalStages);
 # the risk that a pull request no longer builds the real build stage is
 # AR-TICK-628-01. CI_THIN_SERVICES maps each compose service to its target;
