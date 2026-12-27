@@ -23,16 +23,20 @@ import (
 const secretMark = "x-nava-secret"
 
 // notSecrets are the properties with a secret's name that hold none.
-var notSecrets = map[string]string{
-	"#/components/schemas/ExternalConnectionRequest/properties/client_secret_ref":  "the secret's name in the operator's store",
-	"#/components/schemas/OperatorExternalConnection/properties/client_secret_ref": "the secret's name in the operator's store",
-	"#/components/schemas/EmbeddingClientRegistration/properties/secret_note":      "a fixed hint to rotate the secret",
+func notSecrets() map[string]string {
+	return map[string]string{
+		"#/components/schemas/ExternalConnectionRequest/properties/client_secret_ref":  "the secret's name in the operator's store",
+		"#/components/schemas/OperatorExternalConnection/properties/client_secret_ref": "the secret's name in the operator's store",
+		"#/components/schemas/EmbeddingClientRegistration/properties/secret_note":      "a fixed hint to rotate the secret",
+	}
 }
 
 // ownStore are the operator and portal writes with a secret. They don't use the
 // idempotency middleware; each names the test that shows its secret isn't stored.
-var ownStore = map[string]string{
-	"POST /api/v1/operator/embedding-clients": "TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant",
+func ownStore() map[string]string {
+	return map[string]string{
+		"POST /api/v1/operator/embedding-clients": "TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant",
+	}
 }
 
 var secretName = regexp.MustCompile(`(?i)secret|password|api_key|credential`)
@@ -41,7 +45,7 @@ var secretName = regexp.MustCompile(`(?i)secret|password|api_key|credential`)
 type secretCheck struct {
 	doc        map[string]any
 	registered []string          // the patterns given to SecretRoutes
-	ownStore   map[string]string // as the variable above
+	ownStore   map[string]string // as the function above
 	notSecrets map[string]string
 }
 
@@ -205,7 +209,7 @@ func TestEverySecretRouteIsRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range (secretCheck{parseAPI(t, core), server.SecretRoutes(), ownStore, notSecrets}).problems() {
+	for _, p := range (secretCheck{parseAPI(t, core), server.SecretRoutes(), ownStore(), notSecrets()}).problems() {
 		t.Error(p)
 	}
 	portal, err := os.ReadFile("../../api/portal.openapi.yaml")
@@ -229,7 +233,7 @@ func TestEverySecretRouteIsRegistered(t *testing.T) {
 		}
 		tests.Write(b)
 	}
-	for route, name := range ownStore {
+	for route, name := range ownStore() {
 		if !strings.Contains(tests.String(), "\nfunc "+name+"(t *testing.T)") {
 			t.Errorf("%s names %s, which isn't a test of this package", route, name)
 		}
