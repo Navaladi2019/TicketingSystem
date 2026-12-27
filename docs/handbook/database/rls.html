@@ -51,6 +51,11 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 <code>portal_address_lookup</code>, which shows <code>nava_portal</code> the live hosts, and six for
 <code>nava_purge</code> on expired sign-in rows
 (<a href="../security/04-database.html#enforcement-point">list</a>).</p>
+<p><a href="../adr/adr-017-e5.html">ADR-017-E5</a> adds two pinned <code>UPDATE</code> policies for
+<code>nava_portal</code>: <code>principals_external_address_update</code> and
+<code>external_identity_address_update</code>. They let it save a changed address, only of
+someone who signs in through a company, and only the columns <code>email</code> and
+<code>email_domain</code> (<code>TestTICK1836PortalUpdatesCompanyAddressesOnly</code>).</p>
 <p>The <code>audit_log</code> policies are built when the migrator runs, from
 <code>db/audited-tables.yaml</code> (ADR-004 R12), so no migration file holds them. They
 appear here because this page reads a migrated database's catalogue
@@ -287,7 +292,7 @@ partition, queried directly, admits no runtime role.</p>
 <td>true</td>
 <td><code>tenant_id</code></td>
 <td><code>external_identity_delete</code> DELETE (nava_erasure), <code>external_identity_insert</code> INSERT (nava_portal), <code>external_identity_select</code> SELECT (nava_app, nava_erasure, nava_onboard, nava_portal), <code>external_identity_update</code> UPDATE (nava_app)</td>
-<td>0</td>
+<td>1</td>
 </tr>
 <tr>
 <td><code>external_invitation</code></td>
@@ -449,7 +454,7 @@ partition, queried directly, admits no runtime role.</p>
 <td>true</td>
 <td><code>tenant_id</code></td>
 <td><code>principals_select</code> SELECT (nava_app, nava_worker)</td>
-<td>6</td>
+<td>7</td>
 </tr>
 <tr>
 <td><code>record_counters</code></td>
@@ -1046,6 +1051,16 @@ partition, queried directly, admits no runtime role.</p>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
 </tr>
 <tr>
+<td><code>external_identity</code></td>
+<td><code>external_identity_address_update</code></td>
+<td>pinned</td>
+<td>permissive</td>
+<td>UPDATE</td>
+<td><code>nava_portal</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (method = &#x27;oidc&#x27;::text))</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (method = &#x27;oidc&#x27;::text))</code></td>
+</tr>
+<tr>
 <td><code>group_members</code></td>
 <td><code>group_members_insert</code></td>
 <td>pinned</td>
@@ -1134,6 +1149,16 @@ partition, queried directly, admits no runtime role.</p>
 <td><code>nava_onboard</code></td>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
 <td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (tenant_id IN ( SELECT tenants.id    FROM tenants   WHERE (tenants.state = &#x27;provisioning&#x27;::text))))</code></td>
+</tr>
+<tr>
+<td><code>principals</code></td>
+<td><code>principals_external_address_update</code></td>
+<td>pinned</td>
+<td>permissive</td>
+<td>UPDATE</td>
+<td><code>nava_portal</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (kind = &#x27;external&#x27;::text) AND (EXISTS ( SELECT 1    FROM external_identity i   WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = &#x27;oidc&#x27;::text)))))</code></td>
+<td><code>((tenant_id = (NULLIF(current_setting(&#x27;app.tenant_id&#x27;::text, true), &#x27;&#x27;::text))::uuid) AND (kind = &#x27;external&#x27;::text) AND (EXISTS ( SELECT 1    FROM external_identity i   WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = &#x27;oidc&#x27;::text)))))</code></td>
 </tr>
 <tr>
 <td><code>principals</code></td>

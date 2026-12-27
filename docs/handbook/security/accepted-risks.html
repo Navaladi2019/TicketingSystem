@@ -2501,15 +2501,6 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/operator/support-portal.md#5-secrets-of-connected-companies">Secrets of connected companies</a></td>
 </tr>
 <tr>
-<td>AR-TICK-1506-01 (an open company session can outlive a switch meant to end it)</td>
-<td>🟡 Low</td>
-<td>A person's mail domain is saved at their first company sign-in and never updated, and the session check uses the saved one. If their address at the tenant's own connection has since moved to another domain, switching off the customer company that owns the new domain, or blocking that domain, doesn't end their open session. It lasts at most 8 hours; a new sign-in is refused. It never crosses tenants. Disabling the person ends the session at the next request.</td>
-<td>Accepted until TICK-1836 fixes it</td>
-<td>Solution Architect</td>
-<td>A tenant's own connection serves people from more than one mail domain</td>
-<td>Whole-story security review of S71 (PR #1503), <a href="../../../docs/adr/ADR-017-outside-users.md">ADR-017</a> D13</td>
-</tr>
-<tr>
 <td>AR-TICK-1563-01 (a run's state hints at a hidden branch)</td>
 <td>🟡 Low</td>
 <td>A state such as "failed", or a refused retry, can hint that the run passed a step hidden from the reader. "Waiting" is shown as "running", and times are left out, when a workflow has any choice hidden from them.</td>
