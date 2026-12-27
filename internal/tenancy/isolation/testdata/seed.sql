@@ -626,12 +626,15 @@ COMMIT;
 
 -- TICK-1664 (S85 P23-02): one secret, one wrap and one connector per tenant,
 -- all under the same key and names. Not real ciphertext.
+-- Tenant B's second secret (...28b2) has no wrap (TICK-1665), so that no foreign
+-- key refuses its delete: only the tenant check can.
 BEGIN;
 ALTER TABLE tenant_secret DISABLE TRIGGER tenant_secret_audit_commit_check;
 ALTER TABLE tenant_adapter DISABLE TRIGGER tenant_adapter_audit_commit_check;
 INSERT INTO tenant_secret (tenant_id, id, kind, version, ciphertext) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound_hmac', 1, sha256('value')),
-    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound_hmac', 1, sha256('value'));
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b2', 'inbound_hmac', 1, sha256('value'));
 INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key')),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key'));
