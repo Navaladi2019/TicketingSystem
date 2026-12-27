@@ -105,6 +105,16 @@ const (
 	// ADR-017-E2 E2-2; domain config): subject_id is the connection id,
 	// version_before and version_after are its version.
 	ExternalConnection Type = "external_connection"
+	// EntityActions is an entity type's action document and its published
+	// versions, entity_action_versions (S80, TICK-1644, ADR-019-A3; domain
+	// config): subject_id is the entity definition id, version_before and
+	// version_after are versions of the document. Its own subject, as
+	// ACLPolicy.
+	EntityActions Type = "entity_actions"
+	// ActionRun is one run of an action on a record (S80, TICK-1644, ADR-019
+	// D12; domain record): subject_id is the record id, so erasing a record
+	// finds its actions too.
+	ActionRun Type = "action_run"
 )
 
 // All returns every registered subject type, sorted.
@@ -131,6 +141,8 @@ func All() []Type {
 		ExternalUser,
 		ExternalInvitation,
 		ExternalConnection,
+		EntityActions,
+		ActionRun,
 	}
 	slices.Sort(out)
 	return out
