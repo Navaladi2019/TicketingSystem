@@ -88,6 +88,14 @@ run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
 - Alertmanager has Quay as its only source. Docker Hub has the same image for
   each platform, but signs its builds separately, so its index digest differs
   (`sha256:4e3d029e...`) and one row can't cover both.
+- Images a Dockerfile builds `FROM`: the `FROM` line names the first source, the
+  tag and the digest, and `make check-pins` holds the three to this table. When
+  that source refuses, `make image-ci` builds the same digest from the next one
+  (TICK-1854).
+- An image from `public.ecr.aws` needs a second source; `make check-pins` fails
+  without one. The one digest of a row holds for all its sources. Before a bump,
+  check that Docker Hub serves it:
+  `docker buildx imagetools inspect docker.io/library/<image>@<digest>`.
 - PgBouncer and the Temporal UI are published on Docker Hub only, so a refusal
   there can still stop a run. Accepted on TICK-1472: we keep no copies of
   third-party images.
@@ -103,11 +111,11 @@ To bump an image, change its **Images** row and its row here together.
 | `prom/alertmanager:v0.35.1` | `sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09` | `quay.io/prometheus/alertmanager` |
 | `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
 | `otel/opentelemetry-collector-contrib:0.139.0` | `sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd` | `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib` |
-| `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine` |
-| `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang` |
-| `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` | `public.ecr.aws/docker/library/golang` |
-| `node:22.12.0-alpine` | `sha256:51eff88af6dff26f59316b6e356188ffa2c422bd3c3b76f2556a2e7e89d080bd` | `public.ecr.aws/docker/library/node` |
-| `debian:bookworm-20261005-slim` | `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587` | `public.ecr.aws/docker/library/debian` |
+| `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine`, `docker.io/library/alpine` |
+| `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang`, `docker.io/library/golang` |
+| `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` | `public.ecr.aws/docker/library/golang`, `docker.io/library/golang` |
+| `node:22.12.0-alpine` | `sha256:51eff88af6dff26f59316b6e356188ffa2c422bd3c3b76f2556a2e7e89d080bd` | `public.ecr.aws/docker/library/node`, `docker.io/library/node` |
+| `debian:bookworm-20261005-slim` | `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587` | `public.ecr.aws/docker/library/debian`, `docker.io/library/debian` |
 
 ## Go modules
 

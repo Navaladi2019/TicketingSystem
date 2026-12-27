@@ -56,14 +56,16 @@ func TestRefusedBakeIsRetried(t *testing.T) {
 	}
 }
 
+// A refusal by a registry that is not a source of the base images (Keycloak's
+// quay.io) has no other source: it is retried, then named.
 func TestLastingRefusalFailsNamingTheRegistry(t *testing.T) {
-	r, n := bakes(t, refused, "99", "PULL_ATTEMPTS=3", "GITHUB_ACTIONS=true")
+	r, n := bakes(t, strings.ReplaceAll(refused, "public.ecr.aws", "quay.io"), "99", "PULL_ATTEMPTS=3", "GITHUB_ACTIONS=true")
 	if r.code == 0 || n != 3 {
 		t.Fatalf("exit %d after %d bakes, want a failure after 3\n%s", r.code, n, r.out)
 	}
 	for _, want := range []string{
-		"image build failed: registry public.ecr.aws refused or did not answer after 3 tries",
-		"::error title=Image build failed (public.ecr.aws)::",
+		"image build failed: registry quay.io refused or did not answer after 3 tries",
+		"::error title=Image build failed (quay.io)::",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("output lacks %q:\n%s", want, r.out)

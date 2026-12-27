@@ -888,9 +888,10 @@ copies the binary onto the real final stage.
 
 | Run | Images |
 |---|---|
-| Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
-| Any other PR, or a manual run on another branch | Thin |
+| The daily run, or a manual run on `main` | Real Dockerfiles, always |
+| Push to `main` | By the same rule as a PR (TICK-652). `make ci-binaries` always runs, so the Go cache `main` saves is warm for the next PR's build. |
+| PR or push changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| Any other PR or push, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s
@@ -905,7 +906,7 @@ ci-binaries` builds `.ci-bin/nava-worker-interptest` with `-tags interptest`,
 `make image-ci IMAGE_THIN=1` tags it from `Dockerfile.ci`'s
 `nava-worker-interptest` target (the nava-worker final stage), and with
 `NAVA_INTERPTEST_PREBUILT=1` the cases start it without `--build`. With real
-images they still build it from the real Dockerfile with `compose up --build`.
+images `make image-ci` builds it from the real Dockerfile (TICK-1854).
 A thin run therefore does no `go build` in Docker. What a thin run no longer
 proves, the real build stage, is accepted risk AR-TICK-628-01.
 
@@ -1199,9 +1200,25 @@ runs in 2026-11), so that choice no longer holds.
 - `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
   and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
   BuildKit it was made with until it is removed.
-- Dockerfiles name their base images by source, tag and digest. They
-  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
+- Dockerfiles name their base images by first source, tag and digest, and buildx
+  pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
   that names Docker Hub or another digest for an image in the table.
+- **Second source for base images (TICK-1854).** ECR Public limits downloads per IP
+  address, and GitHub's runners share theirs. On 2026-12-26 and 27 it answered
+  `toomanyrequests: Data limit exceeded` to every try of several runs. So when
+  a registry refuses, `make image-ci` moves all the base images it serves to their next
+  source in `docs/pins.md` and builds again at once
+  (`scripts/ci/base-sources.sh`). This also covers a layer refused in the middle
+  of the bake. A buildx named context replaces the `FROM` ref, by the same
+  digest, so the Dockerfiles don't change and other bytes fail the build. The
+  step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
+  When both refuse, the error names both. Docker Hub isn't asked while ECR Public
+  answers. `make prebuilt-publish`, `make image` and the acceptance kits'
+  `fresh-stack.sh` still use the first source only: `docker compose build` can't
+  replace a `FROM` ref from the command line.
+- `make image-ci` always builds `nava-worker-interptest`, also with the real
+  Dockerfiles, because `docker compose up --build` in the interpreter cases would
+  ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
 - **Base image refusals.** A bake asks for all its base images in the same instant,
   and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
   (run 49925044236). So `make image-ci` first runs
@@ -1236,7 +1253,8 @@ persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` (except
 PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
-covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`.
+covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`, and
+`base_image_sources_test.go` next to it the second source.
 
 ### Story branches (TICK-322)
 
