@@ -1,0 +1,11 @@
+S1 account without rights: sign-in 200 | read users of nava: 403
+S2 account with view-users only: sign-in 200 | read users of nava: 200 | create a user: 403
+S3 OTP account, no code: 400 {'error': 'invalid_grant', 'error_description': 'Invalid user credentials'}
+   OTP account, wrong password: 400 {'error': 'invalid_grant', 'error_description': 'Invalid user credentials'}
+   right code: 200
+   same code again: 400
+S4 before logout, token: 200
+   logout: 204
+   access token after logout: 401
+   renewal after logout: 400 {"error":"invalid_grant","error_description":"Session not active"}
+S5 search nava-platform finds: ['nava-platform']
