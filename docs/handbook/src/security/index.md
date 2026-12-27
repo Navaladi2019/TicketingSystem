@@ -56,7 +56,7 @@ flowchart TD
 | 11 | Host apps: client gate and origin check | [Host apps](11-host-apps.md) |
 | 12 | Host backends as integration principals, one tenant each | [Integration principals](12-integration-principals.md) |
 | 13 | Console sign-in: PKCE, memory-only tokens, logout in every tab | [Console sign-in](13-console-sign-in.md) |
-| 14 | Outside users: support address, emailed code, session cookie | [Outside-user sign-in](14-outside-user-sign-in.md) |
+| 14 | Outside users: support address, emailed code, company sign-in, session cookie | [Outside-user sign-in](14-outside-user-sign-in.md) |
 | | Every accepted risk | [Accepted-risk register](accepted-risks.md) |
 
 ## How isolation is proven

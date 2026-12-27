@@ -2014,14 +2014,46 @@
     },
     {
       "file": "20261224100000_portal_tables.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "e70524348",
+      "date": "2026-12-25",
+      "pr": "1440",
+      "story": "",
+      "tickets": [
+        "TICK-1505",
+        "TICK-1534"
+      ]
     },
     {
       "file": "20261224100100_portal_tables_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "e70524348",
+      "date": "2026-12-25",
+      "pr": "1440",
+      "story": "",
+      "tickets": [
+        "TICK-1505",
+        "TICK-1534"
+      ]
     },
     {
       "file": "20261224110000_external_session_length.sql",
+      "on_main": true,
+      "commit": "e70524348",
+      "date": "2026-12-25",
+      "pr": "1440",
+      "story": "",
+      "tickets": [
+        "TICK-1505",
+        "TICK-1536"
+      ]
+    },
+    {
+      "file": "20261225100000_external_connection.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261225100100_external_connection_validate.sql",
       "on_main": false
     }
   ]

@@ -1485,6 +1485,34 @@ type ExternalAccessWarning struct {
 	Type *string `json:"type,omitempty"`
 }
 
+// ExternalConnection defines model for ExternalConnection.
+type ExternalConnection struct {
+	// AdmitsNewPeople Whether someone new may sign in through it; null with a customer company.
+	AdmitsNewPeople *bool `json:"admits_new_people"`
+
+	// CustomerId The customer company it belongs to; null for the tenant's own.
+	CustomerId *openapi_types.UUID `json:"customer_id"`
+	Enabled    bool                `json:"enabled"`
+	Id         openapi_types.UUID  `json:"id"`
+
+	// Label The text on the sign-in button.
+	Label string `json:"label"`
+
+	// Listed Everyone on the support page sees the button.
+	Listed bool `json:"listed"`
+
+	// SsoOnly People at this customer company's domains can sign in through this connection only.
+	SsoOnly bool `json:"sso_only"`
+}
+
+// ExternalConnectionList defines model for ExternalConnectionList.
+type ExternalConnectionList struct {
+	Items []ExternalConnection `json:"items"`
+}
+
+// ExternalConnectionRequest An object. `tenant_id`, `label`, `issuer` and `client_id` are required. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_external_connection` with `errors[].pointer`, not a schema 400.
+type ExternalConnectionRequest = json.RawMessage
+
 // ExternalCustomer defines model for ExternalCustomer.
 type ExternalCustomer struct {
 	Domains []string           `json:"domains"`
@@ -1757,6 +1785,33 @@ type OnboardedTenant struct {
 
 // OnboardedTenantState defines model for OnboardedTenant.State.
 type OnboardedTenantState string
+
+// OperatorExternalConnection defines model for OperatorExternalConnection.
+type OperatorExternalConnection struct {
+	AdmitsNewPeople *bool `json:"admits_new_people"`
+
+	// CallbackUrl The redirect address to give the company; null while the tenant has no live support address.
+	CallbackUrl *string `json:"callback_url"`
+	ClientId    string  `json:"client_id"`
+
+	// ClientSecretRef The secret's name, not the secret.
+	ClientSecretRef *string             `json:"client_secret_ref"`
+	CreatedAt       time.Time           `json:"created_at"`
+	CustomerId      *openapi_types.UUID `json:"customer_id"`
+	Enabled         bool                `json:"enabled"`
+	Id              openapi_types.UUID  `json:"id"`
+	Issuer          string              `json:"issuer"`
+	Label           string              `json:"label"`
+	Listed          bool                `json:"listed"`
+	SsoOnly         bool                `json:"sso_only"`
+	TenantId        openapi_types.UUID  `json:"tenant_id"`
+	Version         int64               `json:"version"`
+}
+
+// OperatorExternalConnectionList defines model for OperatorExternalConnectionList.
+type OperatorExternalConnectionList struct {
+	Items []OperatorExternalConnection `json:"items"`
+}
 
 // PatchRecordRequest Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{data, state}` and answers 422 `record_invalid`.
 type PatchRecordRequest = json.RawMessage
@@ -2479,6 +2534,17 @@ type RegisterEmbeddingClientParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// ListOperatorExternalConnectionsParams defines parameters for ListOperatorExternalConnections.
+type ListOperatorExternalConnectionsParams struct {
+	TenantId openapi_types.UUID `form:"tenant_id" json:"tenant_id"`
+}
+
+// PutExternalConnectionParams defines parameters for PutExternalConnection.
+type PutExternalConnectionParams struct {
+	// IfMatch The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // ListPortalAddressesParams defines parameters for ListPortalAddresses.
 type ListPortalAddressesParams struct {
 	TenantId openapi_types.UUID `form:"tenant_id" json:"tenant_id"`
@@ -2693,6 +2759,12 @@ type RepublishLinkedTypesJSONRequestBody = RepublishLinkedRequest
 // RegisterEmbeddingClientJSONRequestBody defines body for RegisterEmbeddingClient for application/json ContentType.
 type RegisterEmbeddingClientJSONRequestBody = RegisterEmbeddingClientRequest
 
+// CreateExternalConnectionJSONRequestBody defines body for CreateExternalConnection for application/json ContentType.
+type CreateExternalConnectionJSONRequestBody = ExternalConnectionRequest
+
+// PutExternalConnectionJSONRequestBody defines body for PutExternalConnection for application/json ContentType.
+type PutExternalConnectionJSONRequestBody = ExternalConnectionRequest
+
 // CreatePortalAddressJSONRequestBody defines body for CreatePortalAddress for application/json ContentType.
 type CreatePortalAddressJSONRequestBody = CreatePortalAddressRequest
 
@@ -2821,6 +2893,9 @@ type ServerInterface interface {
 	// GetEntityTypeVersion One published version of an entity type
 	// (GET /api/v1/entity-types/{key}/versions/{n})
 	GetEntityTypeVersion(w http.ResponseWriter, r *http.Request, key Key, n int32)
+	// ListExternalConnections List the company sign-ins of the tenant's support page (tenant admin)
+	// (GET /api/v1/external-connections)
+	ListExternalConnections(w http.ResponseWriter, r *http.Request)
 	// ListExternalCustomers List the tenant's customer companies (tenant admin)
 	// (GET /api/v1/external-customers)
 	ListExternalCustomers(w http.ResponseWriter, r *http.Request, params ListExternalCustomersParams)
@@ -2884,6 +2959,15 @@ type ServerInterface interface {
 	// RegisterEmbeddingClient Register a host app (operator token only)
 	// (POST /api/v1/operator/embedding-clients)
 	RegisterEmbeddingClient(w http.ResponseWriter, r *http.Request, params RegisterEmbeddingClientParams)
+	// ListOperatorExternalConnections List a tenant's company sign-in connections (operator token only)
+	// (GET /api/v1/operator/external-connections)
+	ListOperatorExternalConnections(w http.ResponseWriter, r *http.Request, params ListOperatorExternalConnectionsParams)
+	// CreateExternalConnection Connect a company's sign-in system to a tenant's support page (operator token only)
+	// (POST /api/v1/operator/external-connections)
+	CreateExternalConnection(w http.ResponseWriter, r *http.Request)
+	// PutExternalConnection Replace a company sign-in connection (operator token only)
+	// (PUT /api/v1/operator/external-connections/{id})
+	PutExternalConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PutExternalConnectionParams)
 	// ListPortalAddresses List a tenant's support addresses (operator token only)
 	// (GET /api/v1/operator/portal-addresses)
 	ListPortalAddresses(w http.ResponseWriter, r *http.Request, params ListPortalAddressesParams)
@@ -4274,6 +4358,20 @@ func (siw *ServerInterfaceWrapper) GetEntityTypeVersion(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListExternalConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListExternalConnections(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExternalConnections(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListExternalCustomers operation middleware
 func (siw *ServerInterfaceWrapper) ListExternalCustomers(w http.ResponseWriter, r *http.Request) {
 
@@ -5251,6 +5349,103 @@ func (siw *ServerInterfaceWrapper) RegisterEmbeddingClient(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RegisterEmbeddingClient(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOperatorExternalConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListOperatorExternalConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOperatorExternalConnectionsParams
+
+	// ------------- Required query parameter "tenant_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "tenant_id", r.URL.Query(), &params.TenantId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tenant_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOperatorExternalConnections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateExternalConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateExternalConnection(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateExternalConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutExternalConnection operation middleware
+func (siw *ServerInterfaceWrapper) PutExternalConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutExternalConnectionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutExternalConnection(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7227,6 +7422,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/portal-addresses", wrapper.ListPortalAddresses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/portal-addresses", wrapper.CreatePortalAddress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/portal-addresses/{host}:retire", wrapper.RetirePortalAddress)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/external-connections", wrapper.ListOperatorExternalConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/external-connections", wrapper.CreateExternalConnection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/external-connections/{id}", wrapper.PutExternalConnection)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/limits", wrapper.SetTenantLimits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}", wrapper.GetFieldIndex)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote", wrapper.PromoteField)
@@ -7269,6 +7467,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/external-customers", wrapper.CreateExternalCustomer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/external-customers/{id}", wrapper.GetExternalCustomer)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/external-customers/{id}", wrapper.PutExternalCustomer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/external-connections", wrapper.ListExternalConnections)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/external-invitations", wrapper.ListExternalInvitations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/external-invitations", wrapper.CreateExternalInvitation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/external-invitations/{id}", wrapper.WithdrawExternalInvitation)
@@ -10558,6 +10757,99 @@ func (response GetEntityTypeVersion501ApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type ListExternalConnectionsRequestObject struct {
+}
+
+type ListExternalConnectionsResponseObject interface {
+	VisitListExternalConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListExternalConnections200JSONResponse ExternalConnectionList
+
+func (response ListExternalConnections200JSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExternalConnections401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListExternalConnections401ApplicationProblemPlusJSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExternalConnections403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExternalConnections403ApplicationProblemPlusJSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExternalConnections429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExternalConnections429ApplicationProblemPlusJSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExternalConnections500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExternalConnections500ApplicationProblemPlusJSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExternalConnections501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListExternalConnections501ApplicationProblemPlusJSONResponse) VisitListExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListExternalCustomersRequestObject struct {
 	Params ListExternalCustomersParams
 }
@@ -13321,6 +13613,504 @@ func (response RegisterEmbeddingClient500ApplicationProblemPlusJSONResponse) Vis
 type RegisterEmbeddingClient501ApplicationProblemPlusJSONResponse Problem
 
 func (response RegisterEmbeddingClient501ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnectionsRequestObject struct {
+	Params ListOperatorExternalConnectionsParams
+}
+
+type ListOperatorExternalConnectionsResponseObject interface {
+	VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListOperatorExternalConnections200JSONResponse OperatorExternalConnectionList
+
+func (response ListOperatorExternalConnections200JSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListOperatorExternalConnections400ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections401ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections403ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections404ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections429ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections500ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperatorExternalConnections501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperatorExternalConnections501ApplicationProblemPlusJSONResponse) VisitListOperatorExternalConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnectionRequestObject struct {
+	Body *CreateExternalConnectionJSONRequestBody
+}
+
+type CreateExternalConnectionResponseObject interface {
+	VisitCreateExternalConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateExternalConnection200ResponseHeaders struct {
+	ETag string
+}
+
+type CreateExternalConnection200JSONResponse struct {
+	Body    OperatorExternalConnection
+	Headers CreateExternalConnection200ResponseHeaders
+}
+
+func (response CreateExternalConnection200JSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection201ResponseHeaders struct {
+	ETag string
+}
+
+type CreateExternalConnection201JSONResponse struct {
+	Body    OperatorExternalConnection
+	Headers CreateExternalConnection201ResponseHeaders
+}
+
+func (response CreateExternalConnection201JSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateExternalConnection400ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection401ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection403ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection404ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection409ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection422ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection429ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection500ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExternalConnection501ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateExternalConnection501ApplicationProblemPlusJSONResponse) VisitCreateExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnectionRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params PutExternalConnectionParams
+	Body   *PutExternalConnectionJSONRequestBody
+}
+
+type PutExternalConnectionResponseObject interface {
+	VisitPutExternalConnectionResponse(w http.ResponseWriter) error
+}
+
+type PutExternalConnection200ResponseHeaders struct {
+	ETag string
+}
+
+type PutExternalConnection200JSONResponse struct {
+	Body    OperatorExternalConnection
+	Headers PutExternalConnection200ResponseHeaders
+}
+
+func (response PutExternalConnection200JSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutExternalConnection400ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection401ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection403ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection404ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection409ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection412ResponseHeaders struct {
+	ETag string
+}
+
+type PutExternalConnection412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutExternalConnection412ResponseHeaders
+}
+
+func (response PutExternalConnection412ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection422ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection428ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection429ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection500ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutExternalConnection501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutExternalConnection501ApplicationProblemPlusJSONResponse) VisitPutExternalConnectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -18937,6 +19727,9 @@ type StrictServerInterface interface {
 	// GetEntityTypeVersion One published version of an entity type
 	// (GET /api/v1/entity-types/{key}/versions/{n})
 	GetEntityTypeVersion(ctx context.Context, request GetEntityTypeVersionRequestObject) (GetEntityTypeVersionResponseObject, error)
+	// ListExternalConnections List the company sign-ins of the tenant's support page (tenant admin)
+	// (GET /api/v1/external-connections)
+	ListExternalConnections(ctx context.Context, request ListExternalConnectionsRequestObject) (ListExternalConnectionsResponseObject, error)
 	// ListExternalCustomers List the tenant's customer companies (tenant admin)
 	// (GET /api/v1/external-customers)
 	ListExternalCustomers(ctx context.Context, request ListExternalCustomersRequestObject) (ListExternalCustomersResponseObject, error)
@@ -19000,6 +19793,15 @@ type StrictServerInterface interface {
 	// RegisterEmbeddingClient Register a host app (operator token only)
 	// (POST /api/v1/operator/embedding-clients)
 	RegisterEmbeddingClient(ctx context.Context, request RegisterEmbeddingClientRequestObject) (RegisterEmbeddingClientResponseObject, error)
+	// ListOperatorExternalConnections List a tenant's company sign-in connections (operator token only)
+	// (GET /api/v1/operator/external-connections)
+	ListOperatorExternalConnections(ctx context.Context, request ListOperatorExternalConnectionsRequestObject) (ListOperatorExternalConnectionsResponseObject, error)
+	// CreateExternalConnection Connect a company's sign-in system to a tenant's support page (operator token only)
+	// (POST /api/v1/operator/external-connections)
+	CreateExternalConnection(ctx context.Context, request CreateExternalConnectionRequestObject) (CreateExternalConnectionResponseObject, error)
+	// PutExternalConnection Replace a company sign-in connection (operator token only)
+	// (PUT /api/v1/operator/external-connections/{id})
+	PutExternalConnection(ctx context.Context, request PutExternalConnectionRequestObject) (PutExternalConnectionResponseObject, error)
 	// ListPortalAddresses List a tenant's support addresses (operator token only)
 	// (GET /api/v1/operator/portal-addresses)
 	ListPortalAddresses(ctx context.Context, request ListPortalAddressesRequestObject) (ListPortalAddressesResponseObject, error)
@@ -19812,6 +20614,30 @@ func (sh *strictHandler) GetEntityTypeVersion(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// ListExternalConnections operation middleware
+func (sh *strictHandler) ListExternalConnections(w http.ResponseWriter, r *http.Request) {
+	var request ListExternalConnectionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListExternalConnections(ctx, request.(ListExternalConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExternalConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExternalConnectionsResponseObject); ok {
+		if err := validResponse.VisitListExternalConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListExternalCustomers operation middleware
 func (sh *strictHandler) ListExternalCustomers(w http.ResponseWriter, r *http.Request, params ListExternalCustomersParams) {
 	var request ListExternalCustomersRequestObject
@@ -20411,6 +21237,97 @@ func (sh *strictHandler) RegisterEmbeddingClient(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RegisterEmbeddingClientResponseObject); ok {
 		if err := validResponse.VisitRegisterEmbeddingClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOperatorExternalConnections operation middleware
+func (sh *strictHandler) ListOperatorExternalConnections(w http.ResponseWriter, r *http.Request, params ListOperatorExternalConnectionsParams) {
+	var request ListOperatorExternalConnectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOperatorExternalConnections(ctx, request.(ListOperatorExternalConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOperatorExternalConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOperatorExternalConnectionsResponseObject); ok {
+		if err := validResponse.VisitListOperatorExternalConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateExternalConnection operation middleware
+func (sh *strictHandler) CreateExternalConnection(w http.ResponseWriter, r *http.Request) {
+	var request CreateExternalConnectionRequestObject
+
+	var body CreateExternalConnectionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateExternalConnection(ctx, request.(CreateExternalConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateExternalConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateExternalConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateExternalConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutExternalConnection operation middleware
+func (sh *strictHandler) PutExternalConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PutExternalConnectionParams) {
+	var request PutExternalConnectionRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body PutExternalConnectionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutExternalConnection(ctx, request.(PutExternalConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutExternalConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutExternalConnectionResponseObject); ok {
+		if err := validResponse.VisitPutExternalConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

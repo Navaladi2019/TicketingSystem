@@ -170,6 +170,12 @@ const (
 	InvalidPortalAddress  Code = "invalid_portal_address"
 	HostTaken             Code = "host_taken"
 	TenantHasAddress      Code = "tenant_has_address"
+	// ADR-017 D11, E3 (TICK-1639): the operator's connection routes.
+	InvalidExternalConnection Code = "invalid_external_connection"
+	SharedIssuer              Code = "shared_issuer"
+	ConnectionExists          Code = "connection_exists"
+	ConnectionAlreadyEnabled  Code = "connection_already_enabled"
+	ConnectionInUse           Code = "connection_in_use"
 )
 
 // Codes lists every Code constant.
@@ -192,6 +198,7 @@ func Codes() []Code {
 		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail,
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
+		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 	}
 }
 
