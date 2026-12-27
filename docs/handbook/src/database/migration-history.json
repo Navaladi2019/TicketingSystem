@@ -2084,11 +2084,19 @@
       ]
     },
     {
-      "file": "20261227110000_entity_action_versions.sql",
+      "file": "20261227110000_entity_actions_audit_checks.sql",
       "on_main": false
     },
     {
-      "file": "20261227110100_entity_action_versions_validate.sql",
+      "file": "20261227110100_entity_action_versions.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261227110200_workflow_action_version_pin.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261227110300_entity_actions_audit_checks_validate.sql",
       "on_main": false
     }
   ]

@@ -26,8 +26,11 @@ import (
 // the audit values entity_actions, action_run and run.
 
 const (
-	actionVersionsMigration         = "20261227110000_entity_action_versions.sql"
-	actionVersionsValidateMigration = "20261227110100_entity_action_versions_validate.sql"
+	// The four migrations are 20261227110000 to 20261227110300, one
+	// transaction each: the audit checks, the table, the pin, the validation.
+	actionChecksMigration         = "20261227110000_entity_actions_audit_checks.sql"
+	actionVersionsMigration       = "20261227110100_entity_action_versions.sql"
+	actionChecksValidateMigration = "20261227110300_entity_actions_audit_checks_validate.sql"
 
 	// avOtherType is a second entity type of tenant A.
 	avOtherType = "0a000000-0000-4000-8000-0000000030a1"
@@ -45,7 +48,7 @@ const (
 )
 
 // beforeActionVersions returns the manifests as they were before TICK-1644
-// when fsys lacks its migration.
+// when fsys lacks the table's migration.
 func beforeActionVersions(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	if _, err := fs.Stat(fsys, actionVersionsMigration); err == nil {
 		return m, a
@@ -182,6 +185,17 @@ func TestTICK1644Pin(t *testing.T) {
 	for what, pin := range map[string]int{"another type's version": 2, "another tenant's version": 3, "no such version": 4, "version 0": 0} {
 		wantRefusal(t, "a pin to "+what, publish(1, pin), "23503", key)
 	}
+	// The two tenants may hold a type with the same id. Version 5 is of tenant
+	// B's type with the id of A's: B may pin it, A may not.
+	exec(t, super, "SET session_replication_role = replica")
+	exec(t, super, `INSERT INTO entity_definitions (tenant_id, id, key, name, number_prefix, current_version)
+		VALUES ($1, $2, 'shared', 'Shared', 'SHR', 1)`, tenantB, tenantA)
+	exec(t, super, "RESET session_replication_role")
+	exec(t, super, insertActionVersion, tenantB, tenantA, 5, avDoc, schemaSum(avDoc), tenantB)
+	wantRefusal(t, "a pin to a version of another tenant's type with the same id", publish(1, 5), "23503", key)
+	if _, err := execIn(asRole(t, "nava_app"), tenantB, pinnedWorkflowVersion(), tenantB, uuid.NewString(), wfDefB, 1, wfBody, schemaSum(wfBody), tenantA, tenantB, 5); err != nil {
+		t.Errorf("tenant B's own pin to that version: %v, want accepted", err)
+	}
 	if err := publish(1, 1); err != nil {
 		t.Errorf("a pin to the type's own version: %v, want accepted", err)
 	}
@@ -287,12 +301,13 @@ func TestTICK1644AuditValues(t *testing.T) {
 	}
 }
 
-// Down is refused, changing nothing, while a version, a pin or an audit entry
-// of a new kind exists; without them it restores the schema, and up again
-// gives the same.
+// Down is refused, by the file whose data would be lost, while a pin, a version
+// or an audit entry of a new kind exists. The files after it are rolled back by
+// then, which loses no data, and up again restores them. Without such rows down
+// restores the schema, and up again gives the same.
 func TestTICK1644UpDownUp(t *testing.T) {
 	m := freshCluster(t)
-	if _, err := migrateFS(t, m, migrationsBefore(t, actionVersionsMigration)); err != nil {
+	if _, err := migrateFS(t, m, migrationsBefore(t, actionChecksMigration)); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
 	super := superNava(t)
@@ -308,7 +323,7 @@ func TestTICK1644UpDownUp(t *testing.T) {
 	}
 	old := schema()
 
-	fsys := migrationsThrough(t, actionVersionsValidateMigration)
+	fsys := migrationsThrough(t, actionChecksValidateMigration)
 	if _, err := migrateFS(t, m, fsys); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -321,33 +336,38 @@ func TestTICK1644UpDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refused := func(what, want string) {
+	// version is the file that refuses, and so the newest still applied.
+	refused := func(what string, version int64, want string) {
 		t.Helper()
 		_, err := p.DownTo(t.Context(), before)
 		if err == nil || !strings.Contains(err.Error(), want) || sqlState(err) != "55006" {
 			t.Errorf("down with %s: %v, want 55006 and %q", what, err, want)
 		}
-		if _, err := p.Up(t.Context()); err != nil {
+		if got, err := p.GetDBVersion(t.Context()); err != nil || got != version {
+			t.Errorf("down with %s stopped at %d, %v; want %d", what, got, err, version)
+		}
+		// Through the migrate job, which grants a new table's rights again.
+		if _, err := migrateFS(t, m, fsys); err != nil {
 			t.Fatalf("up after the refused down: %v", err)
 		}
 		if got := schema(); got != upgraded {
-			t.Errorf("a down refused for %s changed the schema:\n%s\nwant\n%s", what, got, upgraded)
+			t.Errorf("schema after a down refused for %s and up again:\n%s\nwant\n%s", what, got, upgraded)
 		}
 	}
 
 	exec(t, super, insertActionVersion, tenantA, tenantA, 1, avDoc, schemaSum(avDoc), tenantA)
 	exec(t, super, pinnedWorkflowVersion(), tenantA, uuid.NewString(), wfDefA, 2, wfBody, schemaSum(wfBody), tenantA, tenantA, 1)
-	refused("a pin", "workflow_definition_versions has pinned rows")
+	refused("a pin", 20261227110200, "workflow_definition_versions has pinned rows")
 	exec(t, super, "SET session_replication_role = replica")
 	exec(t, super, "DELETE FROM workflow_definition_versions WHERE action_version IS NOT NULL")
-	refused("a document version", "entity_action_versions has rows")
+	refused("a document version", 20261227110100, "entity_action_versions has rows")
 	exec(t, super, "DELETE FROM entity_action_versions")
-	refused("an entity_actions entry", "audit_log has entity_actions, action_run or run rows")
+	refused("an entity_actions entry", 20261227110000, "audit_log has entity_actions, action_run or run rows")
 	exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'entity_actions'")
 	for _, c := range [][2]string{{"run", "record"}, {"update", "action_run"}} {
 		exec(t, super, `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
 			VALUES ($1, gen_random_uuid(), 'record', $2, $3, $1, 'x', 'system', sha256('x'))`, tenantA, c[0], c[1])
-		refused(c[0]+" on "+c[1], "audit_log has entity_actions, action_run or run rows")
+		refused(c[0]+" on "+c[1], 20261227110000, "audit_log has entity_actions, action_run or run rows")
 		exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'action_run' OR action = 'run'")
 	}
 	exec(t, super, "RESET session_replication_role")
@@ -362,7 +382,6 @@ func TestTICK1644UpDownUp(t *testing.T) {
 	if got := schema(); unvalidated(got) != unvalidated(old) {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	// Through the migrate job, which grants the new table's rights again.
 	if _, err := migrateFS(t, m, fsys); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
@@ -377,12 +396,12 @@ func TestTICK1644UpDownUp(t *testing.T) {
 // audit_log while it waits for the workflow versions.
 func TestTICK1644MigrateBesideACreate(t *testing.T) {
 	m := freshCluster(t)
-	if _, err := migrateFS(t, m, migrationsBefore(t, actionVersionsMigration)); err != nil {
+	if _, err := migrateFS(t, m, migrationsBefore(t, actionChecksMigration)); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
-	fsys := migrationsThrough(t, actionVersionsValidateMigration)
+	fsys := migrationsThrough(t, actionChecksValidateMigration)
 	migrated := make(chan error, 1)
 	err := inTenantTx(asRole(t, "nava_app"), tenantA, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), "SELECT count(*) FROM workflow_definition_versions"); err != nil {

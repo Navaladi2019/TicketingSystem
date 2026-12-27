@@ -3,7 +3,7 @@
 Each record type has one document that lists its actions and routing rules. Every publish stores a new numbered version, and a version never changes. A workflow version can be pinned to the document version it was published against.
 
 - **Design:** [ADR-019-A3](../adr/ADR-019-A3-actions-on-the-record-type.md), "The table" and "The pin"; [ADR-019](../adr/ADR-019-tenant-ontology.md) D12 and [annex section 3](../adr/ADR-019/annex-tables-and-migrations.md#3-audit-entries-for-actions-d12). The ADR wins over this page.
-- **Migrations:** `db/migrations/20261227110000_entity_action_versions.sql`, and `20261227110100` which validates its two audit checks.
+- **Migrations:** four files in `db/migrations/`: `20261227110000` (audit checks), `20261227110100` (table), `20261227110200` (pin), `20261227110300` (validates the checks).
 - **Tests:** `internal/db/dbtest/entity_action_versions_test.go`, and the entries in `internal/tenancy/isolation/registry.go`.
 
 ## Model
@@ -86,16 +86,18 @@ No role can update or delete a version: the grants and the policies are both mis
 
 ## Locks and rollback
 
-Each wait for a lock is limited to 5 s by `lock_timeout`. The locks are held until the migration commits.
+Each step is a file of its own, so a transaction of its own. Each wait for a lock is limited to 5 s by `lock_timeout`, and the locks are held until that file commits.
 
-| Statement | Lock | What waits |
+| File | Up | Down |
 |---|---|---|
-| Drop and re-add two checks on `audit_log` | `ACCESS EXCLUSIVE` on `audit_log` and its partitions | Every audited write, and reads of the log |
-| Create the table | `SHARE ROW EXCLUSIVE` on `entity_definitions` and `principals` | Their writes; reads go on |
-| Add the pin and its key | `ACCESS EXCLUSIVE` on `workflow_definition_versions` | Its reads and writes |
-| Validate the two checks (second migration) | `SHARE UPDATE EXCLUSIVE` on `audit_log` | Nothing that reads or writes rows |
+| `20261227110000`, two checks on `audit_log` | `ACCESS EXCLUSIVE` on `audit_log` and its partitions: audited writes and reads of the log wait | The same, and it searches the log for the new values while it holds the lock |
+| `20261227110100`, the table | `SHARE ROW EXCLUSIVE` on `entity_definitions`, then on `principals`: their writes wait, reads go on | `ACCESS EXCLUSIVE` on the table, `entity_definitions` and `principals`: reads wait too |
+| `20261227110200`, the pin and its key | `ACCESS EXCLUSIVE` on `workflow_definition_versions`: its reads and writes wait. `SHARE ROW EXCLUSIVE` on `entity_action_versions` | `ACCESS EXCLUSIVE` on `workflow_definition_versions`, then on `entity_action_versions` |
+| `20261227110300`, validates the checks | `SHARE UPDATE EXCLUSIVE` on `audit_log`: reads and writes of rows go on | None |
 
-- No table is rewritten, and the first migration reads no rows of `audit_log`. The second reads the whole log once per check.
+- **Why four files.** Requests take these tables in different orders. A record create reads `workflow_definition_versions` first and writes `audit_log` last; a record update does the opposite. Publishing a type writes `entity_definitions` before `audit_log`. So one transaction that locks `audit_log` and one of the others deadlocks with some of them, whatever its order. `TestTICK1644MigrateBesideACreate` runs the migrations beside a create.
+- **A rollback can still deadlock with a request.** Dropping the table locks `entity_definitions` and `principals` against reads, in one statement. If a request uses both, PostgreSQL may cancel it or the rollback. A cancelled rollback has changed nothing in that file and can be run again.
+- No table is rewritten. Only the last file reads the whole log on the way up, once per check.
 - **The pin and its key are one `ALTER TABLE`.** The new column is empty in every row, so there is nothing for the key to check (see [fk-validate-force-rls.md](fk-validate-force-rls.md)).
-- **Rolling back** is refused with `55006` while a pin, a document version, or an audit entry with `entity_actions`, `action_run` or `run` exists.
+- **Rolling back is refused with `55006`,** by each file for its own reason: `20261227110200` while a pin is set, `20261227110100` while a document version exists, `20261227110000` while an audit entry with `entity_actions`, `action_run` or `run` exists. The files before the refused one are already rolled back by then. That loses no data, because each refuses while it has any. Migrating up restores them.
 - **The subject list is replaced as a whole.** If two stories both replace it, the one merged second must list the values of both.
