@@ -149,7 +149,7 @@ func TestExternalReadMasksFailClosed(t *testing.T) {
 func TestExternalHiddenTypeIsNotVisible(t *testing.T) {
 	t.Parallel()
 	tenant := uuid.New()
-	x := identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindExternal}
+	x := identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: identity.PrincipalKindExternal, ExternalMethod: "email"}
 	row := authz.Row{ID: uuid.New(), State: "open", RequesterID: &x.PrincipalID}
 	own := pol(rw("outside", authz.Subject{Users: []uuid.UUID{x.PrincipalID}}))
 	a := authz.ACL{Policies: fakePolicies{pol: own}, Definitions: fakeDefs{def: peopleDef(t)}}

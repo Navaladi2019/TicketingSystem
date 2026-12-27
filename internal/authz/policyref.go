@@ -43,7 +43,7 @@ type PolicyTest struct {
 // ErrPolicyTestRecord is a record the transaction's tenant does not have.
 var ErrPolicyTestRecord = errors.New("authz: policy test: no such record")
 
-const policyTestRecordSQL = `SELECT d.id, d.key, r.state, r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id
+const policyTestRecordSQL = `SELECT d.id, d.key, r.state, r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by
 FROM records r
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 WHERE r.tenant_id = $1 AND r.id = $2`
@@ -76,12 +76,13 @@ func TestPolicyRef(ctx context.Context, tx pgx.Tx, store PolicyReader, in Policy
 		return false, fmt.Errorf("authz: %w", err)
 	}
 	var (
-		defID                                  uuid.UUID
-		recType, state                         string
-		requester, assignee, groupRef, unitRef *uuid.UUID
+		defID          uuid.UUID
+		recType, state string
+
+		requester, assignee, groupRef, unitRef, creator *uuid.UUID
 	)
 	switch err := tx.QueryRow(ctx, policyTestRecordSQL, tenant, in.RecordID).
-		Scan(&defID, &recType, &state, &requester, &assignee, &groupRef, &unitRef); {
+		Scan(&defID, &recType, &state, &requester, &assignee, &groupRef, &unitRef, &creator); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return false, ErrPolicyTestRecord
 	case err != nil:
@@ -120,7 +121,7 @@ func TestPolicyRef(ctx context.Context, tx pgx.Tx, store PolicyReader, in Policy
 	if err != nil {
 		return false, err
 	}
-	row := Row{ID: in.RecordID, State: state, RequesterID: requester, AssigneeID: assignee, AssignmentGroupID: groupRef, OrgUnitID: unitRef, SharedWith: shared}
+	row := Row{ID: in.RecordID, State: state, RequesterID: requester, AssigneeID: assignee, AssignmentGroupID: groupRef, OrgUnitID: unitRef, CreatedBy: creator, SharedWith: shared}
 	// An under leaf reads the caller's units and the record's unit, as a record
 	// read does; without it planRow voids the policy (under_unresolved).
 	if pol, err = ResolveUnder(ctx, tx, pol, p, row); err != nil {

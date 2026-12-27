@@ -123,9 +123,18 @@ SELECT p.id, p.kind,
 FROM principals p
 WHERE p.tenant_id = $1 AND p.id = $2 AND p.deleted_at IS NULL`
 
+// signInMethodSQL is the one method of an outside user's identities, whatever
+// their state; empty when there is none, or they differ.
+const signInMethodSQL = `
+SELECT CASE WHEN min(method) = max(method) THEN min(method) ELSE '' END
+FROM external_identity
+WHERE tenant_id = $1 AND principal_id = $2`
+
 // PrincipalOf is the principal a user of the transaction's tenant would be
 // when signed in: its id, its kind and its live groups, read in tx. An
-// external user carries no groups, whatever group_members holds (ADR-017 D8).
+// external user carries no groups, whatever group_members holds (ADR-017 D8),
+// and its sign-in method, which decides its floor (ADR-017-E4): empty when it
+// cannot be told, which is the guest's.
 // found is false for a user the tenant does not have (unknown, another
 // tenant's, or removed from the directory).
 func PrincipalOf(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (p identity.Principal, found bool, err error) {
@@ -143,6 +152,9 @@ func PrincipalOf(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (p identity.P
 	}
 	if p.Kind == identity.PrincipalKindExternal {
 		p.Groups = nil
+		if err := tx.QueryRow(ctx, signInMethodSQL, tenant, userID).Scan(&p.ExternalMethod); err != nil {
+			return identity.Principal{}, false, fmt.Errorf("authz: read sign-in method: %w", err)
+		}
 	}
 	return p, true, nil
 }
