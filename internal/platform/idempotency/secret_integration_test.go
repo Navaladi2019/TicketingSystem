@@ -32,7 +32,7 @@ const (
 	secretInput = `{"name":"a","api_key":"` + marker + `"}`
 )
 
-var testPepper = bytes.Repeat([]byte("p"), 32)
+func testPepper() []byte { return bytes.Repeat([]byte("p"), 32) }
 
 // secretRoute is a registered route that answers status with the marker in its
 // body and its Location header.
@@ -142,7 +142,7 @@ func wantNoMarker(t *testing.T, e env) {
 func TestSecretRouteWithoutSafeBodyStoresOnlyTheStatus(t *testing.T) {
 	e := migrated(t)
 	for _, status := range []int{http.StatusCreated, http.StatusUnprocessableEntity} {
-		h, runs := secretRoute{status: status, pepper: testPepper}.handler(t, e)
+		h, runs := secretRoute{status: status, pepper: testPepper()}.handler(t, e)
 		p := principal()
 		first := sendSecret(h, p, "k", secretInput)
 		if first.Code != status || first.Body.String() != secretBody {
@@ -165,7 +165,7 @@ func TestSecretRouteWithoutSafeBodyStoresOnlyTheStatus(t *testing.T) {
 func TestSecretRouteStoresTheSafeBody(t *testing.T) {
 	e := migrated(t)
 	for name, claimTx := range map[string]bool{"own claim": false, "ClaimInTx": true} {
-		h, runs := secretRoute{status: http.StatusCreated, safe: true, claimTx: claimTx, pepper: testPepper}.handler(t, e)
+		h, runs := secretRoute{status: http.StatusCreated, safe: true, claimTx: claimTx, pepper: testPepper()}.handler(t, e)
 		p := principal()
 		if first := sendSecret(h, p, "k", secretInput); first.Code != http.StatusCreated || first.Body.String() != secretBody {
 			t.Errorf("%s: first = %d %s, want the real response", name, first.Code, first.Body)
@@ -189,7 +189,7 @@ func btoi(b bool) int {
 // A ClaimInTx route has no fallback: without a safe body no response is stored.
 func TestSecretClaimInTxRouteWithoutSafeBodyStoresNoResponse(t *testing.T) {
 	e := migrated(t)
-	h, _ := secretRoute{status: http.StatusCreated, claimTx: true, pepper: testPepper}.handler(t, e)
+	h, _ := secretRoute{status: http.StatusCreated, claimTx: true, pepper: testPepper()}.handler(t, e)
 	p := principal()
 	if first := sendSecret(h, p, "k", secretInput); first.Code != http.StatusCreated || first.Body.String() != secretBody {
 		t.Errorf("first = %d %s, want the real response", first.Code, first.Body)
@@ -204,7 +204,7 @@ func TestSecretClaimInTxRouteWithoutSafeBodyStoresNoResponse(t *testing.T) {
 // check a guessed secret; it still tells one request from another.
 func TestSecretRouteHashIsKeyed(t *testing.T) {
 	e := migrated(t)
-	h, runs := secretRoute{status: http.StatusCreated, safe: true, pepper: testPepper}.handler(t, e)
+	h, runs := secretRoute{status: http.StatusCreated, safe: true, pepper: testPepper()}.handler(t, e)
 	p := principal()
 	sendSecret(h, p, "k", secretInput)
 	hash := readRow(t, e, p, "k").hash
@@ -227,7 +227,7 @@ func TestSecretRouteHashIsKeyed(t *testing.T) {
 func TestSecretRouteWithoutPepperIsRefused(t *testing.T) {
 	e := migrated(t)
 	p := principal()
-	stored, _ := secretRoute{status: http.StatusCreated, safe: true, pepper: testPepper}.handler(t, e)
+	stored, _ := secretRoute{status: http.StatusCreated, safe: true, pepper: testPepper()}.handler(t, e)
 	sendSecret(stored, p, "stored", secretInput)
 
 	for _, claimTx := range []bool{false, true} {
