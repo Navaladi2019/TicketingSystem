@@ -102,7 +102,7 @@ fi
 # 70 % line (460 s) of the 11m -timeout below. So pipeline (it needs the
 # pooled PgBouncer) leaves the shared chain and internal/server goes to three
 # shards; with NAVA_IT_PART the solo groups run on a runner of their own.
-# TICK-1890: by 2026-12-27 the solo groups had grown 45 % in 11 days, and on a
+# TICK-1890: by 2026-12-27 the solo groups had grown about 50 % in 11 days, and on a
 # slow runner an internal/server shard hit the 20m -timeout (run 52139260517).
 # So CI runs them on two runners, about half of the work on each, and
 # internal/server and pipeline go to more shards. <package>:<n>:<a>-<b> is

@@ -260,18 +260,19 @@ stayed at 20 for both until TICK-1472.
 
 **Measured for TICK-1890.** Run 52139260517 (PR #1524, docs only) hit the 20m
 `go test` limit in `solo-server-2` with no test failing. Sample: 197
-`integration-solo` jobs, 2026-12-16 to 12-27. Two causes multiply:
+`integration-solo` jobs, 2026-12-16 to 12-27. Three hit the limit, all on
+12-27: 52071316208 (`main`), 52092440754 and 52139260517. Two causes multiply:
 
 | `internal/server` shards 1 / 2 / 3 | Tests | Fast runner | Slow runner |
 |---|---|---|---|
 | 2026-12-16 | 802 to 805 | 336 / 367 / 359 s (49687048132) | 700 / 805 / 715 s (49818464312) |
 | 2026-12-27 | 1,029 to 1,034 | 511 / 512 / 567 s (52115720159) | 1,103 / 1,200 / 1,128 s (52139260517) |
 
-- **Growth:** about 45 to 55 % in 11 days, spread over many stories.
-  `records/pipeline` grew too, from 338 to 449 s on a fast runner. #1515 and
-  #1517 added 5 of the 1,034 server tests.
-- **Runner speed:** a slow runner takes about 2.1 times as long. Every slow run
-  since 2026-12-25 had a shard at 1,000 s or more.
+- **Growth:** the three shards together grew about 50 % in 11 days on a fast
+  runner. `records/pipeline` grew too, from 338 to 449 s. The first two timeouts
+  came before #1515 and #1517 merged.
+- **Runner speed:** a slow runner takes about 2.1 times as long. On 2026-12-27,
+  19 of 61 runs had a shard at 1,000 s or more.
 - **Fix:** the job runs on two runners (`matrix.half`, `NAVA_IT_PART=solo-1` and
   `solo-2`). `internal/server` has six shards: four on the first runner, two on
   the second with `groupsync` (two) and `records/pipeline` (now two). More
