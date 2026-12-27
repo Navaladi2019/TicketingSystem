@@ -74,9 +74,13 @@ docker compose exec -it postgres sh -c \
 Never select `payload`: these queries don't need it, and their output ends up in chats and tickets.
 
 ```sql
--- What waits, by kind. The oldest row that was tried is lost at lost_from.
+-- What waits, by kind. lost_from is when the oldest row gets 24 hours old,
+-- tried or not: while Temporal is down, a row of that age dies on its next
+-- failed try, even its first. lost_at_next_claim counts the rows that die as
+-- soon as the relay claims them, although Temporal is healthy.
 SELECT kind, count(*) AS rows, count(DISTINCT tenant_id) AS tenants,
        count(*) FILTER (WHERE attempts > 0) AS tried,
+       count(*) FILTER (WHERE attempts > 0 AND created_at <= now() - interval '24 hours') AS lost_at_next_claim,
        now() - min(created_at) AS oldest_age,
        min(created_at) + interval '24 hours' AS lost_from
   FROM outbox
@@ -110,11 +114,11 @@ The relay runs, but its loop hangs. A blocked claim can't cause this, because a 
 
 Either the pod has no running relay, or the relay can't read the outbox. **While this alert lasts, the other alerts can't see this pod**, so treat it as a full outage.
 
+If the relay or PostgreSQL was down for more than 24 hours, read [the warning about long stops](#after-the-relay-or-postgresql-was-down-for-more-than-24-hours) **before** you start the relay.
+
 1. `docker compose ps nava-relay`. If it isn't running, read why in its log and start it: `docker compose up -d --no-build nava-relay`.
 2. If it runs, check [the database](#the-database). The relay doesn't report the row gauges when its reads fail, and PostgreSQL is the usual cause.
 3. If both are fine, check that Prometheus reaches the relay: Status > Targets, `nava-relay:9090`.
-
-If PostgreSQL was down for more than 24 hours, read [the warning about long database outages](#after-a-database-outage-of-more-than-24-hours) **before** you start the relay.
 
 ### `RelayNotSending`
 
@@ -157,7 +161,7 @@ Rows are over 12 hours late, although others may go out. There are two usual cau
 
 ### `OutboxRowsDead`
 
-Work is lost. The alert ends by itself after 15 minutes, but the loss stays.
+Work is lost. The alert ends by itself after 15 minutes, but the loss stays. If Prometheus itself was down for more than 15 minutes, an earlier loss can be emailed once more; compare `last_died` in [the count](#count-the-dead-rows).
 
 1. If the cause is still there, fix it first. More rows die every minute.
 2. [Count the dead rows](#count-the-dead-rows).
@@ -179,14 +183,14 @@ Start this as soon as you see that Temporal won't be back in time.
 
 Nothing extends the 24 hours. Don't change `created_at` or `dead_at` by hand: Temporal's workers remember for 48 hours what they have already handled, and a row sent later could act twice.
 
-## After a database outage of more than 24 hours
+## After the relay or PostgreSQL was down for more than 24 hours
 
-**Rows that were tried before the outage die at the relay's next claim, although Temporal is healthy.** The age counts from when the row was written, and the relay checks it before it sends. Rows that were never tried are still sent.
+**Rows that were tried before the stop die at the relay's next claim, although Temporal is healthy.** The age counts from when the row was written, and the relay checks it before it sends. Rows that were never tried are still sent.
 
 So before you start the relay again:
 
 1. Keep it stopped: `docker compose stop nava-relay`.
-2. Start PostgreSQL and run the query in [the waiting rows](#the-waiting-rows). The rows in `tried` that are over 24 hours old will be lost. Save the output.
+2. If PostgreSQL is down, start it. Run the query in [the waiting rows](#the-waiting-rows): the rows in `lost_at_next_claim` will be lost. Save the output.
 3. Tell the Technical Lead, then start the relay.
 4. Go on with [`OutboxRowsDead`](#outboxrowsdead).
 

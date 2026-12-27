@@ -103,8 +103,14 @@ groups:
             At least 11 h are left before waiting work can be lost. Some
             tenants' rows may be stuck while others are sent.
           runbook: docs/operator/temporal-outage.md
+      # The second half is a relay that was gone for over 15 minutes: it kills old
+      # rows in its first poll, before the first scrape, so its count comes back
+      # above 0 and increase() sees no rise. After a gap that long in Prometheus
+      # itself, earlier deaths are emailed once more.
       - alert: OutboxRowsDead
-        expr: sum by (environment, pod) (increase(outbox_relay_dispatches_total{outcome="dead"}[15m])) > 0
+        expr: >-
+          sum by (environment, pod) (increase(outbox_relay_dispatches_total{outcome="dead"}[15m])) > 0
+          or sum by (environment, pod) (outbox_relay_dispatches_total{outcome="dead"} unless outbox_relay_dispatches_total{outcome="dead"} offset 15m) > 0
         labels:
           severity: critical
         annotations:

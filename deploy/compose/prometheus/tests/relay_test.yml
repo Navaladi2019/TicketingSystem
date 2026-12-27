@@ -289,21 +289,22 @@ tests:
         alertname: RelayNotSending
         exp_alerts: []
 
-  # OutboxRowsDead: silent at 0, fires with the first dead row, clears once the
-  # rise has left the 15 min window. Sent rows don't count.
+  # OutboxRowsDead, a relay that has run for a while: silent at 0, fires with
+  # the first dead row, clears once the rise has left the 15 min window. Sent
+  # rows don't count.
   - interval: 1m
     input_series:
       - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
-        values: '0 0 0 1x20'
+        values: '0x19 1x20'
       - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dispatched"}'
-        values: '0+10x23'
+        values: '0+10x40'
     alert_rule_test:
-      - eval_time: 2m
+      - eval_time: 19m
         alertname: OutboxRowsDead
         exp_alerts: []
-      - eval_time: 3m
+      - eval_time: 20m
         alertname: OutboxRowsDead
-        exp_alerts:
+        exp_alerts: &rows_dead
           - exp_labels: {environment: dev, pod: pod1, severity: critical}
             exp_annotations:
               summary: Work in dev/pod1 passed 24 hours without reaching Temporal and was thrown away.
@@ -311,9 +312,31 @@ tests:
                 No time is left for these rows; the work is lost. Count them by
                 kind and tenant, and restart what can be restarted.
               runbook: docs/operator/temporal-outage.md
-      - eval_time: 18m
-        alertname: OutboxRowsDead
-        exp_alerts: []
+      - {eval_time: 33m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 34m, alertname: OutboxRowsDead, exp_alerts: []}
+
+  # OutboxRowsDead after a long stop: the relay is gone from minute 5 to 29. Its
+  # first poll kills 3 rows before the first scrape, so the series comes back at
+  # 3 and never shows a rise.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '0x4 stale _x24 3x30'
+    alert_rule_test:
+      - {eval_time: 29m, alertname: OutboxRowsDead, exp_alerts: []}
+      - {eval_time: 30m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 44m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 45m, alertname: OutboxRowsDead, exp_alerts: []}
+
+  # A new relay without dead rows: silent throughout.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '_x10 0x30'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname="OutboxRowsDead"}[40m])
+        eval_time: 40m
+        exp_samples: []
 
   # Temporal restarts for 10 minutes (minutes 5 to 14) while a date-sweep row,
   # booked an hour before, keeps failing: TemporalUnreachable fires, no age
