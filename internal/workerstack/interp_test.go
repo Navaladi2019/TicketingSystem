@@ -391,8 +391,8 @@ func TestInterpreterStartedByTheRelayCompletes(t *testing.T) {
 	if err := clients.result(t, r.workflowID(t)); err != nil {
 		t.Fatalf("nava.interpreter %s: %v", r.workflowID(t), err)
 	}
-	if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, r.tenant, r.start)); got != "t" {
-		t.Errorf("workflow_ref closed: %q, want t", got)
+	if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL, outcome FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, r.tenant, r.start)); got != "t|completed" {
+		t.Errorf("workflow_ref closed|outcome: %q, want t|completed", got)
 	}
 }
 
@@ -440,10 +440,10 @@ func TestInterpreterCrossTenantIsNotFound(t *testing.T) {
 			if app.Type() != workerguard.ErrTypeWorkflowRejected || app.Message() != want {
 				t.Errorf("failure %s %q, want %s %q", app.Type(), app.Message(), workerguard.ErrTypeWorkflowRejected, want)
 			}
-			// Not found must come from the header tenant's lookup, never
-			// from a run that read B's data and then failed.
-			if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, a.tenant, a.start)); got != "t" {
-				t.Errorf("workflow_ref open: %q, want t (the run never reached its end step)", got)
+			// The run closes as failed at its first call (TICK-1676). The
+			// fixture's version is no row of the database, so no step.
+			if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL, outcome, failure_code, failed_step_id IS NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, a.tenant, a.start)); got != "t|failed|not_found|t" {
+				t.Errorf("workflow_ref closed|outcome|code|no step: %q, want t|failed|not_found|t", got)
 			}
 		})
 	}

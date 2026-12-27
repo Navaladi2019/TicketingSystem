@@ -99,6 +99,9 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 //   - update_record: ApplyStep, then NextStep for Next;
 //   - end: CloseWorkflowRef, then return.
 //
+// A run that fails or is cancelled closes its workflow_ref row too, with the
+// step and a code, and then returns its own error (closeFailed).
+//
 // Either activity refused because the tenant is suspended is run again after
 // reactivation (executeStep, hold.go).
 //
@@ -106,6 +109,56 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 // NextStep returns and before the Directive's wait starts, never during one,
 // because Refs carries only the step and a new run would restart the wait.
 func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
+	var at position
+	err := interpret(ctx, in, &at)
+	if err == nil || at.closing || workflow.IsContinueAsNewError(err) {
+		return err
+	}
+	closeFailed(ctx, at, err)
+	return err
+}
+
+// position is where a run is, for the close of one that fails.
+type position struct {
+	// version is the run's definition version; uuid.Nil until its input is
+	// known to be good.
+	version uuid.UUID
+	// step is the step a NextStep call began at while it runs (uuid.Nil is the
+	// start step), then the step of the Directive it returned.
+	step uuid.UUID
+	// closing: every step succeeded and the run is closing its row. If that
+	// fails, the run is not marked failed.
+	closing bool
+}
+
+// closeFailed closes the row of a run that is about to fail with err
+// (TICK-1676, ADR-024 D7). It runs on a disconnected context, so a cancelled
+// run closes too, and is bounded like the steps. What becomes of it changes
+// nothing: the run fails with err.
+//
+// Runs that failed before this existed have no close in their history, so it
+// is behind workflow.GetVersion: without it they no longer replay
+// (failed-apply.json, failed-next.json).
+func closeFailed(ctx workflow.Context, at position, err error) {
+	if workflow.GetVersion(ctx, "interp-close-on-failure", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	dctx, cancel := workflow.NewDisconnectedContext(ctx)
+	defer cancel()
+	dctx = workflow.WithActivityOptions(dctx, workflow.ActivityOptions{
+		StartToCloseTimeout: activityStartToClose,
+		RetryPolicy:         ActivityRetryPolicy(),
+	})
+	in := workerguard.CloseInput{Step: at.step, Code: workerguard.FailureCode(err), Version: at.version}
+	if cerr := workflow.ExecuteActivity(dctx, workerguard.CloseWorkflowRefActivity, in).Get(dctx, nil); cerr != nil {
+		// The guard already withheld any text of the adapter's.
+		workflow.GetLogger(ctx).Warn("a failed run could not close its workflow_ref row", "error", cerr)
+	}
+}
+
+// interpret is Workflow without the close of a run that fails. It keeps at up
+// to date.
+func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) error {
 	var start startPayload
 	if !decodeStrict(in.Payload, &start) || start.DefinitionVersionID == uuid.Nil || start.RecordID == uuid.Nil {
 		return workerguard.Rejected(workerguard.RejectInput)
@@ -114,6 +167,7 @@ func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 	if len(in.Refs) > 0 && (!decodeStrict(in.Refs, &refs) || len(refs.PendingOutbox) != len(refs.PendingSignal)) {
 		return workerguard.Rejected(workerguard.RejectInput)
 	}
+	at.version = start.DefinitionVersionID
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: activityStartToClose,
 		RetryPolicy:         ActivityRetryPolicy(),
@@ -135,9 +189,11 @@ func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 	ref := StepRef{DefinitionVersionID: start.DefinitionVersionID, RecordID: start.RecordID, Step: refs.Step, Cause: cause}
 	for {
 		var d workerguard.Directive
+		at.step = ref.Step
 		if err := executeStep(ctx, NextStepActivity, ref, &d); err != nil {
 			return err
 		}
+		at.step = d.Step
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return r.continueAsNew(ctx, d.Step, ref.Cause)
 		}
@@ -159,6 +215,7 @@ func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 				next, err = follow(d.Next)
 			}
 		case workerguard.KindEnd:
+			at.closing = true
 			return workerguard.CloseWorkflowRef(ctx)
 		default:
 			// The guard refuses any other Kind in a recorded result, so this

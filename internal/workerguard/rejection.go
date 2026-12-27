@@ -35,6 +35,12 @@ const (
 	RejectTransition Rejection = "update_record rejected: illegal state transition"
 	// RejectForbidden: the workflow actor may not write the record.
 	RejectForbidden Rejection = "update_record rejected: forbidden"
+	// RejectLoopLimit: the write is one step too deep in a chain of workflows
+	// that set each other off (I9).
+	RejectLoopLimit Rejection = "update_record rejected: loop limit reached"
+	// RejectRunClosed: the run's workflow_ref row is closed or gone, so the
+	// run may not write any more (ADR-024 "Stop and retry").
+	RejectRunClosed Rejection = "update_record rejected: run is closed"
 )
 
 // rejectionPrefix starts every Rejected message.
@@ -44,7 +50,8 @@ const rejectionPrefix = "workflow rejected: "
 func (r Rejection) known() bool {
 	switch r {
 	case RejectNotFound, RejectInput, RejectStep, RejectDirective,
-		RejectValidation, RejectTransition, RejectForbidden:
+		RejectValidation, RejectTransition, RejectForbidden,
+		RejectLoopLimit, RejectRunClosed:
 		return true
 	}
 	return false

@@ -114,6 +114,40 @@ func resolveCause(ctx context.Context, tx pgx.Tx, workflowID string, cause uuid.
 const setWaitSQL = `UPDATE workflow_ref SET record_changed_signal_id = $3
 WHERE tenant_id = $1 AND outbox_id = $2 AND kind = $4 AND closed_at IS NULL`
 
+// ErrRunClosed means the calling run's workflow_ref row is closed or gone.
+var ErrRunClosed = errors.New("workerguard: the run is closed")
+
+// openRunSQL locks the run's row while it is open. FOR SHARE makes a close
+// wait until the transaction ends; two steps never wait for each other.
+const openRunSQL = `SELECT 1 FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2 AND closed_at IS NULL FOR SHARE`
+
+// LockOpenRun checks that the calling interpreter run is open and holds it
+// open until tx ends, or returns ErrRunClosed: a run that was stopped, or
+// whose row is purged already, may not write (ADR-024 "Stop and retry"). The
+// tenant is the activity's verified one and the run comes from the activity's
+// workflow id (RunRef), never from an argument. tx must be a transaction of
+// that tenant.
+//
+// Lock order: the caller holds the record's lock before it calls this
+// (pipeline.Command.AfterLock), as SetRecordChangedWait and a signal's number
+// take them. It must run inside an activity.
+func LockOpenRun(ctx context.Context, tx pgx.Tx) error {
+	ref, err := RunRef(ctx)
+	if err != nil {
+		return err
+	}
+	tenant, _ := TenantFromContext(ctx) // RunRef checked it
+	var one int
+	switch err := tx.QueryRow(ctx, openRunSQL, tenant, ref).Scan(&one); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrRunClosed
+	case err != nil:
+		return fmt.Errorf("workerguard: lock run: %w", err)
+	}
+	return nil
+}
+
 // ErrRecordMoved means the record changed after the walk read it, so the
 // run's record_changed wait was not set. NextStep re-walks against the new
 // version a bounded number of times within the attempt (TICK-784), and only

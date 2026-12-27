@@ -13,7 +13,7 @@ import (
 // Rejected writes it.
 
 func allRejections() []Rejection {
-	return []Rejection{RejectNotFound, RejectInput, RejectStep, RejectDirective, RejectValidation, RejectTransition, RejectForbidden}
+	return []Rejection{RejectNotFound, RejectInput, RejectStep, RejectDirective, RejectValidation, RejectTransition, RejectForbidden, RejectLoopLimit, RejectRunClosed}
 }
 
 func TestRejectedIsRecordedAsIs(t *testing.T) {

@@ -360,8 +360,8 @@ func TestWorkflowWriteBurstDoesNotExhaustThePool(t *testing.T) {
 		t.Fatal("the burst did not finish: a pool is exhausted")
 	}
 	for i, err := range errs {
-		if !errors.Is(err, interp.ErrForbidden) {
-			t.Errorf("write %d: %v, want the refusal (ErrForbidden)", i, err)
+		if !errors.Is(err, interp.ErrLoopLimit) {
+			t.Errorf("write %d: %v, want the refusal (ErrLoopLimit)", i, err)
 		}
 	}
 	if n := count(t, e.super, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = $2`, f.id, tooDeepAction); n != writes {

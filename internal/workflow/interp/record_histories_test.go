@@ -158,6 +158,13 @@ var (
 			name: "failed-next", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e87"),
 			noRecord: true,
 		},
+		{
+			// failed-apply since TICK-1676: the version marker of
+			// interp-close-on-failure, then the close with its three UUIDs.
+			name: "failed-closed", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e88"),
+			record: map[string]any{"priority": "low"},
+			refuse: interp.ErrValidation,
+		},
 	}
 )
 
@@ -250,8 +257,8 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 		Tenants:     &tenantStates{script: slices.Clone(s.states)},
 	}).Register(w)
 	// CloseWorkflowRef's real activity needs the database; the history holds
-	// only its name and no payload either way.
-	w.RegisterActivityWithOptions(func(context.Context) error { return nil },
+	// its name and, for a run that failed, its input.
+	w.RegisterActivityWithOptions(func(context.Context, *workerguard.CloseInput) error { return nil },
 		activity.RegisterOptions{Name: workerguard.CloseWorkflowRefActivity})
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
