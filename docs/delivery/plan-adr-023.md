@@ -105,7 +105,7 @@ The exact text is in the task that produces it; this table says who relies on it
 | **C2** | Tables, columns, role, grants | TICK-1664 | P23-03, P23-05, P23-08, S34, S64 |
 | **C3** | `Put`, `Replace`, `Delete`, `Load` and their errors; the commands and exit codes of `nava-secrets` | TICK-1665 | P23-06, P23-09, P23-10, S34, S41, S43 |
 | **C4** | Key and pepper settings; `idempotency.SecretRoutes`; `x-nava-secret` | TICK-1666 | P23-09, S34, S41 |
-| **C5** | `adapter.Enabled`, `EnsurePinned`, `Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
+| **C5** | `catalog.Enabled`, `catalog.EnsurePinned`, `adapter.Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
 | **C6** | `ai_model_config` link, `deleted` state, worker rights | TICK-1670 | P23-09, P23-10 |
 | **C7** | `adapter.Invoke`; `ChatRequest.Credential` | TICK-1672 | S41, S44, TICK-704 |
 

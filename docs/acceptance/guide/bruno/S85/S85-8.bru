@@ -1,0 +1,26 @@
+meta {
+  name: S85.8 putAdapter 428: no If-Match
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.generic
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": true, "adapter_version": 1, "config": {}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

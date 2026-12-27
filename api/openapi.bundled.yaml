@@ -2073,6 +2073,107 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/adapters:
+    get:
+      operationId: listAdapters
+      summary: List the built-in connectors with the tenant's settings (tenant admin)
+      description: >
+        Only a tenant admin who is a person; everyone else, a host app's service account included, gets 403. Every connector of this release, sorted by `key`, not paged. A connector that the tenant never changed has `version` 0 and shows its default: `enabled` as the release sets it, the newest version that is not deprecated, and the configuration `{}`.
+
+      responses:
+        "200":
+          description: The connectors.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdapterList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/adapters/{key}:
+    put:
+      operationId: putAdapter
+      summary: Switch a connector on, off or to a version for the tenant (tenant admin)
+      description: >
+        Sets `{enabled, adapter_version, config}`, all required, for the caller's tenant only. Only a tenant admin who is a person; everyone else gets 403. Check order: authentication, the caller (403), the body (400; any other member is `unknown_field`; a member of the wrong JSON type is refused before the caller is checked), the connector (404 `not_found`), `adapter_version` (422 `adapter_version_unsupported` when this release does not have it; a deprecated version is accepted), `config` (422 `adapter_config_invalid` when it does not match the version's `config_schema`, with `errors[].pointer` below `/config`), then `If-Match`. `If-Match` is always required (428 `if_match_required`): `W/"<version>"` as the list shows it, `W/"0"` for a connector that the tenant never changed. Another version answers 412 `version_conflict` with the current `ETag`. A refused request writes nothing. Every accepted one raises `version`, also when nothing else changes, and writes one audit entry: `enable` or `disable` when that changes, otherwise `update`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `adapter_config_invalid`. `Idempotency-Key` is required.
+
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: The connector's key, for example `webhook.generic`.
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `version` the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428.
+
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutAdapterRequest"
+      responses:
+        "200":
+          description: The connector with the tenant's settings after the write.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the new version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Adapter"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "412":
+          description: The `If-Match` version is not the current one; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/embedding-clients/{client_id}:
     get:
       operationId: getEmbeddingClient
@@ -4562,6 +4663,76 @@ components:
                 type: string
               pointer:
                 type: string
+    PutAdapterRequest:
+      type: object
+      description: >
+        `{enabled, adapter_version, config}`, all required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+
+      x-go-type: json.RawMessage
+      properties:
+        enabled:
+          type: boolean
+        adapter_version:
+          type: integer
+          description: A version from the connector's `versions`.
+        config:
+          type: object
+          description: The configuration, valid against the version's `config_schema`. It never holds a secret.
+    AdapterVersion:
+      type: object
+      required: [version, features, config_schema, deprecated]
+      properties:
+        version:
+          type: integer
+        features:
+          type: array
+          items:
+            type: string
+        config_schema:
+          type: object
+          description: The JSON Schema 2020-12 of this version's `config`.
+        deprecated:
+          type: boolean
+          description: Still works; a newer version replaces it.
+    Adapter:
+      type: object
+      required: [key, name, description, port, versions, enabled, adapter_version, config, version]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+          description: English, at most 60 characters.
+        description:
+          type: string
+          description: English, at most 200 characters.
+        port:
+          type: string
+          description: The connector's type, for example `inbound.webhook`.
+        versions:
+          type: array
+          description: The versions of this release, the oldest first.
+          items:
+            $ref: "#/components/schemas/AdapterVersion"
+        enabled:
+          type: boolean
+        adapter_version:
+          type: integer
+          description: The connector version the tenant uses.
+        config:
+          type: object
+        version:
+          type: integer
+          format: int64
+          description: The version of the tenant's settings, for `If-Match`; 0 when the tenant never changed them.
+    AdapterList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Adapter"
     ChainReseed:
       type: object
       required: [reseed_id, seal_outbox_id]

@@ -179,6 +179,10 @@ const (
 	// ADR-023 D7 (TICK-1666): the installation has no pepper file, or no public
 	// key file for the secret's pair.
 	SecretStoreNotAvailable Code = "secret_store_not_available"
+	// ADR-023 D16 (TICK-1667): connectors.
+	AdapterVersionUnsupported Code = "adapter_version_unsupported"
+	AdapterConfigInvalid      Code = "adapter_config_invalid"
+	AdapterDisabled           Code = "adapter_disabled"
 )
 
 // Codes lists every Code constant.
@@ -203,6 +207,7 @@ func Codes() []Code {
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 		SecretStoreNotAvailable,
+		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
 	}
 }
 

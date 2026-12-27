@@ -753,6 +753,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adapters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the built-in connectors with the tenant's settings (tenant admin)
+         * @description Only a tenant admin who is a person; everyone else, a host app's service account included, gets 403. Every connector of this release, sorted by `key`, not paged. A connector that the tenant never changed has `version` 0 and shows its default: `enabled` as the release sets it, the newest version that is not deprecated, and the configuration `{}`.
+         */
+        get: operations["listAdapters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adapters/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a connector on, off or to a version for the tenant (tenant admin)
+         * @description Sets `{enabled, adapter_version, config}`, all required, for the caller's tenant only. Only a tenant admin who is a person; everyone else gets 403. Check order: authentication, the caller (403), the body (400; any other member is `unknown_field`; a member of the wrong JSON type is refused before the caller is checked), the connector (404 `not_found`), `adapter_version` (422 `adapter_version_unsupported` when this release does not have it; a deprecated version is accepted), `config` (422 `adapter_config_invalid` when it does not match the version's `config_schema`, with `errors[].pointer` below `/config`), then `If-Match`. `If-Match` is always required (428 `if_match_required`): `W/"<version>"` as the list shows it, `W/"0"` for a connector that the tenant never changed. Another version answers 412 `version_conflict` with the current `ETag`. A refused request writes nothing. Every accepted one raises `version`, also when nothing else changes, and writes one audit entry: `enable` or `disable` when that changes, otherwise `update`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `adapter_config_invalid`. `Idempotency-Key` is required.
+         */
+        put: operations["putAdapter"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/embedding-clients/{client_id}": {
         parameters: {
             query?: never;
@@ -1515,6 +1555,45 @@ export interface components {
                 code: string;
                 pointer: string;
             }[];
+        };
+        /** @description `{enabled, adapter_version, config}`, all required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        PutAdapterRequest: {
+            enabled?: boolean;
+            /** @description A version from the connector's `versions`. */
+            adapter_version?: number;
+            /** @description The configuration, valid against the version's `config_schema`. It never holds a secret. */
+            config?: Record<string, never>;
+        };
+        AdapterVersion: {
+            version: number;
+            features: string[];
+            /** @description The JSON Schema 2020-12 of this version's `config`. */
+            config_schema: Record<string, never>;
+            /** @description Still works; a newer version replaces it. */
+            deprecated: boolean;
+        };
+        Adapter: {
+            key: string;
+            /** @description English, at most 60 characters. */
+            name: string;
+            /** @description English, at most 200 characters. */
+            description: string;
+            /** @description The connector's type, for example `inbound.webhook`. */
+            port: string;
+            /** @description The versions of this release, the oldest first. */
+            versions: components["schemas"]["AdapterVersion"][];
+            enabled: boolean;
+            /** @description The connector version the tenant uses. */
+            adapter_version: number;
+            config: Record<string, never>;
+            /**
+             * Format: int64
+             * @description The version of the tenant's settings, for `If-Match`; 0 when the tenant never changed them.
+             */
+            version: number;
+        };
+        AdapterList: {
+            items: components["schemas"]["Adapter"][];
         };
         ChainReseed: {
             /**
@@ -4315,6 +4394,83 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listAdapters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connectors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdapterList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAdapter: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `version` the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The connector's key, for example `webhook.generic`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAdapterRequest"];
+            };
+        };
+        responses: {
+            /** @description The connector with the tenant's settings after the write. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adapter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
