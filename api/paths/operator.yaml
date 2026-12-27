@@ -1413,6 +1413,7 @@ components:
           maxLength: 128
         config:
           type: object
+          x-nava-secret: true
           description: >
             Provider settings (endpoints, client id and secret). URLs must be
             https and resolve to public hosts. validateSignature and syncMode

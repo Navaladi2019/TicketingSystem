@@ -36,6 +36,7 @@ func notSecrets() map[string]string {
 func ownStore() map[string]string {
 	return map[string]string{
 		"POST /api/v1/operator/embedding-clients": "TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant",
+		"POST /api/v1/operator/tenants":           "TestOnboardStoresNoClientSecret",
 	}
 }
 

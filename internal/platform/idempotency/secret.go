@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/actionpath"
 )
 
 // MinPepperSize is the fewest bytes SetPepper accepts.
@@ -25,6 +27,9 @@ const hashKeyInfo = "nava/idempotency-request-hash/v1"
 //     which must be without the secret. The fallback stores the status alone,
 //     and a replay then has no body. A ClaimInTx route has no fallback.
 //
+// A pattern may be spelled as in the contract, `{id}:rotate`. All verbs of such
+// a path share one mux pattern, so all of them become secret routes.
+//
 // The first caller always gets the handler's real response. Call it before the
 // middleware serves a request; it can be combined with ClaimInTx.
 func (m *Middleware) SecretRoutes(patterns ...string) {
@@ -32,7 +37,8 @@ func (m *Middleware) SecretRoutes(patterns ...string) {
 		m.secret = map[string]bool{}
 	}
 	for _, p := range patterns {
-		m.secret[p] = true
+		mux, _, _, _ := actionpath.Split(p)
+		m.secret[mux] = true
 	}
 }
 

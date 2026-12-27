@@ -680,6 +680,34 @@ func TestOnboardCreatesRowsAndReplayWritesOnce(t *testing.T) {
 	}
 }
 
+// The identity provider's clientSecret goes to Keycloak only. The request hash
+// in tenants is a plain SHA-256 of the whole request (AR-TICK-1666-01).
+func TestOnboardStoresNoClientSecret(t *testing.T) {
+	v := newIDEnv(t, nil)
+	key := "k-" + uuid.NewString()
+	want := derivedTenantID(key)
+	marker := "marker" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	body := strings.Replace(onboardJSON("acme-secret.test"), "fixture-not-a-secret", marker, 1)
+	if !strings.Contains(body, marker) {
+		t.Fatal("the request doesn't hold the marker")
+	}
+	if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", v.operatorToken(t), key, body); rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), marker) {
+		t.Fatalf("onboard = %d: %s, want 201 without the secret", rec.Code, rec.Body)
+	}
+	for table, own := range map[string]string{
+		"tenants":            "id = $1::uuid",
+		"platform_audit_log": "subject_key = $1::uuid::text",
+	} {
+		if v.count(t, "SELECT count(*) FROM "+table+" WHERE "+own, want) == 0 {
+			t.Errorf("%s has no row of the new tenant, so the search below proves nothing", table)
+		}
+		// A row's text shows bytea as hex.
+		if n := v.count(t, "SELECT count(*) FROM "+table+" r WHERE strpos(r::text, $1) > 0 OR strpos(r::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0", marker); n != 0 {
+			t.Errorf("%d rows of %s hold the client secret, want 0", n, table)
+		}
+	}
+}
+
 // A tenant id in the body, query or header is ignored: the row is the derived one.
 func TestOnboardIgnoresSuppliedTenantID(t *testing.T) {
 	v := newIDEnv(t, nil)
