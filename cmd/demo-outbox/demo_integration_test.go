@@ -172,12 +172,12 @@ func TestDemoWritesThroughThePipeline(t *testing.T) {
 		t.Errorf("record version %d, %d audit rows, number %q; want 3, 3, %s-...", version, audits, number, entityPrefix)
 	}
 
-	// One row per write, at the version that write gave the record, and the
-	// signals queued behind the start.
+	// One row per write: the start is number 0, and each signal takes the
+	// version its write gave the record (ADR-012 D11's cut-over rule).
 	for _, c := range []struct {
 		line string
 		seq  int64
-	}{{"start row", 1}, {"signal row 1", 2}, {"signal row 2", 3}} {
+	}{{"start row", 0}, {"signal row 1", 2}, {"signal row 2", 3}} {
 		var (
 			seq       int64
 			targetKey string

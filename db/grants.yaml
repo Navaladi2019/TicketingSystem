@@ -106,7 +106,9 @@ roles:
       record_counters: { SELECT: [], INSERT: [], UPDATE: [next] }
       # INSERT ... RETURNING id and the dedupe-conflict lookup (T29).
       outbox: { SELECT: [tenant_id, id, dedupe_key], INSERT: [] }
-      workflow_ref: { SELECT: [], INSERT: [] }
+      # TICK-1345 (ADR-012 D11): signal_seq, a signal's number, of its own
+      # tenant's runs (workflow_ref_update_app). No other column.
+      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [signal_seq] }
       # lease_until: a takeover extends the lease of its own tenant's abandoned row (T22a, 00006).
       # response_headers: the allow-listed headers a replay restores (TICK-412).
       idempotency_keys: { SELECT: [], INSERT: [], UPDATE: [state, response_status, response_body, lease_until, response_headers] }
@@ -371,8 +373,9 @@ roles:
       record_counters: { SELECT: [], INSERT: [], UPDATE: [next] }
       outbox: { SELECT: [tenant_id, id, dedupe_key], INSERT: [] }
       # closed_at: CloseWorkflowRef. record_changed_signal_id: NextStep's
-      # waiting state (P3-40, D-3-29). Never the key, record_id or kind.
-      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [closed_at, record_changed_signal_id] }
+      # waiting state (P3-40, D-3-29). signal_seq: a signal's number (TICK-1345).
+      # Never the key, record_id or kind.
+      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [closed_at, record_changed_signal_id, signal_seq] }
       tenant_admin_group: { SELECT: [] }
       tenant_auditor_group: { SELECT: [] }
       entity_definitions: { SELECT: [] }

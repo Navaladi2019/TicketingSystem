@@ -50,6 +50,7 @@ erDiagram
         text kind
         timestamptz created_at
         timestamptz closed_at
+        bigint signal_seq "number of the last signal booked (TICK-1345)"
     }
     idempotency_keys {
         uuid tenant_id PK
@@ -80,7 +81,7 @@ With no tenant set, or an empty one, they match no row.
 | `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
-| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker) | `workflow_ref_purge_select`, `workflow_ref_purge` |
+| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker), `workflow_ref_update_app` (app, `signal_seq` only, TICK-1345) | `workflow_ref_purge_select`, `workflow_ref_purge` |
 | `tenant_admin_group` | `tenant_admin_group_select` (app, worker, nava_groupsync) | `tenant_admin_group_insert` (onboard, provisioning tenant only); `tenant_admin_group_select_onboard` (onboard, own provisioning tenant, `tenant_id` column only: `Activate` refuses a tenant without the row, TICK-373); onboarding also inserts the admins `groups` row under `groups_insert_onboard` and reads it back under `groups_select_onboard` |
 | `idempotency_keys` | `idempotency_select`, `idempotency_insert`, `idempotency_update` (app) | `idempotency_purge_select`, `idempotency_purge` |
 

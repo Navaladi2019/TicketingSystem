@@ -300,7 +300,7 @@ func (r *interpRow) workflowID(t *testing.T) string {
 }
 
 // enqueue writes what cascade.ClaimStart and outbox.EnqueueStart write for a
-// start of nava.interpreter (A5-6): the row at the record's version with no
+// start of nava.interpreter (A5-6): the row as number 0 (ADR-012 D11), with no
 // version bump (D-3-6), carrying the record's causation, with payload
 // {definition_version_id, record_id} (D-3-12); the claimed start key, whose
 // outbox_id is the row's id; and the row's workflow_ref. The
@@ -314,7 +314,7 @@ func (r *interpRow) enqueue(t *testing.T, version, record uuid.UUID) {
 		t.Fatal(err)
 	}
 	psql(t, fmt.Sprintf(`INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload)
-SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', version, causation_origin_id, causation_depth, '%[6]s'::jsonb
+SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', 0, causation_origin_id, causation_depth, '%[6]s'::jsonb
 FROM records WHERE tenant_id = '%[1]s' AND id = '%[2]s';
 INSERT INTO cascade_start (tenant_id, causation_origin_id, record_id, definition_id, outbox_id)
 VALUES ('%[1]s', '%[7]s', '%[2]s', '%[8]s', '%[3]s');

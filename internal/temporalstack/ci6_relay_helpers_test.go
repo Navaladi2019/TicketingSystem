@@ -397,27 +397,30 @@ func (tg *target) startRefs() string {
 
 // signalRowSQL is a pipeline write plus outbox.EnqueueAtVersion for a
 // signal: bump the record's version, write the update's audit entry (the
-// records commit-check trigger, P5-13c) and insert the row with the version
-// as target_seq, under the record's causation.
+// records commit-check trigger, P5-13c), take the run's next signal_seq, at
+// least the version (ADR-012 D11), and insert the row with it as target_seq,
+// under the record's causation.
 func (tg *target) signalRowSQL(id uuid.UUID, kind, payload string) string {
 	return fmt.Sprintf(`WITH v AS (UPDATE records SET version = version + 1 WHERE tenant_id = '%[1]s' AND id = '%[2]s'
     RETURNING tenant_id, id, version, causation_origin_id, causation_depth),
 a AS (INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source)
-    SELECT tenant_id, gen_random_uuid(), 'record', 'update', 'record', id, version, 'system', 'system' FROM v)
+    SELECT tenant_id, gen_random_uuid(), 'record', 'update', 'record', id, version, 'system', 'system' FROM v),
+s AS (UPDATE workflow_ref w SET signal_seq = greatest(w.signal_seq + 1, v.version) FROM v
+    WHERE w.tenant_id = v.tenant_id AND w.outbox_id = '%[7]s' RETURNING w.signal_seq)
 INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload)
-SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', version, causation_origin_id, causation_depth, '%[6]s'::jsonb FROM v;
-`, tg.tenant, tg.record, id, kind, relayType+":"+tg.start.String(), payload)
+SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', s.signal_seq, causation_origin_id, causation_depth, '%[6]s'::jsonb FROM v, s;
+`, tg.tenant, tg.record, id, kind, relayType+":"+tg.start.String(), payload, tg.start)
 }
 
 // startSQL is what cascade.ClaimStart and outbox.EnqueueStart write for a
-// start of nava.interpreter with the given payload (A5-6): the row at the
-// record's version with no version bump (D-3-6), carrying the record's
+// start of nava.interpreter with the given payload (A5-6): the row as number 0
+// (ADR-012 D11), with no version bump (D-3-6), carrying the record's
 // causation; the claimed start key, whose outbox_id is the row's id; and the
 // row's workflow_ref. The row comes first, so a row the database refuses
 // stops the script before the key or the ref is written.
 func (tg *target) startSQL(payload string) string {
 	return fmt.Sprintf(`INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload)
-SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', version, causation_origin_id, causation_depth, '%[6]s'::jsonb
+SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', 0, causation_origin_id, causation_depth, '%[6]s'::jsonb
 FROM records WHERE tenant_id = '%[1]s' AND id = '%[2]s';
 INSERT INTO cascade_start (tenant_id, causation_origin_id, record_id, definition_id, outbox_id)
 VALUES ('%[1]s', '%[7]s', '%[2]s', '%[8]s', '%[3]s');
