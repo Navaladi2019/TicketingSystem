@@ -160,16 +160,18 @@ func TestT13LateReplica(t *testing.T) {
 	r.check(t, id, "new@2")
 }
 
-// T15d: a Replace has removed the old wrap and pauses before it adds its own.
-// The rekey is waiting for its row by then, and gives way: at its lock limit, or
-// else at the foreign key once the Replace has committed.
+// T15d: a Replace pauses before it adds its own wrap, for longer than
+// PostgreSQL's deadlock_timeout of 1 s, while the rekey waits for its row.
+// Without lock_timeout the rekey would still wait then, holding the same new
+// wrap, and PostgreSQL would cancel the customer's Replace as the deadlock's
+// victim. With it, the rekey has given way.
 func TestT15dRekeyInsideReplace(t *testing.T) {
 	r := newRotation(t)
 	id := r.put(t, r.oldKey, inbound)
 	// Listed before the Replace starts, so the rekey still tries version 1.
 	rekeyGate := newGate("begin")
 	rot, out := newTestRotator(t, rekeyGate)
-	rot.wait = time.Second // as in the command, so that a slow Replace is done by the last pass
+	rot.wait = 2 * time.Second // so that the second pass comes after the Replace
 	type result struct {
 		code int
 		err  error
@@ -187,6 +189,7 @@ func TestT15dRekeyInsideReplace(t *testing.T) {
 	replaceGate.wait(t)
 	rekeyGate.open()
 	r.waits(t, "nava_rekey")
+	time.Sleep(1500 * time.Millisecond) // the pause itself: past deadlock_timeout
 	replaceGate.open()
 	if err := <-replaced; err != nil {
 		t.Errorf("Replace failed: %v", err)
