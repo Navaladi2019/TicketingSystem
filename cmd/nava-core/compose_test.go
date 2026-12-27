@@ -193,6 +193,7 @@ func TestComposePublishesOnlyAllowedUIs(t *testing.T) {
 		"nava-onboard": "8081", // the operator web app and API (ADR-016 D11)
 		"openobserve":  "5080",
 		"prometheus":   "9091",
+		"alertmanager": "9093", // sends the outage emails (ADR-027 D7)
 	}
 	for _, f := range []string{"../../compose.yaml", "../../deploy/compose/compose.internal.yaml"} {
 		b, err := os.ReadFile(f)

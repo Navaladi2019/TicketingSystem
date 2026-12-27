@@ -1,0 +1,22 @@
+# For relay_test.yml only; Prometheus never loads it. RelayCheckDown of
+# ../rules/relay.yml for a second pod, so the test can remove one of two relays.
+# deploy/compose.TestRelayCheckDownPod2Copy fails when it differs from the real
+# rule in more than the pod.
+groups:
+  - name: relay-pod2
+    rules:
+      - alert: RelayCheckDown
+        expr: >-
+          absent(outbox_relay_last_poll_timestamp_seconds{environment="dev", pod="pod2"})
+          or absent(outbox_relay_oldest_due_seconds{environment="dev", pod="pod2"})
+          or absent(outbox_relay_oldest_retrying_seconds{environment="dev", pod="pod2"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The relay in dev/pod2 is gone, or has not reported on waiting work, for 5 minutes.
+          description: >-
+            At least 22 h 55 min are left before waiting work can be lost.
+            Check the relay and PostgreSQL first; the other outage alerts
+            can't see this pod until its relay reports again.
+          runbook: docs/operator/temporal-outage.md
