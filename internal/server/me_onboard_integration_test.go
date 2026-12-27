@@ -33,6 +33,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
@@ -694,16 +695,23 @@ func TestOnboardStoresNoClientSecret(t *testing.T) {
 	if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", v.operatorToken(t), key, body); rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), marker) {
 		t.Fatalf("onboard = %d: %s, want 201 without the secret", rec.Code, rec.Body)
 	}
-	for table, own := range map[string]string{
-		"tenants":            "id = $1::uuid",
-		"platform_audit_log": "subject_key = $1::uuid::text",
-	} {
-		if v.count(t, "SELECT count(*) FROM "+table+" WHERE "+own, want) == 0 {
-			t.Errorf("%s has no row of the new tenant, so the search below proves nothing", table)
-		}
-		// A row's text shows bytea as hex.
-		if n := v.count(t, "SELECT count(*) FROM "+table+" r WHERE strpos(r::text, $1) > 0 OR strpos(r::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0", marker); n != 0 {
-			t.Errorf("%d rows of %s hold the client secret, want 0", n, table)
+	if v.count(t, "SELECT count(*) FROM tenants WHERE id = $1", want) == 0 {
+		t.Error("tenants has no row of the new tenant, so the search below proves nothing")
+	}
+	// A row's text shows bytea as hex.
+	if n := v.count(t, "SELECT count(*) FROM tenants r WHERE strpos(r::text, $1) > 0 OR strpos(r::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0", marker); n != 0 {
+		t.Errorf("%d rows of tenants hold the client secret, want 0", n)
+	}
+	es, err := platformtest.Entries(t.Context(), v.e.super, subjects.PlatformTenant, want.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) == 0 {
+		t.Error("the new tenant has no platform audit entry, so the search below proves nothing")
+	}
+	for _, e := range es {
+		if strings.Contains(e.Detail, marker) {
+			t.Errorf("the %s audit entry holds the client secret: %s", e.Action, e.Detail)
 		}
 	}
 }
