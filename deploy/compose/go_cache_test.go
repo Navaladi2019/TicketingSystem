@@ -10,7 +10,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// TICK-1890: main saves each job's Go cache at most once a day per go.sum.
+// TICK-1890: main saves each job's Go cache at most once a day per go.sum and
+// go.mod (a new Go version can leave go.sum as it was, and the old build cache
+// is useless to it).
 // With a key per commit every push wrote a new set of about 6.7 GB, and
 // GitHub, which keeps 10 GB, evicted entries still in use.
 func TestGoCachesAreSavedOnceADay(t *testing.T) {
@@ -32,7 +34,8 @@ func TestGoCachesAreSavedOnceADay(t *testing.T) {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	const day = "-${{ needs.runner.outputs.cache_day }}"
+	const mods = "-${{ hashFiles('**/go.sum', '**/go.mod') }}-"
+	const day = mods + "${{ needs.runner.outputs.cache_day }}"
 	saves := 0
 	for name, job := range wf.Jobs {
 		// story-branches also runs without the runner job (every 6 hours), and
@@ -63,7 +66,10 @@ func TestGoCachesAreSavedOnceADay(t *testing.T) {
 				// An empty day would be one key for ever.
 				needs, _ := job.Needs.([]any)
 				if !strings.HasSuffix(key, day) || job.Needs != "runner" && !slices.Contains(needs, any("runner")) {
-					t.Errorf("%s: Go cache key %s, want it to end in the runner job's day", name, key)
+					t.Errorf("%s: Go cache key %s, want it to end in the modules' hash and the runner job's day", name, key)
+				}
+				if first, _, _ := strings.Cut(s.With["restore-keys"], "\n"); first != strings.TrimSuffix(key, day)+mods {
+					t.Errorf("%s: first restore key %q, want the newest day's for the same modules", name, first)
 				}
 				if s.ID == "go-cache" {
 					restored = key

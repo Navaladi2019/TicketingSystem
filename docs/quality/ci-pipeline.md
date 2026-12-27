@@ -118,7 +118,7 @@ there; production files never set them.
 
 **Time budget: under 5 minutes wall clock on a warm cache.** What keeps it there:
 - Each job restores its own Go module and build cache (`actions/cache`, key per
-  job, `go.sum` and UTC day, falling back to the newest entry, TICK-1890), so `go vet`, `go test` and
+  job, `go.sum`, `go.mod` and UTC day, falling back to the newest entry, TICK-1890), so `go vet`, `go test` and
   the temporal-server tests compile only what changed. The lint and
   temporal-server jobs also cache the golangci-lint cache and the pinned tools (`~/go/bin`, keyed on the
   Makefile, which holds the versions). The cache paths hold `~/go/pkg/mod`, so
@@ -382,7 +382,9 @@ What TICK-400 changed:
   2026-12-27), and GitHub evicted entries still in use. One set, the image
   layers (0.1 GB), and the npm and tool caches (about 0.7 GB) come to 7.5 GB. For a while
   after the day's first save two sets compete for the 10 GB; the older one is
-  the least recently used. A changed `go.sum` starts a new set the same day.
+  the least recently used. A changed `go.sum` or
+  `go.mod` starts a new set the same day: a new Go version can leave `go.sum` as
+  it was, and the old build cache is useless to it.
   `story-branches` (12 MB) keeps a key per commit.
   The price is a cache up to a day old. Green jobs of 2026-12-27, by Go files
   changed since the cache they restored was saved (a day of pushes to `main`
