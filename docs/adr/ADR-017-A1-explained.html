@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-A1 explained: colleagues at a customer company and their tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-27</span> <span class="src">ADR-017 amendment A1 · issue TICK-1877</span>
+<h1>Letting a customer's manager read their colleagues' tickets</h1>
+<blockquote><strong>The proposal.</strong> An organisation that uses our product can let named managers at a customer company read the support tickets their colleagues raise. Managers can read, but not reply. Everything is off until an administrator switches it on.</blockquote>
+<p><strong>Not decided yet.</strong> The three reviewers (architecture, security, database) approve the design. It waits for the product owner's answers to the three questions in section 8. Nothing is built.</p>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let one person at a customer company follow all the tickets that company has raised.</td></tr>
+<tr><td><strong>Today</strong></td><td>Customers see only the tickets they raised themselves. If Bob at Acme is on holiday, his manager Ana can't see how his ticket is going.</td></tr>
+<tr><td><strong>What's new</strong></td><td>An administrator of the organisation switches sharing on for Acme and marks Ana as its manager. When Bob raises a ticket, we save on it that it belongs to Acme. Ana can read tickets with that mark. The check runs in the same place that already limits each customer to their own tickets, so every list and page follows it.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Only customer companies for which sharing is switched on. Their people see a notice that managers can read what they raise. Managers get a longer list of tickets. Administrators get the switches. Everyone else notices nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The main one is showing a ticket to the wrong company. The database itself refuses a wrong mark, and correcting a person's company hides their tickets from the old company's managers at their next click. A manager who has left their company can read on for up to 24 hours if nobody tells the organisation, or longer while their company mailbox still works.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before building, a speed test on 2 million tickets shows whether a manager's list is fast enough. At the end, tests with two companies check every place a ticket can appear: a manager sees their own company's shared tickets and nothing else.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<figure><svg viewBox="0 0 860 270" role="img" aria-label="Bob at Acme raises a ticket, which gets Acme's mark. Ana, Acme's manager, can read it. Globex's manager cannot, and Acme colleagues who are not managers cannot."><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="20" y="100" width="190" height="70" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="115" y="130" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Bob at Acme</text><text x="115" y="151" font-size="12" text-anchor="middle" fill="#59636e">raises a ticket</text>
+<rect x="310" y="100" width="190" height="70" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="405" y="130" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">The ticket</text><text x="405" y="151" font-size="12" text-anchor="middle" fill="#59636e">marked: Acme</text>
+<rect x="610" y="10" width="230" height="66" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="725" y="38" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Ana, Acme's manager</text><text x="725" y="59" font-size="12" text-anchor="middle" fill="#59636e">can read it, can't reply</text>
+<rect x="610" y="102" width="230" height="66" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="725" y="130" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Carol at Acme, no manager</text><text x="725" y="151" font-size="12" text-anchor="middle" fill="#59636e">doesn't see it</text>
+<rect x="610" y="194" width="230" height="66" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="725" y="222" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">The manager of Globex</text><text x="725" y="243" font-size="12" text-anchor="middle" fill="#59636e">doesn't see it</text>
+<line x1="210" y1="135" x2="308" y2="135" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/><line x1="500" y1="122" x2="608" y2="48" stroke="#1a7f37" stroke-width="2" marker-end="url(#a)"/><line x1="500" y1="135" x2="608" y2="135" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 5"/><line x1="500" y1="148" x2="608" y2="222" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 5"/></svg><figcaption>The mark is written once, when the ticket is raised. Later it can only be removed.</figcaption></figure>
+
+<h2>3. What we propose</h2>
+<table>
+<tr><th>Question</th><th>Proposal</th></tr>
+<tr><td>Who can read a company's tickets?</td><td>Only managers whom the organisation's administrator has named. The administrator also chooses which kinds of ticket are shared, so complaints, for example, can stay private.</td></tr>
+<tr><td>What can managers do?</td><td>Read. Replying, reopening and cancelling stay with the person who raised the ticket. Staff-only notes are never shown.</td></tr>
+<tr><td>Which tickets?</td><td>Those a person raises themselves while sharing is on. Not older ones, and not those that staff raise for a customer, because nobody was told about sharing then.</td></tr>
+<tr><td>How does a manager prove they still belong to the company?</td><td>By signing in through their company, or with a code sent to an address at the company's email domain (the part after the @) in the last 24 hours. So someone invited at a private address can't be a manager.</td></tr>
+<tr><td>What if someone was put in the wrong company?</td><td>The administrator corrects it, and that person's tickets are no longer shared with the old company, unless the administrator chooses to keep them shared.</td></tr>
+<tr><td>What if the organisation's own access rules are stricter?</td><td>They still apply. A manager can read a ticket only if the rules would let them read it as their own.</td></tr>
+</table>
+
+<h2>4. Correcting a mistake takes effect at once</h2>
+<p>Bob works at Globex but was put in Acme by mistake. He may have hundreds of tickets with Acme's mark, and removing the marks takes a while. We don't want Acme's managers to read on until the last one is gone. So sharing for the whole of Acme pauses first.</p>
+<figure><svg viewBox="0 0 860 130" role="img" aria-label="Three steps: the administrator corrects Bob's company; Acme's managers see only their own tickets while Bob's marks are removed; sharing resumes without Bob's tickets."><defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="20" y="25" width="230" height="80" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="135" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">1. Bob's company is corrected</text><text x="135" y="80" font-size="12" text-anchor="middle" fill="#59636e">Acme's sharing pauses</text>
+<rect x="315" y="25" width="230" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="430" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">2. Bob's marks are removed</text><text x="430" y="80" font-size="12" text-anchor="middle" fill="#59636e">managers see only their own tickets</text>
+<rect x="610" y="25" width="230" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="725" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">3. Sharing resumes</text><text x="725" y="80" font-size="12" text-anchor="middle" fill="#59636e">without Bob's tickets</text>
+<line x1="250" y1="65" x2="313" y2="65" stroke="#59636e" stroke-width="2" marker-end="url(#b)"/><line x1="545" y1="65" x2="608" y2="65" stroke="#59636e" stroke-width="2" marker-end="url(#b)"/></svg><figcaption>If step 2 stops halfway, the pause lasts longer, but nothing is shown to the wrong company.</figcaption></figure>
+<p>If two people are being corrected, sharing resumes only when both are finished. We haven't measured how long a pause lasts. An alert tells us if one takes more than 15 minutes.</p>
+
+<h2>5. What has to happen first</h2>
+<table>
+<tr><th>Step</th><th>Why</th></tr>
+<tr><td><strong>A speed test, before anything is built</strong></td><td>One company may have 200,000 tickets. If a manager's list is too slow, the way we store or list tickets has to change. The test needs time on the test machine, which the product owner allots. It hasn't run.</td></tr>
+<tr><td><strong>A fix to today's product, before any ticket is shared</strong></td><td>When an email domain is taken away from a customer company, its people still count as that company's. That does little harm today. With sharing, it would show their tickets to the wrong managers. The fix also corrects the people already affected, and can start now.</td></tr>
+<tr><td><strong>A check on replies, together with the new read access</strong></td><td>Today anyone who can read a ticket can also comment on it. That is harmless while only its owner can read it.</td></tr>
+</table>
+<p>Upgrading changes nothing for any organisation until its administrator switches sharing on. Going back to the older version is safe for tickets: it ignores the marks and shows less.</p>
+
+<h2>6. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>Look up the person's current company each time, and save nothing on the ticket</td><td>When someone moves from Acme to Globex, all their Acme tickets would open to Globex's managers.</td></tr>
+<tr><td>Let each organisation write its own access rule for this</td><td>One wrong rule could show tickets to another company.</td></tr>
+<tr><td>Accept a delay after a correction, and skip the pause</td><td>We would leave tickets open to the wrong company, knowing it.</td></tr>
+<tr><td>During a correction, hide only that person's tickets</td><td>Every list would need one more condition for each person. Taking away a domain can affect thousands of people.</td></tr>
+<tr><td>Let managers reply too</td><td>Reading answers the request. Replying gives more rights to protect. We look again when a customer asks.</td></tr>
+<tr><td>Let the customer company name its own managers</td><td>People outside the organisation could then give others access. That needs its own screens and safeguards. We look again when an organisation has too many companies to manage.</td></tr>
+</table>
+
+<h2>7. What we would accept</h2>
+<ul>
+<li><strong>A manager who has left can read on for a while.</strong> If only their company knows, it is up to 8 hours after company sign-in, or 24 after a code. If their company mailbox still works, they can get new codes. Removing the manager mark ends it at their next click.</li>
+<li><strong>A mailbox given to someone else opens the company's tickets.</strong> Signing in through the company avoids this.</li>
+<li><strong>Some email domains belong to several organisations.</strong> A stranger could be put in the wrong company, and its manager would see their tickets until an administrator corrects it. We block sharing for the public mail domains we know, but the list isn't complete.</li>
+<li><strong>Managers don't see older tickets,</strong> or those staff raised for a customer.</li>
+<li><strong>Correcting one person pauses sharing for their whole old company.</strong></li>
+<li><strong>A ticket's text may name other people,</strong> and a manager reads it as written.</li>
+<li><strong>Some lists may be slow.</strong> If an access rule matches only a few of a company's 200,000 tickets, we estimate about 1.3 seconds for a page. The speed test will show it.</li>
+<li><strong>Someone who had the form open before sharing was switched on</strong> sees the notice only after raising the ticket. Staff can stop sharing that ticket.</li>
+</ul>
+
+<h2>8. What the product owner has to answer</h2>
+<table>
+<tr><th>Question</th><th>We assumed</th><th>If the answer is different</th></tr>
+<tr><td>Who sees all of a customer company's tickets?</td><td>Only the managers an administrator names</td><td>"Everyone in the company" needs stricter rules on who may join a company, and another security review</td></tr>
+<tr><td>Are smaller groups needed inside a company, such as a department?</td><td>No</td><td>The design has to be extended</td></tr>
+<tr><td>Must an organisation's own staff be limited to certain customer companies?</td><td>Not in this design</td><td>It becomes a separate design</td></tr>
+</table>
+
+<h2>9. Evidence</h2>
+<p><strong>Tested:</strong></p>
+<ul>
+<li><strong>A ticket raised at the same moment as a correction.</strong> Our database specialist ran both at once on a real database. The order in which today's code suggests taking its locks (a lock makes one change wait for another) made requests block each other: 18 times in 25 seconds. With the order now written into the design, it happened 0 times in two runs. A checker looked 1,664 times for a ticket marked for the wrong company with no pause to cover it, and found none. When we took the protection out on purpose, it found one.</li>
+<li><strong>The new access condition.</strong> The architecture reviewer built a trial version and tried 22 kinds of access rule. All 22 gave the right answer. It also showed that today's code would have hidden some of the manager's own tickets, so the design now changes that code.</li>
+</ul>
+<p><strong>Not tested:</strong> speed, the database permissions of our services, and the finished feature, because it doesn't exist yet. The design lists 13 groups of tests. Each part is built by writing its test first and seeing it fail.</p>
+</main></body></html>
