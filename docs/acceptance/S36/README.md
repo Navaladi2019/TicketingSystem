@@ -44,7 +44,7 @@ SELECT record_id, signal_seq, closed_at, outcome, failed_step_id, failure_code
 
 ## The CI checks, by name
 
-`make acceptance-s36-tests` runs the tests below on a throwaway PostgreSQL (needs Docker) and fails if one is missing. `sh scripts/acceptance/s36-tests.sh unit` runs the part without Docker.
+`make acceptance-s36-tests` runs the tests below on throwaway PostgreSQL containers (needs Docker) and fails if one is missing. `sh scripts/acceptance/s36-tests.sh unit` runs the part without Docker.
 
 | Check | What it proves |
 |---|---|

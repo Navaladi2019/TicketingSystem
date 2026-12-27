@@ -9,7 +9,7 @@
 # Still to come with TICK-1589: ADR-024 CI-11 and ADR-021 CI-13, purge half.
 # The script fails once that task's migration is here and they are not listed.
 #
-#   sh scripts/acceptance/s36-tests.sh          every test (Docker, one throwaway PostgreSQL)
+#   sh scripts/acceptance/s36-tests.sh          every test (Docker, two throwaway PostgreSQL in turn)
 #   sh scripts/acceptance/s36-tests.sh unit     only those that need no Docker
 #
 # Exit 0 only when every test named here ran and passed: a renamed or deleted
@@ -62,8 +62,14 @@ rc=0
 go test -count=1 -v -run "^($(names "$tmp/unit"))\$" $(cut -d' ' -f2 "$tmp/unit" | sort -u) >"$tmp/unit.log" 2>&1 || rc=$?
 report unit "$rc"
 if [ "$part" = all ]; then
-	rc=0
-	sh scripts/ci/test-integration.sh -run "^($(names "$tmp/integration"))\$" >"$tmp/integration.log" 2>&1 || rc=$?
-	report integration "$rc"
+	# internal/db/dbtest leaves databases behind that hold the platform's roles, so the other
+	# packages can't recreate those on its cluster. The ci workflow keeps it apart too.
+	grep ' ./internal/db/dbtest ' "$tmp/integration" >"$tmp/dbtest"
+	grep -v ' ./internal/db/dbtest ' "$tmp/integration" >"$tmp/shared"
+	for group in dbtest shared; do
+		rc=0
+		sh scripts/ci/test-integration.sh -run "^($(names "$tmp/$group"))\$" >"$tmp/$group.log" 2>&1 || rc=$?
+		report "$group" "$rc"
+	done
 fi
 if [ "$bad" = 0 ]; then echo "s36-tests: PASS ($part)"; else echo "s36-tests: FAIL ($part)"; exit 1; fi
