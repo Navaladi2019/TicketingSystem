@@ -405,6 +405,9 @@
         label: "ADR-015 Category fields (extra fields per category in one type)"
       - page: adr/adr-016.md
         label: "ADR-016 Operator: list, suspend and see tenants"
+        children:
+          - page: adr/adr-016-a1.md
+            label: "A1: the operator service no longer reaches every customer's data"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
@@ -416,6 +419,8 @@
             label: "E3: the steps of company sign-in"
           - page: adr/adr-017-e4.md
             label: "E4: which ticket a guest's code opens"
+          - page: adr/adr-017-e5.md
+            label: "E5: the mail domain a person uses now"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:
@@ -458,6 +463,8 @@
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
         children:
+          - page: adr/adr-024-a1.md
+            label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
@@ -472,6 +479,9 @@
         label: "ADR-029 Support access with the customer's approval"
       - page: adr/adr-030.md
         label: "ADR-030 Notifications as a separate product"
+        children:
+          - page: adr/adr-030-e1.md
+            label: "E1: keys, shared texts and the sending cap"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -594,7 +604,9 @@
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
           - page: stories/s70.md
-            label: "Customers sign in on a support page (in progress)"
+            label: "Customers sign in on a support page"
+          - page: stories/s71.md
+            label: "Customers sign in through their company (in progress)"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md

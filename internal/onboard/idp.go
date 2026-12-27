@@ -2,11 +2,13 @@ package onboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 )
@@ -124,6 +126,24 @@ func checkPublicHTTPS(ctx context.Context, res Resolver, raw string) error {
 		}
 	}
 	return nil
+}
+
+// CheckIssuer accepts a company's OpenID Connect issuer: an absolute https URL
+// with no query, fragment or user name whose host resolves only to public
+// addresses, or the stand-in company of a host in devHosts. The allowance is
+// judged on what a sign-in reads, the addresses under the issuer. The error
+// never carries the URL.
+func CheckIssuer(ctx context.Context, res Resolver, devHosts []string, issuer string) error {
+	if strings.ContainsAny(issuer, "?# ") {
+		return errors.New("a query, a fragment or a space")
+	}
+	if strings.ContainsFunc(issuer, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return errors.New("not ASCII")
+	}
+	if keycloak.DevIdPHostAllowed(strings.TrimSuffix(issuer, "/")+"/.well-known/openid-configuration", devHosts) {
+		return nil
+	}
+	return checkPublicHTTPS(ctx, res, issuer)
 }
 
 func checkPublicAddr(a netip.Addr) error {

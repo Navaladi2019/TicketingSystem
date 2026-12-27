@@ -14,7 +14,7 @@
 #     scope (D-3-23, P3-22a): it excludes only the time.Now and math/rand
 #     bans' own findings (by their text), outside internal/workflow/interp.
 #     $egress is the allow list for telemetry.EgressAny (AR-033, TICK-1703):
-#     it excludes only that ban's findings (by their text), in the eight files
+#     it excludes only that ban's findings (by their text), in the ten files
 #     that build a client for addresses we configure.
 #  3. Generated files: golangci-lint skips every linter, nolintlint included,
 #     on a file with a "Code generated ... DO NOT EDIT." header, so the set of
@@ -33,7 +33,7 @@ if [ "$got" != "$want" ]; then
 fi
 
 interp='      - path-except: ^internal/workflow/interp/\n        linters: [forbidigo]\n        text: interpreter determinism'
-egress='      - path: ^(cmd/nava-core/(deps|identity)\\.go|cmd/nava-groupsync/main\\.go|cmd/nava-onboard/main\\.go|internal/operatorcli/run\\.go|internal/ai/model/openaicompat/openaicompat\\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\\.go)$\n        linters: [forbidigo]\n        text: EgressAny is only for addresses we configure'
+egress='      - path: ^(cmd/nava-core/(deps|identity)\\.go|cmd/nava-groupsync/main\\.go|cmd/nava-onboard/main\\.go|cmd/nava-portal/main\\.go|internal/operatorcli/run\\.go|internal/ai/model/openaicompat/openaicompat\\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\\.go|internal/portal/oidc/oidctest/oidctest\\.go)$\n        linters: [forbidigo]\n        text: EgressAny is only for addresses we configure'
 bad=$(tr -d '\r' < .golangci.yml | awk -v interp="$interp" -v egress="$egress" '
 	function flush() {
 		if (item == interp || item == egress) { item = ""; return }

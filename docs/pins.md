@@ -81,9 +81,14 @@ run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
 - Images a script or compose starts: `scripts/ci/pull-images.sh` pulls
   `<source>@<digest>` from the first source that answers and tags it with the
   name in the first column. Docker Hub is the last source.
-- Images a Dockerfile builds `FROM` have one source; the `FROM` line names that
-  source, the tag and the digest, and `make check-pins` holds the three to this
-  table.
+- Images a Dockerfile builds `FROM`: the `FROM` line names the first source, the
+  tag and the digest, and `make check-pins` holds the three to this table. When
+  that source refuses, `make image-ci` builds the same digest from the next one
+  (TICK-1854).
+- An image from `public.ecr.aws` needs a second source; `make check-pins` fails
+  without one. The one digest of a row holds for all its sources. Before a bump,
+  check that Docker Hub serves it:
+  `docker buildx imagetools inspect docker.io/library/<image>@<digest>`.
 - PgBouncer and the Temporal UI are published on Docker Hub only, so a refusal
   there can still stop a run. Accepted on TICK-1472: we keep no copies of
   third-party images.
@@ -98,11 +103,11 @@ To bump an image, change its **Images** row and its row here together.
 | `prom/prometheus:v3.7.3` | `sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038` | `quay.io/prometheus/prometheus`, `docker.io/prom/prometheus` |
 | `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
 | `otel/opentelemetry-collector-contrib:0.139.0` | `sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd` | `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib` |
-| `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine` |
-| `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang` |
-| `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` | `public.ecr.aws/docker/library/golang` |
-| `node:22.12.0-alpine` | `sha256:51eff88af6dff26f59316b6e356188ffa2c422bd3c3b76f2556a2e7e89d080bd` | `public.ecr.aws/docker/library/node` |
-| `debian:bookworm-20261005-slim` | `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587` | `public.ecr.aws/docker/library/debian` |
+| `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine`, `docker.io/library/alpine` |
+| `golang:1.27.5-alpine` | `sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d` | `public.ecr.aws/docker/library/golang`, `docker.io/library/golang` |
+| `golang:1.27.5-bookworm` | `sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f` | `public.ecr.aws/docker/library/golang`, `docker.io/library/golang` |
+| `node:22.12.0-alpine` | `sha256:51eff88af6dff26f59316b6e356188ffa2c422bd3c3b76f2556a2e7e89d080bd` | `public.ecr.aws/docker/library/node`, `docker.io/library/node` |
+| `debian:bookworm-20261005-slim` | `sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587` | `public.ecr.aws/docker/library/debian`, `docker.io/library/debian` |
 
 ## Go modules
 
@@ -149,7 +154,7 @@ To bump an image, change its **Images** row and its row here together.
 | `github.com/exaring/otelpgx` | v0.13.0 | pgx tracing (`internal/platform/db.NewPool`); query parameters off by default. Must pass providers; `WithIncludeQueryParameters` banned by forbidigo. | TICK-94 item 4, T07 |
 | `go.temporal.io/sdk/contrib/opentelemetry` | v0.8.1 | Temporal tracing and metrics. Imports SDK internals: rebuild on any SDK bump; `OnError` defaults to panic, so `telemetry.NewTemporal` sets it to log. Used by the worker (T31) and the relay. | TICK-94, T31 (TICK-65) |
 | `github.com/google/uuid` | v1.6.0 | UUIDs, including v5 (`internal/tenancy`). `gofrs/uuid` is forbidden. | TICK-94 item 10, T07 |
-| `github.com/lestrrat-go/jwx/v3` | v3.3.0 | JWT and JWKS, imported only by `internal/identity/keycloak` (depguard `identity-port`). jwx v2 before 2.0.21 has CVE-2024-28122 and others; `go-oidc` rejected (kid-miss amplification). Raises `github.com/goccy/go-json` v0.10.2 to v0.10.6 by MVS. | TICK-94 item 11, T15 |
+| `github.com/lestrrat-go/jwx/v3` | v3.3.0 | JWT and JWKS, imported only by `internal/identity/keycloak` and, for company sign-ins, `internal/portal/oidc` (depguard `identity-port`). jwx v2 before 2.0.21 has CVE-2024-28122 and others; `go-oidc` rejected (kid-miss amplification). Raises `github.com/goccy/go-json` v0.10.2 to v0.10.6 by MVS. | TICK-94 item 11, T15 |
 | `github.com/lestrrat-go/httprc/v3` | v3.0.6 | jwx's JWKS cache client, the version jwx v3.3.0 requires. A direct require because `jwk.NewCache` takes an `*httprc.Client`, which the adapter builds with the shared outbound client and a URL allow-list (never `http.DefaultClient`). Imported only by `internal/identity/keycloak`. | TICK-94 item 11, T15 |
 | `golang.org/x/crypto` | ≥ v0.56.0 | Transitive (jwx v3.3.0 asks for v0.55.0, which has GO-2026-6354 and GO-2026-6355). The graph already holds v0.60.0 by MVS, so `go.mod` records v0.60.0 indirect; do not pin it lower. | TICK-94 item 11, T15 |
 | `golang.org/x/time` | v0.16.0 | `rate` token bucket. Today the graph holds v0.14.0 indirectly (through the Temporal SDK); the first direct use takes v0.16.0. | TICK-94 |

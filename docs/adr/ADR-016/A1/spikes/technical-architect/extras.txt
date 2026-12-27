@@ -1,0 +1,9 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+OK 200 GET /users?max=1  [X1 nava-platform token before disable]
+OK 401 GET /users?max=1  [X1 SAME token after client disabled]  {"error":"HTTP 401 Unauthorized"}
+X1 new token for disabled client: 401
+403 POST /clients  [X2 admin POST /clients plain (create-client only)]  {"error":"HTTP 403 Forbidden"}
+OK 201 POST registration  [X3 register integration client]
+204 POST /users/d218d5db-fd82-4b28-bddf-b75fbbd21937/role-mappings/clients/988a260e-cbb9-414b-84be-3fef1cee4602  [X3 grant manage-users + manage-identity-providers to it]
+200 GET /identity-provider/instances  [X3 backdoor account after onboarding secret rotation: list IdPs]
+204 PUT /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/reset-password  [X3 backdoor: reset alice's password]

@@ -23,6 +23,8 @@ TICK-1534 (`20261224100000`) adds one plain index for each of
 `external_challenge` `(created_at)`, `external_bot_proof` `(expires_at)` and
 `external_session` `(expires_at)`. `TestT146PurgeStatementsUseTheirIndexes`
 checks that each batch can use its index; nothing has been timed at volume.
+TICK-1639 (`20261225100000`) adds `external_login_state` `(expires_at)`, checked
+the same way.
 
 `outbox` needs both of its indexes. Its predicate is
 `dispatched_at < … OR dead_at < …`, and only a `BitmapOr` of two indexes

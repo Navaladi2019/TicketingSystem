@@ -21,10 +21,11 @@
 // file no area rule knows turns on every area.
 //
 // With -images it prints instead how the stack job builds its images
-// (TICK-628): real (the deploy/compose Dockerfiles, as main always does) when
-// the change touches a Dockerfile, .dockerignore, go.mod, go.sum, an npm
-// workspace package file or a compose build: block, else thin (deploy/compose/Dockerfile.ci over binaries built
-// on the runner, make image-ci IMAGE_THIN=1).
+// (TICK-628): real (the deploy/compose Dockerfiles, as the daily run and a
+// manual run on main always do) when the change touches a Dockerfile,
+// .dockerignore, go.mod, go.sum, an npm workspace package file or a compose
+// build: block, else thin (deploy/compose/Dockerfile.ci over binaries built on
+// the runner, make image-ci IMAGE_THIN=1).
 //
 // Usage: cichanged [-base origin/main] [-v] [-areas | -images]. -v prints why
 // each file needs its stages (or areas, or image mode) on stderr.

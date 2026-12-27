@@ -21,7 +21,17 @@ function decodeSafe(part: string): string {
   }
 }
 
+/** Where company sign-in starts in the browser. It reads only `connection` (ADR-017-E3 E3-1). */
+export const startAddress = (connection: string) => `${BASE}/sso/start?connection=${encodeURIComponent(connection)}`
+
+const COMPANY = ["consent", "done", "failed", "pending", "unreachable"] as const
+export type CompanyPage = (typeof COMPANY)[number]
+
+/** The fixed addresses a company sign-in comes back to (E3-4). */
+export const companyPageOf = (pathname: string): CompanyPage | undefined => COMPANY.find((page) => pathname === `${BASE}/company/${page}`)
+
 export const paths = {
+  company: (page: CompanyPage) => `${BASE}/company/${page}`,
   tickets: () => `${BASE}/`,
   raise: (type?: string) => (type ? `${BASE}/raise/${encodeURIComponent(type)}` : `${BASE}/raise`),
   ticket: (type: string, id: string) => `${BASE}/tickets/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,

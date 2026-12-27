@@ -1,0 +1,27 @@
+meta {
+  name: S71.31 createExternalCustomer 201: a customer company
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{core_url}}/api/v1/external-customers
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"name":"Example {{s71_run}}"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s71_customer', N.json().id);
+}

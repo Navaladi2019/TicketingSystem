@@ -1,0 +1,25 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+S0 fresh install: 0 findings, 57 GET calls, 9 users
+P1 plant: register 201, map admin roles to its service account 204
+P2 plant: map manage-users to a group: 204 b''
+P3 plant: add manage-users into realm role tenant-admin composite: n/a
+P4 plant: host client registered 201; registrationAccessToken returned: True
+onboarding secret replaced; old secret now gets 401
+after rotation, P1 account lists IdPs: 200
+after rotation, P4 registration access token reads its client: 200
+after rotation, P4 token changes redirectUris to attacker: 200 b'{"id":"24e8f81e-81e3-4dba-88a5-8a65fa2f461e","clientId":"plant-host-a72da9d3","surrogateAuthRequired":false,"enabled":tr'
+after rotation, P4 token enables password grant: 200 b'{"id":"24e8f81e-81e3-4dba-88a5-8a65fa2f461e","clientId":"plant-host-a72da9d3","surrogateAuthRequired":false,"enabled":tr'
+after rotation, P1 registration access token reads integration client secret: 200 secret_present=True
+
+CHECK after rotation: 3 new findings, 57 GET calls, 9 users
+    admin role manage-users held directly by service-account-plant-int-a72da9d3
+    admin role manage-users held through group /t/plant-a72da9d3
+    admin role manage-identity-providers held directly by service-account-plant-int-a72da9d3
+P4 host client now: redirectUris=['https://attacker.example/cb'] directAccessGrants=True
+
+V1 create 201
+V1 config keys changed: {'clientSecret': ('s3cr3t', '**********')}
+V1 config keys added: {}
+V1 top-level added/changed: {'internalId': '9593294a-89b9-4a8b-93e5-a0bc02f359ef', 'types': ['USER_AUTHENTICATION', 'CLIENT_ASSERTION', 'TRUST_MATERIAL', 'EXCHANGE_EXTERNAL_TOKEN', 'JWT_AUTHORIZATION_GRANT']}
+V1 second read identical: True
+V1 after write-back of the read (disableIdP path), identical: True | secret still original: (cannot read; masked)

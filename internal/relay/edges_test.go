@@ -83,9 +83,11 @@ func (nopTemporal) SignalWithStartWorkflow(context.Context, string, string, any,
 }
 
 func TestNewMeterError(t *testing.T) {
-	r, err := New(&fakeDB{}, failingMeterProvider{fail: "outbox_relay_rows_scanned"}, slog.New(slog.DiscardHandler), Options{})
-	if !errors.Is(err, errMeter) || r != nil || !strings.HasPrefix(err.Error(), "relay: ") {
-		t.Fatalf("New = %v, %v; want nil, relay: %v", r, err, errMeter)
+	for _, name := range []string{"outbox_relay_rows_scanned", "outbox_relay_dispatches"} {
+		r, err := New(&fakeDB{}, failingMeterProvider{fail: name}, slog.New(slog.DiscardHandler), Options{})
+		if !errors.Is(err, errMeter) || r != nil || !strings.HasPrefix(err.Error(), "relay: ") {
+			t.Fatalf("%s refused: New = %v, %v; want nil, relay: %v", name, r, err, errMeter)
+		}
 	}
 }
 
@@ -111,7 +113,7 @@ func TestNewDispatcherRequiresDependencies(t *testing.T) {
 			t.Errorf("nil %s: %v, %v; want %q", name, d, err, want)
 		}
 	}
-	for _, name := range []string{"outbox_relay_dispatches", "outbox_relay_signal_target_missing", "outbox_relay_payload_refused"} {
+	for _, name := range []string{"outbox_relay_signal_target_missing", "outbox_relay_payload_refused"} {
 		d, err := NewDispatcher(r, nopTemporal{}, tp, failingMeterProvider{fail: name}, log, DispatcherOptions{})
 		if !errors.Is(err, errMeter) || d != nil {
 			t.Errorf("%s refused: %v, %v; want nil, %v", name, d, err, errMeter)

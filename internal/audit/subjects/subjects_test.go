@@ -34,6 +34,9 @@ func TestAll(t *testing.T) {
 			t.Errorf("%q is not registered (TICK-1534, ADR-017-E2 E2-2)", s)
 		}
 	}
+	if !Type("external_connection").Valid() {
+		t.Error("external_connection is not registered (TICK-1639, ADR-017-E2 E2-2)")
+	}
 	for _, s := range []Type{"", "Record", "record ", "tenant", "tenant_settings", "comments", "link", "record_links"} {
 		if s.Valid() {
 			t.Errorf("%q is Valid", s)

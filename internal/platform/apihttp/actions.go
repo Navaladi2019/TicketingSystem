@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/actionpath"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
@@ -26,17 +27,11 @@ func NewActionMux(mux *http.ServeMux, reg *problem.Registry) *ActionMux {
 // the path value name to what precedes the verb. It must be called before the
 // mux serves.
 func (m *ActionMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
-	i := strings.LastIndex(pattern, "/{")
-	if i < 0 {
+	shared, name, verb, ok := actionpath.Split(pattern)
+	if !ok {
 		m.ServeMux.HandleFunc(pattern, h)
 		return
 	}
-	name, verb, ok := strings.Cut(pattern[i+len("/{"):], "}:")
-	if !ok || strings.Contains(verb, "/") {
-		m.ServeMux.HandleFunc(pattern, h)
-		return
-	}
-	shared := pattern[:i] + "/{" + name + "Action}"
 	if m.verbs[shared] == nil {
 		verbs := map[string]http.HandlerFunc{}
 		m.verbs[shared] = verbs
