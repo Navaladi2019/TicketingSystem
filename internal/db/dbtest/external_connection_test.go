@@ -10,8 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
-
-	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
 // TICK-1639 (P17-14a; ADR-017 D11, D13; E3-2, E3-5, E3-6, E3-8): company
@@ -247,11 +245,13 @@ func TestTICK1639Down(t *testing.T) {
 	}
 	super := superNava(t)
 	old := schema(super)
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Only up to its own migrations: a newer one would step down before the refusal.
+	fsys := migrationsThrough(t, connectionValidateMigration)
+	if _, err := migrateFS(t, m, fsys); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	upgraded := schema(super)
-	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), fsys,
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)

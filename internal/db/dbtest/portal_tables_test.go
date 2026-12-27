@@ -43,7 +43,10 @@ func portalTables() []string {
 	}
 }
 
-const connectionMigration = "20261225100000_external_connection.sql"
+const (
+	connectionMigration         = "20261225100000_external_connection.sql"
+	connectionValidateMigration = "20261225100100_external_connection_validate.sql"
+)
 
 // connectionTables are the tables connectionMigration creates (TICK-1639).
 func connectionTables() []string { return []string{"external_connection", "external_login_state"} }
