@@ -18,6 +18,8 @@ owner: Technical Lead
 
 > **Updated 2026-12-25 for ADR-023** (TICK-1658). The secret store and the connector registry that S34 waits for now have a design and a story: **S85** (TICK-1661), planned in [PLAN-023](plan-adr-023.md). Where this plan says "Epic 17", read S85. Contracts C1 and C3 and D-12-15 changed.
 
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first. S34 and S35 are not in that order, so they stay parked, also after S85 is merged.
+
 ## Summary
 
 **What ships, and in what order.** One spike and one pure library land on `main` first; then story **S34** (webhook endpoints, `hmac-sha256` and `mtls-pinned`); then story **S35** (inbound email). Everything is created in `backlog`. Stories are assigned to the Technical Lead; tasks to the Delivery squad with a role label, except the spikes (Technical Architect, as ADR-011 names) and the handbook task (Technical Lead).
