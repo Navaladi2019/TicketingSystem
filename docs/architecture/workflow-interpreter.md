@@ -92,7 +92,7 @@ sequenceDiagram
 ### Upgrade and rollback
 
 - **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
-- **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Those runs are closed, so only a query or a reset would notice.
+- **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
 
 ## Ports
 

@@ -19,7 +19,8 @@
 -- fail and be tried again.
 --
 -- nava_worker gets UPDATE on the three columns (db/grants.yaml), for its own
--- tenant's rows (workflow_ref_update). nava_app gets nothing on them.
+-- tenant's rows (workflow_ref_update). nava_app gets no UPDATE on
+-- them; its SELECT and INSERT come with its table-wide grant.
 
 -- +goose Up
 
