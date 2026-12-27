@@ -82,6 +82,34 @@ func TestDockerfileImageComesFromItsSource(t *testing.T) {
 	}
 }
 
+// TICK-1854: ECR Public refuses downloads per IP address, so an image from it
+// has a second source, held to the row's one digest.
+func TestECRPublicImageHasASecondSource(t *testing.T) {
+	ecr := strings.ReplaceAll(srcTable, "mirror.example.test", "public.ecr.aws/docker/library")
+	const from, want = "public.ecr.aws/docker/library/golang:1.2.3-a@sha256:" + hexA, "image sources row golang:1.2.3-b: public.ecr.aws needs a second source"
+	if got, err := checkWith(t, ecr, from); err != nil || !strings.Contains(got, want) {
+		t.Errorf("one source: got %q, %v, want %q", got, err, want)
+	}
+	both := strings.Replace(ecr, "`public.ecr.aws/docker/library/golang` |\n\n", "`public.ecr.aws/docker/library/golang`, `docker.io/library/golang` |\n\n", 1)
+	if got, err := checkWith(t, both, from); err != nil || got != "" {
+		t.Errorf("two sources: got %q, %v, want no problem", got, err)
+	}
+	twice := strings.Replace(both, "docker.io/library/golang` |\n\n", "public.ecr.aws/other/golang` |\n\n", 1)
+	if got, err := checkWith(t, twice, from); err != nil || !strings.Contains(got, want) {
+		t.Errorf("ECR Public twice: got %q, %v, want %q", got, err, want)
+	}
+	noRow := strings.Replace(both, "| 1.2.3-a @x, 1.2.3-b @y |", "| 1.2.3-a @x, 1.2.3-b @y |\n| `public.ecr.aws/z/tool` | 1.0.0 |", 1)
+	if got, err := checkWith(t, noRow, "public.ecr.aws/z/tool:1.0.0@sha256:"+hexA); err != nil || !strings.Contains(got, "has no Image sources row") {
+		t.Errorf("no row: got %q, %v", got, err)
+	}
+	for name, src := range map[string]string{"a digest": "docker.io/library/golang@sha256:" + hexB, "a tag": "docker.io/library/golang:1"} {
+		table := strings.Replace(both, "docker.io/library/golang` |\n\n", src+"` |\n\n", 1)
+		if _, err := checkWith(t, table, from); err == nil || !strings.Contains(err.Error(), "is not a repository") {
+			t.Errorf("a source with %s of its own: got %v, want an error", name, err)
+		}
+	}
+}
+
 func TestImageSourcesRowMatchesImages(t *testing.T) {
 	ok := "mirror.example.test/golang:1.2.3-a@sha256:" + hexA
 	bumped := strings.Replace(srcTable, "1.2.3-b @y", "1.2.4-b @y", 1)
