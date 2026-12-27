@@ -422,7 +422,7 @@ func noWrapCount(t *testing.T, reader *sdkmetric.ManualReader) string {
 				for _, p := range sum.DataPoints {
 					var attrs []string
 					for _, kv := range p.Attributes.ToSlice() {
-						attrs = append(attrs, string(kv.Key)+"="+kv.Value.Emit())
+						attrs = append(attrs, string(kv.Key)+"="+kv.Value.String())
 					}
 					out = append(out, fmt.Sprintf("%s %d", strings.Join(attrs, ","), p.Value))
 				}
