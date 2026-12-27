@@ -54,6 +54,16 @@
 //      exist. The lock comes first, so no token carries a name its owner chose
 //      after the scope was added.
 //
+// and, for the 15-minute token limit of ADR-016-A1 A1-11 (TICK-1858), only when
+// run with --check-token-lifetimes, which does this and nothing else and only
+// reads:
+//
+//   0. names every access-token lifetime above 900 seconds, of the customers'
+//      realm (REALM, default nava), the operators' realm and their clients, and
+//      exits 1 if there is one or if anything could not be read. Run it before
+//      a release with the limit: the services refuse longer tokens, so nobody
+//      could sign in.
+//
 // It does not create the dev-only nava-test client (recreate a dev stack's
 // volumes for it) and writes no redirect URI but those step 7's file holds (the
 // production file holds none).
@@ -74,6 +84,9 @@ import { readFileSync } from 'node:fs';
 const POLICY = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
 const SA = 'service-account-nava-onboarding';
 const PROFILE_SCOPE = 'nava-operator-profile';
+// The longest token the services accept: maxTokenLifetime in
+// internal/identity/keycloak/keycloak.go.
+const MAX_TOKEN_SECONDS = 900;
 
 // canon serialises with sorted keys, so two values compare by content, not by
 // the key order a Keycloak response happens to use.
@@ -370,10 +383,44 @@ async function lockOperatorProfile(kc, realm) {
   return n;
 }
 
+// tokenLifetimeProblem says what is wrong with a lifetime Keycloak holds, or
+// gives '' for a good one. The value is quoted: whoever registered a client
+// chose its text.
+function tokenLifetimeProblem(value) {
+  if (!/^[0-9]+$/.test(String(value)) || Number(value) === 0) return `is ${JSON.stringify(value) ?? 'missing'}, not a positive whole number of seconds`;
+  return Number(value) > MAX_TOKEN_SECONDS ? `is ${value} s, more than ${MAX_TOKEN_SECONDS} s` : '';
+}
+
+// checkTokenLifetimes is step 0 for one realm: it prints each problem and
+// returns how many there are. Disabled clients count, because they can be
+// switched on.
+async function checkTokenLifetimes(kc, name) {
+  let n = 0;
+  const check = (what, value) => {
+    const problem = tokenLifetimeProblem(value);
+    if (!problem) return;
+    n++;
+    console.log(`realm-upgrade: realm ${name}: ${what} ${problem}`);
+  };
+  const realm = await kc('GET', '');
+  const clients = await kc('GET', '/clients');
+  // Every realm has clients of Keycloak's own.
+  if (!clients.length) throw new Error('Keycloak lists no client; is this account allowed to see them?');
+  check('accessTokenLifespan', realm.accessTokenLifespan);
+  if (clients.some((c) => c.implicitFlowEnabled)) check('accessTokenLifespanForImplicitFlow', realm.accessTokenLifespanForImplicitFlow);
+  for (const c of clients) {
+    const own = c.attributes?.['access.token.lifespan'];
+    if (own !== undefined) check(`client ${JSON.stringify(c.clientId)}: access.token.lifespan`, own);
+  }
+  return n;
+}
+
 async function main() {
   const env = process.env;
   if (!env.KEYCLOAK_ADMIN_PASSWORD) throw new Error('KEYCLOAK_ADMIN_PASSWORD is required');
   const KC = env.KEYCLOAK_URL || `http://127.0.0.1:${env.KEYCLOAK_PORT || 18081}`;
+  const checkLifetimes = process.argv.includes('--check-token-lifetimes');
+  if (checkLifetimes && process.argv.length > 3) throw new Error('--check-token-lifetimes runs alone, nothing was changed');
   const operatorWeb = process.argv.includes('--add-operator-web');
   const lockProfile = process.argv.includes('--lock-operator-profile');
   if (lockProfile && (operatorWeb || process.argv.includes('--remove-operators'))) throw new Error('--lock-operator-profile runs alone, nothing was changed');
@@ -390,12 +437,28 @@ async function main() {
   });
   if (t.status !== 200) throw new Error(`master admin sign-in: HTTP ${t.status}`);
   const H = { Authorization: 'Bearer ' + (await t.json()).access_token, 'Content-Type': 'application/json' };
-  async function kc(method, path, body) {
-    const r = await fetch(R + path, { method, headers: H, body: body === undefined ? undefined : JSON.stringify(body) });
+  const adminOf = (base) => async (method, path, body) => {
+    const r = await fetch(base + path, { method, headers: H, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     if (r.status >= 300) throw new Error(`${method} ${path}: HTTP ${r.status} ${text.slice(0, 200)}`);
     return text ? JSON.parse(text) : null;
+  };
+  if (checkLifetimes) {
+    const realms = [env.REALM || 'nava', env.OPERATORS_REALM || 'nava-operators'];
+    let problems = 0;
+    for (const name of realms) {
+      try {
+        problems += await checkTokenLifetimes(adminOf(`${KC}/admin/realms/${encodeURIComponent(name)}`), name);
+      } catch (e) {
+        problems++;
+        console.log(`realm-upgrade: realm ${name}: could not be checked: ${e.message}`);
+      }
+    }
+    if (problems) throw new Error(`--check-token-lifetimes: ${problems} problem(s), named above; nothing was changed`);
+    console.log(`realm-upgrade: no access-token lifetime above ${MAX_TOKEN_SECONDS} s in ${realms.join(' and ')}`);
+    return;
   }
+  const kc = adminOf(R);
   if (operatorWeb) {
     if (!(await addOperatorWeb(kc, realm))) console.log('realm-upgrade: no changes');
     return;

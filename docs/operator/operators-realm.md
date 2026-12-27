@@ -77,6 +77,24 @@ It does not look at groups, or at other roles that contain `manage-account` of t
 
 **After every Keycloak upgrade, run the step again.** It must print `realm-upgrade: no changes`. Any other output means the upgrade loosened the operators' realm. The run has just fixed it; report it to the platform team.
 
+## Token lifetimes: check before you roll out the 15-minute limit
+
+ADR-016-A1 A1-11. From the release that brings the limit, every service refuses a sign-in token made to last longer than **15 minutes**, for customers and operators alike. The limit is fixed in the code. Both shipped realms issue 5-minute tokens, but a realm or client you changed may issue longer ones, and then **nobody could sign in through it**. So run this check **before** you roll that release out:
+
+```sh
+read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD
+KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs --check-token-lifetimes
+```
+
+It only reads, and runs alone, not together with another option. It checks `nava` and `nava-operators` (`REALM` and `OPERATORS_REALM` name others).
+
+- **Exit 0** and `no access-token lifetime above 900 s in nava and nava-operators`: roll the release out.
+- **Exit 1:** it names each problem with its realm and client. In the admin console, set the value to 900 seconds or less, then run the check again until it passes:
+  - `accessTokenLifespan`: Realm settings > Tokens > Access Token Lifespan.
+  - `accessTokenLifespanForImplicitFlow`: the same page. It counts only if a client has the implicit flow on.
+  - `client "…": access.token.lifespan`: the client > Advanced > Access Token Lifespan. Without a value of its own, a client uses the realm's. Disabled clients count too, because they can be switched on.
+  - `could not be checked`: the realm doesn't exist, or the account may not read it. That is never a pass.
+
 ## Adding an operator later
 
 Create the user in `nava-operators` (with a first and last name and their work email), give the role, set the password, register the code, **then** add `<issuer>|<id>` to `NAVA_OPERATORS` and restart `nava-onboard`. Never the other way round. A user who has the role but no code set up is treated differently by the two clients. The CLI gets an HTTP 500 from Keycloak, not a clear refusal; no token is issued, so do not take it for an outage: set up the code. **The web sign-in instead offers to set up a new code**, so anyone who has only the password can set up their own and get a token. Never leave a listed operator without a code.
