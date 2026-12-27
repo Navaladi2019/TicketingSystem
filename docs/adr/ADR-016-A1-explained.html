@@ -27,6 +27,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <span class="pill" id="status">ACCEPTED · 2026-12-27</span> <span class="src">ADR-016-A1 · issue TICK-1733 · nothing is built yet</span>
 <h1>The staff service no longer holds access to every customer's data</h1>
 <blockquote><strong>The decision.</strong> The service our staff use to manage customers gives up its master passwords. A small new program does the few tasks still needed in our sign-in system, such as setting up a new customer's login, and only for a staff member who is signed in. The upgrade ends with a check that looks for anything an attacker could have left there.</blockquote>
+<blockquote><strong>Corrected by ADR-016-E1</strong> (<span id="e1-status">PROPOSED, 2026-12-27</span>). In part 2 of the upgrade (section 4), an old account in the sign-in system is also deleted. Without that, the check at the end could never pass. See <a href="ADR-016-E1-explained.html">the explanation</a>.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>

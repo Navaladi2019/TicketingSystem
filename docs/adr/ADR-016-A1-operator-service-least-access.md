@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 **Status: ACCEPTED, 2026-12-27**, by the Solution Architect, after the comprehension check. Postgres approved. The Technical Architect and Security approved on condition that their texts go in; they are in, and the CTO checked them. No tie-break was needed. Nothing is built yet.
 
+> **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (PROPOSED, 2026-12-27). A1-6 and A1-9: step 6 of the upgrade also deletes `nava-platform`, or the drift check never passes. A1-7: `reconcile-auditors` uses Keycloak's administrator, typed in. The drift check covers only the realm `nava`. How a new installation is rated. Which account ADR-022's delete job uses. New tests CI-A12 to CI-A14, and one more risk.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: I1 (customers walled off) and I3 (least rights) get stronger, the others hold ("Invariants", below).
 
 **What changes:** the internal service our staff use to manage customers gives up its master database password and both of its passwords for our sign-in system. A new, smaller program with no web page keeps the one sign-in password still needed, and does only a short list of things with it.
@@ -52,10 +54,10 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 | **A1-3 · `manage-realm` goes** | `nava-onboarding` gets `manage-organizations` instead. AR-030 said Keycloak needs `manage-realm` to add an organization member; it doesn't (42 of 42 calls work without it). |
 | **A1-4 · `nava-directory`** | A new program runs the existing Keycloak adapter and alone holds the `nava-onboarding` secret. `nava-onboard` calls it over an internal HTTPS API. It has no published port and its own network, `directory`, so of our services only `nava-onboard` can connect to it. The certificate rules of [ADR-027](ADR-027-encrypted-connections-and-outage-alert.md) D2 and D4 apply. |
 | **A1-5 · checked on every call** | `nava-directory` verifies the operator's token itself: audience `nava-directory`, the operator role, its own `NAVA_OPERATORS`. It reads the tenant's state from the database and refuses anything outside the list below. It doesn't start if `NAVA_OPERATORS` names the customers' realm. |
-| **A1-6 · one account less** | `nava-platform` is retired. `nava-onboarding` does its work. |
+| **A1-6 · one account less** | `nava-platform` is retired. `nava-onboarding` does its work. Step 5 of the upgrade disables it and step 6 deletes it ([E1](ADR-016-E1-a1-delete-the-retired-account.md)). |
 | **A1-7 · upgrade jobs** | `reconcile-default-acl` and `reconcile-auditors`, which bring older tenants' access rules and auditors group up to date, run as one-shot containers with their own credentials, never the service's. |
 | **A1-8 · alerts** | `DirectoryCallRefused` (critical) and `IntegrationAccountBound` (warning) go to the two people of ADR-027 D7. Until its mail alerting is built, they show in Prometheus and reach nobody. |
-| **A1-9 · upgrade ends with a check** | Step 6, in this order: new secrets and passwords, a 5-minute wait, new registration tokens, new realm keys, all sessions ended. Steps 7 and 8: the drift check until it passes, then existing tenants' IdPs are recorded and it runs once more. The wait comes first, or a token from the old secret could still get one signed with the new key. The limit of A1-11 is live before the keys are replaced. Steps, check and takeover runbook: [upgrade-and-takeover-runbook.md](ADR-016/A1/upgrade-and-takeover-runbook.md). |
+| **A1-9 · upgrade ends with a check** | Step 6, in this order: new secrets and passwords, `nava-platform` deleted ([E1](ADR-016-E1-a1-delete-the-retired-account.md)), a 5-minute wait, new registration tokens, new realm keys, all sessions ended. Steps 7 and 8: the drift check until it passes, then existing tenants' IdPs are recorded and it runs once more. The wait comes first, or a token from the old secret could still get one signed with the new key. The limit of A1-11 is live before the keys are replaced. Steps, check and takeover runbook: [upgrade-and-takeover-runbook.md](ADR-016/A1/upgrade-and-takeover-runbook.md). |
 | **A1-10 · recorded IdP settings** | Setup writes each tenant's IdP settings, without the client secret, to the append-only table `tenant_idp_settings`. Today nothing records them, so nobody could prove a rewrite. |
 | **A1-11 · 15-minute token limit** | The resolver refuses, with 401, any token whose `exp - iat` is over **15 minutes**, or that has no `iat`. The realms issue 5-minute tokens. It is a constant in `verify` (`internal/identity/keycloak/keycloak.go`), not a setting, so configuration can't widen it. It covers customer and operator tokens in `nava-core`, `nava-onboard` and `nava-directory`. |
 
@@ -153,7 +155,7 @@ flowchart LR
 - **Registering a host application gains a step:** its redirect addresses go into the installation's expected-items file, or the drift check reports them.
 - **Existing tenants' IdP settings must be confirmed with each customer once,** by an operator, in step 8 of the upgrade. Nothing trustworthy records them today.
 - **ADR-029's runbook** for a removed operator must also restart `nava-directory`.
-- **ADR-022's delete job** removes a tenant from Keycloak too, and `nava-directory` refuses tenants that are leaving. The Solution Architect decides which account that job uses when it is built.
+- **ADR-022's delete job** removes a tenant from Keycloak too, and `nava-directory` refuses tenants that are leaving. That job uses Keycloak's administrator, typed in ([E1](ADR-016-E1-a1-delete-the-retired-account.md)).
 
 ## Invariants
 

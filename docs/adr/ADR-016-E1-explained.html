@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-016-E1 explained: the upgrade also deletes the old account</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-27</span> <span class="src">ADR-016-E1 · issue TICK-1869 · corrects ADR-016-A1 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
+<h1>The upgrade also deletes the old account</h1>
+<blockquote><strong>The decision.</strong> When we upgrade an existing installation, we switch off an old account in our sign-in system. We now also delete it. Otherwise the check at the end of the upgrade reports it every time, and the upgrade never finishes.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>An upgrade that makes our staff service safer must be able to finish.</td></tr>
+<tr><td><strong>Today</strong></td><td>Nothing is built yet; we found this in the written guide. The upgrade moves work away from an old account in our sign-in system, the program that checks who people are. The guide switches that account off and leaves it there. At the end, a check looks for accounts that shouldn’t be there, because an attacker could have left one. It would find our own old account.</td></tr>
+<tr><td><strong>What’s new</strong></td><td>One more step deletes the old account. We tried it on the version of the sign-in system that we use: the account and all its rights were gone. We also answer five questions that came up in planning, such as which password the job that deletes a departed customer uses (section 3).</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Whoever runs an upgrade:</strong> one more command. <strong>Whoever deletes a departed customer:</strong> they type the sign-in system’s administrator password. <strong>Customers</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>After the deletion, going back to the old version takes more work, because the account must be created again. And the job that deletes a customer runs with a very powerful password. A person types it each time, and it is stored nowhere.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td>While we build it, a test runs the whole upgrade and looks after each step whether the account is still there. At the end, the check passes and names nothing.</td></tr>
+</table>
+
+<h2>2. Where the new step goes</h2>
+<figure><svg viewBox="0 0 780 124" role="img" aria-label="The upgrade: switch the old account off; replace the passwords; new: delete the old account; wait five minutes and replace keys; the check passes."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="20" width="140" height="84" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="75.0" y="44" font-weight="600">Switch off</text><text x="75.0" y="62">the old account.</text><text x="75.0" y="79">Going back is easy</text><path d="M145,62 L161,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="161" y="20" width="130" height="84" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="226.0" y="44" font-weight="600">Replace</text><text x="226.0" y="62">the passwords</text><path d="M291,62 L307,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="307" y="20" width="150" height="84" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="382.0" y="44" font-weight="600">New: delete</text><text x="382.0" y="62">the old account</text><text x="382.0" y="79">and its rights</text><path d="M457,62 L473,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="473" y="20" width="150" height="84" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="548.0" y="44" font-weight="600">Wait 5 minutes,</text><text x="548.0" y="62">then replace</text><text x="548.0" y="79">the signing keys</text><path d="M623,62 L639,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="639" y="20" width="136" height="84" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="707.0" y="44" font-weight="600">Check</text><text x="707.0" y="62">nothing unexpected</text><text x="707.0" y="79">is left: passes</text></g></svg><figcaption>The account is first only switched off, so that going back stays easy until the passwords are replaced.</figcaption></figure>
+
+<h2>3. The five questions</h2>
+<table>
+<tr><th>Question</th><th>Answer</th><th>Why</th></tr>
+<tr><td>Which password does the job use that gives older customers a group for their auditors?</td><td>The sign-in system’s administrator password, typed in</td><td>The new small program refuses this for live customers, and that limit protects them</td></tr>
+<tr><td>The check reports the addresses of our own web page. What now?</td><td>Each installation lists them in a file that is reviewed</td><td>We ship the settings without addresses, because each installation has its own</td></tr>
+<tr><td>Does the check also cover the accounts of our staff?</td><td>No, only those of customers</td><td>The old staff service had no rights there. We add this to the list of what the check can’t see</td></tr>
+<tr><td>When does the risk rating go down?</td><td>For each installation, when its check has passed. For a new installation, after its first check</td><td>Before that, nobody knows whether something was left behind</td></tr>
+<tr><td>Which password does the job use that deletes a departed customer?</td><td>The administrator password, typed in. The job tries it before it deletes anything, and signs in again when it reaches the sign-in system</td><td>A wrong password then stops it with nothing deleted. No powerful password has to be stored for a job that runs rarely</td></tr>
+</table>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Delete the account after the passwords are replaced</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>Delete it at once instead of switching it off</td><td><span class="bad">Rejected.</span> Going back would be harder, at a point where the guide still promises it</td></tr>
+<tr><td>Keep it and tell the check to accept it</td><td><span class="bad">Rejected.</span> An account that can reset any customer’s password would stay, one switch away from working</td></tr>
+<tr><td>Let the check ignore accounts that are switched off</td><td><span class="bad">Rejected.</span> An attacker could hide one that way and switch it on later</td></tr>
+<tr><td>Give the job that deletes a customer an account of its own</td><td><span class="bad">Rejected.</span> Its password could be stolen at any time, and with it someone could sign in as any customer’s user</td></tr>
+<tr><td>Let the new small program delete departed customers</td><td><span class="bad">Rejected.</span> It always runs, so it should be able to do as little as possible</td></tr>
+</table>
+
+<h2>5. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
+<tr><td>While the two jobs run, the machine our team works on holds a password that can change everything in the sign-in system. A fault in a job could do more harm than with a weaker password. Two other commands on that machine already use it (register: AR-TICK-1869-01, Medium)</td><td>Security reviewer</td><td>A job is to run without a person, or the sign-in system can limit rights to one customer</td></tr>
+<tr><td>The check doesn’t see changes to our staff’s accounts</td><td>Security reviewer</td><td>Before the first live customer</td></tr>
+</table>
+
+<h2>6. Evidence</h2>
+<p>Tried on 27 December 2026 on Keycloak 26.8.1, our sign-in system, in a test copy.</p>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>What would the check see of the account that is only switched off?</td><td><span class="bad">Five findings:</span> the account and its four rights</td></tr>
+<tr><td>And after it is deleted?</td><td><span class="good">None.</span> Its rights are gone too, and what it was signed in with stops working</td></tr>
+<tr><td>Does going back work before the deletion?</td><td>Yes. Switched on again, the account has the same rights</td></tr>
+<tr><td>Can the administrator password do what both jobs need?</td><td>Yes: 32 of 32 requests</td></tr>
+<tr><td>What did go wrong?</td><td>A sign-in with this password lasts 60 seconds. Our first try took longer, and everything after that was refused. The jobs must renew it, and a test covers that</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>The upgrade as a whole, the check itself and the jobs, because they aren’t built</td></tr>
+</table>
+
+<p class="src">Normative text: <a href="ADR-016-E1-a1-delete-the-retired-account.md">ADR-016-E1</a>. Corrected decision: <a href="ADR-016-A1-explained.html">ADR-016-A1 explained</a>. Upgrade guide: <a href="ADR-016/A1/upgrade-and-takeover-runbook.md">runbook</a>. Tests: <a href="ADR-016/E1/spikes/README.md">spikes</a>.</p>
+</main></body></html>

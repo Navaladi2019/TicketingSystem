@@ -2,6 +2,8 @@
 
 Part of [ADR-016-A1](../../ADR-016-A1-operator-service-least-access.md) (**ACCEPTED**, 2026-12-27). The Technical Lead plans TICK-1731 from this file. Nothing here is built yet.
 
+> **Corrected by [erratum E1](../../ADR-016-E1-a1-delete-the-retired-account.md)** (PROPOSED, 2026-12-27). Step 6, part 1 now deletes `nava-platform`; without that, steps 7 and 8 could never pass. The expected-items file also lists our own clients' addresses, and the check's limits are stated.
+
 - **Tenant** = one customer. **IdP** = a tenant's own company login. **Realm** = a separate set of accounts in Keycloak, our sign-in system: `nava` for customers, `nava-operators` for our staff. **Adapter** = our code that talks to Keycloak. **Realm file** = the realm settings we ship.
 - **`nava-onboard`** = the service our staff use; **`nava-directory`** = the new program that holds the one remaining Keycloak secret. Names with an underscore (`nava_app`, `nava_drift`) are database roles. **`nava-onboarding`**, **`nava-platform`** = the two Keycloak accounts of today.
 - **R6** = a residual risk, listed in the ADR.
@@ -17,8 +19,8 @@ Existing realms don't change on import, so `tools/realm-upgrade` gains the optio
 | 2 | `realm-upgrade --directory-account`: **add** `manage-organizations`, and the `nava-directory` audience in the operators' realm. Refuses if the role is missing | The old release works |
 | 3 | Start `nava-directory` | Nothing calls it yet |
 | 4 | Deploy the new release. **Stop** the old `nava-onboard`, then start the new one without the three old settings: two at once could fill the 8 database connections and leave every setup waiting. Restart `nava-core` on the new release. **From here the 15-minute token limit is live** in all three services that check tokens (`nava-directory` has it from step 3). It must be live before the realm keys are replaced in step 6 | Interrupted setups resume with their original key |
-| 5 | `realm-upgrade --retire-manage-realm`: remove `manage-realm`, disable `nava-platform`. Both work at once. Refuses unless step 2 is done | Rolling back to the old release now needs both restored first |
-| 6 | Replace everything the old service held or could have made, in the order of "Step 6 in detail" below | **Until step 8 has passed, the installation counts as not upgraded** |
+| 5 | `realm-upgrade --retire-manage-realm`: remove `manage-realm`, disable `nava-platform`. Both work at once. It isn't deleted yet, so that going back stays possible. Refuses unless step 2 is done | Rolling back to the old release now needs both restored first |
+| 6 | Replace everything the old service held or could have made, in the order of "Step 6 in detail" below | **Until step 8 has passed, the installation counts as not upgraded.** After part 1, going back also needs `nava-platform` created again from the old release's realm file |
 | 7 | **Run the drift check until it passes.** Tenants whose IdP isn't recorded yet are listed as "not recorded"; at this step alone they don't count as findings | An earlier takeover may still have a way in |
 | 8 | Record the IdP of each tenant that existed before the upgrade, then **run the check once more, with no exception.** This pass ends the upgrade. With no such tenant, step 7 is already that pass | A rewritten IdP may still be in place |
 | 9 | Next release: migration `record_index_fields_slot_revoke` takes `UPDATE (slot)` from `nava_app` | `nava_app` keeps a right it no longer uses |
@@ -30,12 +32,13 @@ An earlier run of the check, after step 5, is useful for finding problems but do
 The order matters. An access token made with the old secret works for up to 5 more minutes. In that time its holder could register a client with a long token lifetime, get a token signed with a **new** key, and delete the client again. The check would find nothing. So the wait comes first, and the keys after it.
 
 1. **Secret and passwords.** Replace the `nava-onboarding` secret and the passwords of `nava_app`, `nava_onboard` and `nava_tenant_list`, because the old service held all four. Restart `nava-directory`, `nava-onboard` and `nava-core` with the new values.
+   **Then delete the retired client: `realm-upgrade --delete-platform-client`** ([E1](../../ADR-016-E1-a1-delete-the-retired-account.md)). Its service account and rights go with it. It refuses while the client is enabled, because step 5 hasn't run then. If the client is already gone, it changes nothing. If it is left in place, steps 7 and 8 report it every time, even though it is disabled.
 2. **Wait 5 minutes,** until every token made with the old secret has expired.
 3. **Registration tokens.** Replace the registration access token of every client: `POST /clients/{id}/registration-access-token` as Keycloak's administrator, then discard the answer. A token from an earlier registration otherwise keeps changing its client after every secret is replaced.
 4. **Realm keys.** Replace all four generated keys of the realm `nava` and delete the old ones. Then restart `nava-core` and every other service that checks `nava` tokens, because they cache the old key. Everyone signs in again. A token signed before this step stops working, whatever its lifetime.
 5. **End all sessions:** `POST /admin/realms/nava/logout-all`. A test showed that this ends them. That replacing the other three keys does so too is not tested.
 
-Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-upgrade` does parts 3 to 5 as `--replace-registration-tokens`, `--replace-realm-keys` and `--end-sessions`.
+Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-upgrade` does the deletion in part 1 as `--delete-platform-client`, and parts 3 to 5 as `--replace-registration-tokens`, `--replace-realm-keys` and `--end-sessions`.
 
 **If the check finds a changed lifetime, or a planted client, account, password or IdP:** clean up, repeat parts 3 to 5, then rerun the check. Whoever used it may have made tokens or sessions with the new keys.
 
@@ -59,17 +62,17 @@ Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-u
 
 | Compared in Keycloak | With | A finding is |
 |---|---|---|
-| Holders of every admin role, **directly, through a group, or through another role** | The realm file | Any other holder |
+| Holders of every admin role, **directly, through a group, or through another role** | The realm file | Any other holder, a disabled account included |
 | Signing-key providers | Keycloak's four generated defaults (`rsa-generated`, `rsa-enc-generated`, `hmac-generated`, `aes-generated`), one of each | Any other type or number. An installation with its own keys lists them in the expected-items file below |
 | Sign-in flows, realm settings, registration policies, required actions, client scopes, user profile | The realm file | Any difference |
 | **Token and session lifetimes of the realm:** every `*Lifespan` and `*Timeout` setting for tokens, sessions, offline sessions and codes | The realm file; those it doesn't name, with a fresh import's values | Any difference |
 | **Lifetimes set on a single client:** `access.token.lifespan` and the four `client.*session*` attributes | Not set, unless the realm file sets them | Any |
-| Clients | The realm file and `embedding_client_registry` | One in neither; one whose settings differ from what the adapter creates, the password grant included; **a host client's redirect address that isn't in the expected-items file**; one with claim mappers of its own; any initial access token. `nava_onboard` can write the registry, so a listed client still has to pass the settings and admin-role checks |
+| Clients | The realm file and `embedding_client_registry` | One in neither, **even if it is disabled**; one whose settings differ from what the adapter creates, the password grant included; **a redirect address or web origin, of a host client or of our own clients, that is in neither the realm file nor the expected-items file**; one with claim mappers of its own; any initial access token. `nava_onboard` can write the registry, so a listed client still has to pass the settings and admin-role checks |
 | Each tenant's IdP: settings, on/off, first sign-in flow, its one mapper, its organization | The newest row in `tenant_idp_settings`, and the adapter's fixed values | Any difference, or a live tenant with no row. Ignored: `internalId`, `types` and `clientSecret` |
 | IdPs and organizations | `tenants` | One that belongs to no tenant, or to an abandoned one |
 | Stored passwords and one-time codes of users in `nava` | None expected. Setup creates none; people sign in through their company | Any, unless listed |
 
-**Expected-items file:** a reviewed file in the installation's configuration for deliberate exceptions, such as local test users, and for the redirect addresses of each host application. The shipped file is empty, so an operator who registers a host application also adds its addresses there.
+**Expected-items file:** a reviewed file in the installation's configuration for deliberate exceptions, such as local test users, and for the redirect addresses of each host application. **It also lists the redirect addresses and web origins of our own clients,** because the production realm file ships `nava-web` with none and each installation adds its own ([E1](../../ADR-016-E1-a1-delete-the-retired-account.md)). The shipped file is empty. So whoever sets up an installation adds the addresses of `nava-web`, and an operator who registers a host application adds that one's.
 
 **What each tenant's IdP is compared with:**
 
@@ -78,7 +81,11 @@ Today two services check `nava` tokens: `nava-core` and `nava-onboard`. `realm-u
 - **The command:** `check-drift --record-idp <tenant> --fingerprint <value> --reference <ticket>`. It never stores anything without being asked. No production installation exists, so today this affects development only.
 - **The client secret isn't compared.** Keycloak hides it. Changing only that breaks the tenant's sign-in; it can't forge one.
 
-**What it can't see:** a real user moved into another group, or linked to another person's account at the same company IdP; and rows changed in our own database with the old passwords (R6).
+**It covers only the realm `nava`.** The old service's accounts have no right in `nava-operators`, so a takeover of that service can't have changed it ([E1](../../ADR-016-E1-a1-delete-the-retired-account.md)).
+
+**A new installation** runs this check once after it is set up. Until that run has passed, its risk ratings stay as they are today ([E1](../../ADR-016-E1-a1-delete-the-retired-account.md)).
+
+**What it can't see:** a real user moved into another group, or linked to another person's account at the same company IdP; rows changed in our own database with the old passwords; and any change in `nava-operators` (R6).
 
 ## Takeover runbook
 
