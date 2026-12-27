@@ -41,6 +41,12 @@ test("close never finishes after a breach", async ({ guard }) => {
   hangClose(guard)
 })
 
+test("close never finishes in a test that is meant to fail", async ({ guard }) => {
+  test.fail()
+  await open(guard)
+  hangClose(guard)
+})
+
 test("normal close", async ({ guard }) => {
   await open(guard)
 })
