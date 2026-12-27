@@ -904,7 +904,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A leaked <code>client_credentials</code> secret for a host backend acts as that integration principal, under its ACLs, in its one tenant, until disabled. Bounded by: one organization per service account (two → 401), least-privilege groups, <code>state = disabled</code> takes effect on the next request, every write audited with <code>via_client_id</code>.</td>
 <td>Accepted (ADR-007, 2026-11-14)</td>
 <td>Technical Lead</td>
-<td>A request for an integration principal spanning tenants (refused). Closes on each installation once the migration of ADR-007-A3 (PROPOSED, TICK-1835) has run there</td>
+<td>A request for an integration principal spanning tenants (refused). Closes on each installation once the migration of ADR-007-A3 (ACCEPTED 2026-12-27, TICK-1835) has run there</td>
 <td><a href="../../../docs/adr/ADR-007-embedding-widget-and-sdk.md#residuals">ADR-007 Residuals</a></td>
 </tr>
 <tr>
@@ -3289,7 +3289,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>An operator, or a copied operator session, can register an integration account for a live tenant and keep its secret. Once the tenant enables it, it reads tickets without a support approval (ADR-029). Possible today.</td>
 <td>Accepted with ADR-016-A1 (ACCEPTED 2026-12-27, TICK-1733)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>The migration of ADR-007-A3 (PROPOSED, TICK-1835) has run on the installation. The risk stays open on each installation until then</td>
+<td>The migration of ADR-007-A3 (ACCEPTED 2026-12-27, TICK-1835) has run on the installation. The risk stays open on each installation until then</td>
 <td><a href="../../../docs/adr/ADR-016-A1-operator-service-least-access.md#risks-and-residuals">ADR-016-A1</a></td>
 </tr>
 <tr>
@@ -3395,18 +3395,18 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1835-01 (R1, staff who set up a customer can keep a way in)</td>
 <td>🟠 Medium</td>
 <td>An operator enters the first administrator's address, the email domains and the staff sign-in server. As that administrator they could install an app and keep its key for up to 90 days (Medium once S91 ships, not possible today). If they control the sign-in server, they could sign in as staff later (rated in TICK-1874). The handover check shows this to the customer but doesn't prevent it.</td>
-<td>Proposed with ADR-007-A3 (PROPOSED 2026-12-27, TICK-1835); not accepted yet</td>
+<td>Accepted with ADR-007-A3 (ACCEPTED 2026-12-27, TICK-1835)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>S92 ships, TICK-1874 is accepted, or the first such key is found</td>
 <td><a href="../../../docs/adr/ADR-007-A3-operators-create-no-ticket-sign-in.md#risks-and-residuals">ADR-007-A3</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1835-02 (R2, a customer hands its app key to our staff)</td>
-<td>Not rated yet</td>
-<td>Whoever holds the key reads what the app may read. The customer can revoke it alone, and our runbook says never to accept one. Not possible until S91 ships.</td>
-<td>Proposed with ADR-007-A3 (PROPOSED 2026-12-27, TICK-1835); not accepted yet</td>
+<td>🟠 Medium</td>
+<td>Whoever holds the key reads what the app may read, and changes it if the app has <code>records:write</code>, for up to 90 days. Reads aren't logged, and changes appear under the app's name, so the customer can't tell that our staff used the key. The customer can revoke it alone. The support runbook must forbid accepting one before S91 ships, and S92's key screen must warn against sharing it. Not possible until S91 ships.</td>
+<td>Accepted by the Security &amp; Multi-Tenancy Reviewer (2026-12-27, TICK-1835); in force since ADR-007-A3 was accepted the same day</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>First case</td>
+<td>The first case, or S91 is about to ship without the runbook rule</td>
 <td><a href="../../../docs/adr/ADR-007-A3-operators-create-no-ticket-sign-in.md#risks-and-residuals">ADR-007-A3</a></td>
 </tr>
 <tr>
@@ -3427,7 +3427,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code, company and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 1f1e70765320 (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ a7ac120d4c83 (2026-12-27)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

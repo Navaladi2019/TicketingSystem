@@ -16,7 +16,7 @@ supersedes: none. Amends ADR-004 R1 (audit envelope v2, D5 below).
 
 > **Amended by [ADR-028](ADR-028-environments-and-where-customer-data-lives.md)** (ACCEPTED, 2026-12-26). D13: `http://localhost` origins get a switch of their own, `NAVA_ALLOW_LOCALHOST_ORIGINS`, instead of `NAVA_ENV=dev`.
 
-> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (PROPOSED, 2026-12-27; applies once accepted). D4 (integration accounts, story S24) is withdrawn: a customer's program signs in as an installed app ([ADR-025](ADR-025-app-principal-and-scoped-tokens.md)). D13: `POST /api/v1/operator/embedding-clients` refuses `kind: integration` with 422. RR2 closes on each installation once the migration has run there.
+> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). D4 (integration accounts, story S24) is withdrawn: a customer's program signs in as an installed app ([ADR-025](ADR-025-app-principal-and-scoped-tokens.md)). D13: `POST /api/v1/operator/embedding-clients` refuses `kind: integration` with 422. RR2 closes on each installation once the migration has run there.
 
 > **Invariants source.** The project description defines no invariants; this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 

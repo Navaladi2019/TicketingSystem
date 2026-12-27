@@ -19,7 +19,7 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 > **Amended by [ADR-016-A1](ADR-016-A1-operator-service-least-access.md)** (ACCEPTED, 2026-12-27). The runbook for a removed operator also restarts `nava-directory`.
 
-> **See also [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (PROPOSED, 2026-12-27; applies once accepted). A3-6: support access is the only approved way for an operator to get a credential that reads a tenant's tickets. Its test CI-N4 joins S101's kit. This decision is unchanged.
+> **See also [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). A3-6: support access is the only approved way for an operator to get a credential that reads a tenant's tickets. Its test CI-N4 joins S101's kit. This decision is unchanged.
 
 > **Invariants source.** The project description defines no invariants. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9, which the CTO ruled is the right source. I2 is amended; the others hold (table below).
 
