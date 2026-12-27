@@ -1,0 +1,22 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+RAT registered: 201
+RAT claims: typ RegistrationAccessToken exp 0 (none = never expires)
+update with RAT0: 200 | new RAT returned: True
+RAT0 reused after update: 401
+add hardcoded-claim mapper with RAT: 403 b'{"error":"insufficient_scope","error_description":"Policy \'Allowed Protocol Mapper Types\' rejected request to client-registration service. Details: Missing id f'
+widen scopes + fullScopeAllowed with RAT: 403 b'{"error":"insufficient_scope","error_description":"Policy \'Allowed Client Scopes\' rejected request to client-registration service. Details: Not permitted to use'
+admin regenerate: 200
+latest RAT after admin regenerate: 401
+
+--- V2
+online session: 200
+offline_access request: 400 refresh typ: None Invalid scopes: openid offline_access
+sessions before: online 1 offline 0
+logout-all: 200 b'{}'
+sessions after: online 0 offline 0
+refresh online after logout-all: 400 b'{"error":"invalid_grant","error_description":"Stale token"}'
+userinfo with online access token issued before logout-all: 401
+userinfo with offline access token issued before logout-all: None
+realm notBefore after logout-all: 1798318061
+offline_access client scope present in realm: True
+nava-test optional scopes: []
