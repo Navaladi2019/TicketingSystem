@@ -138,11 +138,19 @@ func (sc scope) in(name string) bool {
 
 func (sc scope) String() string {
 	var parts []string
-	if sc.run != nil {
-		parts = append(parts, fmt.Sprintf("-run %q", sc.run.String()))
-	}
-	if sc.skip != nil {
-		parts = append(parts, fmt.Sprintf("-skip %q", sc.skip.String()))
+	for _, p := range []struct {
+		flag string
+		re   *regexp.Regexp
+	}{{"-run", sc.run}, {"-skip", sc.skip}} {
+		if p.re == nil {
+			continue
+		}
+		s := p.re.String()
+		// A shard's scope names hundreds of tests (TICK-1890).
+		if len(s) > 200 {
+			s = fmt.Sprintf("%.200s... (%d names)", s, strings.Count(s, "|")+1)
+		}
+		parts = append(parts, fmt.Sprintf("%s %q", p.flag, s))
 	}
 	return strings.Join(parts, " ")
 }

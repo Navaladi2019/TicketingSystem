@@ -52,13 +52,20 @@ shards=${DBTEST_SHARDS:-3}
 [ $# -eq 0 ] || shards=0
 # NAVA_IT_PART (TICK-1228): which half of the groups this run starts. Empty
 # or "all" (a laptop): every group. "solo": only the NAVA_IT_SOLO groups.
-# "rest": dbtest, shared and own, with the NAVA_IT_SOLO packages left out.
-# ci.yml runs the two halves as the jobs integration-solo and integration,
+# "solo-1", "solo-2" (TICK-1890): one half of them each, $solo_half_1 and
+# $solo_half_2 below. "rest": dbtest, shared and own, with the NAVA_IT_SOLO
+# packages left out.
+# ci.yml runs them as the jobs integration-solo (two runners) and integration,
 # each on a runner of its own: one hosted runner is CPU-bound at about eight
 # clusters, and twelve made every group 1.6 to 2.2 times slower (run
 # 46298426767). Ignored on a run with go test arguments.
 part=${NAVA_IT_PART:-all}
-case $part in all | solo | rest) ;; *) echo "NAVA_IT_PART=$part: all, solo or rest" >&2; exit 2 ;; esac
+half=""
+case $part in
+    all | solo | rest) ;;
+    solo-1 | solo-2) half=${part#solo-}; part=solo ;;
+    *) echo "NAVA_IT_PART=$part: all, solo, solo-1, solo-2 or rest" >&2; exit 2 ;;
+esac
 shard_pgs=""
 i=1
 if [ "$part" != solo ]; then
@@ -95,28 +102,50 @@ fi
 # 70 % line (460 s) of the 11m -timeout below. So pipeline (it needs the
 # pooled PgBouncer) leaves the shared chain and internal/server goes to three
 # shards; with NAVA_IT_PART the solo groups run on a runner of their own.
+# TICK-1890: by 2026-12-27 the solo groups had grown about 50 % in 11 days, and on a
+# slow runner an internal/server shard hit the 20m -timeout (run 52139260517).
+# So CI runs them on two runners, about half of the work on each, and
+# internal/server and pipeline go to more shards. <package>:<n>:<a>-<b> is
+# shards a to b of n. Every shard must be in exactly one half
+# (TestSoloHalvesRunEveryShardOnce in deploy/compose).
+solo_all="./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:1"
+solo_half_1="./internal/server:6:1-4"
+solo_half_2="./internal/server:6:5-6 ./internal/groupsync:2 ./internal/records/pipeline:2"
+if [ -n "$half" ] && [ -n "${NAVA_IT_SOLO:-}" ]; then
+    echo "NAVA_IT_SOLO does not go with NAVA_IT_PART=solo-$half, which names its own groups" >&2
+    exit 2
+fi
+case $half in
+    1) solo_list=$solo_half_1 ;;
+    2) solo_list=$solo_half_2 ;;
+    *) solo_list=${NAVA_IT_SOLO-$solo_all} ;;
+esac
 solo=""
 solo_pgs=""
 solo_bouncers=""
 solo_shards=${NAVA_IT_SOLO_SHARDS:-2}
 case $solo_shards in '' | 0 | *[!0-9]*) echo "NAVA_IT_SOLO_SHARDS=$solo_shards: a positive number" >&2; exit 2 ;; esac
 if [ "$shards" -gt 0 ]; then
-    for e in ${NAVA_IT_SOLO-./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:1}; do
+    for e in $solo_list; do
         p=${e%%:*}
         n=$solo_shards
         [ "$p" = "$e" ] || n=${e#*:}
+        # Only a half may name a range: elsewhere the other shards never run.
+        r=""
+        [ -z "$half" ] || case $n in *:*) r=${n#*:}; n=${n%%:*} ;; esac
         case $n in '' | 0 | *[!0-9]*) echo "NAVA_IT_SOLO=$e: <package>:<positive number>" >&2; exit 2 ;; esac
+        [ -n "$r" ] || r="1-$n"
         if grep -q NAVA_TEST_PGBOUNCER_NOPREP "$p"/*_test.go 2>/dev/null; then
             echo "NAVA_IT_SOLO: $p uses the noprep PgBouncer, which fronts the shared cluster only" >&2
             exit 2
         fi
         b=""
         grep -q NAVA_TEST_PGBOUNCER_URL "$p"/*_test.go 2>/dev/null && b=yes
-        solo="$solo $p:$n"
+        solo="$solo $p:$n:$r"
         # NAVA_IT_PART=rest leaves the package out but starts no cluster.
         [ "$part" != rest ] || continue
-        k=1
-        while [ "$k" -le "$n" ]; do
+        k=${r%-*}
+        while [ "$k" -le "${r#*-}" ]; do
             solo_pgs="$solo_pgs nava-it-pg-$id-s$i"
             [ -z "$b" ] || solo_bouncers="$solo_bouncers nava-it-pgb-pooled-$id-s$i"
             i=$((i + 1))
@@ -356,9 +385,14 @@ solo_env() {
 # shellcheck disable=SC2086
 set -- $solo_pgs
 solo_groups=""
+# elsewhere: the tests of a split package that the other half runs, for
+# suiteran below.
+elsewhere=""
 [ "$part" = rest ] || for e in $solo; do
     p=${e%%:*}
+    r=${e##*:}
     n=${e#*:}
+    n=${n%:*}
     echo "$pkgs" | grep -qx "$p" || { echo "NAVA_IT_SOLO: $p has no integration tests" >&2; exit 1; }
     # The groups are named after the package's last element: solo-server-1,
     # solo-server-2, ..., or solo-schemabackfill alone with one shard.
@@ -369,16 +403,24 @@ solo_groups=""
         continue
     fi
     ptests=$(go test -tags integration -list . "$p" | grep -E '^(Test|Fuzz|Example)')
-    ptotal=$(echo "$ptests" | wc -l | tr -d ' ')
-    echo "$g: $ptotal tests over $n clusters"
-    solo_groups="$solo_groups $g:$ptotal"
+    echo "$g: $(echo "$ptests" | wc -l | tr -d ' ') tests in $n shards, this run has $r"
+    ptotal=0
     k=1
     while [ "$k" -le "$n" ]; do
-        sel=$(echo "$ptests" | awk -v n="$n" -v i="$k" 'NR % n == i % n' | paste -s -d '|' -)
+        sel=$(echo "$ptests" | awk -v n="$n" -v i="$k" 'NR % n == i % n')
+        count=$(echo "$sel" | wc -l)
+        sel=$(echo "$sel" | paste -s -d '|' -)
+        if [ "$k" -lt "${r%-*}" ] || [ "$k" -gt "${r#*-}" ]; then
+            elsewhere="$elsewhere${elsewhere:+|}$sel"
+            k=$((k + 1))
+            continue
+        fi
+        ptotal=$((ptotal + count))
         solo_env "$1" run "$g-$k" -run "^($sel)\$" "$p"
         shift
         k=$((k + 1))
     done
+    solo_groups="$solo_groups $g:$ptotal"
 done
 if [ "$part" != solo ]; then
     # shellcheck disable=SC2086
@@ -402,15 +444,17 @@ echo "integration: tests done after ${el}s"
 # outside this script, so tests done after 900 s raise a warning on the run.
 # Not a failure: the run is green, and the warning asks for a Performance
 # pending issue to rebalance the groups. NAVA_IT_WARN_S: another job's line
-# (integration-solo: 1060 s, 80 % of its 20m go test limit plus the start-up).
+# when its budget differs.
 warn=${NAVA_IT_WARN_S:-900}
 [ "$el" -le "$warn" ] || echo "::warning title=integration over budget::tests done after ${el}s, over the ${warn}s alert line; open a Performance pending issue, see docs/quality/ci-pipeline.md (TICK-1199)"
 # The groups' output was streamed above; this repeats, per group, the package
 # results and the output of every failed test, then checks that every
 # registered isolation suite in these packages ran a test (tools/ci/suiteran,
 # TICK-230): the groups are checked together, since a dbtest shard runs only
-# some of the package's tests.
-fgrun go run ./tools/ci/suiteran -tags integration -in "$logs"/* || status=1
+# some of the package's tests. A half has only some shards of a package, so it
+# names the tests the other half runs (-skip, TICK-1890). Never its own tests
+# with -run: a suite missing from go test -list would be expected by neither.
+fgrun go run ./tools/ci/suiteran -tags integration ${elsewhere:+-skip "^($elsewhere)\$"} -in "$logs"/* || status=1
 # Every dbtest test ran, exactly once over the shards.
 if [ "$part" != solo ]; then
     ran=$(grep -h '"Action":"run"' "$logs"/dbtest-* | grep -vc '"Test":"[^"]*/' || true)
