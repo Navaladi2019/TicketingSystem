@@ -1,0 +1,7 @@
+go.mod
+go.sum
+*.gen.mod
+*.gen.sum
+bin/
+bin-sleep.patch
+qjs-*/

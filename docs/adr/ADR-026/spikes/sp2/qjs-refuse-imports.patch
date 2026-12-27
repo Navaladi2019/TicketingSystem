@@ -1,0 +1,45 @@
+--- a/qjswasm/helpers.c
++++ b/qjswasm/helpers.c
+@@ -268,14 +268,9 @@
+ 
+     js_std_add_helpers(ctx, 0, 0);
+ 
+-    /* make 'std' and 'os' visible to non module code */
++    /* TICK-1749: app code gets the timers, not the modules */
+     const char *str =
+-        "import * as bjson from 'qjs:bjson';\n"
+-        "import * as std from 'qjs:std';\n"
+         "import * as os from 'qjs:os';\n"
+-        "globalThis.bjson = bjson;\n"
+-        "globalThis.std = std;\n"
+-        "globalThis.os = os;\n"
+         "globalThis.setTimeout = os.setTimeout;\n"
+         "globalThis.setInterval = os.setInterval;\n"
+         "globalThis.clearTimeout = os.clearTimeout;\n"
+--- a/qjswasm/qjs.c
++++ b/qjswasm/qjs.c
+@@ -1,5 +1,14 @@
+ #include "qjs.h"
+ 
++/* TICK-1749: every import that app code tries is refused. QuickJS calls the
++ * normalizer before it looks at the modules that are already loaded, so this
++ * covers qjs:os, qjs:std and qjs:bjson as well as files. */
++static char *refuse_import(JSContext *ctx, const char *base, const char *name, void *opaque)
++{
++  JS_ThrowTypeError(ctx, "import is not available: %s", name);
++  return NULL;
++}
++
+ JSContext *New_QJSContext(JSRuntime *rt)
+ {
+   JSContext *ctx;
+@@ -74,6 +83,9 @@
+     return NULL;
+   }
+ 
++  /* TICK-1749: only after the setup above, which imports the modules itself. */
++  JS_SetModuleLoaderFunc(runtime, refuse_import, NULL, NULL);
++
+   /* Set last, so that the limit does not apply to the setup above. */
+   qjs_set_execution_timeout(runtime, max_execution_time);
+ 
