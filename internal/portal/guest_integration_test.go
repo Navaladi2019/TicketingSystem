@@ -178,7 +178,7 @@ func TestRefusedGuestCodesLookAlike(t *testing.T) {
 		e.exec(t, "UPDATE principals SET "+set+" WHERE id = (SELECT principal_id FROM external_identity WHERE subject = $1)", e.opts.GuestKey.Subject(e.a, code))
 	}
 	person(disabled, "enabled = false")
-	person(deleted, "deleted_at = now()")
+	person(deleted, "enabled = false, deleted_at = now()")
 	// The hash of a guest's code under another way to sign in opens nothing.
 	email := guestcode.New()
 	e.person(t, e.a, e.opts.GuestKey.Subject(e.a, email), "active", nil)

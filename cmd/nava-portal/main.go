@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail/smtp"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
@@ -124,6 +125,10 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 	if err != nil {
 		return nil, fmt.Errorf("NAVA_PORTAL_CODE_KEY: %w", err)
 	}
+	guests, err := guestcode.ParseKey(cfg.CodeKey)
+	if err != nil {
+		return nil, fmt.Errorf("NAVA_PORTAL_CODE_KEY: %w", err)
+	}
 	relay, err := smtp.New(smtp.Config{Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, TLS: cfg.SMTPTLS, From: cfg.MailFrom})
 	if err != nil {
 		return nil, fmt.Errorf("NAVA_PORTAL_SMTP_*, NAVA_PORTAL_MAIL_FROM: %w", err)
@@ -175,7 +180,7 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		Page:       page,
 		Pool:       s.pool,
 		Hosts:      cfg.Portal.Rules,
-		SessionKey: cfg.Portal.Key, CodeKey: code, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,
+		SessionKey: cfg.Portal.Key, CodeKey: code, GuestKey: guests, PuzzleBits: cfg.PuzzleBits, NewCodesPerDay: cfg.NewCodesPerDay,
 		Mail: s.queue, Companies: s.companies, Registry: reg, Log: log, Telemetry: tel,
 	})
 	return s, err

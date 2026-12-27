@@ -1,13 +1,47 @@
 # Guest codes and guest tickets
 
 A guest raises one ticket without giving an email address, and gets a secret code that opens it
-(ADR-017 D12). Two packages hold the rules (TICK-1723). Nothing calls them yet; the guest routes
-of S72 will.
+(ADR-017 D12). Two packages hold the rules (TICK-1723); `nava-portal` and `nava-core` use them
+(TICK-1725).
 
 | Package | Holds |
 |---|---|
 | `internal/guestcode` | Making a code, reading a typed one, and what the database stores of it. No database access. |
 | `internal/guestticket` | `Find`: the ticket a guest's code opens, if the code still works. One read, in the caller's tenant transaction. |
+
+## From start to coming back
+
+```mermaid
+sequenceDiagram
+    participant G as Guest
+    participant P as nava-portal
+    participant C as nava-core
+    G->>P: POST /portal/guest (solved puzzle, consent)
+    P-->>G: the code, once, and a session of 1 hour (identity unused)
+    G->>C: POST /api/v1/records/{type}
+    C-->>G: 201 and the ticket (identity active, same transaction)
+    G->>C: a second create
+    C-->>G: 409 guest_ticket_exists
+    Note over G: later, on any device
+    G->>P: POST /portal/guest/lookup (code, solved puzzle)
+    P-->>G: a session of 1 hour
+    G->>C: any request
+    C-->>G: the answer while the ticket is live, else 401 and the session is gone
+```
+
+- **One ticket.** `createRecord` moves the identity from `unused` to `active` in the ticket's own
+  transaction (`useGuest`, `internal/server/guest.go`). A create that fails gives the ticket back. Of
+  two at once, the second waits for the first, at most 2 seconds (then 503 `retry_later`), and gets
+  409. The 409 comes before the body is checked. The same `Idempotency-Key` still gets the first answer.
+- **A code opens nothing before the ticket exists.** Every code that opens nothing gets the same 401
+  `code_refused`, and its puzzle stays spent.
+- **`nava-portal` cannot read tickets,** so a lookup gives a session even when the ticket is no longer
+  live. `nava-core` looks at the ticket on every request, and deletes that session at its first use.
+  When the check itself fails the answer is 503 and the session stays.
+- **Lookups are limited** to 10 an hour from one network and 1,000 an hour at one tenant, right or
+  wrong. Each process of `nava-portal` counts its own.
+- **`GET /api/v1/me`** has `guest_ticket` for guests only: `null` before the ticket, then its type, id
+  and number, taken from the session check.
 
 ## The code and the stored value
 

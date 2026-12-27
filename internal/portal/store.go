@@ -18,6 +18,7 @@ import (
 const (
 	stateActive  = "active"
 	statePending = "pending"
+	stateUnused  = "unused" // a guest who has not raised their ticket
 )
 
 // spendProofSQL is one statement, so a puzzle cannot expire between the check
@@ -200,9 +201,9 @@ RETURNING id, code_hmac`
 const (
 	useCodeSQL       = `UPDATE external_challenge SET used_at = now() WHERE tenant_id = $1 AND id = $2`
 	useInvitationSQL = `UPDATE external_invitation SET used_at = now() WHERE tenant_id = $1 AND id = $2`
-	principalSQL     = `INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES ($1, $2, 'external', $3, true, now())`
+	principalSQL     = `INSERT INTO principals (tenant_id, id, kind, email, display_name, enabled, synced_at) VALUES ($1, $2, 'external', NULLIF($3, ''), NULLIF($4, ''), true, now())`
 	identitySQL      = `INSERT INTO external_identity (tenant_id, id, principal_id, method, connection_id, subject, customer_id, email_domain, state)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9)`
 	consentSQL    = `INSERT INTO external_consent (tenant_id, identity_id, version) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`
 	sessionSQL    = `INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at) VALUES ($1, $2, $3, now() + $4::text::interval, now())`
 	endSessionSQL = `DELETE FROM external_session WHERE tenant_id = $1 AND token_hash = $2`
@@ -212,6 +213,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
 const (
 	codeSession    = "168 hours"
 	companySession = "8 hours"
+	guestSession   = "1 hour"
 )
 
 // signIn checks code, and decides again whether the address may sign in by the
@@ -262,19 +264,32 @@ func (h *handler) signIn(ctx context.Context, tx pgx.Tx, s site, a address, brow
 // accepted, and starts a session of the given length. It returns the cookie's
 // value, or "" for someone who is not active yet and gets none.
 func (h *handler) startSession(ctx context.Context, tx pgx.Tx, s site, identity uuid.UUID, state, length string) (string, error) {
-	if s.settings.Consent.Text != "" {
-		if _, err := tx.Exec(ctx, consentSQL, s.tenant, identity, s.settings.Consent.Version); err != nil {
-			return "", fmt.Errorf("portal: record consent: %w", err)
-		}
+	if err := recordConsent(ctx, tx, s, identity); err != nil {
+		return "", err
 	}
 	if state != stateActive {
 		return "", nil
 	}
-	value, tok, err := h.SessionKey.New(s.tenant)
+	return h.newSession(ctx, tx, s.tenant, identity, length)
+}
+
+// recordConsent records the tenant's current consent text, if it has one.
+func recordConsent(ctx context.Context, tx pgx.Tx, s site, identity uuid.UUID) error {
+	if s.settings.Consent.Text == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, consentSQL, s.tenant, identity, s.settings.Consent.Version); err != nil {
+		return fmt.Errorf("portal: record consent: %w", err)
+	}
+	return nil
+}
+
+func (h *handler) newSession(ctx context.Context, tx pgx.Tx, tenant, identity uuid.UUID, length string) (string, error) {
+	value, tok, err := h.SessionKey.New(tenant)
 	if err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(ctx, sessionSQL, s.tenant, tok.TokenHash[:], identity, length); err != nil {
+	if _, err := tx.Exec(ctx, sessionSQL, tenant, tok.TokenHash[:], identity, length); err != nil {
 		return "", fmt.Errorf("portal: start session: %w", err)
 	}
 	return value, nil
@@ -310,8 +325,10 @@ type person struct {
 	subject    string
 	customer   *uuid.UUID
 	state      string
+	name       string // may be empty
 }
 
+// createPerson takes the zero address for someone who gave none.
 func createPerson(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a address, p person) (principal, identity uuid.UUID, err error) {
 	if principal, err = uuid.NewV7(); err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("portal: principal id: %w", err)
@@ -319,7 +336,7 @@ func createPerson(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a address, p
 	if identity, err = uuid.NewV7(); err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("portal: identity id: %w", err)
 	}
-	if _, err = tx.Exec(ctx, principalSQL, tenant, principal, a.full); err != nil {
+	if _, err = tx.Exec(ctx, principalSQL, tenant, principal, a.full, p.name); err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("portal: create principal: %w", err)
 	}
 	if _, err = tx.Exec(ctx, identitySQL, tenant, identity, principal, p.method, p.connection, p.subject, p.customer, a.domain, p.state); err != nil {

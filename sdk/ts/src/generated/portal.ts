@@ -84,6 +84,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start as a guest, without an email address
+         * @description Makes a person who can raise one ticket, starts their session of one
+         *     hour and returns the secret code that opens the ticket later. The code
+         *     opens nothing until the ticket is raised, and is shown here only: we
+         *     keep no copy that can be read back. 404 while the tenant has guests
+         *     off. `consent_version` is checked before the puzzle.
+         */
+        post: operations["startPortalGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/guest/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Come back to a guest's ticket with its code
+         * @description Starts a session of one hour for the guest whose code it is; then
+         *     `GET /api/v1/me` names the ticket. A refused code uses up the puzzle.
+         *     10 requests with a solved puzzle an hour from one network and 1,000 an
+         *     hour at one tenant, right or wrong code alike; more is 429, which does
+         *     not use up the puzzle. 404 while the tenant has guests off.
+         */
+        post: operations["lookUpPortalGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/sso/start": {
         parameters: {
             query?: never;
@@ -202,6 +250,22 @@ export interface components {
             code: string;
             /** @description The version of the consent text the person accepted, if the tenant has one. */
             consent_version?: string;
+        };
+        PortalGuestRequest: {
+            puzzle: string;
+            solution: string;
+            /** @description The version of the consent text the person accepted, if the tenant has one. */
+            consent_version?: string;
+        };
+        PortalGuest: {
+            /** @description 12 characters, without dashes. Show it only once the ticket exists. */
+            code: string;
+        };
+        PortalGuestLookup: {
+            /** @description Upper or lower case; spaces and hyphens are ignored. */
+            code: string;
+            puzzle: string;
+            solution: string;
         };
         PortalSignIn: {
             /** @enum {string} */
@@ -397,6 +461,138 @@ export interface operations {
             /**
              * @description `retry_later`: the tenant's administrator is changing its rules. No
              *     try is used. Send the same request again after `Retry-After`.
+             */
+            503: {
+                headers: {
+                    /** @description Seconds to wait. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startPortalGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalGuestRequest"];
+            };
+        };
+        responses: {
+            /** @description The guest's code, and the session cookie. An older session cookie is replaced. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalGuest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            /** @description `origin_not_allowed` or `bot_proof_refused`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            /** @description `consent_required`: send the current consent version. The puzzle is not used up. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            /**
+             * @description `retry_later`: the tenant's administrator is changing its rules.
+             *     Nothing is written and the puzzle is not used up. Send the same
+             *     request again after `Retry-After`.
+             */
+            503: {
+                headers: {
+                    /** @description Seconds to wait. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lookUpPortalGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalGuestLookup"];
+            };
+        };
+        responses: {
+            /** @description Always `signed_in`, with the session cookie. An older session cookie is replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalSignIn"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            /** @description `code_refused`, whatever the reason. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `origin_not_allowed` or `bot_proof_refused`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            /** @description `rate_limited`. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+            /**
+             * @description `retry_later`: the tenant's administrator is changing its rules.
+             *     Nothing is written and the puzzle is not used up. Send the same
+             *     request again after `Retry-After`.
              */
             503: {
                 headers: {

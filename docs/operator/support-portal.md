@@ -1,6 +1,6 @@
 # Run the support portal (`nava-portal`)
 
-`nava-portal` lets a tenant's customers sign in with a code we email them (ADR-017 D4, D10, D15, D18). An installation needs four things from you: a mail relay, a wildcard address with its certificate, a reverse proxy, and two keys.
+`nava-portal` lets a tenant's customers sign in with a code we email them, or raise one ticket as a guest and come back to it with a code the page shows them (ADR-017 D4, D10, D12, D15, D18). An installation needs four things from you: a mail relay, a wildcard address with its certificate, a reverse proxy, and two keys.
 
 Each tenant's support page is at `https://<slug>.<portal domain>/portal/`. It is built into the `nava-portal` image and loads nothing from any other address (its `Content-Security-Policy` allows only its own). Nobody can use it before the tenant turns outside access on.
 
@@ -95,7 +95,9 @@ Files are read at each sign-in, so a new one needs no restart. If the directory 
 | `NAVA_PORTAL_ORIGIN_SCHEME`, `NAVA_PORTAL_ORIGIN_PORT` | `https`, empty | development only |
 | `NAVA_PORTAL_DEV_IDP_HOSTS` | empty | development only: `host[:port]=host:port` of a stand-in company. The service refuses to start with it unless the pages are `http` |
 
-The limit of 20 requests a second and the mail alert are counted in each process. With two copies of `nava-portal`, each has its own.
+A guest's code can be tried 10 times an hour from one network and 1,000 times an hour at one tenant, right or wrong; after that the answer is 429. People behind one office address share the 10.
+
+The limit of 20 requests a second, the limits on guest codes and the mail alert are counted in each process. With two copies of `nava-portal`, each has its own.
 
 ## What to watch
 
@@ -106,7 +108,7 @@ The limit of 20 requests a second and the mail alert are counted in each process
 | log `more mails today than the alert level` | unusual volume. `external_code_day` holds each tenant's count for the day |
 | log `the client secret of a company connection cannot be read` | the file is missing or empty, leads out of the tenant's folder, or cannot be read by the service's user. Nobody at that company can sign in |
 | log `company sign-in refused` | one company sign-in did not go through; `reason` says why (below) |
-| log `api error` with `lock timeout` on `/portal/code/verify` | an administrator's change held a tenant's rules for more than 2 seconds. The visitor was asked to try again |
+| log `api error` with `lock timeout` on `/portal/code/verify`, `/portal/guest` or `/portal/guest/lookup` | an administrator's change held a tenant's rules for more than 2 seconds. The visitor was asked to try again |
 | `/readyz` is 503 | the database cannot be reached, or the role is wrong. Until the right role has been confirmed once, every visitor gets a 500 and the log names the role |
 
 Every sign-in and registration logs `tenant_id`, `principal_id`, `method` and `result`. No log line holds an address, a code or a cookie.
