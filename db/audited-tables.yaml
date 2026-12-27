@@ -225,6 +225,15 @@ audited:
     subject_type: external_customer
     subject_id_column: customer_id
     attached: true
+  # TICK-1639 (20261225100000, ADR-017-E2 E2-2): a company sign-in, written by
+  # the operator's routes on nava-onboard. An entry says that the secret's name
+  # changed, never the name.
+  external_connection:
+    writer_roles: [nava_onboard]
+    audited_columns: [label, issuer, client_id, client_secret_ref, listed, sso_only, enabled, admits_new_people, version]
+    subject_type: external_connection
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -323,6 +332,8 @@ exempt:
     reason: "Sign-in state, purged after a day (ADR-017-E2 E2-1, E2-2)."
   external_bot_proof:
     reason: "Used bot-proof hashes, purged at expiry (ADR-017-E2 E2-1, E2-2)."
+  external_login_state:
+    reason: "Sign-in state, purged at expiry (ADR-017-E2 E2-1, E2-2)."
   external_code_day:
     reason: "Daily count of codes sent per tenant; holds no address (ADR-017-E2 E2-2)."
 

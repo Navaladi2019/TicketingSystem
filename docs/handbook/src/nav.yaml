@@ -376,6 +376,10 @@
             label: "E4: plain ids, one address per agent run, and the ADK ceiling"
           - page: adr/adr-012-e5.md
             label: "E5: waits end at a fixed moment, retries are 35 s apart"
+          - page: adr/adr-012-e6.md
+            label: "E6: one key per agent run, deleted with the text"
+          - page: adr/adr-012-e7.md
+            label: "E7: approve wider access only from our own application"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -454,6 +458,8 @@
       - page: adr/adr-024.md
         label: "ADR-024 Workflow builder and run view"
         children:
+          - page: adr/adr-024-a1.md
+            label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
       - page: adr/adr-025.md
@@ -468,6 +474,9 @@
         label: "ADR-029 Support access with the customer's approval"
       - page: adr/adr-030.md
         label: "ADR-030 Notifications as a separate product"
+        children:
+          - page: adr/adr-030-e1.md
+            label: "E1: keys, shared texts and the sending cap"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -590,7 +599,9 @@
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
           - page: stories/s70.md
-            label: "Customers sign in on a support page (in progress)"
+            label: "Customers sign in on a support page"
+          - page: stories/s71.md
+            label: "Customers sign in through their company (in progress)"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md

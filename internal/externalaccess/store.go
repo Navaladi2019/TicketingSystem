@@ -78,12 +78,14 @@ func Lock(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
 }
 
 // change is one config audit entry. before and after are the documents of
-// the diff; content, when set, is hashed in place of after.
+// the diff; content, when set, is hashed in place of after. The actor is the
+// administrator by or, when set, the operator with that subject.
 type change struct {
 	action                      audit.Action
 	subject                     audit.SubjectType
 	id                          uuid.UUID
 	by                          uuid.UUID
+	operator                    string
 	before, after, content      any
 	versionBefore, versionAfter *int64
 }
@@ -112,6 +114,10 @@ func (c change) append(ctx context.Context, tx pgx.Tx) error {
 		Domain: audit.DomainConfig, Action: c.action, SubjectType: c.subject, SubjectID: c.id,
 		VersionBefore: c.versionBefore, VersionAfter: c.versionAfter,
 		Actor: audit.Actor{PrincipalID: &c.by}, Source: audit.SourceUser, ContentSHA256: &sum, Diff: diff,
+	}
+	if c.operator != "" {
+		who := "operator:" + c.operator
+		e.Actor, e.Source = audit.Actor{System: &who}, audit.SourceSystem
 	}
 	if id := requestid.FromContext(ctx); id != "" {
 		e.RequestID = &id

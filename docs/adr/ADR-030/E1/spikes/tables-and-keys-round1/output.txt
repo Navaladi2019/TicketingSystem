@@ -1,0 +1,46 @@
+postgres (PostgreSQL) 16.10 (Debian 16.10-1.pgdg13+1)
+W1 no tenant set: topic and shared text are written and changed
+   ok
+W2 bound to tenant 11: insert and update, topic then text
+ERROR:  new row violates row-level security policy "no_tenant_insert" for table "topic"
+ERROR:  new row violates row-level security policy "no_tenant_update" for table "topic"
+ERROR:  new row violates row-level security policy "no_tenant_insert" for table "topic_template"
+ERROR:  new row violates row-level security policy "no_tenant_update" for table "topic_template"
+W3 tenant 12 still reads
+   app 2
+== ISOLATION LEVEL READ COMMITTED
+K1 one key exists, two more at once
+ERROR:  duplicate key value violates unique constraint "api_key_two_live"
+   live: 2
+R1 id added again while its delete is being committed, then later
+ERROR:  duplicate key value violates unique constraint "encryption_key_used_pkey"
+ERROR:  duplicate key value violates unique constraint "encryption_key_used_pkey"
+== ISOLATION LEVEL REPEATABLE READ
+K1 one key exists, two more at once
+ERROR:  duplicate key value violates unique constraint "api_key_two_live"
+   live: 2
+R1 id added again while its delete is being committed, then later
+ERROR:  duplicate key value violates unique constraint "encryption_key_used_pkey"
+ERROR:  duplicate key value violates unique constraint "encryption_key_used_pkey"
+K2 a third in turn, scopes unsorted, twice the same, none
+ERROR:  null value in column "slot" of relation "api_key" violates not-null constraint
+ERROR:  new row for relation "api_key" violates check constraint "api_key_scopes_check"
+ERROR:  new row for relation "api_key" violates check constraint "api_key_scopes_check"
+ERROR:  new row for relation "api_key" violates check constraint "api_key_scopes_check"
+K3 60 pairs at the same instant, other scopes each
+   saved: 120
+R2 notify key add twice, ON CONFLICT DO NOTHING; rekey empties or reads the list
+   repeat changes nothing
+ERROR:  permission denied for table encryption_key_used
+ERROR:  permission denied for table encryption_key_used
+S1 the count with UPDATE only
+ERROR:  permission denied for table send_count
+S2 with SELECT as well
+   count 60
+S3 the application's row is locked FOR UPDATE for 3 s meanwhile
+   count 61
+   didn't wait
+S4 api adds or deletes a count
+ERROR:  permission denied for table send_count
+ERROR:  permission denied for table send_count
+FINISHED

@@ -739,6 +739,10 @@ erDiagram
     tenants ||--o{ external_challenge : "tenant_id"
     tenants ||--o{ external_code_day : "tenant_id"
     tenants ||--o{ external_bot_proof : "tenant_id"
+    tenants ||--o{ external_connection : "tenant_id"
+    external_customer |o--o{ external_connection : "tenant_id, customer_id"
+    external_connection |o--o{ external_identity : "tenant_id, connection_id"
+    external_connection ||--o{ external_login_state : "tenant_id, connection_id"
     portal_address {
         text host PK "lower-case ASCII, used once for ever"
         uuid tenant_id FK "one live address per tenant"
@@ -762,7 +766,7 @@ erDiagram
         uuid principal_id FK
         text principal_kind FK "always external"
         text method UK "email, oidc or guest"
-        uuid connection_id UK "set exactly for oidc; FK in S71"
+        uuid connection_id UK "set exactly for oidc; FK to external_connection"
         text subject UK
         uuid customer_id FK
         text email_domain
@@ -816,6 +820,33 @@ erDiagram
         text version PK
         timestamptz accepted_at
     }
+    external_connection {
+        uuid tenant_id PK,FK
+        uuid id PK "in the callback address"
+        uuid customer_id FK "null: the tenant's own sign-in"
+        text label "on the button"
+        text issuer "exactly as the company's system names itself"
+        text client_id
+        text client_secret_ref "the secret's NAME, never the secret"
+        boolean listed "everyone sees the button"
+        boolean sso_only "no emailed codes for the company's domains"
+        boolean enabled
+        boolean admits_new_people "null with a customer company"
+        bigint version
+        timestamptz created_at
+    }
+    external_login_state {
+        uuid tenant_id PK
+        bytea state_hash PK "32 bytes; never the state"
+        uuid connection_id FK
+        bytea browser_hash "32 bytes"
+        text nonce
+        text code_verifier
+        text consent_version
+        timestamptz created_at "the database's clock; no role may set it"
+        timestamptz expires_at "at most 10 minutes later"
+        timestamptz used_at
+    }
 ```
 
 | Rule | Enforced by |
@@ -825,12 +856,16 @@ erDiagram
 | No session is longer than 168 hours | `external_session_length_check` on `created_at`, which no role may set (`TestTICK1536SessionCap`) |
 | A host is never reused or moved | primary key `host`; no role holds DELETE, or UPDATE of `host` or `tenant_id` |
 | One live address per tenant, one open invitation per address | partial unique indexes `portal_address_one_live`, `external_invitation_one_open` |
+| One enabled connection per customer company: a mail domain leads to one sign-in system | partial unique index `external_connection_one_enabled` |
+| A repeated create gives no second connection, also without a customer company | `external_connection_same_key`, `UNIQUE NULLS NOT DISTINCT` on tenant, customer, issuer, client id |
+| `listed` and `admits_new_people` only without a customer company, `sso_only` only with one | `external_connection_listed_check`, `_admits_check`, `_sso_only_check` |
+| A sign-in under way lives 10 minutes at most | `external_login_state_length_check` on `created_at`, which no role may set |
 
 ### Who may do what
 
 Every table is under `FORCE ROW LEVEL SECURITY` with plain tenant policies.
 Two sets of policies cross tenants, both allow-listed:
-`portal_address_lookup` and the six purge policies.
+`portal_address_lookup` and the eight purge policies.
 
 | Table | `nava_portal` | `nava_app` | Others |
 | --- | --- | --- | --- |
@@ -844,8 +879,12 @@ Two sets of policies cross tenants, both allow-listed:
 | `external_bot_proof` | INSERT | | `nava_purge`: DELETE |
 | `external_session` | SELECT `tenant_id`, `token_hash`; INSERT (not `created_at`), DELETE | SELECT, UPDATE `idle_at`, DELETE | `nava_erasure`, `nava_purge`: DELETE |
 | `external_consent` | SELECT, INSERT | SELECT | `nava_erasure`: DELETE |
+| `external_connection` | SELECT | SELECT, but never `issuer`, `client_id`, `client_secret_ref`, `version` or `created_at` | `nava_onboard`: SELECT, INSERT, UPDATE of all but the keys, `customer_id` and `created_at` |
+| `external_login_state` | SELECT, INSERT (not `created_at`), UPDATE `used_at` | | `nava_purge`: DELETE |
 
-`nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
+`nava_onboard` also reads `tenant_id` and `connection_id` of
+`external_identity`: a connection someone has signed in through keeps its issuer
+and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
 `external_access_settings`, and reads and creates external `principals`.
 `TestTICK1534GrantsAreExactlyThese` holds the whole list, column by column.
 
@@ -858,15 +897,28 @@ Two sets of policies cross tenants, both allow-listed:
   `db/audited-tables.yaml`; `nava-core`'s routes write `external_user` and
   `external_invitation` entries themselves.
 - **Clean-up.** `nava-purge` deletes challenges 24 hours after `created_at`,
-  and bot proofs and sessions at `expires_at`. Each has a plain index on that
+  and bot proofs, sessions and sign-ins under way at `expires_at`. Each has a plain index on that
   column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,
-  `external_session_purge_expires`). Invitations, daily counts and consents stay.
+  `external_session_purge_expires`, `external_login_state_purge_expires`). Invitations, daily counts and consents stay.
 
-No timing has been measured on these tables. `nava-portal` writes them
+**Company sign-ins (TICK-1639, S71).** `external_connection` and
+`external_login_state` came with
+`db/migrations/20261225100000_external_connection.sql` and its validate step
+`20261225100100`; tests `internal/db/dbtest/external_connection_test.go`. A
+connection is written only by the operator's routes on `nava-onboard`
+([how to add one](../operator/company-connections.md)), under the tenant's
+outside-access lock, each change with an `external_connection` audit entry that
+never holds the secret's name. It is never deleted, only disabled. Nothing
+writes `external_login_state` until `nava-portal` serves company sign-ins
+(P17-14b).
+
+No timing has been measured on these tables. `nava-portal` writes the others
 (`internal/portal`, TICK-1536).
 
 **Going back.** Down refuses while an outside user, a portal address, or an
-audit entry about a customer, outside user or invitation exists.
+audit entry about a customer, outside user or invitation exists. The company
+sign-in tables come off first; that Down refuses once any connection was made,
+because its audit entry stays.
 
 ## Integration principals (TICK-821)
 

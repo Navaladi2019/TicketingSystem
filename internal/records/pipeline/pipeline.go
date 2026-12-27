@@ -219,6 +219,15 @@ type Command struct {
 	// causation audit entry as the origin and that entry's depth + 1, or
 	// depth 0 (a minted origin) for a job with none (a rollout job, D15).
 	ActorSystem string
+	// AfterLock, on an update only, runs in the write's transaction once the
+	// record is locked at ExpectedVersion and before anything is written
+	// (ADR-024 "Stop and retry"): a check that must hold until the write
+	// commits. A non-nil error stops the write, and Write returns that very
+	// error, not wrapped in *ErrAtVersion or ErrRetryable. It does not run
+	// for a replay by IdempotencyKey, nor for a write refused before it. It
+	// must not write to the record. Nil, the default, takes no extra lock
+	// and sends no extra statement.
+	AfterLock func(ctx context.Context, tx pgx.Tx) error
 }
 
 // Result is what a write produced.
@@ -602,16 +611,29 @@ func (p *Pipeline) Runner() TxRunner { return p.runner }
 // cascade_too_deep entry on the TxRunner, committed before Write returns.
 // If that entry cannot be written, the error also wraps the cause.
 //
+// An error of cmd.AfterLock is returned as it is, in neither *ErrAtVersion
+// nor ErrRetryable.
+//
 // A create refused with *ErrNumberSpaceExhausted writes no audit entry: the
 // error carries it, and the caller appends it once tx has ended
 // (ADR-004-E9).
 func (p *Pipeline) Write(ctx context.Context, tx pgx.Tx, cmd Command) (Result, error) {
 	res, err := p.perform(ctx, tx, cmd)
+	if hook := (*afterLockError)(nil); errors.As(err, &hook) {
+		return Result{}, hook.err
+	}
 	if retryable(err) {
 		return Result{}, fmt.Errorf("%w: %w", ErrRetryable, err)
 	}
 	return res, err
 }
+
+// afterLockError carries an error of Command.AfterLock out of perform, so
+// that Write returns it as it was. It has no Unwrap: nothing on the way may
+// take the hook's error for one of the pipeline's own.
+type afterLockError struct{ err error }
+
+func (e *afterLockError) Error() string { return e.err.Error() }
 
 // retryable reports whether PostgreSQL aborted the transaction for a
 // deadlock (40P01) or a serialization failure (40001).
@@ -727,6 +749,9 @@ func (c *Command) check() error {
 	}
 	if c.Transition && c.Op != OpUpdate {
 		return bad("only an update is a transition")
+	}
+	if c.AfterLock != nil && c.Op != OpUpdate {
+		return bad("only an update has an after-lock hook")
 	}
 	if c.EntityKey == "" {
 		return bad("no entity key")
@@ -1128,6 +1153,9 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	rec.SchemaVersion = w.defVersion
 	rec.UpdatedAt = w.p.clock.Now()
 	w.causation(rec)
+	if err := w.afterLock(ctx, rec.ID); err != nil {
+		return Result{}, err
+	}
 	tenancy.Forget(w.tx, storedKey{rec.ID})
 	var v int64
 	if change != nil {
@@ -1143,6 +1171,32 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	}
 	rec.Version = v
 	return w.finish(ctx, rec, prev)
+}
+
+// lockRecordSQL takes the row lock the record's UPDATE takes anyway, no
+// stronger, a statement earlier.
+const lockRecordSQL = `SELECT 1 FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3 FOR NO KEY UPDATE`
+
+// afterLock locks the record at the expected version and runs
+// Command.AfterLock; without a hook it does nothing. It is called right
+// before the UPDATE, after the unique values' advisory locks, so a write
+// takes its locks in the same order with a hook and without.
+func (w *write) afterLock(ctx context.Context, id uuid.UUID) error {
+	if w.cmd.AfterLock == nil {
+		return nil
+	}
+	var one int
+	err := w.tx.QueryRow(ctx, lockRecordSQL, w.tenant, id, w.cmd.ExpectedVersion).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrVersionConflict
+	}
+	if err != nil {
+		return fmt.Errorf("pipeline: lock record: %w", err)
+	}
+	if err := w.cmd.AfterLock(ctx, w.tx); err != nil {
+		return &afterLockError{err: err}
+	}
+	return nil
 }
 
 // materialize is OpMaterialize (ADR-009 D3-D6): the record's stored payload

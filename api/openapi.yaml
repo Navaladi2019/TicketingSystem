@@ -56,6 +56,10 @@ paths:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses"
   /api/v1/operator/portal-addresses/{host}:retire:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1portal-addresses~1{host}:retire"
+  /api/v1/operator/external-connections:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1external-connections"
+  /api/v1/operator/external-connections/{id}:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1external-connections~1{id}"
   /api/v1/operator/tenants/{tenant}/limits:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
@@ -114,6 +118,8 @@ paths:
     $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers"
   /api/v1/external-customers/{id}:
     $ref: "paths/external-customers.yaml#/paths/~1api~1v1~1external-customers~1{id}"
+  /api/v1/external-connections:
+    $ref: "paths/external-connections.yaml#/paths/~1api~1v1~1external-connections"
   /api/v1/external-invitations:
     $ref: "paths/external-invitations.yaml#/paths/~1api~1v1~1external-invitations"
   /api/v1/external-invitations/{id}:

@@ -2,11 +2,11 @@
 title: "Run the support page"
 section: operations
 status: in-progress
-sources: [docs/operator/support-portal.md, docs/operator/portal-addresses.md, deploy/compose/compose.portal.yaml, .env.example, internal/platform/config/portal.go, internal/platform/config/portal_service.go, api/paths/operator.yaml]
-adrs: [ADR-017, ADR-017-E2]
-stories: [S70]
-operations: [createPortalAddress, listPortalAddresses, retirePortalAddress, putExternalAccessSettings, createExternalInvitation]
-tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing]
+sources: [docs/operator/support-portal.md, docs/operator/portal-addresses.md, deploy/compose/compose.portal.yaml, .env.example, internal/platform/config/portal.go, internal/platform/config/portal_service.go, api/paths/operator.yaml, docs/operator/company-connections.md, internal/platform/portalsession/store.go]
+adrs: [ADR-017, ADR-017-E2, ADR-017-E3]
+stories: [S70, S71]
+operations: [createPortalAddress, listPortalAddresses, retirePortalAddress, putExternalAccessSettings, createExternalInvitation, createExternalConnection, putExternalConnection, listOperatorExternalConnections, putExternalCustomer]
+tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing, TestCustomerOffCutsOffEveryoneAtItsDomains, TestSecretOfAnotherTenant, TestRunRefusesABadSecretsDirectory]
 ---
 
 What an operator sets up so that a tenant's customers can [sign in](../stories/s70.md). Full steps, an nginx example and every setting: [`docs/operator/support-portal.md`](../../../operator/support-portal.md) for `nava-portal` and [`docs/operator/portal-addresses.md`](../../../operator/portal-addresses.md) for `nava-core`. Upgrading an installation? Read [the release order](outside-users-upgrade.md) first.
@@ -24,6 +24,7 @@ What an operator sets up so that a tenant's customers can [sign in](../stories/s
 | `NAVA_PORTAL_SESSION_KEY`, `NAVA_TRUSTED_PROXIES` | yes, same values | yes, same values | |
 | `NAVA_PORTAL_ORIGIN_SCHEME`, `NAVA_PORTAL_ORIGIN_PORT` (development only) | yes | yes | |
 | `NAVA_PORTAL_NEW_CODES_PER_DAY` | yes, same value | yes, same value | |
+| `NAVA_PORTAL_CLIENT_SECRETS_DIR` (only if a connected company gives you a client secret) | | yes | |
 | `NAVA_PORTAL_CODE_KEY`, `NAVA_PORTAL_SMTP_*`, `NAVA_PORTAL_MAIL_FROM`, `NAVA_PORTAL_DATABASE_URL` | | yes | |
 
 Without `NAVA_PORTAL_DOMAIN`, `nava-core` has outside access off for everyone. With it, a missing or bad value stops the service at start-up, and the error names the variable, never its value. `NAVA_TRUSTED_PROXIES` takes networks (`10.0.3.4/32`), never a bare address or `/0`.
@@ -35,6 +36,38 @@ Without `NAVA_PORTAL_DOMAIN`, `nava-core` has outside access off for everyone. W
 3. **The administrator** invites people, or adds a customer company with its email domains. No mail tells them, so the tenant sends the link itself.
 
 `nava-operator` has no command for the address yet; call the API.
+
+## Connect a company's sign-in system (S71)
+
+With a connection, people at one company sign in with their work account instead of a code. Full steps, and what each refusal means: [`docs/operator/company-connections.md`](../../../operator/company-connections.md).
+
+1. **Get** the issuer address and a client id from the company, and a client secret if its system uses one. The issuer must be public `https` on port 443 or 8443.
+2. **Put the secret in a file first,** at `<NAVA_PORTAL_CLIENT_SECRETS_DIR>/<tenant id>/<name>`, on every copy of `nava-portal`, readable only by its user. The database holds only the name.
+3. **Create the connection:** `POST /api/v1/operator/external-connections`.
+4. **Give the company the `callback_url`** from the answer. It changes if the tenant gets another support address.
+5. **The tenant's administrator** sets `methods.oidc` to true in the outside-access settings.
+6. **Try one sign-in.** Nothing before it checks the client id, the secret, or that a file exists.
+
+**Secrets:**
+
+- To change one, add a file with a new name, then `PUT` that name on the connection. Delete the old file once every copy uses the new one.
+- Never link one tenant's folder or files to another's. When a tenant is removed, delete its folder.
+- Back the files up separately: a database restore doesn't bring them back.
+
+**What each switch ends,** from the next request:
+
+| Switch | Who is signed out |
+|---|---|
+| Connection `enabled` false | Everyone who signed in through it. If it was `sso_only`, that company's people can use emailed codes again |
+| Connection `sso_only` true | Everyone at the company's domains who used an emailed code. Company sign-ins stay |
+| Customer company switched off | Everyone at its domains and everyone stored under it (below) |
+
+## Switching a customer company off
+
+**While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,** whoever invited them. People stored under that company are refused too, whatever their address.
+
+- **Removing a domain to let one person through lets others in as well:** everyone at that domain with a personal invitation and, **if registration is open, any new person there**. Change registration to approval or invite-only first. People stored under the company are still refused.
+- **Public mail domains:** if one such as `gmail.com` is accepted for a company, switching that company off cuts off everyone with such an address.
 
 ## Changing a key
 
@@ -51,6 +84,8 @@ Without `NAVA_PORTAL_DOMAIN`, `nava-core` has outside access off for everyone. W
 | `nava_mail_messages_total{result="dropped"}` rises | The queue is full. It is shared by all tenants, so others lose codes too: find the tenant in the log line `mail dropped: the queue is full` |
 | log `more mails today than the alert level` | Unusual volume. It stops nothing |
 | log `portal address named by a peer outside NAVA_TRUSTED_PROXIES` | The proxy's address is missing from the setting, or someone goes around the proxy |
+| log `the client secret of a company connection cannot be read` | The file is missing, empty or outside the tenant's folder. Nobody at that company can sign in |
+| log `company sign-in refused` | One company sign-in failed; `reason` says why ([list](../../../operator/support-portal.md#why-a-company-sign-in-was-refused)). The page never does |
 | `nava.portal.requests` with result `error` rises | `nava-core` can't check sessions. Users see 503 and stay signed in |
 
 No alert rule covers these yet.
@@ -63,10 +98,10 @@ No alert rule covers these yet.
 docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build
 ```
 
-The overlay adds a proxy and a mail catcher. A tenant's page is `http://<slug>.portal.localhost:18083/portal/`; the mails are at `http://localhost:18084`.
+The overlay adds a proxy and a mail catcher, and lets `nava-portal` reach the stand-in company. A tenant's page is `http://<slug>.portal.localhost:18083/portal/`; the mails are at `http://localhost:18084`.
 
 ## Turning it off
 
-- **One tenant:** the administrator sets `enabled` to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for switching a customer company or a sign-in method off and on.
-- **After a leak:** disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.
+- **One tenant:** the administrator sets `enabled` to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for a customer company, a sign-in method, and a connection's `enabled` and `sso_only`.
+- **After a suspected break-in, disable the affected people first.** Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.
 - **Everyone:** unset `NAVA_PORTAL_DOMAIN` on `nava-core` and stop `nava-portal`.

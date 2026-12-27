@@ -87,15 +87,15 @@ func readAddress(v string) (address, bool) {
 	return address{full: full, key: local + "@" + domain, domain: domain}, true
 }
 
-// newBrowser makes the random value that ties a code to the browser that asked
-// for it, and the hash the challenge row holds.
-func newBrowser() (string, [sha256.Size]byte) {
+// newToken makes a random value for a browser to hold, such as the one that
+// ties a code to the browser that asked for it, and the hash the database holds.
+func newToken() (string, [sha256.Size]byte) {
 	var raw [32]byte
 	_, _ = rand.Read(raw[:]) // crypto/rand.Read never fails
 	return strict.EncodeToString(raw[:]), sha256.Sum256(raw[:])
 }
 
-func browserHash(value string) ([sha256.Size]byte, bool) {
+func tokenHash(value string) ([sha256.Size]byte, bool) {
 	raw, err := strict.DecodeString(value)
 	if err != nil || len(raw) != 32 {
 		return [sha256.Size]byte{}, false

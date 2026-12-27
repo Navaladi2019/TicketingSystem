@@ -78,9 +78,9 @@ These come from RFC-053. Other records add their own, for example ADR-021 (TICK-
 | 2 | **The connection from the public entry point to `nava-core` is decided.** It carries every user's token. The Solution Architect decides it in an RFC, after O1 | TICK-1737. Waits for O1 |
 | 3 | Access by our support staff to tenant data is decided and built | TICK-40 |
 | 4 | Backups are designed and built, encrypted as in D17 | TICK-1732, then its plan |
-| 5 | Labels and checks work in all four databases (D11) | The plan for this record, created when it is accepted |
-| 6 | Staging exists, and a test shows no route from it to production (D9, D12) | The same plan. Waits for O1, and for O2 to know which kind of staging to build |
-| 7 | One restore has been practised (D15) | The same plan, after 4 and 5 |
+| 5 | Labels and checks work in all four databases (D11) | TICK-1792 (S106) |
+| 6 | Staging exists, and a test shows no route from it to production (D9, D12) | TICK-1793 (S107). Waits for O1, and for O2 to know which kind of staging to build |
+| 7 | One restore has been practised (D15) | TICK-1794 (S108), after 4 and 5 |
 | 8 | Two people hold the offline keys | TICK-1675 for the master keys, which unlock customers' stored secrets. Who holds the certificate and backup keys is O6 |
 
 ## Open questions
