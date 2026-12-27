@@ -314,7 +314,7 @@ func TestEnqueue(t *testing.T) {
 			}
 			r := outboxRow(t, e.super, tenant, id)
 			if r.tenant != tenant || r.kind != approval || r.targetKey != approval+":"+id.String() ||
-				r.targetSeq != 1 || r.causationID == nil || *r.causationID != origin || r.causationDepth != 3 ||
+				r.targetSeq != 0 || r.causationID == nil || *r.causationID != origin || r.causationDepth != 3 ||
 				r.traceContext != nil {
 				t.Errorf("%s: row %+v", p.role, r)
 			}
@@ -424,7 +424,7 @@ func TestCI10_DepthBeyondLimitWritesNothing(t *testing.T) {
 }
 
 // TestCI10_ConcurrentProducersConsecutiveTargetSeq: the record's row lock
-// orders producers, so target_seq follows commit order with no gap.
+// orders the saves, so target_seq follows commit order with no gap.
 func TestCI10_ConcurrentProducersConsecutiveTargetSeq(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
@@ -672,9 +672,9 @@ func tenantIsolation(t *testing.T, e env, pool *pgxpool.Pool) {
 }
 
 // EnqueueAtVersion (P3-10, D-3-6): the write pipeline has already bumped the
-// record's version in the transaction, so the row takes that version as its
-// target_seq and the version is not bumped again. A version the record does
-// not have writes nothing.
+// record's version in the transaction, and it is not bumped again. A start is
+// number 0 whatever the version (TICK-1345). A version the record does not have
+// writes nothing.
 func TestEnqueueAtVersion(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
@@ -697,8 +697,8 @@ func TestEnqueueAtVersion(t *testing.T) {
 	if v := version(t, e.super, tenant, record); v != 1 {
 		t.Fatalf("version %d after one write, want 1: EnqueueAtVersion bumped it", v)
 	}
-	if r := outboxRow(t, e.super, tenant, id); r.targetSeq != 1 || r.targetKey != approval+":"+id.String() {
-		t.Fatalf("row %+v, want target_seq 1 and its own target_key", r)
+	if r := outboxRow(t, e.super, tenant, id); r.targetSeq != 0 || r.targetKey != approval+":"+id.String() {
+		t.Fatalf("row %+v, want target_seq 0 and its own target_key", r)
 	}
 	if n := count(t, e.super, "SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2", tenant, id); n != 1 {
 		t.Fatalf("%d workflow_ref rows, want 1", n)

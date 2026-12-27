@@ -22,8 +22,7 @@ func (s sink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Event) e
 ```
 
 A start of `nava.interpreter` goes through `cascade.ClaimStart` and
-`outbox.EnqueueStart` instead (ADR-001 A5-6), which takes `target_seq` the
-same way.
+`outbox.EnqueueStart` instead (ADR-001 A5-6). Every start's `target_seq` is 0.
 
 ## Seal start rows: EnqueueSeal (PLAN-005 C5, ADR-001 A6.3)
 
@@ -74,10 +73,11 @@ flowchart TD
   C -->|0 rows| X3[ErrRecordNotFound]
   C -->|other version| X5[ErrVersionMismatch]
   C --> D{target}
-  D -->|start| E["target_key = kind:own id"]
-  D -->|signal| F["newest open workflow_ref (record, kind)"]
+  D -->|start| E["target_key = kind:own id, target_seq = 0"]
+  D -->|signal| F["newest open workflow_ref (record, kind), locked"]
   F -->|none| X4[ErrNoOpenWorkflow]
-  F --> G["target_key = kind:start outbox id"]
+  F --> S["UPDATE workflow_ref SET signal_seq = greatest(signal_seq + 1, version)"]
+  S --> G["target_key = kind:start outbox id, target_seq = signal_seq"]
   E --> H["INSERT outbox … ON CONFLICT (tenant_id, dedupe_key) DO NOTHING"]
   G --> H
   H -->|conflict| R1
@@ -92,10 +92,34 @@ flowchart TD
 | `id` | UUIDv7 |
 | `kind` | the Temporal name the relay dispatches to: workflow type (start) or signal name (signal) |
 | `target_key` | `<workflow kind>:<start row id>`; a start row's ends in its own id |
-| `target_seq` | the record's `version` as the caller's write left it; the pipeline's `UPDATE` holds the row lock, so writes on one record get consecutive values in commit order, and rows of one write share one |
+| `target_seq` | a start: 0. A signal: the run's next `workflow_ref.signal_seq`, at least the record's `version` ([Signal numbers](#signal-numbers)) |
 | `causation_id`, `causation_depth` | `Entry.Causation`; NULL origin only at depth 0 |
 | `payload` | references only: an object whose keys match `^[a-z][a-z0-9_]{0,31}$` and whose values are canonical UUID strings or arrays of them (`outbox_payload_check`) |
 | `trace_context` | the caller span's W3C `traceparent`, or NULL; never `tracestate` or baggage |
+
+## Signal numbers
+
+ADR-012 D11, which amends ADR-001 A.2 (TICK-1345). `workflow_ref.signal_seq`
+is the number of the last signal booked for the run.
+
+- **Taking a number:** one `UPDATE … RETURNING signal_seq` on the run's open
+  row (`signalSeqSQL`). The row stays locked until the transaction ends, so
+  numbers follow commit order. No open row is `ErrNoOpenWorkflow`.
+- **Producer with a record** (every one today): `greatest(signal_seq + 1,
+  records.version)`. The version part is for the deploy, when an old service
+  still numbers signals with the version and leaves the counter alone. It stays
+  until D-13-3's condition holds.
+- **Producer without a record** (S38's AI producers): `signal_seq + 1`. It locks
+  only the `workflow_ref`, so the record keeps its version and a user's save
+  gets no 412.
+- **Lock order:** the record's row first, then `workflow_ref` rows in ascending
+  id. Never the other way round.
+- **Gaps are fine:** the relay waits only for lower numbers that are pending.
+- **No repeats:** for interpreter runs the unique index
+  `outbox_interpreter_target_seq` refuses one
+  ([platform-tables.md](../data/platform-tables.md#signal-numbers)).
+- **Not covered:** audit seal, date sweep, field-index and schema-backfill rows
+  have no `workflow_ref` and keep their own numbers.
 
 ## Notes
 

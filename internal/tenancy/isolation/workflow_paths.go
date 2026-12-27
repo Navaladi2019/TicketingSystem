@@ -18,6 +18,8 @@ const (
 	SharedSignal         = "0d000000-0000-4000-8000-0000000009d6"
 	// refA1 is tenant A's seeded workflow_ref (outbox row a1).
 	refA1 = "0a000000-0000-4000-8000-0000000001a1"
+	// refB1 is tenant B's seeded workflow_ref (outbox row b1).
+	refB1 = "0b000000-0000-4000-8000-0000000001b1"
 	// entityTypeA1 is tenant A's seeded ticket type.
 	entityTypeA1 = "0a000000-0000-4000-8000-0000000006a1"
 )
@@ -89,6 +91,13 @@ func workflowPaths() []Path {
 			"SELECT tenant_id FROM workflow_ref WHERE record_changed_signal_id = $1", SharedSignal),
 		sql("workflow_ref: clear tenant B's waiting state", "nava_worker", Denied,
 			"UPDATE workflow_ref SET record_changed_signal_id = NULL WHERE tenant_id = $1", TenantB),
+		// TICK-1345 (CI-17): the signal counter, which both producer roles move.
+		sql("workflow_ref: move tenant B's signal numbers", "nava_app", Denied,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: move tenant B's signal numbers as the worker", "nava_worker", Denied,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: take a number on tenant B's run by its id", "nava_app", OwnRowsOnly,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE outbox_id = $1 AND closed_at IS NULL RETURNING tenant_id", refB1),
 
 		// The composite foreign key holds the tenant: tenant A cannot claim a
 		// start of tenant B's definition on its own record.

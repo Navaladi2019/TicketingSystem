@@ -50,6 +50,7 @@ erDiagram
         text kind
         timestamptz created_at
         timestamptz closed_at
+        bigint signal_seq "number of the last signal booked (TICK-1345)"
     }
     idempotency_keys {
         uuid tenant_id PK
@@ -80,7 +81,7 @@ With no tenant set, or an empty one, they match no row.
 | `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
-| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker) | `workflow_ref_purge_select`, `workflow_ref_purge` |
+| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker), `workflow_ref_update_app` (app, `signal_seq` only, TICK-1345) | `workflow_ref_purge_select`, `workflow_ref_purge` |
 | `tenant_admin_group` | `tenant_admin_group_select` (app, worker, nava_groupsync) | `tenant_admin_group_insert` (onboard, provisioning tenant only); `tenant_admin_group_select_onboard` (onboard, own provisioning tenant, `tenant_id` column only: `Activate` refuses a tenant without the row, TICK-373); onboarding also inserts the admins `groups` row under `groups_insert_onboard` and reads it back under `groups_select_onboard` |
 | `idempotency_keys` | `idempotency_select`, `idempotency_insert`, `idempotency_update` (app) | `idempotency_purge_select`, `idempotency_purge` |
 
@@ -284,6 +285,28 @@ tenant = tenant 5 (0.3% of rows).
  Planning Time: 0.739 ms
  Execution Time: 0.119 ms
 ```
+
+## Signal numbers
+
+TICK-1345: ADR-012 D11, and ADR-021 "Saving workflow positions". How producers
+use the counter is in
+[outbox-producer.md](../architecture/outbox-producer.md#signal-numbers).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227033000_workflow_ref_signal_seq.sql` | Adds `workflow_ref.signal_seq`, seeds every open run with its record's `version`, adds `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `records`, then `workflow_ref`, until the seed commits; `lock_timeout` 5 s |
+| `20261227033100_outbox_interpreter_target_seq.sql` | Counts repeated numbers and stops if there are any, then builds the unique index | `ACCESS EXCLUSIVE` on `outbox` for the count; the build is `CONCURRENTLY` |
+
+**Evidence** (`scratch/tick-1345/explain.sql`): PostgreSQL 16.10 in Docker on a
+shared 16-CPU laptop, one tenant with 100,000 runs and one with 1,000, 303,000
+outbox rows, as `nava_app` under RLS. Times are left out: the host was busy.
+
+- **Taking a number** is an index scan on `workflow_ref_record`: 4 buffers to
+  find the row, 424 bytes of WAL. No new index is needed for it.
+- **`outbox_interpreter_target_seq`** takes 136 bytes a row (39 MB, against 70 MB
+  for the table). It adds 210 bytes of WAL to a signal's insert, from 700 to
+  911 (+30%). Only rows aimed at an interpreter run pay it, and purge bounds
+  its size. It is there to refuse a repeat, not for reads.
 
 ## Entity types and versions (P3-02)
 
