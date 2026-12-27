@@ -1,0 +1,7 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+U8 token lifetime exp-iat = 300 s, sid=None
+OK 401 token with OLD secret right after rotation
+OK 200 token with NEW secret
+OK 200 GET /organizations?max=1  [U8 OLD token still accepted by admin API]
+
+== u8: 4 lines, 0 unexpected

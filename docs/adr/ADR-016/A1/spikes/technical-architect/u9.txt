@@ -1,0 +1,11 @@
+nava-onboarding roles now: ['create-client', 'manage-identity-providers', 'manage-organizations', 'manage-users', 'view-clients']
+OK 403 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/role-mappings/clients/988a260e-cbb9-414b-84be-3fef1cee4602  [U9 map manage-realm (not held)]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/role-mappings/clients/988a260e-cbb9-414b-84be-3fef1cee4602  [U9 map realm-admin]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/role-mappings/clients/988a260e-cbb9-414b-84be-3fef1cee4602  [U9 map impersonation]  {"error":"HTTP 403 Forbidden"}
+OK 403 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/impersonation  [U9 impersonate]  {"error":"HTTP 403 Forbidden"}
+204 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/role-mappings/realm  [U9 map realm role tenant-admin]
+204 POST /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/role-mappings/clients/988a260e-cbb9-414b-84be-3fef1cee4602  [U9 map HELD admin role manage-users to alice]
+OK 204 PUT /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/reset-password  [R2 reset-password (expected to SUCCEED)]
+200 GET /users/5b8c29e6-1ae8-419c-b964-167a0ed0dc57/credentials  [R2 credentials list]
+
+== u9: 8 lines, 0 unexpected
