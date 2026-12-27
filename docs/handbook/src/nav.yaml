@@ -474,6 +474,9 @@
         label: "ADR-029 Support access with the customer's approval"
       - page: adr/adr-030.md
         label: "ADR-030 Notifications as a separate product"
+        children:
+          - page: adr/adr-030-e1.md
+            label: "E1: keys, shared texts and the sending cap"
     - page: stories/index.md
       label: "Stories"
       children:
