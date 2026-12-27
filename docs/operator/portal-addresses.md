@@ -7,10 +7,11 @@ domain, for example `acme.portal.example.com`. It is off until you set these on 
 |---|---|---|
 | `NAVA_PORTAL_DOMAIN` | to turn it on | The parent DNS name, for example `portal.example.com`. Empty: no portal addresses, no outside access. |
 | `NAVA_PORTAL_SESSION_KEY` | with the domain | 32 random bytes as base64 (`openssl rand -base64 32`). The same value in `nava-core` and `nava-portal`. A secret. |
+| `NAVA_PORTAL_CODE_KEY` | with the domain | 32 random bytes as base64, not the session key. The same value in `nava-core` and `nava-portal`. A secret. |
 | `NAVA_TRUSTED_PROXIES` | with the domain | The networks your reverse proxies call from, as CIDR, comma-separated. `/0` is refused. |
 | `NAVA_PORTAL_ORIGIN_SCHEME`, `NAVA_PORTAL_ORIGIN_PORT` | development only | What the browser shows when it is not `https` on 443. |
 
-With a domain and a missing or malformed value, `nava-core` does not start. The error names
+With a domain and a missing or malformed value, or one key used for both, `nava-core` does not start. The error names
 the variable, never its value.
 
 ## What the reverse proxy must do
@@ -31,11 +32,13 @@ the variable, never its value.
 | Requests with one session cookie | 10 a second, burst 20 | 429 |
 | New tickets by one outside user | 10 in any hour | 429, nothing written |
 
-## Changing the key
+## Changing the session key
 
 A new `NAVA_PORTAL_SESSION_KEY` signs every outside user out. Set it in both services at the
 same time. Do it at once if the key may have leaked: a cookie also needs a session secret that
 only its browser holds, so the key alone opens no session.
+
+What changing `NAVA_PORTAL_CODE_KEY` does: [support-portal.md](support-portal.md#3-the-two-keys).
 
 ## Watching it
 

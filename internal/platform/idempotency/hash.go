@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"hash"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -79,6 +80,12 @@ const (
 // The operator onboarding handler (T21) calls this with its own request.
 func RequestHash(method, path string, body []byte) []byte {
 	h := sha256.New()
+	writeHashInput(h, method, path, body)
+	return h.Sum(nil)
+}
+
+// writeHashInput writes to h what RequestHash describes.
+func writeHashInput(h hash.Hash, method, path string, body []byte) {
 	field := func(b []byte) {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(b)))
@@ -90,7 +97,6 @@ func RequestHash(method, path string, body []byte) []byte {
 	kind, canon := canonicalBody(body)
 	field([]byte{kind})
 	field(canon)
-	return h.Sum(nil)
 }
 
 func canonicalBody(body []byte) (byte, []byte) {

@@ -1,8 +1,8 @@
 // Command nava-portal is the sign-in service of outside users (ADR-017 D4): it
 // serves /portal on every tenant's support address, emails codes, signs people
-// in through their own company and starts sessions. It connects as nava_portal, which cannot read a ticket, and it is
-// the only process with NAVA_PORTAL_CODE_KEY. nava-core serves the rest of the
-// address (/api/v1) and checks the sessions.
+// in through their own company and starts sessions. It connects as nava_portal,
+// which cannot read a ticket. nava-core serves the rest of the address
+// (/api/v1), checks the sessions, and holds the same two keys.
 //
 // The listener is only for the reverse proxy (NAVA_TRUSTED_PROXIES). The admin
 // listener serves /metrics, /healthz and /readyz.

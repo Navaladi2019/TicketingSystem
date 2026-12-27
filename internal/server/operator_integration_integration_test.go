@@ -183,6 +183,10 @@ func TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant(t *testing.
 	if len(es) != 1 || !strings.Contains(es[0].Detail, a.id.String()) || strings.Contains(es[0].Detail, "one-time-secret") {
 		t.Errorf("audit entries = %+v, want one naming the tenant and no secret", es)
 	}
+	if n := v.count(t, `SELECT (SELECT count(*) FROM embedding_client_registry r WHERE r::text LIKE '%one-time-secret%') +
+		(SELECT count(*) FROM idempotency_keys k WHERE strpos(k::text, encode('one-time-secret', 'hex')) > 0)`); n != 0 {
+		t.Errorf("%d rows of the registry or the idempotency store hold the secret, want 0", n)
+	}
 }
 
 // covers: registerEmbeddingClient 201
