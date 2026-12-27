@@ -85,7 +85,6 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
   /** How long a WebKit page load may wait for its HTML response before it is opened again (guards/stall.ts). */
   stallMs: [STALL_MS, { option: true }],
   guard: async ({ browser, browserName, stallMs }, use, info) => {
-    const title = info.titlePath.slice(1).join(" › ")
     const dir = info.outputPath("har")
     mkdirSync(dir, { recursive: true })
     const harPath = join(dir, "run.har")
@@ -178,7 +177,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
       if (browserName !== "webkit") return
       retryStalledLoads(p, {
         stallMs,
-        test: title,
+        test: info.titlePath.slice(1).join(" › "),
         abandoned,
         log: (line) => {
           stalls.push(line)
@@ -237,7 +236,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     if (open.size > 0) unchecked.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
-    await closeContext(context, title, problems) // writes the HAR
+    await closeContext(context, info, problems) // writes the HAR
     // Everything sent and received is judged after the close: a call the page made during the last check ends there.
     await Promise.all(bodyReads) // closing ends every read that was still open, so each one is now a text or unchecked
     for (const b of bodies) for (const v of variants()) if (b.text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${b.where}`)
