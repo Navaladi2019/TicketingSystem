@@ -1199,9 +1199,25 @@ runs in 2026-11), so that choice no longer holds.
 - `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
   and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
   BuildKit it was made with until it is removed.
-- Dockerfiles name their base images by source, tag and digest. They
-  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
+- Dockerfiles name their base images by first source, tag and digest, and buildx
+  pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
   that names Docker Hub or another digest for an image in the table.
+- **Second source for base images (TICK-1854).** ECR Public limits downloads per IP
+  address, and GitHub's runners share theirs. On 2026-12-26 and 27 it answered
+  `toomanyrequests: Data limit exceeded` to every try of several runs. So when
+  a registry refuses, `make image-ci` moves all the base images it serves to their next
+  source in `docs/pins.md` and builds again at once
+  (`scripts/ci/base-sources.sh`). This also covers a layer refused in the middle
+  of the bake. A buildx named context replaces the `FROM` ref, by the same
+  digest, so the Dockerfiles don't change and other bytes fail the build. The
+  step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
+  When both refuse, the error names both. Docker Hub isn't asked while ECR Public
+  answers. `make prebuilt-publish`, `make image` and the acceptance kits'
+  `fresh-stack.sh` still use the first source only: `docker compose build` can't
+  replace a `FROM` ref from the command line.
+- `make image-ci` always builds `nava-worker-interptest`, also with the real
+  Dockerfiles, because `docker compose up --build` in the interpreter cases would
+  ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
 - **Base image refusals.** A bake asks for all its base images in the same instant,
   and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
   (run 49925044236). So `make image-ci` first runs
@@ -1236,7 +1252,8 @@ persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` (except
 PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
-covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`.
+covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`, and
+`base_image_sources_test.go` next to it the second source.
 
 ### Story branches (TICK-322)
 
