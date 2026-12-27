@@ -18,3 +18,7 @@
 DROP INDEX CONCURRENTLY IF EXISTS outbox_retrying_created;
 CREATE INDEX CONCURRENTLY IF NOT EXISTS outbox_retrying_created ON outbox (created_at)
     WHERE dispatched_at IS NULL AND dead_at IS NULL AND attempts >= 2;
+
+-- +goose Down
+
+DROP INDEX CONCURRENTLY IF EXISTS outbox_retrying_created;
