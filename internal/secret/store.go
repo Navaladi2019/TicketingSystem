@@ -55,7 +55,7 @@ SELECT current_setting('transaction_isolation'), (SELECT version FROM s), (SELEC
 
 	deleteWrapsSQL  = `DELETE FROM tenant_secret_key WHERE tenant_id = $1 AND secret_id = $2`
 	deleteSecretSQL = `DELETE FROM tenant_secret WHERE tenant_id = $1 AND id = $2`
-	updateSecretSQL = `UPDATE tenant_secret SET ciphertext = $3, version = $4, replaced_at = now() WHERE tenant_id = $1 AND id = $2`
+	updateSecretSQL = `UPDATE tenant_secret SET ciphertext = $3, version = $4, replaced_at = now() WHERE tenant_id = $1 AND id = $2` //nolint:gosec // G101: a statement with parameters, not a credential
 
 	loadSQL = `SELECT s.id, s.version, s.ciphertext, k.kek_id, k.wrapped_dek
 FROM tenant_secret s

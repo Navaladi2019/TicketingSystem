@@ -190,7 +190,7 @@ func parsePair(s string) (secret.Pair, error) {
 }
 
 // kekID is the form tenant_secret_key_kek_id_check accepts.
-var kekID = regexp.MustCompile(`^(inbound|outbound):[a-z0-9]+:s[0-9]+:[0-9a-f]{32}$`) //nolint:gochecknoglobals // compiled once, read-only
+var kekID = regexp.MustCompile(`^(inbound|outbound):[a-z0-9]+:s[0-9]+:[0-9a-f]{32}$`)
 
 func pairOf(kekID string) secret.Pair {
 	pair, _, _ := strings.Cut(kekID, ":")
