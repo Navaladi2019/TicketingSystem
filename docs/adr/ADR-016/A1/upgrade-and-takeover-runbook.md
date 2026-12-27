@@ -2,7 +2,7 @@
 
 Part of [ADR-016-A1](../../ADR-016-A1-operator-service-least-access.md) (**ACCEPTED**, 2026-12-27). The Technical Lead plans TICK-1731 from this file. Nothing here is built yet.
 
-> **Corrected by [erratum E1](../../ADR-016-E1-a1-delete-the-retired-account.md)** (PROPOSED, 2026-12-27). Step 6, part 1 now deletes `nava-platform`; without that, steps 7 and 8 could never pass. The expected-items file also lists our own clients' addresses, and the check's limits are stated.
+> **Corrected by [erratum E1](../../ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). Step 6, part 1 now deletes `nava-platform`; without that, steps 7 and 8 could never pass. The expected-items file also lists our own clients' addresses, and the check's limits are stated.
 
 - **Tenant** = one customer. **IdP** = a tenant's own company login. **Realm** = a separate set of accounts in Keycloak, our sign-in system: `nava` for customers, `nava-operators` for our staff. **Adapter** = our code that talks to Keycloak. **Realm file** = the realm settings we ship.
 - **`nava-onboard`** = the service our staff use; **`nava-directory`** = the new program that holds the one remaining Keycloak secret. Names with an underscore (`nava_app`, `nava_drift`) are database roles. **`nava-onboarding`**, **`nava-platform`** = the two Keycloak accounts of today.

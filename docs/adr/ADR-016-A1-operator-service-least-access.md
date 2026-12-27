@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 **Status: ACCEPTED, 2026-12-27**, by the Solution Architect, after the comprehension check. Postgres approved. The Technical Architect and Security approved on condition that their texts go in; they are in, and the CTO checked them. No tie-break was needed. Nothing is built yet.
 
-> **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (PROPOSED, 2026-12-27). A1-6 and A1-9: step 6 of the upgrade also deletes `nava-platform`, or the drift check never passes. A1-7: `reconcile-auditors` uses Keycloak's administrator, typed in. The drift check covers only the realm `nava`. How a new installation is rated. Which account ADR-022's delete job uses. New tests CI-A12 to CI-A14, and one more risk.
+> **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). A1-6 and A1-9: step 6 of the upgrade also deletes `nava-platform`, or the drift check never passes. A1-7: `reconcile-auditors` uses Keycloak's administrator, typed in. The drift check covers only the realm `nava`. How a new installation is rated. Which account ADR-022's delete job uses. New tests CI-A12 to CI-A14, and one more risk.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: I1 (customers walled off) and I3 (least rights) get stronger, the others hold ("Invariants", below).
 

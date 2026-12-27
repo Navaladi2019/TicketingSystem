@@ -28,7 +28,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-022-A2](ADR-022-A2-delete-in-the-notification-product.md)** (ACCEPTED, 2026-12-26). D9: a new step 2b deletes the tenant in the notification product, with the legal hold read directly before it. D13: the last transaction and the report cover that deletion. Applies once that product ([ADR-030](ADR-030-notification-product.md)) is connected.
 
-> **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (PROPOSED, 2026-12-27). D11: the Keycloak step signs in as Keycloak's administrator. The person who runs the job types the password; it isn't stored. The job signs in once before its first delete, and again when that step starts.
+> **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). D11: the Keycloak step signs in as Keycloak's administrator. The person who runs the job types the password; it isn't stored. The job signs in once before its first delete, and again when that step starts.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 

@@ -24,18 +24,18 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-27</span> <span class="src">ADR-016-E1 · issue TICK-1869 · corrects ADR-016-A1 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-27</span> <span class="src">ADR-016-E1 · issue TICK-1869 · corrects ADR-016-A1 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
 <h1>The upgrade also deletes the old account</h1>
 <blockquote><strong>The decision.</strong> When we upgrade an existing installation, we switch off an old account in our sign-in system. We now also delete it. Otherwise the check at the end of the upgrade reports it every time, and the upgrade never finishes.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>An upgrade that makes our staff service safer must be able to finish.</td></tr>
+<tr><td><strong>Goal</strong></td><td>Our staff use an internal service to manage customers. An upgrade takes away its master passwords, so that a break-in there no longer opens every customer’s data. That upgrade must be able to finish.</td></tr>
 <tr><td><strong>Today</strong></td><td>Nothing is built yet; we found this in the written guide. The upgrade moves work away from an old account in our sign-in system, the program that checks who people are. The guide switches that account off and leaves it there. At the end, a check looks for accounts that shouldn’t be there, because an attacker could have left one. It would find our own old account.</td></tr>
-<tr><td><strong>What’s new</strong></td><td>One more step deletes the old account. We tried it on the version of the sign-in system that we use: the account and all its rights were gone. We also answer five questions that came up in planning, such as which password the job that deletes a departed customer uses (section 3).</td></tr>
+<tr><td><strong>What’s new</strong></td><td>One more step deletes the old account. We tried it on the version of the sign-in system that we use: the account and all its rights, such as resetting a customer’s password, were gone. We also answer five questions that came up in planning, such as which password the job that deletes a departed customer uses (section 3).</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Whoever runs an upgrade:</strong> one more command. <strong>Whoever deletes a departed customer:</strong> they type the sign-in system’s administrator password. <strong>Customers</strong> notice nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>After the deletion there is no way back to the old version. A problem must then be fixed in the new one. And the job that deletes a customer runs with a very powerful password. A person types it each time. The job keeps it in memory while it runs, which can be long, and it is never saved.</td></tr>
+<tr><td><strong>Risks</strong></td><td>After the deletion there is no way back to the old version. If a later step fails, whoever runs the upgrade repairs the cause and repeats that step. And the job that deletes a customer runs with a very powerful password. A person types it each time. The job remembers it only while it runs, which has no time limit, and never saves it.</td></tr>
 <tr><td><strong>How we’ll know it worked</strong></td><td>While we build it, a test runs the whole upgrade and looks after each step whether the account is still there. At the end, the check passes and names nothing.</td></tr>
 </table>
 
