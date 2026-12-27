@@ -189,6 +189,10 @@ func (i *Issuer) Sign(r SignRequest) error {
 	if tmpl.NotAfter.After(caCert.NotAfter) {
 		return fmt.Errorf("the certificate would outlive its CA, which expires on %s: create a new CA", caCert.NotAfter.Format(time.DateOnly))
 	}
+	logPath := filepath.Join(r.CADir, IssuedFile)
+	if err := checkLog(logPath, serialText(caCert.SerialNumber)); err != nil {
+		return fmt.Errorf("nothing was signed, because %s can't be used: %w", IssuedFile, err)
+	}
 	if err := checkPassphrase(r.Passphrase); err != nil {
 		return err
 	}
@@ -204,7 +208,7 @@ func (i *Issuer) Sign(r SignRequest) error {
 		return err
 	}
 	line := issuedLine{Time: now, Serial: serialText(tmpl.SerialNumber), Name: name, Expires: tmpl.NotAfter, By: by}
-	if err := appendLine(i.OpenLog, filepath.Join(r.CADir, IssuedFile), line); err != nil {
+	if err := appendLine(i.OpenLog, logPath, line); err != nil {
 		out.discard()
 		return fmt.Errorf("nothing was signed, because %s can't be written: %w", IssuedFile, err)
 	}

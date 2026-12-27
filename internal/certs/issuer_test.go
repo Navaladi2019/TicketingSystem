@@ -519,6 +519,43 @@ func TestNothingIsSignedWhenTheLogFails(t *testing.T) {
 	}
 }
 
+// An emptied or foreign log would hide who holds the key and what was signed.
+func TestSignRefusesALogThatIsNotThisCAs(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	b.newCA(t, KindServer)
+	r := b.signing(t, serverName)
+	other := newBench(t)
+	other.newCA(t, KindServer) // the same kind, pod and environment, but another CA
+	path := b.path("ca/issued.log")
+	issued, err := logLine(issuedLine{Time: testNow(), Serial: "1", Name: serverName, By: "Ann"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := readFile(t, path)
+	for name, log := range map[string][]byte{
+		"empty":                    nil,
+		"only a line break":        []byte("\n"),
+		"not JSON":                 []byte("hello\n"),
+		"another CA's":             readFile(t, other.path("ca/issued.log")),
+		"without its first line":   issued,
+		"its first line moved":     append(bytes.Clone(issued), own...),
+		"its first line cut short": own[:len(own)/2],
+	} {
+		writeFile(t, path, log)
+		if err := b.Sign(r); err == nil || !strings.Contains(err.Error(), "nothing was signed") {
+			t.Errorf("%s: error %v", name, err)
+		}
+		if _, err := os.Stat(r.OutFile); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: a certificate was written (%v)", name, err)
+			_ = os.Remove(r.OutFile)
+		}
+		if !bytes.Equal(readFile(t, path), log) {
+			t.Errorf("%s: the log was changed", name)
+		}
+	}
+}
+
 // The line must be on disk before the certificate exists, not only in the end.
 func TestTheLogLineIsSyncedBeforeTheCertificateIsWritten(t *testing.T) {
 	t.Parallel()
@@ -623,7 +660,14 @@ func TestSignRefusesACAFolderThatWasTamperedWith(t *testing.T) {
 
 	other := mustAuthority(t, KindServer, "production", "pod1")
 	writeFile(t, b.path("ca/ca.pem"), certificateFile("", other.cert).data)
+	log := readFile(t, b.path("ca/issued.log"))
+	otherLog, err := logLine(authorityLine{Serial: serialText(other.cert.SerialNumber)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, b.path("ca/issued.log"), otherLog) // so that only the key gives it away
 	b.refused(t, b.Sign(r), "don't belong together")
+	writeFile(t, b.path("ca/issued.log"), log)
 
 	block, _ := pem.Decode(original)
 	block.Bytes = bytes.Replace(block.Bytes, []byte("nava server CA pod1"), []byte("nava server CA pod2"), 2)

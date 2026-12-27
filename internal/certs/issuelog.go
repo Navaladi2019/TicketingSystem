@@ -1,6 +1,7 @@
 package certs
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,6 +54,26 @@ func OpenLog(path string) (LogFile, error) {
 		return nil, errors.Join(err, f.Close())
 	}
 	return f, nil
+}
+
+// checkLog refuses a log whose first line isn't about the CA with this serial
+// number. An emptied or foreign log would hide who holds the key and what was
+// signed.
+func checkLog(path, serial string) (err error) {
+	f, err := os.Open(path) //nolint:gosec // G304: issued.log in the CA folder that the operator names
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	first, err := bufio.NewReader(f).ReadBytes('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	var line authorityLine
+	if json.Unmarshal(first, &line) != nil || line.Serial != serial {
+		return errors.New("its first line isn't about this CA: restore the file")
+	}
+	return nil
 }
 
 // endLastLine closes a line that a full disk or a crash cut short, so that the

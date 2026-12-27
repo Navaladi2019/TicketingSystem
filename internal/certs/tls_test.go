@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"net"
 	"net/url"
 	"slices"
@@ -211,6 +212,64 @@ func TestServerCertificateIsAcceptedOnlyForItsOwnNameAndCA(t *testing.T) {
 				t.Fatalf("refused for another reason: %v", err)
 			}
 		})
+	}
+}
+
+// A thief of pod1's CA key may also sign a CA of their own with it, to get rid
+// of the limits. (Written by the security review of PR #1502.)
+func TestForgedIntermediateCAIsRefused(t *testing.T) {
+	t.Parallel()
+	pod1 := mustAuthority(t, KindServer, "production", "pod1")
+	pod2 := mustAuthority(t, KindServer, "production", "pod2")
+	for _, victim := range []*authority{pod1, pod2} {
+		for _, sameKey := range []bool{true, false} {
+			for _, sameSubject := range []bool{true, false} {
+				key, subject := pod1.key, victim.cert.Subject
+				if !sameKey {
+					key = p256(t)
+				}
+				if !sameSubject {
+					subject = pkix.Name{CommonName: "evil"}
+				}
+				t.Run(fmt.Sprintf("client trusts %s, same key %v, same subject %v", victim.scope.pod, sameKey, sameSubject), func(t *testing.T) {
+					t.Parallel()
+					serial, err := newSerial()
+					if err != nil {
+						t.Fatal(err)
+					}
+					forged, err := createCertificate(&x509.Certificate{
+						SerialNumber: serial, Subject: subject,
+						NotBefore: testNow().Add(-time.Hour), NotAfter: testNow().Add(48 * time.Hour),
+						IsCA: true, BasicConstraintsValid: true, MaxPathLen: -1, KeyUsage: x509.KeyUsageCertSign,
+					}, pod1.cert, &key.PublicKey, pod1.key)
+					if err != nil {
+						t.Fatal(err)
+					}
+					issue := func(change func(*x509.Certificate)) tls.Certificate {
+						cert := signDirectly(t, &authority{cert: forged, key: key}, change)
+						cert.Certificate = append(cert.Certificate, forged.Raw)
+						return cert
+					}
+					if presentClient(t, issue(func(c *x509.Certificate) {
+						c.Subject = pkix.Name{CommonName: "nava-core"}
+						c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+					}), victim.cert) == nil {
+						t.Error("a client certificate was accepted")
+					}
+					for _, name := range []string{"pg.pod1.production.internal", "pg.pod2.production.internal"} {
+						if victim == pod1 && sameKey && sameSubject && name == "pg.pod1.production.internal" {
+							continue // the same as signing with the stolen key itself, for its own pod
+						}
+						if dialServer(t, issue(func(c *x509.Certificate) {
+							c.DNSNames = []string{name}
+							c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+						}), victim.cert, name) == nil {
+							t.Errorf("a server certificate for %s was accepted", name)
+						}
+					}
+				})
+			}
+		}
 	}
 }
 

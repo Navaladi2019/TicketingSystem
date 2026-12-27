@@ -169,13 +169,14 @@ func newFlags(name string) *flag.FlagSet {
 }
 
 // parse reads the flags and checks that the required ones have a value. It
-// never repeats a stray argument: someone may have typed the passphrase there.
+// never repeats what was typed, nor the flag package's error, which does:
+// someone may have typed the passphrase there.
 func parse(fs *flag.FlagSet, args []string, positional int, required ...string) error {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return err
 		}
-		return fmt.Errorf("%w: %s: %w", errUsage, fs.Name(), err)
+		return fmt.Errorf("%w: %s has an unknown flag, or a flag without a valid value", errUsage, fs.Name())
 	}
 	if fs.NArg() != positional {
 		return fmt.Errorf("%w: %s takes %d arguments besides its flags, not %d", errUsage, fs.Name(), positional, fs.NArg())
@@ -189,7 +190,8 @@ func parse(fs *flag.FlagSet, args []string, positional int, required ...string) 
 }
 
 // readPassphrase reads a file, or standard input for "-", and drops one final
-// line break.
+// line break. Its error leaves out the path: someone may have typed the
+// passphrase itself there.
 func readPassphrase(path string, stdin io.Reader) (string, error) {
 	var b []byte
 	var err error
@@ -199,6 +201,10 @@ func readPassphrase(path string, stdin io.Reader) (string, error) {
 		b, err = os.ReadFile(path) //nolint:gosec // G304: the operator names the passphrase file
 	}
 	if err != nil {
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
 		return "", fmt.Errorf("read passphrase: %w", err)
 	}
 	text, ended := strings.CutSuffix(string(b), "\n")

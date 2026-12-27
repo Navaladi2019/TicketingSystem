@@ -102,11 +102,38 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// Someone may type the passphrase as an argument by mistake.
-func TestAStrayArgumentIsNotRepeated(t *testing.T) {
+// Someone may type the passphrase in the wrong place by mistake.
+func TestAMistypedPassphraseIsNotRepeated(t *testing.T) {
 	t.Parallel()
-	code, stdout, stderr := runCLI("", "dev", "--out", t.TempDir(), passphrase)
-	if code != 2 || strings.Contains(stdout+stderr, passphrase) {
-		t.Errorf("exit code %d: %s%s", code, stdout, stderr)
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	ca := []string{"ca", "new", "--kind", "server", "--env", "dev", "--pod", "pod1", "--out", at("ca"), "--passphrase-file"}
+	sign := []string{"sign", "--ca", at("ca"), "--csr", at("x.csr"), "--out", at("x.pem"), "--by", "Ann", "--confirm", "x", "--passphrase-file"}
+	for _, tc := range []struct {
+		test string
+		args []string
+		code int
+		want string // the cause, which the operator still needs
+	}{
+		{"as an extra argument", []string{"dev", "--out", dir, passphrase}, 2, "takes 0 arguments"},
+		{"as the command", []string{passphrase}, 2, "unknown or missing command"},
+		{"as the passphrase file of ca new", append(ca, passphrase), 1, "read passphrase: "},
+		{"as the passphrase file of sign", append(sign, passphrase), 1, "read passphrase: "},
+		{"as the value of a switch", []string{"dev", "--out", dir, "--force=" + passphrase}, 2, "flag"},
+		{"as a flag", []string{"dev", "--out", dir, "--" + passphrase}, 2, "flag"},
+		{"as a flag with a value", []string{"dev", "--out", dir, "--" + passphrase + "=x"}, 2, "flag"},
+		{"as a malformed flag", []string{"dev", "--out", dir, "---" + passphrase}, 2, "flag"},
+	} {
+		t.Run(tc.test, func(t *testing.T) {
+			t.Parallel()
+			code, stdout, stderr := runCLI("", tc.args...)
+			if strings.Contains(stdout+stderr, passphrase) {
+				t.Errorf("the passphrase was printed: %s%s", stdout, stderr)
+			}
+			first, _, _ := strings.Cut(stderr, "\n")
+			if code != tc.code || !strings.Contains(first, tc.want) {
+				t.Errorf("exit code %d, want %d; %q doesn't mention %q", code, tc.code, first, tc.want)
+			}
+		})
 	}
 }
