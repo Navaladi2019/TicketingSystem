@@ -18,6 +18,8 @@ owner: Technical Lead
 > **Order, 2026-12-25 ([PLAN-024](plan-adr-024.md), D-24-1):** the run view (S89, TICK-1677) goes between S80 and S81, after the secret store (S85, TICK-1661, PLAN-023). Whichever of S89 and S81 comes second joins the two up (D-24-5).
 
 > **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): S80 started that day, in S72's place, beside S36 and S85. S81 and S82 follow once S80 is merged. This replaces the order in D-19-3 and in the note above.
+>
+> **Order, 2026-12-27, second change** ([PLAN-024](plan-adr-024.md), D-24-12): S80 pauses after TICK-1644 until S36 is merged. S81 waits for S80, S90 and S89; S82 follows S81 and S87. S90 already builds the `apply` instruction and the stored way out of a step.
 
 ## Summary
 
@@ -60,14 +62,15 @@ owner: Technical Lead
 | P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-12 |
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
-| P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, stored way out of a step, worker rights | — |
-| P19-19 | S81 | `core-dev` | Both steps, `ApplyStep`, the three strategies; load from the two state lists | P19-18 |
+| P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
+| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists | P19-18 |
 | P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets and the two state lists are read but refused at publish; S81 kit | P19-18, P19-19 |
 | P19-21 | S81 | Technical Lead | Handbook, S81 | P19-18 to P19-20 |
 | P19-22 | S82 | `backend-dev` | The document accepts rule sets, `finished_states` and `paused_states`; first fill of the counts | — |
-| P19-31 | S82 | `core-dev` | Workflow publish accepts both steps and sets the pin, under the lock; real workflows in the report | P19-22 |
-| P19-23 | S82 | `qa` | Whole-path tests, S82 kit | P19-31 |
-| P19-24 | S82 | Technical Lead | Handbook, S82 | P19-22, P19-23, P19-31 |
+| P19-31 | S82 | `core-dev` | Workflow publish accepts both steps and sets the pin, under the lock; real workflows in the report; `actions_changed`, `action_version` and the warnings about actions in `draft:check` and `draft:publish` (ADR-024 D5) | P19-22 |
+| P19-32 | S82 | `frontend-dev` | Forms of both steps in the workflow builder, and its message "Actions changed" | P19-31 |
+| P19-23 | S82 | `qa` | Whole-path tests, S82 kit | P19-31, P19-32 |
+| P19-24 | S82 | Technical Lead | Handbook, S82 | P19-22, P19-23, P19-31, P19-32 |
 
 P19-14 was S79's handbook task. No issue existed for it, so the number is used again.
 
