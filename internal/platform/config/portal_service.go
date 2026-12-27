@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"strings"
 	"time"
 )
 
@@ -39,7 +41,18 @@ type PortalService struct {
 	SMTPPassword string // NAVA_PORTAL_SMTP_PASSWORD
 	SMTPTLS      string // NAVA_PORTAL_SMTP_TLS: starttls, tls or none
 	MailFrom     string // NAVA_PORTAL_MAIL_FROM
+
+	// ClientSecretsDir is NAVA_PORTAL_CLIENT_SECRETS_DIR: the client secrets of
+	// company connections, in <dir>/<tenant id>/<name>. Empty means none.
+	ClientSecretsDir string
+	// DevIdPHosts is NAVA_PORTAL_DEV_IDP_HOSTS, for the local stack's stand-in
+	// company only: it is refused unless the pages themselves are http.
+	DevIdPHosts []DevIdPHost
 }
+
+// DevIdPHost is one host[:port]=dial address entry: requests for Host go to
+// Dial.
+type DevIdPHost struct{ Host, Dial string }
 
 // MaxPuzzleBits is about an hour of one core; past it nobody could sign in.
 const MaxPuzzleBits = 32
@@ -74,6 +87,9 @@ func LoadPortalService(lookup LookupFunc) (PortalService, error) {
 		SMTPPassword:    r.str("NAVA_PORTAL_SMTP_PASSWORD"),
 		SMTPTLS:         r.oneOf("NAVA_PORTAL_SMTP_TLS", "starttls", "starttls", "tls", "none"),
 		MailFrom:        r.str("NAVA_PORTAL_MAIL_FROM"),
+
+		ClientSecretsDir: r.str("NAVA_PORTAL_CLIENT_SECRETS_DIR"),
+		DevIdPHosts:      r.devIdPHosts("NAVA_PORTAL_DEV_IDP_HOSTS"),
 	}
 	fail := func(bad bool, msg string) {
 		if bad {
@@ -94,11 +110,34 @@ func LoadPortalService(lookup LookupFunc) (PortalService, error) {
 	}
 	fail(r.sameKey("NAVA_PORTAL_SESSION_KEY", "NAVA_PORTAL_CODE_KEY"), "NAVA_PORTAL_CODE_KEY: must differ from NAVA_PORTAL_SESSION_KEY")
 	fail(cfg.PuzzleBits > MaxPuzzleBits, fmt.Sprintf("NAVA_PORTAL_PUZZLE_BITS: want 1 to %d", MaxPuzzleBits))
+	fail(len(cfg.DevIdPHosts) > 0 && cfg.Portal.Rules.OriginScheme != "http",
+		"NAVA_PORTAL_DEV_IDP_HOSTS: for development only; it needs NAVA_PORTAL_ORIGIN_SCHEME=http")
 	fail(cfg.Addr == cfg.AdminAddr, "NAVA_ADMIN_ADDR: must differ from NAVA_PORTAL_ADDR")
 	if err := errors.Join(r.errs...); err != nil {
 		return PortalService{}, fmt.Errorf("config: %w", err)
 	}
 	return cfg, nil
+}
+
+// devIdPHosts reads comma-separated host[:port]=dial address entries. A dial
+// address is host:port.
+func (r *reader) devIdPHosts(key string) []DevIdPHost {
+	v := r.str(key)
+	if v == "" {
+		return nil
+	}
+	var out []DevIdPHost
+	for entry := range strings.SplitSeq(v, ",") {
+		name, dial, ok := strings.Cut(entry, "=")
+		hosts, err := parseDevIdPHosts(name)
+		dials, dialErr := parseDevIdPHosts(dial)
+		if _, port, splitErr := net.SplitHostPort(strings.TrimSpace(dial)); !ok || err != nil || dialErr != nil || splitErr != nil || port == "" || len(hosts) != 1 || len(dials) != 1 {
+			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated host[:port]=host:port entries", key))
+			return nil
+		}
+		out = append(out, DevIdPHost{Host: hosts[0], Dial: dials[0]})
+	}
+	return out
 }
 
 // sameKey compares the decoded bytes: base64 can spell one key in two ways.

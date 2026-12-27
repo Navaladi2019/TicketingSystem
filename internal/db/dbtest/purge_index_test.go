@@ -32,6 +32,7 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 		purge.TableExternalChallenge: {"external_challenge_purge_created"},
 		purge.TableExternalBotProof:  {"external_bot_proof_purge_expires"},
 		purge.TableExternalSession:   {"external_session_purge_expires"},
+		purge.TableExternalLogin:     {"external_login_state_purge_expires"}, // TICK-1639
 	}
 	ctx := context.Background()
 	conn := connect(t, roleConfig(t, "nava_purge", "nava"))

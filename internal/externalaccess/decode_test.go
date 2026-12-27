@@ -60,6 +60,21 @@ func TestDecodeSettingsNormalises(t *testing.T) {
 	}
 }
 
+func TestDecodeSettingsTakesTheServedMethods(t *testing.T) {
+	t.Parallel()
+	for doc, want := range map[string]Methods{
+		`{"methods":{"email":true}}`:               {Email: true},
+		`{"methods":{"oidc":true}}`:                {OIDC: true},
+		`{"methods":{"email":true,"oidc":true}}`:   {Email: true, OIDC: true},
+		`{"methods":{"oidc":false,"guest":false}}`: {},
+	} {
+		s, err := DecodeSettings(json.RawMessage(doc), DefaultNewCodesPerDay)
+		if err != nil || s.Methods != want {
+			t.Errorf("DecodeSettings(%s) = %+v, %v, want %+v", doc, s.Methods, err, want)
+		}
+	}
+}
+
 func TestDecodeSettingsRefuses(t *testing.T) {
 	t.Parallel()
 	long := func(n int) string { return strings.Repeat("a", n) }
@@ -72,7 +87,6 @@ func TestDecodeSettingsRefuses(t *testing.T) {
 		{"null flag", `{"enabled":null}`, "/enabled type"},
 		{"string flag", `{"public_domains":"yes"}`, "/public_domains type"},
 		{"unknown method", `{"methods":{"sms":true}}`, "/methods unknown_member"},
-		{"oidc before S71", `{"methods":{"oidc":true}}`, "/methods/oidc method_not_available"},
 		{"guest before S72", `{"methods":{"guest":true}}`, "/methods/guest method_not_available"},
 		{"registration", `{"registration":"anyone"}`, "/registration enum"},
 		{"blocked address", `{"blocked_domains":["a@b.example"]}`, "/blocked_domains/0 domain"},

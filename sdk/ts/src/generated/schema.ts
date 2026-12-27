@@ -256,6 +256,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/external-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a tenant's company sign-in connections (operator token only)
+         * @description All of the tenant's connections, the oldest first, not paged. Served by `nava-onboard`; `nava-core` answers 501. An unknown tenant is 404.
+         */
+        get: operations["listOperatorExternalConnections"];
+        put?: never;
+        /**
+         * Connect a company's sign-in system to a tenant's support page (operator token only)
+         * @description Registers the company's OpenID Connect settings (ADR-017 D11, ADR-017-E3). With a `customer_id` it is that customer company's own sign-in; without one it is the tenant's own, and `admits_new_people` says whether someone new may sign in through it. A wrong value is 422 `invalid_external_connection`: `issuer` must be `https`, without a query, fragment or user name, on a host that resolves to public addresses only; it is stored as sent, and the company's settings are not fetched. 422 `shared_issuer` when the issuer serves many organisations and the connection would let any of them in. A customer company has one enabled connection (409 `connection_already_enabled`). An unknown tenant, or one whose setup was cancelled, is 404. It takes no `Idempotency-Key`: repeating the call answers 200 with the same connection and writes nothing; the same customer company, issuer and client id with another value elsewhere is 409 `connection_exists`. The change is in the tenant's audit log.
+         */
+        post: operations["createExternalConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/external-connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a company sign-in connection (operator token only)
+         * @description The whole document, as for the POST: a member left out takes its default. The customer company never changes (422), and the issuer and the client id are fixed once someone has signed in through the connection (409 `connection_in_use`). A connection is never deleted: `enabled` false ends its sessions and stops new ones. Turning on `sso_only` ends the emailed-code sessions at that company's domains. The body names the tenant; a connection that is not its own is 404. Check order: 403, 428, 422 `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409 `connection_in_use`, `connection_exists`, `connection_already_enabled`. One audit entry; an unchanged document writes nothing.
+         */
+        put: operations["putExternalConnection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants/{tenant}/limits": {
         parameters: {
             query?: never;
@@ -894,6 +938,26 @@ export interface paths {
          * @description Tenant admins only. The body is `{name, enabled?, domains?}` as for the POST: a domain it leaves out is removed. Removing a domain ends the sessions of everyone at it who has no personal invitation (live, or already used, and not withdrawn), and moves the active ones back to `pending`, in every registration mode; accepting it again reactivates nobody. Only a newly added domain is checked for `public_domain` and `domain_taken`. Check order: 403, 428, the body (422), 404, 412, 422 `public_domain`, 409. One audit entry, with the number of people moved. An unchanged customer writes nothing. `Idempotency-Key` is required.
          */
         put: operations["putExternalCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/external-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the company sign-ins of the tenant's support page (tenant admin)
+         * @description Tenant admins only. All connections, the oldest first, not paged. The operator adds and changes them; an administrator sees which companies are connected, not the issuer, the client id or the secret's name.
+         */
+        get: operations["listExternalConnections"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1783,6 +1847,27 @@ export interface components {
             /** @description Present when more entity types follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        ExternalConnection: {
+            /** Format: uuid */
+            id: string;
+            /** @description The text on the sign-in button. */
+            label: string;
+            /**
+             * Format: uuid
+             * @description The customer company it belongs to; null for the tenant's own.
+             */
+            customer_id: string | null;
+            /** @description Everyone on the support page sees the button. */
+            listed: boolean;
+            enabled: boolean;
+            /** @description People at this customer company's domains can sign in through this connection only. */
+            sso_only: boolean;
+            /** @description Whether someone new may sign in through it; null with a customer company. */
+            admits_new_people: boolean | null;
+        };
+        ExternalConnectionList: {
+            items: components["schemas"]["ExternalConnection"][];
+        };
         /** @description `{name, enabled?, domains?}`. Deliberately unconstrained here: the server answers 422 `invalid_external_access` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         ExternalCustomerRequest: {
             /** @description 1 to 128 characters. */
@@ -2010,6 +2095,55 @@ export interface components {
         };
         PortalAddressList: {
             items: components["schemas"]["PortalAddress"][];
+        };
+        /** @description An object. `tenant_id`, `label`, `issuer` and `client_id` are required. Kept as the request bytes (`json.RawMessage`): a wrong value is 422 `invalid_external_connection` with `errors[].pointer`, not a schema 400. */
+        ExternalConnectionRequest: {
+            /** @description The tenant's id. It never changes. */
+            tenant_id?: unknown;
+            /** @description The text on the sign-in button, 1 to 60 characters. */
+            label?: unknown;
+            /** @description The customer company this connection belongs to; null (the default) for the tenant's own. */
+            customer_id?: unknown;
+            /** @description The company's issuer address, exactly as its sign-in system names itself, at most 500 characters. */
+            issuer?: unknown;
+            /** @description The client id the company gave out, 1 to 500 characters. */
+            client_id?: unknown;
+            /** @description The NAME of the client secret in the operator's secret store, never the secret; null (the default) for a public client. */
+            client_secret_ref?: unknown;
+            /** @description Show the button to everyone on the support page. Only without a customer company; false by default. */
+            listed?: unknown;
+            /** @description True by default. */
+            enabled?: unknown;
+            /** @description People at this customer company's domains can sign in through this connection only. Only with a customer company; false by default. */
+            sso_only?: unknown;
+            /** @description Whether someone who has never signed in and was not invited may do so here. Required without a customer company, null with one. */
+            admits_new_people?: unknown;
+        };
+        OperatorExternalConnection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            label: string;
+            /** Format: uuid */
+            customer_id: string | null;
+            issuer: string;
+            client_id: string;
+            /** @description The secret's name, not the secret. */
+            client_secret_ref: string | null;
+            listed: boolean;
+            enabled: boolean;
+            sso_only: boolean;
+            admits_new_people: boolean | null;
+            /** @description The redirect address to give the company; null while the tenant has no live support address. */
+            callback_url: string | null;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OperatorExternalConnectionList: {
+            items: components["schemas"]["OperatorExternalConnection"][];
         };
         TenantSummary: {
             /** Format: uuid */
@@ -3093,6 +3227,133 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listOperatorExternalConnections: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorExternalConnectionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createExternalConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant already has this connection. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorExternalConnection"];
+                };
+            };
+            /** @description The new connection. */
+            201: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorExternalConnection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putExternalConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection as it is now. */
+            200: {
+                headers: {
+                    /** @description The version, `W/"<n>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorExternalConnection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description The row is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -4669,6 +4930,31 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listExternalConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalConnectionList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

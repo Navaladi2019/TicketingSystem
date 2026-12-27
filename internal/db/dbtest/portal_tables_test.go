@@ -31,6 +31,8 @@ const (
 	// portalTablesBefore is the version just before it, so DownTo rolls back
 	// the pair (the change and its validate step).
 	portalTablesBefore = 20261222020000
+	// portalTablesValidated is the pair's last version.
+	portalTablesValidated = 20261224100100
 )
 
 // portalTables are the tables portalTablesMigration creates, sorted.
@@ -39,6 +41,38 @@ func portalTables() []string {
 		"external_bot_proof", "external_challenge", "external_code_day", "external_consent", "external_customer",
 		"external_customer_domain", "external_identity", "external_invitation", "external_session", "portal_address",
 	}
+}
+
+const connectionMigration = "20261225100000_external_connection.sql"
+
+// connectionTables are the tables connectionMigration creates (TICK-1639).
+func connectionTables() []string { return []string{"external_connection", "external_login_state"} }
+
+// beforeConnections returns the manifests as they were before TICK-1639 when
+// fsys lacks its migration.
+func beforeConnections(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
+	if _, err := fs.Stat(fsys, connectionMigration); err == nil {
+		return m, a
+	}
+	gm := *m
+	gm.Roles = make(map[string]grants.Role, len(m.Roles))
+	for name, r := range m.Roles {
+		r.Tables = maps.Clone(r.Tables)
+		for _, tbl := range connectionTables() {
+			delete(r.Tables, tbl)
+		}
+		if name == "nava_onboard" {
+			delete(r.Tables, "external_identity")
+		}
+		gm.Roles[name] = r
+	}
+	am := *a
+	am.Audited, am.Exempt = maps.Clone(a.Audited), maps.Clone(a.Exempt)
+	for _, tbl := range connectionTables() {
+		delete(am.Audited, tbl)
+		delete(am.Exempt, tbl)
+	}
+	return &gm, &am
 }
 
 // beforePortalTables returns the manifests as they were before TICK-1534 when
@@ -87,6 +121,10 @@ func portalRows() []portalRow {
 		{"portal_address", "INSERT INTO portal_address (host, tenant_id) VALUES ('live-' || $1::text || '.portal.test', $1::uuid)"},
 		{"external_customer", "INSERT INTO external_customer (tenant_id, id, name) VALUES ($1, $1, 'Acme')"},
 		{"external_customer_domain", "INSERT INTO external_customer_domain (tenant_id, domain, customer_id) VALUES ($1, 'acme.test', $1)"},
+		{"external_connection", `INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id, client_secret_ref)
+			VALUES ($1, $1, $1, 'Acme staff', 'https://idp.acme.test', 'nava', 'acme-secret')`},
+		{"external_login_state", `INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, expires_at)
+			VALUES ($1, sha256('state'), $1, sha256('browser'), 'nonce', 'verifier', now() + interval '10 minutes')`},
 		{"external_identity", `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state)
 			VALUES ($1::uuid, $1::uuid, md5('outside-' || $1::text)::uuid, 'email', 'pat@acme.test', $1::uuid, 'acme.test', 'active')`},
 		{"external_invitation", "INSERT INTO external_invitation (tenant_id, id, email, expires_at) VALUES ($1, $1, 'new@acme.test', now() + interval '7 days')"},
@@ -176,9 +214,10 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		    AND r.rolname LIKE 'nava\_%' AND r.rolname NOT IN ('nava_migrator', 'nava_test_intruder')
 		    AND (c.relname = ANY ($1) OR r.rolname = 'nava_portal')
 		    AND has_table_privilege(r.oid, c.oid, p.priv)
-		) x`, portalTables())
+		) x`, append(portalTables(), connectionTables()...))
 	want := []string{
 		// nava_app
+		"nava_app external_connection SELECT admits_new_people,customer_id,enabled,id,label,listed,sso_only,tenant_id",
 		"nava_app external_consent SELECT accepted_at,identity_id,tenant_id,version",
 		"nava_app external_customer INSERT enabled,id,name,tenant_id,version",
 		"nava_app external_customer SELECT enabled,id,name,tenant_id,version",
@@ -205,6 +244,10 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_erasure external_session DELETE",
 		"nava_erasure external_session SELECT identity_id,tenant_id",
 		// nava_onboard
+		"nava_onboard external_connection INSERT admits_new_people,client_id,client_secret_ref,created_at,customer_id,enabled,id,issuer,label,listed,sso_only,tenant_id,version",
+		"nava_onboard external_connection SELECT admits_new_people,client_id,client_secret_ref,created_at,customer_id,enabled,id,issuer,label,listed,sso_only,tenant_id,version",
+		"nava_onboard external_connection UPDATE admits_new_people,client_id,client_secret_ref,enabled,issuer,label,listed,sso_only,version",
+		"nava_onboard external_identity SELECT connection_id,tenant_id",
 		"nava_onboard portal_address INSERT host,tenant_id",
 		"nava_onboard portal_address SELECT host,retired_at,tenant_id",
 		"nava_onboard portal_address UPDATE retired_at",
@@ -217,6 +260,7 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal external_code_day INSERT all_codes,day,new_codes,tenant_id",
 		"nava_portal external_code_day SELECT all_codes,day,new_codes,tenant_id",
 		"nava_portal external_code_day UPDATE all_codes,new_codes",
+		"nava_portal external_connection SELECT admits_new_people,client_id,client_secret_ref,created_at,customer_id,enabled,id,issuer,label,listed,sso_only,tenant_id,version",
 		"nava_portal external_consent INSERT accepted_at,identity_id,tenant_id,version",
 		"nava_portal external_consent SELECT accepted_at,identity_id,tenant_id,version",
 		"nava_portal external_customer SELECT enabled,id,name,tenant_id,version",
@@ -225,6 +269,9 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_portal external_identity SELECT connection_id,created_at,customer_id,email_domain,id,method,principal_id,principal_kind,state,subject,tenant_id",
 		"nava_portal external_invitation SELECT created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at",
 		"nava_portal external_invitation UPDATE used_at",
+		"nava_portal external_login_state INSERT browser_hash,code_verifier,connection_id,consent_version,expires_at,nonce,state_hash,tenant_id,used_at",
+		"nava_portal external_login_state SELECT browser_hash,code_verifier,connection_id,consent_version,created_at,expires_at,nonce,state_hash,tenant_id,used_at",
+		"nava_portal external_login_state UPDATE used_at",
 		"nava_portal external_session DELETE",
 		"nava_portal external_session INSERT expires_at,identity_id,idle_at,tenant_id,token_hash",
 		"nava_portal external_session SELECT tenant_id,token_hash",
@@ -237,6 +284,8 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 		"nava_purge external_bot_proof SELECT expires_at,proof_hash,tenant_id",
 		"nava_purge external_challenge DELETE",
 		"nava_purge external_challenge SELECT created_at,id,tenant_id",
+		"nava_purge external_login_state DELETE",
+		"nava_purge external_login_state SELECT expires_at,state_hash,tenant_id",
 		"nava_purge external_session DELETE",
 		"nava_purge external_session SELECT expires_at,tenant_id,token_hash",
 	}
@@ -262,12 +311,12 @@ func TestTICK1534GrantsAreExactlyThese(t *testing.T) {
 func TestTICK1534PinnedWritesOnExemptTables(t *testing.T) {
 	migratedPlatform(t)
 	exempt := []string{}
-	for _, tbl := range portalTables() {
+	for _, tbl := range append(portalTables(), connectionTables()...) {
 		if _, ok := auditedManifest(t).Exempt[tbl]; ok {
 			exempt = append(exempt, tbl)
 		}
 	}
-	if want := "external_bot_proof,external_challenge,external_code_day,external_consent,external_identity,external_invitation,external_session"; strings.Join(exempt, ",") != want {
+	if want := "external_bot_proof,external_challenge,external_code_day,external_consent,external_identity,external_invitation,external_session,external_login_state"; strings.Join(exempt, ",") != want {
 		t.Fatalf("exempt portal tables = %v, want %s", exempt, want)
 	}
 	exempt = append(exempt, "principals")
@@ -736,7 +785,7 @@ func TestTICK1534BotProofReplay(t *testing.T) {
 // The shape checks the application relies on.
 func TestTICK1534Checks(t *testing.T) {
 	super := portalFixture(t)
-	const conn = "'0c000000-0000-4000-8000-0000000000c1'"
+	const conn = "'" + tenantA + "'" // the fixture's connection
 	outside := outsideOf(t, super, tenantA)
 	identity := func(method, connection, state string) string {
 		return `INSERT INTO external_identity (tenant_id, id, principal_id, method, connection_id, subject, state)
@@ -783,12 +832,14 @@ func TestTICK1534Purge(t *testing.T) {
 			exec(t, super, "INSERT INTO external_bot_proof (tenant_id, proof_hash, expires_at) VALUES ($1, sha256(convert_to($2, 'UTF8')), now() - interval '1 second')", tenant, fmt.Sprint(i))
 			exec(t, super, `INSERT INTO external_session (tenant_id, token_hash, identity_id, expires_at, idle_at)
 				VALUES ($1, sha256(convert_to($2, 'UTF8')), $1, now() - interval '1 second', now())`, tenant, fmt.Sprint(i))
+			exec(t, super, `INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, created_at, expires_at)
+				VALUES ($1, sha256(convert_to($2, 'UTF8')), $1, sha256('b'), 'n', 'v', now() - interval '10 minutes', now() - interval '1 second')`, tenant, fmt.Sprint(i))
 		}
 		exec(t, super, `INSERT INTO external_challenge (tenant_id, id, address_key, code_hmac, browser_hash, over_limit, created_at, expires_at)
 			VALUES ($1, gen_random_uuid(), 'day', sha256('c'), sha256('b'), false, now() - interval '23 hours', now() - interval '22 hours')`, tenant)
 	}
 	pool := purgePool(t)
-	tables := []string{purge.TableExternalChallenge, purge.TableExternalBotProof, purge.TableExternalSession}
+	tables := []string{purge.TableExternalChallenge, purge.TableExternalBotProof, purge.TableExternalSession, purge.TableExternalLogin}
 	for _, tbl := range tables {
 		var visible, tenants int
 		if err := pool.QueryRow(t.Context(), "SELECT count(*), count(DISTINCT tenant_id) FROM "+tbl).Scan(&visible, &tenants); err != nil || visible != 2*n || tenants != 2 {
@@ -798,6 +849,9 @@ func TestTICK1534Purge(t *testing.T) {
 	for _, q := range []string{
 		"SELECT * FROM external_challenge", "SELECT address_key FROM external_challenge", "SELECT code_hmac FROM external_challenge", "SELECT expires_at FROM external_challenge",
 		"SELECT * FROM external_session", "SELECT identity_id FROM external_session", "SELECT idle_at FROM external_session",
+		"SELECT * FROM external_login_state", "SELECT connection_id FROM external_login_state", "SELECT browser_hash FROM external_login_state",
+		"SELECT nonce FROM external_login_state", "SELECT code_verifier FROM external_login_state", "SELECT used_at FROM external_login_state",
+		"SELECT label FROM external_connection", "UPDATE external_login_state SET expires_at = now()",
 		"SELECT subject FROM external_identity", "SELECT email FROM external_invitation", "SELECT day FROM external_code_day", "SELECT version FROM external_consent",
 		"UPDATE external_challenge SET created_at = now() - interval '2 days'",
 		"UPDATE external_bot_proof SET expires_at = now()", "UPDATE external_session SET expires_at = now()",
@@ -813,7 +867,8 @@ func TestTICK1534Purge(t *testing.T) {
 		}
 	}
 	for tbl, want := range map[string]int{
-		purge.TableExternalChallenge: 4, purge.TableExternalBotProof: 2, purge.TableExternalSession: 2,
+		purge.TableExternalChallenge: 4, purge.TableExternalBotProof: 2, purge.TableExternalSession: 2, purge.TableExternalLogin: 2,
+		"external_connection": 2,
 		"external_invitation": 2, "external_code_day": 2, "external_consent": 2, "external_identity": 2,
 	} {
 		if got := count(t, super, tbl); got != want {
@@ -864,13 +919,18 @@ func TestTICK1534UpgradeAndDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The migrations after the pair go down first, in transactions of their own.
+	if _, err := p.DownTo(t.Context(), portalTablesValidated); err != nil {
+		t.Fatalf("down to the pair: %v", err)
+	}
+	withPair := schema()
 	refused := func(what, want string) {
 		t.Helper()
 		if _, err := p.DownTo(t.Context(), portalTablesBefore); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("down with %s: %v, want refused with %q", what, err, want)
 		}
-		if got := schema(); got != upgraded {
-			t.Errorf("down with %s changed the schema:\n%s\nwant\n%s", what, got, upgraded)
+		if got := schema(); got != withPair {
+			t.Errorf("down with %s changed the schema:\n%s\nwant\n%s", what, got, withPair)
 		}
 	}
 	exec(t, super, insertOutside, tenantB, outsideB)

@@ -1,21 +1,21 @@
 ---
-title: "14. Outside-user sign-in: address, code and session"
+title: "14. Outside-user sign-in: address, code, company and session"
 section: security
 status: in-progress
-sources: [docs/architecture/portal-session.md, docs/adr/ADR-017-outside-users.md, docs/adr/ADR-017-E1-product-review-fixes.md, docs/adr/ADR-017-E2-cleanup-audit-admin.md, internal/platform/portalsession/portalsession.go, internal/platform/portalsession/store.go, internal/portalcookie/portalcookie.go, internal/portalhost, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/server/outside_refusals.go, internal/server/records_list.go, docs/security/accepted-risks.md]
-adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-001]
+sources: [docs/architecture/portal-session.md, docs/adr/ADR-017-outside-users.md, docs/adr/ADR-017-E1-product-review-fixes.md, docs/adr/ADR-017-E2-cleanup-audit-admin.md, internal/platform/portalsession/portalsession.go, internal/platform/portalsession/store.go, internal/portalcookie/portalcookie.go, internal/portalhost, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/server/outside_refusals.go, internal/server/records_list.go, docs/security/accepted-risks.md, docs/adr/ADR-017-E3-company-sign-in-steps.md, docs/architecture/company-sign-in.md, internal/portal/company.go, internal/portal/oidc, internal/sharedissuer]
+adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-001, ADR-017-E3]
 invariants: [I1, I2, I3]
-stories: [S69, S70]
-tables: [portal_address, external_session, external_identity, external_challenge, external_bot_proof]
-packages: [internal/platform/portalsession, internal/portal, internal/portalcookie, internal/portalhost]
-tests: [TestRefusedBeforeAnyQuery, TestTwoSessionCookiesAreRefused, TestOneAnswerForEveryRefusedSession, TestPathsOnAPortalAddress, TestWhoMayNameAPortalAddress, TestRefusal, TestCookieCeiling, TestParseRefuses, TestPortalSessionNeverCrossesTenants, TestPortalSessionIsRecheckedOnEveryRequest, TestPortalAndStaffAddressesStayApart, TestStaffSignInIsTheSameWithPortalAddresses, TestPortalSessionSurvivesADatabaseFailure, TestAnswersSayNothingAboutTheAddress, TestWrongCodeCostsATryForEveryAddress, TestBotProof, TestFiveTries, TestWhereACodeWorks, TestOneAddressAtTwoTenants, TestLogoutNeverCrossesTenants, TestWritesNeedThisOrigin, TestSettingsChangedAfterTheCode, TestRemovedDomainRacingAFirstSignIn, TestBlockingADomainEndsItsSessions, TestTICK1534IdentityNeverPointsAtStaff, TestTICK1534OutsideUsersJoinNoGroup, TestTICK1536SessionCap, TestExternalRefusalsNameNoHiddenField, TestExternalListTellsNoHiddenNameFromUnknown, TestExternalCreateTellsNoHiddenNameFromUnknown, TestSignInLog, TestQueueLogsAFailureWithoutTheAddress]
+stories: [S69, S70, S71]
+tables: [portal_address, external_session, external_identity, external_challenge, external_bot_proof, external_connection, external_login_state]
+packages: [internal/platform/portalsession, internal/portal, internal/portalcookie, internal/portalhost, internal/portal/oidc, internal/sharedissuer]
+tests: [TestRefusedBeforeAnyQuery, TestTwoSessionCookiesAreRefused, TestOneAnswerForEveryRefusedSession, TestPathsOnAPortalAddress, TestWhoMayNameAPortalAddress, TestRefusal, TestCookieCeiling, TestParseRefuses, TestPortalSessionNeverCrossesTenants, TestPortalSessionIsRecheckedOnEveryRequest, TestPortalAndStaffAddressesStayApart, TestStaffSignInIsTheSameWithPortalAddresses, TestPortalSessionSurvivesADatabaseFailure, TestAnswersSayNothingAboutTheAddress, TestWrongCodeCostsATryForEveryAddress, TestBotProof, TestFiveTries, TestWhereACodeWorks, TestOneAddressAtTwoTenants, TestLogoutNeverCrossesTenants, TestWritesNeedThisOrigin, TestSettingsChangedAfterTheCode, TestRemovedDomainRacingAFirstSignIn, TestBlockingADomainEndsItsSessions, TestTICK1534IdentityNeverPointsAtStaff, TestTICK1534OutsideUsersJoinNoGroup, TestTICK1536SessionCap, TestExternalRefusalsNameNoHiddenField, TestExternalListTellsNoHiddenNameFromUnknown, TestExternalCreateTellsNoHiddenNameFromUnknown, TestSignInLog, TestQueueLogsAFailureWithoutTheAddress, TestMixUp, TestCallbackRefusals, TestTwoCallbacksAtOnce, TestIDTokenRefused, TestCompanyConsent, TestTypedAddress, TestSharedIssuer, TestOneAddressThroughCompanies, TestSwitchesRacingASignIn, TestDisabledConnectionEndsItsSessions, TestCompanySignInOnlyEndsEmailedCodeSessions, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompaniesArePublicOnly, TestSecretOfAnotherTenant, TestSecretNamedPipe, TestCompanySignInLog, TestUnusableConnections]
 ---
 
-Built by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md) D3 to D7, D10 and D18). What an outside user may do once signed in is on [ACL and field masks](09-acl-masks-read.md#outside-users-s69).
+Built by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md) D3 to D7, D10 and D18) and, for [company sign-in](#through-a-company-s71), [S71](../stories/s71.md) (D11, [E3](../adr/adr-017-e3.md)). What an outside user may do once signed in is on [ACL and field masks](09-acl-masks-read.md#outside-users-s69).
 
 ## Boundary
 
-An outside user acts in **one tenant, as themselves, on that tenant's support address**. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. Nothing here can produce a staff caller.
+An outside user acts in **one tenant, as themselves, on that tenant's support address**. A session of tenant A is worth nothing at tenant B. No answer tells a visitor whether an email address is known. One answer depends on the address's **domain**: whether it signs in through a company (accepted, AR-TICK-176-04). Nothing here can produce a staff caller.
 
 ## Enforcement point
 
@@ -38,14 +38,14 @@ flowchart TD
   F -- no --> Y[401 or 403]
   F -- yes --> K{Signature good?}
   K -- no --> U[401]
-  K -- yes --> Q[("One query: session, address, tenant,<br/>settings, identity, company, person")]
+  K -- yes --> Q[("One query: session, address, tenant,<br/>settings, identity, company, connection, person")]
   Q -- any check fails --> U
   Q -- database down --> E["503, the session stays"]
   Q -- ok --> T["The same path as staff:<br/>operation gate, rate limit, handler"]
 ```
 
 - **Cheap checks first.** A flood of forged cookies runs no query.
-- **Nothing is cached.** Disabling a person, a company, a method, a domain or the tenant holds from the next request.
+- **Nothing is cached.** Disabling a person, a company, a connection, a method, a domain or the tenant holds from the next request.
 - **The cookie** is `<tenant id>.<secret>.<signature>`, named `__Host-nava_portal`: `Secure`, `HttpOnly`, and bound to one host. The database holds a hash of the secret. The signing key alone opens no session.
 - **One 401 for every reason.** The reason is only in the log.
 
@@ -72,13 +72,36 @@ flowchart TD
 
 Staff sign-in is unchanged, with support addresses on or off (`TestStaffSignInIsTheSameWithPortalAddresses`).
 
+## Through a company (S71)
+
+The company says who the person is. `nava-portal` believes it only for that company's own people, at the one tenant the operator connected.
+
+| Attack | Result | Test |
+|---|---|---|
+| One connected company signs in as another's employee | Each connection has its own return address, and an attempt works only at the connection it began at. The company's answer goes nowhere | `TestMixUp` |
+| Use an answer twice, late, or in another browser | "We couldn't sign you in"; the company is not asked | `TestCallbackRefusals`, `TestTwoCallbacksAtOnce` |
+| Forge or alter the company's signed answer, or use one meant for another service | Refused | `TestIDTokenRefused` |
+| Bring in an address outside the accepted domains | Refused, and no person, identity, consent or session is written | `TestCallbackRefusals`; the kit's point 2 |
+| Keep a personal Google account at a former work address | Google must also say that the company manages the account | `TestSharedIssuer` |
+| Be taken for the person with the same address at another company | Never linked by email: two people | `TestOneAddressThroughCompanies` |
+| Skip the tenant's consent text with a crafted link | Refused at the start, and checked again on return | `TestCompanyConsent` |
+| Use another tenant's connection, or find out that it exists | The same page as an unknown one | `TestUnusableConnections` |
+| Learn from a typed address whether a person is known | The answer depends on the domain only | `TestTypedAddress` |
+| Stay signed in after the connection or the company is switched off, or by code after `sso_only` | 401 on the next request | `TestDisabledConnectionEndsItsSessions`, `TestCustomerOffCutsOffEveryoneAtItsDomains`, `TestCompanySignInOnlyEndsEmailedCodeSessions` |
+| Slip in while a switch is turned | The rules are read again under the same lock | `TestSwitchesRacingASignIn` |
+| Point us at an address inside our network | Refused | `TestCompaniesArePublicOnly` |
+| Get one tenant's client secret sent to another tenant's company | The tenant's folder must be a real folder, and no link may lead out of it | `TestSecretOfAnotherTenant`, `TestSecretNamedPipe` |
+| Find an address, a token or the company's own error text in the log | None is written: only ids, a reason from a fixed list and sometimes our own `cause` | `TestCompanySignInLog` |
+
+Turning on `sso_only` does not stop a company sign-in that is under way: the person is signed in and stays so ([decision](../../../delivery/decisions/2026-12-25-s71-sso-only-during-sign-in.md)).
+
 ## Fixture that turns it red
 
-PR #1433 lists deliberate breaks of the session check and the address rules, each with the test that failed: for example, with the recheck always passing, `TestRefusal` reports `retired: the session holds`. The breaks are not committed.
+PR #1433 lists deliberate breaks of the session check and the address rules, each with the test that failed: for example, with the recheck always passing, `TestRefusal` reports `retired: the session holds`. The breaks are not committed. PR #1461 lists 26 more for company sign-in: with the connection check removed, `TestMixUp` reports `B's token address got 1 requests`.
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-176-01,AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-04,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01,AR-TICK-1640-01 -->
 
 One tenant's flood can also delay or drop another tenant's codes, because the mail queue is shared. The Security & Multi-Tenancy Reviewer rated it Low ([decision](../../../delivery/decisions/2026-12-24-s70-shared-mail-queue.md)).
 

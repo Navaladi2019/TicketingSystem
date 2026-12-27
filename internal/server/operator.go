@@ -75,6 +75,9 @@ type options struct {
 	// (WithOperatorPortalAddresses).
 	addressPool  *pgxpool.Pool
 	portalDomain string
+	// connections serves the operator's connection routes
+	// (WithOperatorExternalConnections).
+	connections connectionRoutes
 	// newCodesPerDay is WithPortalNewCodesPerDay.
 	newCodesPerDay *int
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the

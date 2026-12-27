@@ -96,12 +96,13 @@ export function TicketsPage() {
       <Loading label={t("tickets.loading")}>
         <div className={`${CARD} divide-y`}>
           {["w-64", "w-48", "w-72", "w-56"].map((width) => (
-            <div key={width} className="flex h-14 items-center gap-4 px-4">
-              <Bone className="h-4 w-16 shrink-0" />
-              <div className="min-w-0 flex-1">
+            /* A narrow screen stacks a row in three lines, and shows three rows. */
+            <div key={width} className="flex h-14 items-center gap-4 px-4 max-sm:h-auto max-sm:flex-col max-sm:items-start max-sm:gap-2 max-sm:py-3 max-sm:last:hidden">
+              <Bone className="h-4 w-16 shrink-0 max-sm:w-4/5" />
+              <div className="min-w-0 flex-1 max-sm:w-1/2 max-sm:flex-none">
                 <Bone className={`h-4 max-w-full ${width}`} />
               </div>
-              <Bone className="h-5 w-20 shrink-0 rounded-full" />
+              <Bone className="h-5 w-20 shrink-0 rounded-full max-sm:h-4 max-sm:w-3/5 max-sm:rounded-md" />
               <Bone className="h-4 w-24 shrink-0 max-sm:hidden" />
             </div>
           ))}

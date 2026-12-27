@@ -767,6 +767,194 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/external-connections:
+    get:
+      operationId: listOperatorExternalConnections
+      summary: List a tenant's company sign-in connections (operator token only)
+      description: >
+        All of the tenant's connections, the oldest first, not paged.
+        Served by `nava-onboard`; `nava-core` answers 501. An unknown
+        tenant is 404.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The tenant's connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnectionList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createExternalConnection
+      summary: Connect a company's sign-in system to a tenant's support page (operator token only)
+      description: >
+        Registers the company's OpenID Connect settings (ADR-017 D11,
+        ADR-017-E3). With a `customer_id` it is that customer company's own
+        sign-in; without one it is the tenant's own, and
+        `admits_new_people` says whether someone new may sign in through
+        it. A wrong value is 422 `invalid_external_connection`: `issuer`
+        must be `https`, without a query, fragment or user name, on a host
+        that resolves to public addresses only; it is stored as sent, and
+        the company's settings are not fetched. 422 `shared_issuer` when
+        the issuer serves many organisations and the connection would let
+        any of them in. A customer company has one enabled connection
+        (409 `connection_already_enabled`). An unknown tenant, or one
+        whose setup was cancelled, is 404. It takes no `Idempotency-Key`:
+        repeating the call answers 200 with the same connection and writes
+        nothing; the same customer company, issuer and client id with
+        another value elsewhere is 409 `connection_exists`. The change is
+        in the tenant's audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalConnectionRequest"
+      responses:
+        "200":
+          description: The tenant already has this connection.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "201":
+          description: The new connection.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/external-connections/{id}:
+    put:
+      operationId: putExternalConnection
+      summary: Replace a company sign-in connection (operator token only)
+      description: >
+        The whole document, as for the POST: a member left out takes its
+        default. The customer company never changes (422), and the issuer
+        and the client id are fixed once someone has signed in through the
+        connection (409 `connection_in_use`). A connection is never
+        deleted: `enabled` false ends its sessions and stops new ones.
+        Turning on `sso_only` ends the emailed-code sessions at that
+        company's domains. The body names the tenant; a connection that is
+        not its own is 404. Check order: 403, 428, 422
+        `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409
+        `connection_in_use`, `connection_exists`,
+        `connection_already_enabled`. One audit entry; an unchanged
+        document writes nothing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so
+            that its absence is the registered 428. `*` counts as missing.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalConnectionRequest"
+      responses:
+        "200":
+          description: The connection as it is now.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The row is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current version.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     OperatorTenant:
@@ -834,6 +1022,81 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PortalAddress"
+    ExternalConnectionRequest:
+      description: >
+        An object. `tenant_id`, `label`, `issuer` and `client_id` are required.
+        Kept as the request bytes (`json.RawMessage`): a wrong value is 422
+        `invalid_external_connection` with `errors[].pointer`, not a schema
+        400.
+      x-go-type: json.RawMessage
+      properties:
+        tenant_id:
+          description: The tenant's id. It never changes.
+        label:
+          description: The text on the sign-in button, 1 to 60 characters.
+        customer_id:
+          description: The customer company this connection belongs to; null (the default) for the tenant's own.
+        issuer:
+          description: The company's issuer address, exactly as its sign-in system names itself, at most 500 characters.
+        client_id:
+          description: The client id the company gave out, 1 to 500 characters.
+        client_secret_ref:
+          description: The NAME of the client secret in the operator's secret store, never the secret; null (the default) for a public client.
+        listed:
+          description: Show the button to everyone on the support page. Only without a customer company; false by default.
+        enabled:
+          description: True by default.
+        sso_only:
+          description: People at this customer company's domains can sign in through this connection only. Only with a customer company; false by default.
+        admits_new_people:
+          description: Whether someone who has never signed in and was not invited may do so here. Required without a customer company, null with one.
+    OperatorExternalConnection:
+      type: object
+      required: [id, tenant_id, label, customer_id, issuer, client_id, client_secret_ref, listed, enabled, sso_only, admits_new_people, callback_url, version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        customer_id:
+          type: [string, "null"]
+          format: uuid
+        issuer:
+          type: string
+        client_id:
+          type: string
+        client_secret_ref:
+          type: [string, "null"]
+          description: The secret's name, not the secret.
+        listed:
+          type: boolean
+        enabled:
+          type: boolean
+        sso_only:
+          type: boolean
+        admits_new_people:
+          type: [boolean, "null"]
+        callback_url:
+          type: [string, "null"]
+          description: The redirect address to give the company; null while the tenant has no live support address.
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    OperatorExternalConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperatorExternalConnection"
     TenantSummary:
       type: object
       required: [id, display_name, state, state_version, domains, cleanup_pending, created_at]
