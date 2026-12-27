@@ -4,31 +4,35 @@
 
 | Question | Answer |
 |---|---|
-| Can app code import the engine's built-in modules? | **Yes, in qjs v0.0.7 as shipped: the check fails.** With our patch every import is refused: **pass** |
-| Do we need our own patch of qjs? | **Yes, for the imports.** Whether we also need TICK-705's sleep patch is open until the measurement |
+| Can app code import the engine's built-in modules? | **Yes in qjs v0.0.7 as shipped: the check fails.** With our patch: **pass** |
+| Do we need our own patch of qjs? | **Yes, one: `qjs-refuse-imports.patch`** |
+| Do we still need TICK-705's sleep patch? | **No.** The engine never sleeps longer than 1 ms for an app, and stops by itself at the limit |
 | Is a child dead in time, does it fit, does it leave anything? | Not measured |
 
 ## 1. Import check
 
-`sp2 imports` tries six routes for each module: `import()`, `import()` after deleting the globals, a static import, `new Function`, the name without `qjs:`, and the global. Raw output: [`out-imports-stock.txt`](out-imports-stock.txt), [`out-imports-patched.txt`](out-imports-patched.txt).
+`sp2 imports` runs on both engines. Raw output: [`out-imports-stock.txt`](out-imports-stock.txt), [`out-imports-patched.txt`](out-imports-patched.txt).
 
 | | As shipped | With `qjs-refuse-imports.patch` |
 |---|---|---|
-| `qjs:os` | Open on 5 of 6 routes, 49 entries | Refused on all 6 |
-| `qjs:std` | Open on 5 of 6 routes, 88 entries | Refused on all 6 |
-| `qjs:bjson` | Open on 5 of 6 routes, 8 entries | Refused on all 6 |
-| `std.getenv` of a variable that is set | Nothing | Not reachable |
-| `setTimeout`, `setInterval` and their `clear` functions | Work | Work |
+| Ways to reach `os`, `std` and `bjson`: 16 for each, with the `./qjs:` names, static imports, `new Function` and the globals | 27 of 48 open | **0 of 48 open** |
+| `bjson.read` of bytecode that the script supplies, with the flag | Accepted | Not reachable |
+| `bjson.read` of a compiled regular expression, without a flag | Accepted, and it runs | Not reachable |
+| `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` | Defined | `undefined` |
+| `Atomics` | `undefined` | `undefined` |
+| Objects reachable from `globalThis` that aren't in `allowed-globals.txt` | 4, the timers | **0 of 606** |
 
-**`bjson.read` accepts compiled bytecode that the script supplies as plain bytes**, if the script sets a flag. QuickJS doesn't verify bytecode, so crafted bytes could corrupt the engine's own memory, which holds the memory cap and the time limit. That last part is inferred, not tested. The patch refuses `bjson` too; the Technical Architect and the Security & Multi-Tenancy Reviewer judge it.
+**`allowed-globals.txt`** lists what may be reachable: everything the shipped engine has once its three modules and the timers are taken away. On that engine, the walk finds the modules' functions by identity, and only the four timers were left. A qjs upgrade that adds something shows up as an unknown object.
 
-**The patch** is about 20 lines of C. App code no longer gets the globals `os`, `std` and `bjson`, and after start-up every import is refused, files included. QuickJS asks the patched function before it looks at modules that are already loaded, so there is no way round it by name.
+**The patch** is in C. It no longer registers the three modules, drops the script that made them and the timers global, and refuses every import. QuickJS asks the patched function before it looks up any module, so the spelling of the name doesn't matter.
 
-**What it costs:** the patch is in C, so `qjs.wasm` has to be rebuilt. `build-engine.sh` does that with quickjs-ng v0.19.0 (the commit that qjs pins) and wasi-sdk 21 (the version named in the shipped file).
+**What it costs:** `qjs.wasm` has to be rebuilt. `build-engine.sh` does that with quickjs-ng v0.19.0 (the commit that qjs pins) and wasi-sdk 21 (the version named in the shipped file).
 
 - Two builds gave the same file, byte for byte.
-- A build **without** the patch isn't byte-identical to the shipped file, but gives the same import list.
-- Production would need this build step too. That is a new build tool, so it needs a decision by the Technical Architect.
+- A build **without** the patch isn't byte-identical to the shipped file, but gives the same check output.
+- Production would need this build step too. That is a new build tool, so the Technical Architect has to decide on it.
+
+**Sleep check** (`sp2 sleeps`, output in `out-trial.txt`, section 1a). `await new Promise(() => {})` ran on the patched engine. It asked for 41 sleeps, none longer than 1 ms, and ended by itself after 52 ms with a limit of 50 ms. The builds for this check use the hook of TICK-705's patch only to write down each sleep; they sleep as asked. As a control, the hook saw an `os.sleep(20)` on the shipped engine.
 
 ## 2. Harness
 
@@ -48,7 +52,7 @@ flowchart LR
 - **One child per execution.** A child counts as ready when its runtime exists and it has seen no app code.
 - **Timing.** The supervisor's own monotonic clock starts before it writes the turn. It records the kill signal and the moment the child is reaped. The child's own time is printed for diagnosis only.
 - **Every child gets a user that is never used again.** After the kill, one system call ends every process of that user, and the supervisor removes its files and System V objects. The spare has another user, so it isn't touched.
-- **Child:** `GOMEMLIMIT=192MiB`, `oom_score_adj` 1000, no capabilities, and it can only read the compile cache.
+- **Child:** `GOMEMLIMIT=192MiB`, `oom_score_adj` 1000, no capabilities. It can read the compile cache but not write it.
 - **No seccomp profile beyond Docker's default.** RFC-052 D23 says a child can't start processes. Here it can, so the leftovers case tests the clean-up alone.
 
 | File | What it holds |
@@ -58,17 +62,17 @@ flowchart LR
 | `child.go`, `engine.go` | The JavaScript child |
 | `hostile_linux.go` | The escaped child, and the next child that looks for leftovers |
 | `cases_linux.go`, `channel.go`, `scripts.go` | The cases, the TLS channel, the scripts |
-| `imports.go`, `qjs-refuse-imports.patch`, `build-engine.sh` | The import check and the patch |
+| `imports.go`, `allowed-globals.txt`, `qjs-refuse-imports.patch`, `build-engine.sh` | The import check, the sleep check and the patch |
 
 ### Where the harness goes beyond the issue, or reads it in one way
 
-- **`os.sleep`:** the patch leaves no route open, so there is nothing to run on the measured engine. The three sleep scripts run on the engine as shipped, for information.
 - **Memory:** `mem-loop` runs twice: killed at the 50 ms limit, and killed after 500 ms, which is all the code time one execution may use. Both must pass. The script starts again just below the 64 MiB cap, because the engine ends a script that hits the cap, and then there is no kill.
-- **Memory fallback of 768 MiB:** the issue names no pass line for it. The harness uses 675 MiB, the same share as 450 of 512. (The recorded trial still used 706.)
+- **Memory fallback of 768 MiB:** the issue names no pass line for it. The harness uses 675 MiB, the same share as 450 of 512.
 - **Start:** the channel uses TLS with both certificates (RFC-052 D20). Plain TCP is measured beside it, to compare with TICK-705. `host()` is JavaScript, because D21 exposes no Go function.
 - **256 KiB app:** the limit is 2 s in this case, so that a slow turn is measured and not cut off.
 - **A run that ends before the limit is counted as invalid**, not as a pass.
 - **Throttling:** each kill run records how long the container's CPU limit paused it, to explain a miss.
+- **Leftovers:** beyond the issue's list, the hostile child also leaves System V objects, closed folders and a process that keeps changing its pid. It also tries to signal or trace the spare and to read the engine's key.
 - **Leftovers control:** one run without the clean-up has to find leftovers. Otherwise the check proves nothing.
 
 ## 3. Run it
