@@ -6,7 +6,9 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-27: Workflows, AI, S85 and the connectors come first; everything else waits](decisions/2026-12-27-workflows-ai-connectors-first.md)
 - [2026-12-27: PLAN-024-A1: ADR-024-A1 (a workflow step calls an app) lands as S116 and S117, after S94 and S88](decisions/2026-12-27-plan-024-a1-adr-024-a1.md)
+- [2026-12-27: PLAN-016-A1: ADR-016-A1 (operator service without access to customers' data) lands as S95 after S104, token limit first](decisions/2026-12-27-plan-016-a1-adr-016-a1.md)
 - [2026-12-26: Up to three stories may be open at once, and eight Delivery tasks](decisions/2026-12-26-three-open-stories.md)
 - [2026-12-26: PLAN-030: ADR-030 (the notification product) lands as S109 to S112 in its own repository, then S113 to S115 in the platform](decisions/2026-12-26-plan-030-adr-030.md)
 - [2026-12-26: PLAN-029: ADR-029 (support access) lands as S100 and S101, consent before reading](decisions/2026-12-26-plan-029-adr-029.md)
