@@ -1,0 +1,108 @@
+diff --git a/db/audited-tables.yaml b/db/audited-tables.yaml
+index 5693572..99b86e0 100644
+--- a/db/audited-tables.yaml
++++ b/db/audited-tables.yaml
+@@ -91,7 +91,7 @@ audited:
+   # (authz.PolicyStore.Publish).
+   # ADR-010-A1 A1-3 (TICK-940): nava_app alone; nava_worker reads only.
+   acl_versions:
+-    writer_roles: [nava_app]
++    writer_roles: [nava_app, nava_onboard]
+     audited_columns: []
+     subject_type: acl_policy
+     subject_id_column: entity_definition_id
+diff --git a/db/grants.yaml b/db/grants.yaml
+index dad35ce..c366adb 100644
+--- a/db/grants.yaml
++++ b/db/grants.yaml
+@@ -506,7 +506,7 @@ roles:
+       # TICK-1522 (ADR-018 D9): a cancel deletes its own abandoned tenant's
+       # binding (binding_release); the DELETE's WHERE reads tenant_id, through
+       # binding_onboard_select, own tenant only.
+-      tenant_identity_binding: { SELECT: [tenant_id], INSERT: [tenant_id, issuer, org_id, idp_aliases], DELETE: [] }
++      tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id], INSERT: [tenant_id, issuer, org_id, idp_aliases], DELETE: [] }
+       # T18a claims domains next to the binding; TICK-280 releases a
+       # tenant's (DELETE ... WHERE tenant_id = $1), once it is abandoned
+       # (TICK-1522, ADR-018 D9).
+@@ -519,25 +519,54 @@ roles:
+       # P3-04: the admins group row (platform id minted here, Keycloak id from
+       # DirectoryAdmin) and the tenant's pointer to it. Insert only.
+       # ADR-004-E5 D4 (TICK-536): RecordAdminGroup/RecordAuditorGroup filter deleted_at IS NULL, so they read it.
+-      groups: { SELECT: [tenant_id, id, keycloak_group_id, deleted_at], INSERT: [tenant_id, id, keycloak_group_id, path] }
++      groups: { SELECT: [tenant_id, id, keycloak_group_id, deleted_at, path], INSERT: [tenant_id, id, keycloak_group_id, path] }
+       # Activate tests the row exists (TICK-373): SELECT on the key only.
+-      tenant_admin_group: { SELECT: [tenant_id], INSERT: [tenant_id, group_id] }
++      tenant_admin_group: { SELECT: [tenant_id, group_id], INSERT: [tenant_id, group_id] }
+       # P5-23 (TICK-568): SELECT on the key, for the groups_insert_onboard_
+       # auditors probe and the upgrade reconcile's no-op check. Insert only.
+       tenant_auditor_group: { SELECT: [tenant_id], INSERT: [tenant_id, group_id] }
+       # Seed templates (P3-06) while provisioning, with deterministic UUIDv5
+       # ids, so a plain INSERT is enough: no SELECT, no upsert (P3-02).
+-      entity_definitions: { INSERT: [] }
+-      entity_definition_versions: { INSERT: [] }
++      entity_definitions: { SELECT: [], INSERT: [], UPDATE: [updated_at] }
++      entity_definition_versions: { SELECT: [], INSERT: [] }
+       # P5-33 (TICK-441, ADR-001-A6.2): the chain head and the first
+       # audit.seal start row, plain INSERT only (no SELECT, no RETURNING, no
+       # DO UPDATE), behind pinned provisioning policies; the outbox policy
+       # also requires kind = 'audit.seal'. Columns equal outbox.insertSealSQL.
+       audit_chain_head: { INSERT: [tenant_id, id, next_seal_outbox_id, next_seal_at] }
+-      outbox: { INSERT: [id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload, trace_context] }
++      outbox: { SELECT: [tenant_id, id, dedupe_key], INSERT: [id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload, trace_context] }
+       # TICK-1534 (ADR-017 D3): gives its own tenant an address and retires it.
+       # No DELETE and no UPDATE of host or tenant_id: a host never moves.
+       portal_address: { SELECT: [], INSERT: [host, tenant_id], UPDATE: [retired_at] }
++      acl_versions: { SELECT: [], INSERT: [tenant_id, entity_definition_id, version, rules, masks, published_by, change_request_id] }
++      record_index_fields:
++        SELECT: []
++        INSERT: [tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version]
++        UPDATE: [state, slot, updated_at]
++      operator_idempotency_keys: { SELECT: [], INSERT: [tenant_id, principal_id, key, request_hash, expires_at], UPDATE: [state, response_status, response_body], DELETE: [] }
++      group_members: { SELECT: [tenant_id, group_id, principal_id] }
++      principals: { SELECT: [tenant_id, id, kind] }
++    functions:
++      "public.acl_uuids_valid(jsonb)": [EXECUTE]
++      "public.acl_subject_valid(jsonb)": [EXECUTE]
++      "public.acl_cond_valid(jsonb)": [EXECUTE]
++      "public.acl_rules_valid(jsonb)": [EXECUTE]
++      "public.acl_masks_valid(jsonb)": [EXECUTE]
++      "public.acl2_bad(text,text)": [EXECUTE]
++      "public.acl2_seg(text)": [EXECUTE]
++      "public.acl2_unknown_key(jsonb,text,text[])": [EXECUTE]
++      "public.acl2_name_ok(text)": [EXECUTE]
++      "public.acl2_ids_problem(jsonb,text)": [EXECUTE]
++      "public.acl2_member_of_problem(jsonb,text)": [EXECUTE]
++      "public.acl2_cond_problem(jsonb,text)": [EXECUTE]
++      "public.acl2_under_problem(jsonb,text)": [EXECUTE]
++      "public.acl2_expr(jsonb,text)": [EXECUTE]
++      "public.acl2_problem(jsonb)": [EXECUTE]
++      "public.acl2_rules_valid(jsonb)": [EXECUTE]
++      "public.acl2_id_pointers(jsonb)": [EXECUTE]
++      "public.acl2_max_under_sets()": [EXECUTE]
++      "public.acl2_under_key(jsonb)": [EXECUTE]
++      "public.acl2_under_union(text,text)": [EXECUTE]
+ 
+   # ADR-017 D3 (TICK-1534): the sign-in service for outside users, nava-portal
+   # (TICK-1536), which faces the open internet. Nothing on records, comments,
+diff --git a/internal/fieldindex/promote/promote.go b/internal/fieldindex/promote/promote.go
+index ad81e54..0c5f718 100644
+--- a/internal/fieldindex/promote/promote.go
++++ b/internal/fieldindex/promote/promote.go
+@@ -234,14 +234,14 @@ func OperatorPrincipal(operator string) uuid.UUID {
+ 
+ const (
+ 	claimSQL = `
+-INSERT INTO idempotency_keys (tenant_id, principal_id, key, request_hash, expires_at)
++INSERT INTO operator_idempotency_keys (tenant_id, principal_id, key, request_hash, expires_at)
+ VALUES ($1, $2, $3, $4, now() + $5::double precision * interval '1 second')
+ ON CONFLICT (tenant_id, principal_id, key) DO NOTHING`
+ 	readClaimSQL = `
+-SELECT request_hash, state, response_body FROM idempotency_keys
++SELECT request_hash, state, response_body FROM operator_idempotency_keys
+ WHERE tenant_id = $1 AND principal_id = $2 AND key = $3`
+ 	completeSQL = `
+-UPDATE idempotency_keys SET state = 'completed', response_status = $4, response_body = $5
++UPDATE operator_idempotency_keys SET state = 'completed', response_status = $4, response_body = $5
+ WHERE tenant_id = $1 AND principal_id = $2 AND key = $3 AND state = 'in_flight'`
+ )
+ 

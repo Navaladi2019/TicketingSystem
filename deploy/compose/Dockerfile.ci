@@ -3,9 +3,10 @@
 # `make ci-binaries` built on the runner into .ci-bin/ with the same flags
 # (CGO_ENABLED=0 go build -trimpath, the go.mod toolchain). One target per
 # binary; make image-ci IMAGE_THIN=1 points each compose service at its target.
-# Pull request stack runs use it unless the change touches the image build
-# (cichanged -images); main always builds the real Dockerfiles. The accepted
-# risk is AR-TICK-628-01. Build context: the repository root.
+# Pull request and main push stack runs use it unless the change touches the
+# image build (cichanged -images); the daily run and a manual run on main always
+# build the real Dockerfiles. The accepted risk is AR-TICK-628-01. Build
+# context: the repository root.
 #
 # TestDockerfileCIMatchesRealFinalStages (deploy/compose) fails when a target
 # here and the real final stage differ in base image, user, UID, binary path,
