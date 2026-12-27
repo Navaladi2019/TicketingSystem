@@ -385,8 +385,9 @@ solo_env() {
 # shellcheck disable=SC2086
 set -- $solo_pgs
 solo_groups=""
-# scope: with a half, every test this run means to run, for suiteran below.
-scope=""
+# elsewhere: the tests of a split package that the other half runs, for
+# suiteran below.
+elsewhere=""
 [ "$part" = rest ] || for e in $solo; do
     p=${e%%:*}
     r=${e##*:}
@@ -404,12 +405,17 @@ scope=""
     ptests=$(go test -tags integration -list . "$p" | grep -E '^(Test|Fuzz|Example)')
     echo "$g: $(echo "$ptests" | wc -l | tr -d ' ') tests in $n shards, this run has $r"
     ptotal=0
-    k=${r%-*}
-    while [ "$k" -le "${r#*-}" ]; do
+    k=1
+    while [ "$k" -le "$n" ]; do
         sel=$(echo "$ptests" | awk -v n="$n" -v i="$k" 'NR % n == i % n')
-        ptotal=$((ptotal + $(echo "$sel" | wc -l)))
+        count=$(echo "$sel" | wc -l)
         sel=$(echo "$sel" | paste -s -d '|' -)
-        [ -z "$half" ] || scope="$scope${scope:+|}$sel"
+        if [ "$k" -lt "${r%-*}" ] || [ "$k" -gt "${r#*-}" ]; then
+            elsewhere="$elsewhere${elsewhere:+|}$sel"
+            k=$((k + 1))
+            continue
+        fi
+        ptotal=$((ptotal + count))
         solo_env "$1" run "$g-$k" -run "^($sel)\$" "$p"
         shift
         k=$((k + 1))
@@ -446,9 +452,9 @@ warn=${NAVA_IT_WARN_S:-900}
 # registered isolation suite in these packages ran a test (tools/ci/suiteran,
 # TICK-230): the groups are checked together, since a dbtest shard runs only
 # some of the package's tests. A half has only some shards of a package, so it
-# names its tests (-run): a suite whose tests are all in the other half is
-# checked there (TICK-1890).
-fgrun go run ./tools/ci/suiteran -tags integration ${scope:+-run "^($scope)\$"} -in "$logs"/* || status=1
+# names the tests the other half runs (-skip, TICK-1890). Never its own tests
+# with -run: a suite missing from go test -list would be expected by neither.
+fgrun go run ./tools/ci/suiteran -tags integration ${elsewhere:+-skip "^($elsewhere)\$"} -in "$logs"/* || status=1
 # Every dbtest test ran, exactly once over the shards.
 if [ "$part" != solo ]; then
     ran=$(grep -h '"Action":"run"' "$logs"/dbtest-* | grep -vc '"Test":"[^"]*/' || true)

@@ -2,9 +2,11 @@ package compose
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -111,4 +113,57 @@ func TestSoloHalvesRunEveryShardOnce(t *testing.T) {
 		}
 	}
 	t.Error("integration-solo does not run make test-integration")
+}
+
+// TICK-1890: a half tells suiteran which tests the other half runs (-skip),
+// never which tests it runs itself (-run). The tests to run come from go test
+// -list, so with -run a suite missing from that list would be expected by
+// neither half and lost with CI green. Runs the script with a stand-in docker
+// and go.
+func TestSoloHalvesExpectEveryTestNotInTheOtherHalf(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX sh and its tools; minutes long in Git Bash")
+	}
+	bin := t.TempDir()
+	stubs := map[string]string{
+		"docker": `case $1 in inspect) echo running healthy ;; port) echo 127.0.0.1:5432 ;; esac
+`,
+		"go": `case "$*" in
+*" -list "*) for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "Test${i}x"; done ;;
+*suiteran*) echo "$*" >"$STUB_OUT" ;;
+*testlog*) cat >/dev/null ;;
+*" -json "*)
+    while [ $# -gt 0 ]; do [ "$1" != -run ] || re=$2; shift; done
+    echo "$re" | tr -d '^()$' | tr '|' '\n' | sed 's/.*/{"Action":"run","Test":"&"}/' ;;
+esac
+`,
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil { //nolint:gosec // a stub the test runs
+			t.Fatal(err)
+		}
+	}
+	// internal/server has six shards, dealt round-robin: 1 to 4 run in half 1.
+	for half, other := range map[string]string{
+		"solo-1": "Test5x|Test11x|Test6x|Test12x",
+		"solo-2": "Test1x|Test7x|Test13x|Test2x|Test8x|Test3x|Test9x|Test4x|Test10x",
+	} {
+		t.Run(half, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "suiteran")
+			cmd := exec.CommandContext(t.Context(), sh, filepath.Join("..", "..", "scripts", "ci", "test-integration.sh"))
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"STUB_OUT="+out, "NAVA_IT_PART="+half, "NAVA_IT_SOLO=", "NAVA_IT_COVERAGE=")
+			if log, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, log)
+			}
+			got, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := " -tags integration -skip ^(" + other + ")$ -in "; !strings.Contains(string(got), want) {
+				t.Errorf("suiteran was called with\n%s\nwant%s", got, want)
+			}
+		})
+	}
 }

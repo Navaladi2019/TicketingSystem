@@ -279,8 +279,13 @@ stayed at 20 for both until TICK-1472.
   shards on one runner would not help, since it is short of CPU (TICK-1228).
 - **Limits:** unchanged. The alert line is back to the default 900 s.
 - **Guards:** `TestSoloHalvesRunEveryShardOnce` fails when a shard is in
-  neither half or in both. `suiteran` gets each half's test names as `-run`, so an
-  isolation suite is checked in the half that has its tests.
+  neither half or in both. Each half gives `suiteran` the tests the other half
+  runs (`-skip`), so an isolation suite that no shard was dealt fails in both
+  halves (`TestSoloHalvesExpectEveryTestNotInTheOtherHalf`).
+- **After:** in run 52156997823 the `internal/server` groups took 322 / 383 /
+  335 / 324 s on the first runner and 329 / 328 s on the second, with
+  `records/pipeline` at 291 / 276 s and `groupsync` at 115 / 135 s. The jobs took
+  504 and 434 s. Neither was one of the slowest runners.
 - **When a half is over the alert line again:** move shards between
   `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
   third half.
