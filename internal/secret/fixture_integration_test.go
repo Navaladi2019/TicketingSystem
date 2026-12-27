@@ -120,7 +120,9 @@ func setup(url string) (itEnv, error) {
 		if role != "" {
 			cfg.ConnConfig.User = role
 			cfg.ConnConfig.Password, _ = testPassword(role)
-			cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec // as behind PgBouncer
+			if role != outboundReader { // both modes: with a described statement, and as behind PgBouncer
+				cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+			}
 		}
 		if isolation != "" {
 			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = isolation
