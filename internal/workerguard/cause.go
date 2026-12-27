@@ -168,18 +168,13 @@ type WaitTracker struct {
 	Pool *pgxpool.Pool
 }
 
-// SetRecordChangedWait records signal (nil clears it) on the calling run's
-// workflow_ref row. tenantID must be the activity's verified tenant. A
-// non-nil signal is set only if the record is still at version, the one the
-// walk read, checked in the same transaction under FOR SHARE; if it moved the
-// result is ErrRecordMoved (retryable). A clear needs no check. The signal id
-// is stored as an opaque id. A run with no open row of its own fails
-// non-retryably with ErrTypeWorkflowRef.
-func (w WaitTracker) SetRecordChangedWait(ctx context.Context, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error {
-	return w.setWait(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, tenantID, recordID, signal, version)
+// SavePosition saves p.
+func (w WaitTracker) SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p Position) error {
+	return w.save(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, tenantID, recordID, p)
 }
 
-func (w WaitTracker) setWait(ctx context.Context, workflowID string, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error {
+func (w WaitTracker) save(ctx context.Context, workflowID string, tenantID, recordID uuid.UUID, p Position) error {
+	signal, version := p.RecordChanged, p.RecordVersion
 	tenant, ok := TenantFromContext(ctx)
 	if !ok || tenant != tenantID {
 		return temporal.NewNonRetryableApplicationError("workflow_ref: no verified tenant", ErrTypeTenantGuard, nil)
