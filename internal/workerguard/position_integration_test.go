@@ -115,8 +115,8 @@ func TestCI11_FenceCases(t *testing.T) {
 				if !errors.Is(err, ErrLateAttempt) {
 					t.Errorf("error %v, want ErrLateAttempt", err)
 				}
-				if app, ok := errors.AsType[*temporal.ApplicationError](err); ok {
-					t.Errorf("a %T would be classified by Temporal; want a plain retryable error", app)
+				if app, ok := errors.AsType[*temporal.ApplicationError](err); !ok || app.Type() != ErrTypePositionRefused || app.NonRetryable() {
+					t.Errorf("error %#v, want a retryable %s", err, ErrTypePositionRefused)
 				}
 				if !reflect.DeepEqual(before, after) {
 					t.Errorf("a refused attempt changed the row\nbefore %v\nafter  %v", before, after)

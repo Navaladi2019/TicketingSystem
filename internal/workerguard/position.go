@@ -80,11 +80,18 @@ func ExitID(e Exit) uuid.UUID {
 	return uuid.Nil
 }
 
+// ErrTypePositionRefused is the ApplicationError type of ErrLateAttempt. A run
+// that fails with it closes with the code position_refused (ADR-024-E2, E2-6).
+const ErrTypePositionRefused = "nava.PositionRefused"
+
+// positionRefusedMessage is the only message the guard records for the type.
+const positionRefusedMessage = "workflow_ref: a later walk or attempt saved the run's position"
+
 // ErrLateAttempt means the run is open but its position was saved by a later
 // walk, or a later attempt of this one, so this attempt changed nothing. It is
-// a plain error, so Temporal may retry it: the result of a late attempt is
-// thrown away, and a live one that lost a race succeeds on its next try.
-var ErrLateAttempt = errors.New("workerguard: a later walk or attempt saved the run's position")
+// retryable: the result of a late attempt is thrown away, and a live one that
+// lost a race succeeds on its next try.
+var ErrLateAttempt = temporal.NewApplicationError(positionRefusedMessage, ErrTypePositionRefused)
 
 // savePositionSQL saves a run's position and its record_changed wait in one
 // statement: a second UPDATE of this row in one transaction can deadlock with
@@ -100,8 +107,10 @@ var ErrLateAttempt = errors.New("workerguard: a later walk or attempt saved the 
 // The last condition is the fence (ADR-021-E1). It accepts the run's first
 // walk; a walk that began where the run stands, unless a later attempt of that
 // walk saved already; and another attempt, or a later scheduling, of the walk
-// that saved last. It refuses every other late attempt. The known exception is
-// in docs/architecture/workflow-interpreter.md, "A late attempt".
+// that saved last. It refuses every other late attempt. The known exception
+// (ADR-024-E2) is in docs/architecture/workflow-interpreter.md, "A late
+// attempt": it changes walk_scheduled_at and walk_attempt only, so nothing may
+// read those two as the newest attempt.
 const savePositionSQL = `UPDATE workflow_ref r SET
     record_changed_signal_id = $4::uuid,
     step_id = $5::uuid,

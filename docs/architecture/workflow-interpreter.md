@@ -56,7 +56,7 @@ Every run closes its `workflow_ref` row, and the row says how the run ended. Cod
 | Closed before TICK-1676 | none | empty: "result not recorded" | empty |
 
 - **The step** is the one a `NextStep` call began at while it runs, then the one it returned. A run that failed before it had a step sends the empty UUID, and the activity reads the start step of the version. With no such version the step stays empty.
-- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
+- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `position_refused`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
 - **The first close wins**, for all four columns. A later close changes nothing and succeeds.
 - **The run fails with its own error**, also when the close fails. That row then stays open.
 - **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
@@ -133,9 +133,21 @@ sequenceDiagram
   W-->>A1: 0 rows: ErrLateAttempt, nothing changed
 ```
 
-When no row changes, the same transaction reads why: a closed run is `RejectRunClosed` (not retried), an open one is `ErrLateAttempt` (a plain error, so Temporal may retry it), and no row is `nava.WorkflowRefNotFound`.
+When no row changes, the same transaction reads why: a closed run is `RejectRunClosed` (not retried), an open one is `ErrLateAttempt` (type `nava.PositionRefused`, which Temporal retries), and no row is `nava.WorkflowRefNotFound`.
 
-**Known exception (Technical Lead, 2026-12-28; the architects confirm it in TICK-1891).** One kind of late attempt is accepted: a call without `from_step_id` that begins and ends at the same step, after a later scheduling of that walk (a suspension) or a continue-as-new saved the step already. It writes the same position again. Only `walk_scheduled_at` and `walk_attempt` go back, and the run's next walk is accepted as usual. CI-11 (`internal/records/pipeline/position_integration_test.go`) covers both cases.
+**Known exception (ADR-024-E2, E2-2).** A late attempt is accepted if its walk began at the step that is saved now and also saves that step:
+
+| Case | Accepted by |
+|---|---|
+| The first walk of a run was scheduled again after a suspension and has saved; then its old attempt arrives | rule 2 |
+| A walk without `from_step_id` saved S, and a continue-as-new at S has saved; then the old attempt arrives | rule 2 |
+| A walk from P that began at S saved S, and a continue-as-new at S, with its clock set back, has saved; then the old attempt arrives | rule 3 |
+
+Only `walk_scheduled_at` and `walk_attempt` change, back or forward, and the run's next walk is accepted as usual. So nothing may show these two columns or use them to find the newest attempt.
+
+**If every save is refused,** the run fails after its last attempt and closes with the code `position_refused`. That can happen to a healthy run only if a Temporal host's clock goes back by more than a suspension lasted (AR-TICK-1891-01).
+
+CI-11 (`internal/records/pipeline/position_integration_test.go`) covers all of this.
 
 ### Upgrade order
 

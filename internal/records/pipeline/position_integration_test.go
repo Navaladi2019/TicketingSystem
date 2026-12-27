@@ -15,7 +15,9 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,25 +58,50 @@ func refRow(t *testing.T, e env, tenant, ref uuid.UUID) map[string]any {
 	return m
 }
 
-// lateAttempt is the real WaitTracker, but the first attempt of the walk that
-// begins at step stalls before its position statement: Temporal sees it fail
-// and tries again. The statement is sent once releaseAfter more saves have
-// committed (1 is the same walk's next attempt).
+// chainDefinition has a walk that comes from one step (first), begins at a step
+// that waits (second) and ends there.
+const chainDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+  "start": "first", "steps": [
+    {"key": "first", "type": "timer", "duration": "PT1H", "next": "second"},
+    {"key": "second", "type": "timer", "duration": "PT1H", "next": "apply"},
+    {"key": "apply", "type": "update_record", "set": {"summary": "applied"}, "next": "done"},
+    {"key": "done", "type": "end"}]}`
+
+// The order in which stalled attempts are sent.
+type sendOrder int
+
+const (
+	oldestFirst sendOrder = iota
+	newestFirst
+	atOnce
+)
+
+// lateAttempt is the real WaitTracker, but the first stalls attempts of the
+// walk that begins at step stall before their position statement: Temporal sees
+// them fail and tries again. The statements are sent, in order, once
+// releaseAfter more saves have committed (1 is the same walk's next attempt).
 type lateAttempt struct {
 	t            *testing.T
 	real         interp.WaitTracker
 	step         uuid.UUID
+	stalls       int
+	order        sendOrder
 	releaseAfter int
-	// onStall runs when the attempt stalls.
+	// onStall runs when the last of them stalls.
 	onStall func()
 	// row reads the run's row.
 	row func() map[string]any
+	// clockBack is how far Temporal's clock is set back for the saves that
+	// arrive from now on. The test environment stamps an activity's scheduled
+	// time from the wall clock, so it is moved here.
+	clockBack time.Duration
 
 	mu     sync.Mutex
-	held   func() error
-	saves  int // committed since the stall
+	seen   []workerguard.Position
+	held   []func() error
+	saves  int // committed since the last stall
 	sent   bool
-	err    error // what the late statement returned
+	errs   []error // what each late statement returned, oldest attempt first
 	before map[string]any
 	after  map[string]any
 }
@@ -86,13 +113,15 @@ var errStalled = temporal.NewApplicationError("the attempt stalled", workerguard
 func (l *lateAttempt) SavePosition(ctx context.Context, tenant, record uuid.UUID, p workerguard.Position) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.held == nil && p.Walk.Step == l.step {
-		if p.Walk.Attempt != 1 {
-			l.t.Errorf("the walk's first save is attempt %d, want 1", p.Walk.Attempt)
+	p.Walk.ScheduledAt = p.Walk.ScheduledAt.Add(-l.clockBack)
+	l.seen = append(l.seen, p)
+	if len(l.held) < l.stalls && p.Walk.Step == l.step {
+		if int(p.Walk.Attempt) != len(l.held)+1 {
+			l.t.Errorf("stalled attempt %d is attempt %d of its walk", len(l.held)+1, p.Walk.Attempt)
 		}
 		late := context.WithoutCancel(ctx)
-		l.held = func() error { return l.real.SavePosition(late, tenant, record, p) }
-		if l.onStall != nil {
+		l.held = append(l.held, func() error { return l.real.SavePosition(late, tenant, record, p) })
+		if l.onStall != nil && len(l.held) == l.stalls {
 			l.onStall()
 		}
 		return errStalled
@@ -100,16 +129,37 @@ func (l *lateAttempt) SavePosition(ctx context.Context, tenant, record uuid.UUID
 	if err := l.real.SavePosition(ctx, tenant, record, p); err != nil {
 		return err
 	}
-	if l.held == nil || l.sent {
+	if len(l.held) < l.stalls || l.sent {
 		return nil
 	}
 	if l.saves++; l.saves == l.releaseAfter {
 		l.before = l.row()
-		l.err = l.held()
+		l.send()
 		l.after = l.row()
 		l.sent = true
 	}
 	return nil
+}
+
+// send sends the held statements in l.order.
+func (l *lateAttempt) send() {
+	l.errs = make([]error, len(l.held))
+	switch l.order {
+	case oldestFirst:
+		for i, save := range l.held {
+			l.errs[i] = save()
+		}
+	case newestFirst:
+		for i, save := range slices.Backward(l.held) {
+			l.errs[i] = save()
+		}
+	case atOnce:
+		var wg sync.WaitGroup
+		for i, save := range l.held {
+			wg.Go(func() { l.errs[i] = save() })
+		}
+		wg.Wait()
+	}
 }
 
 // continuedInput is what the run continued as new with.
@@ -130,18 +180,25 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 	e := migrated(t)
 	w := newWorker(t, e)
 	onboard := newPool(t, serverPoolConfig(t, rolePoolDSN(t, e, "nava_onboard")))
-	v := interpVersion(t, positionDefinition)
+	branching, chain := interpVersion(t, positionDefinition), interpVersion(t, chainDefinition)
 
-	const never, atStart, duringPause = 0, 1, 2
+	const never, atStart, duringWait = 0, 1, 2
 	for _, c := range []struct {
 		name string
+		// v is the run's definition, branching if nil.
+		v *interp.Version
 		// step is where the stalled walk begins.
-		step         string
+		step string
+		// stalls is how many of its attempts stall, 1 if zero.
+		stalls       int
+		order        sendOrder
 		releaseAfter int
 		suspend      bool
-		// continueAsNew is when the server suggests a continue-as-new.
+		// continueAsNew is when the server suggests a continue-as-new, and
+		// clockBack how far the clock of the new run is set back.
 		continueAsNew int
-		// accepted: one of the two known exceptions (TICK-1589).
+		clockBack     time.Duration
+		// accepted: the known exception (ADR-024-E2, E2-2).
 		accepted bool
 	}{
 		{name: "first walk, after its next attempt", step: "pause", releaseAfter: 1},
@@ -161,11 +218,26 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 		{name: "continued: first walk, before the new run", step: "pause", releaseAfter: 1, continueAsNew: atStart},
 		{name: "continued: known exception, the new run saved the first step", step: "pause", releaseAfter: 2, continueAsNew: atStart, accepted: true},
 		{name: "continued: first walk, after the new run's next walk", step: "pause", releaseAfter: 3, continueAsNew: atStart},
-		{name: "continued: later walk, before the new run", step: "check", releaseAfter: 1, continueAsNew: duringPause},
-		{name: "continued: later walk, after the new run's first", step: "check", releaseAfter: 2, continueAsNew: duringPause},
-		{name: "continued: later walk, after the new run's next", step: "check", releaseAfter: 3, continueAsNew: duringPause},
+		{name: "continued: later walk, before the new run", step: "check", releaseAfter: 1, continueAsNew: duringWait},
+		{name: "continued: later walk, after the new run's first", step: "check", releaseAfter: 2, continueAsNew: duringWait},
+		{name: "continued: later walk, after the new run's next", step: "check", releaseAfter: 3, continueAsNew: duringWait},
+		{name: "continued: walk to one step, the new run saved it", v: chain, step: "second", releaseAfter: 2, continueAsNew: duringWait},
+		{name: "continued: known exception, a walk to one step, the clock set back", v: chain, step: "second", releaseAfter: 2, continueAsNew: duringWait, clockBack: 3 * time.Hour, accepted: true},
+		{name: "continued: walk to one step, the clock set back, after the next walk", v: chain, step: "second", releaseAfter: 3, continueAsNew: duringWait, clockBack: 3 * time.Hour},
+
+		{name: "two late attempts, one after the other", step: "check", stalls: 2, releaseAfter: 2},
+		{name: "two late attempts at once", step: "check", stalls: 2, order: atOnce, releaseAfter: 2},
+		{name: "suspended: known exception twice, oldest first", step: "pause", stalls: 2, releaseAfter: 1, suspend: true, accepted: true},
+		{name: "suspended: known exception twice, newest first", step: "pause", stalls: 2, order: newestFirst, releaseAfter: 1, suspend: true, accepted: true},
+		{name: "suspended: known exception twice, at once", step: "pause", stalls: 2, order: atOnce, releaseAfter: 1, suspend: true, accepted: true},
+		{name: "continued: known exception twice, at once", step: "pause", stalls: 2, order: atOnce, releaseAfter: 2, continueAsNew: atStart, accepted: true},
+		{name: "continued: known exception twice at once, the clock set back", v: chain, step: "second", stalls: 2, order: atOnce, releaseAfter: 2, continueAsNew: duringWait, clockBack: 3 * time.Hour, accepted: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			v, stalls := branching, max(c.stalls, 1)
+			if c.v != nil {
+				v = c.v
+			}
 			f := seedTenant(t, e)
 			setState := func(state string) {
 				if err := platformtest.SetTenantState(context.Background(), onboard, f.id, state); err != nil {
@@ -174,7 +246,7 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			}
 			run := newInterpRun(t, e, w, f, v)
 			late := &lateAttempt{
-				t: t, real: w.waits, step: v.StepIDs[c.step], releaseAfter: c.releaseAfter,
+				t: t, real: w.waits, step: v.StepIDs[c.step], stalls: stalls, order: c.order, releaseAfter: c.releaseAfter,
 				row: func() map[string]any { return refRow(t, e, f.id, run.ref) },
 			}
 			run.acts.Waits = late
@@ -192,7 +264,7 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			case atStart:
 				run.env.SetContinueAsNewSuggested(true)
 				run.env.ExecuteWorkflow(interp.WorkflowType, run.start)
-			case duringPause:
+			case duringWait:
 				run.env.RegisterDelayedCallback(func() { run.env.SetContinueAsNewSuggested(true) }, 30*time.Minute)
 				run.env.ExecuteWorkflow(interp.WorkflowType, run.start)
 			}
@@ -201,7 +273,14 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 				run.wire(t)
 				run.acts.Waits = late
 				run.env.SetStartTime(at.Add(time.Second))
+				late.clockBack = c.clockBack
+				before := len(late.seen)
 				run.env.ExecuteWorkflow(interp.WorkflowType, in)
+				if len(late.seen) == before {
+					t.Error("the run saved nothing after its continue-as-new")
+				} else if p := late.seen[before]; p.From != nil || p.Directive.Step != p.Walk.Step {
+					t.Errorf("the first save after the continue-as-new is %+v, want one from no step that begins and ends at the same one", p)
+				}
 			}
 
 			if !late.sent {
@@ -209,16 +288,25 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			}
 			want := maps.Clone(late.before)
 			if c.accepted {
-				// Only the note of the walk goes back.
-				if late.err != nil {
-					t.Errorf("late attempt: %v, want it accepted (known exception)", late.err)
+				// Only the note of the walk moves, to the newest of the late
+				// attempts. An older one that comes after it is refused.
+				for i, err := range late.errs {
+					newest := i == len(late.errs)-1
+					refused := errors.Is(err, workerguard.ErrLateAttempt)
+					if (newest || c.order == oldestFirst) && err != nil || !newest && c.order == newestFirst && !refused || err != nil && !refused {
+						t.Errorf("late attempt %d of %d: %v (known exception)", i+1, len(late.errs), err)
+					}
 				}
 				if late.after["walk_scheduled_at"] == late.before["walk_scheduled_at"] {
 					t.Error("walk_scheduled_at did not move: this is not the known exception")
 				}
-				want["walk_scheduled_at"], want["walk_attempt"] = late.after["walk_scheduled_at"], late.after["walk_attempt"]
-			} else if !errors.Is(late.err, workerguard.ErrLateAttempt) {
-				t.Errorf("late attempt: %v, want ErrLateAttempt", late.err)
+				want["walk_scheduled_at"], want["walk_attempt"] = late.after["walk_scheduled_at"], float64(stalls)
+			} else {
+				for i, err := range late.errs {
+					if !errors.Is(err, workerguard.ErrLateAttempt) {
+						t.Errorf("late attempt %d of %d: %v, want ErrLateAttempt", i+1, len(late.errs), err)
+					}
+				}
 			}
 			if !reflect.DeepEqual(late.after, want) {
 				t.Errorf("the late attempt changed the row\nbefore %v\nafter  %v", late.before, late.after)
@@ -230,6 +318,57 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			}
 		})
 	}
+}
+
+// CI-11, ADR-024-E2 E2-6: an open run whose saves are all refused. The refusals
+// are the fence's own: the run's row stands at a step this run never saw. Each
+// attempt is retried, and then the run closes as failed, with the step its walk
+// began at and the code position_refused.
+func TestCI11_ARunWhoseSavesAreRefusedFailsWithItsOwnCode(t *testing.T) {
+	e := migrated(t)
+	w, f, v := newWorker(t, e), seedTenant(t, e), interpVersion(t, chainDefinition)
+	run := newInterpRun(t, e, w, f, v)
+	elsewhere := uuid.New()
+	run.env.RegisterDelayedCallback(func() {
+		mustExec(t, e.super, `UPDATE workflow_ref SET step_id = $3, walk_step_id = $3 WHERE tenant_id = $1 AND outbox_id = $2`, f.id, run.ref, elsewhere)
+	}, 30*time.Minute)
+	refused := &refusedSaves{real: w.waits}
+	run.acts.Waits = refused
+	run.env.ExecuteWorkflow(interp.WorkflowType, run.start)
+
+	if app, ok := errors.AsType[*temporal.ApplicationError](run.env.GetWorkflowError()); !ok || app.Type() != workerguard.ErrTypePositionRefused {
+		t.Errorf("the run ended with %v, want %s", run.env.GetWorkflowError(), workerguard.ErrTypePositionRefused)
+	}
+	if n := refused.n.Load(); n != interp.ActivityMaxAttempts {
+		t.Errorf("%d refused saves, want %d attempts", n, interp.ActivityMaxAttempts)
+	}
+	row := refRow(t, e, f.id, run.ref)
+	if row["closed_at"] == nil || row["outcome"] != "failed" || row["failure_code"] != "position_refused" || row["failed_step_id"] != v.StepIDs["second"].String() {
+		t.Errorf("row %v, want it closed as failed at second (%s) with position_refused", row, v.StepIDs["second"])
+	}
+	if row["step_id"] != elsewhere.String() {
+		t.Errorf("a refused save moved the run to %v", row["step_id"])
+	}
+	if n := run.workflowWrites(t, e); n != 0 {
+		t.Errorf("%d workflow writes, want 0", n)
+	}
+	if n := run.logs.alerts(); n != 0 {
+		t.Errorf("%d guard alerts, want 0:\n%s", n, run.logs.b.String())
+	}
+}
+
+// refusedSaves counts the saves the fence refused.
+type refusedSaves struct {
+	real interp.WaitTracker
+	n    atomic.Int32
+}
+
+func (r *refusedSaves) SavePosition(ctx context.Context, tenant, record uuid.UUID, p workerguard.Position) error {
+	err := r.real.SavePosition(ctx, tenant, record, p)
+	if errors.Is(err, workerguard.ErrLateAttempt) {
+		r.n.Add(1)
+	}
+	return err
 }
 
 // savedRows keeps the run's row as every accepted save left it.

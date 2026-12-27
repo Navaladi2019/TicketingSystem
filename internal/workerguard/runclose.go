@@ -21,6 +21,9 @@ const (
 	codeTimeout  = "timeout"
 	codeCanceled = "canceled"
 	codeOther    = "other"
+	// codePositionRefused: every attempt to save the run's position was
+	// refused as late (ADR-024-E2, E2-6).
+	codePositionRefused = "position_refused"
 )
 
 // CloseInput is the argument of CloseWorkflowRefActivity for a run that
@@ -63,6 +66,7 @@ var closeCodes = []closeCode{
 	newCloseCode("forbidden", RejectForbidden),
 	newCloseCode("loop_limit", RejectLoopLimit),
 	newCloseCode("run_closed", RejectRunClosed),
+	newCloseCode(codePositionRefused, ""),
 	newCloseCode(codeTimeout, ""),
 	newCloseCode(codeCanceled, ""),
 	newCloseCode(codeOther, ""),
@@ -82,7 +86,14 @@ func FailureCode(err error) uuid.UUID {
 	if temporal.IsTimeoutError(err) {
 		return codeID(codeTimeout)
 	}
-	if app, ok := errors.AsType[*temporal.ApplicationError](err); ok && app.Type() == ErrTypeWorkflowRejected {
+	app, ok := errors.AsType[*temporal.ApplicationError](err)
+	if !ok {
+		return codeID(codeOther)
+	}
+	switch app.Type() {
+	case ErrTypePositionRefused:
+		return codeID(codePositionRefused)
+	case ErrTypeWorkflowRejected:
 		if text, ok := cutPrefix(app.Message(), rejectionPrefix); ok {
 			for _, c := range closeCodes {
 				if c.rejection != "" && string(c.rejection) == text {
