@@ -1394,9 +1394,10 @@ removed by the job: the next job's `actions/checkout` cleans the workspace
 time. The per-run project, tag and port slot mean a second runner on the same
 Docker host, or the owner's own stack running beside a CI run, does not
 collide: every host port `compose.yaml` publishes has a variable
-(`OPENOBSERVE_PORT` and `PROMETHEUS_PORT` since TICK-641; the first
+(`OPENOBSERVE_PORT` and `PROMETHEUS_PORT` since TICK-641, `ALERTMANAGER_PORT`
+since TICK-1804; the first
 self-hosted run failed on `Bind for 127.0.0.1:9091 failed: port is already
-allocated` before), and the defaults stay 5080 and 9091 for local use.
+allocated` before), and the defaults stay 5080, 9091 and 9093 for local use.
 
 **Parallel jobs on the WSL host.** GitHub hands each job to an idle runner
 with matching labels, and one runner process runs one job at a time. With one

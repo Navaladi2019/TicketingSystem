@@ -65,6 +65,7 @@ Exact versions, locked in the root `package-lock.json`. `scripts/ci/check-ui-pin
 | `otel/opentelemetry-collector-contrib` | 0.139.0 | The Collector (tail sampling, redaction layer two). | T01, T02 |
 | `public.ecr.aws/zinclabs/openobserve` | v1.1.2-debug | Traces and searchable logs UI for the local stack, `operator` profile only (UI on `127.0.0.1:5080`; OTLP/HTTP shares that port and is not published). The `-debug` variant is used because the plain image has no shell or curl for a health check. **Local dev only, not a production backend choice.** `compose.yaml` also pins the index digest; a full CI run pulls that digest from ECR Public or, when that fails, from `docker.io/openobserve/openobserve`, which publishes the same index (`scripts/ci/pull-openobserve.sh`). Bump the tag and the digest together. | TICK-634, TICK-1128 |
 | `prom/prometheus` | v3.7.3 | Metrics UI for the local stack, `operator` profile only (`127.0.0.1:9091`); scrapes the nava admin `/metrics`. Not a production backend choice. | TICK-330 |
+| `prom/alertmanager` | v0.35.1 | Emails Prometheus's alerts to two addresses (ADR-027 D7), `operator` profile only (`127.0.0.1:9093`); locally through the mail catcher of `compose.portal.yaml`. The newest release on 2026-12-27. Its `amtool` checks the configuration in `lineage.TestAlertmanagerConfig`. | TICK-1804 |
 | `moby/buildkit` | v0.35.2 | The BuildKit of CI's buildx builder (`make buildkit-pull`, `make ci-builder`), the version the floating `buildx-stable-1` tag named on 2026-12-17. Bump it with its row in Image sources. | TICK-1472 |
 | `golang` | 1.27.5-alpine @deploy/compose, 1.27.5-bookworm @temporal-server | Build stages: 1.27.5 for nava-core, nava-db and the custom Temporal server (raised from 1.25.8-bookworm in TICK-111, then from 1.26.9 for GO-2026-6809 in TICK-124, then from 1.26.10 for GO-2026-6859 in TICK-699, then to 1.27.4 in TICK-962, then to 1.27.5 in TICK-1518). Matches each module's toolchain. | D-P3, T27a, TICK-111, TICK-124, TICK-699, TICK-962 |
 | `node` | 22.12.0-alpine | Build stage of the widget bundle that nava-core embeds (`deploy/compose/nava-core/Dockerfile`, TICK-837): it builds `sdk/ts` and `widget/` and ships nothing. Same Node as `widget/.nvmrc` and `sdk/ts/.nvmrc` (22.12.0); a bump changes the three together. ADR-001-E4 rule 8 allows it as a pinned non-Go builder stage only while the stage runs no Go (`builderImages` in `tools/ci/checkpins/samego.go`): Go is still built only in the pinned `golang:` stage. | TICK-837 |
@@ -84,6 +85,9 @@ run (TICK-1472). The digest is the index digest Docker Hub served for the tag on
 - Images a Dockerfile builds `FROM` have one source; the `FROM` line names that
   source, the tag and the digest, and `make check-pins` holds the three to this
   table.
+- Alertmanager has Quay as its only source. Docker Hub has the same image for
+  each platform, but signs its builds separately, so its index digest differs
+  (`sha256:4e3d029e...`) and one row can't cover both.
 - PgBouncer and the Temporal UI are published on Docker Hub only, so a refusal
   there can still stop a run. Accepted on TICK-1472: we keep no copies of
   third-party images.
@@ -96,6 +100,7 @@ To bump an image, change its **Images** row and its row here together.
 | `edoburu/pgbouncer:v1.24.1-p1` | `sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e` | `docker.io/edoburu/pgbouncer` |
 | `temporalio/ui:2.40.1` | `sha256:afc274fbc21e217ff4585394b604aa2f97fac71059bf301d9e70269bd164bd3a` | `docker.io/temporalio/ui` |
 | `prom/prometheus:v3.7.3` | `sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038` | `quay.io/prometheus/prometheus`, `docker.io/prom/prometheus` |
+| `prom/alertmanager:v0.35.1` | `sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09` | `quay.io/prometheus/alertmanager` |
 | `moby/buildkit:v0.35.2` | `sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c` | `public.ecr.aws/vend/moby/buildkit`, `docker.io/moby/buildkit` |
 | `otel/opentelemetry-collector-contrib:0.139.0` | `sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd` | `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib` |
 | `alpine:3.22.1` | `sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1` | `public.ecr.aws/docker/library/alpine` |

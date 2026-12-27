@@ -22,6 +22,10 @@ bouncer_image="edoburu/pgbouncer:$bouncer_tag"
 prom_tag=$(sed -n 's/^| `prom\/prometheus` | \([^ |]*\) |.*/\1/p' docs/pins.md)
 [ -n "$prom_tag" ] || { echo "no prom/prometheus row in docs/pins.md" >&2; exit 1; }
 prom_image="prom/prometheus:$prom_tag"
+# TestAlertmanagerConfig, in the same package, runs amtool from this one.
+am_tag=$(sed -n 's/^| `prom\/alertmanager` | \([^ |]*\) |.*/\1/p' docs/pins.md)
+[ -n "$am_tag" ] || { echo "no prom/alertmanager row in docs/pins.md" >&2; exit 1; }
+am_image="prom/alertmanager:$am_tag"
 # Git Bash would rewrite the container paths given to docker cp.
 MSYS_NO_PATHCONV=1
 export MSYS_NO_PATHCONV
@@ -190,7 +194,7 @@ fgrun() { "$@" & fgpid=$!; wait "$fgpid"; }
 # Pull every image first, with a bounded retry: a reset connection to the
 # registry otherwise fails the job before any test runs (TICK-1233). Exit 3
 # with the registry and image named when the registry stays down.
-fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image" "$prom_image"
+fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image" "$prom_image" "$am_image"
 t0=$(date +%s)
 # shellcheck disable=SC2086
 docker network create $labels "$net" >/dev/null
