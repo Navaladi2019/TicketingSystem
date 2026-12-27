@@ -432,3 +432,23 @@ codes:
     status: 409
     title: Tenant has an address
     detail: The tenant has a live support address. Retire it first.
+  - code: invalid_external_connection
+    status: 422
+    title: Connection invalid
+    detail: The body has a value that is not accepted. See errors for the pointer and rule. Nothing was written.
+  - code: shared_issuer
+    status: 422
+    title: Issuer shared by many organisations
+    detail: This issuer signs in people of many organisations, so the connection would let strangers in. Nothing was written.
+  - code: connection_exists
+    status: 409
+    title: Connection already exists
+    detail: The tenant has another connection with this customer company, issuer and client id. Nothing was written.
+  - code: connection_already_enabled
+    status: 409
+    title: Customer company has an enabled connection
+    detail: A customer company has one enabled connection. Disable the other one first. Nothing was written.
+  - code: connection_in_use
+    status: 409
+    title: Connection in use
+    detail: Someone has signed in through this connection, so its issuer and client id cannot change. Add a new connection instead. Nothing was written.

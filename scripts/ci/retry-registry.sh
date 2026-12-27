@@ -4,9 +4,10 @@
 # ECR Public answered "429 Too Many Requests" for a base image). Any other
 # failure, such as a compile error, ends at once with the command's own status.
 #
-# What counts is BuildKit's final error, from its last "ERROR:" line on, never
-# the build's output above it. A step of the Dockerfile that failed is not
-# retried, whatever it printed.
+# What counts is BuildKit's final error, from its last "ERROR:" line on, or
+# docker compose build's, from its last "target <service>: failed to solve:"
+# line on (TICK-1642), never the build's output above it. A step of the
+# Dockerfile that failed is not retried, whatever it printed.
 #
 # PULL_ATTEMPTS tries (default 4); the waits start at PULL_BACKOFF seconds
 # (default 10) and double. When every try is refused: one line naming the
@@ -26,9 +27,10 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 log() { echo "retry-registry: $*" >&2; }
 
-# final_error: the last "ERROR:" line and what follows it, without blank lines
-# and Docker Desktop's link.
-final_error() { awk '/^$/ || /^View build details/ { next } /^ERROR: / { out = "" ; on = 1 } on { out = out $0 "\n" } END { printf "%s", out }' "$dir/log"; }
+# final_error: the last error line and what follows it, without blank lines,
+# Docker Desktop's link and the progress lines ("#31 CANCELED") that compose
+# still prints after its error.
+final_error() { awk '/^$/ || /^View build details/ || /^#[0-9]+ / { next } /^ERROR: / || /^(target [^ ]+: )?failed to solve: / { out = "" ; on = 1 } on { out = out $0 "\n" } END { printf "%s", out }' "$dir/log"; }
 
 # registry_fault <error>: the error is a refusal or a network fault.
 registry_fault() {

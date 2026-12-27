@@ -493,6 +493,12 @@ func TestTick1266UpDown(t *testing.T) {
 	if !ok {
 		t.Fatal("no Down section in " + portalTablesMigration)
 	}
+	// External connections (TICK-1639) refer to the portal tables, so they go first.
+	connectionUp, connectionDown, ok := strings.Cut(readMigration(t, connectionMigration), "-- +goose Down")
+	if !ok {
+		t.Fatal("no Down section in " + connectionMigration)
+	}
+	apply(connectionDown)
 	apply(portalDown)
 	apply(tenantDown)
 	apply(down)
@@ -522,6 +528,7 @@ func TestTick1266UpDown(t *testing.T) {
 	if !queryBool(t, super, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'portal_address_platform_audit_commit_check')") {
 		t.Error("portal_address has no commit check after its Up again")
 	}
+	apply(connectionUp)
 }
 
 // readMigration returns one real migration's text.

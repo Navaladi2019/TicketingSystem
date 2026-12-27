@@ -233,6 +233,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
+- **Not this page:** a tenant's customers use a separate app, the [support page](nava-portal.md#the-page), and sign in with an emailed code or through their company (S71).
 - [The console](console.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
 - [S47](../stories/s47.md), [S52](../stories/s52.md), [S55](../stories/s55.md), [S60](../stories/s60.md), [ADR-013](../adr/adr-013.md), [ADR-015](../adr/adr-015.md)
 

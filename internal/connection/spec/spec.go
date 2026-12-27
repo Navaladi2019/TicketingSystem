@@ -1,7 +1,7 @@
 // Package spec decides which addresses, paths, headers and values an app's
 // connection to an outside system may have, and builds the URL of a call
-// (ADR-023-A1, RFC-051 D2 to D4, D6, D10). Nothing else may decide this. The
-// package uses no database and no network.
+// (ADR-023-A1, ADR-023-E1, RFC-051 D2 to D4, D6, D10). Nothing else may decide
+// this. The package uses no database and no network.
 //
 // Validate runs before a definition is stored. BuildURL runs before every call
 // and trusts neither the stored definition nor the app's values: it applies the
@@ -10,15 +10,19 @@
 package spec
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 )
 
 // Limits of RFC-051 §4.
 const (
-	MaxOperations   = 50
-	DefaultDeadline = 10 * time.Second
-	MaxDeadline     = 30 * time.Second
+	MaxOperations    = 50
+	MaxQueryNames    = 50   // per operation
+	MaxTemplateBytes = 1024 // of one path template
+	DefaultDeadline  = 10 * time.Second
+	MaxDeadline      = 30 * time.Second
 )
 
 // AuthScheme is how a call proves who it is (A1-10). The credential itself is
@@ -126,21 +130,27 @@ func repeatableMethod(method string) bool {
 }
 
 // NeedsCredential reports whether changing a connection from old to updated
-// must come with a new credential value: for another base URL, an added
-// operation or a changed path template (A1-2, A1-3). Any textual difference in
-// the base URL counts. It looks only at where a credential would be sent, so
-// the caller handles scheme none, which has no credential, and a connection
-// whose credential is missing.
+// must come with a new credential value: whenever the change could give the
+// stored credential a new use, form or place (ADR-023-E1, E1-1). Texts are
+// compared exactly. A definition with scheme none has no credential to protect.
 func NeedsCredential(old, updated Definition) bool {
-	if old.BaseURL != updated.BaseURL {
+	if updated.AuthScheme == AuthNone {
+		return false
+	}
+	if old.BaseURL != updated.BaseURL || old.AuthScheme != updated.AuthScheme || old.AuthConfig != updated.AuthConfig {
 		return true
 	}
-	paths := make(map[string]string, len(old.Operations))
+	before := make(map[string]Operation, len(old.Operations))
 	for _, op := range old.Operations {
-		paths[op.Key] = op.Path
+		before[op.Key] = op
 	}
 	for _, op := range updated.Operations {
-		if path, ok := paths[op.Key]; !ok || path != op.Path {
+		was, ok := before[op.Key]
+		if !ok || was.Method != op.Method || was.Path != op.Path || was.RequestType != op.RequestType ||
+			!maps.Equal(was.Headers, op.Headers) {
+			return true
+		}
+		if slices.ContainsFunc(op.Query, func(name string) bool { return !slices.Contains(was.Query, name) }) {
 			return true
 		}
 	}

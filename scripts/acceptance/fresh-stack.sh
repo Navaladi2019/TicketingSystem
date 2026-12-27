@@ -3,9 +3,14 @@
 # Builds every image under NAVA_IMAGE_TAG (default: this checkout's tag,
 # scripts/acceptance/image-tag.sh), removes the project's containers and
 # volumes, starts it with --no-build and waits until every service is
-# healthy, then runs check-images.sh. Stops at the first failing step:
-# `docker compose build` is never piped, so a failed or killed build fails
-# here instead of leaving the previous images in place.
+# healthy, then runs check-images.sh. Stops at the first failing step: a failed
+# or killed build fails here instead of leaving the previous images in place.
+#
+# A registry that refuses (429) or a network fault is retried, a build error is
+# not (TICK-1642): the base images are asked for one at a time before the
+# build, the build runs under retry-registry.sh, and the registry images
+# compose would pull at the start come through pull-stack-images.sh.
+# docs/quality/ci-pipeline.md "Image pulls".
 #
 # Run from the repository root, with the tag exported so later docker compose
 # commands in the same shell use it too:
@@ -40,10 +45,19 @@ if [ ! -f "$ca" ]; then
     make dev-ca
 fi
 echo "fresh-stack: project ${COMPOSE_PROJECT_NAME:-nava}, images nava/*:$NAVA_IMAGE_TAG"
-if ! docker compose build; then
-    echo "fresh-stack: docker compose build failed; the stack was not touched" >&2
-    exit 1
-fi
+stop() { echo "fresh-stack: $1 failed; the stack was not touched" >&2; exit 1; }
+# bake --print does not read COMPOSE_FILE: one -f for each of its files.
+sep=${COMPOSE_PATH_SEPARATOR:-}
+[ -n "$sep" ] || case $(uname -s) in MINGW* | MSYS* | CYGWIN*) sep=';' ;; *) sep=: ;; esac
+set -f
+IFS=$sep
+set --
+for f in ${COMPOSE_FILE:-compose.yaml}; do set -- "$@" -f "$f"; done
+unset IFS
+set +f
+sh scripts/ci/fetch-base-images.sh "$@" || stop "fetching the base images"
+sh scripts/ci/retry-registry.sh docker compose build || stop "docker compose build"
+sh scripts/ci/pull-stack-images.sh >/dev/null || stop "pulling the registry images"
 docker compose down -v
 docker compose up -d --wait --no-build
 sh scripts/acceptance/check-images.sh

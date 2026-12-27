@@ -1,0 +1,22 @@
+meta {
+  name: S71.19 listExternalConnections 200: without the issuer, the client id and the secret's name
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{core_url}}/api/v1/external-connections
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const mine = N.json().items.find(c => c.id === N.v('s71_id'));
+  test('only what an administrator may see', () => expect(Object.keys(mine).sort()).to.eql(['admits_new_people', 'customer_id', 'enabled', 'id', 'label', 'listed', 'sso_only']));
+}
