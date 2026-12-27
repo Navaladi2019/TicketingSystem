@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 )
 
 func testCodeKey(t *testing.T, fill string) CodeKey {
@@ -119,6 +122,34 @@ func TestLeadingZeroBits(t *testing.T) {
 	sum[2] = 0x20
 	if got := leadingZeroBits(sum); got != 18 {
 		t.Errorf("= %d, want 18", got)
+	}
+}
+
+// testGuestKey is the key of guests' codes from the same secret as testCodeKey.
+func testGuestKey(t *testing.T, fill string) guestcode.Key {
+	t.Helper()
+	k, err := guestcode.ParseKey(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte(fill), 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// A struct that holds the key prints none of its bytes, whichever verb prints
+// it: fmt can't call Format on an unexported field.
+func TestCodeKeyNeverPrints(t *testing.T) {
+	t.Parallel()
+	k := testCodeKey(t, "k")
+	holder := struct{ key CodeKey }{k}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%x", "%X", "%q", "%d"} {
+		for _, v := range []any{k, holder, &holder} {
+			got := fmt.Sprintf(verb, v)
+			for _, leak := range []string{"kkk", "6b6b", "6B6B", "107 107", "0x6b, 0x6b"} {
+				if strings.Contains(got, leak) {
+					t.Errorf("%s of %T prints the key: %s", verb, v, got)
+				}
+			}
+		}
 	}
 }
 

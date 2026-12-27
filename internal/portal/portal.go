@@ -29,6 +29,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/apihttp"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
@@ -61,7 +62,8 @@ type Options struct {
 	Hosts      portalhost.Rules
 	SessionKey portalcookie.Key
 	CodeKey    CodeKey
-	PuzzleBits int // 1 to 32
+	GuestKey   guestcode.Key // of guests' codes; the same secret as CodeKey
+	PuzzleBits int           // 1 to 32
 	// NewCodesPerDay is the operator's limit on codes a tenant sends in a UTC
 	// day to addresses it does not know yet. A tenant's own setting can only
 	// lower it.
@@ -75,6 +77,8 @@ type Options struct {
 	// Page serves the support page under /portal/, behind the same host check
 	// and ceiling as the API; nil serves the API alone.
 	Page http.Handler
+
+	lookups *lookupLimits // nil makes new ones; for tests
 }
 
 type handler struct {

@@ -57,6 +57,17 @@ type Principal struct {
 	// TestOnlyPortalsessionAssignsThePortalClientID).
 	ExternalIdentityID uuid.UUID
 	ExternalMethod     string
+	// GuestTicket is the one ticket a guest raised (ADR-017-E4 E4-2); nil for a
+	// guest who has raised none and for everyone else. Only
+	// internal/platform/portalsession sets it.
+	GuestTicket *GuestTicket
+}
+
+// GuestTicket names the ticket a guest's code opens.
+type GuestTicket struct {
+	EntityType string // the type's key
+	ID         uuid.UUID
+	Number     string
 }
 
 // Principal kinds. Group sync writes user and integration (principals.kind,

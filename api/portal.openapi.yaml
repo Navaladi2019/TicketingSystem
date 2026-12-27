@@ -155,6 +155,130 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /portal/guest:
+    post:
+      operationId: startPortalGuest
+      summary: Start as a guest, without an email address
+      description: |
+        Makes a person who can raise one ticket, starts their session of one
+        hour and returns the secret code that opens the ticket later. The code
+        opens nothing until the ticket is raised, and is shown here only: we
+        keep no copy that can be read back. 404 while the tenant has guests
+        off. `consent_version` is checked before the puzzle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalGuestRequest"
+      responses:
+        "201":
+          description: The guest's code, and the session cookie. An older session cookie is replaced.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalGuest"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          description: "`origin_not_allowed` or `bot_proof_refused`."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          description: "`consent_required`: send the current consent version. The puzzle is not used up."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          description: |
+            `retry_later`: the tenant's administrator is changing its rules.
+            Nothing is written and the puzzle is not used up. Send the same
+            request again after `Retry-After`.
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /portal/guest/lookup:
+    post:
+      operationId: lookUpPortalGuest
+      summary: Come back to a guest's ticket with its code
+      description: |
+        Starts a session of one hour for the guest whose code it is; then
+        `GET /api/v1/me` names the ticket. A refused code uses up the puzzle.
+        10 requests with a solved puzzle an hour from one network and 1,000 an
+        hour at one tenant, right or wrong code alike; more is 429, which does
+        not use up the puzzle. 404 while the tenant has guests off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalGuestLookup"
+      responses:
+        "200":
+          description: Always `signed_in`, with the session cookie. An older session cookie is replaced.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalSignIn"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          description: "`code_refused`, whatever the reason."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: "`origin_not_allowed` or `bot_proof_refused`."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          description: |
+            `rate_limited`.
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "503":
+          description: |
+            `retry_later`: the tenant's administrator is changing its rules.
+            Nothing is written and the puzzle is not used up. Send the same
+            request again after `Retry-After`.
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /portal/sso/start:
     get:
       operationId: startPortalCompanySignIn
@@ -375,6 +499,38 @@ components:
         consent_version:
           type: string
           description: The version of the consent text the person accepted, if the tenant has one.
+    PortalGuestRequest:
+      type: object
+      additionalProperties: false
+      required: [puzzle, solution]
+      properties:
+        puzzle:
+          type: string
+        solution:
+          type: string
+        consent_version:
+          type: string
+          description: The version of the consent text the person accepted, if the tenant has one.
+    PortalGuest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: 12 characters, without dashes. Show it only once the ticket exists.
+    PortalGuestLookup:
+      type: object
+      additionalProperties: false
+      required: [code, puzzle, solution]
+      properties:
+        code:
+          type: string
+          description: Upper or lower case; spaces and hyphens are ignored.
+        puzzle:
+          type: string
+        solution:
+          type: string
     PortalSignIn:
       type: object
       additionalProperties: false

@@ -86,6 +86,28 @@ type PortalConsent struct {
 	Version string `json:"version"`
 }
 
+// PortalGuest defines model for PortalGuest.
+type PortalGuest struct {
+	// Code 12 characters, without dashes. Show it only once the ticket exists.
+	Code string `json:"code"`
+}
+
+// PortalGuestLookup defines model for PortalGuestLookup.
+type PortalGuestLookup struct {
+	// Code Upper or lower case; spaces and hyphens are ignored.
+	Code     string `json:"code"`
+	Puzzle   string `json:"puzzle"`
+	Solution string `json:"solution"`
+}
+
+// PortalGuestRequest defines model for PortalGuestRequest.
+type PortalGuestRequest struct {
+	// ConsentVersion The version of the consent text the person accepted, if the tenant has one.
+	ConsentVersion *string `json:"consent_version,omitempty"`
+	Puzzle         string  `json:"puzzle"`
+	Solution       string  `json:"solution"`
+}
+
 // PortalLocation defines model for PortalLocation.
 type PortalLocation struct {
 	Location string `json:"location"`
@@ -152,6 +174,12 @@ type RequestPortalCodeJSONRequestBody = PortalCodeRequest
 // VerifyPortalCodeJSONRequestBody defines body for VerifyPortalCode for application/json ContentType.
 type VerifyPortalCodeJSONRequestBody = PortalVerifyRequest
 
+// StartPortalGuestJSONRequestBody defines body for StartPortalGuest for application/json ContentType.
+type StartPortalGuestJSONRequestBody = PortalGuestRequest
+
+// LookUpPortalGuestJSONRequestBody defines body for LookUpPortalGuest for application/json ContentType.
+type LookUpPortalGuestJSONRequestBody = PortalGuestLookup
+
 // ContinuePortalCompanySignInJSONRequestBody defines body for ContinuePortalCompanySignIn for application/json ContentType.
 type ContinuePortalCompanySignInJSONRequestBody = PortalCompanyStart
 
@@ -166,6 +194,12 @@ type ServerInterface interface {
 	// GetPortalConfig What the sign-in page shows
 	// (GET /portal/config)
 	GetPortalConfig(w http.ResponseWriter, r *http.Request)
+	// StartPortalGuest Start as a guest, without an email address
+	// (POST /portal/guest)
+	StartPortalGuest(w http.ResponseWriter, r *http.Request)
+	// LookUpPortalGuest Come back to a guest's ticket with its code
+	// (POST /portal/guest/lookup)
+	LookUpPortalGuest(w http.ResponseWriter, r *http.Request)
 	// LogoutPortal End the session
 	// (POST /portal/logout)
 	LogoutPortal(w http.ResponseWriter, r *http.Request)
@@ -225,6 +259,34 @@ func (siw *ServerInterfaceWrapper) GetPortalConfig(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPortalConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPortalGuest operation middleware
+func (siw *ServerInterfaceWrapper) StartPortalGuest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPortalGuest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookUpPortalGuest operation middleware
+func (siw *ServerInterfaceWrapper) LookUpPortalGuest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookUpPortalGuest(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -459,6 +521,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/puzzle", wrapper.GetPortalPuzzle)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/code", wrapper.RequestPortalCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/code/verify", wrapper.VerifyPortalCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/guest", wrapper.StartPortalGuest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/guest/lookup", wrapper.LookUpPortalGuest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/sso/start", wrapper.StartPortalCompanySignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/portal/sso/start", wrapper.ContinuePortalCompanySignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/portal/sso/callback/{connection_id}", wrapper.FinishPortalCompanySignIn)
