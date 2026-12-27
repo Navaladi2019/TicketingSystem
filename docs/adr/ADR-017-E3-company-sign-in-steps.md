@@ -17,6 +17,8 @@ source: "The UX Design Lead's questions Q1 and Q2 and gaps G1 to G3 on TICK-1635
 
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: none changes.
 
+> **Corrected by [[ADR-017-E5-current-mail-domain]]** (ACCEPTED 2026-12-27): E3-4 step 4, which now also saves a known person's address, and E3-8, when a changed connection is checked for a shared issuer.
+
 ## In plain words
 
 - **What changes:** when people sign in to an organisation's support page through their own company, there is now a rule for each step: when they agree to the consent text, how typing an email address takes them to their company's sign-in page, and where they land when they come back. A flaw in the earlier design is also closed: one connected company could have signed in as another company's employee.

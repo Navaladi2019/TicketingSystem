@@ -2079,6 +2079,10 @@
     {
       "file": "20261227030100_secret_store_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261226203312_outbox_retrying_index.sql",
+      "on_main": false
     }
   ]
 }

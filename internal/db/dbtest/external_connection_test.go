@@ -245,13 +245,14 @@ func TestTICK1639Down(t *testing.T) {
 	}
 	super := superNava(t)
 	old := schema(super)
-	// Only up to its own migrations: a newer one would step down before the refusal.
-	fsys := migrationsThrough(t, connectionValidateMigration)
-	if _, err := migrateFS(t, m, fsys); err != nil {
+	// Only through TICK-1639's own migrations: a later one would be rolled back
+	// before the refusal, and change the schema.
+	const last = 20261225100100
+	if _, err := migrateFS(t, m, migrationsThrough(t, "20261225100100_external_connection_validate.sql")); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	upgraded := schema(super)
-	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), fsys,
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), rollbackMigrations(t),
 		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +276,7 @@ func TestTICK1639Down(t *testing.T) {
 	if got := strings.ReplaceAll(schema(super), " NOT VALID", ""); got != old {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), last); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(super); got != upgraded {
