@@ -8,11 +8,14 @@ import { useI18n } from "~/i18n/i18n"
 import { DraftTag } from "../DraftTag"
 import { useDraftT } from "../i18n"
 import type { RecordType, WorkflowClient, WorkflowDraft } from "./client"
-import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, redo, removeStep, undo, type History, type Ref } from "./model"
+import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, readBody, redo, removeStep, undo, writeBody, type History, type Ref, type WorkflowBody } from "./model"
 import { stepName, triggerName, useNarrow } from "./parts"
 import { RemoveStepDialog, StepPanel } from "./StepPanel"
 import { WorkflowCanvas, type CanvasHandle } from "./WorkflowCanvas"
 import { WorkflowOutline } from "./WorkflowOutline"
+
+/** The draft as the builder edits it: the client's body text, read. */
+type Draft = Omit<WorkflowDraft, "body"> & { body: WorkflowBody }
 
 interface Loaded {
   types: string[]
@@ -30,7 +33,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
   const { locale } = useI18n()
   const narrow = useNarrow()
   const [loaded, setLoaded] = React.useState<Loaded | "error" | "denied" | null>(null)
-  const [history, setHistory] = React.useState<History<WorkflowDraft> | null>(null)
+  const [history, setHistory] = React.useState<History<Draft> | null>(null)
   const [view, setView] = React.useState<"canvas" | "outline">("canvas")
   const [selected, setSelected] = React.useState<string | null>(null)
   const [removing, setRemoving] = React.useState<string | null>(null)
@@ -45,7 +48,9 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     client.whoami().then(
       (me) => {
         if (!me.admin) return setLoaded("denied")
-        Promise.all([client.draft(workflowKey), client.stepTypes(), client.recordTypes()]).then(
+        // A body that does not read fails the load, as a lost connection does.
+        const read = client.draft(workflowKey).then((d): Draft => ({ ...d, body: readBody(d.body) }))
+        Promise.all([read, client.stepTypes(), client.recordTypes()]).then(
           ([draft, types, records]) => {
             setHistory(newHistory(draft))
             setLoaded({ types, records, zone: me.time_zone })
@@ -67,14 +72,14 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
   // Autosave. Saves run one after another, so an older draft never lands on a newer one.
   const queue = React.useRef(Promise.resolve())
   const latest = React.useRef(0)
-  const persisted = React.useRef<WorkflowDraft | null>(null)
+  const persisted = React.useRef<Draft | null>(null)
   const draft = history?.present
   const store = React.useCallback(
-    (next: WorkflowDraft) => {
+    (next: Draft) => {
       const turn = ++latest.current
       setSave({ state: "saving" })
       queue.current = queue.current.then(() =>
-        client.saveDraft(workflowKey, next).then(
+        client.saveDraft(workflowKey, { ...next, body: writeBody(next.body) }).then(
           (r) => void (turn === latest.current && setSave({ state: "saved", at: r.saved_at })),
           () => void (turn === latest.current && setSave({ state: "failed" })),
         ),
@@ -100,12 +105,15 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     return () => clearTimeout(timer)
   }, [focus])
 
-  const change = (next: (d: WorkflowDraft) => WorkflowDraft | null, tag?: string) =>
+  const change = (next: (d: Draft) => Draft | null, tag?: string) => {
+    // "Step removed. Undo" goes at the next change: its Undo would reverse that one instead.
+    setAnnounce(null)
     setHistory((h) => {
       if (!h) return h
       const d = next(h.present)
       return d ? push(h, d, tag) : h
     })
+  }
 
   const add = (ref: Ref, type: string) => {
     if (!draft) return
@@ -155,6 +163,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
       // A text field keeps its own undo.
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       e.preventDefault()
+      setAnnounce(null)
       setHistory((h) => (h ? (e.shiftKey ? redo(h) : undo(h)) : h))
     }
     window.addEventListener("keydown", onKey)
@@ -164,12 +173,17 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
   if (leave) return null
   if (loaded === "error") {
     return (
-      <div role="alert" className="m-4 grid justify-items-start gap-2 rounded-lg border p-8">
-        <h1 className="font-semibold">{t("drafts.wf.builder.loadTitle")}</h1>
-        <p className="text-sm text-muted-foreground">{t("drafts.wf.error.text")}</p>
-        <Button className="h-11" onClick={load}>
-          {t("drafts.wf.retry")}
-        </Button>
+      <div className="grid justify-items-start gap-2 p-4">
+        <button type="button" className="min-h-6 text-sm text-primary hover:underline" onClick={onBack}>
+          {t("drafts.wf.title")}
+        </button>
+        <div role="alert" className="grid w-full justify-items-start gap-2 rounded-lg border bg-card p-8">
+          <h1 className="font-semibold">{t("drafts.wf.builder.loadTitle")}</h1>
+          <p className="text-sm text-muted-foreground">{t("drafts.wf.builder.loadText")}</p>
+          <Button className="h-11" onClick={load}>
+            {t("drafts.wf.retry")}
+          </Button>
+        </div>
       </div>
     )
   }
@@ -190,7 +204,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b bg-card p-4">
         <div className="grid gap-1">
           <nav aria-label={t("drafts.wf.builder.breadcrumb")} className="flex items-center gap-2 text-sm">
             <button type="button" className="min-h-6 text-primary hover:underline" onClick={onBack}>
@@ -225,7 +239,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
                 </Button>
               </>
             )}
-            <span className="rounded-full border px-2 py-0.5 text-xs font-medium">{t("drafts.wf.builder.draft")}</span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{t("drafts.wf.builder.draft")}</span>
             <DraftTag />
             <span className="text-sm text-muted-foreground">{draft.base_version > 0 ? t("drafts.wf.builder.based", { n: draft.base_version }) : t("drafts.wf.builder.neverPublished")}</span>
             <span role="status" className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -240,7 +254,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" className="h-11" disabled={history.past.length === 0} onClick={back}>
+          <Button variant="outline" className="h-11 bg-card" disabled={history.past.length === 0} onClick={back}>
             <Undo2Icon aria-hidden="true" />
             {t("drafts.wf.builder.undo")}
           </Button>
@@ -250,7 +264,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
         </div>
       </header>
 
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <div className="flex items-center justify-between gap-2 border-b bg-card px-4 py-2">
         <fieldset className="flex gap-1 rounded-lg bg-muted p-1">
           <legend className="sr-only">{t("drafts.wf.builder.view")}</legend>
           {(["canvas", "outline"] as const).map((v) => (
@@ -262,13 +276,13 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
         </fieldset>
         {view === "canvas" ? (
           <div className="flex gap-1">
-            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.zoomOut")} onClick={() => canvas.current?.zoomOut()}>
+            <Button variant="outline" className="size-11 bg-card" aria-label={t("drafts.wf.builder.zoomOut")} onClick={() => canvas.current?.zoomOut()}>
               <MinusIcon aria-hidden="true" />
             </Button>
-            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.zoomIn")} onClick={() => canvas.current?.zoomIn()}>
+            <Button variant="outline" className="size-11 bg-card" aria-label={t("drafts.wf.builder.zoomIn")} onClick={() => canvas.current?.zoomIn()}>
               <PlusIcon aria-hidden="true" />
             </Button>
-            <Button variant="outline" className="size-11" aria-label={t("drafts.wf.builder.fit")} onClick={() => canvas.current?.fit()}>
+            <Button variant="outline" className="size-11 bg-card" aria-label={t("drafts.wf.builder.fit")} onClick={() => canvas.current?.fit()}>
               <ScanIcon aria-hidden="true" />
             </Button>
           </div>
@@ -276,10 +290,10 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
       </div>
 
       {save.state === "failed" ? (
-        <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border p-3">
+        <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-3 text-nava-warning">
           <div>
             <p className="text-sm font-semibold">{t("drafts.wf.builder.unsavedTitle")}</p>
-            <p className="text-sm text-muted-foreground">{t("drafts.wf.builder.unsavedText")}</p>
+            <p className="text-sm">{t("drafts.wf.builder.unsavedText")}</p>
           </div>
           <Button variant="outline" className="h-11" onClick={() => store(draft)}>
             {t("drafts.wf.retry")}

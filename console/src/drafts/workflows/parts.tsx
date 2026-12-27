@@ -6,7 +6,7 @@ import { BellIcon, CirclePlayIcon, FlagIcon, HourglassIcon, NetworkIcon, SplitIc
 
 import type { DraftMessageId, DraftTranslate } from "../i18n"
 import type { RecordType } from "./client"
-import { canInsert, findStep, type Ref, type WorkflowBody } from "./model"
+import { canInsert, findStep, MAX_STEPS, type Ref, type WorkflowBody } from "./model"
 
 const TYPES = ["condition", "branch", "timer", "wait_signal", "update_record", "action", "rules", "end"] as const
 type KnownType = (typeof TYPES)[number]
@@ -58,7 +58,12 @@ export function StepItems({ t, body, refTo, types, onAdd }: { t: DraftTranslate;
       <StepIcon type={type} />
       <span className="flex flex-col">
         <span className="font-medium">{typeName(t, type)}</span>
-        {known(type) ? <span className="text-xs text-muted-foreground">{t(`drafts.wf.step.${type}.about` as DraftMessageId)}</span> : null}
+        {known(type) ? (
+          <span className="text-xs text-muted-foreground">
+            {/* Below the step limit, only an End that would cut off the next step is refused. */}
+            {t(!canInsert(body, refTo, type) && body.steps.length < MAX_STEPS ? "drafts.wf.step.end.cutOff" : (`drafts.wf.step.${type}.about` as DraftMessageId))}
+          </span>
+        ) : null}
       </span>
     </DropdownMenuItem>
   ))

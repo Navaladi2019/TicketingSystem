@@ -19,7 +19,7 @@ export interface ViewProps {
   onAdd(ref: Ref, type: string): void
 }
 
-const card = "flex min-h-14 w-full items-center gap-3 rounded-lg border bg-background px-4 py-2 text-left aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
+const card = "flex min-h-14 w-full items-center gap-3 rounded-lg border bg-card px-4 py-2 text-left aria-[current=true]:bg-accent aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
 
 export function WorkflowOutline({ t, body, labels, trigger, types, selected, onSelect, onAdd, onRemove }: ViewProps & { onRemove(key: string): void }) {
   const tree = outline(body)

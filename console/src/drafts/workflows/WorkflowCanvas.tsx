@@ -3,7 +3,7 @@
 // by dragging from a way out to a step. React Flow's attribution link stays.
 import * as React from "react"
 import dagre from "@dagrejs/dagre"
-import { Background, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
+import { Background, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { PlusIcon, ZapIcon } from "lucide-react"
 
@@ -21,7 +21,12 @@ const STEP = { width: 240, height: 72 }
 /** A way out that leads nowhere yet: the "+" at the end of its line. */
 const OPEN = { width: 180, height: 44 }
 const TRIGGER = "trigger"
-const FIT = { maxZoom: 1, padding: 0.1 }
+/** Room kept around the diagram, and around the selected step. */
+const MARGIN = 24
+// Only "Fit to view" shrinks the diagram.
+const FIT = { maxZoom: 1, padding: `${MARGIN}px` as const }
+/** The border-strong token: lines and arrowheads need 3:1 on the canvas (WCAG 2.2, 1.4.11). */
+const LINE = "var(--input)"
 
 type Shared = ViewProps & { onConnect(ref: Ref, to: string): void }
 const Ctx = React.createContext<Shared | null>(null)
@@ -42,7 +47,7 @@ function AddButton({ refTo, text }: { refTo: Ref; text?: string }) {
         label={lineName(t, body, labels, refTo)}
         // Drawn at 24px with a 44px hit area (specs, "Targets").
         trigger={
-          <button type="button" className="relative flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground after:absolute after:-inset-2.5 hover:bg-accent disabled:opacity-40">
+          <button type="button" className="relative flex size-6 items-center justify-center rounded-full border bg-card text-muted-foreground after:absolute after:-inset-2.5 hover:bg-accent disabled:opacity-40">
             <PlusIcon aria-hidden="true" className="size-3.5" />
           </button>
         }
@@ -65,7 +70,7 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
         aria-current={selected === data.key}
         onClick={() => onSelect(data.key)}
         style={{ width: STEP.width, height: STEP.height }}
-        className="nodrag flex items-center gap-3 overflow-hidden rounded-lg border bg-background px-4 text-left aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
+        className="nodrag flex items-center gap-3 overflow-hidden rounded-lg border bg-card px-4 text-left aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
       >
         {step ? <StepIcon type={step.type} /> : <ZapIcon aria-hidden="true" className="size-4 shrink-0" />}
         <span className="flex min-w-0 flex-col">
@@ -98,7 +103,7 @@ function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: E
       <BaseEdge id={id} path={path} {...(markerEnd ? { markerEnd } : {})} />
       <EdgeLabelRenderer>
         <div className="absolute flex flex-col items-center gap-1" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
-          {data.label ? <span className="rounded-full border bg-background px-2 text-xs">{data.label}</span> : null}
+          {data.label ? <span className="rounded-full border bg-card px-2 text-xs">{data.label}</span> : null}
           {data.open ? null : <AddButton refTo={data.ref} />}
         </div>
       </EdgeLabelRenderer>
@@ -153,18 +158,38 @@ function graph({ t, body }: ViewProps): { nodes: Node[]; edges: Edge[] } {
   }
 }
 
+/** How far to move a span so that it sits inside the view with the margin; 0 when it already does. */
+function shift(from: number, size: number, view: number): number {
+  if (from < MARGIN) return MARGIN - from
+  const over = from + size - (view - MARGIN)
+  // Never past the near edge, for a span larger than the view.
+  return over > 0 ? -Math.min(over, from - MARGIN) : 0
+}
+
 const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
   const flow = useReactFlow()
   React.useImperativeHandle(ref, () => ({ zoomIn: () => void flow.zoomIn(), zoomOut: () => void flow.zoomOut(), fit: () => void flow.fitView(FIT) }), [flow])
   const { nodes, edges } = React.useMemo(() => graph(props), [props.t, props.body])
-  // A new step can land outside the view: bring it in, at the zoom the person chose.
-  const count = React.useRef(props.body.steps.length)
+  const width = useViewportStore((state) => state.width)
+  const height = useViewportStore((state) => state.height)
+  // Opens at 100% with the start centred near the top, however large the diagram is.
+  const opened = React.useRef(false)
   React.useEffect(() => {
-    const grew = props.body.steps.length > count.current
-    count.current = props.body.steps.length
-    const added = grew ? nodes.find((n) => n.id === `step:${props.body.steps.at(-1)!.key}`) : undefined
-    if (added) void flow.setCenter(added.position.x + STEP.width / 2, added.position.y + STEP.height / 2, { zoom: flow.getZoom() })
-  }, [nodes])
+    const start = nodes.find((n) => n.id === TRIGGER)
+    if (opened.current || !width || !start) return
+    opened.current = true
+    void flow.setViewport({ x: width / 2 - start.position.x - STEP.width / 2, y: MARGIN - start.position.y, zoom: 1 })
+  }, [width, nodes])
+  // The selected (or just added) step is moved into view only when it is cut off, at the zoom the person chose.
+  React.useEffect(() => {
+    if (!opened.current || props.selected === null) return
+    const node = nodes.find((n) => n.id === (props.selected === "" ? TRIGGER : `step:${props.selected}`))
+    if (!node) return
+    const { x, y, zoom } = flow.getViewport()
+    const dx = shift(x + node.position.x * zoom, STEP.width * zoom, width)
+    const dy = shift(y + node.position.y * zoom, STEP.height * zoom, height)
+    if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom })
+  }, [props.selected, nodes, width, height])
   const lineOf = (source: string | null, way: string | null | undefined): Ref | null =>
     source && way ? { from: source === TRIGGER ? null : source.slice(5), way } : null
   return (
@@ -173,8 +198,7 @@ const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
-      fitView
-      fitViewOptions={FIT}
+      defaultMarkerColor={LINE}
       minZoom={0.1}
       nodesDraggable={false}
       nodesFocusable={false}
@@ -197,7 +221,7 @@ const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
 
 export const WorkflowCanvas = React.forwardRef<CanvasHandle, Shared>(function WorkflowCanvas(props, ref) {
   return (
-    <div role="region" aria-label={props.t("drafts.wf.builder.canvasLabel")} className="h-[calc(100dvh-16rem)] min-h-[32rem] bg-muted/40 [&_[class*=attribution]_a]:text-foreground!">
+    <div role="region" aria-label={props.t("drafts.wf.builder.canvasLabel")} className="h-[calc(100dvh-16rem)] min-h-[32rem] bg-muted/40 [--xy-edge-stroke:var(--input)] [&_[class*=attribution]_a]:text-foreground!">
       <Ctx.Provider value={props}>
         <ReactFlowProvider>
           <Flow ref={ref} {...props} />

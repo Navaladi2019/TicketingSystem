@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -167,5 +168,39 @@ describe("outline", () => {
     const b = removeStep(body(), "cool_off", undefined)!
     expect(outline(b).items.map((i) => i.kind)).toEqual(["empty"])
     expect(flat(outline(b).loose)[0]).toBe("is_high")
+  })
+})
+
+// The engine compares long integers and decimals exactly, so a number is written back as it was read.
+describe("numbers", () => {
+  const withValue = (n: string) => FIXTURE.replace('"value":"critical"', '"value":' + n)
+
+  it.each(["9007199254740993", "0.12345678901234567890", "1e400", "-0", "1.0", "[9007199254740993,-1.50E+3]"])("keeps %s as written", (n) => {
+    expect(writeBody(readBody(withValue(n)))).toBe(withValue(n))
+  })
+
+  it("keeps a number through an edit elsewhere, and leaves digits inside text alone", () => {
+    const text = FIXTURE.replace('"value":"critical"', '"value":9007199254740993,"note":"id \\"9007199254740993\\" 1.0"')
+    const next = connect(readBody(text), { from: "is_high", way: "else" }, "mark_approved")!
+    expect(writeBody(next)).toBe(text.replace('"else":"done"', '"else":"mark_approved"'))
+  })
+
+  it("still refuses text that is not JSON", () => {
+    expect(() => readBody(FIXTURE.replace('"value":"critical"', '"value":"x",1.50:2'))).toThrow()
+  })
+
+  // The engine's own examples. Only the white space between tokens may differ.
+  const dir = new URL("../../../internal/configsurface/testdata/fixtures/workflow/", import.meta.url)
+  it.each(readdirSync(dir))("reads and writes %s unchanged", (name) => {
+    const text = readFileSync(new URL(name, dir), "utf8")
+    const compact = text.replace(/("(?:\\.|[^"\\])*")|\s+/g, "$1")
+    expect(writeBody(readBody(text))).toBe(compact)
+  })
+})
+
+describe("a change that changes nothing", () => {
+  it("a line dragged to the step it already leads to is not an edit, so redo is kept", () => {
+    expect(connect(body(), { from: "is_high", way: "else" }, "done")).toBeNull()
+    expect(connect(body(), START, "cool_off")).toBeNull()
   })
 })

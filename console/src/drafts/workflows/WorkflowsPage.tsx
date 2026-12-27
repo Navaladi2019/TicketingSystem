@@ -100,11 +100,11 @@ function NewWorkflow({ t, client, types, onDone, onOpen }: { t: DraftTranslate; 
 }
 
 function Status({ t, row }: { t: DraftTranslate; row: WorkflowSummary }) {
-  const pill = "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
-  if (!row.published) return <span className={`${pill} border-dashed`}>{t("drafts.wf.status.draft")}</span>
+  const pill = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+  if (!row.published) return <span className={`${pill} bg-muted`}>{t("drafts.wf.status.draft")}</span>
   return (
     <span className="flex flex-col items-start gap-0.5">
-      <span className={pill}>
+      <span className={`${pill} ${row.enabled ? "bg-nava-success-subtle text-nava-success" : "bg-muted"}`}>
         {row.enabled ? <CircleCheckIcon aria-hidden="true" className="size-3.5" /> : <CirclePauseIcon aria-hidden="true" className="size-3.5" />}
         {t(row.enabled ? "drafts.wf.status.on" : "drafts.wf.status.off")}
       </span>
@@ -170,7 +170,7 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
           ))}
         </div>
       ) : data === "error" ? (
-        <div role="alert" className="grid justify-items-start gap-2 rounded-lg border p-8">
+        <div role="alert" className="grid justify-items-start gap-2 rounded-lg border bg-card p-8">
           <h2 className="font-semibold">{t("drafts.wf.error.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("drafts.wf.error.text")}</p>
           <Button
@@ -184,12 +184,12 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
           </Button>
         </div>
       ) : data.rows.length === 0 ? (
-        <div className="grid gap-1 rounded-lg border p-8">
+        <div className="grid gap-1 rounded-lg border bg-card p-8">
           <h2 className="font-semibold">{t("drafts.wf.empty.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("drafts.wf.empty.text")}</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -224,6 +224,12 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
                   </TableCell>
                   <TableCell>{row.published ? t("drafts.wf.version", { n: row.published.version, date: date(row.published.at) }) : t("drafts.wf.never")}</TableCell>
                   <TableCell className="text-right">
+                    {!admin ? (
+                      // An auditor has one thing to do with a workflow. The board is a later task of the story.
+                      <Button variant="link" className="h-11" disabled>
+                        {t("drafts.wf.menu.runs")}
+                      </Button>
+                    ) : (
                     <DropdownMenu>
                       <DropdownMenuTrigger render={<Button variant="ghost" className="size-11" />} aria-label={t("drafts.wf.menu", { name: row.name })}>
                         <EllipsisIcon aria-hidden="true" />
@@ -250,7 +256,7 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
                           <HistoryIcon aria-hidden="true" />
                           {t("drafts.wf.menu.versions")}
                         </DropdownMenuItem>
-                        {admin && row.published ? (
+                        {row.published ? (
                           <>
                             <DropdownMenuSeparator />
                             {row.enabled ? (
@@ -268,6 +274,7 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
                         ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

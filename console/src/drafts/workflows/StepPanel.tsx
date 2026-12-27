@@ -9,7 +9,7 @@ import type { DraftTranslate } from "../i18n"
 import { allowedTargets, defaultReplacement, findStep, incoming, removalTargets, targetOf, waysOut, type Ref, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, stepName, typeName, wayName } from "./parts"
 
-const select = "h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+const select = "h-11 w-full rounded-md border border-input bg-card px-3 text-sm"
 
 export function StepPanel({ t, body, labels, trigger, types, stepKey, onClose, onName, onConnect, onAdd, onRemove }: {
   t: DraftTranslate
@@ -29,7 +29,7 @@ export function StepPanel({ t, body, labels, trigger, types, stepKey, onClose, o
   const title = step ? stepName(labels, step.key) : trigger
   const ids = React.useId()
   return (
-    <aside aria-labelledby={`${ids}-title`} className="flex w-[360px] shrink-0 flex-col gap-4 overflow-y-auto border-l bg-background p-4">
+    <aside aria-labelledby={`${ids}-title`} className="flex w-[360px] shrink-0 flex-col gap-4 overflow-y-auto border-l bg-card p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 id={`${ids}-title`} className="text-base font-semibold">

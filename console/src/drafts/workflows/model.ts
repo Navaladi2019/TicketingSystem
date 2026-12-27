@@ -2,7 +2,8 @@
 // format nava.workflow/v1 (internal/workflow/def). Plain TypeScript: the canvas and the outline both call it.
 //
 // It edits the parsed body in place of translating it, so a property the console does not know is kept, and a
-// body read and written unchanged stays the same. Every function returns a new body and leaves its input alone.
+// body read and written unchanged stays the same. readBody and writeBody are the only way from text and back:
+// JSON.parse alone would round the long numbers that the engine compares exactly. Every function returns a new body and leaves its input alone.
 // A draft may be invalid (a way out left open, a step not yet filled in); it may never hold a loop.
 
 export const FORMAT = "nava.workflow/v1"
@@ -40,13 +41,25 @@ export interface WayOut {
   to: string | undefined
 }
 
+/**
+ * A number that JavaScript would write differently (9007199254740993, 1e400, 1.0) is held as a marked string and
+ * written back as it was read. So a step form must not take such a value for text. The mark is U+0000, which the
+ * server's jsonb cannot store, so no saved string starts with it.
+ */
+const KEPT = "\u0000number:"
+/** A string, matched so that digits inside it are left alone, or a number. */
+const TOKEN = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
+
 export function readBody(text: string): WorkflowBody {
-  const body = JSON.parse(text) as WorkflowBody
+  // Text that is not JSON is refused before any token of it is rewritten.
+  JSON.parse(text)
+  const marked = text.replace(TOKEN, (t) => (t.startsWith('"') || String(Number(t)) === t ? t : JSON.stringify(KEPT + t)))
+  const body = JSON.parse(marked) as WorkflowBody
   if (body?.format !== FORMAT || !Array.isArray(body.steps)) throw new Error(`not a ${FORMAT} body`)
   return body
 }
 
-export const writeBody = (body: WorkflowBody): string => JSON.stringify(body)
+export const writeBody = (body: WorkflowBody): string => JSON.stringify(body).replace(/"\\u0000number:([-+.\deE]+)"/g, "$1")
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 const cases = (step: Step): Array<Record<string, unknown>> => (Array.isArray(step.cases) ? (step.cases as Array<Record<string, unknown>>) : [])
@@ -130,8 +143,10 @@ export function allowedTargets(body: WorkflowBody, ref: Ref): string[] {
   return body.steps.filter((s) => ref.from === null || !reach(body, s.key).has(ref.from)).map((s) => s.key)
 }
 
-/** Points a way out at another step, or leaves it open. Null when that would make a loop or the step is unknown. */
+/** Points a way out at another step, or leaves it open. Null when nothing would change, when that would make a
+ * loop, or when the step is unknown. */
 export function connect(body: WorkflowBody, ref: Ref, to: string | undefined): WorkflowBody | null {
+  if (targetOf(body, ref) === to) return null
   if (to !== undefined && !allowedTargets(body, ref).includes(to)) return null
   return setTarget(body, ref, to)
 }

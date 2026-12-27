@@ -1,7 +1,7 @@
 // The sample-data WorkflowClient: held in memory, nothing stored in the browser (ADR-013 D3, D5). The workflows
 // are those of the Stitch screens (TICK-1655). Replaced by the real client after S90 (P24-16); delete this file then.
 import type { WorkflowClient, WorkflowDraft, WorkflowSummary } from "./client"
-import { FORMAT, MAX_STEPS, type Step, type WorkflowBody } from "./model"
+import { FORMAT, MAX_STEPS, readBody, writeBody, type Step } from "./model"
 
 export interface MockWorkflowOptions {
   /** Milliseconds to wait before each answer (default 0). */
@@ -17,12 +17,13 @@ export interface MockWorkflowClient extends WorkflowClient {
   saved(key: string): WorkflowDraft | undefined
 }
 
-const body = (entity: string, on: string, steps: Step[], field?: string): WorkflowBody => ({
-  format: FORMAT,
-  trigger: { on, entity, ...(field ? { field, offset: "-P30D" } : {}) },
-  start: steps[0]?.key ?? "",
-  steps,
-})
+const body = (entity: string, on: string, steps: Step[], field?: string): string =>
+  writeBody({
+    format: FORMAT,
+    trigger: { on, entity, ...(field ? { field, offset: "-P30D" } : {}) },
+    start: steps[0]?.key ?? "",
+    steps,
+  })
 
 const ESCALATION: WorkflowDraft = {
   name: "Network incident escalation",
@@ -101,9 +102,11 @@ export function createMockWorkflowClient(opts: MockWorkflowOptions = {}): MockWo
     },
     async list() {
       await wait()
-      return rows.map((r) => {
-        const { on, entity, field } = r.draft.body.trigger as { on: string; entity: string; field?: string }
-        return { ...r.summary, name: r.draft.name, trigger: { on, entity, ...(field ? { field } : {}) } }
+      // As the server will (TICK-1883): an auditor is told of no draft.
+      const admin = opts.admin ?? true
+      return rows.filter((r) => admin || r.summary.published).map((r) => {
+        const { on, entity, field } = readBody(r.draft.body).trigger as { on: string; entity: string; field?: string }
+        return { ...r.summary, has_draft: admin && r.summary.has_draft, name: r.draft.name, trigger: { on, entity, ...(field ? { field } : {}) } }
       })
     },
     async recordTypes() {

@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser"
 
 import { BuilderPage } from "~/drafts/workflows/BuilderPage"
 import { createMockWorkflowClient, type MockWorkflowClient, type MockWorkflowOptions } from "~/drafts/workflows/mock"
-import { writeBody } from "~/drafts/workflows/model"
+import { readBody } from "~/drafts/workflows/model"
 import { WorkflowsPage } from "~/drafts/workflows/WorkflowsPage"
 import { axeViolations, fakeApi, renderState } from "./harness"
 
@@ -41,9 +41,13 @@ const starter = async () => {
   await renderBuilder(client, "new_starter_checklist", "New starter checklist")
   return client
 }
+const stepCount = (client: MockWorkflowClient, key: string) => {
+  const saved = client.saved(key)
+  return saved && readBody(saved.body).steps.length
+}
 const savedBody = async (client: MockWorkflowClient, steps: number) => {
-  await expect.poll(() => client.saved("new_starter_checklist")?.body.steps.length).toBe(steps)
-  return writeBody(client.saved("new_starter_checklist")!.body)
+  await expect.poll(() => stepCount(client, "new_starter_checklist")).toBe(steps)
+  return client.saved("new_starter_checklist")!.body
 }
 
 // Condition, then "If yes": Update record and End; "If no": End.
@@ -88,13 +92,14 @@ describe("draft: workflow list", () => {
     await expect.poll(() => opened).toEqual(["laptop_return"])
   })
 
-  it("an auditor gets no way to change anything", async () => {
-    await renderList({ admin: false })
-    await expect.element(page.getByRole("row", { name: /Purchase approval/ })).toBeVisible()
-    expect(page.getByRole("button", { name: "New workflow" }).elements()).toHaveLength(0)
-    await page.getByRole("button", { name: "Actions for Purchase approval" }).click()
-    await expect.element(item(/See runs/)).toBeVisible()
-    expect(page.getByRole("menuitem", { name: /Edit draft|Switch off/ }).elements()).toHaveLength(0)
+  it("an auditor sees no draft and gets no way to change anything", async () => {
+    const { client } = await renderList({ admin: false })
+    await expect.element(page.getByRole("row", { name: /Purchase approval.*See runs/ })).toBeVisible()
+    expect(page.getByRole("row", { name: /New starter checklist/ }).elements()).toHaveLength(0)
+    expect(document.body.textContent).not.toContain("Draft not published")
+    expect((await client.list()).some((row) => row.has_draft || !row.published)).toBe(false)
+    expect(page.getByRole("button", { name: /New workflow|^Actions for/ }).elements()).toHaveLength(0)
+    expect(await axe()).toEqual([])
   })
 
   it("below 1024px no control opens the builder", async () => {
@@ -177,9 +182,70 @@ describe("draft: workflow builder", () => {
     await expect.element(page.getByText("One step leads here: Assign to the network team.", { exact: false })).toBeVisible()
     await expect.element(page.getByRole("button", { name: "Cancel" })).toHaveFocus()
     await page.getByRole("dialog").getByRole("button", { name: "Remove step" }).click()
-    await expect.poll(() => client.saved("network_incident_escalation")?.body.steps.length).toBe(5)
+    await expect.poll(() => stepCount(client, "network_incident_escalation")).toBe(5)
     await page.getByRole("button", { name: "Undo" }).first().click()
-    await expect.poll(() => client.saved("network_incident_escalation")?.body.steps.length).toBe(6)
+    await expect.poll(() => stepCount(client, "network_incident_escalation")).toBe(6)
+  })
+
+  it("the Undo of \"Step removed\" goes at the next change", async () => {
+    await renderBuilder(createMockWorkflowClient(), "network_incident_escalation", "Network incident escalation")
+    await page.getByRole("button", { name: /^Wait two days Timer/ }).click()
+    await page.getByRole("button", { name: "Remove step" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Remove step" }).click()
+    await expect.element(page.getByText("Step removed.", { exact: true })).toBeVisible()
+    // At 100% the last step is below the view.
+    ;(page.getByRole("button", { name: /^Escalated End/ }).element() as HTMLElement).click()
+    await page.getByRole("textbox", { name: "Name" }).fill("Handed over")
+    await expect.poll(() => page.getByText("Step removed.", { exact: true }).elements()).toHaveLength(0)
+    expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(1)
+  })
+
+  it("Ctrl+Z, then redo, takes \"Step removed\" away too", async () => {
+    await renderBuilder(createMockWorkflowClient(), "network_incident_escalation", "Network incident escalation")
+    await page.getByRole("button", { name: /^Wait two days Timer/ }).click()
+    await page.getByRole("button", { name: "Remove step" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Remove step" }).click()
+    const message = () => page.getByText("Step removed.", { exact: true }).elements()
+    await expect.poll(() => message().length).toBe(1)
+    await userEvent.keyboard("{Control>}z{/Control}")
+    await expect.poll(() => message().length).toBe(0)
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}")
+    await expect.poll(() => document.querySelectorAll('[data-step-key="step_3"]').length).toBe(0)
+    expect(message()).toHaveLength(0)
+  })
+
+  it("saves the body as text, with long numbers as they were written", async () => {
+    const client = createMockWorkflowClient()
+    const draft = client.draft
+    client.draft = async (key) => {
+      const d = await draft(key)
+      return { ...d, body: d.body.replace('"value":"network"', '"value":9007199254740993') }
+    }
+    await renderBuilder(client, "network_incident_escalation", "Network incident escalation")
+    await page.getByRole("button", { name: "Rename workflow" }).click()
+    await page.getByRole("textbox", { name: "Workflow name" }).fill("Escalation")
+    await userEvent.keyboard("{Enter}")
+    await expect.poll(() => client.saved("network_incident_escalation")?.body).toContain('"value":9007199254740993,')
+  })
+
+  it("opens at 100% and moves only as far as the selected step needs", async () => {
+    await renderBuilder(createMockWorkflowClient(), "sample_200_steps", "200 steps")
+    const transform = () => document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? ""
+    await expect.poll(transform).toMatch(/scale\(1\)$/)
+    const before = transform()
+    // The start is in view: selecting it moves nothing.
+    await page.getByRole("button", { name: /created Starts the workflow/ }).click()
+    await expect.element(page.getByRole("heading", { level: 2 })).toBeVisible()
+    expect(transform()).toBe(before)
+  })
+
+  it("a draft that does not load says so, with a way back", async () => {
+    const client = createMockWorkflowClient()
+    client.draft = () => Promise.reject(new Error("offline"))
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey="purchase_approval" onBack={() => {}} />)
+    await expect.element(page.getByRole("heading", { name: "We couldn't load this draft" })).toBeVisible()
+    await expect.element(page.getByText("Your saved changes are safe.", { exact: false })).toBeVisible()
+    await expect.element(page.getByRole("button", { name: "Workflows" })).toBeVisible()
   })
 
   it("draws 200 steps and allows no more, with React Flow's attribution kept", async () => {

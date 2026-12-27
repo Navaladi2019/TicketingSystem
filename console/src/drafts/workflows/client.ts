@@ -2,8 +2,6 @@
 // ./mock.ts implements it over sample data. The operations are those of ADR-024 and RFC-050 section 5, none of
 // which is in api/openapi.yaml yet. S90 (TICK-1678) adds them; then P24-16 writes the real client and deletes
 // the mock, and the pages do not change. Step forms (P24-10) are deliberately absent: their shape is not fixed.
-import type { WorkflowBody } from "./model"
-
 export interface RecordType {
   key: string
   label: string
@@ -26,7 +24,9 @@ export interface WorkflowSummary {
 
 /** The draft of one workflow: the body the engine runs, and the names stored beside it (ADR-024 D1). */
 export interface WorkflowDraft {
-  body: WorkflowBody
+  /** The body as JSON text, read and written only with readBody and writeBody of ./model: a client that parsed it
+   * itself would round its long numbers. The real client takes it from the response text, not from `res.json()`. */
+  body: string
   name: string
   labels: Record<string, string>
   result_labels?: Record<string, string>
