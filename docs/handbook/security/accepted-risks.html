@@ -775,7 +775,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-628-01 (thin CI images)</td>
 <td>🟡 Low †</td>
-<td>A pull request's <code>stack</code> run builds the seven Go services' images, and the interpreter cases' <code>nava-worker-interptest</code>, from <code>deploy/compose/Dockerfile.ci</code> over binaries built on the runner (<code>make ci-binaries</code>, <code>make image-ci IMAGE_THIN=1</code>), so it no longer exercises the real Dockerfiles' build stage (<code>go mod download</code>, the <code>COPY</code> of <code>cmd</code>, <code>internal</code>, <code>api</code>, <code>db</code>, the in-Docker <code>go build</code>). A change that breaks only that stage passes its PR and fails on the next daily full run on <code>main</code>, where <code>main-red</code> opens a P0. Since TICK-652 a push to <code>main</code> builds thin images too (unless it touches the image build), so the real Dockerfiles build on <code>main</code> only in the daily run (<code>41 2 * * *</code>) and a manual run, not on every push: the gap is up to about 24 hours. Bounded by: the real Dockerfiles in the daily and manual runs on <code>main</code> and on any PR touching a Dockerfile, <code>Dockerfile.ci</code>, <code>.dockerignore</code>, <code>go.mod</code>, <code>go.sum</code>, the root <code>package.json</code> or <code>package-lock.json</code>, an npm workspace's <code>package.json</code> or a compose <code>build:</code> block (<code>cichanged -images</code>); <code>TestDockerfileCIMatchesRealFinalStages</code> keeps base image, UID, user, binary path, entrypoint and ports equal.</td>
+<td>A pull request's <code>stack</code> run builds the seven Go services' images, and the interpreter cases' <code>nava-worker-interptest</code>, from <code>deploy/compose/Dockerfile.ci</code> over binaries built on the runner (<code>make ci-binaries</code>, <code>make image-ci IMAGE_THIN=1</code>), so it no longer exercises the real Dockerfiles' build stage (<code>go mod download</code>, the <code>COPY</code> of <code>cmd</code>, <code>internal</code>, <code>api</code>, <code>db</code>, the in-Docker <code>go build</code>). A change that breaks only that stage passes its PR and fails on the next daily full run on <code>main</code>, where <code>main-red</code> opens a P0. Since TICK-652 a push to <code>main</code> builds thin images too (unless it touches the image build), so the real Dockerfiles build on <code>main</code> only in the daily run (<code>41 2 * * *</code>) and a manual run, not on every push: the gap is up to about 24 hours. Bounded by: the real Dockerfiles in the daily and manual runs on <code>main</code> and on any PR touching a Dockerfile, <code>Dockerfile.ci</code>, the recipe or scripts of <code>make image-ci</code>, <code>.dockerignore</code>, <code>go.mod</code>, <code>go.sum</code>, the root <code>package.json</code> or <code>package-lock.json</code>, an npm workspace's <code>package.json</code> or a compose <code>build:</code> block (<code>cichanged -images</code>); <code>TestDockerfileCIMatchesRealFinalStages</code> keeps base image, UID, user, binary path, entrypoint and ports equal.</td>
 <td>Accepted (TICK-628, 2026-11-08)</td>
 <td>Quality, Testing &amp; CI Advisor</td>
 <td>A red <code>main</code> from a real-image build that its PR's thin run passed; a real Dockerfile gains a build input outside <code>cmd</code>, <code>internal</code>, <code>api</code>, <code>db</code> (then add it to the <code>cichanged -images</code> rule); or a stage the check does not compare (<code>ENV</code>, <code>HEALTHCHECK</code>, <code>VOLUME</code>) in a real final stage</td>
@@ -3391,6 +3391,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>Tenants ask for it</td>
 <td><a href="../../../docs/adr/ADR-024-A1-workflow-step-calls-an-app.md#risks-and-residuals">ADR-024-A1</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1666-01 (a plain hash of the onboarding request)</td>
+<td>🟡 Low</td>
+<td><code>tenants.onboarding_request_hash</code> is a plain SHA-256 of the whole <code>onboardTenant</code> request, which includes the identity provider's <code>clientSecret</code>, and is kept without an expiry. Someone who can read that column or a backup, and knows the rest of the request, can test guesses offline. That works only for a weak secret. The secret itself isn't stored.</td>
+<td>Accepted by the security review of <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1517">PR #1517</a> (2026-12-27, TICK-1666)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>Another role gets read access to the column, the hash appears in a log or an export, or <code>nava-onboard</code> gets the pepper file</td>
+<td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md">ADR-023 D7</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -3400,7 +3409,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code, company and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ c060f54db5d1 (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ d956668a1a36 (2026-12-27)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
