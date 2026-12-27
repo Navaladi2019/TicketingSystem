@@ -10,7 +10,8 @@
 -- that holds repeats is reset. The count needs every tenant's rows, and FORCE
 -- ROW LEVEL SECURITY binds the owner too, so it is lifted inside the block,
 -- which is one transaction: no other session can see that, and the exception
--- rolls it back. outbox is locked for the length of the count.
+-- rolls it back. outbox is locked for the length of the count; lock_timeout
+-- bounds the wait for that lock.
 --
 -- A repeat that commits between the count and the build makes the build fail,
 -- which is the right result.
@@ -25,6 +26,7 @@ DO $$
 DECLARE
     repeated bigint;
 BEGIN
+    SET LOCAL lock_timeout = '5s';
     IF EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('outbox_interpreter_target_seq') AND NOT indisvalid) THEN
         DROP INDEX outbox_interpreter_target_seq;
     END IF;

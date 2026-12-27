@@ -296,21 +296,32 @@ func TestCI17_LockOrderDoesNotDeadlock(t *testing.T) {
 // save gets ErrNoOpenWorkflow and no row, and may still commit.
 func TestCI17_RunClosedWhileWaitingIsNotSignalled(t *testing.T) {
 	e := migrated(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	tenant, record, run := uuid.New(), uuid.New(), uuid.New()
 	seedRecord(t, e.super, tenant, record)
 	openInterpreterRun(t, e.super, tenant, record, run)
 
-	closing, err := e.worker.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = closing.Rollback(ctx) }()
-	if _, err := closing.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant.String()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := closing.Exec(ctx, "UPDATE workflow_ref SET closed_at = now() WHERE tenant_id = $1 AND outbox_id = $2", tenant, run); err != nil {
-		t.Fatal(err)
+	refHeld, release := make(chan struct{}), make(chan struct{})
+	closing := make(chan error, 1)
+	go func() {
+		closing <- tenancy.InTenantTx(ctx, e.worker, tenant, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "UPDATE workflow_ref SET closed_at = now() WHERE tenant_id = $1 AND outbox_id = $2", tenant, run); err != nil {
+				return err
+			}
+			close(refHeld)
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}()
+	select {
+	case <-refHeld:
+	case err := <-closing:
+		t.Fatalf("close the run: %v", err)
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -326,10 +337,8 @@ func TestCI17_RunClosedWhileWaitingIsNotSignalled(t *testing.T) {
 		})
 	}()
 	waitForLock(t, e.super, "nava_app", 1)
-	if err := closing.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
+	close(release)
+	if err := errors.Join(<-closing, <-done); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, e.super, "SELECT count(*) FROM outbox WHERE tenant_id = $1", tenant); n != 0 {
