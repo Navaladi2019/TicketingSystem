@@ -13,6 +13,7 @@ const dialect = `"$schema":"https://json-schema.org/draft/2020-12/schema",`
 func valid() adapter.Descriptor {
 	return adapter.Descriptor{
 		Port: adapter.PortInboundWebhook, Key: "webhook.some_sender2", Version: 1,
+		Name: "Some sender", Description: "Receives messages.",
 		ConfigSchema: json.RawMessage(`{` + dialect + `"type":"object","properties":{"site":{"type":"string"}},"additionalProperties":false}`),
 	}
 }
@@ -20,6 +21,8 @@ func valid() adapter.Descriptor {
 func TestDescriptorValidateAccepts(t *testing.T) {
 	d := valid()
 	d.Version, d.DefaultEnabled, d.Deprecated = 7, true, true
+	d.Name, d.Description = strings.Repeat("ü", adapter.MaxName), strings.Repeat("ü", adapter.MaxDescription)
+	d.ConfigSchema = json.RawMessage(`{` + dialect + `"type":"object","properties":{"site":{"type":"string","x-nava-secret":false}},"additionalProperties":false}`)
 	if err := d.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +49,11 @@ func TestDescriptorValidateRefuses(t *testing.T) {
 		{"key with a newline", func(d *adapter.Descriptor) { d.Key = "webhook.a\n" }, "key"},
 		{"version 0", func(d *adapter.Descriptor) { d.Version = 0 }, "version"},
 		{"feature not on the port's list", func(d *adapter.Descriptor) { d.Features = []string{"fast"} }, "feature"},
+		{"no name", func(d *adapter.Descriptor) { d.Name = "" }, "name"},
+		{"blank name", func(d *adapter.Descriptor) { d.Name = " \t" }, "name"},
+		{"name over 60 characters", func(d *adapter.Descriptor) { d.Name = strings.Repeat("ü", 61) }, "name"},
+		{"no description", func(d *adapter.Descriptor) { d.Description = "" }, "description"},
+		{"description over 200 characters", func(d *adapter.Descriptor) { d.Description = strings.Repeat("ü", 201) }, "description"},
 		{"no schema", schema(``), "config schema"},
 		{"schema not JSON", schema(`{`), "config schema"},
 		{"schema not an object", schema(`true`), "config schema"},
@@ -57,6 +65,9 @@ func TestDescriptorValidateRefuses(t *testing.T) {
 		{"invalid keyword value", field(`{"type":"text"}`), "config schema"},
 		{"reference to a file", field(`{"$ref":"file:///etc/passwd"}`), "schema loading is disabled"},
 		{"x-nava-secret", field(`{"type":"string","x-nava-secret":true}`), "secret"},
+		{"x-nava-secret as a string", field(`{"type":"string","x-nava-secret":"true"}`), "secret"},
+		{"x-nava-secret null", field(`{"type":"string","x-nava-secret":null}`), "secret"},
+		{"patternProperties at the root", schema(`{` + dialect + `"type":"object","patternProperties":{".*":{}},"additionalProperties":false}`), "patternProperties"},
 		{"writeOnly", field(`{"type":"string","writeOnly":true}`), "secret"},
 		{"password format", field(`{"type":"string","format":"password"}`), "secret"},
 		{"secret in a nested list", field(`{"anyOf":[{"type":"object","properties":{"g":{"x-nava-secret":true}}}]}`), "secret"},

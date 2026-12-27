@@ -10,12 +10,20 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // PortInboundWebhook is the port of connectors that receive webhooks.
 const PortInboundWebhook = "inbound.webhook"
+
+// The limits of a descriptor's texts, in characters.
+const (
+	MaxName        = 60
+	MaxDescription = 200
+)
 
 const draft2020 = "https://json-schema.org/draft/2020-12/schema"
 
@@ -27,6 +35,9 @@ type Descriptor struct {
 	// Version starts at 1 and rises only for a breaking change to the
 	// configuration, the events or the behaviour.
 	Version int
+	// Name and Description are plain English for the admin screens. Name has at
+	// most MaxName characters, Description at most MaxDescription.
+	Name, Description string
 	// Features come from the port's closed list.
 	Features []string
 	// ConfigSchema is a closed JSON Schema 2020-12 object. It may not mark a
@@ -65,6 +76,7 @@ func (d Descriptor) Validate() error {
 	if d.Version < 1 {
 		errs = append(errs, fmt.Errorf("version %d is below 1", d.Version))
 	}
+	errs = append(errs, checkText("name", d.Name, MaxName), checkText("description", d.Description, MaxDescription))
 	for _, f := range d.Features {
 		if !slices.Contains(features, f) {
 			errs = append(errs, fmt.Errorf("feature %q is not on the list of port %q", f, d.Port))
@@ -73,8 +85,15 @@ func (d Descriptor) Validate() error {
 	if err := validateConfigSchema(d.ConfigSchema); err != nil {
 		errs = append(errs, fmt.Errorf("config schema: %w", err))
 	}
-	if len(errs) > 0 {
-		return fmt.Errorf("connector %q version %d: %w", d.Key, d.Version, errors.Join(errs...))
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("connector %q version %d: %w", d.Key, d.Version, err)
+	}
+	return nil
+}
+
+func checkText(field, s string, limit int) error {
+	if n := utf8.RuneCountInString(s); strings.TrimSpace(s) == "" || n > limit {
+		return fmt.Errorf("%s is blank or over %d characters", field, limit)
 	}
 	return nil
 }
@@ -93,6 +112,9 @@ func validateConfigSchema(raw json.RawMessage) error {
 	if root["additionalProperties"] != false {
 		return errors.New("additionalProperties is not false")
 	}
+	if _, ok := root["patternProperties"]; ok {
+		return errors.New("patternProperties admits properties that the schema does not name")
+	}
 	if marksSecret(root) {
 		return errors.New("a property is marked as a secret")
 	}
@@ -105,7 +127,10 @@ func validateConfigSchema(raw json.RawMessage) error {
 func marksSecret(v any) bool {
 	switch v := v.(type) {
 	case map[string]any:
-		if v["x-nava-secret"] == true || v["writeOnly"] == true || v["format"] == "password" {
+		if mark, ok := v["x-nava-secret"]; ok && mark != false {
+			return true
+		}
+		if v["writeOnly"] == true || v["format"] == "password" {
 			return true
 		}
 		for _, c := range v {
