@@ -1,5 +1,7 @@
 ## 2026-12-27: Workflows, AI, S85 and the connectors come first; everything else waits
 
+> **Changed later that day:** the workflow builder goes first. See [the newer decision](2026-12-27-workflow-builder-first.md); it wins where the two differ.
+
 - **Decided by:** the owner (vknavaladi, chat with the Technical Lead). The Technical Lead worked out the steps below.
 - **Decision:** only the stories in this table start, in this order. It replaces the queue in PLAN-019 (D-19-3), PLAN-023 (D-23-3) and PLAN-024 (D-24-1) where they differ.
 

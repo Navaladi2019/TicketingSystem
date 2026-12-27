@@ -137,7 +137,10 @@ func TestTICK1510OldPoliciesFailTheOldBuild(t *testing.T) {
 	}
 	pred := catalog.TenantPred("tenant_id")
 	external := "(" + pred + " AND (kind = 'external'::text))" // TICK-1534's, which this Down leaves alone
-	want := "principals_external_insert INSERT nava_portal  " + external + "\n" +
+	// TICK-1836's, left alone too.
+	address := catalog.PinnedTenantPolicies()["public.principals.principals_external_address_update"]
+	want := "principals_external_address_update UPDATE nava_portal " + address.Qual + " " + address.Check + "\n" +
+		"principals_external_insert INSERT nava_portal  " + external + "\n" +
 		"principals_external_select SELECT nava_portal " + external + " \n" +
 		"principals_external_update UPDATE nava_app " + external + " " + external + "\n" +
 		"principals_insert INSERT nava_groupsync  " + pred + "\n" +

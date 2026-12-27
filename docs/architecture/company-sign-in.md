@@ -36,6 +36,10 @@ sequenceDiagram
   database connection. A callback has 10 seconds in all.
 - **Step 4 checks everything again** under the lock an administrator's change takes: a switch
   turned while the person was away counts.
+- **Step 4 also saves the address the company gave,** if it changed (ADR-017-E5 E5-1). Every
+  rule about a mail domain reads the saved one, so a switch reaches people under the address
+  they use now. Each update must change exactly one row, or the callback answers 500: a missing
+  policy would otherwise leave the old domain in place unnoticed.
 - **A wait for that lock ends after 2 seconds.** The callback then answers as for a company that
   can't be reached; `POST /portal/code/verify` answers 503 and uses no try.
 - **The outgoing client reaches public addresses only.** `cmd/nava-portal` makes it and passes
