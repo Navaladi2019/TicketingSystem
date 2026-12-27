@@ -51,10 +51,8 @@ func childMain(args []string) {
 	must(out.Encode(answer{Ready: true}))
 
 	t := readTurn(in)
-	start := time.Now()
-	turnEnds.Store(start.Add(time.Duration(limitMs) * time.Millisecond).UnixNano())
-	res, err := eval(rt, t.Code)
-	a := answer{Out: res, Ms: ms(time.Since(start))}
+	took, res, err := timedEval(rt, t.Code)
+	a := answer{Out: res, Ms: ms(took)}
 	if err != nil {
 		a.Err = fmt.Sprintf("%.200s", err)
 	}

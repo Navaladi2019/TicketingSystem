@@ -23,24 +23,28 @@ if [ "$MODE" = full ] && [ "$(docker ps -q | wc -l)" != 0 ]; then
   echo "FLAG: other containers are running, so the times below may be too high:"; docker ps --format '{{.Names}}'
 fi
 
-# 1. Build. Three engines: "patched" (imports refused) is the one that is
-#    measured; "stock" is qjs as shipped; "sleep" is patched plus TICK-705's patch.
+# 1. Build. "patched" (no modules, no timers) is the engine that is measured.
+#    The two "observe" builds add the sleep hook of TICK-705's patch, only to
+#    write down each sleep: one on the patched engine, one on qjs as shipped.
 docker volume rm -f sp2-run >/dev/null 2>&1 || true
 docker volume create sp2-run >/dev/null
-cp go.mod.txt go.mod; cp go.sum.txt go.sum
-cp ../../../../spikes/tick-705-sandbox-engine/qjs-fork-nanosleep.patch bin-sleep.patch
+mkdir -p build; cp go.mod.txt go.mod; cp go.sum.txt go.sum
+cp ../../../../spikes/tick-705-sandbox-engine/qjs-fork-nanosleep.patch build/sleep.patch
 docker run --rm -v "$HERE":/src -v sp2-gomod:/go/pkg/mod -v sp2-gocache:/root/.cache/go-build -v sp2-run:/sp2 -w /src "$IMG" sh -ec '
-  [ -f qjs-patched/qjs.wasm ] || sh build-engine.sh
-  sha256sum qjs-patched/qjs.wasm
-  rm -rf qjs-sleep && cp -r qjs-patched qjs-sleep && (cd qjs-sleep && git apply ../bin-sleep.patch)
-  go build -o /sp2/stock/sp2 .
-  for v in patched sleep; do
-    cp go.mod $v.gen.mod; cp go.sum $v.gen.sum
-    go mod edit -replace github.com/fastschema/qjs=./qjs-$v $v.gen.mod
-    go build -modfile=$v.gen.mod -o /sp2/$v/sp2 .
+  # A changed patch means a new engine.
+  sha256sum qjs-refuse-imports.patch > /tmp/want
+  cmp -s /tmp/want build/patched/built-from || { sh build-engine.sh; cp /tmp/want build/patched/built-from; }
+  sha256sum build/patched/qjs.wasm
+  rm -rf build/observe build/control && cp -r build/patched build/observe
+  cp -r "$(go list -m -f "{{.Dir}}" github.com/fastschema/qjs)" build/control && chmod -R u+w build/control
+  for v in observe control; do (cd build/$v && git apply ../../build/sleep.patch); done
+  for v in patched observe control; do
+    cp go.mod build/$v.mod; cp go.sum build/$v.sum
+    go mod edit -replace github.com/fastschema/qjs=./build/$v build/$v.mod
+    go build -modfile=build/$v.mod -o /sp2/$v/sp2 .
+    QJS_CACHE_DIR=/sp2/$v/cache /sp2/$v/sp2 warm
   done
-  for v in stock patched sleep; do QJS_CACHE_DIR=/sp2/$v/cache /sp2/$v/sp2 warm; done
-  chmod -R a+rX /sp2
+  chmod -R a+rX,go-w /sp2
   /sp2/patched/sp2 certs'
 
 # The engine container of RFC-052 D18 and D23. The supervisor is process 1.
@@ -55,7 +59,10 @@ fallback() { [ "$MODE" = trial ] || [ "$MISS" = yes ]; }
 title() { echo; echo "== $*, load $(load)"; }
 
 title "1. import check, patched engine"
-engine patched 512m "$OFF" imports | tail -1
+engine patched 512m "$OFF" imports | tail -14
+title "1a. does the engine sleep for an app? and the control on qjs as shipped"
+engine observe 512m "$OFF" sleeps || true
+engine control 512m "$OFF" sleeps control || true
 
 title "2. kill after the limit"
 MISS=no
@@ -63,11 +70,7 @@ engine patched 512m "$OFF" kill -n $KILLS || MISS=yes
 if fallback; then
   title "2a. fallback: 20 ms, supervisor at a higher priority"
   engine patched 512m "$OFF --cap-add SYS_NICE" kill -n $KILLS -pass 20ms -nice -10 || true
-  title "2b. fallback for sleeps: TICK-705's sleep patch"
-  engine sleep 512m "$OFF" kill -n $KILLS || true
 fi
-title "2c. for information: os.sleep on the engine as shipped"
-engine stock 512m "$OFF" kill -n $KILLS -sleeps || true
 
 title "3. memory, killed at the turn limit"
 MISS=no

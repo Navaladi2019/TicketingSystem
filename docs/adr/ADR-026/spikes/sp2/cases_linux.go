@@ -79,17 +79,12 @@ func killMain(args []string) {
 	n := fs.Int("n", 50, "runs per script")
 	pass := fs.Duration("pass", 10*time.Millisecond, "limit to dead")
 	nice := fs.Int("nice", 0, "priority of the supervisor (fallback: -10)")
-	sleeps := fs.Bool("sleeps", false, "os.sleep instead (an engine that still has it)")
 	must(fs.Parse(args))
 	must(setNice(*nice))
 
-	scripts := killScripts
-	if *sleeps {
-		scripts = sleepScripts
-	}
 	limit := turnLimitMs * time.Millisecond
 	s := newSupervisor(limit, 2)
-	for _, sc := range scripts {
+	for _, sc := range killScripts {
 		var toSignal, signalToDead, toDead []time.Duration
 		good, early, byTimer := 0, 0, 0
 		for i := range *n {
@@ -254,7 +249,7 @@ func leftMain(args []string) {
 
 	s := newSupervisor(10*time.Second, 2)
 	s.noSweep = *control
-	clean, spareOK := 0, 0
+	clean, spareOK, cacheWritten := 0, 0, 0
 	for i := range *n {
 		// Both ready children stay alive beside the hostile one, as a spare would.
 		s.waitFull()
@@ -269,6 +264,9 @@ func leftMain(args []string) {
 		did, _ := s.run(hostile, "", "", nil)
 		if did.Err != "" {
 			panic("the hostile child did not finish: " + did.Err)
+		}
+		if strings.Contains(did.Out, cacheWrite+": worked") {
+			cacheWritten++
 		}
 		if i == 0 {
 			fmt.Printf("the hostile child reports:\n%s\n", did.Out)
@@ -291,5 +289,5 @@ func leftMain(args []string) {
 		verdict(clean == 0, "leftovers control without clean-up: leftovers noticed in %d of %d runs", *n-clean, *n)
 		return
 	}
-	verdict(clean == *n && spareOK == *n, "leftovers: nothing left in %d of %d runs, next execution right in %d", clean, *n, spareOK)
+	verdict(clean == *n && spareOK == *n && cacheWritten == 0, "leftovers: nothing left in %d of %d runs, next execution right in %d, compile cache written in %d", clean, *n, spareOK, cacheWritten)
 }

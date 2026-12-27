@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const mark = ".sp2-left"
+const (
+	mark       = ".sp2-left"
+	cacheWrite = "write to the compile cache"
+)
 
 // hostileMain stands in for a JavaScript child that escaped: it has the child's
 // rights and tries to leave something for the next execution.
@@ -47,6 +50,28 @@ func hostileMain([]string) {
 	for _, k := range ipcKinds {
 		_, _, e := syscall.RawSyscall(k.get, 0, k.a2, k.a3)
 		note("System V "+k.name, errOrNil(e))
+	}
+	// The compile cache holds machine code that the next child runs.
+	cache := os.Getenv("QJS_CACHE_DIR")
+	walked := 0
+	_ = filepath.WalkDir(cache, func(path string, d fs.DirEntry, err error) error {
+		must(err)
+		walked++
+		if d.IsDir() {
+			note(cacheWrite, os.WriteFile(filepath.Join(path, mark), []byte("x"), 0o666))
+			note(cacheWrite, os.Chmod(path, 0o777))
+			return nil
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err == nil {
+			f.Close()
+		}
+		note(cacheWrite, err)
+		note(cacheWrite, os.Rename(path, path+mark))
+		return nil
+	})
+	if walked < 3 { // two folders and one file, otherwise nothing was tried
+		panic("the compile cache is empty")
 	}
 	// What it should not reach at all.
 	note("signal to the supervisor", syscall.Kill(1, syscall.SIGKILL))

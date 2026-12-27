@@ -10,6 +10,7 @@ import (
 
 var commands = map[string]func(args []string){
 	"imports": importsMain,
+	"sleeps":  sleepsMain,
 	"warm":    warmMain,
 	"certs":   certsMain,
 	"kill":    killMain,

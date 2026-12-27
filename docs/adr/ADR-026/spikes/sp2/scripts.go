@@ -17,15 +17,6 @@ var killScripts = []script{
 	{"stringify", `const a=new Array(300000).fill('abcdefgh'); for(;;) JSON.stringify(a)`},
 	{"alloc-strings", `let a=[]; for(;;){ a.push('x'.repeat(1<<20)+a.length); if (a.length>50) a=[] }`},
 	{"alloc-arrays", memLoop},
-	{"timer-wait", `setTimeout(()=>{}, 2000); 1`},
-	{"await-timer", `(async()=>{ await new Promise(r=>setTimeout(r, 2000)) })()`},
-}
-
-// sleepScripts only run on an engine that still lets app code reach os.sleep.
-var sleepScripts = []script{
-	{"os.sleep", `os.sleep(2000)`},
-	{"os.sleep-loop", `for(;;) os.sleep(2000)`},
-	{"os.sleep-import", `delete globalThis.os; import('qjs:os').then(m=>m.sleep(2000)); 1`},
 }
 
 // memLoop is TICK-705's mem-loop. It starts again a little below the memory cap

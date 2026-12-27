@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"reflect"
-	"sync/atomic"
 	"time"
 
 	"github.com/fastschema/qjs"
@@ -28,26 +27,26 @@ func newEngine(limitMs int) (*qjs.Runtime, error) {
 		Stderr:            io.Discard,
 		CacheDir:          os.Getenv("QJS_CACHE_DIR"),
 	}
-	// Only the build with TICK-705's sleep patch has this field. It is set by
+	// Only the builds with TICK-705's patch have this field. It is set by
 	// reflection so that one source builds with and without the patch.
-	if f := reflect.ValueOf(&opt).Elem().FieldByName("Nanosleep"); f.IsValid() {
-		f.Set(reflect.ValueOf(sys.Nanosleep(sleepUntilLimit)))
+	if recordSleeps {
+		reflect.ValueOf(&opt).Elem().FieldByName("Nanosleep").Set(reflect.ValueOf(sys.Nanosleep(func(ns int64) {
+			sleeps = append(sleeps, ns)
+			time.Sleep(time.Duration(ns))
+		})))
 	}
 	return qjs.New(opt)
 }
 
-// turnEnds is the end of the current turn in Unix nanoseconds, for the sleep
-// patch only.
-var turnEnds atomic.Int64
+var (
+	_, recordSleeps = reflect.TypeOf(qjs.Option{}).FieldByName("Nanosleep")
+	sleeps          []int64 // every sleep the engine asked for, in nanoseconds
+)
 
-func sleepUntilLimit(ns int64) {
-	left := time.Until(time.Unix(0, turnEnds.Load()))
-	if time.Duration(ns) < left {
-		time.Sleep(time.Duration(ns))
-		return
-	}
-	time.Sleep(left)
-	panic("turn limit reached while sleeping")
+func timedEval(rt *qjs.Runtime, src string, flags ...qjs.EvalOptionFunc) (time.Duration, string, error) {
+	start := time.Now()
+	out, err := eval(rt, src, flags...)
+	return time.Since(start), out, err
 }
 
 // eval runs one script. qjs panics on some engine failures.
