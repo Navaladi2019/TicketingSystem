@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // TICK-1854: when public.ecr.aws refuses a base image, make image-ci builds
@@ -66,6 +68,47 @@ func TestRefusedBaseImagesComeFromDockerHub(t *testing.T) {
 		if want := "base-sources: " + from + " from " + hub; !strings.Contains(r.out, want) {
 			t.Errorf("the log lacks %q:\n%s", want, r.out)
 		}
+	}
+}
+
+// make image-ci tags every image compose.yaml and compose.test.yaml build, and
+// ci-isolated.sh's teardown fails on a tag its list doesn't untag.
+func TestCIIsolatedUntagsEveryBuiltImage(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "ci", "ci-isolated.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^images="([^"]+)"`).FindSubmatch(script)
+	if m == nil {
+		t.Fatal("ci-isolated.sh has no images list")
+	}
+	listed, n := strings.Fields(string(m[1])), 0
+	for _, f := range []string{"../../compose.yaml", "compose.test.yaml"} {
+		b, err := os.ReadFile(filepath.FromSlash(f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c struct {
+			Services map[string]struct {
+				Image string `yaml:"image"`
+				Build any    `yaml:"build"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal(b, &c); err != nil {
+			t.Fatal(err)
+		}
+		for name, s := range c.Services {
+			if s.Build == nil {
+				continue
+			}
+			n++
+			if img, _, _ := strings.Cut(s.Image, ":"); !slices.Contains(listed, img) {
+				t.Errorf("ci-isolated.sh doesn't untag %s, which %s builds for %s", img, f, name)
+			}
+		}
+	}
+	if n < 12 {
+		t.Errorf("%d built services found; the test reads the compose files wrongly", n)
 	}
 }
 

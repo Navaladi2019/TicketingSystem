@@ -889,7 +889,7 @@ copies the binary onto the real final stage.
 | Run | Images |
 |---|---|
 | Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
 | Any other PR, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
@@ -905,7 +905,7 @@ ci-binaries` builds `.ci-bin/nava-worker-interptest` with `-tags interptest`,
 `make image-ci IMAGE_THIN=1` tags it from `Dockerfile.ci`'s
 `nava-worker-interptest` target (the nava-worker final stage), and with
 `NAVA_INTERPTEST_PREBUILT=1` the cases start it without `--build`. With real
-images they still build it from the real Dockerfile with `compose up --build`.
+images `make image-ci` builds it from the real Dockerfile (TICK-1854).
 A thin run therefore does no `go build` in Docker. What a thin run no longer
 proves, the real build stage, is accepted risk AR-TICK-628-01.
 
