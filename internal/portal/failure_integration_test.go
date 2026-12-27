@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 )
 
 // breaker fails the nth statement after arm: the statement's context is
@@ -60,7 +62,7 @@ func (e *env) breakable(t *testing.T) (http.Handler, *breaker) {
 // The same request then succeeds, so nothing was used up on the way.
 func TestAFailedStatementLeavesNothing(t *testing.T) {
 	e := newEnv(t)
-	e.settings(t, e.a, `{"enabled": true, "methods": {"email": true}, "consent": {"version": "1", "text": "I agree."}}`)
+	e.settings(t, e.a, `{"enabled": true, "methods": {"email": true, "guest": true}, "consent": {"version": "1", "text": "I agree."}}`)
 	e.invite(t, e.a, email, nil)
 	h, b := e.breakable(t)
 
@@ -118,6 +120,12 @@ func TestAFailedStatementLeavesNothing(t *testing.T) {
 	if n := e.count(t, "external_session", e.a); n != 1 {
 		t.Errorf("%d sessions after signing one out of two, want 1", n)
 	}
+
+	puzzle, solution = e.solved(t, hostA)
+	untilItWorks("guest", call{method: http.MethodPost, path: "/portal/guest", body: body(t, map[string]string{"puzzle": puzzle, "solution": solution, "consent_version": "1"})}, http.StatusCreated, 10)
+	guest := e.guestIn(t, e.a, hostA, "active", "1")
+	puzzle, solution = e.solved(t, hostA)
+	untilItWorks("guest lookup", call{method: http.MethodPost, path: "/portal/guest/lookup", body: body(t, map[string]string{"code": guest, "puzzle": puzzle, "solution": solution})}, http.StatusOK, 8)
 	if log := e.log.String(); strings.Contains(log, email) || strings.Contains(log, code) {
 		t.Error("the log holds the address or a code")
 	}
@@ -129,6 +137,7 @@ func TestNewHandlerRefuses(t *testing.T) {
 		"no pool":        func(o *Options) { o.Pool = nil },
 		"no domain":      func(o *Options) { o.Hosts.Domain = "" },
 		"no code key":    func(o *Options) { o.CodeKey = CodeKey{} },
+		"no guest key":   func(o *Options) { o.GuestKey = guestcode.Key{} },
 		"no daily limit": func(o *Options) { o.NewCodesPerDay = 0 },
 		"no companies":   func(o *Options) { o.Companies = nil },
 		"no puzzle":      func(o *Options) { o.PuzzleBits = 0 },

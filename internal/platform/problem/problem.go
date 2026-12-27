@@ -159,6 +159,8 @@ const (
 	CodeRefused     Code = "code_refused"
 	ConsentRequired Code = "consent_required"
 	InvalidEmail    Code = "invalid_email"
+	// ADR-017-E1 E1-3 (TICK-1725): createRecord by a guest who has a ticket.
+	GuestTicketExists Code = "guest_ticket_exists"
 	// ADR-017 D7, D13, D14 (TICK-1537): the administrator's outside-access
 	// routes and the operator's support address routes.
 	InvalidExternalAccess Code = "invalid_external_access"
@@ -195,7 +197,7 @@ func Codes() []Code {
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
 		ExternalUniqueField, ExternalRequesterMissing,
-		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail,
+		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail, GuestTicketExists,
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,

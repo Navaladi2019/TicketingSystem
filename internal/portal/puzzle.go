@@ -25,8 +25,9 @@ const (
 )
 
 // CodeKey is NAVA_PORTAL_CODE_KEY: it signs the bot puzzles and keys the HMAC
-// of the emailed codes.
-type CodeKey struct{ b *[32]byte }
+// of the emailed codes. The second pointer keeps the bytes out of a printed
+// struct that holds a CodeKey in an unexported field, where fmt never calls Format.
+type CodeKey struct{ b **[32]byte }
 
 // ParseCodeKey reads 32 bytes in standard base64. The error never holds the
 // value.
@@ -35,7 +36,8 @@ func ParseCodeKey(s string) (CodeKey, error) {
 	if err != nil || len(raw) != 32 {
 		return CodeKey{}, errors.New("portal: want 32 bytes in base64")
 	}
-	return CodeKey{b: (*[32]byte)(raw)}, nil
+	b := (*[32]byte)(raw)
+	return CodeKey{b: &b}, nil
 }
 
 // IsZero reports whether k holds no key.
@@ -46,7 +48,7 @@ func (k CodeKey) IsZero() bool { return k.b == nil }
 func (CodeKey) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("[portal code key]")) }
 
 func (k CodeKey) signPuzzle(payload []byte) []byte {
-	m := hmac.New(sha256.New, k.b[:])
+	m := hmac.New(sha256.New, (*k.b)[:])
 	m.Write([]byte("puzzle\x00"))
 	m.Write(payload)
 	return m.Sum(nil)

@@ -296,6 +296,7 @@ func TestRulesChangedDuringASignIn(t *testing.T) {
 		{"person disabled", reasonPerson, "UPDATE principals SET enabled = false WHERE kind = 'external'", "UPDATE principals SET enabled = true WHERE kind = 'external'"},
 		{"person deleted", reasonPerson, "UPDATE principals SET deleted_at = now(), enabled = false WHERE kind = 'external'", "UPDATE principals SET deleted_at = NULL, enabled = true WHERE kind = 'external'"},
 		{"person retired", reasonPerson, "UPDATE external_identity SET state = 'retired'", "UPDATE external_identity SET state = 'active'"},
+		{"person unused", reasonPerson, "UPDATE external_identity SET state = 'unused'", "UPDATE external_identity SET state = 'active'"},
 		{"consent text added", reasonConsent, `UPDATE external_access_settings SET doc = doc || '{"consent": {"version": "1", "text": "I agree."}}'`, `UPDATE external_access_settings SET doc = doc - 'consent'`},
 	} {
 		b := &browser{}

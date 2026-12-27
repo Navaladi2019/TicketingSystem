@@ -200,6 +200,25 @@ components:
             a group is renamed. Sorted by id; match entries by `id`, never by position.
           items:
             $ref: "#/components/schemas/GroupPath"
+        guest_ticket:
+          x-go-type: json.RawMessage
+          description: >
+            Only for a guest, an outside user who gave no email address
+            (ADR-017-E4 E4-2): the one ticket they raised, or null while they
+            have raised none. Absent for everyone else, so its presence tells a
+            guest.
+          type: [object, "null"]
+          additionalProperties: false
+          required: [entity_type, id, number]
+          properties:
+            entity_type:
+              type: string
+              description: The key of the ticket's type.
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
     GroupPath:
       type: object
       required: [id, path]

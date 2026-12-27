@@ -25,7 +25,11 @@ flowchart TD
     C --> Q[(One query: session, address, tenant, settings, identity, customer, connection, person)]
     Q -- "any check fails" --> U
     Q -- "database fails" --> E[503, session kept]
-    Q -- ok --> T[Operation gate, client gate, tenant limit, idempotency, validator, handler]
+    Q -- "ok, a guest with a ticket" --> G[(One query more: is their ticket live?)]
+    G -- no --> V[This session deleted, 401]
+    G -- "database fails" --> E
+    G -- yes --> T
+    Q -- "ok, anyone else" --> T[Operation gate, client gate, tenant limit, idempotency, validator, handler]
 ```
 
 | Package | Holds |
@@ -44,6 +48,9 @@ flowchart TD
 - Two switches of a company sign-in end sessions at the next request (ADR-017-E3 E3-6). A
   disabled connection ends the sessions made through it. An enabled connection with `sso_only`
   ends the emailed-code sessions at its company's domains; other domains keep theirs.
+- A guest who has not raised their ticket yet (`external_identity.state` is `unused`) has a session;
+  with any other method that state is refused. What happens once they have raised it is in
+  [guest-tickets.md](guest-tickets.md).
 - `idle_at` is written at most every 5 minutes. A session ends after 12 idle hours.
 - Every 401 has the same body. The reason is only in the log.
 

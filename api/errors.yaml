@@ -40,6 +40,10 @@ codes:
     status: 401
     title: Code not accepted
     detail: The code is wrong, has expired or was already used. Ask for a new one.
+  - code: guest_ticket_exists
+    status: 409
+    title: Ticket already raised
+    detail: A guest can raise one ticket, and this guest already has.
   - code: consent_required
     status: 422
     title: Consent required

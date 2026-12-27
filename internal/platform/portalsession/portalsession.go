@@ -214,6 +214,7 @@ func (c *Checker) Middleware(next http.Handler) http.Handler {
 			ClientID:           identity.PortalClientID,
 			ExternalIdentityID: s.IdentityID,
 			ExternalMethod:     s.Method,
+			GuestTicket:        s.GuestTicket,
 		})))
 	})
 }
