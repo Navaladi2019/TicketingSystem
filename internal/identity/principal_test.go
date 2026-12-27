@@ -13,10 +13,11 @@ import (
 // ClientID (the verified azp) was added by ADR-007 D2 (TICK-811). Kind
 // was added by ADR-017 D1 (TICK-1513): the planner floors an external caller.
 // ExternalIdentityID and ExternalMethod were added by ADR-017-E1 E1-5
-// (TICK-1535), for audit entries; no authorization decision reads them.
+// (TICK-1535), for audit entries; no authorization decision reads them. GuestTicket was added
+// by S72 (TICK-1725) for GET /me; no authorization decision reads it either.
 func TestPrincipalFieldSet(t *testing.T) {
 	t.Parallel()
-	want := []string{"TenantID", "PrincipalID", "Kind", "Groups", "IdPAlias", "ClientID", "ExternalIdentityID", "ExternalMethod"}
+	want := []string{"TenantID", "PrincipalID", "Kind", "Groups", "IdPAlias", "ClientID", "ExternalIdentityID", "ExternalMethod", "GuestTicket"}
 	typ := reflect.TypeFor[identity.Principal]()
 	got := make([]string, 0, typ.NumField())
 	for f := range typ.Fields() {

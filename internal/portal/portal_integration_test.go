@@ -430,6 +430,7 @@ func TestWhoGetsMail(t *testing.T) {
 	e.exec(t, "UPDATE principals SET enabled = false WHERE id = $1", disabled)
 	e.person(t, e.a, "staffoff@off.example", "active", &off)
 	e.person(t, e.a, "retired@accepted.example", "retired", nil)
+	e.person(t, e.a, "unused@accepted.example", "unused", nil) // a state of guests only
 	e.person(t, e.a, "pending@else.example", "pending", nil)
 	e.invite(t, e.a, "invited@else.example", nil)
 	e.invite(t, e.a, "invited@blocked.example", nil)
@@ -449,7 +450,7 @@ func TestWhoGetsMail(t *testing.T) {
 		"active@else.example": true, "invited@else.example": true, "new@accepted.example": true,
 		"active@blocked.example": false, "invited@blocked.example": false, "new@blocked.example": false,
 		"disabled@accepted.example": false, "staffoff@off.example": false, "invited@off.example": false, "new@off.example": false,
-		"retired@accepted.example": false,
+		"retired@accepted.example": false, "unused@accepted.example": false,
 	}
 	onlyOpen := []string{
 		"new@else.example", "someone@gmail.com", "expired@else.example", "withdrawn@else.example", "used@else.example",
