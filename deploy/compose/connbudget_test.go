@@ -298,6 +298,21 @@ func TestTenantListPoolSizing(t *testing.T) {
 	}
 }
 
+// TestRekeyPoolSizing (TICK-1664, ADR-023 D14): nava_rekey is capped at 2 on
+// its own line. No service opens it, so the budget does not count it; the
+// pool must still fit beside the running stack, because nava-secrets runs then.
+func TestRekeyPoolSizing(t *testing.T) {
+	t.Parallel()
+	pgb := parsePgBouncerINI(t, pgbouncerINI)
+	const want = 2
+	if got := pgb.UserPoolSize["nava_rekey"]; got != want {
+		t.Errorf("[users] nava_rekey pool_size = %d, want %d", got, want)
+	}
+	if _, total := connectionBudget(t, loadComposeServices(t, budgetCompose), pgb); total+want > 247 {
+		t.Errorf("budget %d + nava_rekey %d is over the 247 connections of docs/budgets.md", total, want)
+	}
+}
+
 // portalPool is nava_portal's PgBouncer pool (ADR-017 D3, TICK-1534).
 const portalPool = 5
 

@@ -234,6 +234,21 @@ audited:
     subject_type: external_connection
     subject_id_column: id
     attached: true
+  # TICK-1664 (ADR-023 D8): the entry holds kind and version only, never
+  # ciphertext. Its columns are those that need an entry, not what it says.
+  tenant_secret:
+    writer_roles: [nava_app]
+    audited_columns: [ciphertext, version, replaced_at]
+    subject_type: tenant_secret
+    subject_id_column: id
+    attached: true
+  # TICK-1664 (ADR-023 D16): a tenant's connectors.
+  tenant_adapter:
+    writer_roles: [nava_app]
+    audited_columns: [enabled, adapter_version, config, version, updated_at]
+    subject_type: tenant_adapter
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -336,6 +351,9 @@ exempt:
     reason: "Sign-in state, purged at expiry (ADR-017-E2 E2-1, E2-2)."
   external_code_day:
     reason: "Daily count of codes sent per tenant; holds no address (ADR-017-E2 E2-2)."
+  # TICK-1664 (ADR-023 D8, RFC-049 §5).
+  tenant_secret_key:
+    reason: "Wrapped data keys; they hold no tenant content, and change only with an audited value change or a key rotation. nava_app could delete a secret's wraps without an entry, which makes that secret unusable; nava-secrets status reports it as having no wrap (ADR-023 D8)."
 
 platform:
   # TICK-1534 (20261224100000, ADR-017-E2 E2-2): giving a tenant its address and

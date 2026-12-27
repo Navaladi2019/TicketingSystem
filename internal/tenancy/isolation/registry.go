@@ -306,6 +306,12 @@ func Exemptions() []Exemption {
 		// TICK-1534 (ADR-017 D3): the sign-in service turns a live host into its
 		// tenant; host and tenant_id only.
 		{"nava_portal", "public.portal_address", "SELECT", "portal_address_lookup"},
+		// TICK-1664 (ADR-023 D14): the one-shot key rotation adds and drops the
+		// wraps of every tenant; of a secret it reads four columns, never the
+		// value (catalog.RekeyRole).
+		{"nava_rekey", "public.tenant_secret", "SELECT", "tenant_secret_rekey_select"},
+		{"nava_rekey", "public.tenant_secret_key", "SELECT", "tenant_secret_key_rekey_select"},
+		{"nava_rekey", "public.tenant_secret_key", "DELETE", "tenant_secret_key_rekey_delete"},
 	}
 }
 
@@ -596,6 +602,47 @@ func Paths() []Path {
 		// platform-entry: refused (42501; Denied probe, always rolled back)
 		sql("portal_address: onboarding gives tenant B an address", "nava_onboard", Denied,
 			"INSERT INTO portal_address (host, tenant_id) VALUES ('taken.portal.example.test', $1)", TenantB),
+		// TICK-1664 (ADR-023 D1, D3, D16): the secret store and the connectors.
+		sql("tenant_secret: read every tenant's secrets", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret"),
+		sql("tenant_secret: lock tenant B's secret", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret WHERE tenant_id = $1 FOR UPDATE", TenantB),
+		sql("tenant_secret: read the encrypted value of tenant A's own secret", "nava_app", Denied,
+			"SELECT ciphertext FROM tenant_secret WHERE tenant_id = $1", TenantA),
+		sql("tenant_secret: tenant A replaces tenant B's secret", "nava_app", Denied,
+			"UPDATE tenant_secret SET ciphertext = sha256('x'), replaced_at = now() WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: tenant A deletes tenant B's secret", "nava_app", Denied,
+			"DELETE FROM tenant_secret WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: tenant A stores a secret under tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_secret (tenant_id, kind, version, ciphertext) VALUES ($1, 'inbound_hmac', 1, sha256('x'))", TenantB),
+		sql("tenant_secret: the worker reads tenant B's secret", "nava_worker", Denied,
+			"SELECT id FROM tenant_secret WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: the key rotation reads an encrypted value", "nava_rekey", Denied,
+			"SELECT ciphertext FROM tenant_secret WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: the key rotation changes a secret", "nava_rekey", Denied,
+			"UPDATE tenant_secret SET version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret_key: read every tenant's wraps", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret_key"),
+		sql("tenant_secret_key: read the wrapped key of tenant A's own secret", "nava_app", Denied,
+			"SELECT wrapped_dek FROM tenant_secret_key WHERE tenant_id = $1", TenantA),
+		sql("tenant_secret_key: tenant A drops tenant B's wraps", "nava_app", Denied,
+			"DELETE FROM tenant_secret_key WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret_key: tenant A adds a wrap under tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000002', 1, sha512('x'))", TenantB),
+		// CI-10: tenant A's tenant_id with tenant B's secret; refused by the
+		// composite foreign key (class 23).
+		sql("tenant_secret_key: tenant A's wrap names tenant B's secret", "nava_app", Denied,
+			"INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000002', 1, sha512('x'))", TenantA),
+		sql("tenant_adapter: read every tenant's connectors", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_adapter WHERE adapter_key = 'webhook.generic'"),
+		sql("tenant_adapter: tenant A switches tenant B's connector off", "nava_app", Denied,
+			"UPDATE tenant_adapter SET enabled = false, version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("tenant_adapter: tenant A configures a connector for tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_adapter (tenant_id, adapter_key, enabled, adapter_version) VALUES ($1, 'ai.openai_compatible', true, 1)", TenantB),
+		sql("tenant_adapter: the key rotation reads connectors", "nava_rekey", Denied,
+			"SELECT id FROM tenant_adapter WHERE tenant_id = $1", TenantB),
 		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
 		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),

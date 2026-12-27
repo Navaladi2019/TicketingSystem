@@ -82,7 +82,7 @@ With R nava-core replicas behind one PgBouncer:
 ≤ max_connections 250 − superuser_reserved_connections 3 = 247
 ```
 
-At R = 1 (compose) the total is **245**, 2 under the limit. `TestConnectionBudgetFits` counts what the services in `compose.yaml` open; `TestPortalPoolSizing` pins the 5 of `nava_portal` and the 245, and `TestTenantListPoolSizing` the 2 of `nava_tenant_list`. Each further replica adds 32, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 245 + 32 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R`, `nava_alloc`'s `pool_size` to `4 × R` and `nava_count`'s to `8 × R` with it.
+At R = 1 (compose) the total is **245**, 2 under the limit. `TestConnectionBudgetFits` counts what the services in `compose.yaml` open; `TestPortalPoolSizing` pins the 5 of `nava_portal` and the 245, and `TestTenantListPoolSizing` the 2 of `nava_tenant_list`. The 245 leave out `nava_rekey`, because no service opens it: while an operator runs `nava-secrets` (ADR-023 D14) its PgBouncer pool adds up to 2, which makes 247, exactly the limit (`TestRekeyPoolSizing`). Each further replica adds 32, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 245 + 32 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R`, `nava_alloc`'s `pool_size` to `4 × R` and `nava_count`'s to `8 × R` with it.
 
 - The main pool's server side is shared: today one PgBouncer gives `nava_app` 20 server connections for every nava-core replica and nava-onboard's `nava_app` pools together.
 - The allocator has its own entry, `nava_alloc`, so open creates holding every `nava` server connection cannot starve it (TICK-657).
