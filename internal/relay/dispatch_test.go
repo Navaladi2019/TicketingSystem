@@ -733,3 +733,75 @@ func TestKindAllowListRefusesExtraOrMissingKey(t *testing.T) {
 		t.Errorf("an allow-listed start was refused: %+v", got)
 	}
 }
+
+// interpreterStart is a claimed start of nava.interpreter with payload.
+func interpreterStart(payload string) Claimed {
+	c := startRow()
+	c.Kind, c.TargetKey, c.TargetSeq = outbox.InterpreterKind, outbox.InterpreterKind+":"+c.ID.String(), 0
+	c.CausationID, c.CausationDepth = new(uuid.MustParse(recordXID)), 3
+	c.Payload = json.RawMessage(payload)
+	return c
+}
+
+// startPayload is the interpreter's two-key payload, as the producer writes it.
+const startPayload = `{"definition_version_id":"0192dddd-0000-7000-8000-0000000000dd","record_id":"` + recordXID + `"}`
+
+// ADR-024 D9: the start of a retried run reaches Temporal as RunInput with the
+// step in Refs, where the interpreter resumes, and a payload of two keys. All
+// else of the row is as in any start.
+func TestRetryStartRequest(t *testing.T) {
+	const step = "0192eeee-0000-7000-8000-0000000000ee"
+	h := newHarness(t)
+	c := interpreterStart(strings.TrimSuffix(startPayload, "}") + `, "start_step": "` + step + `"}`)
+	h.dispatch(t.Context(), c)
+
+	req := h.fe.lastStart()
+	if req == nil {
+		t.Fatal("no start reached the frontend")
+	}
+	if req.GetWorkflowId() != wfID(c) || req.GetWorkflowType().GetName() != outbox.InterpreterKind || !reusePolicyOK(req) {
+		t.Errorf("start id %q type %q", req.GetWorkflowId(), req.GetWorkflowType().GetName())
+	}
+	ps := req.GetInput().GetPayloads()
+	if len(ps) != 1 {
+		t.Fatalf("%d inputs, want 1", len(ps))
+	}
+	var in workerguard.RunInput
+	if err := json.Unmarshal(ps[0].GetData(), &in); err != nil {
+		t.Fatal(err)
+	}
+	if string(in.Payload) != startPayload || string(in.Refs) != `{"step":"`+step+`"}` {
+		t.Errorf("payload %s refs %s, want the two keys and the step", in.Payload, in.Refs)
+	}
+	if in.OutboxID != c.ID || in.KindVersion != c.KindVersion || in.CausationID == nil || *in.CausationID != *c.CausationID || in.CausationDepth != 3 {
+		t.Errorf("delivery %+v, want the row's", in.Delivery)
+	}
+	if got := h.db.only(t); got.op != "dispatched" || got.id != c.ID {
+		t.Errorf("settled %+v, want dispatched", got)
+	}
+}
+
+// A normal start's input is the bytes it was before retries existed.
+func TestNormalStartInputIsUnchanged(t *testing.T) {
+	h := newHarness(t)
+	c := interpreterStart(startPayload)
+	h.dispatch(t.Context(), c)
+	want := `{"outbox_id":"` + c.ID.String() + `","kind_version":1,"causation_id":"` + recordXID + `","causation_depth":3,"payload":` + startPayload + `}`
+	if ps := h.fe.lastStart().GetInput().GetPayloads(); len(ps) != 1 || string(ps[0].GetData()) != want {
+		t.Errorf("input %s\nwant  %s", ps, want)
+	}
+}
+
+// A start_step that is no single step id is dead without a Temporal call.
+func TestRetryStartWithABadStepIsDead(t *testing.T) {
+	for _, step := range []string{`"approve"`, `"` + uuid.Nil.String() + `"`, `["` + recordXID + `"]`} {
+		h := newHarness(t)
+		h.dispatch(t.Context(), interpreterStart(strings.TrimSuffix(startPayload, "}")+`,"start_step":`+step+`}`))
+		if _, starts, signals := h.fe.counts(); starts+signals != 0 {
+			t.Errorf("start_step %s: %d Temporal calls, want 0", step, starts+signals)
+		}
+		if got := h.db.only(t); got.op != "dead" || got.cause != CauseInvalidPayload {
+			t.Errorf("start_step %s: settled %+v, want dead", step, got)
+		}
+	}
+}
