@@ -47,3 +47,11 @@ acceptance-s77: bruno-cli
 ## about 25 min). S78_OUT names the transcript. The GitHub workflow acceptance-s78 runs it.
 acceptance-s78:
 	sh docs/acceptance/S78/tools/run-kit.sh
+
+.PHONY: acceptance-s85
+
+## Story S85 acceptance kit (TICK-1668) on a fresh stack: docs/acceptance/S85/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s85.sh, about 30 min). S85_OUT
+## names the transcript. The GitHub workflow acceptance-s85 runs it.
+acceptance-s85:
+	sh docs/acceptance/S85/tools/run-kit.sh
