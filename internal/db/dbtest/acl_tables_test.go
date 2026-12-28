@@ -256,6 +256,7 @@ func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*gran
 	m = beforePosition(fsys, m)
 	m = beforeRunOutcome(fsys, m)
 	m = beforeSignalSeq(fsys, m)
+	m = beforeAddressUpdate(fsys, m)
 	m, a = beforeConnections(fsys, m, a)
 	m, a = beforePortalTables(fsys, m, a)
 	m, a = beforeTenantAbandon(fsys, m, a)

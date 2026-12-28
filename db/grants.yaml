@@ -569,7 +569,7 @@ roles:
   # ADR-017 D3 (TICK-1534): the sign-in service for outside users, nava-portal
   # (TICK-1536), which faces the open internet. Nothing on records, comments,
   # groups or either audit log; principals only of kind external, through the
-  # three principals_external_* policies. portal_address_lookup (allow-listed)
+  # principals_external_* policies. portal_address_lookup (allow-listed)
   # is its one read across tenants: two columns, live hosts. PgBouncer caps it
   # at pool_size=5.
   nava_portal:
@@ -583,8 +583,10 @@ roles:
       external_access_settings: { SELECT: [] }
       external_customer: { SELECT: [] }
       external_customer_domain: { SELECT: [] }
-      principals: { SELECT: [tenant_id, id, kind, email, enabled, display_name, deleted_at], INSERT: [tenant_id, id, kind, email, enabled, display_name, synced_at] }
-      external_identity: { SELECT: [], INSERT: [] }
+      principals: { SELECT: [tenant_id, id, kind, email, enabled, display_name, deleted_at], INSERT: [tenant_id, id, kind, email, enabled, display_name, synced_at], UPDATE: [email] }
+      # Both UPDATEs (TICK-1836, ADR-017-E5 E5-3) save the address a company
+      # sign-in brings, for that sign-in's people only (*_address_update).
+      external_identity: { SELECT: [], INSERT: [], UPDATE: [email_domain] }
       external_consent: { SELECT: [], INSERT: [] }
       external_invitation: { SELECT: [], UPDATE: [used_at] }
       # INSERT leaves out created_at: the database's clock sets it, because the

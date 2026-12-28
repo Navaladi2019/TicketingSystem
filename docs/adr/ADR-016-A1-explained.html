@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-016-A1 explained: the staff service no longer holds access to every customer's data</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-27</span> <span class="src">ADR-016-A1 · issue TICK-1733 · nothing is built yet</span>
+<h1>The staff service no longer holds access to every customer's data</h1>
+<blockquote><strong>The decision.</strong> The service our staff use to manage customers gives up its master passwords. A small new program does the few tasks still needed in our sign-in system, such as setting up a new customer's login, and only for a staff member who is signed in. The upgrade ends with a check that looks for anything an attacker could have left there.</blockquote>
+<blockquote><strong>Corrected by ADR-016-E1</strong> (<span id="e1-status">ACCEPTED, 2026-12-27</span>). In part 2 of the upgrade (section 4), an old account in the sign-in system is also deleted. Without that, the check at the end could never pass. See <a href="ADR-016-E1-explained.html">the explanation</a>.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>If someone breaks into the service our staff use, they must not get every customer's tickets with it.</td></tr>
+<tr><td><strong>Today</strong></td><td>That service holds a database password that opens every customer's data. It also holds two passwords for our sign-in system, the program that checks who people are. With those, an attacker could sign in as anyone.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The service gets a narrow database password that can't open tickets, except those a customer has approved for support at that moment. It holds no password for the sign-in system. A small new program, with no web page, holds the one that is left. It sets up a new customer's login, invites its first administrator and registers a customer's own software, and little else. Nothing is built yet. We expect this to work because our reviewers tried the tasks and the main attacks on the same versions of the sign-in system and database that we use.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Our staff:</strong> work as before. <strong>Customers:</strong> short interruptions during the upgrade, while the database and our main service restart; everyone signs in again once. <strong>Whoever runs the installation:</strong> one more program to look after, and a check to run in the upgrade and after any suspected break-in.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The new program can still forge a sign-in if someone takes it over. It is harder to reach: it has no web page, and only the staff service can connect to it. Unusual use raises an alert. That alert reaches a person only once our alert mails are built, which must happen before the first live customer.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test uses every password the staff service holds and is refused each time it tries to open a ticket the customer hasn't approved for support. At the end, a test leaves behind what an attacker could: a hidden account, a leftover key to a registered program, and a sign-in made to last 10 years instead of 5 minutes. The check finds the account, and the upgrade makes the key and the sign-in useless.</td></tr>
+</table>
+<h2>2. What changes</h2>
+<figure>
+<svg viewBox="0 0 780 330" role="img" aria-label="Today the staff service can open the whole database and the whole sign-in system. Afterwards it has a narrow database login, and a small new program holds the one sign-in password.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<text x="180" y="22" font-weight="600">Today</text><text x="590" y="22" font-weight="600">Afterwards</text><path d="M385,10 L385,320" stroke="#d1d9e0"/><rect x="90" y="40" width="180" height="60" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="180.0" y="64" font-weight="600">Staff service</text><text x="180.0" y="81">holds every key</text><path d="M130,100 L95,215" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M230,100 L270,215" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="15" y="215" width="160" height="75" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="95.0" y="239" font-weight="600">Database</text><text x="95.0" y="256">every customer,</text><text x="95.0" y="273">read and change</text><rect x="195" y="215" width="165" height="75" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="277.5" y="239" font-weight="600">Sign-in system</text><text x="277.5" y="256">can forge a sign-in</text><text x="277.5" y="273">for anyone</text><rect x="415" y="40" width="170" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="500.0" y="64" font-weight="600">Staff service</text><text x="500.0" y="81">narrow login only</text><path d="M585,70 L620,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><text x="602" y="60" font-size="11">asks</text><rect x="620" y="40" width="150" height="76" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="695.0" y="64" font-weight="600">New program</text><text x="695.0" y="81">no web page,</text><text x="695.0" y="98">short list of tasks</text><path d="M490,100 L480,215" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M695,116 L695,215" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="405" y="215" width="160" height="75" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="485.0" y="239" font-weight="600">Database</text><text x="485.0" y="256">settings, but</text><text x="485.0" y="273">no tickets</text><rect x="612" y="215" width="160" height="75" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="692.0" y="239" font-weight="600">Sign-in system</text><text x="692.0" y="256">can no longer add</text><text x="692.0" y="273">signing keys</text>
+</g></svg>
+<figcaption>The new program acts only for a staff member who is signed in, and checks that itself.</figcaption>
+</figure>
+<h2>3. The questions people ask</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Has this happened?</td><td>We know of no break-in. This is a weakness we found while designing how support staff may see customer data. No customer uses a live installation yet</td></tr>
+<tr><td>Can one customer see another customer's data because of this?</td><td>No. An attacker must first take over our staff service. No way to do that from a customer's sign-in was found</td></tr>
+<tr><td>Why isn't it enough to take one right away?</td><td>Two other rights each allow a forged sign-in: resetting a password, and changing where a customer's company login points. The sign-in system has no setting that removes both</td></tr>
+<tr><td>Why not just change the passwords?</td><td>Whatever an attacker left behind keeps working. Our reviewers showed this with a hidden account, a leftover credential and a sign-in valid for 10 years</td></tr>
+<tr><td>What can the new program do to a live customer?</td><td>Give a customer's own software its account and groups. It can't change the customer's company login. Once the customer has switched that software on, it can't be given more rights</td></tr>
+<tr><td>Can support staff still see tickets?</td><td>Only with the customer's approval, as decided separately. An attacker inside the staff service could misuse an approval while it lasts. The customer sees each read in its log</td></tr>
+</table>
+<h2>4. The upgrade</h2>
+<figure>
+<svg viewBox="0 0 780 130" role="img" aria-label="Upgrade in five parts: move the work, replace the passwords, wait five minutes, replace leftover credentials and signing keys, check that nothing was left behind.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="5" y="20" width="140" height="80" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="75.0" y="44" font-weight="600">1. Move the work</text><text x="75.0" y="61">to the new program</text><text x="75.0" y="78">and narrow login</text><path d="M145,60 L163,60" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="163" y="20" width="140" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="233.0" y="44" font-weight="600">2. Replace</text><text x="233.0" y="61">the passwords</text><path d="M303,60 L321,60" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="321" y="20" width="130" height="80" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="386.0" y="44" font-weight="600">3. Wait</text><text x="386.0" y="61">5 minutes, until old</text><text x="386.0" y="78">access runs out</text><path d="M451,60 L469,60" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="469" y="20" width="150" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="544.0" y="44" font-weight="600">4. Replace</text><text x="544.0" y="61">leftover credentials,</text><text x="544.0" y="78">then signing keys</text><path d="M619,60 L637,60" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="637" y="20" width="138" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="706.0" y="44" font-weight="600">5. Check</text><text x="706.0" y="61">until nothing</text><text x="706.0" y="78">unexpected is left</text>
+</g></svg>
+<figcaption>The wait comes before the new signing keys, so that nobody still inside gets a sign-in made with a new key. Everyone is signed out at the end of part 4.</figcaption>
+</figure>
+<p><strong>What customers notice:</strong> the database restarts once, our main service restarts a few times, and everyone signs in again once. No data is moved.</p>
+<p><strong>What the check looks for:</strong> unexpected administrators, signing keys, programs, passwords and time limits, and a company login that points somewhere new. It only reads. It is run with the sign-in system's own administrator password, typed in by a person, so no program needs more rights for it.</p>
+<p><strong>Existing customers need one phone call.</strong> Nothing records where their company login should point. Each one confirms it from their own system, and we record the answer.</p>
+<p><strong>A second safety net.</strong> A sign-in lasts 5 minutes before it is renewed. From now on we refuse any that was made to last longer than 15, whatever the sign-in system says.</p>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>A small new program that checks the staff member's sign-in itself</td><td><span class="good">Chosen.</span> An attacker in the staff service can act only through a signed-in staff member, only on a short list, and with alerts</td></tr>
+<tr><td>Let the program that copies users do it</td><td><span class="warn">Runner-up.</span> No new program. But it would open a door into the process that writes every customer's users, and one break-in would then reach both</td></tr>
+<tr><td>Keep everything where it is, minus one right</td><td><span class="bad">Rejected.</span> Two other ways to forge a sign-in remain</td></tr>
+<tr><td>Use the sign-in system's finer permissions</td><td><span class="bad">Rejected.</span> They don't cover company logins, and a test showed that they reopen password resets</td></tr>
+<tr><td>Keep the rights and raise an alert</td><td><span class="bad">Rejected.</span> The alert comes after the attacker is in</td></tr>
+<tr><td>Move it into the main customer service</td><td><span class="bad">Rejected.</span> That one handles input from every customer, so it is the most exposed</td></tr>
+</table>
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Who watches it</th><th>We look again when</th></tr>
+<tr><td>The new program, if taken over, can still forge a sign-in</td><td>Security reviewer</td><td>The sign-in system can limit rights to one company login, or something else starts using the program</td></tr>
+<tr><td>The program that copies users can still reset passwords, as today</td><td>Security reviewer</td><td>The first live customer</td></tr>
+<tr><td>A staff member can register software for a customer and keep its password. Once the customer switches it on, it can read tickets. This is possible today and has its own work item, TICK-1835</td><td>Security reviewer</td><td>That work ships</td></tr>
+<tr><td>The check isn't run on a schedule. Something hidden between two runs stays unnoticed</td><td>Solution Architect</td><td>Before the first live customer</td></tr>
+<tr><td>The check can't see a real person moved into another group, or changes inside our own database</td><td>Security reviewer</td><td>Before the first live customer, or after a confirmed break-in</td></tr>
+<tr><td>If the new program is down, staff can't set up or cancel customers. Customers notice nothing</td><td>Technical Lead</td><td>A second outage in a quarter</td></tr>
+</table>
+<p><strong>The risk stays rated High</strong> in our register until an installation has passed the check. Approving this decision doesn't lower it.</p>
+
+<h2>7. Evidence</h2>
+<p>All tests ran on 26 December 2026, on the versions we use: Keycloak 26.8.1 (the sign-in system) and PostgreSQL 16.10 (the database). The new program itself isn't built yet.</p>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>Does everything still work without the strongest right?</td><td>Yes: 42 of 42 calls</td></tr>
+<tr><td>What does a thief lose?</td><td>Adding signing keys, changing how sign-in works, and changing system settings are all refused</td></tr>
+<tr><td>Can a changed company login sign in as someone else?</td><td>Yes. The sign-in system issued a sign-in for another user. This is why the task leaves the staff service</td></tr>
+<tr><td>Does a hidden account survive new passwords?</td><td>Yes. The new check found it</td></tr>
+<tr><td>Does a leftover credential survive?</td><td>Yes, without end. The check can't see it, so the upgrade replaces all of them</td></tr>
+<tr><td>Does a 10-year sign-in survive?</td><td>Yes, until the signing key was replaced. Then it was refused</td></tr>
+<tr><td>Does the narrow database password do the job?</td><td>Yes. A full customer setup worked, and every forbidden change we tried was refused, after two corrections</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>How long the check takes: about 20,200 requests for 20,000 users. Whether replacing the other three keys ends emailed links and renewals, which we expect. The finished program</td></tr>
+</table>
+<p class="src">Full decision: <a href="ADR-016-A1-operator-service-least-access.md">ADR-016-A1</a>. Upgrade steps and what to do after a break-in: <a href="ADR-016/A1/upgrade-and-takeover-runbook.md">runbook</a>. Proposal: <a href="ADR-016/A1/rfc/RFC-056-operator-service-least-access.md">RFC-056</a>. Tests: <a href="ADR-016/A1/spikes/README.md">spikes</a>.</p>
+</main></body></html>

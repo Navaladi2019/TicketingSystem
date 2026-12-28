@@ -46,7 +46,13 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 `nava_purge` on expired sign-in rows
 ([list](../security/04-database.md#enforcement-point)).
 
-S36 (story branch, PRs #1518 and #1540) adds `workflow_ref_update_app`, the
+[ADR-017-E5](../adr/adr-017-e5.md) adds two pinned `UPDATE` policies for
+`nava_portal`: `principals_external_address_update` and
+`external_identity_address_update`. They let it save a changed address, only of
+someone who signs in through a company, and only the columns `email` and
+`email_domain` (`TestTICK1836PortalUpdatesCompanyAddressesOnly`).
+
+S36 (PRs #1518 and #1540) adds `workflow_ref_update_app`, the
 plain tenant predicate for `nava_app`, and changes three pinned `nava_purge`
 policies. `outbox_purge` and `outbox_purge_select` now keep a signal until its
 run took it or closed. `workflow_ref_purge_select` is now `USING (true)`,

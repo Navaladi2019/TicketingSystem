@@ -1,0 +1,74 @@
+
+===== S is the first step
+A1  app off: book S (10,1), answer lost, repeat (10,2), leave to F, next U
+    rev 0          ok > ok > ok > ok   saved: U
+    T1 fix         ok > ok > ok > ok   saved: U
+    CTO candidate  ok > ok > ok > ok   saved: U
+    rev 1          ok > ok > ok > ok   saved: U
+A2  book S (90,1) after a suspension, late S (10,1), leave, late S again
+    rev 0          ok > ok > ok > refused > ok   saved: U
+    T1 fix         ok > ok > ok > refused > ok   saved: U
+    CTO candidate  ok > ok > ok > refused > ok   saved: U
+    rev 1          ok > ok > ok > refused > ok   saved: U
+A3  as A2, clock set back
+    rev 0          ok > ok > ok > refused > ok   saved: U
+    T1 fix         ok > ok > ok > refused > ok   saved: U
+    CTO candidate  ok > ok > ok > refused > ok   saved: U
+    rev 1          ok > ok > ok > refused > ok   saved: U
+B1  CTO's case: F (10,1), answer lost, F again (10,2)
+    rev 0          ok > refused   saved: F
+    T1 fix         ok > refused   saved: F
+    CTO candidate  ok > ok   saved: F
+    rev 1          refused > refused   saved: None
+B2  T1: S (90,1) after a suspension, late F (10,1)
+    rev 0          ok > ok   saved: F
+    T1 fix         ok > refused   saved: S
+    CTO candidate  ok > refused   saved: S
+    rev 1          ok > refused   saved: S
+B3  F (10,1) lands first, then S (90,1): a DIFFERENT step (TICK-1892)
+    rev 0          ok > refused   saved: F
+    T1 fix         ok > refused   saved: F
+    CTO candidate  ok > refused   saved: F
+    rev 1          refused > ok   saved: S
+
+===== S reached from P
+A1  app off: book S (10,1), answer lost, repeat (10,2), leave to F, next U
+    rev 0          ok > ok > ok > ok   saved: U
+    T1 fix         ok > ok > ok > ok   saved: U
+    CTO candidate  ok > ok > ok > ok   saved: U
+    rev 1          ok > ok > ok > ok   saved: U
+A2  book S (90,1) after a suspension, late S (10,1), leave, late S again
+    rev 0          ok > ok > ok > refused > ok   saved: U
+    T1 fix         ok > ok > ok > refused > ok   saved: U
+    CTO candidate  ok > ok > ok > refused > ok   saved: U
+    rev 1          ok > ok > ok > refused > ok   saved: U
+A3  as A2, clock set back
+    rev 0          ok > ok > ok > refused > ok   saved: U
+    T1 fix         ok > ok > ok > refused > ok   saved: U
+    CTO candidate  ok > ok > ok > refused > ok   saved: U
+    rev 1          ok > ok > ok > refused > ok   saved: U
+B1  CTO's case: F (10,1), answer lost, F again (10,2)
+    rev 0          ok > refused   saved: F
+    T1 fix         ok > refused   saved: F
+    CTO candidate  ok > ok   saved: F
+    rev 1          refused > refused   saved: P
+B2  T1: S (90,1) after a suspension, late F (10,1)
+    rev 0          ok > ok   saved: F
+    T1 fix         ok > refused   saved: S
+    CTO candidate  ok > refused   saved: S
+    rev 1          ok > refused   saved: S
+B3  F (10,1) lands first, then S (90,1): a DIFFERENT step (TICK-1892)
+    rev 0          ok > refused   saved: F
+    T1 fix         ok > refused   saved: F
+    CTO candidate  ok > refused   saved: F
+    rev 1          refused > ok   saved: S
+
+===== Design A, every order of the clocks, one or two late attempts of the booking walk at every later point
+S is the first step  rev 0          orders   36  late accepted 0  step moved 0  real walk refused 0
+S is the first step  T1 fix         orders   36  late accepted 0  step moved 0  real walk refused 0
+S is the first step  CTO candidate  orders   36  late accepted 0  step moved 0  real walk refused 0
+S is the first step  rev 1          orders   36  late accepted 0  step moved 0  real walk refused 0
+S reached from P     rev 0          orders  144  late accepted 0  step moved 0  real walk refused 0
+S reached from P     T1 fix         orders  144  late accepted 0  step moved 0  real walk refused 0
+S reached from P     CTO candidate  orders  144  late accepted 0  step moved 0  real walk refused 0
+S reached from P     rev 1          orders  144  late accepted 0  step moved 0  real walk refused 0

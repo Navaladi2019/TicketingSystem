@@ -5,7 +5,7 @@ status: delivered
 build: production
 workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-012, ADR-013-A2, ADR-016, ADR-019, ADR-021, ADR-021-E1, ADR-024]
+adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-012, ADR-013-A2, ADR-016, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-024-E2]
 invariants: [I2, I6, I7, I9]
 stories: [S11b, S36, S63, S77, S78, S67]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, acl_versions, audit_log]
@@ -262,7 +262,7 @@ Since S36 every failure below also closes the run's row, with a code: see [How a
 
 ## How a run ends (S36)
 
-[S36](../stories/s36.md), story branch ([ADR-024](../adr/adr-024.md) D7, [ADR-021-E1](../adr/adr-021-e1.md) E1-4; TICK-1676, PR #1529). Before S36 a failed run left its `workflow_ref` row open and looked as if it were still running.
+[S36](../stories/s36.md) ([ADR-024](../adr/adr-024.md) D7, [ADR-021-E1](../adr/adr-021-e1.md) E1-4; TICK-1676, PR #1529). Before S36 a failed run left its `workflow_ref` row open and looked as if it were still running.
 
 | The run | `outcome` | `failed_step_id`, `failure_code` |
 |---|---|---|
@@ -292,7 +292,7 @@ The words are one fixed list, `closeCodes` in `internal/workerguard/runclose.go`
 
 ## The saved position (S36)
 
-Story branch ([ADR-021](../adr/adr-021.md) "Saving workflow positions", ADR-024 D6; TICK-1589, PR #1540). Every `NextStep` saves where the run is, on the run's own `workflow_ref` row, before it returns. It is one `UPDATE` (`internal/workerguard/position.go`). The columns are on [Workflow state](../database/workflow-state.md#where-a-run-is-and-how-it-ended-s36).
+[S36](../stories/s36.md) ([ADR-021](../adr/adr-021.md) "Saving workflow positions", ADR-024 D6; TICK-1589, PR #1540). Every `NextStep` saves where the run is, on the run's own `workflow_ref` row, before it returns. It is one `UPDATE` (`internal/workerguard/position.go`). The columns are on [Workflow state](../database/workflow-state.md#where-a-run-is-and-how-it-ended-s36).
 
 - **`step_id` and `wait_until`** say which step the run is at and when its wait ends, by the database's clock. A retry or a continue-as-new does not move the end of a running wait (`TestPosition_WaitEnd`, `TestCI12_ContinueAsNewKeepsThePosition`).
 - **`signal_taken_seq`** is the number of the last signal the run used or dropped. It never goes down (`TestPosition_CountsEverySignalTaken`). Purge reads it: [a signal stays until its run took it](../system/nava-purge.md#signals-stay-until-taken-s36).
@@ -314,7 +314,7 @@ sequenceDiagram
     D-->>A1: 0 rows changed: refused as late
 ```
 
-**Known exception (ADR-024-E2, E2-2).** Some late attempts are accepted while the run is still at the same step. They change only `walk_scheduled_at` and `walk_attempt`, so nothing may show those two columns or use them to find the newest attempt. Proof of the rule and its exceptions: `TestCI11_FenceCases`, `TestCI11_LateAttemptCannotMoveThePositionBack`.
+**Known exception ([ADR-024-E2](../adr/adr-024-e2.md), E2-2).** Some late attempts are accepted while the run is still at the same step. They change only `walk_scheduled_at` and `walk_attempt`, so nothing may show those two columns or use them to find the newest attempt. Proof of the rule and its exceptions: `TestCI11_FenceCases`, `TestCI11_LateAttemptCannotMoveThePositionBack`.
 
 **Upgrade:** run the migrations, stop **all** old workers, then start the new services. An old worker saves no position, and closes no failed run. After a rollback, clear the stale positions before you upgrade again. The steps and the SQL are in [workflow-interpreter.md](../../../architecture/workflow-interpreter.md#upgrade-and-rollback-of-the-position) (`TestPosition_ClearedAfterARollback` runs that SQL).
 

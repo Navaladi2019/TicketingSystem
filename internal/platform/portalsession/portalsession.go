@@ -29,6 +29,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
@@ -52,8 +53,9 @@ const retryAfterError = "2"
 // Config is the operator's settings. With no Rules.Domain there is no portal
 // address, so outside access is off.
 type Config struct {
-	Rules portalhost.Rules
-	Key   portalcookie.Key // NAVA_PORTAL_SESSION_KEY
+	Rules   portalhost.Rules
+	Key     portalcookie.Key // NAVA_PORTAL_SESSION_KEY
+	CodeKey guestcode.Key    // NAVA_PORTAL_CODE_KEY
 }
 
 // Enabled reports whether this installation has portal addresses.

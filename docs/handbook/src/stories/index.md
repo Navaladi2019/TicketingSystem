@@ -53,7 +53,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S32: A workflow step can check a named access policy](s32.md)
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
 - [S33: Tenant onboarding leaves a platform-only audit record](s33.md)
-- [S36: Running workflows number their signals and save their position](s36.md) (in progress, story branch)
+- [S36: Running workflows number their signals and save their position](s36.md)
 - [S46: Console foundation: sign in, see who you are, sign out](s46.md)
 - [S47: Requester portal: raise and follow a request](s47.md)
 - [S48: Fulfiller workspace: pick up, note and resolve a ticket](s48.md)

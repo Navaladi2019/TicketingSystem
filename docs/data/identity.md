@@ -123,6 +123,7 @@ predicate above.
 | `principals_external_select` | SELECT, `nava_portal` | `T AND kind = 'external'` |
 | `principals_external_insert` | INSERT, `nava_portal` | check `T AND kind = 'external'` |
 | `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`), `nava_app` | using and check `T AND kind = 'external'` |
+| `principals_external_address_update` (TICK-1836) | UPDATE (`email`), `nava_portal` | using and check `T AND kind = 'external'`, and an `external_identity` of theirs has `method = 'oidc'` |
 
 All but the first are pinned in `internal/db/catalog/policy.go`. The
 `principals_external_*` policies came with the [portal tables](#portal-tables-tick-1534).
@@ -872,7 +873,7 @@ Two sets of policies cross tenants, both allow-listed:
 | `portal_address` | SELECT `host`, `tenant_id` of every live host (`portal_address_lookup`) | SELECT | `nava_onboard`: SELECT, INSERT, UPDATE `retired_at` |
 | `external_customer` | SELECT | SELECT, INSERT, UPDATE `name`, `enabled`, `version` | |
 | `external_customer_domain` | SELECT | SELECT, INSERT, DELETE | |
-| `external_identity` | SELECT, INSERT | SELECT, UPDATE `state` | `nava_erasure`: DELETE |
+| `external_identity` | SELECT, INSERT, UPDATE `email_domain` where `method = 'oidc'` (`external_identity_address_update`) | SELECT, UPDATE `state` | `nava_erasure`: DELETE |
 | `external_invitation` | SELECT, UPDATE `used_at` | SELECT, INSERT, UPDATE `used_at`, `withdrawn_at` | `nava_erasure`: DELETE |
 | `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
 | `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
@@ -885,7 +886,10 @@ Two sets of policies cross tenants, both allow-listed:
 `nava_onboard` also reads `tenant_id` and `connection_id` of
 `external_identity`: a connection someone has signed in through keeps its issuer
 and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
-`external_access_settings`, and reads and creates external `principals`.
+`external_access_settings`, and reads and creates external `principals`. At a
+company sign-in it replaces `principals.email` and `email_domain` when the
+address changed (ADR-017-E5 E5-1, `internal/portal/company_store.go`); each
+update must change exactly one row, or the sign-in fails with 500.
 `TestTICK1534GrantsAreExactlyThese` holds the whole list, column by column.
 
 - **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO

@@ -88,13 +88,15 @@ It cannot read which organization the binding names.
 (`tenant_id` and `connection_id` of `external_identity`, nothing else); `nava_portal` reads it and writes `external_login_state`;
 `nava_app` reads a connection without its issuer, client id, secret's name,
 version or date; `nava_purge` deletes expired sign-in states
-(`TestTICK1639ConnectionReach`).
+(`TestTICK1639ConnectionReach`). `nava_portal` may also update `principals.email`
+and `external_identity.email_domain`, only of people who sign in through a
+company ([ADR-017-E5](../adr/adr-017-e5.md), TICK-1836).
 
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
 holds the whole list.
 
-**Workflow positions (S36 story branch, PRs #1518, #1529 and #1540).** No new role.
+**Workflow positions (S36, PRs #1518, #1529 and #1540).** No new role.
 
 | Role | What it gained |
 |---|---|

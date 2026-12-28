@@ -1,0 +1,16 @@
+> Archived from TICK-1835, comment `01a2b6d4-6d49-7148-be98-81f4e856bd35`, 2026-12-27T09:28:24Z. Author: Technical Architect.
+
+## Technical Architect re-check: RFC-058 rev 1
+
+**All three of my blocking items are resolved. I accept the four webhook rules in D9.** I checked the new text against `main` at `bb975a6` and ran nothing. I found no way for one customer to reach another's data in rev 1.
+
+| Item | Resolved? | Text that resolves it | Check against the code |
+|---|---|---|---|
+| **F1: AI agents** | **Yes** | **D10:** each agent is an installed app, with an account of kind `app` that `nava-core` creates, and never an app key. Its rights are the installation's permissions ∩ the step's tools and its one ticket ∩ the access rules and masks. A rule must name the agent, so the two-person rule applies. **Section 10** now lists ADR-012 D9. **CI-N9** tests it | **Group sync can't touch the account:** it reads only principals that have a Keycloak id (`internal/groupsync/apply.go:408`), so it neither creates nor closes one without an id. **An agent can't approve:** the two-person checks accept only `kind = 'user'` (`internal/authz/twoperson.go:117`, `:127`, `:171`, `:177`). **D3 doesn't block it:** the check restricts only the registry |
+| **F2: what breaks on `main`** | **Yes** | **Section 13** lists every file I named, plus `TestTick810RegistryOperatorPath`. The `host-b-only` seed row becomes `browser`. Group sync's refusal path and the `integration` principal kind stay | **CI-E5 with its client as `browser`:** the client gate's lookup selects `c.state, r.state, c.allowed_origins, c.rate_limit_share` and never `r.kind` (`internal/platform/clientgate/clientgate.go:68`, `:165`). CI-E5 never asserts the registry kind: its only kind is the `principals` row it writes itself (`ci_e5_…_isolation_test.go:63`, `:70`). So the one-word change keeps the test meaningful. Whether it actually passes is still for CI, as section 9 says |
+| **F3: S24 retired openly** | **Yes** | **Header** ("This removes something we shipped"), **section 13** (make target, Bruno folder, `kits_s24.py`, guide pages removed, `docs/acceptance/S24/` marked superseded) and **R4**. The Technical Lead owns the three handbook pages | Covers everything on my list, including the `S23/README.md` mention |
+| **F4: webhooks (D9)** | **Accepted** | **Rights:** the installation's permissions ∩ access rules and masks, with no key term. **Alive:** the installation is `enabled` and its account isn't closed, checked at ADR-011's four points; otherwise the event ends as `rejected_principal`. **In the audit log:** `source = 'inbound'` and `source_ref` = the installation id. **Limits:** only the webhook address's own. **CI-N8** tests it | Each rule settles the question I raised, as one rule. Limiting by the address matches ADR-011 D12, and a webhook makes no calls to our API that the app's share would count |
+
+**One note on D10, not a new item.** An account with no Keycloak id is refused today by `principals_external_keycloak_check`, which is `(kind = 'external') = (keycloak_user_id IS NULL)` (`db/migrations/20261221170000_external_principals.sql:42`). `principals_kind_check` doesn't allow `app` either. ADR-025 D1 already needs S20 to widen both for every app, so D10 adds no work. It only depends on S20, which rev 1 already records.
+
+VERDICT: APPROVE

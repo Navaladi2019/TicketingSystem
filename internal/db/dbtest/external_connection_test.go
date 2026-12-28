@@ -10,8 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
-
-	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
 // TICK-1639 (P17-14a; ADR-017 D11, D13; E3-2, E3-5, E3-6, E3-8): company
@@ -247,7 +245,10 @@ func TestTICK1639Down(t *testing.T) {
 	}
 	super := superNava(t)
 	old := schema(super)
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Only through TICK-1639's own migrations: a later one would be rolled back
+	// before the refusal, and change the schema.
+	const last = 20261225100100
+	if _, err := migrateFS(t, m, migrationsThrough(t, "20261225100100_external_connection_validate.sql")); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	upgraded := schema(super)
@@ -256,13 +257,7 @@ func TestTICK1639Down(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const before, own = 20261224110000, 20261225100100
-	// Later migrations go down first, so step past them to compare only
-	// what the refused down does.
-	if _, err := p.DownTo(t.Context(), own); err != nil {
-		t.Fatalf("down to the connection migrations: %v", err)
-	}
-	connection := schema(super)
+	const before = 20261224110000
 	seedTenants(t, super, []string{tenantA}, nil)
 	if _, err := execIn(asRole(t, "nava_onboard"), tenantA, `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
 		VALUES ($1, gen_random_uuid(), 'config', 'create', 'external_connection', $1, 'operator:x', 'system', sha256('x'))`, tenantA); err != nil {
@@ -271,8 +266,8 @@ func TestTICK1639Down(t *testing.T) {
 	if _, err := p.DownTo(t.Context(), before); err == nil || !strings.Contains(err.Error(), "audit_log has external_connection rows") {
 		t.Errorf("down with a connection's entry: %v, want refused", err)
 	}
-	if got := schema(super); got != connection {
-		t.Errorf("a refused down changed the schema:\n%s\nwant\n%s", got, connection)
+	if got := schema(super); got != upgraded {
+		t.Errorf("a refused down changed the schema:\n%s\nwant\n%s", got, upgraded)
 	}
 	exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'external_connection'")
 	if _, err := p.DownTo(t.Context(), before); err != nil {
@@ -281,7 +276,7 @@ func TestTICK1639Down(t *testing.T) {
 	if got := strings.ReplaceAll(schema(super), " NOT VALID", ""); got != old {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), last); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(super); got != upgraded {

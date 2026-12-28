@@ -48,7 +48,7 @@ log, because the write that queued the start is audited.
 
 ## Where a run is and how it ended (S36)
 
-[S36](../stories/s36.md), story branch, adds these columns to `workflow_ref`
+[S36](../stories/s36.md) adds these columns to `workflow_ref`
 (ADR-012 D11, ADR-021, ADR-024 D6 and D7; PRs #1518, #1529 and #1540). What
 writes them is on
 [the interpreter page](../workflows/nava-interpreter.md#the-saved-position-s36).
@@ -59,7 +59,7 @@ writes them is on
 | `step_id`, `cause`, `definition_version_id` | the step the run is at, the delivery that brought it there, its version | by each `NextStep` |
 | `wait_until` | when the wait ends; empty for a step that doesn't wait | by `NextStep`, when the step changes |
 | `signal_taken_seq` | the number of the last signal the run used or dropped | by `NextStep`; never goes down |
-| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved the position. **Don't show the last two or read them as the newest attempt** (ADR-024-E2) | by `NextStep` |
+| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved the position. **Don't show the last two or read them as the newest attempt** ([ADR-024-E2](../adr/adr-024-e2.md)) | by `NextStep` |
 | `definition_id` | the workflow definition | at the start; a run open at the upgrade gets it from its next `NextStep` |
 | `position_tracked` | `true` if the run started on this release, so that every signal it took is recorded | at the start, never updated |
 | `outcome` | `completed`, `failed` or `stopped`; only on a closed row | by the close |

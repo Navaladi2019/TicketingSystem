@@ -3,12 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,6 +107,102 @@ func TestServeStopsOnContextWithoutError(t *testing.T) {
 	}
 	if err := admin.ListenAndServe(); err != http.ErrServerClosed {
 		t.Errorf("ListenAndServe after serve = %v, want ErrServerClosed", err)
+	}
+}
+
+// serve runs the poll loop and the backlog reader together, stops both when
+// ctx ends, and returns only after both have ended.
+func TestServeStopsEveryLoop(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	var running sync.WaitGroup
+	running.Add(2)
+	var ended atomic.Int32
+	loop := func(ctx context.Context) {
+		running.Done()
+		<-ctx.Done()
+		time.Sleep(200 * time.Millisecond) // a last poll: a serve that does not wait returns first
+		ended.Add(1)
+	}
+	go func() { running.Wait(); cancel() }()
+	admin := &http.Server{Addr: "127.0.0.1:0", ReadHeaderTimeout: time.Second}
+	if err := serve(ctx, slog.New(slog.DiscardHandler), admin, []func(context.Context){loop, loop},
+		config.Config{HTTP: config.HTTP{ShutdownTimeout: time.Second}}); err != nil {
+		t.Fatalf("serve = %v, want nil", err)
+	}
+	if n := ended.Load(); n != 2 {
+		t.Errorf("%d loops ended before serve returned, want 2", n)
+	}
+}
+
+// lockedBuffer is a log the test reads while run writes it.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// The process serves the poll time on /metrics and runs the backlog reader.
+// With no database the reader's first read fails, so neither row gauge shows.
+func TestRunServesTheOutageGauges(t *testing.T) {
+	lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var out lockedBuffer
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, lookup(map[string]string{
+			"NAVA_TEMPORAL_ADDRESS": "127.0.0.1:1",
+			"NAVA_DATABASE_URL":     "postgres://nava_relay@127.0.0.1:1/nava",
+			"NAVA_ADMIN_ADDR":       addr,
+		}), &out)
+	}()
+	scrape := func() string {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/metrics", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return "" // not listening yet
+		}
+		defer func() { _ = res.Body.Close() }()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	const pollTime, readFailed = "\noutbox_relay_last_poll_timestamp_seconds", "outbox relay backlog read failed"
+	deadline := time.Now().Add(30 * time.Second)
+	for !strings.Contains(scrape(), pollTime) || !strings.Contains(out.String(), readFailed) {
+		select {
+		case err := <-done:
+			t.Fatalf("run ended: %v\n%s", err, out.String())
+		case <-time.After(20 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no poll time on /metrics or no failed read in the log:\n%s", out.String())
+		}
+	}
+	if m := scrape(); strings.Contains(m, "\noutbox_relay_oldest_") {
+		t.Error("a row gauge is exported although no read worked")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("run = %v, want nil", err)
 	}
 }
 

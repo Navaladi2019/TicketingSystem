@@ -436,7 +436,10 @@ stories:
   - id: S36
     issue: TICK-1329
     title: Running workflows number their signals and save their position
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1329 VERDICT: ACCEPTED; fresh-stack run 52210816215"
     evidence:
       - docs/acceptance/S36/README.md
       - docs/acceptance/S36/fresh-stack-run.txt

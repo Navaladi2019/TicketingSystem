@@ -20,7 +20,8 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 | temporal | `nava/temporal-server:dev` | Gateway: forwards TCP 7233 only, no certificate. The only route from the platform network to the server |
 | temporal-ui | `temporalio/ui:2.40.1` | Profile `operator` only, on the `operator` network with the `nava-operator` certificate; `http://127.0.0.1:18233` |
 | openobserve | `public.ecr.aws/zinclabs/openobserve:v1.1.2-debug` | Profile `operator` only, `internal` + `operator` networks; data on volume `openobserve-data`; UI `http://127.0.0.1:5080`; OTLP shares that port and is unpublished |
-| prometheus | `prom/prometheus:v3.7.3` | Profile `operator` only, `internal` + `operator` networks; exemplar storage on; UI `http://127.0.0.1:9091`; config `prometheus/prometheus.yml` |
+| prometheus | `prom/prometheus:v3.7.3` | Profile `operator` only, `internal` + `operator` networks; exemplar storage on; UI `http://127.0.0.1:9091`; config `prometheus/prometheus.yml`, alert rules `prometheus/rules/`; sends firing alerts to alertmanager |
+| alertmanager | `prom/alertmanager:v0.35.1` | Profile `operator` only, `internal` + `operator` networks; emails alerts to `alerts-1@nava.test` and `alerts-2@nava.test` through the mail catcher of `compose.portal.yaml` (without that overlay the emails fail); UI `http://127.0.0.1:9093` (`ALERTMANAGER_PORT`); config `alertmanager/alertmanager.yml`; what to do on an alert: `docs/operator/temporal-outage.md` |
 | otel-collector | built from `contrib:0.139.0` | Internal network only; tail sampling; debug exporter and OTLP/HTTP to OpenObserve for traces and logs |
 | nava-core | built from the repo | Exports OTLP traces to the Collector |
 | nava-onboard | built from the repo (`cmd/nava-onboard`) | Operator onboarding API on `:8081`, `internal` network only, never published; the only holder of the onboarding secret and the `nava_onboard` URL. Reach it with `docker compose exec` (`docs/operator/onboarding.md`) |
@@ -56,7 +57,7 @@ issuance back within 90 s and `/healthz` never `ok` while issuance fails.
 Host ports (bound to 127.0.0.1): nava-core `18080`, Keycloak `18081` (`NAVA_CORE_PORT`, `KEYCLOAK_PORT`). A second stack on the same host: `make ci-isolated ID=...` (`docs/quality/ci-pipeline.md`, "Parallel runs").
 
 **Traces, logs and metrics in a browser (local dev only).** `task stack:up` starts the
-`operator` profile, which includes OpenObserve and Prometheus:
+`operator` profile, which includes OpenObserve, Prometheus and Alertmanager:
 
 ```
 OTEL_TAIL_SAMPLE_PERCENT=100 task stack:up   # keep every trace, not 10%

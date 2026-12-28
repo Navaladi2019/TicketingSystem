@@ -3826,6 +3826,16 @@
       ],
       "policies": [
         {
+          "name": "external_identity_address_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (method = 'oidc'::text))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (method = 'oidc'::text))"
+        },
+        {
           "name": "external_identity_delete",
           "command": "DELETE",
           "roles": [
@@ -5857,6 +5867,16 @@
           ],
           "include": [],
           "predicate": "dispatched_at IS NOT NULL"
+        },
+        {
+          "name": "outbox_retrying_created",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "created_at"
+          ],
+          "include": [],
+          "predicate": "dispatched_at IS NULL AND dead_at IS NULL AND attempts >= 2"
         }
       ],
       "policies": [
@@ -6521,6 +6541,16 @@
         }
       ],
       "policies": [
+        {
+          "name": "principals_external_address_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
+        },
         {
           "name": "principals_external_insert",
           "command": "INSERT",

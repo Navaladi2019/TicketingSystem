@@ -310,6 +310,8 @@
             label: "A1: embedding clients always name the organization"
           - page: adr/adr-007-a2.md
             label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-a3.md
+            label: "A3: staff can no longer create a program's sign-in to tickets"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
           - page: adr/adr-007-e2.md
@@ -405,6 +407,11 @@
         label: "ADR-015 Category fields (extra fields per category in one type)"
       - page: adr/adr-016.md
         label: "ADR-016 Operator: list, suspend and see tenants"
+        children:
+          - page: adr/adr-016-a1.md
+            label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-e1.md
+            label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
@@ -416,6 +423,8 @@
             label: "E3: the steps of company sign-in"
           - page: adr/adr-017-e4.md
             label: "E4: which ticket a guest's code opens"
+          - page: adr/adr-017-e5.md
+            label: "E5: the mail domain a person uses now"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:
@@ -462,6 +471,10 @@
             label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
+          - page: adr/adr-024-e2.md
+            label: "E2: late attempts that do no harm"
+          - page: adr/adr-024-e3.md
+            label: "E3: a repeat keeps the first answer"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
@@ -557,7 +570,7 @@
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s36.md
-            label: "Workflows save their position (in progress)"
+            label: "Workflows save their position"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md

@@ -24,7 +24,7 @@ it: see below.
 
 ## Signals to workflow runs (S36)
 
-[S36](../stories/s36.md), story branch (ADR-012 D11, ADR-021; PRs #1518 and
+[S36](../stories/s36.md) (ADR-012 D11, ADR-021; PRs #1518 and
 #1540):
 
 - **Numbers.** A signal's `target_seq` comes from the run's own counter,

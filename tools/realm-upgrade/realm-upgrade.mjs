@@ -39,11 +39,26 @@
 //      installer's own. It writes no http:// redirect URI into a realm whose
 //      sslRequired is "all".
 //
+// and what ADR-029 D3a (TICK-1776) changed, only when run with
+// --lock-operator-profile, which does this and nothing else, in the operators'
+// realm:
+//
+//   8. email, firstName and lastName may be edited by administrators only and
+//      an account may have no email; the default role loses manage-account and
+//      view-profile, and so does every user who holds them directly; the client
+//      account-console is disabled; the client scope nava-operator-profile
+//      (name and email in the access token) is on nava-operator-cli and
+//      nava-operator-web. The fields' rules and the scope come from
+//      OPERATORS_REALM_FILE; the rest of the realm's user profile is kept. It
+//      refuses, and changes nothing, unless the realm and nava-operator-cli
+//      exist. The lock comes first, so no token carries a name its owner chose
+//      after the scope was added.
+//
 // It does not create the dev-only nava-test client (recreate a dev stack's
 // volumes for it) and writes no redirect URI but those step 7's file holds (the
 // production file holds none).
 //
-// It only adds and aligns; it removes nothing, except step 6 when asked. Idempotent: a second run, or a
+// It only adds and aligns; it removes nothing, except steps 6 and 8 when asked. Idempotent: a second run, or a
 // run on a fresh realm, prints "no changes" and writes nothing.
 //
 // Run it once after upgrading to S23, before operators register host apps:
@@ -52,12 +67,13 @@
 // KEYCLOAK_PORT), KEYCLOAK_ADMIN (default admin), KEYCLOAK_ADMIN_PASSWORD
 // (required), REALM_FILE (default deploy/compose/keycloak/import/realm-nava.json),
 // REALM (default: the file's realm), OPERATORS_REALM (default nava-operators),
-// OPERATORS_REALM_FILE (step 7; default deploy/compose/keycloak/import/realm-nava-operators.json,
+// OPERATORS_REALM_FILE (steps 7 and 8; default deploy/compose/keycloak/import/realm-nava-operators.json,
 // whose ${NAVA_OPERATOR_PORT:18082} is filled from the environment). Exit 0 on success, 1 on any failure.
 import { readFileSync } from 'node:fs';
 
 const POLICY = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
 const SA = 'service-account-nava-onboarding';
+const PROFILE_SCOPE = 'nava-operator-profile';
 
 // canon serialises with sorted keys, so two values compare by content, not by
 // the key order a Keycloak response happens to use.
@@ -69,16 +85,18 @@ function canon(v) {
   return JSON.stringify(v);
 }
 
-// removeOperators deletes what ADR-016 D12 moved out of the customers' realm.
-// Each piece is looked up first, so a second run finds nothing and changes
-// nothing. It refuses before any change unless the operators' realm exists.
-async function requireOperatorsRealm(KC, H, opsRealm) {
+// requireOperatorsRealm refuses, before any change, when the operators' realm
+// does not exist.
+async function requireOperatorsRealm(KC, H, opsRealm, option) {
   const probe = await fetch(`${KC}/admin/realms/${encodeURIComponent(opsRealm)}`, { headers: H });
   if (probe.status !== 200) {
-    throw new Error(`--remove-operators refused: realm ${opsRealm} does not exist (HTTP ${probe.status}); import it first, nothing was changed`);
+    throw new Error(`${option} refused: realm ${opsRealm} does not exist (HTTP ${probe.status}); import it first, nothing was changed`);
   }
 }
 
+// removeOperators deletes what ADR-016 D12 moved out of the customers' realm.
+// Each piece is looked up first, so a second run finds nothing and changes
+// nothing.
 async function removeOperators(kc) {
   let n = 0;
   const gone = (what) => { n++; console.log(`realm-upgrade: removed ${what}`); };
@@ -191,7 +209,9 @@ async function operatorWebDifferences(kc, realm, client, want) {
   for (const k of ['oauth2.device.authorization.grant.enabled', 'oidc.ciba.grant.enabled', 'standard.token.exchange.enabled']) {
     differ(k, client.attributes?.[k] ?? 'false', 'false');
   }
-  differ('default client scopes', client.defaultClientScopes ?? [], want.defaultClientScopes);
+  // Step 8 adds the profile scope, so a realm without it yet is no difference.
+  const beforeStep8 = (names) => names.filter((s) => s !== PROFILE_SCOPE);
+  differ('default client scopes', beforeStep8(client.defaultClientScopes ?? []), beforeStep8(want.defaultClientScopes));
   differ('optional client scopes', client.optionalClientScopes ?? [], want.optionalClientScopes);
   differ('client protocol mappers', (client.protocolMappers ?? []).map((m) => m.name), []);
   const mappings = await kc('GET', `/clients/${client.id}/scope-mappings`);
@@ -248,16 +268,121 @@ async function addOperatorWeb(kc, realm) {
   return n;
 }
 
+// lockOperatorProfile is step 8. Every piece is compared before it is written,
+// so a run after an interrupted one does only what is left.
+async function lockOperatorProfile(kc, realm) {
+  let n = 0;
+  const changed = (what) => { n++; console.log(`realm-upgrade: ${what}`); };
+  const [cli] = await kc('GET', '/clients?clientId=nava-operator-cli');
+  if (!cli) throw new Error('--lock-operator-profile refused: client nava-operator-cli does not exist in this realm, nothing was changed');
+  const [web] = await kc('GET', '/clients?clientId=nava-operator-web');
+  if (!web) console.log('realm-upgrade: client nava-operator-web does not exist, skipped (add it with --add-operator-web, then run this again)');
+
+  // The user profile: only the fields' rules, nothing else in it.
+  const shipped = JSON.parse(realm.components['org.keycloak.userprofile.UserProfileProvider'][0].config['kc.user.profile.config'][0]).attributes;
+  const profile = await kc('GET', '/users/profile');
+  const fields = ['email', 'firstName', 'lastName'];
+  // Keycloak refuses a username edit unless this realm setting is on.
+  if ((await kc('GET', '')).editUsernameAllowed) fields.push('username');
+  const locked = [];
+  for (const name of fields) {
+    const want = shipped.find((a) => a.name === name);
+    const permissions = { view: ['admin', 'user'], edit: ['admin'] };
+    const have = profile.attributes.find((a) => a.name === name);
+    if (!have) profile.attributes.push({ ...want, permissions });
+    else if (canon(have.permissions) !== canon(permissions) || (name === 'email' && have.required)) {
+      have.permissions = permissions;
+      if (name === 'email') delete have.required;
+    } else continue;
+    locked.push(name);
+  }
+  if (locked.length) {
+    await kc('PUT', '/users/profile', profile);
+    changed(`user profile: only administrators edit ${locked.join(', ')}`);
+  }
+
+  // The account console and its API.
+  const [account] = await kc('GET', '/clients?clientId=account');
+  if (account) {
+    const closed = ['manage-account', 'view-profile'];
+    const { defaultRole } = await kc('GET', '');
+    const composites = `/roles-by-id/${defaultRole.id}/composites`;
+    const drop = (await kc('GET', composites)).filter((r) => r.containerId === account.id && closed.includes(r.name));
+    if (drop.length) {
+      await kc('DELETE', composites, drop);
+      changed(`role ${defaultRole.name}: removed ${drop.map((r) => r.name).join(', ')}`);
+    }
+    for (const name of closed) {
+      // An installer may have deleted the role: then there is nothing to remove.
+      const role = (await kc('GET', `/clients/${account.id}/roles`)).find((r) => r.name === name);
+      if (!role) continue;
+      // Holders of the role itself, not through the default role. Each page is
+      // emptied, so the next one is the first again; the same page twice means
+      // Keycloak kept the mapping.
+      let previous = '';
+      for (;;) {
+        const users = await kc('GET', `/clients/${account.id}/roles/${encodeURIComponent(name)}/users?max=100`);
+        if (!users.length) break;
+        const ids = users.map((u) => u.id).join(',');
+        if (ids === previous) throw new Error(`--lock-operator-profile: users ${ids} still hold ${name} after its removal; remove it by hand, then run this again`);
+        previous = ids;
+        for (const u of users) {
+          await kc('DELETE', `/users/${u.id}/role-mappings/clients/${account.id}`, [role]);
+          changed(`user ${u.id}: removed role ${name}`);
+        }
+      }
+    }
+  }
+  const [accountConsole] = await kc('GET', '/clients?clientId=account-console');
+  if (accountConsole?.enabled) {
+    await kc('PUT', `/clients/${accountConsole.id}`, { ...accountConsole, enabled: false });
+    changed('client account-console: disabled');
+  }
+
+  // The name and the email in the access token.
+  const want = realm.clientScopes.find((s) => s.name === PROFILE_SCOPE);
+  const find = async () => (await kc('GET', '/client-scopes')).find((s) => s.name === PROFILE_SCOPE);
+  let scope = await find();
+  if (!scope) {
+    await kc('POST', '/client-scopes', want);
+    scope = await find();
+    changed(`client scope ${PROFILE_SCOPE}: created`);
+  } else {
+    const shape = (m) => canon({ name: m.name, protocolMapper: m.protocolMapper, config: m.config });
+    const mappers = scope.protocolMappers ?? [];
+    const path = `/client-scopes/${scope.id}/protocol-mappers/models`;
+    for (const m of mappers.filter((x) => !want.protocolMappers.some((w) => shape(w) === shape(x)))) {
+      await kc('DELETE', `${path}/${m.id}`);
+      changed(`client scope ${PROFILE_SCOPE}: removed mapper ${m.name}, which differs from the file`);
+    }
+    for (const w of want.protocolMappers.filter((x) => !mappers.some((m) => shape(m) === shape(x)))) {
+      await kc('POST', path, w);
+      changed(`client scope ${PROFILE_SCOPE}: added mapper ${w.name}`);
+    }
+  }
+  for (const client of [cli, web].filter(Boolean)) {
+    if (client.defaultClientScopes.includes(PROFILE_SCOPE)) continue;
+    // Keycloak ignores the call below while the scope is an optional one.
+    if (client.optionalClientScopes.includes(PROFILE_SCOPE)) await kc('DELETE', `/clients/${client.id}/optional-client-scopes/${scope.id}`);
+    await kc('PUT', `/clients/${client.id}/default-client-scopes/${scope.id}`);
+    changed(`client ${client.clientId}: added client scope ${PROFILE_SCOPE}`);
+  }
+  return n;
+}
+
 async function main() {
   const env = process.env;
   if (!env.KEYCLOAK_ADMIN_PASSWORD) throw new Error('KEYCLOAK_ADMIN_PASSWORD is required');
   const KC = env.KEYCLOAK_URL || `http://127.0.0.1:${env.KEYCLOAK_PORT || 18081}`;
   const operatorWeb = process.argv.includes('--add-operator-web');
-  const file = operatorWeb
+  const lockProfile = process.argv.includes('--lock-operator-profile');
+  if (lockProfile && (operatorWeb || process.argv.includes('--remove-operators'))) throw new Error('--lock-operator-profile runs alone, nothing was changed');
+  const inOperatorsRealm = operatorWeb || lockProfile;
+  const file = inOperatorsRealm
     ? env.OPERATORS_REALM_FILE || new URL('../../deploy/compose/keycloak/import/realm-nava-operators.json', import.meta.url)
     : env.REALM_FILE || new URL('../../deploy/compose/keycloak/import/realm-nava.json', import.meta.url);
   const realm = readRealm(file);
-  const R = `${KC}/admin/realms/${encodeURIComponent((operatorWeb ? env.OPERATORS_REALM : env.REALM) || realm.realm)}`;
+  const R = `${KC}/admin/realms/${encodeURIComponent((inOperatorsRealm ? env.OPERATORS_REALM : env.REALM) || realm.realm)}`;
 
   const t = await fetch(`${KC}/realms/master/protocol/openid-connect/token`, {
     method: 'POST',
@@ -275,9 +400,14 @@ async function main() {
     if (!(await addOperatorWeb(kc, realm))) console.log('realm-upgrade: no changes');
     return;
   }
+  if (lockProfile) {
+    await requireOperatorsRealm(KC, H, env.OPERATORS_REALM || realm.realm, '--lock-operator-profile');
+    if (!(await lockOperatorProfile(kc, realm))) console.log('realm-upgrade: no changes');
+    return;
+  }
   let changes = 0;
   // Step 6 refuses before anything else runs, so a refused run changes nothing.
-  if (process.argv.includes('--remove-operators')) await requireOperatorsRealm(KC, H, env.OPERATORS_REALM || 'nava-operators');
+  if (process.argv.includes('--remove-operators')) await requireOperatorsRealm(KC, H, env.OPERATORS_REALM || 'nava-operators', '--remove-operators');
 
   // 1. The onboarding service account's realm-management roles.
   const sa = realm.users.find((u) => u.username === SA);

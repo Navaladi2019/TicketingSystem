@@ -50,7 +50,7 @@ roles):
     by `nava_purge`, `USING` the key is expired (`expires_at < now()`).
   - `outbox_purge` and `outbox_purge_select`: `DELETE` and `SELECT` by
     `nava_purge`, `USING` dispatched more than 7 days ago or dead more than
-    30 days ago. Since [S36](../stories/s36.md) (story branch, PR #1540) a
+    30 days ago. Since [S36](../stories/s36.md) (PR #1540) a
     dispatched signal to an interpreter run must also have been taken by its
     run, or the run must be closed. A signal whose run is not found is kept.
     Proof: `TestCI13_PurgeKeepsASignalUntilItIsTaken`.

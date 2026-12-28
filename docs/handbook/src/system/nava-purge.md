@@ -24,7 +24,7 @@ The retention purge: on a ticker, deletes expired `idempotency_keys`, `outbox` a
 
 ## Signals stay until taken (S36)
 
-[S36](../stories/s36.md), story branch (ADR-021, TICK-1589, PR #1540). A run can wait up to 30 days at one step, so a signal can be sent and still not be taken after 7 days. Deleting it would lose it if the customer is moved to another copy of the platform.
+[S36](../stories/s36.md) (ADR-021, TICK-1589, PR #1540). A run can wait up to 30 days at one step, so a signal can be sent and still not be taken after 7 days. Deleting it would lose it if the customer is moved to another copy of the platform.
 
 | Row | Deleted when |
 |---|---|

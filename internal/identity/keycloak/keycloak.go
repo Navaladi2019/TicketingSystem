@@ -34,6 +34,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/lestrrat-go/jwx/v3/jwa"
@@ -58,6 +60,8 @@ const (
 
 	skew          = 30 * time.Second
 	maxTokenBytes = 16 << 10
+	// maxProfileChars is Keycloak's own limit for a name part and an email.
+	maxProfileChars = 255
 )
 
 // Config configures the adapter.
@@ -268,7 +272,9 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 
 // ResolveOperator validates an operator access token: audience
 // nava-operator-api, realm role nava-operator, and (iss, sub) on the
-// operator allow-list, all required.
+// operator allow-list, all required. The name and email are not: the operators'
+// realm lets only its administrators set them (ADR-029 D3a), so email_verified
+// is not read either.
 func (a *Adapter) ResolveOperator(ctx context.Context, raw string) (identity.Operator, error) {
 	tok, err := a.verify(ctx, raw, a.operatorAudience)
 	if err != nil {
@@ -286,7 +292,23 @@ func (a *Adapter) ResolveOperator(ctx context.Context, raw string) (identity.Ope
 		a.log.WarnContext(ctx, "operator token refused: subject not on the operator allow-list")
 		return identity.Operator{}, invalid("not an allow-listed operator")
 	}
-	return identity.Operator{PrincipalID: sub}, nil
+	return identity.Operator{PrincipalID: sub, Issuer: iss, Name: profileClaim(tok, "name"), Email: profileClaim(tok, "email")}, nil
+}
+
+// profileClaim reads the operator's name or email, trimmed. A value the
+// platform cannot show or compare safely (not a string, longer than 255
+// characters, with a control character) counts as missing and gives "": the
+// token itself stays good.
+func profileClaim(tok jwt.Token, name string) string {
+	s, _ := stringClaim(tok, name)
+	if strings.ContainsFunc(s, unicode.IsControl) {
+		return ""
+	}
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxProfileChars {
+		return ""
+	}
+	return s
 }
 
 func invalid(reason string) error {

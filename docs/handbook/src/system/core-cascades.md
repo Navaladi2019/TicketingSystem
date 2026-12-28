@@ -61,7 +61,7 @@ flowchart TD
 
 | Error | Meaning |
 |---|---|
-| `outbox.ErrCascadeTooDeep` | depth past `config.CascadeDepthLimit`; joined with the audit failure if the entry could not be written. A workflow run that hits it fails, since S36 (story branch, PR #1529) with the code [`loop_limit`](../workflows/nava-interpreter.md#how-a-run-ends-s36) |
+| `outbox.ErrCascadeTooDeep` | depth past `config.CascadeDepthLimit`; joined with the audit failure if the entry could not be written. A workflow run that hits it fails, since S36 (PR #1529) with the code [`loop_limit`](../workflows/nava-interpreter.md#how-a-run-ends-s36) |
 | `cascade.ErrRecordNotFound` | no such record in the transaction's tenant, or no tenant |
 | `cascade.ErrNoOrigin` | the record row has no causation |
 | `cascade.ErrInvalidKey` | no record or definition in the key; `AuditSuppressed` called with a claimed start |

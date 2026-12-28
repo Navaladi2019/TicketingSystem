@@ -1,0 +1,110 @@
+Pager usage is off.
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TABLE
+
+A. first walk S>S, suspended, scheduled again (90,1); late (10,1); then the real next walk S>T
+INSERT 0 1
+   real   
+----------
+ accepted
+(1 row)
+
+INSERT 0 1
+ pg_sleep |   late   
+----------+----------
+          | accepted
+(1 row)
+
+ only_walk_columns_changed 
+---------------------------
+ t
+(1 row)
+
+ next_walk 
+-----------
+ accepted
+(1 row)
+
+
+B. P>S took signal 5 (10,2); continue-as-new S>S (50,1), again (60,1); late (50,1); next walk
+INSERT 0 1
+    p     |    s     |   can1   |   can2   
+----------+----------+----------+----------
+ accepted | accepted | accepted | accepted
+(1 row)
+
+INSERT 0 1
+ pg_sleep |   late   
+----------+----------
+          | accepted
+(1 row)
+
+ only_walk_columns_changed 
+---------------------------
+ t
+(1 row)
+
+ next_walk_clock_set_back 
+--------------------------
+ accepted
+(1 row)
+
+
+C. the late one has from_step_id: P>S (50,2); continue-as-new S>S with the clock set back (20,1); late P>S (50,1)
+INSERT 0 1
+    p     |    s     |   can    
+----------+----------+----------
+ accepted | accepted | accepted
+(1 row)
+
+INSERT 0 1
+ pg_sleep |   late   
+----------+----------
+          | accepted
+(1 row)
+
+ only_walk_columns_changed 
+---------------------------
+ t
+(1 row)
+
+ next_walk 
+-----------
+ accepted
+(1 row)
+
+
+D. a walk through a condition, C>Q1 or C>Q2 as the record says. Suspended; scheduled again with the
+   clock set back by more than the suspension lasted (10,1) and takes Q2; late (90,1) saw Q1
+INSERT 0 1
+    p     |   real   |   late   
+----------+----------+----------
+ accepted | accepted | accepted
+(1 row)
+
+ saved_step_run_is_at_q2 
+-------------------------
+ Q1
+(1 row)
+
+ real_next_walk 
+----------------
+ refused
+(1 row)
+
+
+E. no late attempt: P>S (90,1) commits but its answer is lost; attempt 2 is refused as suspended;
+   scheduled again with the clock set back by more than the suspension lasted (10,1)
+INSERT 0 1
+    p     | committed | real_again 
+----------+-----------+------------
+ accepted | accepted  | refused
+(1 row)
+
