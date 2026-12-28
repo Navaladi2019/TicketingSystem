@@ -873,7 +873,7 @@ Two sets of policies cross tenants, both allow-listed:
 | `portal_address` | SELECT `host`, `tenant_id` of every live host (`portal_address_lookup`) | SELECT | `nava_onboard`: SELECT, INSERT, UPDATE `retired_at` |
 | `external_customer` | SELECT | SELECT, INSERT, UPDATE `name`, `enabled`, `version` | |
 | `external_customer_domain` | SELECT | SELECT, INSERT, DELETE | |
-| `external_identity` | SELECT, INSERT, UPDATE `email_domain` where `method = 'oidc'` (`external_identity_address_update`) | SELECT, UPDATE `state` | `nava_erasure`: DELETE |
+| `external_identity` | SELECT, INSERT, UPDATE `email_domain` where `method = 'oidc'` (`external_identity_address_update`) | SELECT, UPDATE `state`, `customer_id` | `nava_erasure`: DELETE |
 | `external_invitation` | SELECT, UPDATE `used_at` | SELECT, INSERT, UPDATE `used_at`, `withdrawn_at` | `nava_erasure`: DELETE |
 | `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
 | `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
@@ -899,7 +899,16 @@ update must change exactly one row, or the sign-in fails with 500.
   `external_customer` entry, and a new or retired `portal_address` a platform
   entry for its tenant, both checked at COMMIT. The other tables are exempt in
   `db/audited-tables.yaml`; `nava-core`'s routes write `external_user` and
-  `external_invitation` entries themselves.
+  `external_invitation` entries themselves. A domain removal counts the people
+  it touches in the company's `external_customer` entry.
+- **Removed domain (TICK-1918, ADR-017-A1).** Removing a domain from a company
+  also sets `customer_id` to NULL for the company's people at it, unless a
+  personal invitation names that company
+  (`internal/externalaccess/customers.go`).
+  `20261228141500_external_identity_removed_domain.sql` did the same once for
+  domains removed earlier. It holds `ACCESS EXCLUSIVE` on
+  `external_customer_domain`, `external_identity`, `external_invitation` and
+  `principals` until it commits (`lock_timeout` 5 s). Its Down changes no data.
 - **Clean-up.** `nava-purge` deletes challenges 24 hours after `created_at`,
   and bot proofs, sessions and sign-ins under way at `expires_at`. Each has a plain index on that
   column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,
