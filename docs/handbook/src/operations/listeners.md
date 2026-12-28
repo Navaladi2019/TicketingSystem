@@ -6,7 +6,7 @@ sources: [compose.yaml, docs/operator/operators-realm.md, make/temporal-server.m
 tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs]
 ---
 
-Only `nava-core` (`127.0.0.1:18080`), Keycloak (`127.0.0.1:18081`), `nava-onboard`'s operator web app and API (`127.0.0.1:18082`, since S65), OpenObserve (`127.0.0.1:5080`) and Prometheus (`127.0.0.1:9091`) publish a port. Everything below listens only inside the stack's networks, on purpose. Reach it with a local tunnel or from inside a container.
+Only `nava-core` (`127.0.0.1:18080`), Keycloak (`127.0.0.1:18081`), `nava-onboard`'s operator web app and API (`127.0.0.1:18082`, since S65), OpenObserve (`127.0.0.1:5080`), Prometheus (`127.0.0.1:9091`) and Alertmanager (`127.0.0.1:9093`) publish a port. Everything below listens only inside the stack's networks, on purpose. Reach it with a local tunnel or from inside a container.
 
 ## What is unpublished
 

@@ -5,7 +5,7 @@ title: "Amendment A4 to ADR-007: a customer approves every sign-in address our s
 status: ACCEPTED
 date: 2026-12-28
 issue: TICK-1874
-rfc: "RFC-061 rev 1 (docs/adr/ADR-007/A4/rfc/RFC-061-customer-approves-sign-in-addresses.md; rev 0 in rfc/rev-0/)"
+rfc: "RFC-061 rev 1 (docs/adr/ADR-007/A4/rfc/RFC-061-customer-approves-sign-in-addresses.md; rev 0 in rfc/rev-0/). ADR-024-E3 came from a different RFC-061: both were numbered at the same time"
 supersedes: none
 amends: "[[ADR-007-embedding-widget-and-sdk]] D2, D13; [[ADR-007-A3-operators-create-no-ticket-sign-in]] A3-6, A3-7, A3-11, CI-N6; [[ADR-017-outside-users]] D11; [[ADR-017-E3-company-sign-in-steps]] E3-1, E3-6, E3-8; [[ADR-016-A1-operator-service-least-access]] A1-10 (who reads tenant_idp_settings) and what the drift check compares"
 evidence: "docs/adr/ADR-007/A4/spikes/ (Keycloak 26.8.1, PostgreSQL 16.10); docs/adr/ADR-007/A4/critique/"
