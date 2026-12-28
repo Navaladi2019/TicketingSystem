@@ -112,6 +112,7 @@ func TestNextStepDoesNotRewalkOtherWaitFailures(t *testing.T) {
 
 // staleWriter refuses every cause but accept as interp.ErrStaleCause.
 type staleWriter struct {
+	onlyWrites
 	mu     sync.Mutex
 	accept uuid.UUID
 	causes []uuid.UUID

@@ -20,10 +20,41 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 | `branch` | `cases[]` of `{field, op, value, next}` (1..50) | `cases[].next`, `default` |
 | `timer` | `duration` | `next` |
 | `wait_signal` | `name`, `timeout` (required in v1) | `next` (signalled), `on_timeout` |
-| `update_record` | `set`: field → literal (1..100) | `next` |
-| `end` | none | none |
+| `update_record` | `set`: field → literal (1..100) | `next`, `on_rejected` (optional: the change was refused) |
+| `end` | `result` (optional): `^[a-z][a-z0-9_]{0,39}$` | none |
 
 Unknown fields are refused everywhere, so a client cannot send a step `id`, an expression or a field reference in a duration or edge. Durations and edges are literals of the definition (TICK-363).
+
+- **`end.result`** (ADR-024 D12) names how the run ended, for people. The interpreter ignores it.
+- **`update_record.on_rejected`** (ADR-024 D14) is the step a run goes to when the record's own rules refuse the change. Without it a refused change fails the run. See [A refused change that goes on](workflow-interpreter.md#a-refused-change-that-goes-on-adr-024-d14-tick-1881).
+- **Neither can be published yet.** `workflowdefs.Store.Publish` answers 422 `not_available` at `/steps/<key>/result` and `/steps/<key>/on_rejected`, one entry each, on a dry run too. A stored version that has them loads and runs.
+
+## Step types (ADR-024 D13, TICK-1881)
+
+Each step type is one package below `internal/workflow/steptype`, and one value of `steptype.Type` says everything the platform knows about it:
+
+```mermaid
+flowchart LR
+  subgraph P["steptype/condition, branch, timer, waitsignal, updaterecord, end"]
+    T["steptype.Type"]
+  end
+  T --> R["steptype/registry<br/>All(), ByName()"]
+  R -- "Reads, Decision, Directive" --> I["interp.NextStep"]
+  R -- "Describe()" --> B["the builder: form, ways out,<br/>defaults, JSON Schema"]
+  R -- "Kinds" --> G["tests: every kind is a rule<br/>of workerguard, and back"]
+```
+
+| Part of `Type` | Used for |
+|---|---|
+| `Name`, `Label`, `Description`, `Publishable`, `Defaults`, `Form`, `WaysOut`, `ReadOnlyIf` | the builder. `Describe()` adds the JSON Schema and puts them in the shape of the step types contract (`registry/testdata/step-types.json`) |
+| `Reads` | what the way out depends on: a list of fields, every field, or an access policy |
+| `Decision` | `condition`, `branch`: which step comes next. A pure function; call it through `Type.Decide` |
+| `Directive`, `Kinds` | every other type: the engine's instruction, and the kinds it may have |
+| `Suspension` | held or exempt while the tenant is suspended. All six are held |
+
+- **A decision sees only what it lists.** `Type.Decide` passes the part of the record that `Reads` names, so a field that is read but not listed is never found.
+- **`All()` is a list in a fixed order**, never a map and never filled by `init`: map order would break replay.
+- **To add a step type:** its schema in `def/schema.json`, its package, one entry in `All()`. `registry`'s tests fail on a missing part, on an import of `interp`, of `internal/records`, of `internal/entitytypes` or of a database package, on `time.Now` and on a range over a map.
 
 ## Triggers (ADR-019 D7, D10, D11)
 

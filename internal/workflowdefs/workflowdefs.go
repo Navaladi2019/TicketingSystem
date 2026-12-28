@@ -68,7 +68,7 @@ const (
 	// property of the trigger entity with format: date (ADR-019 D10).
 	RuleDateFieldRequired = "date_field_required"
 	// RuleNotAvailable: trigger.when uses linked, which is not built yet
-	// (ADR-019-A3 A3-4).
+	// (ADR-019-A3 A3-4), or a step has a key of checkAvailable.
 	RuleNotAvailable = condition.RuleNotAvailable
 )
 
@@ -223,7 +223,7 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 		return nil, err
 	}
 
-	if bad := checkPolicyEntities(d); len(bad) > 0 {
+	if bad := append(checkAvailable(d), checkPolicyEntities(d)...); len(bad) > 0 {
 		return nil, &InvalidError{Fields: bad}
 	}
 	isDate := d.Trigger.On == def.OnDateDue
@@ -526,6 +526,23 @@ func checkTrigger(d *def.Definition, compiled *metadata.Compiled) []FieldError {
 
 // maxFieldErrors caps the problems one refused publish reports.
 const maxFieldErrors = 100
+
+// checkAvailable refuses the step keys the engine runs but no version may have
+// yet: an end step's result and an update_record step's on_rejected (ADR-024
+// D12, D14). Only publish refuses them: a stored version that has them loads
+// and runs.
+func checkAvailable(d *def.Definition) []FieldError {
+	var bad []FieldError
+	for _, s := range d.Steps {
+		if s.OnRejected != "" {
+			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/on_rejected", Rule: RuleNotAvailable})
+		}
+		if s.Result != "" {
+			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/result", Rule: RuleNotAvailable})
+		}
+	}
+	return bad
+}
 
 // checkPolicyEntities refuses every condition step whose policy test names an
 // entity type other than the trigger entity. It does not look the policy up:
