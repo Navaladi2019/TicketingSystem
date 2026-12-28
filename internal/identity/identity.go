@@ -10,6 +10,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/google/uuid"
 )
@@ -93,10 +94,22 @@ type IdentityResolver interface { //nolint:revive // name fixed by PLAN-001's in
 	Resolve(ctx context.Context, rawAccessToken string) (Principal, error)
 }
 
-// Operator is a platform operator (D-P12). PrincipalID is the IdP subject.
+// Operator is a platform operator (D-P12). PrincipalID is the IdP subject and
+// Issuer the realm that vouches for it.
+//
+// Name and Email are the operator's own, from the token; only the platform's
+// administrators can set them (ADR-029 D3a). Either is empty when the token
+// has none that is usable, and a caller that needs one must refuse then. They
+// go into no log and no response.
 type Operator struct {
 	PrincipalID string
+	Issuer      string
+	Name        string
+	Email       string
 }
+
+// LogValue implements slog.LogValuer: a log line names the subject only.
+func (o Operator) LogValue() slog.Value { return slog.StringValue(o.PrincipalID) }
 
 // OperatorResolver turns a raw access token into a platform operator: realm
 // role nava-operator + aud nava-operator-api, both required (D-P12, TICK-57).

@@ -498,6 +498,12 @@ func TestTick1266UpDown(t *testing.T) {
 	if !ok {
 		t.Fatal("no Down section in " + connectionMigration)
 	}
+	// The principals policy of TICK-1836 reads external_identity.
+	addressUp, addressDown, ok := strings.Cut(readMigration(t, addressUpdateMigration), "-- +goose Down")
+	if !ok {
+		t.Fatal("no Down section in " + addressUpdateMigration)
+	}
+	apply(addressDown)
 	apply(connectionDown)
 	apply(portalDown)
 	apply(tenantDown)
@@ -529,6 +535,7 @@ func TestTick1266UpDown(t *testing.T) {
 		t.Error("portal_address has no commit check after its Up again")
 	}
 	apply(connectionUp)
+	apply(addressUp)
 }
 
 // readMigration returns one real migration's text.

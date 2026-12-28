@@ -2059,6 +2059,10 @@
     {
       "file": "20261226203312_outbox_retrying_index.sql",
       "on_main": false
+    },
+    {
+      "file": "20261227100000_external_address_update.sql",
+      "on_main": false
     }
   ]
 }

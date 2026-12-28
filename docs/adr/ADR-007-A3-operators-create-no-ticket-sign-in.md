@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 > **Two planned stories must now wait for S20 and S91:** S34 (incoming webhooks) and S40 (the first AI agent on a ticket). Both were designed on the sign-ins that end here. S20, S91, S34 and S40 are all in `backlog`.
 >
 > **Decided by the CTO on 2026-12-27, after the owner left both questions to the CTO:**
-> 1. **S20, then S91, go into the order of work before S40.** The [order set that day](../delivery/decisions/2026-12-27-workflows-ai-connectors-first.md) paused them. `Plan ADR-007-A3` updates that order and the plans for S34 and S40.
+> 1. **S20, then S91, go into the order of work before S40.** The [order set that day](../delivery/decisions/2026-12-27-workflows-ai-connectors-first.md) paused them. The [change to it later that day](../delivery/decisions/2026-12-27-workflow-builder-first.md) puts the workflow builder ahead of AI and doesn't name them either. `Plan ADR-007-A3` updates that order and the plans for S34 and S40.
 > 2. **S24 is removed.** Nobody named a customer, pilot or demo that needs it. If one turns up before the removal is built, the CTO looks at it again.
 
 **Codes used below:**
