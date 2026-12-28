@@ -14,9 +14,9 @@
 # registry, a GitHub annotation under GITHUB_ACTIONS, and exit 3, as
 # pull-images.sh does.
 #
-# With BASE_SOURCES set (make image-ci, TICK-1854), a refusal first moves the
-# base images of that registry to their next source (base-sources.sh) and runs
-# the command again at once, in the same try. docs/quality/ci-pipeline.md "Image pulls".
+# With BASE_SOURCES set (make image-ci, TICK-1854; fresh-stack.sh, TICK-1890), a
+# refusal first moves the base images of that registry to their next source
+# (base-sources.sh) and runs the command again at once, in the same try. docs/quality/ci-pipeline.md "Image pulls".
 set -eu
 
 attempts=${PULL_ATTEMPTS:-4}

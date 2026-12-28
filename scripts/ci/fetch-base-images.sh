@@ -9,8 +9,8 @@
 # layers it needs come during the bake, which make image-ci retries. Only
 # images pinned by digest are kept that way, so only those are fetched.
 #
-# With $BASE_SOURCES set (make image-ci), it starts that file, so an image its
-# registry refuses is fetched, and then built, from its next source
+# With $BASE_SOURCES set (make image-ci, fresh-stack.sh), it starts that file,
+# so an image its registry refuses is fetched, and then built, from its next source
 # (base-sources.sh, TICK-1854).
 set -eu
 here=$(dirname "$0")
