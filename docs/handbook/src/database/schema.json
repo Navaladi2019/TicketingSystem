@@ -5855,6 +5855,16 @@
           ],
           "include": [],
           "predicate": "dispatched_at IS NOT NULL"
+        },
+        {
+          "name": "outbox_retrying_created",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "created_at"
+          ],
+          "include": [],
+          "predicate": "dispatched_at IS NULL AND dead_at IS NULL AND attempts >= 2"
         }
       ],
       "policies": [
