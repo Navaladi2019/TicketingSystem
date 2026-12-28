@@ -121,6 +121,70 @@ The cost without the index grows linearly with the tenant's cause history. With 
 
 The index cannot replace the PK. `ResolveCause` reads its row by `(tenant_id, outbox_id)`, and the PK enforces uniqueness. The table has no purge yet (see above), so this index grows with the table until that task lands.
 
+## Drafts, on/off, retry and the open-runs index (TICK-1882)
+
+ADR-024 D1, D5, D9 and "Storage". Tests: `internal/db/dbtest/workflow_drafts_test.go`.
+
+```mermaid
+erDiagram
+    tenants ||--o{ workflow_drafts : owns
+    principals ||--o{ workflow_drafts : "created_by, updated_by"
+    workflow_drafts |o..o| workflow_definitions : "same key, no FK"
+    workflow_ref |o..o| workflow_ref : "retry_of, no FK"
+
+    workflow_drafts {
+        uuid tenant_id PK
+        text key PK "the workflow's key"
+        uuid id "new for every new draft; ETag = id + version"
+        json body "object, up to 1,048,576 bytes; may be invalid"
+        json layout "object, up to 262,144 bytes"
+        text name "1 to 200 characters"
+        jsonb labels "object, up to 65,536 bytes"
+        jsonb result_labels "object, up to 65,536 bytes"
+        int base_version "0 = never published"
+        bigint version "set by the API"
+        uuid created_by FK
+        uuid updated_by FK
+    }
+    workflow_definitions {
+        boolean enabled "true for every older row"
+        timestamptz switched_off_at "empty while on"
+    }
+    workflow_definition_versions {
+        json layout "the four columns: limits as in a draft"
+        text name "empty for older versions"
+        jsonb labels
+        jsonb result_labels
+    }
+    workflow_ref {
+        uuid retry_of "the failed run"
+        uuid write_key_run_id "whose write key the first step uses"
+        uuid start_step_id "where this run starts"
+    }
+```
+
+- **Drafts.** One per workflow key. A draft exists before its workflow does, so there is no foreign key to `workflow_definitions`. Sizes are `octet_length` of the column's text. The API sets `version` and `updated_at`. Only `nava_app` has rights: it reads, inserts and deletes, and updates every column but `tenant_id`, `key`, `id`, `created_by` and `created_at`. Drafts are not audited, because they change nothing that runs. The primary key is the only index.
+- **On/off.** `CHECK (enabled = (switched_off_at IS NULL))`. `nava_app` updates both columns, and `audit_commit_check` refuses a switch without an audit entry. **Nothing reads `enabled` yet:** P24-12 (TICK-1883) makes new starts and the date sweep obey it.
+- **Names and layout of a version.** Written at publish, then unchangeable like the rest of the row.
+- **Retry.** All three columns are set, or none is. `workflow_ref_retry_of`, unique on `(tenant_id, retry_of)`, lets one failed run have one retry. There is no foreign key, because the failed run is purged first. `nava_app` inserts them; no role updates them. S88 writes them.
+- **Open runs.** `workflow_ref_open` on `(tenant_id, definition_id, step_id, outbox_id) WHERE closed_at IS NULL`. `draft:check` counts through it, and the board reads by step.
+
+**Evidence for the index** is [SP-3](../spikes/tick1563-sp3.md): 800,000 runs, PostgreSQL 16.10 on 4 vCPU and 8 GB. Counting the open runs of one definition with 100,772 of them has a p95 of 27 ms (147 ms without `step_id`). The price: 280 more bytes of WAL for each walk than the index without `step_id`, 20.9 MB of index, and almost no HOT update of a position, because `step_id` is in the key. `TestTICK1882OpenRunsPlan` checks, as `nava_app` under forced row security over 40,000 runs, that the count is an index-only scan of this index: 1,017 buffers for 1,000 open runs. The table was new, so each row was also looked up in the heap.
+
+| Migration | What it does | Locks (`lock_timeout` 5 s) |
+| --- | --- | --- |
+| `20261228100000_workflow_drafts.sql` | Creates `workflow_drafts` | `SHARE ROW EXCLUSIVE` on `tenants` and `principals`, for the foreign keys |
+| `20261228100100_workflow_definitions_enabled.sql` | Adds `enabled` and `switched_off_at`; the audit trigger covers them | `ACCESS EXCLUSIVE` on `workflow_definitions` |
+| `20261228100200_workflow_definition_versions_names.sql` | Adds `layout`, `name`, `labels`, `result_labels` | `ACCESS EXCLUSIVE` on `workflow_definition_versions` |
+| `20261228100300_workflow_ref_retry.sql` | Adds the three retry columns | `ACCESS EXCLUSIVE` on `workflow_ref` |
+| `20261228100400_record_write_keys_way_out.sql` | See [record-write-keys-per-principal.md](record-write-keys-per-principal.md#the-way-out-of-a-step-tick-1882) | `ACCESS EXCLUSIVE` on `record_write_keys` |
+| `20261228100500_workflow_drafts_checks_validate.sql` | Validates the CHECKs added above | `SHARE UPDATE EXCLUSIVE` on the four tables for the scans: reads and writes go on |
+| `20261228100600_workflow_ref_retry_of_index.sql`, `20261228100700_workflow_ref_open_index.sql` | Build the two indexes `CONCURRENTLY` | `SHARE UPDATE EXCLUSIVE` on `workflow_ref`: reads and writes go on |
+
+The `ACCESS EXCLUSIVE` locks are held for catalogue changes only: no statement rewrites a table or scans one. Each file locks one existing table that a save or a publish writes, so none can deadlock with them.
+
+**Down** refuses with SQLSTATE 55006 while a draft, a workflow that is switched off, a retry or a `no_write` key exists. It drops layouts, names, labels and the `way_out` of saved changes without asking. The files are undone one by one, newest first. So a refusal leaves the later files undone, and the next migrate run puts them back.
+
 ## FORCE RLS makes a bare `VALIDATE CONSTRAINT` of a foreign key vacuous
 
 This was found while proving the `cascade_start` FK pair, on postgres:16.10:
