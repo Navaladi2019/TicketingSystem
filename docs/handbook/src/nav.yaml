@@ -469,6 +469,8 @@
             label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
+          - page: adr/adr-024-e2.md
+            label: "E2: late attempts that do no harm"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
