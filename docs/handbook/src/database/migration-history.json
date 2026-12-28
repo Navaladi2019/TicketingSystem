@@ -2091,6 +2091,10 @@
     {
       "file": "20261227190000_workflow_ref_position.sql",
       "on_main": false
+    },
+    {
+      "file": "20261227190100_outbox_purge_taken_signals.sql",
+      "on_main": false
     }
   ]
 }

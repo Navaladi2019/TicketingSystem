@@ -347,7 +347,8 @@ columns is in
 
 | Migration | What it does | Locks |
 | --- | --- | --- |
-| `20261227190000_workflow_ref_position.sql` | Adds the ten position columns, sets `fillfactor` 80, and makes the purge keep a signal until its run took it | `ACCESS EXCLUSIVE` on `workflow_ref` and `outbox` for catalogue changes, no scan; `lock_timeout` 5 s |
+| `20261227190000_workflow_ref_position.sql` | Adds the ten position columns, sets `fillfactor` 80, and lets `nava_purge` see every run | `ACCESS EXCLUSIVE` on `workflow_ref` for catalogue changes, no scan; `lock_timeout` 5 s |
+| `20261227190100_outbox_purge_taken_signals.sql` | Makes the purge keep a signal until its run took it | `ACCESS EXCLUSIVE` on `outbox` for catalogue changes, no scan; `lock_timeout` 5 s. A file of its own: a save that starts a run locks `outbox` and then `workflow_ref`, so one transaction over both could deadlock with it |
 
 - No foreign keys: what the ids name can be purged first.
 - `nava_worker` may update every column but `position_tracked`. `nava_app` may

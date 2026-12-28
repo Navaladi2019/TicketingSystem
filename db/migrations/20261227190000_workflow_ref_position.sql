@@ -16,23 +16,21 @@
 --   position_tracked        the run was started by a producer of this release,
 --                           so every signal it took is recorded. Never updated
 --
--- What writes them: internal/workerguard/cause.go. No foreign key: what the ids
--- name can be purged first.
+-- What writes them: internal/workerguard/position.go. No foreign key: what the
+-- ids name can be purged first.
 --
--- Locks: ADD COLUMN with no default or a constant one is a catalogue change
--- under a short ACCESS EXCLUSIVE lock: no rewrite, no scan. lock_timeout makes
--- a blocked run fail and be tried again. fillfactor 80 leaves room on a page
--- for a HOT update of the position; it applies to pages written from now on.
+-- Locks: workflow_ref only. The outbox policies are in 20261227190100: a save
+-- that starts a run locks outbox and then workflow_ref, so one transaction that
+-- took workflow_ref and then outbox could deadlock with it. ADD COLUMN with no
+-- default or a constant one is a catalogue change under a short ACCESS
+-- EXCLUSIVE lock: no rewrite, no scan. lock_timeout makes a blocked run fail
+-- and be tried again. fillfactor 80 leaves room on a page for a HOT update of
+-- the position; it applies to pages written from now on.
 --
--- The purge (ADR-021 "Keep signals until they are taken"): nava_purge deletes a
--- signal to an interpreter run 7 days after dispatch only if the run took it
--- (target_seq <= signal_taken_seq) or is closed. A signal whose run it does not
--- find, or whose target_key does not end in a uuid, is kept; the key's shape is
--- tested before the cast, so it raises no error. Every other row, and a dead
--- row, is deleted as before. To answer that, nava_purge sees every workflow_ref
--- row, in the columns db/grants.yaml lists; workflow_ref_purge still lets it
--- delete only what closed more than 30 days ago. The subqueries are scalar, not
--- EXISTS, so that each is one index lookup and never a hashed full scan.
+-- nava_purge sees every workflow_ref row from here on, in the columns
+-- db/grants.yaml lists: the next migration's outbox policies ask it whether a
+-- run took its signal. workflow_ref_purge still lets it delete only what closed
+-- more than 30 days ago.
 --
 -- nava_worker gets UPDATE on every column but position_tracked, and SELECT on
 -- outbox.target_key and target_seq (db/grants.yaml). Its tenant policies cover
@@ -56,35 +54,11 @@ ALTER TABLE workflow_ref
     SET (fillfactor = 80);
 
 ALTER POLICY workflow_ref_purge_select ON workflow_ref USING (true);
-ALTER POLICY outbox_purge_select ON outbox
-    USING (dead_at < now() - interval '30 days'
-        OR (dispatched_at < now() - interval '7 days' AND CASE
-            WHEN kind = 'nava.interpreter.signal' AND starts_with(target_key, 'nava.interpreter:') THEN
-                COALESCE((SELECT w.closed_at IS NOT NULL OR outbox.target_seq <= w.signal_taken_seq
-                          FROM workflow_ref w
-                          WHERE w.tenant_id = outbox.tenant_id
-                            AND w.outbox_id = CASE WHEN outbox.target_key ~ '^nava\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-                                                   THEN substr(outbox.target_key, 18)::uuid END), false)
-            ELSE true END));
-ALTER POLICY outbox_purge ON outbox
-    USING (dead_at < now() - interval '30 days'
-        OR (dispatched_at < now() - interval '7 days' AND CASE
-            WHEN kind = 'nava.interpreter.signal' AND starts_with(target_key, 'nava.interpreter:') THEN
-                COALESCE((SELECT w.closed_at IS NOT NULL OR outbox.target_seq <= w.signal_taken_seq
-                          FROM workflow_ref w
-                          WHERE w.tenant_id = outbox.tenant_id
-                            AND w.outbox_id = CASE WHEN outbox.target_key ~ '^nava\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-                                                   THEN substr(outbox.target_key, 18)::uuid END), false)
-            ELSE true END));
 
 -- +goose Down
 
 SET LOCAL lock_timeout = '5s';
 
-ALTER POLICY outbox_purge ON outbox
-    USING (dispatched_at < now() - interval '7 days' OR dead_at < now() - interval '30 days');
-ALTER POLICY outbox_purge_select ON outbox
-    USING (dispatched_at < now() - interval '7 days' OR dead_at < now() - interval '30 days');
 ALTER POLICY workflow_ref_purge_select ON workflow_ref
     USING (closed_at < now() - interval '30 days');
 

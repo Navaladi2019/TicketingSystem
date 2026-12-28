@@ -25,7 +25,9 @@ import (
 // took it or closed (ADR-024 CI-13, the purge half).
 
 const (
-	positionMigration = "20261227190000_workflow_ref_position.sql"
+	positionMigration    = "20261227190000_workflow_ref_position.sql"
+	takenSignalMigration = "20261227190100_outbox_purge_taken_signals.sql"
+	positionVersion      = 20261227190000
 	// positionBefore is the version just before it.
 	positionBefore = 20261227120100
 )
@@ -108,8 +110,24 @@ func TestTICK1589PositionUpDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.DownTo(t.Context(), positionBefore); err != nil {
-		t.Fatalf("down: %v", err)
+	// Each file undoes only its own table, so that neither locks both.
+	purgePolicies := func() string {
+		return queryString(t, super, `SELECT string_agg(policyname || ' ' || (qual LIKE '%signal_taken_seq%' OR qual = 'true'), ',' ORDER BY policyname)
+			FROM pg_policies WHERE policyname IN ('outbox_purge', 'outbox_purge_select', 'workflow_ref_purge_select')`)
+	}
+	for _, c := range []struct {
+		to   int64
+		want string
+	}{
+		{positionVersion, "outbox_purge false,outbox_purge_select false,workflow_ref_purge_select true"},
+		{positionBefore, "outbox_purge false,outbox_purge_select false,workflow_ref_purge_select false"},
+	} {
+		if _, err := p.DownTo(t.Context(), c.to); err != nil {
+			t.Fatalf("down to %d: %v", c.to, err)
+		}
+		if got := purgePolicies(); got != c.want {
+			t.Errorf("new purge policies after down to %d: %s, want %s", c.to, got, c.want)
+		}
 	}
 	if _, err := migrateFS(t, m, before); err != nil {
 		t.Fatalf("the grants of before, after down: %v", err)
@@ -126,6 +144,20 @@ func TestTICK1589PositionUpDownUp(t *testing.T) {
 	applied("up again")
 	if got := publicSchema(t, super); !slices.Equal(got, upgraded) {
 		t.Errorf("schema after up again:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(upgraded, "\n"))
+	}
+}
+
+// A database that stopped between the two files has the column but still purges
+// signals by age alone. The policy check refuses it, and the next run finishes.
+func TestTICK1589StopBetweenTheMigrationsFailsTheCheck(t *testing.T) {
+	m := freshCluster(t)
+	_, err := migrateFS(t, m, migrationsThrough(t, positionMigration))
+	if err == nil || !strings.Contains(err.Error(), "2 problems") ||
+		!strings.Contains(err.Error(), "outbox_purge ") || !strings.Contains(err.Error(), "outbox_purge_select") {
+		t.Errorf("stopped before %s: %v, want the check to refuse both outbox purge policies and nothing else", takenSignalMigration, err)
+	}
+	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+		t.Errorf("the next run: %v", err)
 	}
 }
 

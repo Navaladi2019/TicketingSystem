@@ -230,7 +230,8 @@ only once purge sees no signal of its own. No index was added.
 - **`target_key LIKE 'nava.interpreter:%'`** repeats the predicate of the partial
   index. Without it the planner cannot use that index.
 - **A kept signal is looked at again by every batch,** because it stays in
-  `outbox_purge_dispatched`. Its number is bounded by the open runs.
+  `outbox_purge_dispatched`. One open run can hold several, and a signal with no
+  run or a malformed key stays for good (AR-TICK-1589-01).
 
 `TestT146PurgeStatementsUseTheirIndexes` checks these plans over 2,000 runs and
 fails on a Seq Scan, a hashed subplan, or a lookup without `tenant_id`. Nothing

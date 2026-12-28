@@ -287,9 +287,10 @@ type Exemption struct {
 	Role, Table, Command, Policy string
 }
 
-// Exemptions are the allow-listed policies that reach seeded rows. The purge
-// policies are not here: they reach only expired rows and the seed has none,
-// so a purge policy that stops testing expiry fails the suite.
+// Exemptions are the allow-listed policies that reach seeded rows. The one
+// purge policy here is workflow_ref_purge_select, which shows nava_purge every
+// run. The others reach only expired rows and the seed has none, so a purge
+// policy that stops testing expiry fails the suite.
 func Exemptions() []Exemption {
 	return []Exemption{
 		{"nava_relay", "public.outbox", "SELECT", "outbox_relay_select"},

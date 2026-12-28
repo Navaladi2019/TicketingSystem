@@ -132,7 +132,7 @@ func targetList() []target {
 			table: TableOutbox,
 			// A signal to an interpreter run goes only once the run took it
 			// or closed (TICK-1589). The rule is the outbox_purge policies'
-			// (20261227190000), repeated here so that the statement asks for
+			// (20261227190100), repeated here so that the statement asks for
 			// no more than they allow.
 			sql: `DELETE FROM outbox WHERE (tenant_id, id) IN (
 			        SELECT o.tenant_id, o.id FROM outbox o

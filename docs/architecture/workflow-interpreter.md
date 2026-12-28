@@ -92,7 +92,7 @@ sequenceDiagram
 ### Upgrade and rollback
 
 - **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
-- **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
+- **Rollback:** stop all new workers, then start the old ones; the columns can stay. The saved positions go stale, so clear them before you upgrade again: see [Upgrade and rollback of the position](#upgrade-and-rollback-of-the-position). Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
 
 ## The saved position (ADR-021, TICK-1589)
 
@@ -149,9 +149,29 @@ Only `walk_scheduled_at` and `walk_attempt` change, back or forward, and the run
 
 CI-11 (`internal/records/pipeline/position_integration_test.go`) covers all of this.
 
-### Upgrade order
+### Upgrade and rollback of the position
 
-Run the migrations, stop **all** old workers, then start any new service. An old worker does not save positions or taken signals, so a run it handled would look as if it still waited for a signal it already took.
+- **Upgrade:** run the migrations, stop **all** old workers, then start any new service. The outbox holds the work meanwhile. An old worker sends no `from_step_id`, so the fence would refuse a walk it scheduled. It also does not save positions or taken signals, so a run it handled would look as if it still waited for a signal it already took.
+- **Rollback:** stop all new workers, then start the old ones; the columns stay. Old workers neither save positions nor check the fence, so the saved position of every run they move goes stale, and `signal_taken_seq` stops growing (purge then keeps those signals longer; nothing is lost).
+- **Upgrading again after a rollback:** with the old workers stopped and before any new worker starts, clear the stale positions as `nava_migrator`. Otherwise the fence refuses every walk of a run that moved under the old workers, and the run fails with `position_refused`:
+
+  ```sql
+  BEGIN;
+  SET LOCAL lock_timeout = '5s';
+  ALTER TABLE workflow_ref NO FORCE ROW LEVEL SECURITY;
+  UPDATE workflow_ref
+     SET step_id = NULL, walk_step_id = NULL, walk_scheduled_at = NULL, walk_attempt = NULL,
+         position_tracked = false
+   WHERE closed_at IS NULL AND (step_id IS NOT NULL OR position_tracked);
+  ALTER TABLE workflow_ref FORCE ROW LEVEL SECURITY;
+  COMMIT;
+  ```
+
+  - **`NO FORCE`** is needed because the table forces row security on its owner too: without it the `UPDATE` changes 0 rows and gives no error. Nobody else sees more meanwhile, because the transaction holds the table's lock until row security is forced again.
+  - **`position_tracked`** goes to `false` because old workers take signals without recording them.
+  - The fence's first rule then accepts each run's next walk, which saves the position again. A run that waits at that moment gets a new `wait_until` from that walk; nothing reads it until moves exist. No late attempt can use the cleared row, because every new worker was stopped before the rollback.
+
+  `TestPosition_ClearedAfterARollback` (`internal/workerguard`) runs this block as it stands here.
 
 ## Ports
 

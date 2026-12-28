@@ -6,7 +6,7 @@ import (
 )
 
 // outboxPurgeable is the deparsed USING of outbox_purge and
-// outbox_purge_select since 20261227190000 (TICK-1589, ADR-021 "Keep signals
+// outbox_purge_select since 20261227190100 (TICK-1589, ADR-021 "Keep signals
 // until they are taken"): a dead row 30 days on, and a dispatched one 7 days
 // on, except that a signal to an interpreter run also waits until its run took
 // it or closed. A signal whose run is not found, or whose target_key does not
@@ -24,8 +24,9 @@ CASE
 END))`
 
 // signalTakenDue reports whether 20261227190000 has run, so the purge policies
-// it changes are due. They read workflow_ref.signal_taken_seq, so the column
-// cannot be dropped without them.
+// that it and 20261227190100 change are due. The outbox ones read
+// workflow_ref.signal_taken_seq, so the column cannot be dropped without them.
+// A database that stopped between the two fails the check, on purpose.
 func signalTakenDue(ctx context.Context, q Querier) (bool, error) {
 	cols, err := strs(ctx, q, `SELECT a.attname::text FROM pg_catalog.pg_attribute a
 		WHERE a.attrelid = pg_catalog.to_regclass('public.workflow_ref') AND a.attname = 'signal_taken_seq' AND NOT a.attisdropped`)

@@ -43,7 +43,7 @@ func TestCI9FixturesMakePathsFail(t *testing.T) {
 		{
 			name: "purge SELECT policy stops testing expiry", path: purgePath, table: "public.outbox",
 			apply: "ALTER POLICY outbox_purge_select ON outbox USING (true)",
-			// As 20261227190000 has it (TICK-1589).
+			// As 20261227190100 has it (TICK-1589).
 			undo: `ALTER POLICY outbox_purge_select ON outbox
     USING (dead_at < now() - interval '30 days'
         OR (dispatched_at < now() - interval '7 days' AND CASE

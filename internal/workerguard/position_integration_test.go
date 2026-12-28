@@ -11,7 +11,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +22,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
 
@@ -262,6 +267,99 @@ func TestPosition_ClosedRun(t *testing.T) {
 	gone := "t:" + tenantA.String() + ":" + outbox.InterpreterKind + ":" + uuid.NewString()
 	if app, ok := errors.AsType[*temporal.ApplicationError](w.save(ctx, gone, tenantA, uuid.New(), timerAt(nil, step, step, 10, 1))); !ok || app.Type() != ErrTypeWorkflowRef || !app.NonRetryable() {
 		t.Errorf("no row: want a non-retryable %s", ErrTypeWorkflowRef)
+	}
+}
+
+// rollbackSQL is the block of docs/architecture/workflow-interpreter.md that
+// clears the saved positions before a second upgrade.
+func rollbackSQL(t *testing.T) string {
+	t.Helper()
+	doc, err := os.ReadFile("../../docs/architecture/workflow-interpreter.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(doc), "### Upgrade and rollback of the position")
+	_, rest, ok2 := strings.Cut(rest, "```sql")
+	block, _, ok3 := strings.Cut(rest, "```")
+	if !ok || !ok2 || !ok3 {
+		t.Fatal("the document has no SQL block under \"Upgrade and rollback of the position\"")
+	}
+	return block
+}
+
+// After a rollback the saved positions are stale: old workers move runs without
+// saving. The documented SQL, run as nava_migrator, clears those of every open
+// run of every tenant, and the next walk of a run that moved is accepted.
+func TestPosition_ClearedAfterARollback(t *testing.T) {
+	conn, pool := migrated(t)
+	w := WaitTracker{Pool: pool}
+	type run struct {
+		tenant  uuid.UUID
+		id      string
+		ref     uuid.UUID
+		saved   uuid.UUID
+		stalled map[string]any
+	}
+	start := func(tenant uuid.UUID) run {
+		id, ref := seedRef(t, conn, tenant, outbox.InterpreterKind)
+		r := run{tenant: tenant, id: id, ref: ref, saved: uuid.New()}
+		mustExec(t, conn, "UPDATE workflow_ref SET position_tracked = true WHERE tenant_id = $1 AND outbox_id = $2", tenant, ref)
+		if err := w.save(ContextWithTenant(context.Background(), tenant), id, tenant, uuid.New(), timerAt(nil, r.saved, r.saved, 10, 1)); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	open := []run{start(tenantA), start(tenantB)}
+	closed := start(tenantA)
+	mustExec(t, conn, "UPDATE workflow_ref SET closed_at = now(), outcome = 'completed' WHERE tenant_id = $1 AND outbox_id = $2", closed.tenant, closed.ref)
+	for i := range open {
+		open[i].stalled = rowOf(t, conn, open[i].tenant, open[i].ref)
+	}
+	closed.stalled = rowOf(t, conn, closed.tenant, closed.ref)
+
+	// Meanwhile each open run moved from saved to moved under an old worker,
+	// which saved nothing. This is its next walk.
+	moved := uuid.New()
+	next := func(r run) error {
+		to := uuid.New()
+		return w.save(ContextWithTenant(context.Background(), r.tenant), r.id, r.tenant, uuid.New(), timerAt(&moved, to, to, 100, 1))
+	}
+	for _, r := range open {
+		if err := next(r); !errors.Is(err, ErrLateAttempt) {
+			t.Fatalf("before the clear: %v, want ErrLateAttempt; the test proves nothing", err)
+		}
+	}
+
+	m, err := grants.Parse(db.Grants())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := pgx.ConnectConfig(context.Background(), roleConfig(t, m.Owner(), m.PlatformDatabase))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close(context.Background()) })
+	mustExec(t, owner, rollbackSQL(t))
+
+	var enabled, forced bool
+	if err := conn.QueryRow(context.Background(), "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'workflow_ref'::regclass").Scan(&enabled, &forced); err != nil || !enabled || !forced {
+		t.Errorf("row security enabled %v, forced %v, %v; want both", enabled, forced, err)
+	}
+	for _, r := range open {
+		want := maps.Clone(r.stalled)
+		for _, k := range []string{"step_id", "walk_step_id", "walk_scheduled_at", "walk_attempt"} {
+			want[k] = nil
+		}
+		want["position_tracked"] = false
+		if got := rowOf(t, conn, r.tenant, r.ref); !reflect.DeepEqual(got, want) {
+			t.Errorf("open run of tenant %s\ngot  %v\nwant %v", r.tenant, got, want)
+		}
+		if err := next(r); err != nil {
+			t.Errorf("the next walk after the clear, tenant %s: %v", r.tenant, err)
+		}
+	}
+	if got := rowOf(t, conn, closed.tenant, closed.ref); !reflect.DeepEqual(got, closed.stalled) {
+		t.Errorf("the closed run changed\nfrom %v\nto   %v", closed.stalled, got)
 	}
 }
 
