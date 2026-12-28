@@ -1264,9 +1264,8 @@ runs in 2026-11), so that choice no longer holds.
   digest, so the Dockerfiles don't change and other bytes fail the build. The
   step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
   When both refuse, the error names both. Docker Hub isn't asked while ECR Public
-  answers. `make prebuilt-publish`, `make image` and the acceptance kits'
-  `fresh-stack.sh` still use the first source only: `docker compose build` can't
-  replace a `FROM` ref from the command line.
+  answers. The acceptance kits' `fresh-stack.sh` does the same (TICK-1890).
+  `make prebuilt-publish` and `make image` still use the first source only.
 - `make image-ci` always builds `nava-worker-interptest`, also with the real
   Dockerfiles, because `docker compose up --build` in the interpreter cases would
   ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
@@ -1289,8 +1288,9 @@ runs in 2026-11), so that choice no longer holds.
   fails a run. BuildKit comes from ECR Public first.
 
 - **Acceptance kits (TICK-1642).** `scripts/acceptance/fresh-stack.sh` does the same
-  three things, on a laptop too: it fetches the base images one at a time, runs
-  `docker compose build` under `retry-registry.sh`, and pulls the registry images
+  three things, on a laptop too: it fetches the base images one at a time, builds
+  with `docker buildx bake` under `retry-registry.sh`, with the second source
+  above (TICK-1890), and pulls the registry images
   with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
   refused its build on PRs #1472 and #1484 (run 51945798854).
 

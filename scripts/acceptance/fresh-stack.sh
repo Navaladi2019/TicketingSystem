@@ -9,7 +9,10 @@
 # A registry that refuses (429) or a network fault is retried, a build error is
 # not (TICK-1642): the base images are asked for one at a time before the
 # build, the build runs under retry-registry.sh, and the registry images
-# compose would pull at the start come through pull-stack-images.sh.
+# compose would pull at the start come through pull-stack-images.sh. A base
+# image its registry refuses is built from its next source in docs/pins.md, by
+# the same digest (base-sources.sh, TICK-1890). That takes a bake: docker
+# compose build can't replace a FROM ref from the command line.
 # docs/quality/ci-pipeline.md "Image pulls".
 #
 # Run from the repository root, with the tag exported so later docker compose
@@ -55,8 +58,12 @@ set --
 for f in ${COMPOSE_FILE:-compose.yaml}; do set -- "$@" -f "$f"; done
 unset IFS
 set +f
+BASE_SOURCES=$(mktemp)
+export BASE_SOURCES
+trap 'rm -f "$BASE_SOURCES"' EXIT
 sh scripts/ci/fetch-base-images.sh "$@" || stop "fetching the base images"
-sh scripts/ci/retry-registry.sh docker compose build || stop "docker compose build"
+sh scripts/ci/retry-registry.sh sh scripts/ci/base-sources.sh run docker buildx bake "$@" --load || stop "building the images"
+sh scripts/ci/base-sources.sh report
 sh scripts/ci/pull-stack-images.sh >/dev/null || stop "pulling the registry images"
 docker compose down -v
 docker compose up -d --wait --no-build
