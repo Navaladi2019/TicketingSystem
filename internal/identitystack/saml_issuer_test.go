@@ -27,6 +27,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,12 @@ func (s samlSigner) response(t *testing.T, req samlAuthnRequest, issuer, email s
 		base64.StdEncoding.EncodeToString(sig) + `</ds:SignatureValue></ds:Signature>` + tail
 }
 
+// scripts are the page parts that are no text for a reader.
+var scripts = regexp.MustCompile(`(?s)<(script|style)\b.*?</(script|style)>`)
+
+// profileForm is the action of Keycloak's "Update Account Information" page.
+var profileForm = regexp.MustCompile(`<form[^>]*id="kc-(?:idp-review|update)-profile-form"[^>]*action="([^"]+)"`)
+
 // samlOutcome is what one browser got: the code's token when it signed in, else
 // the text of the last page; session says whether Keycloak keeps a signed-in
 // session for that browser.
@@ -172,8 +179,16 @@ func samlSignIn(t *testing.T, idpAlias string, s samlSigner, issuer, email strin
 	post, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, ar.ACS, strings.NewReader(form.Encode()))
 	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	_, body := do(t, c, post)
+	// The answer carries no names, and no mapper reads any, so Keycloak asks a
+	// new person for them once.
+	if m := profileForm.FindSubmatch(body); stopped == nil && m != nil && bytes.Contains(body, []byte(`name="firstName"`)) {
+		names := url.Values{"email": {email}, "firstName": {"Test"}, "lastName": {"Person"}}
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, html.UnescapeString(string(m[1])), strings.NewReader(names.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		_, body = do(t, c, req)
+	}
 
-	out := samlOutcome{page: strings.Join(strings.Fields(html.UnescapeString(pageText.ReplaceAllString(string(body), " "))), " ")}
+	out := samlOutcome{page: strings.Join(strings.Fields(html.UnescapeString(pageText.ReplaceAllString(scripts.ReplaceAllString(string(body), " "), " "))), " ")}
 	if stopped != nil && stopped.Query().Get("code") != "" {
 		out.token = inNetToken(t, c, url.Values{
 			"grant_type": {"authorization_code"}, "client_id": {"nava-web"}, "redirect_uri": {webCB},

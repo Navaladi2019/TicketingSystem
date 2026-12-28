@@ -1198,7 +1198,7 @@ var (
 	oidcConfigKeys = toSet("clientId", "clientSecret", "clientAuthMethod", "authorizationUrl", "tokenUrl", "logoutUrl",
 		"userInfoUrl", "issuer", "jwksUrl", "useJwksUrl", "validateSignature", "defaultScope", "syncMode", "pkceEnabled",
 		"pkceMethod", "uiLocales", "prompt", "loginHint", "disableUserInfo", "metadataDescriptorUrl", "allowedClockSkew")
-	samlConfigKeys = toSet("entityId", "singleSignOnServiceUrl", "singleLogoutServiceUrl", "nameIDPolicyFormat", "principalType",
+	samlConfigKeys = toSet("entityId", "idpEntityId", "singleSignOnServiceUrl", "singleLogoutServiceUrl", "nameIDPolicyFormat", "principalType",
 		"principalAttribute", "signingCertificate", "validateSignature", "wantAssertionsSigned", "wantAssertionsEncrypted",
 		"wantAuthnRequestsSigned", "postBindingResponse", "postBindingAuthnRequest", "postBindingLogout", "forceAuthn",
 		"signatureAlgorithm", "allowCreate", "syncMode", "metadataDescriptorUrl")
