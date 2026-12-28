@@ -8,6 +8,8 @@ The **staff sign-in server** is the customer's own login system, through which i
 
 ## When
 
+**Start only when the setup is finished** and the tenant is `active` (or `suspended`, when you repeat the check of a live customer). If `nava-operator tenant list --state provisioning` lists it, [finish or cancel the setup](onboarding.md#cancel-a-failed-setup) first: whoever holds its key can repeat an unfinished setup, and that makes its first administrator an administrator again, even after you removed them.
+
 | Case | Do the check |
 |---|---|
 | New customer | When our setup work ends, **before its first real ticket** |
@@ -17,9 +19,27 @@ The **staff sign-in server** is the customer's own login system, through which i
 
 ## Who
 
-- **An operator who did not set the customer up** asks and compares.
-- **Our records don't name the operator who did.** The tenant's log (`nava-operator tenant history <tenant id>`, or `GET /api/v1/operator/tenants/{tenant}/audit`) shows the actor `onboarding` for the setup. It names an operator (`operator:<id>`) only for later changes, such as a suspension. So take the name from the issue the setup was ordered on, and have the Technical Lead confirm it. If nobody can show who did the setup, or only one operator is left, **the Technical Lead names someone who had no operator access when the customer was set up.**
+- **Another person than the one who set the customer up** asks and compares. Another account of the same person won't do.
+- **The Technical Lead names that person,** and only after [proving who did the setup](#who-set-the-customer-up).
 - **We ask the customer's administrator, in writing, through a contact we had before the setup,** such as the one in the contract. Never use an address taken from the platform: it may be the one that was planted.
+
+### Who set the customer up
+
+The tenant's log doesn't say: it shows the actor `onboarding` for the setup. A name on an issue is only a claim. But the tenant id is computed from the operator's id and the setup's `Idempotency-Key`, so only the right pair gives it.
+
+**The Technical Lead** does this, before naming anyone:
+
+1. Take the operator id and the `Idempotency-Key` from the setup's issue, and compute the tenant id:
+
+   ```sh
+   python3 -c 'import sys,uuid; print(uuid.uuid5(uuid.UUID("6f1b7c1e-3c52-5d0a-9a53-0e2b6d7a4f10"), sys.argv[1]+"\0"+sys.argv[2]))' '<operator id>' '<idempotency key>'
+   ```
+
+   It must print exactly this customer's tenant id.
+2. **Look up in Keycloak whose id it is. Don't take the name from the issue:** someone could write a colleague's name beside their own id. In the admin console, realm `nava-operators`: **Users** > search for `id:<operator id>`. For a customer set up before the operators [moved to that realm](operators-realm.md), look in the realm `nava`.
+3. Ask that person to confirm on the issue, from their own account, that they did the setup. The id proves which account was used, not who sat at it.
+
+**Nobody has shown who did it** if the key or the id is missing, the tenant id differs, the account is gone, or the person says it wasn't them. Then, or if only one operator is left, **the Technical Lead names someone who had no operator access when the customer was set up.**
 
 ## The steps, in this order
 
@@ -37,7 +57,7 @@ Send this message. **It contains none of our values, and nobody may add them,** 
 > 2. **Email domains** of the people who sign in.
 > 3. **Your login system:**
 >    - If it uses OpenID Connect: the issuer address and the client ID it has for our ticket system. If your system has a sign-out address for us, send that too.
->    - If it uses SAML: its metadata file, the identifier (entity ID or audience) it has for our ticket system, and the attribute by which it tells us who a person is.
+>    - If it uses SAML: its metadata file, the address where you publish that file (or "we don't publish it"), the identifier (entity ID or audience) it has for our ticket system, and the attribute by which it tells us who a person is.
 > 4. **Your own websites** that show our ticket pages, and **companies** whose people may sign in to your support page: the ones you asked us to connect.
 > 5. **Apps** that you installed, and which of your administrators made each key. \<Leave this point out until S91 is installed.\>
 >
@@ -88,9 +108,9 @@ WHERE t.id = :'tenant_id'::uuid
 ORDER BY i.email;
 ```
 
-One row with an empty `email` means that there is none. **No row at all** means a wrong tenant id. Expired invitations count too, because repeating an unfinished setup renews them.
+**`state` must be `active`,** or `suspended` when you repeat the check. If it is `provisioning`, stop: see [When](#when). One row with an empty `email` means that there is no invitation. **No row at all** means a wrong tenant id. Expired invitations count too.
 
-**Close each one the customer didn't name.** Set the address, then run the first block. Its tag must be exactly `UPDATE 1`; only then run `COMMIT`, otherwise `ROLLBACK`.
+**Close each one the customer didn't name.** Set the address, then run the first block. Its tag must be exactly `UPDATE 1`; only then run `COMMIT`, otherwise `ROLLBACK`. `UPDATE 0` can mean that the person has just signed in with it; the second reading below then shows them as an administrator.
 
 ```sql
 \set email 'someone@example.com'
@@ -103,9 +123,9 @@ WHERE tenant_id = :'tenant_id'::uuid AND email = :'email' AND consumed_at IS NUL
 COMMIT;
 ```
 
-This marks the invitation as used, so it can't be used or renewed any more. Don't delete the row: repeating an unfinished setup would create it again. Write in the record that you closed it by hand, because the database doesn't say so.
+This marks the invitation as used. **Because the setup is finished,** nothing can use or renew it any more. Don't delete the row, so that the invitation stays on record. Write in the record that you closed it by hand, because the database doesn't say so.
 
-**Run both readings again.** Go on only when every administrator and every invitation left is one the customer named.
+**Always run both readings again,** even if you removed nothing. Go on only when every administrator and every invitation left is one the customer named.
 
 ### 3. Read what Keycloak has now
 
@@ -142,8 +162,9 @@ If the issuer ends in `/`, don't add a second one. If this fails, ask the custom
 |---|---|
 | **`singleSignOnServiceUrl`** | the `Location` of a `SingleSignOnService` |
 | **every `signingCertificate`** | the fingerprint of a signing certificate, see below. One too many is a finding |
+| **`idpEntityId`** | the `entityID` of the `EntityDescriptor` in the file. **Never accepted empty:** Keycloak then doesn't check who issued a sign-in, and if the customer's provider signs for several of its customers with one key, people of another one could get in |
 | `singleLogoutServiceUrl` | the `Location` of a `SingleLogoutService` |
-| `metadataDescriptorUrl` | the address where the customer publishes this file |
+| `metadataDescriptorUrl` | the address the customer sent. Empty only if it doesn't publish the file |
 | `entityId` | **the identifier the customer's system has for us,** as the customer sent it. In Keycloak this is our own name, not the `entityID` in the customer's file |
 | `principalType`, `principalAttribute` | the attribute the customer named. Both empty = the `NameID` |
 
@@ -163,7 +184,13 @@ It prints them in the file's order. Only those in a `KeyDescriptor` with `use="s
 - **The first administrator's address and unused invitations:** only people the customer named (step 2).
 - **`Other settings`:** `validateSignature` is `"true"`, `syncMode` is `"IMPORT"` and, for OpenID Connect, `useJwksUrl` is `"true"`. Setup always writes these. Ask Security about any setting you can't explain.
 
-**An empty setting is a finding.** It may stay empty only if the customer's own system has no value for it either, and the record says so. **A missing `issuer` is never accepted.**
+**An empty setting is a finding,** also when nobody did anything wrong: setup accepts a customer without some of them.
+
+| Empty setting | Do |
+|---|---|
+| The customer's system has a value for it | Fill it in as in [Correcting a wrong sign-in server](#correcting-a-wrong-sign-in-server), then repeat the whole check. **Only then has the customer passed** |
+| The customer's system has no value for it either | It may stay empty. Say so in the record |
+| `issuer` (OpenID Connect) or `idpEntityId` (SAML) | Never accepted. Setup can't store `idpEntityId` yet, so **every SAML customer has this finding** until a person has entered it |
 
 ### 5. The customer's other points
 
@@ -201,9 +228,12 @@ Copy the lines for the customer's type. `Result` is `match`, `finding`, or `empt
 
 ```markdown
 **Handover check:** <customer>, tenant <tenant id>
-**Set up by:** <operator>, shown by <issue, or the Technical Lead's confirmation>
+**Set up by:** operator id <id>, key <idempotency key>. Computed tenant id: <the same / different / no key>
+**Whose id it is:** <user name in Keycloak, and the realm>, confirmed by that person in <link to their comment>. Or: not shown, because <reason>
+**Checked by, and the person who compares named by:** <Technical Lead> / <date>
 **Asked by / on / through:** <operator> / <date> / <contact, and where we had it from>
-**Compared by / on:** <operator who did not do the setup> / <date and time>
+**Compared by / on:** <the person named above> / <date and time>
+**State of the tenant:** <active / suspended>
 **Fingerprint of the settings:** <last line of the tool's output>
 
 | Setting or point | The customer's value | In Keycloak | Result |
@@ -224,6 +254,7 @@ Copy the lines for the customer's type. `Result` is `match`, `finding`, or `empt
 | OpenID Connect: clientId | | | |
 | SAML: singleSignOnServiceUrl | | | |
 | SAML: signingCertificate, one line for each | | | |
+| SAML: idpEntityId | | | |
 | SAML: singleLogoutServiceUrl | | | |
 | SAML: metadataDescriptorUrl | | | |
 | SAML: entityId | | | |
@@ -241,14 +272,15 @@ Attach the tool's whole output.
 
 ## Correcting a wrong sign-in server
 
-None of our services can change it for a live customer, so a person does it in Keycloak.
+Also for filling in an empty setting. None of our services can change the settings after the setup, so a person does it in Keycloak.
 
 **1. Suspend the customer,** if it is live: `nava-operator tenant suspend <tenant id> --reason security --reference <issue>`.
 
 **2. Enter the customer's values.** Someone who holds Keycloak's own administrator sign-in, and who **did not set the customer up,** does this. In the admin console, realm `nava`: **Identity providers** > `idp-<tenant id>` > **Settings**, then **Save**.
 
-- **The customer makes a new client secret first.** Keycloak asks for the secret again when the token address or the client ID changes, and it sent the old one to the wrong server. Take the new one through a channel meant for secrets, never by email or in an issue.
-- If the console shows no field for `metadataDescriptorUrl`, set it with this in place of `<commands>` in the block below: `kc update "identity-provider/instances/idp-$1" -s "config.metadataDescriptorUrl=$2"`, and add the address after the tenant id.
+- **If `tokenUrl` was wrong, the customer makes a new client secret first:** Keycloak sent the old one to the wrong server.
+- Keycloak asks for the client secret again when `tokenUrl` or `clientId` changes, and not when you only fill in empty settings. Take a secret from the customer through a channel meant for secrets, never by email or in an issue.
+- If the console shows no field for a setting, `idpEntityId` or `metadataDescriptorUrl` for example, put this in place of `<commands>` in the block below: `kc update "identity-provider/instances/idp-$1" -s "config.$2=$3"`. After the tenant id, add the setting's name and its value, each in single quotes.
 
 **3. End all sessions of the customer's accounts, and look for accounts that aren't right.** The same person does this. Run this block once with each of the two commands below in place of `<commands>`:
 

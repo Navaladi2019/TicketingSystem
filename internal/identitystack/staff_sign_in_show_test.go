@@ -198,13 +198,27 @@ func TestShowStaffSignInSAML(t *testing.T) {
 		t.Errorf("first line = %q, want %q", lines[0], want)
 	}
 	wantSection(t, lines, mustMatchHeading,
-		`entityId = "https://login.example/saml"`, `metadataDescriptorUrl = (empty)`, `principalAttribute = (empty)`, `principalType = (empty)`,
+		`entityId = "https://login.example/saml"`, `idpEntityId = (empty)`, `metadataDescriptorUrl = (empty)`, `principalAttribute = (empty)`, `principalType = (empty)`,
 		`signingCertificate 1 = SHA-256 `+oneSum, `signingCertificate 2 = SHA-256 `+twoSum,
 		`singleLogoutServiceUrl = (empty)`, `singleSignOnServiceUrl = "https://login.example/sso"`)
 	wantSection(t, lines, otherHeading, `validateSignature = "true"`)
 	if all := strings.Join(lines, "\n"); strings.Contains(all, one) || strings.Contains(all, two) {
 		t.Errorf("a certificate's text is in the output:\n%s", all)
 	}
+	fingerprintOf(t, realm, tenant, lines)
+
+	// Without idpEntityId Keycloak doesn't check who issued a SAML answer, so
+	// it must be compared, never listed under the other settings.
+	tenant = staffSignInTenant(t, realm, "saml", map[string]string{
+		"entityId": "https://login.example/saml", "idpEntityId": "https://idp.customer.example/metadata",
+		"singleSignOnServiceUrl": "https://login.example/sso", "signingCertificate": one, "validateSignature": "true",
+	})
+	lines = showSignIn(t, realm, tenant)
+	wantSection(t, lines, mustMatchHeading,
+		`entityId = "https://login.example/saml"`, `idpEntityId = "https://idp.customer.example/metadata"`,
+		`metadataDescriptorUrl = (empty)`, `principalAttribute = (empty)`, `principalType = (empty)`, `signingCertificate 1 = SHA-256 `+oneSum,
+		`singleLogoutServiceUrl = (empty)`, `singleSignOnServiceUrl = "https://login.example/sso"`)
+	wantSection(t, lines, otherHeading, `validateSignature = "true"`)
 	fingerprintOf(t, realm, tenant, lines)
 }
 

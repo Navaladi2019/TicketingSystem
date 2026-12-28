@@ -13,7 +13,9 @@ import (
 // settings (ADR-007-A3 A3-11, ADR-016-A1 A1-10): the lower-case hex SHA-256 of
 // the canonical JSON of the provider's config without clientSecret. It takes
 // the config as Keycloak's admin API returns it: nothing is added, trimmed or
-// left out, and an empty value is not the same as a missing one.
+// left out, and an empty value is not the same as a missing one. Refuse a null
+// value before calling it, as the tool does: encoding/json decodes it into this
+// map as an empty text, which would give a fingerprint of other settings.
 //
 // The canonical JSON is RFC 8785 (JCS) for an object of strings, in UTF-8:
 //   - no white space; keys sorted by their UTF-16 code units;

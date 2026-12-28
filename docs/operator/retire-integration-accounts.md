@@ -59,12 +59,23 @@ docker compose stop nava-onboard
 
 ## 3. Migrate, then start the new release
 
+**Get the new release and build its images first.** The migration is inside the image `nava/nava-db`, and `docker compose run` doesn't rebuild an image that exists. With an old one, everything below would exit 0 and retire nothing.
+
 ```sh
-docker compose run --rm migrate
-docker compose up -d nava-onboard
+git fetch --tags origin && git checkout <the new release>
+docker compose build
 ```
 
-The migration retires every account in one transaction: all of it happens, or nothing. **Success:** both commands exit 0. If the migration stops with `lock timeout`, nothing was changed: run it again. For any other error, leave `nava-onboard` stopped and tell the Technical Lead.
+Then migrate, and start **every** service of the new release:
+
+```sh
+docker compose run --rm migrate
+docker compose up -d
+```
+
+If your installation starts with extra `-f` files, a `--profile` or `NAVA_IMAGE_TAG`, use the same ones in every command of this page. If you pull images instead of building them, pull all of them before the migration.
+
+The migration retires every account in one transaction: all of it happens, or nothing. **Success:** all four commands exit 0. **If one fails, don't run the next.** If the migration stops with `lock timeout`, nothing was changed: run it again. For any other error, leave `nava-onboard` stopped and tell the Technical Lead.
 
 ## 4. Check that they are retired
 
@@ -91,6 +102,8 @@ An old password stops working at the next request: the program gets 403 `client_
 SELECT tenant_id, id FROM principals WHERE kind = 'integration' AND deleted_at IS NULL;
 ```
 
+If a real customer had an account enabled, send the [message after the upgrade](#after-the-upgrade) now, before step 5.
+
 ## 5. Delete the accounts in Keycloak
 
 Only after step 4. List what is left:
@@ -116,8 +129,6 @@ Run the command of step 5 again. **Success:** it prints `realm-upgrade: no integ
 |---|---|
 | `integration client "<id>"`, exit 1 | Still there: repeat step 5 for it |
 | `FAILED:` and any other reason, exit 1 | Something couldn't be read, for example because of a wrong password. **That is never a pass.** Correct it and run the check again |
-
-If a real customer had an account enabled, send the [message after the upgrade](#after-the-upgrade) now.
 
 ## Notice to a customer
 
