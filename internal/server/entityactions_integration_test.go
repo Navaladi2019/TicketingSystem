@@ -242,7 +242,7 @@ func TestPutActionsOrderOfAnswers(t *testing.T) {
 	if again := e.putActions(t, "k1", `W/"0"`, emptyDoc); again.Code != http.StatusOK || again.Body.String() != first.Body.String() || again.Header().Get("ETag") != `W/"1"` {
 		t.Errorf("replay = %d %q: %s, want the first answer", again.Code, again.Header().Get("ETag"), again.Body)
 	}
-	wantProblem(t, e.putActions(t, "k1", `W/"0"`, emptyDoc+" "), http.StatusConflict, problem.IdempotencyKeyReuse)
+	wantProblem(t, e.putActions(t, "k1", `W/"0"`, criteriaDoc(`{"field":{"path":"/note","op":"eq","value":"x"}}`)), http.StatusConflict, problem.IdempotencyKeyReuse)
 
 	for _, tc := range []struct {
 		name, token, key, ifMatch, body string
@@ -326,10 +326,10 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 		{"duplicate key", `{"format":"nava.actions/v1","actions":{},"actions":{}}`, "/actions duplicate_key"},
 		{"NUL", edit("note", `"a\u0000"`), set + "/value nul_character"},
 		{"half a surrogate pair", edit("note", `"\ud800"`), set + "/value invalid"},
-		{"rule sets", `{"format":"nava.actions/v1","actions":{},"rule_sets":{"r":{}}}`, "/rule_sets/r not_available"},
+		{"rule sets", `{"format":"nava.actions/v1","actions":{},"rule_sets":{"r":{}}}`, "/rule_sets not_available"},
 		{"link", actionsDoc(`"params":` + noInputs + `,"edits":[],"side_effects":[{"link":{}}]`), "/actions/a/side_effects/0/link not_available"},
-		{"finished_states", `{"format":"nava.actions/v1","actions":{},"finished_states":["closed"]}`, "/finished_states/0 not_available"},
-		{"paused_states", `{"format":"nava.actions/v1","actions":{},"paused_states":["new"]}`, "/paused_states/0 not_available"},
+		{"finished_states", `{"format":"nava.actions/v1","actions":{},"finished_states":["closed"]}`, "/finished_states not_available"},
+		{"paused_states", `{"format":"nava.actions/v1","actions":{},"paused_states":["new"]}`, "/paused_states not_available"},
 		{"open_states", `{"format":"nava.actions/v1","actions":{},"open_states":["new"]}`, "/open_states unknown_member"},
 		{"an empty object", `{}`, "/actions required"},
 		{"state input, a real state", state("to", "eq", `"closed"`), ""},
@@ -450,7 +450,9 @@ func TestPutActionsLimits(t *testing.T) {
 	}
 	const leaf = `{"field":{"path":"/note","op":"eq","value":"x"}}`
 	leaves := func(n int) string { return `{"all":[` + list(n, func(int) string { return leaf }) + `]}` }
-	plain := func(members string) string { return actionsDoc(members + `"params":` + noInputs + `,"edits":` + setNote) }
+	plain := func(members string) string {
+		return actionsDoc(members + `"params":` + noInputs + `,"edits":` + setNote)
+	}
 	set := func(field, value string) string {
 		return actionsDoc(`"params":` + noInputs + `,"edits":[{"set":{"field":"` + field + `","value":` + value + `}}]`)
 	}
@@ -491,7 +493,9 @@ func TestPutActionsLimits(t *testing.T) {
 				return leaf
 			}) + `]}`)
 		}, " invalid"},
-		{"levels", 8, func(n int) string { return criteriaDoc(strings.Repeat(`{"not":`, n-1) + leaf + strings.Repeat(`}`, n-1)) }, " invalid"},
+		{"levels", 8, func(n int) string {
+			return criteriaDoc(strings.Repeat(`{"not":`, n-1) + leaf + strings.Repeat(`}`, n-1))
+		}, " invalid"},
 		{"values of in", 100, func(n int) string {
 			return criteriaDoc(`{"field":{"path":"/note","op":"in","value":[` + list(n, func(i int) string { return fmt.Sprintf(`"v%d"`, i) }) + `]}}`)
 		}, "/actions/a/criteria/field/value invalid"},
@@ -501,12 +505,12 @@ func TestPutActionsLimits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ifMatch := fmt.Sprintf(`W/"%d"`, version)
-			rec := e.putActions(t, "over-"+tc.name, ifMatch, tc.doc(tc.limit+1))
+			rec := e.putActions(t, fmt.Sprintf("over-%d", version), ifMatch, tc.doc(tc.limit+1))
 			wantProblem(t, rec, http.StatusUnprocessableEntity, problem.InvalidActions)
 			if got := pointerRules(t, rec); !slices.ContainsFunc(got, func(s string) bool { return strings.HasSuffix(s, tc.want) }) {
 				t.Errorf("one over: %v, want %q", got, tc.want)
 			}
-			if b := decodeOK[publishedBody](t, e.putActions(t, "at-"+tc.name, ifMatch, tc.doc(tc.limit))); b.Version != version+1 {
+			if b := decodeOK[publishedBody](t, e.putActions(t, fmt.Sprintf("at-%d", version), ifMatch, tc.doc(tc.limit))); b.Version != version+1 {
 				t.Errorf("version %d, want %d", b.Version, version+1)
 			}
 			version++
@@ -629,16 +633,16 @@ func (e *etEnv) putInBackground(t *testing.T, path, key, ifMatch string) <-chan 
 func TestTwoPublishesOfActionsAtOnce(t *testing.T) {
 	e := newActionsEnv(t)
 	for _, tc := range []struct {
-		name, second, ifMatch string
-		want                  []int
+		name, key, second, ifMatch string
+		want                       []int
 	}{
-		{"different types", "/api/v1/entity-types/lamp/actions", `W/"0"`, []int{200, 200}},
-		{"the same type", actionsPath, `W/"1"`, []int{200, 412}},
+		{"different types", "different", "/api/v1/entity-types/lamp/actions", `W/"0"`, []int{200, 200}},
+		{"the same type", "same", actionsPath, `W/"1"`, []int{200, 412}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			release := e.holdActions(t)
-			one := e.putInBackground(t, actionsPath, tc.name+" 1", tc.ifMatch)
-			two := e.putInBackground(t, tc.second, tc.name+" 2", tc.ifMatch)
+			one := e.putInBackground(t, actionsPath, tc.key+"-1", tc.ifMatch)
+			two := e.putInBackground(t, tc.second, tc.key+"-2", tc.ifMatch)
 			e.waitForLockWaits(t, 2)
 			release()
 			a, b := <-one, <-two

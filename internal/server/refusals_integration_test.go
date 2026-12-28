@@ -27,7 +27,7 @@ type refusalOp struct {
 	id, method, path, body string
 	write                  bool
 	ifMatch                string // of a PUT; "" is W/"1", the one ACL version the test ACL published
-	want                   int // status once the request is allowed
+	want                   int    // status once the request is allowed
 }
 
 // refusalOps returns every tenant operation of the bundle against tenant A's
