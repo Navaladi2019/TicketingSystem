@@ -1,7 +1,7 @@
 // Admin / Workflow builder / Outline (Stitch 33952fc42f3b4a5ea47d17d4e91a5cca, Outline step menu): everything the canvas
 // does, by keyboard (ADR-024 D3). Nested lists of buttons rather than role="tree", which may not hold buttons.
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@nava/ui"
-import { ArrowRightIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react"
+import { ArrowRightIcon, CircleAlertIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react"
 
 import type { DraftTranslate } from "../i18n"
 import { findStep, isSequential, outline, type OutlineItem, type Ref, type WorkflowBody } from "./model"
@@ -13,6 +13,8 @@ export interface ViewProps {
   labels: Record<string, string>
   trigger: string
   types: string[]
+  /** What the last check found, by step key. */
+  problems: Record<string, string>
   /** The selected step, "" for the trigger, null for none. */
   selected: string | null
   onSelect(key: string | null): void
@@ -21,7 +23,7 @@ export interface ViewProps {
 
 const card = "flex min-h-14 w-full items-center gap-3 rounded-lg border bg-card px-4 py-2 text-left aria-[current=true]:bg-accent aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
 
-export function WorkflowOutline({ t, body, labels, trigger, types, selected, onSelect, onAdd, onRemove }: ViewProps & { onRemove(key: string): void }) {
+export function WorkflowOutline({ t, body, labels, trigger, types, problems, selected, onSelect, onAdd, onRemove }: ViewProps & { onRemove(key: string): void }) {
   const tree = outline(body)
 
   const addHere = (ref: Ref, text: string) => (
@@ -59,11 +61,12 @@ export function WorkflowOutline({ t, body, labels, trigger, types, selected, onS
     return (
       <li key={node.key} className="grid gap-2">
         <div className="relative">
-          <button type="button" className={`${card} pr-16`} data-step-key={node.key} aria-current={selected === node.key} onClick={() => onSelect(node.key)}>
+          <button type="button" className={`${card} pr-16 ${problems[node.key] ? "border-2 border-destructive" : ""}`} data-step-key={node.key} aria-current={selected === node.key} onClick={() => onSelect(node.key)}>
             <StepIcon type={step.type} />
             <span className="flex flex-col">
               <span className="font-medium">{name}</span>
               <span className="text-xs text-muted-foreground">{typeName(t, step.type)}</span>
+              <StepProblem text={problems[node.key]} />
             </span>
           </button>
           <span className="absolute top-1/2 right-2 flex -translate-y-1/2">
@@ -100,6 +103,17 @@ export function WorkflowOutline({ t, body, labels, trigger, types, selected, onS
         </section>
       ) : null}
     </div>
+  )
+}
+
+/** The mark of a step with a problem: an icon and words, not only the red border. */
+export function StepProblem({ text, clamp }: { text: string | undefined; clamp?: boolean }) {
+  if (!text) return null
+  return (
+    <span className="flex items-start gap-1 text-xs text-destructive">
+      <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className={clamp ? "line-clamp-2" : undefined}>{text}</span>
+    </span>
   )
 }
 

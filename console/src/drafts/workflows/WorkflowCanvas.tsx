@@ -9,7 +9,7 @@ import { PlusIcon, ZapIcon } from "lucide-react"
 
 import { allowedTargets, findStep, targetOf, waysOut, type Ref } from "./model"
 import { AddStepMenu, lineName, StepIcon, stepName, typeName, wayName } from "./parts"
-import type { ViewProps } from "./WorkflowOutline"
+import { StepProblem, type ViewProps } from "./WorkflowOutline"
 
 export interface CanvasHandle {
   zoomIn(): void
@@ -18,6 +18,8 @@ export interface CanvasHandle {
 }
 
 const STEP = { width: 240, height: 72 }
+/** A step with a problem has room for it below. */
+const MARKED = { width: 240, height: 112 }
 /** A way out that leads nowhere yet: the "+" at the end of its line. */
 const OPEN = { width: 180, height: 44 }
 const TRIGGER = "trigger"
@@ -58,8 +60,9 @@ function AddButton({ refTo, text }: { refTo: Ref; text?: string }) {
 }
 
 function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
-  const { t, body, labels, trigger, selected, onSelect } = useShared()
+  const { t, body, labels, trigger, selected, onSelect, problems } = useShared()
   const step = data.key === "" ? undefined : findStep(body, data.key)
+  const problem = step ? problems[step.key] : undefined
   const ways = data.key === "" ? ["start"] : step ? waysOut(step).map((w) => w.id) : []
   return (
     <>
@@ -69,13 +72,14 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
         data-step-key={data.key}
         aria-current={selected === data.key}
         onClick={() => onSelect(data.key)}
-        style={{ width: STEP.width, height: STEP.height }}
-        className="nodrag flex items-center gap-3 overflow-hidden rounded-lg border bg-card px-4 text-left aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
+        style={problem ? MARKED : STEP}
+        className={`nodrag flex items-center gap-3 overflow-hidden rounded-lg border bg-card px-4 text-left aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary ${problem ? "border-2 border-destructive" : ""}`}
       >
         {step ? <StepIcon type={step.type} /> : <ZapIcon aria-hidden="true" className="size-4 shrink-0" />}
         <span className="flex min-w-0 flex-col">
           <span className="line-clamp-2 text-sm font-medium">{step ? stepName(labels, step.key) : trigger}</span>
           <span className="text-xs text-muted-foreground">{step ? typeName(t, step.type) : t("drafts.wf.trigger.starts")}</span>
+          <StepProblem text={problem} clamp />
         </span>
       </button>
       {ways.map((way, i) => (
@@ -114,7 +118,7 @@ function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: E
 const nodeTypes = { step: StepNode, open: OpenNode }
 const edgeTypes = { line: LineEdge }
 
-function graph({ t, body }: ViewProps): { nodes: Node[]; edges: Edge[] } {
+function graph({ t, body, problems }: ViewProps): { nodes: Node[]; edges: Edge[] } {
   const nodes: Node[] = []
   const edges: Edge[] = []
   const g = new dagre.graphlib.Graph({ multigraph: true })
@@ -125,7 +129,7 @@ function graph({ t, body }: ViewProps): { nodes: Node[]; edges: Edge[] } {
     nodes.push({ id, position: { x: 0, y: 0 }, ...size, style: { pointerEvents: "all" }, ...node })
   }
   add(TRIGGER, STEP, { type: "step", data: { key: "" } })
-  for (const s of body.steps) add(`step:${s.key}`, STEP, { type: "step", data: { key: s.key } })
+  for (const s of body.steps) add(`step:${s.key}`, problems[s.key] ? MARKED : STEP, { type: "step", data: { key: s.key } })
   const line = (source: string, ref: Ref) => {
     const to = targetOf(body, ref)
     const open = !to || !findStep(body, to)
@@ -169,7 +173,7 @@ function shift(from: number, size: number, view: number): number {
 const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
   const flow = useReactFlow()
   React.useImperativeHandle(ref, () => ({ zoomIn: () => void flow.zoomIn(), zoomOut: () => void flow.zoomOut(), fit: () => void flow.fitView(FIT) }), [flow])
-  const { nodes, edges } = React.useMemo(() => graph(props), [props.t, props.body])
+  const { nodes, edges } = React.useMemo(() => graph(props), [props.t, props.body, JSON.stringify(props.problems)])
   const width = useViewportStore((state) => state.width)
   const height = useViewportStore((state) => state.height)
   // Opens at 100% with the start centred near the top, however large the diagram is.

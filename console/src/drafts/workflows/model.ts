@@ -43,23 +43,51 @@ export interface WayOut {
 
 /**
  * A number that JavaScript would write differently (9007199254740993, 1e400, 1.0) is held as a marked string and
- * written back as it was read. So a step form must not take such a value for text. The mark is U+0000, which the
- * server's jsonb cannot store, so no saved string starts with it.
+ * written back as it was read, so a screen takes it for a number (literalText, literalNumber). The mark starts with
+ * U+0000. A saved text can start with U+0000 too, because the server keeps a body as `json`, so readBody marks such
+ * text as text. writeBody takes both marks off, from whole strings only.
  */
-const KEPT = "\u0000number:"
+const NUL = "\u0000"
+const NUMBER_MARK = `${NUL}number:`
+const TEXT_MARK = `${NUL}text:`
 /** A string, matched so that digits inside it are left alone, or a number. */
 const TOKEN = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
+const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/
+/** The only way JSON can write a string that starts with U+0000. */
+const STARTS_NUL = '"\\u0000'
+
+const asWritten = (t: string): string | number => (String(Number(t)) === t ? Number(t) : NUMBER_MARK + t)
 
 export function readBody(text: string): WorkflowBody {
   // Text that is not JSON is refused before any token of it is rewritten.
   JSON.parse(text)
-  const marked = text.replace(TOKEN, (t) => (t.startsWith('"') || String(Number(t)) === t ? t : JSON.stringify(KEPT + t)))
+  const marked = text.replace(TOKEN, (t) => {
+    if (t.startsWith('"')) return t.startsWith(STARTS_NUL) ? JSON.stringify(TEXT_MARK + (JSON.parse(t) as string)) : t
+    return String(Number(t)) === t ? t : JSON.stringify(NUMBER_MARK + t)
+  })
   const body = JSON.parse(marked) as WorkflowBody
   if (body?.format !== FORMAT || !Array.isArray(body.steps)) throw new Error(`not a ${FORMAT} body`)
   return body
 }
 
-export const writeBody = (body: WorkflowBody): string => JSON.stringify(body).replace(/"\\u0000number:([-+.\deE]+)"/g, "$1")
+export const writeBody = (body: WorkflowBody): string =>
+  JSON.stringify(body).replace(TOKEN, (t) => {
+    if (!t.startsWith(STARTS_NUL)) return t
+    const value = JSON.parse(t) as string
+    if (value.startsWith(NUMBER_MARK)) return value.slice(NUMBER_MARK.length)
+    return value.startsWith(TEXT_MARK) ? JSON.stringify(value.slice(TEXT_MARK.length)) : t
+  })
+
+/** A held literal as a person reads it: a number as it was written, text without its mark. */
+export function plainText(value: unknown): string {
+  if (typeof value !== "string") return value === undefined || value === null ? "" : String(value)
+  if (value.startsWith(NUMBER_MARK)) return value.slice(NUMBER_MARK.length)
+  return value.startsWith(TEXT_MARK) ? value.slice(TEXT_MARK.length) : value
+}
+
+/** What to hold for a number typed into a form: the number, marked where JavaScript would change it, or the text
+ * as typed while it is not yet a number. */
+export const literalNumber = (typed: string): string | number => (NUMBER.test(typed) ? asWritten(typed) : typed)
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 const cases = (step: Step): Array<Record<string, unknown>> => (Array.isArray(step.cases) ? (step.cases as Array<Record<string, unknown>>) : [])
@@ -159,18 +187,18 @@ function newKey(body: WorkflowBody, labels: Record<string, string>): string {
 }
 
 /** A new step of a type, with every way out it must have pointing at `to` (open when undefined). */
-function blankStep(key: string, type: string, to: string | undefined): Step {
-  let step: Step = { key, type }
-  if (type === "branch") step = { ...step, cases: [{}] }
-  if (type === "update_record") step = { ...step, set: {} }
+function blankStep(key: string, type: string, to: string | undefined, defaults: Record<string, unknown> = {}): Step {
+  let step: Step = { key, type, ...structuredClone(defaults) }
+  if (type === "branch" && cases(step).length === 0) step = { ...step, cases: [{}] }
+  if (type === "update_record") step = { ...step, set: step.set ?? {} }
   // A type the console does not know gets one way out.
   const ids = type === "end" ? [] : wayIds(step).length > 0 ? wayIds(step) : ["next"]
   return ids.reduce((s, id) => writeWay(s, id, to), step)
 }
 
-function insert(body: WorkflowBody, key: string, ref: Ref, type: string): WorkflowBody {
+function insert(body: WorkflowBody, key: string, ref: Ref, type: string, defaults?: Record<string, unknown>): WorkflowBody {
   const to = targetOf(body, ref)
-  return setTarget({ ...body, steps: [...body.steps, blankStep(key, type, to)] }, ref, key)
+  return setTarget({ ...body, steps: [...body.steps, blankStep(key, type, to, defaults)] }, ref, key)
 }
 
 /** False at 200 steps, and for an End that would leave the step after it with no path to it. */
@@ -182,10 +210,10 @@ export function canInsert(body: WorkflowBody, ref: Ref, type: string): boolean {
   return !reach(body, body.start).has(to) || reach(insert(body, "new step", ref, type), body.start).has(to)
 }
 
-export function insertStep(body: WorkflowBody, labels: Record<string, string>, ref: Ref, type: string): { body: WorkflowBody; key: string } | null {
+export function insertStep(body: WorkflowBody, labels: Record<string, string>, ref: Ref, type: string, defaults?: Record<string, unknown>): { body: WorkflowBody; key: string } | null {
   if (!canInsert(body, ref, type)) return null
   const key = newKey(body, labels)
-  return { body: insert(body, key, ref, type), key }
+  return { body: insert(body, key, ref, type, defaults), key }
 }
 
 /** Every line that leads to a step. */
@@ -237,6 +265,9 @@ export function moveStep(body: WorkflowBody, key: string, ref: Ref): WorkflowBod
   const moved = setTarget(rewired, ref, key)
   return hasLoop(moved) ? null : moved
 }
+
+/** Replaces a step after a form changed one of its values. Ways out are changed with connect, never here. */
+export const replaceStep = (body: WorkflowBody, step: Step): WorkflowBody => ({ ...body, steps: body.steps.map((s) => (s.key === step.key ? step : s)) })
 
 // ---- Outline ----
 

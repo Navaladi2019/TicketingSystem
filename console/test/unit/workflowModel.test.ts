@@ -10,7 +10,7 @@ import {
   newHistory,
   outline,
   push,
-  readBody,
+  plainText, readBody,
   redo,
   removalTargets,
   removeStep,
@@ -202,5 +202,25 @@ describe("a change that changes nothing", () => {
   it("a line dragged to the step it already leads to is not an edit, so redo is kept", () => {
     expect(connect(body(), { from: "is_high", way: "else" }, "done")).toBeNull()
     expect(connect(body(), START, "cool_off")).toBeNull()
+  })
+})
+
+// TICK-1903: the server stores a body as `json`, so a saved text can hold U+0000 and look like the number mark.
+describe("the number mark", () => {
+  const wrap = (value: string) => `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"a_b"},"start":"s","steps":[{"key":"s","type":"end","x":${value}}]}`
+  it.each([
+    ['text that is the mark and a number', '"\\u0000number:5"'],
+    ['text that is the mark and a letter', '"\\u0000number:E"'],
+    ['the mark at the end of a longer text', '"see \\u0000number:5"'],
+    ['the mark in a property name', '{"\\u0000number:5":1}'],
+    ['a long number', "9007199254740993"],
+    ['text that starts with U+0000', '"\\u0000text:a"'],
+  ])("keeps %s as it was written", (_, value) => {
+    expect(writeBody(readBody(wrap(value)))).toBe(wrap(value))
+  })
+
+  it("shows a number that stands as a step's key without the mark", () => {
+    const body = readBody(wrap("1").replace('"key":"s"', '"key":2.0'))
+    expect(plainText(body.steps[0]!.key)).toBe("2.0")
   })
 })

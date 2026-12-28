@@ -52,7 +52,7 @@ const savedBody = async (client: MockWorkflowClient, steps: number) => {
 
 // Condition, then "If yes": Update record and End; "If no": End.
 const EXPECTED =
-  '{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"request"},"start":"step_1","steps":[{"key":"step_1","type":"condition","then":"step_2","else":"step_4"},{"key":"step_2","type":"update_record","set":{},"next":"step_3"},{"key":"step_3","type":"end"},{"key":"step_4","type":"end"}]}'
+  '{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"request"},"start":"step_1","steps":[{"key":"step_1","type":"condition","op":"eq","then":"step_2","else":"step_4"},{"key":"step_2","type":"update_record","set":{},"next":"step_3"},{"key":"step_3","type":"end"},{"key":"step_4","type":"end"}]}'
 
 describe("draft: workflow list", () => {
   it("lists each status, the failed runs and the last published version", async () => {
@@ -166,7 +166,7 @@ describe("draft: workflow builder", () => {
     await renderBuilder(client, "network_incident_escalation", "Network incident escalation")
     await page.getByText("Outline", { exact: true }).click()
     await page.getByRole("button", { name: /^Wait two days Timer/ }).click()
-    const goTo = page.getByRole("combobox", { name: "When the time is up, go to" })
+    const goTo = page.getByRole("combobox", { name: "Next, go to" })
     const offered = [...goTo.element().querySelectorAll("option")].map((o) => o.textContent)
     expect(offered).toEqual(["No step", "Escalate to the duty manager", "Escalated", "No escalation needed"])
     await goTo.selectOptions("step_6")
@@ -219,7 +219,7 @@ describe("draft: workflow builder", () => {
     const draft = client.draft
     client.draft = async (key) => {
       const d = await draft(key)
-      return { ...d, body: d.body.replace('"value":"network"', '"value":9007199254740993') }
+      return { ...d, draft: { ...d.draft, body: d.draft.body.replace('"value":"network"', '"value":9007199254740993') } }
     }
     await renderBuilder(client, "network_incident_escalation", "Network incident escalation")
     await page.getByRole("button", { name: "Rename workflow" }).click()
