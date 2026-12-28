@@ -1,5 +1,7 @@
 # Spikes for ADR-017-A1
 
+**These were run on rev 1 of RFC-059.** Rev 2 keeps the stamp, the trigger, the lock and the reading floor, so they still apply. **Nothing here tests what rev 2 adds:** customer groups, replying, and changing state.
+
 These test behaviour, not speed. **The `Design spike` for speed (RFC-059 §7) has not been run.** It needs a CPU slot from the owner.
 
 | File | What it tests | Result |

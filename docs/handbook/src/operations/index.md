@@ -12,7 +12,8 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Local stack](local-stack.md) | Start, stop, reset and seed the stack; what each service is and which ports reach the host |
 | [Go toolchain and setup](go-toolchain.md) | The Go version every module builds with (1.27.5), what to install to build, test and lint without the stack |
 | [Unpublished listeners](listeners.md) | Admin endpoints, the onboarding API and the Temporal UI publish no port. How to reach them through a tunnel or `docker compose exec` |
-| [Traces, logs and metrics](observability.md) | OpenObserve and Prometheus: finding a slow or failed request, alert rules, health endpoints |
+| [Traces, logs and metrics](observability.md) | OpenObserve, Prometheus and Alertmanager: finding a slow or failed request, alert rules and emails, health endpoints |
+| [Temporal outage runbook](../../../operator/temporal-outage.md) | What to do when an outage email arrives: each alert, the time left before work is lost, and what can be restarted (S103) |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
 | [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe |
 | [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |

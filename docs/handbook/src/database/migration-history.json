@@ -2050,15 +2050,49 @@
     },
     {
       "file": "20261225100000_external_connection.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "9abfe75a6",
+      "date": "2026-12-27",
+      "pr": "1503",
+      "story": "",
+      "tickets": [
+        "TICK-1506",
+        "TICK-1639"
+      ]
     },
     {
       "file": "20261225100100_external_connection_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "9abfe75a6",
+      "date": "2026-12-27",
+      "pr": "1503",
+      "story": "",
+      "tickets": [
+        "TICK-1506",
+        "TICK-1639"
+      ]
     },
     {
       "file": "20261226203312_outbox_retrying_index.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bb975a6f6",
+      "date": "2026-12-27",
+      "pr": "1505",
+      "story": "",
+      "tickets": [
+        "TICK-1803"
+      ]
+    },
+    {
+      "file": "20261227100000_external_address_update.sql",
+      "on_main": true,
+      "commit": "cf18f569e",
+      "date": "2026-12-28",
+      "pr": "1525",
+      "story": "",
+      "tickets": [
+        "TICK-1836"
+      ]
     }
   ]
 }

@@ -1,9 +1,10 @@
 #!/bin/sh
 # base-sources.sh: which registry serves each base image of make image-ci
-# (TICK-1854). ECR Public limits downloads per IP address, which GitHub's
-# runners share, and then refuses every image. The build then takes the same
-# digest from the image's next source in docs/pins.md "Image sources". The
-# Dockerfiles stay as they are: a buildx named context replaces the FROM ref.
+# (TICK-1854) and of the acceptance kits' fresh-stack.sh (TICK-1890). ECR
+# Public limits downloads per IP address, which GitHub's runners share, and then
+# refuses every image. The build then takes the same digest from the image's
+# next source in docs/pins.md "Image sources". The Dockerfiles stay as they are:
+# a buildx named context replaces the FROM ref.
 #
 #   init <FROM ref>...      start $BASE_SOURCES, every image at its first source.
 #                           Exit 1 when docs/pins.md pins another digest.
@@ -18,7 +19,7 @@
 # source that serves other bytes fails the build. PINS_MD: for the tests.
 # docs/quality/ci-pipeline.md "Image pulls".
 set -eu
-# No state file (fresh-stack.sh): every image stays at its first source.
+# No state file: every image stays at its first source.
 if [ "${1:-}" = run ] && [ -z "${BASE_SOURCES:-}" ]; then
     shift
     exec "$@"
