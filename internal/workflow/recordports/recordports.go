@@ -207,18 +207,21 @@ func (w Writer) Apply(ctx context.Context, tenantID, recordID, _, cause uuid.UUI
 		return "", err
 	}
 	exit, err := w.apply(ctx, s)
-	if conflict := (*pipeline.ErrIdempotencyConflict)(nil); errors.As(err, &conflict) {
-		// Another attempt of this step holds the key. The transaction may be
-		// aborted, so its row is read in a new one.
+	conflict := (*pipeline.ErrIdempotencyConflict)(nil)
+	if keyHeld := errors.As(err, &conflict); keyHeld || errors.Is(err, pipeline.ErrVersionConflict) {
+		// Another attempt of this step holds the key, or the record moved and
+		// one may have finished meanwhile. The transaction may be aborted, so
+		// the row is read in a new one.
 		stored, found, serr := w.stored(ctx, s)
-		if serr != nil {
+		switch {
+		case serr != nil:
 			return "", mapError(serr)
-		}
-		if !found {
+		case found:
+			return stored, nil
+		case keyHeld:
 			// The row was there and is gone. The retry decides again.
 			return "", errKeyGone
 		}
-		return stored, nil
 	}
 	if err != nil {
 		return "", mapError(err)

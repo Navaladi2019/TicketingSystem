@@ -8,6 +8,7 @@ package pipeline_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflowdefs"
 )
 
 // pausedDefinition is the incident type with a first state, paused, that only
@@ -194,48 +196,61 @@ func (d heldDefinitions) Current(ctx context.Context, tx pgx.Tx, key string) (*m
 	select {
 	case d.held <- struct{}{}:
 		<-d.release
-	default:
+	case <-d.release:
 	}
 	return d.Store.Current(ctx, tx, key)
 }
 
-// Two attempts at once take one way out. Attempt 1 is held before its key
-// insert; attempt 2 is refused and stores on_rejected; the record is corrected;
-// attempt 1 goes on, is valid now, and still writes nothing.
+// Two attempts at once take one way out. Attempt 1 looked its key up, found
+// nothing and is held before its key insert; attempt 2 is refused and stores
+// on_rejected; attempt 1 goes on, its change is valid, and it still writes
+// nothing. Once the record was corrected in between, so attempt 1 also finds a
+// newer version; once it was not, so attempt 1 gets as far as the insert.
 func TestTwoAttemptsTakeOneWayOut(t *testing.T) {
 	e := migrated(t)
 	f := seedTenantWith(t, e, pausedDefinition())
 	w := newWorker(t, e)
-	r := newClosingRun(t, e, f)
+	for name, tc := range map[string]struct {
+		set     map[string]any // attempt 1's
+		correct bool
+	}{
+		"the record was corrected": {closes(), true},
+		"the record did not move":  {map[string]any{"summary": "x"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newClosingRun(t, e, f)
+			defs := heldDefinitions{held: make(chan struct{}), release: make(chan struct{})}
+			first := newWorker(t, e)
+			first.writer.Pipeline = pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, defs,
+				pipeline.NoopSink{}, pipeline.PoolRunner{Pool: first.pipePool}, pipeline.SystemClock{})
+			type answer struct {
+				exit workerguard.Exit
+				err  error
+			}
+			done := make(chan answer, 1)
+			go func() {
+				exit, err := r.applyOut(t, first, tc.set)
+				done <- answer{exit, err}
+			}()
+			select {
+			case <-defs.held:
+			case a := <-done:
+				t.Fatalf("attempt 1 ended before it was held: %+v", a)
+			}
 
-	defs := heldDefinitions{held: make(chan struct{}), release: make(chan struct{})}
-	first := newWorker(t, e)
-	first.writer.Pipeline = pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, defs,
-		pipeline.NoopSink{}, pipeline.PoolRunner{Pool: first.pipePool}, pipeline.SystemClock{})
-	type answer struct {
-		exit workerguard.Exit
-		err  error
-	}
-	done := make(chan answer, 1)
-	go func() {
-		exit, err := r.applyOut(t, first, closes())
-		done <- answer{exit, err}
-	}()
-	select {
-	case <-defs.held:
-	case a := <-done:
-		t.Fatalf("attempt 1 ended before it was held: %+v", a)
-	}
-
-	r.wantExit(t, w, closes(), workerguard.ExitOnRejected)
-	r.open(t, e)
-	corrected := footprintOf(t, e, f.id, r.record)
-	close(defs.release)
-	if a := <-done; a.err != nil || a.exit != workerguard.ExitOnRejected {
-		t.Errorf("attempt 1 = %q, %v; want on_rejected", a.exit, a.err)
-	}
-	if got := footprintOf(t, e, f.id, r.record); got != corrected {
-		t.Errorf("after attempt 1 %+v, want %+v: no write", got, corrected)
+			r.wantExit(t, w, closes(), workerguard.ExitOnRejected)
+			if tc.correct {
+				r.open(t, e)
+			}
+			before := footprintOf(t, e, f.id, r.record)
+			close(defs.release)
+			if a := <-done; a.err != nil || a.exit != workerguard.ExitOnRejected {
+				t.Errorf("attempt 1 = %q, %v; want on_rejected", a.exit, a.err)
+			}
+			if got := footprintOf(t, e, f.id, r.record); got != before {
+				t.Errorf("after attempt 1 %+v, want %+v: no write", got, before)
+			}
+		})
 	}
 }
 
@@ -386,5 +401,75 @@ func TestNoWriteRowsAreTheirTenantsOwn(t *testing.T) {
 	ofA.wantExit(t, w, map[string]any{"summary": "x"}, workerguard.ExitNext)
 	if got := ofB.keyRow(t, e); got != "no_write/on_rejected/1/1/f" {
 		t.Errorf("tenant B's row is %q", got)
+	}
+}
+
+const goesOnDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+  "start": "close", "steps": [
+    {"key": "close", "type": "update_record", "set": {"status": "closed"}, "next": "closed", "on_rejected": "note"},
+    {"key": "note", "type": "update_record", "set": {"summary": "not closed"}, "next": "refused"},
+    {"key": "closed", "type": "end", "result": "closed"},
+    {"key": "refused", "type": "end", "result": "refused"}]}`
+
+// Read, not publish: publish refuses a definition with on_rejected and result
+// and writes nothing, and the same definition stored as a version loads through
+// the worker's reader, and its steps run: the refused one goes on at
+// on_rejected, the next one answers nothing.
+func TestAStoredVersionWithOnRejectedRunsThoughPublishRefusesIt(t *testing.T) {
+	e := migrated(t)
+	f := seedTenantWith(t, e, pausedDefinition())
+	w := newWorker(t, e)
+	ctx := context.Background()
+
+	for _, dry := range []bool{true, false} {
+		err := tenancy.InTenantTx(ctx, e.app, f.id, func(tx pgx.Tx) error {
+			_, err := workflowdefs.Store{}.Publish(ctx, tx, f.id, workflowdefs.PublishInput{
+				Key: "goes_on", PublishedBy: f.principal.PrincipalID, Body: []byte(goesOnDefinition), DryRun: dry})
+			return err
+		})
+		if inv := (*workflowdefs.InvalidError)(nil); !errors.As(err, &inv) || len(inv.Fields) != 3 || inv.Fields[0].Rule != workflowdefs.RuleNotAvailable {
+			t.Errorf("Publish (dry run %t) = %v, want three not_available entries", dry, err)
+		}
+	}
+	if n := count(t, e.super, `SELECT count(*) FROM workflow_definitions WHERE tenant_id = $1`, f.id); n != 0 {
+		t.Errorf("the refused publishes left %d definitions", n)
+	}
+
+	ids := interpVersion(t, goesOnDefinition).StepIDs
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := uuid.New()
+	mustExec(t, e.super, `WITH v AS (INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256,
+			step_ids, trigger_on, trigger_entity_definition_id, published_by)
+			SELECT $1, $2, $3, 1, $4::text::json, sha256(convert_to($4::text, 'UTF8')), $5::text::jsonb, 'record.created', d.id, $6
+			FROM entity_definitions d WHERE d.tenant_id = $1 AND d.key = $7 RETURNING tenant_id, definition_id, version)
+		INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source, content_sha256)
+		SELECT tenant_id, gen_random_uuid(), 'config', 'publish', 'workflow_definition', definition_id, version, 'system', 'system', sha256(''::bytea) FROM v`,
+		f.id, version, workflowDefinition(t, e, f), goesOnDefinition, string(raw), f.principal.PrincipalID, entityKey)
+
+	r := newClosingRun(t, e, f)
+	acts := &interp.Activities{Tenants: workerguard.TenantStates{Pool: w.pool}, Definitions: workflowdefs.Reader{Pool: w.pool},
+		Records: w.reader, Writer: w.writer}
+	step := func(key string) (res *interp.ApplyResult) {
+		t.Helper()
+		if err := asRun(t, f.id, r.run, func(ctx context.Context) (err error) {
+			res, err = acts.ApplyStep(ctx, interp.StepRef{DefinitionVersionID: version, RecordID: r.record, Step: ids[key], Cause: r.cause})
+			return err
+		}); err != nil {
+			t.Fatalf("ApplyStep of %s: %v", key, err)
+		}
+		return res
+	}
+	want := interp.ApplyResult{Next: ids["note"], Exit: workerguard.ExitID(workerguard.ExitOnRejected)}
+	if got := step("close"); got == nil || *got != want {
+		t.Errorf("the refused step answered %+v, want %+v", got, want)
+	}
+	if got := step("note"); got != nil {
+		t.Errorf("a step without on_rejected answered %+v, want nothing", got)
+	}
+	if got := footprintOf(t, e, f.id, r.record); got.version != 2 || got.summary != "not closed" || got.writeKeys != 2 {
+		t.Errorf("record %+v, want the second step's write and both key rows", got)
 	}
 }
