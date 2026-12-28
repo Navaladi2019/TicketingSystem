@@ -2,7 +2,7 @@
 // dialog, Discard draft dialog, New workflow dialog, Auditor). Runs on a WorkflowClient; never imports the mock.
 import * as React from "react"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
-import { CircleCheckIcon, CirclePauseIcon, EllipsisIcon, HistoryIcon, ListIcon, PencilIcon, PlayIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, CircleCheckIcon, CirclePauseIcon, EllipsisIcon, HistoryIcon, ListIcon, PencilIcon, PlayIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
 import { useI18n } from "~/i18n/i18n"
 import { DraftTag } from "../DraftTag"
@@ -113,7 +113,7 @@ function Status({ t, row }: { t: DraftTranslate; row: WorkflowSummary }) {
   )
 }
 
-export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOpen(key: string): void }) {
+export function WorkflowsPage({ client, onOpen, published }: { client: WorkflowClient; onOpen(key: string): void; published?: number | undefined }) {
   const t = useDraftT()
   const { locale } = useI18n()
   const narrow = useNarrow()
@@ -121,6 +121,12 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
   const [ask, setAsk] = React.useState<Ask | null>(null)
   const [failed, setFailed] = React.useState(false)
   const safe = React.useRef<HTMLButtonElement>(null)
+  const [toast, setToast] = React.useState(published)
+  React.useEffect(() => {
+    setToast(published)
+    const timer = setTimeout(() => setToast(undefined), 8000)
+    return () => clearTimeout(timer)
+  }, [published])
   const load = React.useCallback(() => {
     Promise.all([client.list(), client.recordTypes(), client.whoami()]).then(
       ([rows, types, me]) => setData({ rows, types, admin: me.admin, zone: me.time_zone }),
@@ -165,8 +171,13 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
       ) : null}
       {data === null ? (
         <div role="status" aria-label={t("drafts.wf.loading")} className="grid gap-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-12 w-full" />
+          <Skeleton className="h-10 w-full" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="grid grid-cols-[2fr_2fr_1fr_1fr_2fr] gap-6 border-b py-3">
+              {[0, 1, 2, 3, 4].map((column) => (
+                <Skeleton key={column} className="h-5" />
+              ))}
+            </div>
           ))}
         </div>
       ) : data === "error" ? (
@@ -282,6 +293,12 @@ export function WorkflowsPage({ client, onOpen }: { client: WorkflowClient; onOp
           </Table>
         </div>
       )}
+      {toast !== undefined ? (
+        <p role="status" className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-3 text-sm text-background">
+          <CheckIcon aria-hidden="true" className="size-4" />
+          {t("drafts.wf.published", { n: toast })}
+        </p>
+      ) : null}
       <Dialog open={ask !== null} onOpenChange={(open) => !open && setAsk(null)}>
         {ask ? (
           <DialogContent showCloseButton={false} className="sm:max-w-md" {...(ask.kind === "new" ? {} : { initialFocus: () => safe.current })}>
