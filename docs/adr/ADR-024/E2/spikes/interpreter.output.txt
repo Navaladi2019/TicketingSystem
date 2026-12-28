@@ -1,0 +1,15 @@
+--- PASS: TestContinueAsNewDoesNotClose (0.87s)
+--- PASS: TestPinnedAcrossContinueAsNew (0.55s)
+    rfc060_test.go:38: run 2 same cause true, version true, record true, begins at the saved step true
+    rfc060_test.go:38: run 3 same cause true, version true, record true, begins at the saved step true
+    rfc060_test.go:46: run 2 same cause true, version true, record true, begins at the saved step true
+    rfc060_test.go:46: run 3 same cause true, version true, record true, begins at the saved step true
+--- PASS: TestRFC060ContinueAsNewHasTheSameInputs (0.75s)
+    --- PASS: TestRFC060ContinueAsNewHasTheSameInputs/first_walk_of_a_run (0.35s)
+    --- PASS: TestRFC060ContinueAsNewHasTheSameInputs/after_a_signal_changed_the_cause (0.39s)
+--- PASS: TestContinueAsNewResumesAtSameStep (0.38s)
+--- PASS: TestContinueAsNewWaitsForTheWaitToEnd (1.34s)
+    --- PASS: TestContinueAsNewWaitsForTheWaitToEnd/timeout (0.41s)
+    --- PASS: TestContinueAsNewWaitsForTheWaitToEnd/signal,_and_a_pending_delivery_carried (0.92s)
+PASS
+ok  	github.com/Navaladi2019/TicketingSystem/internal/workflow/interp	5.596s

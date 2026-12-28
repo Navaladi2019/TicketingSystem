@@ -19,6 +19,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 > **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). A1-6 and A1-9: step 6 of the upgrade also deletes `nava-platform`, or the drift check never passes. A1-7: `reconcile-auditors` uses Keycloak's administrator, typed in. The drift check covers only the realm `nava`. How a new installation is rated. Which account ADR-022's delete job uses. New tests CI-A12 to CI-A14, and one more risk.
 
+> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). `nava-directory` never gets "create an integration client" or "bind an integration account", and A1-8 loses the alert `IntegrationAccountBound`. R1 (AR-TICK-1733-01) closes on each installation once the migration has run there; from then on, the last two sentences of AR-TICK-1479-01's text below, about integration accounts, no longer apply.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: I1 (customers walled off) and I3 (least rights) get stronger, the others hold ("Invariants", below).
 
 **What changes:** the internal service our staff use to manage customers gives up its master database password and both of its passwords for our sign-in system. A new, smaller program with no web page keeps the one sign-in password still needed, and does only a short list of things with it.

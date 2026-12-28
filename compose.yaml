@@ -366,6 +366,31 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Alertmanager (ADR-027 D7), local dev only: emails Prometheus's alerts to the
+  # two test addresses through the mail catcher of
+  # deploy/compose/compose.portal.yaml. Without that overlay its emails fail.
+  # One instance, so clustering is off.
+  alertmanager:
+    profiles: [operator]
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=0.0.0.0:9093
+      - --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
+      - --cluster.listen-address=
+    volumes:
+      - ./deploy/compose/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks: [internal, operator]
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   otel-collector:
     build:
       context: ./deploy/compose/otel-collector

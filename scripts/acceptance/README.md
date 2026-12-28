@@ -11,6 +11,7 @@ Helpers for the story acceptance kits in `docs/acceptance/`. Run them from the r
 | `embedding-tenants.sh` | Embedding kits (S23, S26): prepares two onboarded tenants and prints their sign-in values. See below. |
 | `platform-audit.sh` | S33 kit: onboards tenant Kit P and checks its `platform_audit_log` entries, the tenant roles' `42501`, the auditor's read and export, and a group-sync pointer deletion. One PASS or FAIL per criterion. See `docs/acceptance/S33/README.md`. |
 | `s78.sh` | S78 kit: publishes workflows that start on a date, with a 1-minute sweep, and checks the story's five steps, `when` on updates and tenant B. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S78/README.md`. |
+| `s103.sh` | S103 kit: stops Temporal, then the relay, then blocks its claims, and checks the emails to both people, the rule tests and tenant B. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S103/README.md`. |
 
 ## embedding-tenants.sh
 

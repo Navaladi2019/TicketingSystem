@@ -25,6 +25,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </head><body><main>
 <span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-024-A1 · issue TICK-1738 · adds to ADR-024 (the workflow builder) and ADR-026 (the apps platform)</span>
 <h1>A workflow step that uses an app</h1>
+<p class="src"><strong>Corrected on 2026-12-28 by <a href="ADR-024-E2-explained.html">ADR-024-E2</a>:</strong> if an app can't start, that is stored first, and the ticket then takes the "failed" path. The rule for delayed saves of this step is corrected.</p>
 <blockquote><strong>The decision.</strong> A workflow gets a step that uses an app, a small program that a customer adds to our product, for example "Create a Jira issue". The workflow waits for the app. If we can't tell whether something happened in the other system, the ticket takes a path of its own, and we never send the request a second time.</blockquote>
 
 <h2>1. In plain words</h2>

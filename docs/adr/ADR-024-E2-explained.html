@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 erratum E2 explained: some delayed saves are accepted and do no harm</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-024-E2 · issue TICK-1891 · corrects ADR-024, ADR-021-E1 and ADR-024-A1 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>Some delayed saves are accepted, and do no harm</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Always know the right step of every running workflow (a series of automatic steps on a support ticket), so that it can carry on from there after a fault.</dd>
+<dt>Today</dt><dd>Our design stores the step each workflow is on. A save that gets no answer in time is tried again, and the first try may still arrive later. Our texts say that such a delayed save is always refused. While building it, we found cases where it is accepted. A second text covers a planned step that calls an app, a small program that a customer adds to our product. Its rule would have refused the first save of such a step whenever another step comes before it, and so stopped the workflow. None of this is live yet.</dd>
+<dt>What's new</dt><dd>For steps without an app, the rule stays: a save must continue from the step that is stored, or repeat it. The texts now name the delayed saves that this lets through: the workflow is still at that step, so they only store the same step again. For a step that calls an app, a save is also accepted if the workflow has just come from the step before. And if the app can't start, we store that first, and then the workflow takes its "failed" path. Also, we plan to mark workflows that can't continue and need a person. Until now, any save would have removed that mark, even a delayed one. Now only a check that runs every hour sets or removes it.</dd>
+<dt>Who is affected</dt><dd>No user sees a change now. The engineers who build these parts get the right rules before they start on the app step.</dd>
+<dt>Risks</dt><dd>One rare case can stop a healthy workflow. When two tries belong to the same save, the rule compares their times. Suppose our staff pause all work of a customer and resume it, and meanwhile the clock of one of our computers is set back by more than the pause lasted. Then the newer try looks older and is refused, and after ten tries the workflow shows as failed. Until the planned retry button exists, it can't be continued. We have no figures on how often clocks jump like that. The failure is stored with a reason of its own, so our engineers can find it.</dd>
+<dt>How we'll know it worked</dt><dd>So far we have tried the rules in small experiments. They held, except in the rare case above, which we could reproduce. The tests that come with the code hold a save back, let newer ones pass, then release it. The stored step must stay the same, and the workflow must carry on.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A delayed save is refused once the workflow has moved on, and accepted without effect while it is still at the same step" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">The workflow has moved on</text><rect x="10" y="32" width="200" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="110.0" y="55" text-anchor="middle" font-weight="700">Delayed save</text><text x="110.0" y="73" text-anchor="middle">"we are at step 2"</text><line x1="210" y1="59" x2="250" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="250" y="32" width="220" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="360.0" y="55" text-anchor="middle" font-weight="700">Saved step: 3</text><text x="360.0" y="73" text-anchor="middle">step 2 is over</text><line x1="470" y1="59" x2="510" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="510" y="32" width="240" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="630.0" y="55" text-anchor="middle" font-weight="700">Refused</text><text x="630.0" y="73" text-anchor="middle">nothing changes</text><text x="10" y="125" font-weight="700">The workflow is still at the same step</text><rect x="10" y="137" width="200" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="110.0" y="160" text-anchor="middle" font-weight="700">Delayed save</text><text x="110.0" y="178" text-anchor="middle">"we are at step 2"</text><line x1="210" y1="164" x2="250" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="250" y="137" width="220" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="360.0" y="160" text-anchor="middle" font-weight="700">Saved step: 2</text><text x="360.0" y="178" text-anchor="middle">saved again meanwhile</text><line x1="470" y1="164" x2="510" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="510" y="137" width="240" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="630.0" y="160" text-anchor="middle" font-weight="700">Accepted</text><text x="630.0" y="178" text-anchor="middle">it is still step 2</text></svg><figcaption>The second case is what our texts left out. Only two internal notes change: when the last save was planned, and which try it was.</figcaption></figure>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Keep the rule and describe the exception</strong></td><td><span class="good">Chosen.</span> The step never changes in these cases, and the next real save still fits.</td></tr>
+<tr><td>Compare the times of the saves</td><td><span class="bad">Rejected.</span> If a clock is set back, a healthy workflow would be refused until it fails.</td></tr>
+<tr><td>Store one more number to tell the saves apart</td><td><span class="bad">Rejected.</span> More to store and send, for a save that changes nothing. It wouldn't remove the rare case above.</td></tr>
+<tr><td>For app steps: let the first save go straight to the "failed" path</td><td><span class="bad">Rejected.</span> Two tries could then disagree on whether the app can start, and the workflow would fail.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<ul>
+<li><strong>The rule for ordinary steps doesn't change.</strong> The task that builds it (TICK-1589) carries on as planned, with a few more tests.</li>
+<li><strong>The two internal notes that can go back</strong> are never shown, and nothing may rely on them to find the newest save.</li>
+<li><strong>The app step is always saved first.</strong> Whether the app can start is stored once, together with it.</li>
+<li><strong>Two tries at the same moment</strong> lead to one call of the app, not two.</li>
+<li><strong>Only the hourly check</strong> decides whether a workflow needs attention. After a recovery, the mark can stay for up to an hour.</li>
+</ul>
+<figure><svg viewBox="0 0 760 95" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="If the app cannot start, that is stored first, and then the workflow takes the failed path" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="170" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="95.0" y="43" text-anchor="middle" font-weight="700">Reach the app step</text><text x="95.0" y="61" text-anchor="middle">save this step</text><line x1="180" y1="47" x2="215" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="215" y="20" width="230" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="330.0" y="43" text-anchor="middle" font-weight="700">Can the app start?</text><text x="330.0" y="61" text-anchor="middle">store the answer once</text><line x1="445" y1="47" x2="480" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="480" y="20" width="270" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="615.0" y="43" text-anchor="middle" font-weight="700">Yes: call the app, then go on</text><text x="615.0" y="61" text-anchor="middle">No: take the "failed" path</text></svg><figcaption>If the save is repeated, it finds the stored answer. So two tries can't disagree.</figcaption></figure>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. Three planned tasks get new text and tests: the saved step, the app step and the run page.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>A clock that is set back by more than a pause lasted can stop a healthy workflow. In one form of this, the stored step also shows a path that the workflow didn't take.</td><td>One workflow fails with the new code <code>position_refused</code>, or we build moving customers between copies of the platform</td></tr>
+</tbody></table>
+<p><strong>Still open (TICK-1892):</strong> a workflow decides between two paths and calls an app on one of them, but the answer to that save is lost. If somebody edits the ticket before the next try, the workflow may take the other path while the app still acts on the first. The app step isn't built until this is decided.</p>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>Experiment</th><th>Result</th></tr></thead><tbody>
+<tr><td>The complete save, on a real database (PostgreSQL 16.10)</td><td><span class="good">Only the two internal notes changed.</span> The next real save was accepted.</td></tr>
+<tr><td>2,316 combinations of clock order and delay, in a small model</td><td><span class="good">276 delayed saves were accepted, and none moved the step.</span></td></tr>
+<tr><td>Our real workflow program, restarted in the middle of a run</td><td><span class="good">It continued with the same inputs</span> at the same step.</td></tr>
+<tr><td>The app step: lost answers, delayed tries, both orders, two tries at once</td><td><span class="good">One stored call each time,</span> and the workflow stayed on its path. This tests the design, because the code doesn't exist yet.</td></tr>
+<tr><td>The clock set back by more than a pause</td><td><span class="bad">The healthy workflow was refused,</span> as described under risks.</td></tr>
+</tbody></table>
+<p>Not tried yet: the product's own save, which isn't written; the workflow's log of steps; and the new hourly check. Their tests come with the code.</p>
+</main></body></html>
