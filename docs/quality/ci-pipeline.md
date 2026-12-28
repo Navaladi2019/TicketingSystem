@@ -596,6 +596,8 @@ rule for `internal/workflow/testdata/`), so the gate always runs.
 | Test (`internal/workflow/interp`) | Fails when |
 | --- | --- |
 | `TestReplayRecordedHistories` | a recorded history no longer replays: the change alters the commands a run already produced (non-determinism) |
+| `TestReplayAcceptanceHistories` | a history that an acceptance kit exported from a real stack (`docs/acceptance/*/history-*.json`, listed in `wantAcceptanceHistories`) no longer replays, is missing or is not listed (TICK-1346) |
+| `TestFailedHistoriesNeedTheirGetVersion` | `failed-apply.json` or `failed-next.json` no longer replays, or replays even without the `GetVersion` around the close of a failed run (ADR-024 CI-6) |
 | `TestHistorySetRequired` + the set check in every gate test | a history in `wantHistories` is missing, the directory holds fewer, or a file is not listed. An empty glob is never green |
 | `TestReplayCatchesNonDeterminism` | a deliberate non-deterministic change (an extra activity before the timer) replays green, so the gate would miss one |
 | `TestReplayGetVersionKeepsHistoriesGreen` | the same change behind `workflow.GetVersion` fails replay |
@@ -888,9 +890,10 @@ copies the binary onto the real final stage.
 
 | Run | Images |
 |---|---|
-| Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
-| Any other PR, or a manual run on another branch | Thin |
+| The daily run, or a manual run on `main` | Real Dockerfiles, always |
+| Push to `main` | By the same rule as a PR (TICK-652). `make ci-binaries` always runs, so the Go cache `main` saves is warm for the next PR's build. |
+| PR or push changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| Any other PR or push, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s
@@ -905,7 +908,7 @@ ci-binaries` builds `.ci-bin/nava-worker-interptest` with `-tags interptest`,
 `make image-ci IMAGE_THIN=1` tags it from `Dockerfile.ci`'s
 `nava-worker-interptest` target (the nava-worker final stage), and with
 `NAVA_INTERPTEST_PREBUILT=1` the cases start it without `--build`. With real
-images they still build it from the real Dockerfile with `compose up --build`.
+images `make image-ci` builds it from the real Dockerfile (TICK-1854).
 A thin run therefore does no `go build` in Docker. What a thin run no longer
 proves, the real build stage, is accepted risk AR-TICK-628-01.
 
@@ -1199,9 +1202,24 @@ runs in 2026-11), so that choice no longer holds.
 - `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
   and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
   BuildKit it was made with until it is removed.
-- Dockerfiles name their base images by source, tag and digest. They
-  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
+- Dockerfiles name their base images by first source, tag and digest, and buildx
+  pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
   that names Docker Hub or another digest for an image in the table.
+- **Second source for base images (TICK-1854).** ECR Public limits downloads per IP
+  address, and GitHub's runners share theirs. On 2026-12-26 and 27 it answered
+  `toomanyrequests: Data limit exceeded` to every try of several runs. So when
+  a registry refuses, `make image-ci` moves all the base images it serves to their next
+  source in `docs/pins.md` and builds again at once
+  (`scripts/ci/base-sources.sh`). This also covers a layer refused in the middle
+  of the bake. A buildx named context replaces the `FROM` ref, by the same
+  digest, so the Dockerfiles don't change and other bytes fail the build. The
+  step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
+  When both refuse, the error names both. Docker Hub isn't asked while ECR Public
+  answers. The acceptance kits' `fresh-stack.sh` does the same (TICK-1890).
+  `make prebuilt-publish` and `make image` still use the first source only.
+- `make image-ci` always builds `nava-worker-interptest`, also with the real
+  Dockerfiles, because `docker compose up --build` in the interpreter cases would
+  ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
 - **Base image refusals.** A bake asks for all its base images in the same instant,
   and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
   (run 49925044236). So `make image-ci` first runs
@@ -1221,10 +1239,13 @@ runs in 2026-11), so that choice no longer holds.
   fails a run. BuildKit comes from ECR Public first.
 
 - **Acceptance kits (TICK-1642).** `scripts/acceptance/fresh-stack.sh` does the same
-  three things, on a laptop too: it fetches the base images one at a time, runs
-  `docker compose build` under `retry-registry.sh`, and pulls the registry images
+  three things, on a laptop too: it fetches the base images one at a time, builds
+  with `docker buildx bake` under `retry-registry.sh`, with the second source
+  above (TICK-1890), and pulls the registry images
   with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
   refused its build on PRs #1472 and #1484 (run 51945798854).
+  It stops at the start if only `.env` sets `COMPOSE_FILE`: export it, because the
+  bake doesn't read it from there.
 
 Not covered: an acceptance workflow that does not start its stack with
 `fresh-stack.sh`, and a plain `docker compose up`, pull as before.
@@ -1236,7 +1257,8 @@ persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` (except
 PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
-covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`.
+covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`, and
+`base_image_sources_test.go` next to it the second source.
 
 ### Story branches (TICK-322)
 

@@ -59,7 +59,8 @@ func openobservePin(t *testing.T) (repo, tag, digest string) {
 // $FAKE_STUBBORN is set, for one that contains a word of $FAKE_HANG; `image inspect` reports $FAKE_DIGEST, when
 // set, for the refs that contain $FAKE_DIGEST_FOR, and otherwise the digest
 // pulled; `run` prints $FAKE_VERSION; `compose config` prints three services;
-// a bake and `compose build` run $FAKE_BAKE.
+// a bake and `compose build` run $FAKE_BAKE; a buildx build or bake fails for a
+// registry in $FAKE_REFUSE_BUILD.
 const fakeDocker = `#!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_LOG"
 for ref; do :; done
@@ -90,7 +91,19 @@ buildx)
     *" --print "*)
         printf '      "context": ".",\n      "dockerfile": "deploy/compose/nava-core/Dockerfile",\n'
         printf '      "context": "temporal-server",\n      "dockerfile": "Dockerfile",\n' ;;
-    *" bake "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
+    *" build "* | *" bake "*)
+        # The registry of a build: Docker Hub when a build context replaces the
+        # base images, else that of the FROM line on stdin, else ECR Public.
+        case " $* " in
+        *"=docker-image://docker.io/"*) h=docker.io ;;
+        *" - "*) read -r _ h; h=${h%%/*} ;;
+        *) h=public.ecr.aws ;;
+        esac
+        for r in $FAKE_REFUSE_BUILD; do
+            [ "$r" != "$h" ] || { printf 'ERROR: failed to build: failed to solve: failed to resolve source metadata for %s/x/y@sha256:0: unexpected status from GET request to https://%s/v2/x: 429 Too Many Requests\ntoomanyrequests: Data limit exceeded by %s\n' "$h" "$h" "$h" >&2; exit 1; }
+        done
+        case " $* " in *" build "*) exit 0 ;; esac
+        [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
     esac ;;
 esac
 `
@@ -147,7 +160,7 @@ func runFake(t *testing.T, env []string, name string, args ...string) fakeRun {
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FAKE_LOG="+filepath.ToSlash(log), "GITHUB_ENV="+filepath.ToSlash(gh),
 		"FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_DIGEST_FOR=", "FAKE_VERSION=", "FAKE_HANG=", "FAKE_STUBBORN=",
-		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
+		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "FAKE_REFUSE_BUILD=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
