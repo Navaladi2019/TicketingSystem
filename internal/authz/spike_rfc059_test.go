@@ -17,69 +17,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
-const spikeColShared = "shared_customer_id"
-
 func spK() uuid.UUID { return uuid.MustParse("0b000000-0000-4000-8000-0000000000e1") } // Acme, the company the caller manages
 func spG() uuid.UUID { return uuid.MustParse("0b000000-0000-4000-8000-0000000000e2") } // Globex
-
-// spRefold is group()'s folding over already planned children.
-func spRefold(op pop, kids []pnode) pnode {
-	if op == pNot {
-		k := kids[0]
-		if k.isConst() {
-			return constant(k.op == pFalse)
-		}
-		return pnode{op: pNot, kids: []pnode{k}}
-	}
-	absorb := pFalse
-	if op == pAny {
-		absorb = pTrue
-	}
-	var keep []pnode
-	for _, k := range kids {
-		switch {
-		case k.op == absorb:
-			return k
-		case k.isConst():
-		default:
-			keep = append(keep, k)
-		}
-	}
-	switch len(keep) {
-	case 0:
-		return constant(op == pAll)
-	case 1:
-		return keep[0]
-	}
-	return pnode{op: op, kids: keep}
-}
-
-// spPrime is P'. rfcText=true is the RFC's wording: only the caller:self
-// requester leaf counts as true. rfcText=false evaluates every requester leaf
-// at requester = me, which is what "as if it were their own" means.
-// It never writes into n: planned trees share children through the memo.
-func spPrime(n pnode, me uuid.UUID, rfcText bool) pnode {
-	switch n.op {
-	case pCmp:
-		if n.cond.column != metadata.ColumnRequesterID {
-			return n
-		}
-		if rfcText {
-			if n.cond.scalar && n.cond.ids[0] == me {
-				return constant(true)
-			}
-			return n
-		}
-		return constant(slices.Contains(n.cond.ids, me))
-	case pAll, pAny, pNot:
-		kids := make([]pnode, len(n.kids))
-		for i, k := range n.kids {
-			kids[i] = spPrime(k, me, rfcText)
-		}
-		return spRefold(n.op, kids)
-	}
-	return n
-}
 
 // spArms is one policy planned under the new read floor: arm 1 is plan()'s
 // tree as today (own AND t), arm 2 is company AND P' (absent when P' is false).
@@ -87,10 +26,6 @@ type spArms struct {
 	own, company pnode
 	hasCompany   bool
 	t            pnode // the policy's own tree, for the spec
-}
-
-func spCompanyLeaf(k uuid.UUID) pnode {
-	return pnode{op: pCmp, cond: plannedCond{column: spikeColShared, ids: []uuid.UUID{k}, scalar: true}, floored: true, isFloor: true}
 }
 
 func spPlan(t *testing.T, pol *Policy, me, k uuid.UUID, rfcText bool) []spArms {

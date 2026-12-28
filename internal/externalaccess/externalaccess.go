@@ -30,6 +30,8 @@ const (
 type TypeSettings struct {
 	Read  []string `json:"read"`
 	Write []string `json:"write"`
+	// CompanyShared is RFC-059's switch of the type (spike).
+	CompanyShared bool `json:"company_shared,omitempty"`
 }
 
 // Sign-in methods, as external_identity.method holds them.
@@ -70,6 +72,8 @@ type Consent struct {
 // the contract), read by nava-core and nava-portal. No row is everything off,
 // invite-only and no type listed.
 type Settings struct {
+	// CompanySharing is RFC-059's tenant switch (spike).
+	CompanySharing bool                    `json:"company_sharing,omitempty"`
 	Enabled        bool                    `json:"enabled"`
 	Methods        Methods                 `json:"methods"`
 	Registration   string                  `json:"registration"`

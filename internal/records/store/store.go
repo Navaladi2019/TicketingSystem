@@ -65,11 +65,14 @@ type Record struct {
 	// tombstoned (ADR-004-E5 D7). The record keeps pointing at it.
 	AssignmentGroupRemoved bool
 	CreatedBy              *uuid.UUID
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
-	Data                   map[string]any
-	CausationOriginID      *uuid.UUID
-	CausationDepth         int16
+	// SharedCustomerID is RFC-059's stamp (spike): written by a create, not
+	// read back. With nil every statement is the one it was.
+	SharedCustomerID  *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Data              map[string]any
+	CausationOriginID *uuid.UUID
+	CausationDepth    int16
 }
 
 // DefinitionID returns the id of the tenant's entity type key, or ErrNotFound.

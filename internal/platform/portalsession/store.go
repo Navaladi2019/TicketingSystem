@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +44,17 @@ type Session struct {
 	Settings         externalaccess.Settings
 	// GuestTicket is the one ticket of a guest who has raised it, else nil.
 	GuestTicket *identity.GuestTicket
+	// Company and Rights are RFC-059's K and the caller's rights by entity
+	// type id, set only by PGStore.SpikeRights.
+	Company uuid.UUID
+	Rights  map[uuid.UUID]SpikeRight
+}
+
+// SpikeRight is what the caller's groups add up to for one ticket type: the
+// entry itself is "see".
+type SpikeRight struct {
+	Reply bool
+	Move  []string
 }
 
 // refusal names the first recheck the session fails (ADR-017 D5), or "". The
@@ -95,7 +108,12 @@ type Store interface {
 }
 
 // PGStore is the PostgreSQL Store, on the nava_app pool.
-type PGStore struct{ Pool *pgxpool.Pool }
+type PGStore struct {
+	Pool *pgxpool.Pool
+	// SpikeRights reads the caller's company rights in the same statement
+	// (RFC-059 N2, TICK-1919 case 6). False is today's check, unchanged.
+	SpikeRights bool
+}
 
 // checkSQL reads everything the recheck needs in one statement: tenant $1,
 // token hash $2, host $3. Row-level security limits every table to the
@@ -121,6 +139,58 @@ LEFT JOIN external_connection o ON o.tenant_id = d.tenant_id AND o.customer_id =
 LEFT JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 WHERE s.tenant_id = $1 AND s.token_hash = $2`
 
+// spikeCheckSQL is checkSQL with K and the rights of the caller's groups in one
+// more row source that always gives one row, as spikes/postgres/rev-3/caps.sql
+// reads them. The conditions of N2 the database knows are in it: the company
+// is on and shares, no unsharing is under way, and the sign-in proves the
+// company. The tenant's switch is in x.doc, checked in Go.
+var spikeCheckSQL = strings.Replace(strings.Replace(checkSQL, "\tx.doc\n", "\tx.doc, i.customer_id, k.a\n", 1), "\nWHERE s.tenant_id", `
+LEFT JOIN LATERAL (
+	SELECT array_agg(r.entity_definition_id::text || '|' || r.can_reply || '|' || array_to_string(r.move_states, E'\x1f')) AS a
+	FROM external_customer_group_member m
+	JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id
+	WHERE m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id
+	  AND c.enabled AND c.share_tickets
+	  AND NOT EXISTS (SELECT 1 FROM external_unshare u WHERE u.tenant_id = i.tenant_id AND u.customer_id = i.customer_id)
+	  AND ((i.method = 'oidc' AND n.customer_id = i.customer_id)
+	    OR (i.method = 'email' AND s.created_at > now() - interval '24 hours' AND d.customer_id = i.customer_id))
+) k ON true
+WHERE s.tenant_id`, 1)
+
+// SpikeCheckSQL is the check's statement, today's or with the rights, for EXPLAIN.
+func SpikeCheckSQL(rights bool) string {
+	if rights {
+		return spikeCheckSQL
+	}
+	return checkSQL
+}
+
+// spikeRights adds the groups' rows up by type.
+func spikeRights(rows []string) (map[uuid.UUID]SpikeRight, error) {
+	out := make(map[uuid.UUID]SpikeRight, len(rows))
+	for _, row := range rows {
+		f := strings.SplitN(row, "|", 3)
+		if len(f) != 3 {
+			return nil, fmt.Errorf("company right %q", row)
+		}
+		id, err := uuid.Parse(f[0])
+		if err != nil {
+			return nil, fmt.Errorf("company right: %w", err)
+		}
+		r := out[id]
+		r.Reply = r.Reply || f[1] == "true"
+		if f[2] != "" {
+			for _, st := range strings.Split(f[2], "\x1f") {
+				if !slices.Contains(r.Move, st) {
+					r.Move = append(r.Move, st)
+				}
+			}
+		}
+		out[id] = r
+	}
+	return out, nil
+}
+
 // touchSQL repeats the age test, so of two requests at once one writes.
 const touchSQL = `UPDATE external_session SET idle_at = now()
 WHERE tenant_id = $1 AND token_hash = $2 AND idle_at <= now() - interval '5 minutes'`
@@ -140,11 +210,17 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 	)
 	err := tenancy.InTenantTx(ctx, st.Pool, tok.TenantID, func(tx pgx.Tx) error {
 		var doc []byte
+		var customer *uuid.UUID
+		var rights []string
 		b := &pgx.Batch{}
-		b.Queue(checkSQL, tok.TenantID, tok.TokenHash[:], host).QueryRow(func(row pgx.Row) error {
-			err := row.Scan(&s.TenantID, &s.IdentityID, &s.PrincipalID, &s.Method, &s.EmailDomain, &s.State,
+		b.Queue(SpikeCheckSQL(st.SpikeRights), tok.TenantID, tok.TokenHash[:], host).QueryRow(func(row pgx.Row) error {
+			dest := []any{&s.TenantID, &s.IdentityID, &s.PrincipalID, &s.Method, &s.EmailDomain, &s.State,
 				&s.TenantState, &s.AddressLive, &s.CustomerDisabled, &s.ConnectionDisabled, &s.CompanyOnly, &s.PrincipalKind, &s.PrincipalEnabled,
-				&s.Expired, &s.Idle, &s.Stale, &doc)
+				&s.Expired, &s.Idle, &s.Stale, &doc}
+			if st.SpikeRights {
+				dest = append(dest, &customer, &rights)
+			}
+			err := row.Scan(dest...)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
@@ -163,6 +239,12 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 		}
 		if why = s.refusal(); why != "" {
 			return nil
+		}
+		if customer != nil && len(rights) > 0 && s.Settings.CompanySharing {
+			if s.Rights, err = spikeRights(rights); err != nil {
+				return err
+			}
+			s.Company = *customer
 		}
 		if s.Method == externalaccess.MethodGuest && s.State == stateActive {
 			t, live, err := guestticket.Find(ctx, tx, s.PrincipalID, s.Settings.ExposedTypes())

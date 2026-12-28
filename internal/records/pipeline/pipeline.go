@@ -228,6 +228,8 @@ type Command struct {
 	// must not write to the record. Nil, the default, takes no extra lock
 	// and sends no extra statement.
 	AfterLock func(ctx context.Context, tx pgx.Tx) error
+	// SpikeStamp is the company a create's record is stamped with (RFC-059).
+	SpikeStamp *uuid.UUID
 }
 
 // Result is what a write produced.
@@ -913,6 +915,7 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 		TenantID: w.tenant, ID: id, EntityDefinitionID: w.defID, EntityKey: w.cmd.EntityKey,
 		Version: 1, SchemaVersion: w.defVersion,
 		CreatedBy: optional(w.cmd.Actor.PrincipalID), CreatedAt: now, UpdatedAt: now,
+		SharedCustomerID: w.cmd.SpikeStamp,
 	}
 	w.causation(rec)
 	if err := rec.Split(after, fixed); err != nil {
@@ -1447,6 +1450,7 @@ func rowOf(rec *store.Record, shares []uuid.UUID) *authz.Row {
 	return &authz.Row{
 		ID: rec.ID, State: rec.State, RequesterID: rec.RequesterID, AssigneeID: rec.AssigneeID,
 		AssignmentGroupID: rec.AssignmentGroupID, OrgUnitID: rec.OrgUnitID, CreatedBy: rec.CreatedBy, SharedWith: shares,
+		SharedCustomerID: rec.SharedCustomerID,
 	}
 }
 

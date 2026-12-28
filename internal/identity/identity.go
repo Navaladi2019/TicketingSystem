@@ -61,6 +61,10 @@ type Principal struct {
 	// guest who has raised none and for everyone else. Only
 	// internal/platform/portalsession sets it.
 	GuestTicket *GuestTicket
+	// SpikeCompany and SpikeSee are RFC-059's K and See (entity type ids):
+	// the company whose tickets the caller's groups open, and for which types.
+	SpikeCompany uuid.UUID
+	SpikeSee     []uuid.UUID
 }
 
 // GuestTicket names the ticket a guest's code opens.

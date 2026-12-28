@@ -179,7 +179,12 @@ func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
 			continue
 		}
 		if pp.err == nil && p.Kind == identity.PrincipalKindExternal {
+			arm, ok := spikeCompanyArm(pp.tree, pol, p, op)
 			pp.tree = floor(pp.tree, p)
+			if ok {
+				out = append(out, pp)
+				pp.tree = arm
+			}
 		}
 		out = append(out, pp)
 	}

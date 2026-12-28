@@ -299,11 +299,12 @@ func QueueInsertRecord(b *pgx.Batch, r *Record, fixed map[string]string, dst *In
 	if err != nil {
 		return err
 	}
+	stampCol, stampVal, args := spikeStamp(r, args)
 	b.Queue(`
 INSERT INTO records (tenant_id, id, version, entity_definition_id, schema_version, number, state,
     requester_id, assignee_id, assignment_group_id, created_by, created_at, updated_at, data,
-    causation_origin_id, causation_depth, org_unit_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $16)
+    causation_origin_id, causation_depth, org_unit_id`+stampCol+`)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $16`+stampVal+`)
 RETURNING number, created_at, updated_at, (`+expr+`)::text`, args...).QueryRow(func(row pgx.Row) error {
 		var payload string
 		if err := row.Scan(&dst.Number, &dst.CreatedAt, &dst.UpdatedAt, &payload); err != nil {
@@ -346,6 +347,7 @@ func QueueInsertRecordAsExpected(b *pgx.Batch, r *Record, fixed map[string]strin
 	if err != nil {
 		return err
 	}
+	stampCol, stampVal, args := spikeStamp(r, args)
 	args = append(args, string(payload))
 	// A data-modifying CTE always runs to completion; the division fails the
 	// statement, and with it the INSERT, when the stored row is not the
@@ -354,8 +356,8 @@ func QueueInsertRecordAsExpected(b *pgx.Batch, r *Record, fixed map[string]strin
 WITH ins AS (
 INSERT INTO records (tenant_id, id, version, entity_definition_id, schema_version, number, state,
     requester_id, assignee_id, assignment_group_id, created_by, created_at, updated_at, data,
-    causation_origin_id, causation_depth, org_unit_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $16)
+    causation_origin_id, causation_depth, org_unit_id`+stampCol+`)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $16`+stampVal+`)
 RETURNING number, created_at, updated_at, (`+expr+`)::text AS payload)
 SELECT 1 / count(*)::int FROM ins
  WHERE number = $6::text AND created_at = $12::timestamptz AND updated_at = $12::timestamptz
@@ -491,4 +493,14 @@ RETURNING number, created_at, updated_at, (`+expr+`)::text`, args...).QueryRow(f
 		return nil
 	})
 	return nil
+}
+
+// spikeStamp adds shared_customer_id to an INSERT of r, as the last argument,
+// when r has a stamp (RFC-059, spike).
+func spikeStamp(r *Record, args []any) (col, val string, out []any) {
+	if r.SharedCustomerID == nil {
+		return "", "", args
+	}
+	args = append(args, r.SharedCustomerID)
+	return ", shared_customer_id", fmt.Sprintf(", $%d::uuid", len(args)), args
 }
