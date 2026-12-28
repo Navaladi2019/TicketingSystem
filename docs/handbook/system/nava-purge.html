@@ -78,12 +78,12 @@
 </tr>
 <tr>
 <td>A <code>workflow_ref</code> row</td>
-<td>closed more than 30 days ago, <strong>and</strong> none of its signals is left</td>
+<td>closed more than 30 days ago, <strong>and</strong> none of its signals is due for purge</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li><strong>Order:</strong> a run goes only after its signals, so no signal is left without its run (<code>TestTICK1589PurgeNeverLeavesASignalWithoutItsRun</code>). A signal with no run or a malformed key is kept for good.</li>
+<li><strong>Order:</strong> a run waits for its signals that are due, because a dispatched signal is deleted only while its run can be found (<code>TestTICK1589PurgeNeverLeavesASignalWithoutItsRun</code>). A signal that went dead less than 30 days ago is not due, so its run can go first. That is harmless: a dead signal is deleted by its age alone. A signal with no run or a malformed key is kept for good.</li>
 <li><strong>What the role sees:</strong> every run of every tenant, open ones too, but only its key, <code>closed_at</code> and <code>signal_taken_seq</code>. It still deletes only closed ones (<code>TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes</code>).</li>
 <li><strong>Plans:</strong> no new index; each extra check is one index lookup per row (<code>TestT146PurgeStatementsUseTheirIndexes</code>). Every batch looks at the kept signals again, so many of them slow the purge for all tenants (AR-TICK-1589-01, Low). Nothing was timed at volume.</li>
 </ul>

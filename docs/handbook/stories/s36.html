@@ -133,13 +133,14 @@
 <li>Stop <strong>all</strong> old workers.</li>
 <li>Only then start any new service.</li>
 </ol>
-<p>The outbox holds the work meanwhile. A rollback is possible, but clear the saved positions before you upgrade again, or runs fail with <code>position_refused</code>. The exact steps are in <a href="../../../docs/architecture/workflow-interpreter.md#upgrade-and-rollback">workflow-interpreter.md</a>. This story ships in a release of its own, deployed before the first AI story (S38).</p>
+<p>The outbox holds the work meanwhile. A rollback is possible, but clear the saved positions before you upgrade again, or runs fail with <code>position_refused</code>. The exact steps are in <a href="../../../docs/architecture/workflow-interpreter.md#upgrade-and-rollback-of-the-position">workflow-interpreter.md</a>. This story ships in a release of its own, deployed before the first AI story (S38).</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>No screen yet.</strong> The run view is story S89.</li>
 <li><strong>The move between copies of the platform is not built</strong>, so nothing uses the position for that yet.</li>
 <li><strong>Two kinds of run still leave an open row:</strong> one terminated in Temporal, and one whose close failed. An hourly check in a later story closes them (AR-TICK-1585-12).</li>
 <li><strong>Kept signals can slow the purge</strong> for all tenants if there are very many (AR-TICK-1589-01). Nothing was timed at volume.</li>
+<li><strong>The kit does not run the old release.</strong> Check 3 recreates the old state with SQL; check 4 compares a save's answer with a fixed list of members, not with a running <code>main</code>.</li>
 <li><strong>Late attempts can't be produced on a running stack</strong>, so only the CI tests cover them.</li>
 </ul>
 </article>

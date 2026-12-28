@@ -174,7 +174,7 @@ sequenceDiagram
 |---|---|
 | A start | 0 |
 | A signal from a save | `greatest(signal_seq + 1, record version)`, also written back to `signal_seq` |
-| A signal without a save (none in production yet) | `signal_seq + 1` |
+| A signal without a save (the ADR-012 D11 rule; no producer or function yet, S38) | `signal_seq + 1` |
 | Audit seal, date sweep, field index, schema backfill | their own numbers, unchanged: they have no `workflow_ref` row |
 
 ```mermaid

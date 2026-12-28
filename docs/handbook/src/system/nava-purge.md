@@ -31,9 +31,9 @@ The retention purge: on a ticker, deletes expired `idempotency_keys`, `outbox` a
 | A signal to an interpreter run | dispatched more than 7 days ago, **and** its run took it (`target_seq <= signal_taken_seq`) or is closed |
 | Any other dispatched `outbox` row | dispatched more than 7 days ago |
 | A dead `outbox` row | dead for more than 30 days |
-| A `workflow_ref` row | closed more than 30 days ago, **and** none of its signals is left |
+| A `workflow_ref` row | closed more than 30 days ago, **and** none of its signals is due for purge |
 
-- **Order:** a run goes only after its signals, so no signal is left without its run (`TestTICK1589PurgeNeverLeavesASignalWithoutItsRun`). A signal with no run or a malformed key is kept for good.
+- **Order:** a run waits for its signals that are due, because a dispatched signal is deleted only while its run can be found (`TestTICK1589PurgeNeverLeavesASignalWithoutItsRun`). A signal that went dead less than 30 days ago is not due, so its run can go first. That is harmless: a dead signal is deleted by its age alone. A signal with no run or a malformed key is kept for good.
 - **What the role sees:** every run of every tenant, open ones too, but only its key, `closed_at` and `signal_taken_seq`. It still deletes only closed ones (`TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`).
 - **Plans:** no new index; each extra check is one index lookup per row (`TestT146PurgeStatementsUseTheirIndexes`). Every batch looks at the kept signals again, so many of them slow the purge for all tenants (AR-TICK-1589-01, Low). Nothing was timed at volume.
 
