@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -296,13 +295,12 @@ func (h *handlers) ListWorkflowDefinitionVersions(ctx context.Context, req api.L
 	before := 0
 	if req.Params.Cursor != nil {
 		pos, err := h.cursors.Decode(claims, *req.Params.Cursor)
-		if err == nil && len(pos) != 4 {
-			err = errors.New("workflow versions cursor has the wrong length")
+		if err == nil {
+			before, err = strconv.Atoi(string(pos))
 		}
 		if err != nil {
 			return nil, &problemError{problem.InvalidCursor, nil, err}
 		}
-		before = int(binary.BigEndian.Uint32(pos))
 	}
 	var rows []workflowdefs.VersionSummary
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
@@ -327,7 +325,7 @@ func (h *handlers) ListWorkflowDefinitionVersions(ctx context.Context, req api.L
 		out.Items = append(out.Items, s)
 	}
 	if len(rows) > limit {
-		next, err := h.cursors.Encode(claims, binary.BigEndian.AppendUint32(nil, uint32(rows[limit-1].Version))) //nolint:gosec // a version is a positive int4
+		next, err := h.cursors.Encode(claims, []byte(strconv.Itoa(rows[limit-1].Version)))
 		if err != nil {
 			return nil, err
 		}
