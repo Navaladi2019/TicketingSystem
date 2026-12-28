@@ -62,6 +62,27 @@ func tenantCalls() []call {
 		{"GetWorkflowDefinition", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetWorkflowDefinition(ctx, api.GetWorkflowDefinitionRequestObject{Key: "triage"})
 		}},
+		{"ListWorkflowDefinitions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowDefinitions(ctx, api.ListWorkflowDefinitionsRequestObject{})
+		}},
+		{"ListWorkflowDefinitionVersions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowDefinitionVersions(ctx, api.ListWorkflowDefinitionVersionsRequestObject{Key: "triage"})
+		}},
+		{"GetWorkflowDefinitionVersion", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowDefinitionVersion(ctx, api.GetWorkflowDefinitionVersionRequestObject{Key: "triage", N: 1})
+		}},
+		{"PutWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutWorkflowDefinitionDraft(ctx, api.PutWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"GetWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowDefinitionDraft(ctx, api.GetWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"DeleteWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.DeleteWorkflowDefinitionDraft(ctx, api.DeleteWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"PutWorkflowDefinitionState", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutWorkflowDefinitionState(ctx, api.PutWorkflowDefinitionStateRequestObject{Key: "triage"})
+		}},
 		{"CreateRecord", func(ctx context.Context, h *handlers) (any, error) {
 			return h.CreateRecord(ctx, api.CreateRecordRequestObject{Entity: "incident"})
 		}},

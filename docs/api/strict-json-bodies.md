@@ -41,6 +41,8 @@ or `invalid_utf8`.
 | `POST /api/v1/entity-types/{key}/versions` (publishEntityTypeVersion) | `invalid_definition` |
 | `PUT /api/v1/entity-types/{key}/access` (putEntityTypeAccess) | `invalid_access_policy` |
 | `POST /api/v1/workflow-definitions/{key}/versions` (publishWorkflowDefinitionVersion) | `workflow_definition_invalid` |
+| `PUT /api/v1/workflow-definitions/{key}/draft` (putWorkflowDefinitionDraft) | `workflow_definition_invalid` |
+| `PUT /api/v1/workflow-definitions/{key}/state` (putWorkflowDefinitionState) | `workflow_definition_invalid` |
 | `POST /api/v1/number-formats` (createNumberFormat) | `number_format_invalid` |
 | `PUT /api/v1/number-formats/{id}` (publishNumberFormatVersion) | `number_format_invalid` |
 | `POST /api/v1/number-formats/{id}/republish-linked` (republishLinkedTypes) | `number_format_invalid` |
