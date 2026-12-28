@@ -6,6 +6,11 @@
 -- transaction. A failed build leaves an INVALID index, which the DO block
 -- drops on the re-run; a valid one is kept, so the rule is never off
 -- (TestNoTransactionMigrationsAreIdempotent).
+--
+-- Down refuses while a retry exists, as 20261228100300 does, but before the
+-- index is dropped: a refused Down must not leave the rule off. The check is
+-- one DO block, so a refusal also undoes NO FORCE. 20261228100300 checks again,
+-- for a retry written in between.
 
 -- +goose NO TRANSACTION
 -- +goose Up
@@ -24,4 +29,18 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS workflow_ref_retry_of ON workflow
 
 -- +goose Down
 
+-- +goose StatementBegin
+DO $$
+BEGIN
+    PERFORM set_config('lock_timeout', '5s', true);
+    ALTER TABLE workflow_ref NO FORCE ROW LEVEL SECURITY;
+    IF EXISTS (SELECT 1 FROM workflow_ref WHERE retry_of IS NOT NULL) THEN
+        RAISE EXCEPTION 'workflow_ref has retries: without their start step they would repeat what the failed run did'
+            USING ERRCODE = 'object_in_use',
+                  HINT = 'Wait until they are purged, 30 days after they close, or fix forward with a new migration.';
+    END IF;
+    ALTER TABLE workflow_ref FORCE ROW LEVEL SECURITY;
+END
+$$;
+-- +goose StatementEnd
 DROP INDEX CONCURRENTLY IF EXISTS workflow_ref_retry_of;

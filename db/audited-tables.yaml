@@ -255,7 +255,7 @@ exempt:
   audit_chain_head:
     reason: "Chain state (R14). A seal is visible in the sealed entries; reseed and export write their own audit entries (R17, R19)."
   record_write_keys:
-    reason: "Dedupe index of a write that is already audited (PLAN-005 D-5-3)."
+    reason: "Dedupe index: a write is already audited, and a `no_write` row records a step that changed nothing."
   record_counters:
     reason: "Record-number counter (D-3-9); the record insert that takes the number is audited."
   outbox:
