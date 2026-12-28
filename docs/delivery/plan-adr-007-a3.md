@@ -54,7 +54,7 @@ flowchart LR
 | Task | Issue | Role | What | Reviewers |
 |---|---|---|---|---|
 | P7A3-01 | TICK-1898 | `core-dev` | A3-2, A3-3, A3-5, A3-7, all test changes on `main`, S24's kit withdrawn. **One PR** | Security, Postgres specialist, Technical Lead |
-| P7A3-02 | TICK-1899 | `core-dev` | `realm-upgrade --check-integration-clients`; runbooks for retiring accounts, handover and app keys | Security, Technical Lead |
+| P7A3-02 | TICK-1899 | `core-dev` | `realm-upgrade --check-integration-clients` and `--show-staff-sign-in`; runbooks for retiring accounts, handover and app keys | Security, Technical Lead |
 | P7A3-03 | TICK-1900 | Technical Lead | Handbook, risk register | Security |
 | P7A3-04 | TICK-1901 | UX Design Lead | Two additions to the Apps screens | Technical Lead, Security |
 
@@ -74,18 +74,48 @@ flowchart LR
 
 ## Handover check (A3-11)
 
-The customer confirms that nobody of ours kept a way in.
+The customer confirms that nobody of ours kept a way in. **No customer goes live with real data before the whole check has passed** (CTO, 2026-12-28).
+
+**It compares every setting of the staff sign-in server, not only its address.** An operator could enter the customer's real login page and put their own server in the token and key fields. Staff would notice nothing, and the operator could then sign in as any of them. This was found by reading the code; TICK-1874 is testing it. The full comparison stays whatever that test shows. A3-11's text names only the address, so on this point the check goes further than the ADR (CTO on TICK-1897, reviewed by Security).
+
+**Who and when**
 
 | Question | Answer |
 |---|---|
-| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. For customers that exist by then, within 10 working days after S91 is installed, because point 4 (apps and keys) means nothing earlier. |
-| **Who asks** | **An operator who did not set the customer up.** The tenant's log names who did. If only one operator is left, the Technical Lead names someone else. |
+| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. Again within 10 working days after S91 is installed, for customers that exist by then, because apps and keys don't exist earlier. 3. Again after any change to the staff sign-in server: a passed check counts only for the settings it compared. |
+| **Who asks and compares** | **An operator who did not set the customer up.** The tenant's log names who did. If only one operator is left, the Technical Lead names someone else. |
 | **Whom, and how** | The customer's administrator, in writing, through a contact we had before the setup, such as the one in the contract. Never an address taken from the platform. |
-| **Who compares the address** | The same second operator. The customer sends the address of its staff sign-in server, read from its own system. The operator compares it with the one we stored, character by character, and writes both down. **We never send our value first,** because then the customer might only repeat it. |
-| **Record** | The form in `docs/operator/customer-handover.md`: date, who asked, who compared, a result for each of the four points. |
-| **No answer, new customer** | It doesn't go live: no real tickets until all four points are confirmed. Reminder after 5 working days. |
-| **No answer, existing customer** | Reminder after 5 working days, a second contact after 10. After 15, the Security & Multi-Tenancy Reviewer records it as open under AR-TICK-1835-01 for that customer, and we ask again every quarter. We don't suspend a customer for not answering. |
-| **An answer doesn't match** | Security hears the same day. If the customer says that an administrator or the sign-in server isn't theirs, the tenant is suspended until that is corrected. The customer revokes keys it doesn't know. |
+
+**The steps, in this order**
+
+1. **The customer sends its values first, read from its own systems:** the names and addresses of its administrators, its email domains, and the sign-in settings below. For OpenID Connect that is the issuer **and the client id** at least; for SAML, its metadata file. We never send our values first, because the customer might only repeat them.
+2. **Remove every administrator who isn't the customer's, and every unused invitation it doesn't know.** An open invitation becomes an administrator at first sign-in, which could be after the list was checked. Everything below comes after this step.
+3. **Read what Keycloak has now,** with `realm-upgrade --show-staff-sign-in <tenant id>` (P7A3-02), not what the operator typed at setup.
+4. **Compare each setting, character by character:**
+
+   | Type | Must match the customer's own system |
+   |---|---|
+   | OpenID Connect | `authorizationUrl`, `tokenUrl`, `jwksUrl`, `userInfoUrl`, `logoutUrl`, `metadataDescriptorUrl`, `issuer`, `clientId` |
+   | SAML | `entityId`, `singleSignOnServiceUrl`, `singleLogoutServiceUrl`, `metadataDescriptorUrl`, the fingerprint of every `signingCertificate`, `principalType`, `principalAttribute` |
+   | Both | the email domains, the first administrator's address, invitations not used yet |
+
+   - **Published settings are read from the issuer the customer sent,** never from the one we stored.
+   - **The client id always comes from the customer.** With Google, for example, the issuer and every address are the same for all customers, so only the client id tells them apart.
+   - **An empty setting is compared too.** A missing `issuer` is always a finding.
+5. **The customer confirms the ADR's other points:** every enabled host application and company connection is one it asked for, and, once S91 is installed, every app and live key was made by one of its administrators. All others are switched off or revoked.
+
+**The result**
+
+| Case | What follows |
+|---|---|
+| **Passed** | Recorded in the form of `docs/operator/customer-handover.md`: who asked, who compared, when, a result for every setting and point, and **the version of the settings.** Until S95 is built that is the fingerprint the tool prints; after that, also the version in `tenant_idp_settings`. |
+| **No answer** | The customer doesn't go live. Reminder after 5 working days, a second contact after 10. |
+| **No answer from a customer that is already live** (possible only in the repeats) | The same reminders. After 15 working days Security records it as open for that customer, and we ask again every quarter. We don't suspend a customer for not answering. |
+| **Something doesn't match** | Security hears the same day. A customer that isn't live stays so; a live one is suspended. After the correction, **the whole check is done again.** |
+
+**Rating (Security, 2026-12-28):** the staff sign-in server is **High until the customer has passed the check, then Low.** Low needs all three: every setting compared, against what Keycloak has now, by someone other than the person who did the setup.
+
+**Not in this plan:** the customer withdrawing and repeating approvals of websites and company sign-ins made during setup. Those approvals don't exist until ADR-007-A4 (TICK-1874) is built, and it brings that step.
 
 ## Switch-over (upgrade of an installation)
 
@@ -117,6 +147,7 @@ The test reads every reply of every operator operation: all statuses, headers an
 2. **`x-nava-operator-credential`** (01 builds; every later operator operation carries it; S100 and S101 use `approved`; TICK-1874 removes the `open` ones).
 3. **`issuer_is_admin`, `has_key_of_former_admin`** (S20 builds, S92 shows).
 4. **`--check-integration-clients`** (02 builds; S95's `check-drift` takes over).
+5. **`--show-staff-sign-in`** (02 builds; the handover check uses it). Its fingerprint is computed as TICK-1863 describes for `check-drift`, so results stay comparable.
 
 ## Files, and who else changes them
 
@@ -143,7 +174,7 @@ The test reads every reply of every operator operation: all statuses, headers an
 | TICK-1313, 1317, 1318, 1319, 1321, 1322 (S34) | An address acts as an installed app; CI-N8; waits for S20 and S91 |
 | TICK-1333, 1360 to 1363 (S40) | An agent is an installed app without a key; CI-N9; waits for S20 and S91 |
 | TICK-1774, 1788 (S101) | Names 01 and 02 as conditions; CI-N4 in the kit |
-| TICK-1814 (go-live gate) | Migration, Keycloak check and the first handover check |
+| TICK-1814 (go-live gate) | Migration, Keycloak check, and a passed handover check for each customer before it goes live |
 
 ## The cut
 
@@ -151,7 +182,7 @@ The test reads every reply of every operator operation: all statuses, headers an
 |---|---|---|
 | The two or three open routes (R3) | TICK-1874, built before S101 is accepted | Architecture squad |
 | How an installation is marked as an AI agent | S20 is in `main`; a gate before TICK-1361 | Technical Lead |
-| A screen that shows the customer its stored sign-in server | TICK-1874 | Solution Architect |
+| A screen that shows the customer its stored sign-in settings, and repeating the approvals made during setup | TICK-1874 (ADR-007-A4) | Solution Architect |
 
 **Said out loud:** from 01 until S91, no customer's program can sign in to work with tickets, and S40 and S34 now wait for two more stories. **No isolation work is cut:** the refusal, the database check, the migration and CI-E5 are all in 01.
 
