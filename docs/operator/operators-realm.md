@@ -86,7 +86,7 @@ read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD
 KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs --check-token-lifetimes
 ```
 
-It only reads, and runs alone, not together with another option. It checks `nava` and `nava-operators` (`REALM` and `OPERATORS_REALM` name others).
+It only reads, and runs alone, not together with another option. It checks `nava` and `nava-operators` (`REALM` and `OPERATORS_REALM` name others). If your services accept tokens from a further realm, run it again with `REALM=<that realm>`. A mistyped option is refused with `unknown option`, and nothing runs.
 
 - **Exit 0** and `no access-token lifetime above 900 s in nava and nava-operators`: roll the release out.
 - **Exit 1:** it names each problem with its realm and client. In the admin console, set the value to 900 seconds or less, then run the check again until it passes:

@@ -68,6 +68,9 @@
 // volumes for it) and writes no redirect URI but those step 7's file holds (the
 // production file holds none).
 //
+// An argument that is none of the options above, an empty one included, stops
+// it before any request: a mistyped check must not run the upgrade.
+//
 // It only adds and aligns; it removes nothing, except steps 6 and 8 when asked. Idempotent: a second run, or a
 // run on a fresh realm, prints "no changes" and writes nothing.
 //
@@ -87,6 +90,7 @@ const PROFILE_SCOPE = 'nava-operator-profile';
 // The longest token the services accept: maxTokenLifetime in
 // internal/identity/keycloak/keycloak.go.
 const MAX_TOKEN_SECONDS = 900;
+const OPTIONS = ['--remove-operators', '--add-operator-web', '--lock-operator-profile', '--check-token-lifetimes'];
 
 // canon serialises with sorted keys, so two values compare by content, not by
 // the key order a Keycloak response happens to use.
@@ -416,6 +420,8 @@ async function checkTokenLifetimes(kc, name) {
 }
 
 async function main() {
+  const unknown = process.argv.slice(2).filter((a) => !OPTIONS.includes(a));
+  if (unknown.length) throw new Error(`unknown option ${unknown.map((a) => JSON.stringify(a)).join(', ')}, nothing was changed; the options are ${OPTIONS.join(', ')}`);
   const env = process.env;
   if (!env.KEYCLOAK_ADMIN_PASSWORD) throw new Error('KEYCLOAK_ADMIN_PASSWORD is required');
   const KC = env.KEYCLOAK_URL || `http://127.0.0.1:${env.KEYCLOAK_PORT || 18081}`;
