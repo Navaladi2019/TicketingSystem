@@ -43,7 +43,17 @@ func TestCI9FixturesMakePathsFail(t *testing.T) {
 		{
 			name: "purge SELECT policy stops testing expiry", path: purgePath, table: "public.outbox",
 			apply: "ALTER POLICY outbox_purge_select ON outbox USING (true)",
-			undo:  "ALTER POLICY outbox_purge_select ON outbox USING (dispatched_at < now() - interval '7 days' OR dead_at < now() - interval '30 days')",
+			// As 20261227190000 has it (TICK-1589).
+			undo: `ALTER POLICY outbox_purge_select ON outbox
+    USING (dead_at < now() - interval '30 days'
+        OR (dispatched_at < now() - interval '7 days' AND CASE
+            WHEN kind = 'nava.interpreter.signal' AND starts_with(target_key, 'nava.interpreter:') THEN
+                COALESCE((SELECT w.closed_at IS NOT NULL OR outbox.target_seq <= w.signal_taken_seq
+                          FROM workflow_ref w
+                          WHERE w.tenant_id = outbox.tenant_id
+                            AND w.outbox_id = CASE WHEN outbox.target_key ~ '^nava\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                                                   THEN substr(outbox.target_key, 18)::uuid END), false)
+            ELSE true END))`,
 		},
 		{
 			name: "purge DELETE policy matches nothing", path: purgePath, table: "public.idempotency_keys",

@@ -20,7 +20,7 @@ import (
 const (
 	runOutcomeMigration = "20261227120000_workflow_ref_outcome.sql"
 	// runOutcomeBefore is the version just before the pair.
-	runOutcomeBefore = 20261227033100
+	runOutcomeBefore = 20261227110100
 )
 
 // beforeRunOutcome is m without the grants on the three columns when fsys

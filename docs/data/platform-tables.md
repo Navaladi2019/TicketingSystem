@@ -310,8 +310,8 @@ use the counter is in
 
 | Migration | What it does | Locks |
 | --- | --- | --- |
-| `20261227033000_workflow_ref_signal_seq.sql` | Adds `workflow_ref.signal_seq`, seeds every open run with its record's `version`, adds `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `records`, then `workflow_ref`, until the seed commits; `lock_timeout` 5 s |
-| `20261227033100_outbox_interpreter_target_seq.sql` | Counts repeated numbers and stops if there are any, then builds the unique index | `ACCESS EXCLUSIVE` on `outbox` for the count; the build is `CONCURRENTLY` |
+| `20261227110000_workflow_ref_signal_seq.sql` | Adds `workflow_ref.signal_seq`, seeds every open run with its record's `version`, adds `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `records`, then `workflow_ref`, until the seed commits; `lock_timeout` 5 s |
+| `20261227110100_outbox_interpreter_target_seq.sql` | Counts repeated numbers and stops if there are any, then builds the unique index | `ACCESS EXCLUSIVE` on `outbox` for the count; the build is `CONCURRENTLY` |
 
 **Evidence** (`scratch/tick-1345/explain.sql`): PostgreSQL 16.10 in Docker on a
 shared 16-CPU laptop, one tenant with 100,000 runs and one with 1,000, 303,000
