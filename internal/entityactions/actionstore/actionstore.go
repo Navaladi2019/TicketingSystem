@@ -35,7 +35,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
-// ErrNotFound: the tenant has no such type, or the type no such version.
+// ErrNotFound means that the tenant has no such type, or the type no such version.
 var ErrNotFound = errors.New("actionstore: not found")
 
 // RuleCriterionFieldMasked is the warning about an action whose criteria read

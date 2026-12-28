@@ -150,6 +150,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			body := `{"rules": [{"id": "k487", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` + e.a.user.PrincipalID.String() + `"]}}]}`
 			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/access", "admin-a", key, `W/"1"`, body)
 		},
+		"PUT /api/v1/entity-types/{key}/actions": func(key string) *httptest.ResponseRecorder {
+			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/actions", "admin-a", key, `W/"0"`, emptyDoc)
+		},
 		"POST /api/v1/number-formats": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, nfPath, "admin-a", key, nfMonthly)
 		},
