@@ -11,7 +11,7 @@ import (
 // Type describes the branch step type.
 func Type() steptype.Type {
 	return steptype.Type{
-		Name: def.TypeBranch, Label: "Branch", Description: "Go to the first case that matches.",
+		Name: def.TypeBranch, Label: "Branch", Description: "Go one of several ways",
 		Publishable: true,
 		Defaults:    json.RawMessage(`{"cases": [{"op": "eq"}]}`),
 		Form: []steptype.Control{

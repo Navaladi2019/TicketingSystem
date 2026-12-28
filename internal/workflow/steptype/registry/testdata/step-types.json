@@ -78,7 +78,7 @@
   {
     "type": "branch",
     "label": "Branch",
-    "description": "Go to the first case that matches.",
+    "description": "Go one of several ways",
     "defaults": {
       "cases": [
         {
@@ -175,7 +175,7 @@
       {
         "path": "/next",
         "exit": "next",
-        "label": "Next",
+        "label": "When the time is up",
         "required": true
       }
     ],
@@ -192,7 +192,7 @@
       {
         "control": "step",
         "path": "/next",
-        "label": "Next, go to",
+        "label": "When the time is up, go to",
         "required": true
       }
     ],

@@ -17,9 +17,9 @@ func Type() steptype.Type {
 		Defaults:    json.RawMessage(`{"duration": "P1D"}`),
 		Form: []steptype.Control{
 			steptype.DurationControl("/duration", "Wait for"),
-			steptype.StepControl("/next", "Next, go to"),
+			steptype.StepControl("/next", "When the time is up, go to"),
 		},
-		WaysOut:    []steptype.WayOut{{Path: "/next", Exit: string(workerguard.ExitNext), Label: "Next", Required: true}},
+		WaysOut:    []steptype.WayOut{{Path: "/next", Exit: string(workerguard.ExitNext), Label: "When the time is up", Required: true}},
 		Reads:      func(*def.Step) steptype.Reads { return steptype.Reads{} },
 		Directive:  directive,
 		Kinds:      []workerguard.Kind{workerguard.KindTimer},
