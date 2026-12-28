@@ -718,6 +718,16 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S103
+    issue: TICK-1801
+    title: Two people get an email within minutes when our workflow engine stops
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1801 VERDICT: ACCEPTED; fresh-stack run on main at 9083fe66"
+    evidence:
+      - docs/acceptance/S103/README.md
+      - docs/acceptance/S103/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
