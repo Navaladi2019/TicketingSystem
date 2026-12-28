@@ -4,7 +4,7 @@ id: PLAN-007-A4
 title: Implementing ADR-007-A4 (a customer approves every sign-in address our staff set up)
 adr: "[[ADR-007-A4-customer-approves-sign-in-addresses]] (ACCEPTED 2026-12-28, TICK-1874; PR #1547, `main` at `ccf370575e8`)"
 issue: TICK-1904
-status: IN REVIEW (Solution Architect, TICK-1904)
+status: APPROVED (Solution Architect, 2026-12-28, TICK-1904)
 date: 2026-12-28
 owner: Technical Lead
 ---
@@ -56,7 +56,7 @@ flowchart LR
 |---|---|---|---|---|
 | P7A4-01 | TICK-1906 | `core-dev` | A4-15; the Keycloak pin (R4). Straight into `main` | Security, Technical Architect |
 | P7A4-02 | TICK-1907 | UX Design Lead | Screens for 06 and 09 | Technical Lead, Security |
-| P7A4-03 | TICK-1908 | `postgres-dev` | Both new tables, the hash, rights, log checks. Only adds | Security, Technical Lead |
+| P7A4-03 | TICK-1908 | `postgres-dev` | Both new tables, the hash, rights, log checks, the isolation suite's seed. Only adds. Built by the Postgres specialist | Security, Principal Software Engineer (database), CTO (`policy.go`, `registry.go`), Technical Lead |
 | P7A4-04 | TICK-1909 | `core-dev` | A4-1 to A4-8, A4-17, the retiring migration. **One PR** | Security, Postgres specialist, Technical Lead |
 | P7A4-05 | TICK-1910 | `backend-dev` | A4-9 to A4-12 | Security, Postgres specialist, Technical Lead |
 | P7A4-06 | TICK-1911 | `frontend-dev` | The page **Sign-in addresses** | UX Design Lead, Security |
@@ -78,7 +78,10 @@ flowchart LR
 | **D-7A4-5** | **The checks that would break today's code come with the code.** 03 only adds. The two checks and the retirement are in 04. So every merge into the story branch leaves it working. |
 | **D-7A4-6** | **Host applications and company sign-ins are two tasks, by two engineers.** They share the tables of 03, the error code K4 and the list of marks, and otherwise change different packages. |
 | **D-7A4-7** | **`open` leaves CI-N6 with whichever of 04 and 05 merges second.** |
-| **D-7A4-8** | **No grooming meeting** (as D-7A3-7): three reviewers checked the design twice. Fresh readers checked the story and tasks 01, 04 and 05 on 2026-12-28: no blocker except C1, and the gaps they found are closed in the texts. 03, 06 and 07 get that check just before the story starts, 09 and 10 before they do |
+| **D-7A4-8** | **No grooming meeting** (as D-7A3-7): three reviewers checked the design twice. Fresh readers checked the story and tasks 01, 04 and 05 on 2026-12-28: one blocker, the seed (now D-7A4-11), and the gaps they found are closed in the texts. 03, 06 and 07 get that check just before the story starts, 09 and 10 before they do |
+| **D-7A4-9** | **On the tenant's own sign-in, an administrator may approve the server and keep new people out** while the operator lets them in (Solution Architect). It only narrows, and A4-12 needs both settings anyway. Such an approval counts as `current: true`. Approving `true` while the operator has it off is 409. The page can change the choice later without withdrawing |
+| **D-7A4-10** | **Every request with `state: enabled` needs the full lists and is a new approval** by whoever sends it (Solution Architect), also when only the share changes. When a website that is approved now is edited, the page may show the origins typed before. Without a current approval, also after disabling, the field is empty |
+| **D-7A4-11** | **The isolation suite's seed changes in 03, and two probes in 04** (CTO, C1). 03 fills the address lists of `host-shared` and `host-b-only`, adds offers (`host-shared` to A and B, `host-b-only` to B only) and approves the two enabled rows. Everything else in those rows stays; in a merge conflict S118 wins on the new columns only. In 04, two probes also set valid `confirmed_*` values; otherwise the new `CHECK` would refuse them even if the isolation rule were broken. The PR proves that both can fail |
 
 ## Contracts between the tasks
 
@@ -159,15 +162,9 @@ WHERE r.kind = 'browser' AND r.state = 'active';
 SELECT tenant_id, id, label, customer_id, sso_only FROM external_connection WHERE enabled;
 ```
 
-> **Rolling back makes unapproved company sign-ins work again.** The older `nava-core` and `nava-portal` don't know approvals. So before going back, an operator disables every connection without a current approval. For a company with `sso_only` on, that lets emailed codes work again; to keep its people out altogether, the tenant's administrator switches the customer company off instead. Host applications stay retired. Go back only with a date for going forward again.
-
-## Questions
-
-| # | Question | Who | My proposal |
-|---|---|---|---|
-| **Q1** | On the tenant's own sign-in, may an administrator approve the server but not the strangers (`admits_new_people` false while the operator has it on)? A4-9 says "the exact values" | Solution Architect | **Yes.** It only narrows, and A4-12 already needs both. Approving `true` while the operator has it off is 409, because the administrator would approve something that isn't there yet |
-| **Q2** | Does a change to an application that is already enabled, such as another share, need the full lists again? | Solution Architect | **Yes,** and it counts as a new approval by whoever sends it. One rule for every request with `state: enabled`; otherwise an administrator could add origins without seeing the addresses |
-| **C1** | 04 must change two existing rows in `seed.sql`, which `branching-strategy.md` allows only after a CTO ruling: `host-shared` and `host-b-only` get addresses in the registry and an offer, and the enabled rows an approval. Without that the isolation suite doesn't load. Needed before 04 starts | CTO | **Allow it.** Limits: only the new columns and the new offer rows; tenants, ids, states, origins and shares stay, and so does every assertion. In a merge conflict on those rows, S118's version wins. `policy.go` and `registry.go` only gain entries |
+> **Roll back the programs only, never the database.** With the database's check in place, the old version can't enable a website that was never approved. Taking the migrations down would remove that check.
+>
+> **Rolling back makes unapproved company sign-ins work again.** The older `nava-core` and `nava-portal` don't know approvals. So before going back, an operator disables every connection without a current approval. For a company with `sso_only` on, that lets emailed codes work again; to keep its people out altogether, the tenant's administrator switches the customer company off instead. The host applications retired by the upgrade stay retired. Go back only with a date for going forward again.
 
 ## Files, and who else changes them
 
@@ -178,7 +175,8 @@ SELECT tenant_id, id, label, customer_id, sso_only FROM external_connection WHER
 | `internal/embeddingclients`, `internal/server/{embeddingclients,operator_embedding}.go` | 04 | TICK-1898 (before), S95 |
 | `internal/externalaccess`, `internal/portal`, `internal/platform/portalsession`, `internal/server/{externalaccess,operator_external_connections}.go` | 05 | S72, S73, ADR-017-A1 |
 | `console/src/admin`, `console/src/routes/router.tsx`, i18n catalogue | 06, 09 | S74, S87, S88, S91, S92, S93, S99, S100, S101 |
-| `internal/tenancy/isolation`: `seed.sql`, CI-E5, CI-E16, the host application tests | 04 | S91 (before); C1 |
+| `internal/tenancy/isolation`: `seed.sql` | 03 | S91 (before); D-7A4-11 |
+| `internal/tenancy/isolation`: CI-E5, CI-E16, the host application tests, two probes in `embedding_paths.go` | 04 | S91 (before); D-7A4-11 |
 | `api/approved-breaking-changes.txt` | 04 | Never shared: only one open story may change it |
 | Migrations, permission and isolation lists, API definitions | 03 to 05, 09, 10 | nearly every story; shared only as `branching-strategy.md` allows |
 | `nava-directory check-drift` | 10 | S95 (before) |
