@@ -66,6 +66,8 @@ func beforePosition(fsys fs.FS, m *grants.Manifest) *grants.Manifest {
 func TestTICK1589PositionUpDownUp(t *testing.T) {
 	m := freshCluster(t)
 	before := migrationsBefore(t, positionMigration)
+	// Later migrations stay out: a down of theirs may leave a check unvalidated.
+	after := migrationsThrough(t, takenSignalMigration)
 	if _, err := migrateFS(t, m, before); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
@@ -99,7 +101,7 @@ func TestTICK1589PositionUpDownUp(t *testing.T) {
 			}
 		}
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	applied("up")
@@ -138,7 +140,7 @@ func TestTICK1589PositionUpDownUp(t *testing.T) {
 	if got := fillfactor(); got != "" {
 		t.Errorf("reloptions after down: %q, want none", got)
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	applied("up again")
