@@ -2,19 +2,20 @@
 type: adr-amendment
 id: ADR-017-A1
 title: "Amendment A1 to ADR-017: customer groups inside one customer company can see, answer, or reopen and cancel their colleagues' tickets, by ticket type; the ticket stores the company"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-28
+accepted: 2026-12-28 (Solution Architect verdict, TICK-1877, PR #1532)
 issue: TICK-1877
 rfc: RFC-059 rev 3 (docs/adr/ADR-017/A1/rfc/RFC-059-customer-company-ticket-sharing.md; rev 0 to rev 2 in rfc/rev-0/ to rfc/rev-2/)
 supersedes: none
 amends: "[[ADR-017-outside-users]] D8 (floor), D13 (customer company), D14 (settings); [[ADR-017-E1-product-review-fixes]] E1-6 (adding a comment, changing state), E1-7 (names)"
-evidence: "docs/adr/ADR-017/A1/spikes/ (locks and keys on PostgreSQL 16.10; run on rev 1 and rev 2); docs/adr/ADR-017/A1/critique/"
-deciders: "Solution Architect (author); Technical Architect, Security & Multi-Tenancy Reviewer and Postgres & Data Modeling Specialist (approved rev 1. Rev 2: Technical Architect APPROVE, Security and Postgres CHANGES. Rev 3 answers them and waits for the last re-check)"
+evidence: "docs/adr/ADR-017/A1/spikes/ (locks and keys on PostgreSQL 16.10; run on rev 1 to rev 3); docs/adr/ADR-017/A1/critique/"
+deciders: "Solution Architect (author, verdict); Technical Architect, Security & Multi-Tenancy Reviewer and Postgres & Data Modeling Specialist (all APPROVE on rev 3, nothing disputed); the owner (three product questions)"
 ---
 
 # ADR-017 amendment A1: people at one customer company see each other's tickets
 
-**Status: PROPOSED, 2026-12-28.** The owner agreed to [all three points](#the-owners-answers). The Technical Architect approved rev 2 of RFC-059; Security and Postgres each asked for two changes. Rev 3 makes them, and **waits for their last re-check.** Nothing is built.
+**Status: ACCEPTED, 2026-12-28,** by the Solution Architect. The owner agreed to [all three points](#the-owners-answers). All three reviewers approved rev 3 of RFC-059, and nothing is disputed. Their last additions are in. **Nothing is built.** A speed test on 2 million tickets (the `Design spike`) comes first. If a case misses its limit in RFC-059 §7, an index or the way lists are requested changes, by a further amendment.
 
 > **Invariants source.** The project description is empty, so the check against the project is **incomplete**. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: all hold. Between two companies of one tenant the wall is the floor (D8), not the database's row-level security, as it already is between two customers.
 
@@ -23,7 +24,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 - **What changes:** an organisation can put people of a customer company in groups. Each group can see, answer, or reopen and cancel the tickets of colleagues, depending on the kind of ticket.
 - **Why:** a business customer often has several people raising tickets, and others who must follow or answer them. Today each person sees only their own.
 - **What you'll see when it's done:** an administrator switches sharing on for the customer Acme and creates the group "IT team", which may see and answer incidents. Ana is in it. Bob at Acme sees a notice that chosen colleagues may read and answer what he raises. He raises an incident; Ana answers it, but can't cancel it. Taken out of the group, she can't open it from her next click on.
-- **Codes used below:** *Tenant* = an organisation that uses our product. *Customer company* = a tenant's record of one company it serves. *Requester* = the person a ticket belongs to. *Customer group* = people of one customer company with rights on its tickets; nothing to do with staff groups. *Member* = a person in one. *Move* = changing a ticket's state, such as reopening. *Transition rule* = a tenant's access rule that allows a move to named states. *Floor* = the condition no access rule can widen; today "I am the requester". *Arm* = one of the alternatives in the floor. *Stamp* = the company saved on a ticket, `records.shared_customer_id`. *Pause* = sharing for one company is off while a correction is cleaned up. `K` = the company whose groups the caller is in, or nothing. *Guest* = someone who gave no email. *Outbox* = the table that books follow-up work. `nava_app`, `nava_worker` = the database roles of our API and of our worker. `plan()`, `oneBranch`, `isFloor` = parts of the code that turns access rules into a query. D*n* = [[ADR-017-outside-users]]; E1-*n* = [[ADR-017-E1-product-review-fixes]]; E5 = [[ADR-017-E5-current-mail-domain]]; **A1-*n*** = a decision here, the same number as N*n* in the proposal, [RFC-059](ADR-017/A1/rfc/RFC-059-customer-company-ticket-sharing.md). CI-C*n* = its tests; CI-1 = the build's check of every table's isolation. RR*n* = accepted risks.
+- **Codes used below:** *Tenant* = an organisation that uses our product. *Customer company* = a tenant's record of one company it serves. *Requester* = the person a ticket belongs to. *Customer group* = people of one customer company with rights on its tickets; nothing to do with staff groups. *Member* = a person in one. *Move* = changing a ticket's state, such as reopening. *Transition rule* = a tenant's access rule that allows a move to named states. *Access rule* (or policy) = a tenant's setting that says who may do what with which tickets. *Floor* = the condition no access rule can widen; today "I am the requester". *Arm* = one of the alternatives in the floor. *Stamp* = the company saved on a ticket, `records.shared_customer_id`. *Pause* = sharing for one company is off while the stamps of a person who was moved out of it are cleared. *Company's connection* = the company's own sign-in system, linked to ours. *`external_identity`* = the table of outside users, with each one's company. *`external_access`* = today's lock around changes to the settings for outside users. *Erasure* = deleting a person's data on request. `K` = the company whose groups the caller is in, or nothing. *Guest* = someone who gave no email. *Outbox* = the table that books follow-up work. `nava_app`, `nava_worker` = the database roles of our API and of our worker. `plan()` = the code that turns access rules into a query; `floor()` adds the floor to it, `oneBranch` merges rules into one condition, and `isFloor` marks what must stay unsplit. `CanTransition` and `DecideTransition` = the code that decides on a move. D*n* = [[ADR-017-outside-users]]; E1-*n* = [[ADR-017-E1-product-review-fixes]]; E5 = [[ADR-017-E5-current-mail-domain]]; **A1-*n*** = a decision here, the same number as N*n* in the proposal, [RFC-059](ADR-017/A1/rfc/RFC-059-customer-company-ticket-sharing.md). CI-C*n* = its tests; CI-1 = the build's check of every table's isolation. RR*n* = accepted risks.
 
 **What is normative.** This file, plus RFC-059 §2 (the floors and every place it is enforced), §4 (events), §6 (tables, triggers, API), §7 (the spike) and §11 (tests). Where they differ, this file wins.
 
@@ -59,21 +60,22 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 | **A1-4 · Only ever cleared** | Nobody can set or change a stamp later. The write code clears it when the requester changes to someone outside that company. Two database triggers back this up. |
 | **A1-5 · Customer groups** | Three new tables: `external_customer_group`, `external_customer_group_member`, `external_customer_group_right`. A group belongs to one company, and foreign keys make the database refuse a member from another. **`customer_id` is `NOT NULL` on groups and members,** because an empty one switches the foreign key off. Rights from several groups add up. **Separate from staff groups in every table and rule.** |
 | **A1-6 · Who manages them** | The tenant's administrator only. A member is active and signs in through the company's connection or with an address at its domain. |
-| **A1-7 · What they see** | **All the company's stamped tickets** of the types given to the group and marked `company_shared`, with the requester's field list. |
+| **A1-7 · What they see** | **All the company's stamped tickets** of the types given to the group, if the tenant's settings share that type (`company_shared`), with the requester's field list. |
 | **A1-8 · Names** | Members and the requester see each other's name, or address if there is none, only while in the same company. Otherwise "Another person". No ids. |
 | **A1-9 · People are told** | The form says that chosen colleagues can read the ticket, and that some may answer, reopen or cancel it. On a ticket, the notice follows the stamp. Not a setting. Once S73 is built, the requester gets a mail when a colleague acts. |
 | **A1-10 · Switches** | Tenant, ticket type and company, all off by default. |
 | **A1-11 · Audit** | Every switch, group, right, member and change of company writes one entry. A colleague's reply or move is logged under their own name. Reads aren't logged, as today. |
 | **A1-12 · Sharing one ticket with a person** | Later. |
 | **A1-13 · One company per person** | Unique key on `external_identity (tenant_id, principal_id)`. Linking two sign-ins (phase 2) must settle this first. |
-| **A1-14 · Unsharing** | Changing a person's company, or removing their domain, takes them out of its groups and unshares their tickets by default; the administrator may keep the tickets shared. Staff can unshare one ticket. |
+| **A1-14 · Unsharing** | Changing a person's company, or removing their domain, takes them out of its groups and unshares their tickets by default; the administrator may keep the tickets shared, and then nothing is cleared and there is no pause. Staff can unshare one ticket. |
 | **A1-15 · Limit on moves** | One person may make 20 moves an hour and 100 a day on colleagues' tickets. Then 429, nothing written. Their own tickets don't count. Not measured. |
 
 **`K` is set only if** the tenant's and the company's sharing are on and the company is enabled; the person is in a group of this company that has a right; no unsharing is in progress for it; and they signed in through the company's own connection, **or** with an emailed code less than 24 hours ago at a domain the company has now. **Someone invited at a private address can't be a member.**
 
 ### The list of target states
 
-- Stored as `move_states text[]` on the right, at most 20 states and 1,000 bytes, in the key's `INCLUDE`. Empty means no right to move.
+- Stored as `move_states text[]` on the right, at most 20 states and 1,000 bytes (`octet_length`, not characters), in the key's `INCLUDE`. Empty means no right to move.
+- **Settings of `external_customer_group_right`:** `autovacuum_vacuum_scale_factor = 0`, `autovacuum_vacuum_threshold = 100`, and the same two values for inserts (`autovacuum_vacuum_insert_…`). Otherwise the session check also reads the table for a long time after an edit.
 - **Dropping or renaming a state:** publishing refuses both today. If that is ever allowed, a dropped state gives nothing, and a new name gives nothing until an administrator adds it. The removal must also delete the state from every list in the same transaction, so a name used again later doesn't bring the right back.
 
 ### How moves are counted
@@ -90,12 +92,16 @@ Clearing many stamps takes several batches. So the new company, one row per pers
 
 `external_unshare` has `FORCE` row-level security.
 
+**If the job stops:**
+
+> The row, not the message, is the record of work to do. A scheduled check starts the job again for every `external_unshare` row older than 15 minutes that has no running job. Running it twice changes nothing. The alert reads the age of the oldest row and is not raised by the job itself. An erasure refused by this row is reported as "waiting for unshare", with the row's age, not as a plain failure.
+
 ### The lock
 
-A new lock per tenant, separate from `external_access`. A stamped create, and a requester change on a stamped ticket, take it shared. Changing a person's company ("the move" below), a domain removal and the final check above ("step 4") take it alone.
+A new lock per tenant, separate from `external_access`. A stamped create, and a requester change on a stamped ticket, take it shared. Changing a person's company (here "the person's move"), a domain removal, and the final check with its delete (rule 3 of [the pause](#the-pause)) take it alone.
 
-1. The move and the domain removal take the new lock **before** `external_access`, as their first lock.
-2. Step 4 runs in its own transaction and changes no ticket. The last batch commits before it.
+1. The person's move and the domain removal take the new lock **before** `external_access`, as their first lock.
+2. The final check runs in its own transaction and changes no ticket. The last batch commits before it.
 3. The write code takes the lock in one statement and reads the company in the next. The trigger function stays `VOLATILE`.
 
 ```mermaid
@@ -148,9 +154,16 @@ Limits: 50 groups in a company, 10 for a person, 20 ticket types in a group. The
 
 - **Lists:** while the company arm is in a list, only `updated_at` and `state` can be sorted by, and the count stops at 170 ms and says "unknown". Two new partial indexes, about 95 MB for 500,000 stamped tickets (an estimate).
 - **`external_identity_principal`,** the index E5 relies on, is replaced by a unique one on the same columns.
-- **Erasure:** a person's `external_unshare` row is never deleted early, because sharing would resume while tickets are still stamped. A foreign key refuses to erase the person until the cleanup is done.
-- **Rollback:** older code ignores the stamp and shows less. A domain removed while it ran must be removed again.
-- **Main trade-off:** correcting one person pauses sharing for their whole old company. We have no measurement of how long.
+- **Erasure:** a person's `external_unshare` row is never deleted early, because sharing would resume while tickets are still stamped. A foreign key refuses to erase the person until the cleanup is done. A cleanup that has stopped is started again, and the wait is reported ([The pause](#the-pause)).
+- **Rollback:** older code ignores the stamp and shows less. A domain removed while it ran didn't unshare anything, so an administrator removes it again; the audit log shows which.
+- **Main trade-off:** correcting one person pauses sharing for their whole old company. We have no measurement of how long, and the spike doesn't measure it. The alert fires at 15 minutes.
+
+### Notes for the build
+
+- **Two limits, one move.** A try refused by the hourly limit doesn't use up the daily one, and the other way round.
+- **The limit counts moves only,** never the list of possible moves. That list calls `DecideTransition` once per state, so the limit can't sit inside it.
+- **`floor()` is given the target state for `transition`.** Today `plan()` doesn't receive it. Without a target there is no company arm.
+- **The erasure job (Epic 30, not built) treats "waiting for unshare" as "try again later"** and reports the person who is still waiting.
 
 ## API test scenarios
 
@@ -178,12 +191,12 @@ Every operation: each documented status; invalid input writes nothing; a replay 
 
 | # | Test |
 |---|---|
-| **CI-C4** | Correct Bob and Carol, and let only Bob's job finish: Acme's groups still get 404 on Carol's tickets, and `GET /me` still says `paused`. Switch a type off during the cleanup and on again afterwards: none of Bob's tickets appear |
+| **CI-C4** | Correct Bob and Carol, and let only Bob's job finish: Acme's groups still get 404 on Carol's tickets, and `GET /me` still says `paused`. Switch a type off during the cleanup and on again afterwards: none of Bob's tickets appear. Mark the outbox message dead: the scheduled check starts the job, the row goes away, sharing resumes, and Bob's erasure then succeeds |
 | **CI-C6** | Every combination of rights × every operation × own, colleague's and other company's ticket. Only the allowed cells succeed. A rule for a new state, published after the right was given: 403. The limit on moves, also with 30 at once. **Mutants that must fail:** `CanTransition` without its read check; the arm of *see* used for `transition`; `AddComment` without its check; a `write` rule counted for a colleague's ticket; an unknown operation that gets the arm |
 | **CI-C14** | Rights add up across groups, for each type separately. A right on one type gives nothing on another. A staff rule can't name a customer group. `Principal.Groups` stays empty, and a person in 10 groups gets one session row |
 | **CI-C10** | A group or member with an empty company is refused. An empty requester: refused on create, stamp emptied on update. **Mutant that must fail: the trigger function as `STABLE`.** It waited for the move, then read the old company and accepted the wrong stamp |
 
-## Risks accepted if this is approved
+## Risks accepted
 
 | # | Risk | Owner | Revisit when |
 |---|---|---|---|
@@ -192,7 +205,7 @@ Every operation: each documented status; invalid input writes nothing; a replay 
 | **RR22** (Medium) | A domain shared by several organisations stamps a stranger's tickets for the wrong company. Its groups can see them, and act if allowed, until an administrator corrects it | Solution Architect | First report, or before joining a group is ever automatic |
 | **RR23** (Low) | Groups don't see tickets from before sharing, or ones staff raised | Technical Lead | First request for older tickets |
 | **RR24** (Low) | A ticket's text may name other people | Tenant | A tenant objects |
-| **RR25** (Low) | The pause lasts until the job ends. An alert fires at 15 minutes | Technical Lead | The alert fires, or a tenant complains |
+| **RR25** (Low) | The pause lasts until the job ends. If it stops, it is started again after 15 minutes, and an alert fires | Technical Lead | The alert fires, or a tenant complains |
 | **RR26** (Low) | A rule that few of a company's tickets match can make a page slow: about 1.3 s for 200,000 tickets (an estimate) | Postgres & Data Modeling Specialist | Spike case 3, or a slow-query report |
 | **RR27** (Low) | A form opened before sharing was switched on shows no notice until the ticket is raised | Technical Lead | A tenant objects |
 | **RR28** (Medium) | A colleague answers wrongly, or cancels a ticket its requester still needs. The requester sees who did it | Solution Architect | A tenant reports it |
@@ -200,7 +213,7 @@ Every operation: each documented status; invalid input writes nothing; a replay 
 | **RR30** (Low) | A new group or member also sees stamped tickets raised before it existed | Solution Architect | A tenant objects |
 | **RR31** (Low) | The limit on moves counts in each copy of the API and starts again at a restart | Security & Multi-Tenancy Reviewer | More than 3 copies run, or a report of misuse |
 
-They go into the accepted-risks register when this is accepted.
+They are in the [accepted-risks register](../security/accepted-risks.md) as `AR-TICK-1877-01` (RR20) to `-12` (RR31).
 
 ## Rejected
 

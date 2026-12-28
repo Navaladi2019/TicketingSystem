@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-059
 title: "How people at one customer company see each other's support tickets"
-status: REVISED (rev 3, for the last re-check)
+status: ACCEPTED (rev 3 with the additions in §16, recorded as ADR-017-A1, 2026-12-28)
 date: 2026-12-28
 issue: TICK-1877
 amends: "ADR-017 D8, D13, D14, E1-6, E1-7 (recorded as ADR-017-A1)"
@@ -13,6 +13,7 @@ amends: "ADR-017 D8, D13, D14, E1-6, E1-7 (recorded as ADR-017-A1)"
 > **Invariants source.** The project description is empty, so the check against the project is **incomplete**. Checked against ADR-001 §1, I1 to I9 (§9).
 > **Rev 2** replaces managers who could only read with **customer groups**, whose members can see, reply to, or reopen and cancel tickets, by ticket type. The owner asked for this on 2026-12-28. Rev 1 was approved by all three reviewers. §14 lists what rev 2 changed.
 > **Rev 3** answers the reviews of rev 2, item by item, in §15. The owner agreed to all three points of §5. Earlier revisions are in `rev-0/`, `rev-1/` and `rev-2/`.
+> **Accepted on 2026-12-28.** All three reviewers approved rev 3. §16 lists what was added after that.
 > **Code checked:** `main` at `f9db7ace`. `main` has since moved to `d956668a`, which changes none of the code cited here. The guest floor (TICK-1724) isn't on `main` yet, so it was read from `TICK-1507/s72-guest-tickets` at `d41ccf76`. This design builds on that version. For rev 2, replying and changing state were read again in that code: `AddComment`, `DecideTransition`, `AllowsTo`, `TransitionRecord`.
 > **Number assumed:** RFC-058 is the highest I found in use.
 
@@ -215,6 +216,8 @@ sequenceDiagram
 ```
 
 - **No time limit has to be accepted for the exposure.** What the batches cost is a pause for that company's groups. I have no measurement of its length. If the job stops, the pause lasts and nothing leaks. An alert fires when an unshare row is 15 minutes old.
+- **A job that has stopped for good is started again.** The outbox relay gives up on a message that has failed for 24 hours (`MaxRedeliveryAge`), and the administrator can't start the job a second time (409). So:
+  > The row, not the message, is the record of work to do. A scheduled check starts the job again for every `external_unshare` row older than 15 minutes that has no running job. Running it twice changes nothing. The alert reads the age of the oldest row and is not raised by the job itself. An erasure refused by this row is reported as "waiting for unshare", with the row's age, not as a plain failure.
 - **A ticket raised at the same moment can't slip through.** A stamped create, and a requester change on a stamped ticket, take a new shared lock for the tenant before reading the company. The move, the domain removal and step 4 take it exclusively. It is **not** the existing `external_access` lock: publishing a ticket type holds the type's row when it takes that one, and could then deadlock with a create.
 
 **Three rules for the lock (Postgres, tested):**
@@ -293,7 +296,7 @@ I recommend "all the company's tickets" first. It answers the request, and "only
 | `external_customer` | `share_tickets boolean NOT NULL DEFAULT false` |
 | `external_customer_group` | Primary key `(tenant_id, id)`, **`customer_id uuid NOT NULL`**, `name`, `version`. Foreign key `(tenant_id, customer_id)` to `external_customer`. Unique on `(tenant_id, customer_id, lower(name))`, and on `(tenant_id, id, customer_id)` as a target. `customer_id` can't be updated |
 | `external_customer_group_member` | Primary key `(tenant_id, group_id, principal_id)`, **`customer_id uuid NOT NULL`**, `added_by`, `created_at`. Foreign keys `(tenant_id, group_id, customer_id)` to the group and `(tenant_id, principal_id, customer_id)` to `external_identity`. Index on `(tenant_id, principal_id)` for the session check. **`NOT NULL` matters:** PostgreSQL skips a foreign key when one of its columns is empty, so a member of another company would be accepted |
-| `external_customer_group_right` | Primary key `(tenant_id, group_id, entity_definition_id) INCLUDE (can_reply, move_states)`, so the session check reads the index only. `can_reply boolean NOT NULL DEFAULT false`. **`move_states text[] NOT NULL DEFAULT '{}'`**: the target states; empty means no right to move. The row itself is the right to see. Foreign keys `(tenant_id, group_id)` to the group and `(tenant_id, entity_definition_id)` to `entity_definitions`. `CHECK`: at most 20 states, none empty (`NULL`), and at most 1,000 bytes together, so the row always fits in the index |
+| `external_customer_group_right` | Primary key `(tenant_id, group_id, entity_definition_id) INCLUDE (can_reply, move_states)`, so the session check reads the index only. `can_reply boolean NOT NULL DEFAULT false`. **`move_states text[] NOT NULL DEFAULT '{}'`**: the target states; empty means no right to move. The row itself is the right to see. Foreign keys `(tenant_id, group_id)` to the group and `(tenant_id, entity_definition_id)` to `entity_definitions`. `CHECK`: at most 20 states, none empty (`NULL`), and at most 1,000 bytes together, measured with `octet_length`, not in characters, so the row always fits in the index. **Table settings:** `autovacuum_vacuum_scale_factor = 0`, `autovacuum_vacuum_threshold = 100`, and the same two values for inserts (`autovacuum_vacuum_insert_…`). With the defaults, the index alone isn't enough for a long time after an edit |
 | All three | `FORCE` row-level security, `tenant_id` first. `nava_app`: SELECT, INSERT, UPDATE of `name`, `version`, `can_reply` and `move_states`, DELETE. `nava_portal`, `nava_worker`: nothing. `nava_erasure`: `SELECT (tenant_id, principal_id)` and DELETE on members, before it deletes the identity |
 | Limits | 50 groups in a company, 10 groups for a person: 409 `group_limit`. **20 ticket types in a group,** the number the spike uses: 422 `too_many_types`. Checked under the locks of §4. Not measured for speed yet |
 | `external_identity` | Two unique keys, built online: `(tenant_id, principal_id)` for N13, which replaces the index `external_identity_principal`, and `(tenant_id, principal_id, customer_id)` as the target of the member key. `nava_app` may update `customer_id`. `nava_worker` may read it |
@@ -348,9 +351,9 @@ What we know: a similar two-branch list took 2.0 to 4.0 ms, against 38 to 166 ms
 | 3 | A state rule matching 1 in 1,000, and a group rule matching 1 in 1,000 | State: page and count ≤ 150 ms. Group: the count stops at 170 ms; page time is recorded, not judged (RR26) | The state index changes |
 | 4 | Creating stamped and unstamped tickets, before and after, with the trigger, the lock and the lookup. **Also a move on a stamped ticket,** which writes to both new indexes | From `EXPLAIN (ANALYZE, WAL)` without full-page images: stamped at most 700 bytes more, unstamped at most 2% more. p50 at most 1 ms higher, for a move too | An index is dropped or merged, or the check moves out of the trigger |
 | 5 | Case 1 with 20 readers at once | p95 ≤ 150 ms | As case 1. A company may put everyone in a group, so many readers at once are likely |
-| 6 | The session check for a person in no group, in 1 and in 10 groups, **each group with 20 types and 5 states for each type** | At most 0.5 ms more at p50 and 1 ms at p95. **At most 50 more 8 kB pages for 10 groups** | Fewer groups for a person, or fewer types in a group |
+| 6 | The session check for a person in no group, in 1 and in 10 groups, **each group with 20 types** | At most 0.5 ms more at p50 and 1 ms at p95. **Two sizes: 5 states of about 9 bytes, at most 50 more pages; and the cap, 20 states and 1,000 bytes, at most 130. Both are measured after a vacuum and must meet the same time limits. The cap is also timed right after an edit; that is recorded, not judged** | Fewer groups for a person, or fewer types in a group |
 
-Cases 1 to 5 and their limits are the Postgres specialist's. Case 6 and the move in case 4 follow Postgres's review of rev 2. Without the states, Postgres counted 39 more pages for 10 groups with 20 types; the list of states makes the rows longer, so the 50 must be checked again. The spike's own issue states cores and duration when it asks for the slot.
+Cases 1 to 5 and their limits are the Postgres specialist's. Case 6 and the move in case 4 follow Postgres's review of rev 2. For 10 groups with 20 types, Postgres counted 39 more pages with 5 states of 9 bytes and 79 to 86 at the cap, after a vacuum. Right after an edit it was up to 321, because Postgres then also reads the table. The spike's own issue states cores and duration when it asks for the slot.
 
 ## 8. Options considered
 
@@ -414,7 +417,7 @@ All run over HTTP against PostgreSQL unless stated. "Everywhere" means the list,
 | **CI-C1** | Acme and Globex in tenant A, and a company in tenant B. A member of an Acme group sees Acme's stamped tickets of the group's types and their own, and nothing else, everywhere | A leak between companies or tenants |
 | **CI-C2** | CI-C1 with the rules "everyone may read", "the requester may read", both in both orders, and one with a state condition. The SQL and Go answers agree for each row. Mutants that must fail: company arm inside the OR; floor added after `AllRows`; `P` used instead of `P′`; **today's `oneBranch`, which merges the two arms and loses the member's own tickets**; `P′` that leaves "requester is Bob" on the real row. `oneBranch` run twice gives the same result. A rule naming `shared_customer_id` is refused by the planner, at publish and by the database | A tenant's rule widening the floor |
 | **CI-C3** | With an open session, take the person out of the group, then separately remove the right, delete the group, switch off the type (with tickets already stamped), the company's sharing, the tenant's sharing and the company: the next request no longer shows the ticket, everywhere. A page cursor from before gives nothing either. **Emailed-code session at 23 hours: company tickets; at 25: own only, and `code_needed`. Private address: never. Domain removed during the session: own only** | Access that outlives its removal |
-| **CI-C4** | Bob is corrected from Acme to Globex. **With the worker stopped, Acme's member already gets 404 on all his tickets, also when replying or cancelling**; after the job, still 404 on his, and 200 on other colleagues'. Globex's member sees none of the old ones and all the new. With `keep`: Acme's member still sees the old ones and Bob sees the notice on them. The job stopped halfway and run again gives the same result, one audit entry per ticket. A ticket raised at the same moment as the move is not left stamped, whichever commits first. **Erasing Bob before the cleanup has finished is refused, and sharing stays paused. No deadlock, forced three times each: a group change against publishing a type, against an edit of the company, and against a move of the person.** Adding them to a group at the same moment leaves no membership in the old company, whichever commits first. Moving a member takes them out of Acme's groups in the same commit, and their open session loses `K`.** Correct Bob and Carol and let only Bob's job finish: Acme's member still gets 404 on Carol's tickets, and `GET /me` still says `paused`. Switch a type off during the cleanup and on again afterwards: none of Bob's tickets appear | The wrong company after a move |
+| **CI-C4** | Bob is corrected from Acme to Globex. **With the worker stopped, Acme's member already gets 404 on all his tickets, also when replying or cancelling**; after the job, still 404 on his, and 200 on other colleagues'. Globex's member sees none of the old ones and all the new. With `keep`: Acme's member still sees the old ones and Bob sees the notice on them. The job stopped halfway and run again gives the same result, one audit entry per ticket. A ticket raised at the same moment as the move is not left stamped, whichever commits first. **Erasing Bob before the cleanup has finished is refused, and sharing stays paused. No deadlock, forced three times each: a group change against publishing a type, against an edit of the company, and against a move of the person.** Adding them to a group at the same moment leaves no membership in the old company, whichever commits first. Moving a member takes them out of Acme's groups in the same commit, and their open session loses `K`. Correct Bob and Carol and let only Bob's job finish: Acme's member still gets 404 on Carol's tickets, and `GET /me` still says `paused`. Switch a type off during the cleanup and on again afterwards: none of Bob's tickets appear. **Mark the outbox message dead: the scheduled check starts the job, the row goes away, sharing resumes, and Bob's erasure then succeeds** | The wrong company after a move; a cleanup that never ends |
 | **CI-C5** | Staff move a stamped ticket to a Globex person, to staff and to a guest: the stamp is empty and no member of either company sees it. Moved back: still empty. Moved to an Acme colleague: kept. The same through a workflow step, and with an update that leaves the stamp alone, as older code would. A ticket staff raise for Ana has no stamp. Unsharing one ticket hides it on the next request | Tickets crossing companies |
 | **CI-C6** | **Every combination of rights** (none, see, see and reply, see and move, all) × every operation (see, reply, each move, a move with a comment, change fields) × whose ticket (own, colleague's, other company's), over HTTP. Only the allowed cells succeed; a refused one writes nothing. The allowed moves listed, `can_reply` and the answer to the real request agree. **A state added later:** give the right, then publish a rule for a new state: the move isn't listed, and a try is 403. **A listed state that the model doesn't have** gives nothing, and publishing a type without a listed state is refused. **Limit:** the 21st move in an hour and the 101st in a day are 429 with the ticket unchanged; own tickets still work; a failed move doesn't count; 30 at once let 20 through. **Mutants that must fail:** `CanTransition` without its read check, reached directly; the arm of *see* used for `transition`; `AddComment` without its check; a `write` rule counted for a colleague's ticket; an operation unknown to `floor()` that gets the arm. No `internal` comment anywhere, whatever the rules grant | A right to see that lets someone act; staff notes leaking |
 | **CI-C7** | A guest's ticket, before and after it is claimed by an Acme person, never has a stamp and no group sees it. A guest is never a member. CI-X29 (the guest floor) still passes | Guests' tickets shared |
@@ -428,13 +431,7 @@ All run over HTTP against PostgreSQL unless stated. "Everywhere" means the list,
 
 ## 12. Open questions
 
-**None for the owner.** For the last re-check:
-
-| Who | Question |
-|---|---|
-| Security | Is the count in memory (N15, RR31) acceptable? Is the handling of dropped and renamed states (§2)? |
-| Postgres | Are the caps on the list of states right for the `INCLUDE`? Is the limit of 20 types in a group? Is the way erasure waits for `external_unshare` right? |
-| Technical Architect | The wording of T1, T2 and T3 in §2 and N2 |
+**None.** The owner answered three (§5), and the reviewers approved rev 3 (§16).
 
 **Order of work I suggest to the Technical Lead:**
 1. The fault in §4 with its migration. It can start now.
@@ -549,3 +546,23 @@ Nothing can be switched on until all of it is in.
 | | Spike case 4 also times a move. Case 6: 20 types in a group, p95, pages, and a new fallback | §7 |
 
 **Added by me, so please look at it:** at most 20 ticket types in a group. Without it, the spike would measure a smaller case than the design allows.
+
+## 16. After the last re-check
+
+**All three reviewers approved rev 3 on 2026-12-28.** Added at their request, without another round:
+
+| From | Added | Where |
+|---|---|---|
+| Postgres | Vacuum settings for `external_customer_group_right`; the cap counts bytes | §6 |
+| | Case 6 has two sizes. Postgres corrected its own limit of 50 pages: it was meant for short lists | §7 |
+| | A scheduled check restarts a cleanup that has stopped, and a waiting erasure is reported as such | §4, CI-C4 |
+| Security, Technical Architect | The four notes below | here |
+
+**Notes for the build**
+
+- **Two limits, one move.** A try refused by the hourly limit doesn't use up the daily one, and the other way round.
+- **The limit counts moves only,** never the list of possible moves. That list calls `DecideTransition` once per state, so the limit can't sit inside it.
+- **`floor()` is given the target state for `transition`.** Today `plan()` doesn't receive it. Without a target there is no company arm.
+- **The erasure job (Epic 30, not built) treats "waiting for unshare" as "try again later"** and reports the person who is still waiting.
+
+Security also accepts that the list of states limits the target, not the starting state. A rule that later allows cancelling from one more state applies to a group that already has "cancel".

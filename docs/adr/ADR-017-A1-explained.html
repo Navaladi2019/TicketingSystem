@@ -20,19 +20,19 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-017 amendment A1 · issue TICK-1877</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-28</span> <span class="src">ADR-017 amendment A1 · issue TICK-1877</span>
 <h1>Groups at a customer company that see and answer each other's tickets</h1>
-<blockquote><strong>The proposal.</strong> An organisation that uses our product can put people of a customer company in groups. Each group can see, answer, or reopen and cancel their colleagues' support tickets, depending on the kind of ticket. Everything is off until an administrator switches it on.</blockquote>
-<p><strong>Not final yet.</strong> The product owner has agreed to the three main points (section 8). The architecture reviewer approves the design. The security and database reviewers each asked for two changes, which are now in, and they check them once more. Nothing is built.</p>
+<blockquote><strong>The decision.</strong> An organisation that uses our product can put people of a customer company in groups. Each group can see, answer, or reopen and cancel their colleagues' support tickets, depending on the kind of ticket, such as incident or billing. Everything is off until an administrator switches it on.</blockquote>
+<p><strong>Accepted, but not built.</strong> The product owner agreed to the three main points (section 8), and the security, database and architecture reviewers all approve. A speed test comes first. If a group's list is too slow, we change how tickets are stored or listed. This page explains an addition to our earlier decision on how customers sign in and see their tickets (ADR-017).</p>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Let people at a customer company follow and answer the tickets their colleagues raise, as far as the organisation allows it.</td></tr>
 <tr><td><strong>Today</strong></td><td>Customers see only the tickets they raised themselves. If Bob at Acme is on holiday, his colleague Ana can't see his ticket or answer a question about it.</td></tr>
-<tr><td><strong>What's new</strong></td><td>An administrator of the organisation switches sharing on for Acme, creates the group "IT team" and puts Ana in it. For each kind of ticket, the administrator chooses whether the group can see it, answer it, or reopen and cancel it. When Bob raises a ticket, we save on it that it belongs to Acme. Every time Ana opens or answers a ticket, we check that mark and what her groups allow. The check runs in the same place that already limits each customer to their own tickets.</td></tr>
+<tr><td><strong>What's new</strong></td><td>An administrator of the organisation switches sharing on for Acme, creates the group "IT team" and puts Ana in it. For each kind of ticket, the administrator chooses whether the group can see it, answer it, or reopen and cancel it. When Bob raises a ticket, we save a mark on it: it belongs to Acme. Older tickets get no mark. Every time Ana opens a ticket or does something with it, we check that mark and what her groups allow. The check runs in the same place that already limits each customer to their own tickets.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td>Only customer companies for which sharing is switched on. Their people see a notice that chosen colleagues can read, and perhaps answer, what they raise. People in a group get a longer list of tickets. Administrators get the switches and the groups. Everyone else notices nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>The main one is showing a ticket to the wrong company. The database itself refuses a wrong mark, and correcting a person's company hides their tickets from the old company at the next click. The new one is that colleagues can now act: someone may cancel a ticket that a colleague still needs. Everything they do carries their name, and there is a limit on how many tickets of colleagues one person can reopen or cancel. Someone who has left their company can go on for up to 24 hours if nobody tells the organisation, or longer while their company mailbox still works.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The main one is showing a ticket to the wrong company. The mark must match the company we have on record for the person; anything else is refused when it is saved. If our record itself is wrong, an administrator corrects it. That hides the person's tickets from the old company at the next click, and pauses all sharing at that company for a while (section 4). The new one is that colleagues can now act: someone may cancel a ticket that a colleague still needs. Everything they do carries their name, and one person can reopen or cancel at most about 20 tickets of colleagues an hour and 100 a day. Someone who has left their company can go on until their sign-in runs out, after up to 24 hours. If they can still read their company mail, they can get a new sign-in code there. An administrator who takes them out of the group ends it at once.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Before building, a speed test on 2 million tickets shows whether a group's list is fast enough. At the end, tests with two companies try every combination of rights with every action. A person can do only what their groups allow, and never anything with another company's ticket.</td></tr>
 </table>
 
@@ -52,9 +52,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 <p>Someone in both groups gets the rights of both. Someone in no group still sees only their own tickets.</p>
 
-<h2>3. What we propose</h2>
+<h2>3. What we decided</h2>
 <table>
-<tr><th>Question</th><th>Proposal</th></tr>
+<tr><th>Question</th><th>Decision</th></tr>
 <tr><td>Who decides?</td><td>The organisation's administrator. They create the groups, choose their members and set what each group may do. They also choose which kinds of ticket can be shared at all, so complaints, for example, can stay private.</td></tr>
 <tr><td>What can a group be allowed to do?</td><td>See, answer, and reopen or cancel, chosen separately. Being able to see a ticket never means being able to act on it. Staff-only notes are never shown. Changing the ticket's fields isn't included, because customers can't do that today even on their own tickets.</td></tr>
 <tr><td>What exactly is "reopen or cancel"?</td><td>The administrator picks the results from a list, such as "reopened" or "cancelled". If the organisation later allows customers something new, such as approving, existing groups don't get it until an administrator adds it.</td></tr>
@@ -73,7 +73,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <rect x="315" y="25" width="230" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="430" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">2. Bob's marks are removed</text><text x="430" y="80" font-size="12" text-anchor="middle" fill="#59636e">members see only their own tickets</text>
 <rect x="610" y="25" width="230" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="725" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">3. Sharing resumes</text><text x="725" y="80" font-size="12" text-anchor="middle" fill="#59636e">without Bob's tickets</text>
 <line x1="250" y1="65" x2="313" y2="65" stroke="#59636e" stroke-width="2" marker-end="url(#b)"/><line x1="545" y1="65" x2="608" y2="65" stroke="#59636e" stroke-width="2" marker-end="url(#b)"/></svg><figcaption>If step 2 stops halfway, the pause lasts longer, but nothing is shown to the wrong company.</figcaption></figure>
-<p>If two people are being corrected, sharing resumes only when both are finished. We haven't measured how long a pause lasts. An alert tells us if one takes more than 15 minutes.</p>
+<p>If two people are being corrected, sharing resumes only when both are finished. Bob's old tickets then belong to no company, and only he and the organisation's staff see them. His new ones can be shared at Globex. We haven't measured how long a pause lasts. If one takes more than 15 minutes, an alert tells us, and a regular check starts the work again if it has stopped. Until it is finished, we can't delete Bob's personal data either. If he asks for that, the request waits and is reported as waiting.</p>
 
 <h2>5. What has to happen first</h2>
 <table>
@@ -98,7 +98,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Let the customer company manage its own groups</td><td>People outside the organisation could then give others access. That needs its own screens and safeguards. We look again when an organisation has too many companies to manage.</td></tr>
 </table>
 
-<h2>7. What we would accept</h2>
+<h2>7. What we accept</h2>
 <ul>
 <li><strong>A colleague can answer wrongly, or cancel a ticket that is still needed.</strong> Only a group with that right can. The person who raised the ticket sees who did it.</li>
 <li><strong>A group can get other decisions too, such as approving for a colleague,</strong> but only if an administrator picks them.</li>
@@ -127,8 +127,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li><strong>A ticket raised at the same moment as a correction.</strong> Our database specialist ran both at once on a real database. The order in which today's code suggests taking its locks (a lock makes one change wait for another) made requests block each other: 18 times in 25 seconds. With the order now written into the design, it happened 0 times in two runs. A checker looked 1,664 times for a ticket marked for the wrong company with no pause to cover it, and found none. When we took the protection out on purpose, it found one.</li>
 <li><strong>Changing groups while other changes run.</strong> Three obvious ways to do it blocked each other every time. The order now in the design didn't. The same test found a gap that would have let a person of another company into a group. It is closed.</li>
-<li><strong>The three rights.</strong> The architecture reviewer built a trial version and compared 45,360 answers with the design. None differed. Seeing a ticket never gave a right to act on it. Three deliberate mistakes were all caught.</li>
+<li><strong>The three rights.</strong> The architecture reviewer built a trial version and compared more than 40,000 answers with the design, twice. The second time it included the administrator's list of results. None differed, and seeing a ticket never gave a right to act on it. Deliberate mistakes were all caught.</li>
+<li><strong>Large groups.</strong> We counted how much the database has to read to check one person's rights. It is little for likely groups, and about twice as much for the largest we allow. The speed test decides whether that is fast enough.</li>
 </ul>
 
-<p><strong>Not tested:</strong> the newest changes (the list of results and the limit), speed, the database permissions of our services, and the finished feature, because it doesn't exist yet. The design lists 14 groups of tests. Each part is built by writing its test first and seeing it fail.</p>
+<p><strong>Not tested:</strong> the limit on changes, the regular check that restarts a cleanup, speed, the database permissions of our services, and the finished feature, because it doesn't exist yet. The design lists 14 groups of tests. Each part is built by writing its test first and seeing it fail.</p>
 </main></body></html>

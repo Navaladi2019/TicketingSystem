@@ -27,7 +27,7 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 >
 > **Corrected by [[ADR-017-E5-current-mail-domain]]** (ACCEPTED 2026-12-27): D4, D13 and the Annex, for the saved address of people who sign in through their company.
 >
-> **Amended by [[ADR-017-A1-company-ticket-sharing]]** (PROPOSED 2026-12-28, not in force yet): D8, D13 and D14, so that groups at a customer company can see and answer their colleagues' tickets.
+> **Amended by [[ADR-017-A1-company-ticket-sharing]]** (ACCEPTED 2026-12-28, not built yet): D8, D13 and D14, so that groups at a customer company can see and answer their colleagues' tickets.
 
 ## In plain words
 
