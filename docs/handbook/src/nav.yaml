@@ -418,6 +418,8 @@
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
+          - page: adr/adr-017-a1.md
+            label: "A1: customer groups see and answer tickets"
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
           - page: adr/adr-017-e2.md
