@@ -4,7 +4,7 @@ id: PLAN-007-A3
 title: Implementing ADR-007-A3 (staff can no longer create a program's sign-in that reads a customer's tickets)
 adr: "[[ADR-007-A3-operators-create-no-ticket-sign-in]] (ACCEPTED 2026-12-27, TICK-1835; PR #1524, `main` at `2b58b279`); RFC-058 §13 lists the files"
 issue: TICK-1897
-status: PROPOSED (2026-12-28; waits for the Solution Architect's PLAN VERDICT and one CTO ruling on TICK-1897)
+status: PROPOSED (2026-12-28; waits for the Solution Architect's PLAN VERDICT on TICK-1897; C1 and C2 are answered)
 date: 2026-12-28
 owner: Technical Lead
 ---
@@ -17,7 +17,7 @@ owner: Technical Lead
 
 | Order | Work | Issue | What it does | Starts after |
 |---|---|---|---|---|
-| 1 | P7A3-01 | TICK-1898 | The API and the database refuse these sign-ins; the old ones are retired | S85 (TICK-1661); the CTO's ruling (C2) |
+| 1 | P7A3-01 | TICK-1898 | The API and the database refuse these sign-ins; the old ones are retired | S85 (TICK-1661) |
 | 1 | P7A3-02 | TICK-1899 | A check for accounts left in Keycloak, our sign-in system, and three runbooks | TICK-1858 (PR #1541) |
 | 2 | P7A3-03 | TICK-1900 | Handbook | both |
 | 3 | S20, then S91 | TICK-684, TICK-1682 | A customer's program works with tickets again, as an installed app | the builder stories, see D-7A3-2 |
@@ -30,7 +30,6 @@ owner: Technical Lead
 ```mermaid
 flowchart LR
   S85["S85<br/>secret store"]:::ext --> A1["01<br/>refuse and retire"]
-  R["CTO ruling C2"]:::ext --> A1
   T["TICK-1858<br/>PR #1541"]:::ext --> A2["02<br/>check, runbooks"]
   A1 --> A3["03<br/>handbook"]
   A2 --> A3
@@ -142,12 +141,12 @@ The test reads every reply of every operator operation: all statuses, headers an
 
 **Two exceptions,** each with its reason in the test: `client_secret_ref` (the name of a file) and `token` in an error entry (the name of a design colour). Tried with a script on today's 17 operations (2026-12-28), the list finds only those two, and `client_secret` and `secret_note` of the old registration, which 01 removes. **What it can't find:** a secret under a harmless name. That stays with the security review of each operator route.
 
-## Confirmed, and still to confirm
+## Confirmed
 
-| # | Question | Who | Proposed |
+| # | Question | Who | Answer |
 |---|---|---|---|
 | **C1** | A3-6 names two open routes. A third repeats the second finding: `PUT /operator/external-connections/{id}` can change the sign-in server until someone has signed in through it, and switch on `admits_new_people`. Mark it `open:TICK-1874` too? | Solution Architect | **Confirmed on 2026-12-28.** RFC-061 (TICK-1874) covers it with the `POST`. ADR-007-A4 corrects A3-6's count of two; until then CI-N6 lists three open routes |
-| **C2** | `branching-strategy.md` lets a story change an existing row of `seed.sql` only after a CTO ruling. 01 changes one word: `host-b-only` from `integration` to `browser`. S80 (TICK-1569) is paused with its own additions to that file | CTO | Allowed. In a merge conflict on that row, `browser` wins; everything else keeps both sides |
+| **C2** | `branching-strategy.md` lets a story change an existing row of `seed.sql` only after a CTO ruling. 01 changes one word: `host-b-only` from `integration` to `browser`. S80 (TICK-1569) is paused with its own additions to that file | CTO | **Allowed on 2026-12-28.** In a merge conflict on that row, `browser` wins. **Limits:** one word in one row; a merge keeps both sides' additions to every other row; `policy.go` and `registry.go` aren't covered; in CI-E5 only the registry kind in `seedIntegrationActor` changes, and no assertion. S85 merges first. S80 takes `main` in before it resumes |
 
 ## Contracts between the tasks
 
