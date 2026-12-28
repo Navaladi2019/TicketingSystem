@@ -7,6 +7,7 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2026-12-28: PLAN-024-A1 follows ADR-024-E3: TICK-1843 carries the rule for a repeated step in one PR](decisions/2026-12-28-plan-024-a1-follows-adr-024-e3.md)
+- [2026-12-28: PLAN-017-A1: ADR-017-A1 (colleagues at one customer company share tickets) lands as S119 and S120 after S74; a fix and a speed test go first](decisions/2026-12-28-plan-017-a1-adr-017-a1.md)
 - [2026-12-28: PLAN-007-A4: ADR-007-A4 (customers approve sign-in addresses) lands as S118 after S91](decisions/2026-12-28-plan-007-a4-adr-007-a4.md)
 - [2026-12-28: PLAN-007-A3: ADR-007-A3 (staff create no ticket sign-in) lands as two standalone PRs after S85; S20 and S91 go before S40](decisions/2026-12-28-plan-007-a3-adr-007-a3.md)
 - [2026-12-27: Workflows, AI, S85 and the connectors come first; everything else waits](decisions/2026-12-27-workflows-ai-connectors-first.md)
