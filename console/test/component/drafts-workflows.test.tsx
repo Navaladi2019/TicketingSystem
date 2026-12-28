@@ -17,7 +17,8 @@ async function renderList(opts: MockWorkflowOptions = {}) {
 }
 
 async function renderBuilder(client: MockWorkflowClient, key: string, heading: string) {
-  const screen = await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={key} onBack={() => {}} />)
+  // A short pause before saving: these tests wait for the save, and the console's own pause has its own test.
+  const screen = await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={key} onBack={() => {}} timing={{ pause: 50, retries: [50] }} />)
   await expect.element(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible()
   return screen
 }
