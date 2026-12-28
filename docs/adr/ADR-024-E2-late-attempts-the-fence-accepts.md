@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 **Status: ACCEPTED, 2026-12-28** by the Solution Architect, after the Technical Architect approved, the CTO's additions went in, and the comprehension check.
 
-> **Completed by erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (PROPOSED 2026-12-28).** It answers the question left open here (TICK-1892): a repeated walk returns the step it saved first. From TICK-1843 on, the third case below writes nothing, and E2-R1 is closed.
+> **Completed by erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** It answers the question left open here (TICK-1892): a repeated walk returns the step it saved first. From TICK-1843 on, the third case below writes nothing, and E2-R1 is closed.
 
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I7 (nothing happens twice) is touched and holds. One gap next to it is open in TICK-1892.
 

@@ -19,7 +19,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28).** A walk that books the call always saves the `run_app` step, also when the app can't start, and the condition that accepts it is corrected. A1-4, A1-10b, "The fence and the locks", "When the app changes" and CI-W10 are changed below.
 
-> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (PROPOSED 2026-12-28).** A repeated walk returns the step that it saved first, so a booked call always belongs to the branch the run took. A1-4, A1-9, "The fence and the locks" and CI-W10 are changed below.
+> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** A repeated walk returns the step that it saved first, so a booked call always belongs to the branch the run took. A1-4, A1-9, "The fence and the locks" and CI-W10 are changed below.
 
 **What changes:** an administrator can add a step to a workflow (a series of automatic steps for a ticket) that uses an installed app (a small program that a customer adds to our product), for example "Create a Jira issue" (Jira is a tool for tracking work). The workflow waits for the app and goes on by how it ended: done, failed, no answer in time, or "we can't tell whether it happened".
 **Why:** as designed so far, a workflow can only change our own records. An administrator can't say "after approval, create the Jira issue, then wait two days".

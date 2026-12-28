@@ -23,7 +23,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28).** D6: the fence stays, but it accepts some late attempts, which only save the same step again. D7: only the hourly check sets and clears `needs_attention_at`. CI-11 and CI-14 gain cases.
 
-> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (PROPOSED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
+> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
 
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 

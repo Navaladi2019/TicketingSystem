@@ -24,18 +24,18 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-024-E3 · issue TICK-1892 · corrects ADR-024, ADR-024-A1 and ADR-024-E2 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-024-E3 · issue TICK-1892 · corrects ADR-024, ADR-024-A1 and ADR-024-E2 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>A repeated decision keeps its first answer</h1>
 
 <h2>1. In plain words</h2>
 <dl>
 <dt>Goal</dt><dd>A workflow (a series of automatic steps on a support ticket) and the apps it calls (small programs that customers add to our product) must always follow the same path.</dd>
-<dt>Today</dt><dd>When a workflow reaches a fork, it looks at the ticket, picks a path and stores the choice. If the next step calls an app, that call is stored at the same moment. Sometimes the answer gets lost on its way back, for example because a connection breaks. Then the work is tried again. As designed, the second try looks at the ticket afresh. If somebody has edited the ticket meanwhile, it can pick the other path. The app would still act for the first one, for example by creating an order that nobody decided on. We found this on paper and then reproduced it. Steps that call an app aren't built yet, so no customer is affected.</dd>
+<dt>Today</dt><dd>When a workflow reaches a fork, it looks at the ticket, picks a path and stores the choice. If the next step calls an app, that call is stored at the same moment. The part of our program that chose the path then reports it back to the part that runs the workflow. Sometimes this report, the "answer", gets lost, for example because a connection breaks. Then the choice is tried again. As designed, the second try looks at the ticket afresh. If somebody has edited the ticket meanwhile, it can pick the other path. The app would still act for the first one, for example by creating an order that nobody decided on. If both paths call an app, both apps would act. Steps that call an app aren't built yet, so no customer is affected. We reproduced the fault with our real workflow program and a stand-in for the app.</dd>
 <dt>What's new</dt><dd>The second try first checks whether this decision is already stored. If it is, it returns the stored answer and changes nothing. What we already store is enough to tell, so there is nothing new to save.</dd>
 <dt>Who is affected</dt><dd>No user sees a change now. Customers who later use apps in their workflows are protected from wrong or double actions. The engineers who build this step get the rule before they start.</dd>
-<dt>Risks</dt><dd>The first choice stands even if the ticket has changed since. That is what would have happened if the answer hadn't been lost. If the ticket is deleted in that short time, the workflow now goes on, where until now it would have stopped. An app that hasn't started can't read the deleted ticket and is refused. One that has already started may still act.</dd>
-<dt>How we'll know it worked</dt><dd>In an experiment that loses an answer and edits the ticket, the workflow and the app disagreed before the change and agree with it. The same test comes with the real code, and must fail when the new check is taken out.</dd>
+<dt>Risks</dt><dd>The first choice stands even if the ticket has changed since. That is what would have happened if the answer hadn't been lost. If the ticket is deleted in that short time, the workflow now goes on, where the earlier design would have stopped it. An app that hasn't started can't read the deleted ticket, so it does nothing, and the workflow takes its "failed" path. An app that has already started may still act, as it could before.</dd>
+<dt>How we'll know it worked</dt><dd>In an experiment that loses an answer and edits the ticket, the workflow and the app took different paths without the change, and the same path with it. The same test comes with the real code, and must fail when the new check is taken out.</dd>
 </dl>
 
 <h2>2. The problem</h2>
