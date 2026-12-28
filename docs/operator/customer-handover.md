@@ -13,7 +13,7 @@ The **staff sign-in server** is the customer's own login system, through which i
 | Case | Do the check |
 |---|---|
 | New customer | When our setup work ends, **before its first real ticket** |
-| **Live customer that uses SAML** | **At once.** Don't wait for the release or the 10 working days: its `idpEntityId` is empty unless someone entered it by hand, and it can be corrected in Keycloak today (CTO, TICK-1899) |
+| **Live customer that uses SAML** | **At once.** Don't wait for the release or the 10 working days: its `idpEntityId` is empty if it was set up before setup required it (TICK-1936), unless someone entered it by hand, and it can be corrected in Keycloak today (CTO, TICK-1899) |
 | Any other customer that is already live | Within 10 working days after this release is installed. Don't wait for S91 |
 | The point about apps and keys | Within 10 working days after S91 is installed. Only this point waits for S91 |
 | The staff sign-in server was changed | The whole check again. A passed check counts only for the settings it compared |
@@ -198,7 +198,7 @@ It prints them in the file's order. Only those in a `KeyDescriptor` with `use="s
 |---|---|
 | The customer's system has a value for it | Fill it in as in [Correcting a wrong sign-in server](#correcting-a-wrong-sign-in-server), then repeat the whole check. **Only then has the customer passed** |
 | The customer's system has no value for it either | It may stay empty. Say so in the record |
-| `issuer` (OpenID Connect) or `idpEntityId` (SAML) | Never accepted. Setup can't store `idpEntityId` yet, so **every SAML customer has this finding** until a person has entered it |
+| `issuer` (OpenID Connect) or `idpEntityId` (SAML) | Never accepted. Setup requires `idpEntityId` since TICK-1936, so a new SAML customer always has one. **A SAML customer set up earlier has this finding** until a person has entered it |
 
 ### 5. The customer's other points
 
