@@ -224,8 +224,13 @@ AR-042. The full path table, with severities, is in
   `workerguard.CloseWorkflowRef(ctx)` as its final activity. The activity finds
   the row from its workflow id (`t:<tenant>:<kind>:<start outbox id>`), never
   from an argument, and updates it in `InTenantTx` with the header tenant as
-  `nava_worker`. A retry keeps the first `closed_at`; no row is non-retryable
-  `nava.WorkflowRefNotFound`.
+  `nava_worker`. Without an input the row's `outcome` is `completed`; the
+  interpreter passes a `CloseInput` when a run fails or is cancelled
+  (`workflow-interpreter.md`, "How a run ends"). The first close wins for all
+  its columns; no row is non-retryable `nava.WorkflowRefNotFound`.
+- **A closed run writes nothing:** `workerguard.LockOpenRun(ctx, tx)` locks the
+  calling run's open row `FOR SHARE` until the transaction ends, or returns
+  `ErrRunClosed`. It finds the row as the close does.
 
 ## Residual risks
 

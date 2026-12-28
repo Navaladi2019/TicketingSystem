@@ -457,6 +457,8 @@ func TestBusinessRejectionFailsTheRun(t *testing.T) {
 		"validation": {fmt.Errorf("%w: field title MARKER", interp.ErrValidation), workerguard.RejectValidation},
 		"transition": {fmt.Errorf("%w: open -> MARKER", interp.ErrIllegalTransition), workerguard.RejectTransition},
 		"forbidden":  {interp.ErrForbidden, workerguard.RejectForbidden},
+		"loop limit": {fmt.Errorf("%w: depth 9 MARKER", interp.ErrLoopLimit), workerguard.RejectLoopLimit},
+		"run closed": {interp.ErrRunClosed, workerguard.RejectRunClosed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, f, version, record := v1(t, "high")

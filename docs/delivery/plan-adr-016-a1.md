@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-016-A1: the operator service without access to customers' data
 
+> **Changed on 2026-12-28 by [PLAN-007-A4](plan-adr-007-a4.md):** S95 is never open together with S118 (TICK-1905). If both can start, S95 goes first. TICK-1915 extends the drift check after both.
+
 ## Summary
 
 **Decided: one story, S95 (TICK-1731), after S104 and erratum E1. The 15-minute token limit ships before it, on its own.**

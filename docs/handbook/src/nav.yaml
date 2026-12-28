@@ -313,6 +313,8 @@
             label: "A2: requester widget v2, design tokens, tenant theme"
           - page: adr/adr-007-a3.md
             label: "A3: staff can no longer create a program's sign-in to tickets"
+          - page: adr/adr-007-a4.md
+            label: "A4: a customer approves the sign-in addresses our staff set up"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
           - page: adr/adr-007-e2.md
@@ -416,6 +418,8 @@
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
+          - page: adr/adr-017-a1.md
+            label: "A1: customer groups see and answer tickets"
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
           - page: adr/adr-017-e2.md
@@ -570,6 +574,8 @@
             label: "Time to the first workflow-routed record (X1a)"
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
+          - page: stories/s36.md
+            label: "Workflows save their position"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md

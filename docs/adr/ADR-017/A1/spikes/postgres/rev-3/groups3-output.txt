@@ -1,0 +1,16 @@
+A1 member of Acme put in Globex group, customer Globex: ERROR 23503 insert or update on table "external_customer_group_member" violates foreign key constraint "member_identity_fkey"
+A2 same, customer Acme: ERROR 23503 insert or update on table "external_customer_group_member" violates foreign key constraint "member_group_fkey"
+A3 same, customer_id NULL (column nullable): ERROR 23502 null value in column "customer_id" of relation "external_customer_group_member" violates not-null constraint
+B1 add first: move waited True ok | 0 wrong of 0
+B2 move first: add waited True | ERROR 23503 insert or update on table "external_customer_group_member" violates foreign key constraint "member_identity_fkey" | 0 wrong of 0
+B3 mutant, no person lock: ERROR 23503 update or delete on table "external_identity" violates foreign key constraint "member_identity_fkey" on table "external_customer_group_mem | 0 wrong of 1
+C company row FOR UPDATE [{'move': 'ok', 'add': 'ERROR 40P01 deadlock detected'}, {'move': 'ok', 'add': 'ERROR 40P01 deadlock detected'}, {'move': 'ok', 'add': 'ERROR 40P01 deadlock detected'}]
+C company row FOR NO KEY UPDATE [{'move': 'ok', 'add': 'ERROR 23503 insert or update on table "external_customer_group_member" violates foreign key constraint "member_identity_fkey"'}, {'move': 'ok', 'add': 'ERROR 23503 insert or update on table "external_customer_group_member" violates foreign key constraint "member_identity_fkey"'}, {'move': 'ok', 'add': 'ERROR 23503 insert or update on table "external_customer_gro
+C2 company row FOR UPDATE : stamped create waited True 
+C2 company row FOR NO KEY UPDATE : stamped create waited False 
+D external_access first, as the package does today [{'publish': 'ok', 'rights': 'ERROR 40P01 deadlock detected'}, {'publish': 'ok', 'rights': 'ERROR 40P01 deadlock detected'}, {'publish': 'ok', 'rights': 'ERROR 40P01 deadlock detected'}]
+D type row, then external_access [{'rights': 'ok', 'publish': 'ok'}, {'rights': 'ok', 'publish': 'ok'}, {'rights': 'ok', 'publish': 'ok'}]
+E no external_access, company row then rights [{'publish': 'ERROR 40P01 deadlock detected', 'rights': 'ok', 'company': 'ok'}, {'rights': 'ok', 'publish': 'ERROR 40P01 deadlock detected', 'company': 'ok'}, {'rights': 'ok', 'publish': 'ERROR 40P01 deadlock detected', 'company': 'ok'}]
+E2 type row, then company row [{'rights': 'ok', 'publish': 'ok'}, {'rights': 'ok', 'publish': 'ok'}, {'rights': 'ok', 'publish': 'ok'}]
+F limit 10, company lock False : counts seen ['9', '9'] | groups now 11
+F limit 10, company lock True : counts seen ['9', '10'] | groups now 10
