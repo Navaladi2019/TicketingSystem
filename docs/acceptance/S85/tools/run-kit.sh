@@ -7,7 +7,9 @@
 set -eu
 # The Makefile exports NAVA_IMAGE_TAG=dev, which fresh-stack.sh refuses: use this checkout's tag then.
 case ${NAVA_IMAGE_TAG:-dev} in dev) NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh) ;; esac
-export NAVA_IMAGE_TAG
+# The Makefile's default is the operator profile, whose images the kit doesn't need.
+COMPOSE_PROFILES=
+export NAVA_IMAGE_TAG COMPOSE_PROFILES
 out=${S85_OUT:-docs/acceptance/S85/fresh-stack-run.txt}
 mkdir -p "$(dirname "$out")"
 

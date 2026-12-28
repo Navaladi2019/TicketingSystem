@@ -169,8 +169,10 @@ runbook() {
 runbook_code() {
 	block "$1"
 	echo "-- runbook: $1"
-	code=0
-	. "$tmp/block" || code=$?
+	set +e # dash ends the script at a failure in a sourced file, also before ||
+	. "$tmp/block"
+	code=$?
+	set -e
 }
 token() { # <username> <password>
 	curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" -d grant_type=password -d client_id=nava-test \
