@@ -324,6 +324,16 @@ FROM (VALUES
         '{"format": "v1"}', '0b000000-0000-4000-8000-0000000006b2', '0b000000-0000-4000-8000-0000000003b1')
 ) AS v (tenant_id, id, definition_id, version, body, entity, published_by);
 
+-- workflow_drafts (TICK-1882, ADR-024 D5): both tenants have a draft of triage,
+-- with the same id, and only tenant B has one of escalate.
+INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 1,
+        '0a000000-0000-4000-8000-0000000003a1', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 2,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'escalate', '0b000000-0000-4000-8000-0000000018b2', '{}', 0,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1');
+
 -- workflow_cause (P3-40, D-3-29): outbox id 0d…9d5 is a delivery in both
 -- tenants, so a lookup by it alone would find tenant B's row. Each names its
 -- own tenant's seeded workflow_ref.
