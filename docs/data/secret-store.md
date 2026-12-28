@@ -1,7 +1,7 @@
 # Secret store and connector registry (TICK-1664)
 
 Scope: ADR-023 D1, D3, D8, D10, D11, D14 and D16. Migrations
-`20261227030000_secret_store.sql` and `20261227030100_secret_store_validate.sql`,
+`20261227224500_secret_store.sql` and `20261227224600_secret_store_validate.sql`,
 grants in `db/grants.yaml`, gate in `internal/db/catalog/rekey.go`.
 PostgreSQL 16.10. The functions that write and read a secret are in
 `internal/secret/store.go`, the key rotation in `cmd/nava-secrets` (TICK-1665).

@@ -443,6 +443,60 @@ func TestExternalConnectionSharedIssuer(t *testing.T) {
 	c.wantRefused(t, "stale, with a shared issuer", func() *httptest.ResponseRecorder { return c.put(t, open.ID, 9, c.doc(yes)) }, 412, problem.VersionConflict, "-")
 }
 
+// CI-X28 (ADR-017-E5 E5-4): an issuer that joins the shared list after the
+// connection was made. Switching the connection off always works; leaving it
+// on, or switching it on again, does not.
+func TestExternalConnectionIssuerListedLater(t *testing.T) {
+	for name, row := range map[string]struct {
+		issuer   string
+		customer bool
+	}{
+		"a customer company": {personalIssuer, true},
+		"the tenant's own":   {"https://accounts.google.com", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newConnectionEnv(t)
+			id, doc := uuid.New(), c.doc(map[string]any{"issuer": row.issuer, "admits_new_people": true})
+			var customer *uuid.UUID
+			admits := new(bool)
+			*admits = true
+			if row.customer {
+				customer, admits, doc = &c.customer, nil, c.customerDoc(map[string]any{"issuer": row.issuer})
+			}
+			c.e.noTriggers(t, func() {
+				c.e.superExec(t, `INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id, admits_new_people)
+					VALUES ($1, $2, $3, $4, $5, $6, $7)`, c.e.a.id, id, customer, doc["label"], row.issuer, doc["client_id"], admits)
+			})
+			with := func(changes map[string]any) map[string]any {
+				d := maps.Clone(doc)
+				maps.Copy(d, changes)
+				return d
+			}
+			off := with(map[string]any{"enabled": false})
+
+			c.wantRefused(t, "a new label, left on", func() *httptest.ResponseRecorder {
+				return c.put(t, id.String(), 1, with(map[string]any{"label": "Renamed"}))
+			}, 422, problem.SharedIssuer, "-")
+			if got := oaDecode[connectionBody](t, c.put(t, id.String(), 1, off), http.StatusOK); got.Enabled || got.Version != 2 {
+				t.Errorf("switched off: %+v", got)
+			}
+			// Asking again for what is there already writes nothing.
+			if got := oaDecode[connectionBody](t, c.put(t, id.String(), 2, off), http.StatusOK); got.Enabled || got.Version != 2 {
+				t.Errorf("switched off again: %+v", got)
+			}
+			if got := c.entries(t, id.String()); len(got) != 1 {
+				t.Errorf("audit entries of one switch: %q", got)
+			}
+			if got := oaDecode[connectionBody](t, c.put(t, id.String(), 2, with(map[string]any{"enabled": false, "label": "Renamed"})), http.StatusOK); got.Enabled || got.Label != "Renamed" || got.Version != 3 {
+				t.Errorf("renamed while off: %+v", got)
+			}
+			c.wantRefused(t, "switched on again", func() *httptest.ResponseRecorder { return c.put(t, id.String(), 3, doc) }, 422, problem.SharedIssuer, "-")
+			// Adding one is always checked, also a disabled one.
+			c.wantRefused(t, "a new one, disabled", func() *httptest.ResponseRecorder { return c.post(t, off) }, 422, problem.SharedIssuer, "-")
+		})
+	}
+}
+
 // covers: createExternalConnection 409
 // covers: putExternalConnection 409 412
 func TestExternalConnectionConflicts(t *testing.T) {

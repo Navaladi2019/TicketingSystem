@@ -254,6 +254,7 @@ const (
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	m, a = beforeSecretStore(fsys, m, a)
+	m = beforeAddressUpdate(fsys, m)
 	m, a = beforeConnections(fsys, m, a)
 	m, a = beforePortalTables(fsys, m, a)
 	m, a = beforeTenantAbandon(fsys, m, a)

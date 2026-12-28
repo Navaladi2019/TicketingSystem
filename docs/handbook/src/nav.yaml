@@ -408,6 +408,8 @@
         children:
           - page: adr/adr-016-a1.md
             label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-e1.md
+            label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
