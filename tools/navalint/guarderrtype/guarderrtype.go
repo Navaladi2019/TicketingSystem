@@ -9,6 +9,9 @@
 //     ("nava.WorkflowRefNotFound") and ErrTypeWorkflowRejected
 //     ("nava.WorkflowRejected", built only by workerguard.Rejected, P3-22a),
 //     which only internal/workerguard may use;
+//   - ErrTypePositionRefused ("nava.PositionRefused", TICK-1589), which only
+//     internal/workerguard may use; the guard keeps no message of this type
+//     but the fixed one;
 //   - ErrTypeTenantSuspended ("tenant_suspended", built only by
 //     workerguard.TenantSuspended and TenantStillSuspended, TICK-1490), which
 //     only internal/workerguard may use. Its value is also the API's error
@@ -55,7 +58,7 @@ const SealPkg = "github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 // that may build them.
 var Analyzer = &analysis.Analyzer{
 	Name: "guarderrtype",
-	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, ErrTypeTenantSuspended, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
+	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, nava.PositionRefused, ErrTypeTenantSuspended, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
 	Run:  run,
 }
 
@@ -67,12 +70,12 @@ const (
 
 func isGuardName(name string) bool {
 	return name == "ErrTypeTenantGuard" || name == "ErrTypeWorkflowRef" || name == "ErrTypeWorkflowRejected" ||
-		name == "ErrTypeTenantSuspended" || isSealName(name)
+		name == "ErrTypePositionRefused" || name == "ErrTypeTenantSuspended" || isSealName(name)
 }
 
 func isGuardValue(s string) bool {
 	return s == "nava.TenantGuard" || s == "nava.WorkflowRefNotFound" || s == "nava.WorkflowRejected" ||
-		isSealValue(s)
+		s == "nava.PositionRefused" || isSealValue(s)
 }
 
 func isSealName(name string) bool {

@@ -328,8 +328,8 @@ func (u untouched) Read(context.Context, uuid.UUID, uuid.UUID) (map[string]any, 
 	return nil, 0, interp.ErrNotFound
 }
 
-func (u untouched) SetRecordChangedWait(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, int64) error {
-	u.t.Error("a held step touched the run's wait")
+func (u untouched) SavePosition(context.Context, uuid.UUID, uuid.UUID, workerguard.Position) error {
+	u.t.Error("a held step saved the run's position")
 	return nil
 }
 

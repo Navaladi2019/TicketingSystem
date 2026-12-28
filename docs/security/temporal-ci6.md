@@ -253,7 +253,10 @@ pass as is. Fixed by P3-26 (TICK-362), closing AR-044: the `navalint`
 `internal/platform/lintfixture/guarderrtype.go`). TICK-594 extends it to
 `nava.audit.seal.Unsealable` and `nava.audit.seal.HeadNotFound`: reported
 outside `internal/workerguard` and `internal/audit/seal`, and inside
-`internal/audit/seal` when built with a non-constant message.
+`internal/audit/seal` when built with a non-constant message. TICK-1589 adds
+`nava.PositionRefused` (a refused save of a run's position): only
+`internal/workerguard` may use it, and the guard keeps only its one fixed
+message.
 
 **Retry types.** A withheld failure has type `nava.Opaque`, so a
 `RetryPolicy.NonRetryableErrorTypes` entry naming the original type no longer

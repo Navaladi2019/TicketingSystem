@@ -47,3 +47,15 @@ acceptance-s77: bruno-cli
 ## about 25 min). S78_OUT names the transcript. The GitHub workflow acceptance-s78 runs it.
 acceptance-s78:
 	sh docs/acceptance/S78/tools/run-kit.sh
+
+.PHONY: acceptance-s36 acceptance-s36-tests
+
+## Story S36 acceptance kit (TICK-1346) on a fresh stack: docs/acceptance/S36/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s36.sh twice). S36_OUT names the
+## transcript. The GitHub workflow acceptance-s36 runs it.
+acceptance-s36:
+	sh docs/acceptance/S36/tools/run-kit.sh
+
+## The tests behind S36's CI checks, by name (scripts/acceptance/s36-tests.sh; needs Docker).
+acceptance-s36-tests:
+	sh scripts/acceptance/s36-tests.sh

@@ -168,6 +168,11 @@ var _ interp.RecordWriter = Writer{}
 // older than the run's newest fails closed as interp.ErrForbidden (a stale
 // one as interp.ErrStaleCause, which wraps it, so ApplyStep can retry with
 // the run's newest cause); it never falls back to depth 0.
+//
+// Once the record is locked, and before anything is written, the run's
+// workflow_ref row must be open (workerguard.LockOpenRun): a run that was
+// stopped meanwhile, or whose row is gone, is interp.ErrRunClosed. A repeat of
+// a write that was saved returns success before that check.
 func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUID, idempotencyKey string, set map[string]any) error {
 	if err := verified(ctx, tenantID); err != nil {
 		return err
@@ -210,6 +215,9 @@ func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUI
 			Causation:       causation,
 			IdempotencyKey:  idempotencyKey,
 			WorkflowRef:     ref,
+			// The run may have been closed while this write waited for the
+			// record. A repeat that was saved before never gets here.
+			AfterLock: workerguard.LockOpenRun,
 		})
 		return err
 	})
@@ -238,9 +246,12 @@ func mapError(err error) error {
 	case errors.Is(err, workerguard.ErrStaleCause):
 		return interp.ErrStaleCause
 	case errors.Is(err, workerguard.ErrCauseNotFound), errors.Is(err, workerguard.ErrForeignCause),
-		errors.Is(err, outbox.ErrCascadeTooDeep),
 		errors.Is(err, authz.ErrForbidden), errors.As(err, &notWritable):
 		return fmt.Errorf("%w: refused", interp.ErrForbidden)
+	case errors.Is(err, outbox.ErrCascadeTooDeep):
+		return fmt.Errorf("%w: refused", interp.ErrLoopLimit)
+	case errors.Is(err, workerguard.ErrRunClosed):
+		return fmt.Errorf("%w: refused", interp.ErrRunClosed)
 	case errors.As(err, &transition):
 		return fmt.Errorf("%w: transition", interp.ErrIllegalTransition)
 	case errors.As(err, &validation), errors.As(err, &immutable), errors.As(err, &unique), errors.As(err, &idempotency),
