@@ -1,0 +1,41 @@
+Part 1: ordinary steps, D6 as written
+first S>S, again S>S, next S>T, U                          D6         orders  240  late accepted  24  step moved   0  real walk refused   0  
+P, P>S, continue-as-new S>S twice, next T                  D6         orders 1800  late accepted 240  step moved   0  real walk refused   0  
+first C>Q (condition), continue-as-new Q>Q, next T         D6         orders   36  late accepted   0  step moved   0  real walk refused   0  
+P, P>S, continue-as-new S>S, end                           D6         orders  240  late accepted  12  step moved   0  real walk refused   0  
+
+Part 1b: scheduled again after a suspension; the attempt from before it saw another branch
+P, P>C>Q1 (late), again P>C>Q2, next T                     later time orders   24  step moved   0  real walk refused   0
+P, P>C>Q1 (late), again P>C>Q2, next T                     EARLIER    orders   24  step moved  12  real walk refused  12
+
+Part 2: run_app step S
+S is the first step                                        D6         orders   36  late accepted   3  step moved   3  real walk refused   3  {'moved': ((1, 0, 2), 'late 0 after 1: T>S'), 'refused': ((1, 0, 2), 'real walk 2, late 0 after 1')}
+                                                           D6         clocks in order, booking walk repeated: ok
+S is the first step                                        literal    orders   36  late accepted   0  step moved   0  real walk refused   0  
+                                                           literal    clocks in order, booking walk repeated: ok
+S is the first step                                        start-only orders   36  late accepted   0  step moved   0  real walk refused   0  
+                                                           start-only clocks in order, booking walk repeated: ok
+S is the first step                                        proposed   orders   36  late accepted   0  step moved   0  real walk refused   0  
+                                                           proposed   clocks in order, booking walk repeated: ok
+S reached from P                                           D6         orders  240  late accepted  12  step moved  12  real walk refused  12  {'moved': ((0, 2, 1, 3), 'late 1 after 2: T>S'), 'refused': ((0, 2, 1, 3), 'real walk 3, late 1 after 2')}
+                                                           D6         clocks in order, booking walk repeated: ok
+S reached from P                                           literal    orders  240  late accepted   0  step moved   0  real walk refused 240  {'refused': ((0, 1, 2, 3), 'real walk 1, late 0 after 0')}
+                                                           literal    clocks in order, booking walk repeated: walk 1 attempt 1 REFUSED
+S reached from P                                           start-only orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           start-only clocks in order, booking walk repeated: walk 1 attempt 2 REFUSED
+S reached from P                                           proposed   orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           proposed   clocks in order, booking walk repeated: ok
+S reached from P through condition C                       D6         orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           D6         clocks in order, booking walk repeated: ok
+S reached from P through condition C                       literal    orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           literal    clocks in order, booking walk repeated: ok
+S reached from P through condition C                       start-only orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           start-only clocks in order, booking walk repeated: ok
+S reached from P through condition C                       proposed   orders  240  late accepted   0  step moved   0  real walk refused   0  
+                                                           proposed   clocks in order, booking walk repeated: ok
+
+Part 2b: CI-W10, the booking walk scheduled again after a suspension, rule 'proposed'
+from=- new time later    again: True  late while at S: True  leaving walk: True  late after leaving: False
+from=- new time earlier  again: True  late while at S: True  leaving walk: True  late after leaving: False
+from=P new time later    again: True  late while at S: True  leaving walk: True  late after leaving: False
+from=P new time earlier  again: True  late while at S: True  leaving walk: True  late after leaving: False

@@ -1,0 +1,60 @@
+package interp_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
+)
+
+// savedWalk says that the walk has saved step already.
+type savedWalk struct {
+	t     *testing.T
+	step  uuid.UUID
+	looks int
+}
+
+func (s *savedWalk) SavePosition(context.Context, uuid.UUID, uuid.UUID, workerguard.Position) error {
+	s.t.Error("a repeat wrote a position")
+	return nil
+}
+
+func (s *savedWalk) Saved(context.Context, uuid.UUID, *uuid.UUID, uuid.UUID) (uuid.UUID, bool, error) {
+	s.looks++
+	return s.step, true, nil
+}
+
+func TestRFC061RepeatIsHeld(t *testing.T) {
+	v, f := fixtureVersion(t)
+	for _, c := range []struct {
+		state string
+		held  bool
+	}{{stateSuspended, true}, {stateActive, false}} {
+		t.Run(c.state, func(t *testing.T) {
+			w := &savedWalk{t: t, step: f.id(t, "await_approval")}
+			var s testsuite.WorkflowTestSuite
+			env := s.NewTestActivityEnvironment()
+			env.SetWorkerOptions(worker.Options{BackgroundActivityContext: tenantCtx()})
+			(&interp.Activities{Definitions: versionStore{v}, Records: untouched{t}, Writer: noWrites{t}, Waits: w,
+				Tenants: &tenantStates{state: map[uuid.UUID]string{tenantA: c.state}}}).Register(activityEnv{env: env})
+			got, err := env.ExecuteActivity(interp.NextStepActivity,
+				interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Cause: uuid.New()})
+			if c.held {
+				wantSuspendedError(t, err, true)
+				if w.looks != 0 {
+					t.Errorf("%d looks while suspended, want 0", w.looks)
+				}
+				return
+			}
+			var d workerguard.Directive
+			if err != nil || got.Get(&d) != nil || d.Step != w.step || w.looks != 1 {
+				t.Errorf("active: %+v, %v, %d looks; want the saved step", d, err, w.looks)
+			}
+		})
+	}
+}

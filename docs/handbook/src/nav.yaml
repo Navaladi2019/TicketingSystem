@@ -87,6 +87,7 @@
             label: "The admin console"
           - page: system/design-system.md
             label: "Design system"
+          - page: system/alertmanager.md
           - page: system/keycloak.md
           - page: system/nava-core.md
           - page: system/nava-db.md
@@ -310,6 +311,8 @@
             label: "A1: embedding clients always name the organization"
           - page: adr/adr-007-a2.md
             label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-a3.md
+            label: "A3: staff can no longer create a program's sign-in to tickets"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
           - page: adr/adr-007-e2.md
@@ -469,6 +472,10 @@
             label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
+          - page: adr/adr-024-e2.md
+            label: "E2: late attempts that do no harm"
+          - page: adr/adr-024-e3.md
+            label: "E3: a repeat keeps the first answer"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
@@ -617,6 +624,8 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s103.md
+            label: "An email when the workflow engine stops"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

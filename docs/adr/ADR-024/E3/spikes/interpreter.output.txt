@@ -1,0 +1,92 @@
+# Without the prototype (branch TICK-1589/workflow-positions, 35988216553)
+RESULT 1 answer lost, no edit                                               run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 2 answer lost, edit: the reported gap                                run took high      calls booked [low]      completed; late attempt: <nil>
+a call is booked at low, but the run took high
+RESULT 3 answer lost, edit, an app on both branches                         run took high      calls booked [low high] completed; late attempt: <nil>
+a call is booked at low, but the run took high
+RESULT 4 answer lost, edit, the app is on the other branch                  run took high      calls booked [high]     completed; late attempt: <nil>
+RESULT 5 as 2, scheduled again after a suspension                           run took high      calls booked [low]      completed; late attempt: <nil>
+a call is booked at low, but the run took high
+RESULT 6 as 5, clock set back (E2-R1 b)                                     run took no branch calls booked [low]      FAILED (position_refused); late attempt: <nil>
+the run FAILED (position_refused)
+a call is booked at low, but the run took no branch
+RESULT 7 late attempt after the repeat                                      run took high      calls booked []         completed; late attempt: workflow_ref: a later walk or attempt saved the run's position (type: nava.PositionRefused, retryable: true)
+RESULT 8 late attempt from before a suspension                              run took high      calls booked []         completed; late attempt: workflow_ref: a later walk or attempt saved the run's position (type: nava.PositionRefused, retryable: true)
+RESULT 9 as 8, clock set back (E2-R1 a)                                     run took high      calls booked [low]      FAILED (position_refused); late attempt: <nil>
+the run FAILED (position_refused)
+a call is booked at low, but the run took high
+RESULT 10 answer lost, then the ticket can't be read                        run took no branch calls booked [low]      FAILED (not_found); late attempt: <nil>
+the run FAILED (not_found)
+a call is booked at low, but the run took no branch
+RESULT 11 answer lost, edit, the saved step waits for a change of the ticket run took high      calls booked [high]     completed; late attempt: <nil>
+--- FAIL: TestTICK1892 (45.64s)
+    --- PASS: TestTICK1892/1_answer_lost,_no_edit (2.61s)
+    --- FAIL: TestTICK1892/2_answer_lost,_edit:_the_reported_gap (1.33s)
+    --- FAIL: TestTICK1892/3_answer_lost,_edit,_an_app_on_both_branches (1.21s)
+    --- PASS: TestTICK1892/4_answer_lost,_edit,_the_app_is_on_the_other_branch (1.22s)
+    --- FAIL: TestTICK1892/5_as_2,_scheduled_again_after_a_suspension (1.28s)
+    --- FAIL: TestTICK1892/6_as_5,_clock_set_back_(E2-R1_b) (1.45s)
+    --- PASS: TestTICK1892/7_late_attempt_after_the_repeat (0.86s)
+    --- PASS: TestTICK1892/8_late_attempt_from_before_a_suspension (1.49s)
+    --- FAIL: TestTICK1892/9_as_8,_clock_set_back_(E2-R1_a) (2.12s)
+    --- FAIL: TestTICK1892/10_answer_lost,_then_the_ticket_can't_be_read (0.45s)
+    --- PASS: TestTICK1892/11_answer_lost,_edit,_the_saved_step_waits_for_a_change_of_the_ticket (0.84s)
+FAIL
+FAIL	github.com/Navaladi2019/TicketingSystem/internal/records/pipeline	46.137s
+FAIL
+
+# With the prototype
+RESULT 1 answer lost, no edit                                               run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 2 answer lost, edit: the reported gap                                run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 3 answer lost, edit, an app on both branches                         run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 4 answer lost, edit, the app is on the other branch                  run took low       calls booked []         completed; late attempt: <nil>
+RESULT 5 as 2, scheduled again after a suspension                           run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 6 as 5, clock set back (E2-R1 b)                                     run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 7 late attempt after the repeat                                      run took high      calls booked []         completed; late attempt: workflow_ref: this walk has saved already
+RESULT 8 late attempt from before a suspension                              run took high      calls booked []         completed; late attempt: workflow_ref: this walk has saved already
+RESULT 9 as 8, clock set back (E2-R1 a)                                     run took high      calls booked []         completed; late attempt: workflow_ref: this walk has saved already
+RESULT 10 answer lost, then the ticket can't be read                        run took low       calls booked [low]      completed; late attempt: <nil>
+RESULT 11 answer lost, edit, the saved step waits for a change of the ticket run took low       calls booked []         completed; late attempt: <nil>
+--- PASS: TestTICK1892 (48.88s)
+    --- PASS: TestTICK1892/1_answer_lost,_no_edit (1.55s)
+    --- PASS: TestTICK1892/2_answer_lost,_edit:_the_reported_gap (0.65s)
+    --- PASS: TestTICK1892/3_answer_lost,_edit,_an_app_on_both_branches (0.88s)
+    --- PASS: TestTICK1892/4_answer_lost,_edit,_the_app_is_on_the_other_branch (0.45s)
+    --- PASS: TestTICK1892/5_as_2,_scheduled_again_after_a_suspension (0.76s)
+    --- PASS: TestTICK1892/6_as_5,_clock_set_back_(E2-R1_b) (0.69s)
+    --- PASS: TestTICK1892/7_late_attempt_after_the_repeat (0.88s)
+    --- PASS: TestTICK1892/8_late_attempt_from_before_a_suspension (1.43s)
+    --- PASS: TestTICK1892/9_as_8,_clock_set_back_(E2-R1_a) (1.42s)
+    --- PASS: TestTICK1892/10_answer_lost,_then_the_ticket_can't_be_read (0.91s)
+    --- PASS: TestTICK1892/11_answer_lost,_edit,_the_saved_step_waits_for_a_change_of_the_ticket (0.93s)
+ok  	github.com/Navaladi2019/TicketingSystem/internal/records/pipeline	52.854s
+
+# Two attempts at once, with the prototype
+RESULT 50 pairs; the attempt that saved first: map[1:26 2:24]
+--- PASS: TestTICK1892_TwoAttemptsAtOnce (99.62s)
+ok  	github.com/Navaladi2019/TicketingSystem/internal/workerguard	106.287s
+
+# TICK-1589's CI-11, CI-12, position and hold tests, with the prototype
+--- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack (104.44s)
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/later_walk,_after_its_next_attempt (2.19s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/walk_to_one_step,_after_its_next_attempt (2.41s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_later_walk_scheduled_again (1.11s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_walk_to_one_step_scheduled_again (2.18s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_later_walk,_before_the_new_run (2.43s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_walk_to_one_step,_the_new_run_saved_it (0.89s)
+        position_integration_test.go:307: late attempt 1 of 1: workflow_ref: this walk has saved already, want ErrLateAttempt
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_known_exception,_a_walk_to_one_step,_the_clock_set_back (1.51s)
+        position_integration_test.go:297: late attempt 1 of 1: workflow_ref: this walk has saved already (known exception)
+        position_integration_test.go:301: walk_scheduled_at did not move: this is not the known exception
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_known_exception_twice_at_once,_the_clock_set_back (1.76s)
+        position_integration_test.go:297: late attempt 1 of 2: workflow_ref: this walk has saved already (known exception)
+        position_integration_test.go:297: late attempt 2 of 2: workflow_ref: this walk has saved already (known exception)
+        position_integration_test.go:301: walk_scheduled_at did not move: this is not the known exception
+        position_integration_test.go:312: the late attempt changed the row
+FAIL	github.com/Navaladi2019/TicketingSystem/internal/records/pipeline	227.995s
+FAIL

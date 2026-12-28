@@ -21,6 +21,10 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Amended by [ADR-024-A1](ADR-024-A1-workflow-step-calls-an-app.md)** (ACCEPTED 2026-12-26): a new step type, `run_app`, starts an installed app and waits for it. D6: one more fence rule, for a walk that books its own first step. D9: a retry never repeats what the app may have done. D11: a stop also closes the run's app execution. D15: the interpreter gets a fourth port, `AppCalls`.
 
+> **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28).** D6: the fence stays, but it accepts some late attempts, which only save the same step again. D7: only the hourly check sets and clears `needs_attention_at`. CI-11 and CI-14 gain cases.
+
+> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
+
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 
 **What changes:** an administrator draws a workflow (a series of automatic steps) on a screen instead of sending us a hand-written file. Staff who can open a ticket, or any other record, can see whether its workflow is running and how it ended. An administrator can stop a running workflow, or retry a failed one.
@@ -52,7 +56,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 | **D6 · position and log** | The position says where a run is. `workflow_walk_log`, one row per walk, says how it got there. Both hold ids, fixed codes and times, never field values. [A fence](#the-fence-d6) refuses late attempts in both. |
 | **D7 · outcome** | `workflow_ref` gains `outcome` (`completed`, `failed`, `stopped`), the failed step and a fixed code. An hourly check finds [dead runs](#dead-runs-d7). |
 | **D8 · who sees what** | Staff see a run's name, state and result. Tenant admins also see steps, times and the reason of a failure (a fixed code). A step after a choice the reader can't check is hidden. [Rules](#who-sees-what-d8). |
-| **D9 · retry** | A person who is a tenant admin and can read the record retries a failed run, once per run, from the failed step, with the first run's write key. Never after a loop stop. [Locks and rights](#stop-and-retry-d9-d11). |
+| **D9 · retry** | A person who is a tenant admin and can read the record retries a failed run, once per run, from the failed step *(ADR-024-E3: or from the step that the failed walk had already saved)*, with the first run's write key. Never after a loop stop. [Locks and rights](#stop-and-retry-d9-d11). |
 | **D10 · AI drafting** | Later, with its own amendment. AI may fill a draft; a person publishes. |
 | **D11 · stop** | The same people may stop an open run. PostgreSQL marks it stopped, and every later write is refused. Nothing is undone, and stopping is final. Temporal isn't called. |
 | **D12 · business result** | An `end` step may carry a result such as `approved`. It shows on the ticket and the run page. If it is hidden from the reader, the answer is the same as for an `end` step without a result. |
@@ -73,7 +77,9 @@ A **late attempt** is a try that Temporal has given up on, but whose database co
 | It is the same walk (same `walk_step_id`), and (`ScheduledTime`, `Attempt`) isn't older than the stored pair | A repeat, also one scheduled again after a suspension |
 
 - **One exception to the second row:** the walk begins at the stored `walk_step_id`, with an **equal** `ScheduledTime` and a lower `Attempt`: refused. Without it, a late attempt would pass when a walk ends at the step where it began. Equal times mean one and the same activity, so this can't refuse a real walk.
-- **Why it holds:** definitions have no loops, so the saved step never equals the start of an older walk again. SQL and eleven cases: [the check](ADR-024/spikes/solution-architect/adr/rights-and-fence-check.md).
+- **Some late attempts are accepted, and do no harm** *(ADR-024-E2)*. One can pass after a newer save if its walk started at the step that is saved now and also saves that step. This happens after a continue-as-new, or when a first walk was scheduled again after a suspension. Such a walk can't choose another step, because `NextStep` at a step that waits, writes or ends returns that step without evaluating anything (for `run_app`, ADR-024-A1 has its own rule). Only `walk_scheduled_at` and `walk_attempt` change, and the next real walk is still accepted. **So nothing may treat these two columns as proof of the newest attempt, or show them.** One rare case does harm: a clock set back by more than a suspension lasted (E2-R1 in [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md)).
+- **A repeat doesn't choose again** *(ADR-024-E3)*. Before the fence, `NextStep` checks whether this walk has saved already. If so, it returns the saved step and writes nothing. So the table's third row never decides alone any more, and the rare case above no longer fails a run once TICK-1843 ships this. SQL: E3-2 in [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md).
+- **Why it holds:** definitions have no loops, so once the run has left a step, the saved step never equals the start of an older walk again. While the run is still at the step, the bullet above applies. Times are compared only between walks that start at the same step. SQL and eleven cases: [the check](ADR-024/spikes/solution-architect/adr/rights-and-fence-check.md).
 - **The log is written only if the position update changed a row.** If it changed none: run closed → `run_closed`, not retried; late attempt → a retryable error that Temporal no longer waits for; no row → `NextStep` fails, as today.
 - **`from_step_id` and `from_exit` in `StepRef` are a second change to workflow code.** They need no `GetVersion`, because replay compares an activity's id and type, not its input. They must ship in the **same release** as the saved position. Otherwise a walk without them would be refused.
 - **A run open at the upgrade** gets its first log row in the middle. If the first row isn't the start step and the run isn't a retry, the page says "Earlier steps not recorded".
@@ -83,12 +89,13 @@ A **late attempt** is a try that Temporal has given up on, but whose database co
 Every hour, per tenant, a check looks for runs that ended without telling us:
 
 ```sql
-closed_at IS NULL AND COALESCE(wait_until, walk_scheduled_at, created_at) < now() - interval '1 hour'
+closed_at IS NULL AND (needs_attention_at IS NOT NULL  -- ADR-024-E2
+  OR COALESCE(wait_until, walk_scheduled_at, created_at) < now() - interval '1 hour')
 ```
 
 | Temporal says | We do |
 |---|---|
-| Running | Nothing. If its workflow task keeps failing, set `needs_attention_at` and alert our operators. The plan sets after how many failures. The run's next position write clears it |
+| Running | Nothing. If its workflow task keeps failing, set `needs_attention_at`, unless it is set already, and alert our operators. The plan sets after how many failures. If it no longer fails, clear it. Only this check writes the column *(ADR-024-E2)* |
 | Failed or timed out | Close as `failed`, without a step. *(ADR-024-E1: as `completed`, if the saved step is an `end` step of the run's own version)* |
 | Terminated or cancelled | Close as `stopped` |
 | Completed | Close **without an outcome**: "result not recorded" |
@@ -195,9 +202,9 @@ The run page links to the audit log for who stopped it.
 | **5** | A decision that reads a field it doesn't list finds nothing |
 | **7** | A late `ApplyStep` and a retry at once: no deadlock. No reason is given when the failed step is hidden |
 | **8** | A retry of a run started by a hidden step stays hidden. A has a hidden trigger and starts B, B starts C: C is hidden. A hidden result and no result give the same answer. The requester gets 403 on `/runs` |
-| **11** | The eleven fence cases: a next walk and a continue-as-new, each with a clock that went backwards; the same walk scheduled again after a suspension; every late attempt refused. **Without the fence it must fail** |
+| **11** | The eleven fence cases: a next walk and a continue-as-new, each with a clock that went backwards; the same walk scheduled again after a suspension; every late attempt refused, except the three cases of ADR-024-E2, which change only `walk_scheduled_at` and `walk_attempt` *(from TICK-1843 on, the third writes nothing: ADR-024-E3)*. **Without the fence it must fail** |
 | **13** | A stopped run whose row was purged during a suspension writes nothing. `run_closed` isn't retried |
-| **14** | A run that died on a writing step is found. An unknown id: start waiting → untouched; start sent, dead or purged → closed without an outcome |
+| **14** | A run that died on a writing step is found. An unknown id: start waiting → untouched; start sent, dead or purged → closed without an outcome. A flagged run that recovers into a long wait loses the flag *(ADR-024-E2)* |
 | **Isolation suite** | Tenant A can't stop, lock, retry or read tenant B's run. `nava_app` can't reopen a closed run, close one as anything but `stopped`, set an `outcome` on a run that stays open, or write any other column |
 
 ## API test scenarios
