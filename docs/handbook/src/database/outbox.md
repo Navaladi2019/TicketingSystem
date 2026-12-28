@@ -26,9 +26,11 @@ relay looks for the oldest unsent row that has failed at least once
 ([why](../system/nava-relay.md#what-it-reports-s103)). The index is on
 `created_at` and holds only pending rows with `attempts >= 2`, so it is almost
 empty in normal running and a first attempt never writes to it. It doesn't
-start with `tenant_id`, because the relay reads every tenant. The Postgres
-specialist measured 0.03 ms with it and about 200 ms without
-(`docs/adr/ADR-027/spikes/postgres/round-1/`). `attempts >= 2` must stay a
+start with `tenant_id`, because the relay reads every tenant. During an
+outage, with 150,000 failing and 200,000 sent rows, the Postgres specialist
+measured 0.03 ms with it and about 200 ms without (PostgreSQL 16.10, 1 CPU;
+`docs/adr/ADR-027/spikes/postgres/round-1/`). With almost nothing pending,
+both take about 0.03 ms. `attempts >= 2` must stay a
 literal in the query: with a parameter PostgreSQL can't use the index
 (`TestMonitorPlans`).
 

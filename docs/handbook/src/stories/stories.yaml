@@ -711,7 +711,10 @@ stories:
   - id: S103
     issue: TICK-1801
     title: Two people get an email within minutes when our workflow engine stops
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1801 VERDICT: ACCEPTED; fresh-stack run on main at 9083fe66"
     evidence:
       - docs/acceptance/S103/README.md
       - docs/acceptance/S103/fresh-stack-run.txt
