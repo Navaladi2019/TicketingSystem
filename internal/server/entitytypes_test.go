@@ -246,7 +246,8 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.BotProofRefused: true, problem.CodeRefused: true, problem.ConsentRequired: true, problem.InvalidEmail: true,
 		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 		problem.SharedIssuer: true, problem.ConnectionExists: true, problem.ConnectionAlreadyEnabled: true, problem.ConnectionInUse: true,
-		problem.SecretStoreNotAvailable: true,
+		problem.SecretStoreNotAvailable:   true,
+		problem.AdapterVersionUnsupported: true, problem.AdapterDisabled: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

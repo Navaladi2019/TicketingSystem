@@ -276,7 +276,7 @@ SP-1 may change field names or add a field; it may not remove the error rule. A 
 **C5 · the secret store of S85** (consumed by S86, S41, S43, S44), as decided by [ADR-023](../adr/ADR-023-adapters-and-secrets.md):
 - **`nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)`, `(*Sealer).Replace(ctx, tx, ref, kind, value) error`, `Delete(ctx, tx, ref) error`, in the owner's own transaction.
 - **`nava-worker`:** `Load(ctx, tx, kind, refs...) ([]Sealed, error)` in a transaction, then `(*Opener).Open(ctx, sealed) (Value, error)` after it, inside the activity that uses the key. The bytes come out only through `Value.Expose(func([]byte) error) error`.
-- **Registry:** `adapter.Enabled(ctx, tx, key) (Pin, bool, error)`; calls go through `adapter.Invoke`.
+- **Registry:** `catalog.Enabled(ctx, tx, key) (adapter.Pin, bool, error)`; calls go through `adapter.Invoke`.
 - **A key belongs to its destination (D4).** If the adapter, scheme, host, port or path changes, the request must carry a new value; otherwise `422 credential_required` and nothing is written. The changed destination gets a **new** secret (`Put`); the same destination keeps its id (`Replace`). Deleting the owner deletes the secrets of all its versions. A redirect never carries a key.
 - **Kinds:** `ai_model_key` (S85); S41 adds `agent_credential`, S43 `a2a_callback`.
 - **Until S86,** `ai_model_config.credential_ref` stays empty and S37 refuses a key with `422 secret_store_not_available` (D-13-4), also if S85 is merged first. After S86 the same code means that the installation has no key file.

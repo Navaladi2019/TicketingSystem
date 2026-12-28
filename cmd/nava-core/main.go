@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/adapter/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
@@ -58,6 +59,9 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	keys, err := loadSecrets(cfg.Secrets)
 	if err != nil {
 		return err
+	}
+	if err := catalog.Validate(); err != nil {
+		return fmt.Errorf("connector catalogue: %w", err)
 	}
 	log := logging.New(stdout, cfg.Log)
 	telemetry.RouteErrors(log)

@@ -105,7 +105,7 @@ The exact text is in the task that produces it; this table says who relies on it
 | **C2** | Tables, columns, role, grants | TICK-1664 | P23-03, P23-05, P23-08, S34, S64 |
 | **C3** | `Put`, `Replace`, `Delete`, `Load` and their errors; the commands and exit codes of `nava-secrets` | TICK-1665 | P23-06, P23-09, P23-10, S34, S41, S43 |
 | **C4** | Key and pepper settings; `idempotency.SecretRoutes`; `x-nava-secret` | TICK-1666 | P23-09, S34, S41 |
-| **C5** | `adapter.Enabled`, `EnsurePinned`, `Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
+| **C5** | `catalog.Enabled`, `catalog.EnsurePinned`, `adapter.Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
 | **C6** | `ai_model_config` link, `deleted` state, worker rights | TICK-1670 | P23-09, P23-10 |
 | **C7** | `adapter.Invoke`; `ChatRequest.Credential` | TICK-1672 | S41, S44, TICK-704 |
 
@@ -143,6 +143,8 @@ The exact text is in the task that produces it; this table says who relies on it
 | **D-23-12** | **Rights are granted with the role or caller that needs them:** `nava_inbound`'s in S34, where the role is created; `nava_worker`'s in S86, so S85 leaves no running service able to unlock anything. |
 | **D-23-13** | **The pepper is a file** (`NAVA_INBOUND_FINGERPRINT_PEPPER_FILE`), as RFC-049 §4 says. TICK-1318 had an environment variable. It arrives in S85, because D7 needs it first. |
 | **D-23-14** | **No grooming meeting** (as D-12-9, D-22-8): three reviewers checked the design and its tests twice. The comprehension check ran on both stories (no blockers; unclear terms are now explained). The readiness check ran on P23-01 and found three blockers, all answered in its body. The other tasks get theirs before their story is released. |
+
+**Open point, for the first task that removes a whole connector** (review of TICK-1667): `nava-db precheck` tells the operator to move each tenant to another version. When the connector itself is gone, there is no such version, and no route deletes the `tenant_adapter` row. That task has to answer how the rows go.
 
 ## Files
 
