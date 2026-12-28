@@ -113,7 +113,7 @@ eq "check 7: the next save" "$(save "$ADMIN" "$INC7" 2 two)" 200
 eq "check 7: it writes no signal for the failed run" "$(signals "$R7")" 1
 
 echo "== tenant B"
-eq "tenant B: its waiting run got no signal and no number (signals|counter|open)" "$(psql_su "SELECT (SELECT count(*) FROM outbox WHERE target_key = 'nava.interpreter:$RUN_B') || '|' || signal_seq || '|' || (closed_at IS NULL) FROM workflow_ref WHERE outbox_id = '$RUN_B'")" "0|0|true"
+eq "tenant B: its waiting run has its own start and nothing else (rows|counter|open)" "$(psql_su "SELECT (SELECT string_agg(kind || ':' || target_seq, ' ' ORDER BY target_seq) FROM outbox WHERE target_key = 'nava.interpreter:$RUN_B') || '|' || signal_seq || '|' || (closed_at IS NULL) FROM workflow_ref WHERE outbox_id = '$RUN_B'")" "nava.interpreter:0|0|true"
 eq "tenant B: A's incident does not exist for it" "$(call "$ADMIN_B" GET "/api/v1/records/$TYPE/$INC")" 404
 eq "tenant B: nor can it save it" "$(save "$ADMIN_B" "$INC" 4 stolen)" 404
 eq "tenant B: which wrote nothing" "$(psql_su "SELECT version FROM records WHERE tenant_id = '$A' AND id = '$INC'")" 4
