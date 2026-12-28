@@ -2,7 +2,7 @@
 
 Story TICK-1329 · task TICK-1346 (P13-08) · ADR-012 D11, ADR-021, ADR-024 D6 and D7.
 
-**Result: all seven checks are in the kit; the first full run is pending.** Checks 1 to 4 and 7 passed twice in a row on one fresh stack on 2026-12-27 ([run 52188869919](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52188869919)), before TICK-1589 was merged. That run ended red on the kit's own tenant B check, which counted tenant B's start; it is corrected.
+**Result: PASS.** All seven checks and the tenant B check passed twice in a row on one fresh stack on 2026-12-28, at commit `7e9b62d9`, with TICK-1589 merged in ([run 52210816215](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52210816215)). Transcript: [fresh-stack-run.txt](fresh-stack-run.txt). The CI checks by name passed in the same run.
 
 ## What you can now do
 
