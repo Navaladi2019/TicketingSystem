@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -593,4 +594,79 @@ func TestTICK1664Down(t *testing.T) {
 	if got := schema(); got != upgraded {
 		t.Errorf("schema after up again:\n%s\nwant\n%s", got, upgraded)
 	}
+}
+
+// A change to a customer's settings writes tenants first and audit_log last, in
+// one transaction. Each migration of S85, up and down, runs beside one that is
+// open: both finish, because no migration holds audit_log while it waits for
+// tenants, or the other way round.
+func TestTICK1937MigrateBesideASettingsChange(t *testing.T) {
+	m := freshCluster(t)
+	if _, err := migrateFS(t, m, migrationsBefore(t, secretStoreMigration)); err != nil {
+		t.Fatalf("migrate to the previous version: %v", err)
+	}
+	super := superNava(t)
+	seedTenants(t, super, []string{tenantA}, nil)
+	app := asRole(t, "nava_app")
+	last := migrationsThrough(t, secretStoreValidateMigration)
+	names, err := fs.Glob(last, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names = names[slices.Index(names, secretStoreMigration):]
+
+	waited := 0
+	beside := func(what string, migrateOne func() error) {
+		t.Helper()
+		migrated := make(chan error, 1)
+		if err := inTenantTx(app, tenantA, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), "UPDATE tenants SET time_zone = 'Europe/Berlin' WHERE id = $1", tenantA); err != nil {
+				return err
+			}
+			go func() { migrated <- migrateOne() }()
+			if endedOrWaiting(t, super, migrated) {
+				waited++
+			}
+			_, err := tx.Exec(t.Context(), secretEntry, tenantA, "tenant_setting", tenantA)
+			return err
+		}); err != nil {
+			t.Errorf("the settings change beside %s: %v, want it to commit", what, err)
+		}
+		if err := <-migrated; err != nil {
+			t.Fatalf("%s beside a settings change: %v, want it to finish", what, err)
+		}
+	}
+	for _, name := range names {
+		beside(name+" up", func() error { return migrateOnlyFS(t, m, migrationsThrough(t, name)) })
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase)), last,
+		goose.WithAllowOutofOrder(true), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range slices.Backward(names) {
+		beside(name+" down", func() error { _, err := p.Down(t.Context()); return err })
+	}
+	// The file that creates the tables, up and down. Without a wait the settings
+	// change was over too early to prove anything.
+	if waited != 2 {
+		t.Errorf("%d migrations waited for the settings change, want 2", waited)
+	}
+}
+
+// endedOrWaiting returns true once a session waits for a table lock, and false
+// once the migration has ended without one; its result stays in migrated.
+func endedOrWaiting(t *testing.T, super *pgx.Conn, migrated chan error) bool {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if len(migrated) > 0 {
+			return false
+		}
+		if queryBool(t, super, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'relation'
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`) {
+			return true
+		}
+	}
+	t.Fatal("the migration neither ended nor waited for a lock")
+	return false
 }
