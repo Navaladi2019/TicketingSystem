@@ -18,7 +18,7 @@ supersedes: none. Amends ADR-004 R1 (audit envelope v2, D5 below).
 
 > **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). D4 (integration accounts, story S24) is withdrawn: a customer's program signs in as an installed app ([ADR-025](ADR-025-app-principal-and-scoped-tokens.md)). D13: `POST /api/v1/operator/embedding-clients` refuses `kind: integration` with 422. RR2 closes on each installation once the migration has run there.
 
-> **Amended by [ADR-007-A4](ADR-007-A4-customer-approves-sign-in-addresses.md)** (PROPOSED 2026-12-28, not in force yet). D2 and D13: a host application's redirect addresses are stored, offered to a tenant and approved by its administrator before it works.
+> **Amended by [ADR-007-A4](ADR-007-A4-customer-approves-sign-in-addresses.md)** (ACCEPTED, 2026-12-28; not built yet). D2 and D13: a host application's redirect addresses are stored, offered to a tenant and approved by its administrator before it works.
 
 > **Invariants source.** The project description defines no invariants; this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 

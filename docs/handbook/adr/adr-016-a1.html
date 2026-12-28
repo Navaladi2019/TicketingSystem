@@ -24,7 +24,7 @@
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-27 (TICK-1733), from RFC-056. Nothing is built yet. Amends <a href="../adr/adr-016.html">ADR-016</a>, <a href="../adr/adr-010-a1.html">ADR-010-A1</a> A1-3 and the runbook of <a href="../adr/adr-029.html">ADR-029</a>. Normative text: <a href="../../../docs/adr/ADR-016-A1-operator-service-least-access.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-016-A1-explained.html">ADR-016-A1-explained.html</a>; <a href="../../../docs/adr/ADR-016/A1/upgrade-and-takeover-runbook.md">upgrade steps and takeover runbook</a>.</p>
 <p>Corrected by <a href="../adr/adr-016-e1.html">E1</a>: the upgrade also deletes <code>nava-platform</code>, and five open points are answered.</p>
 <p>An amendment, <a href="../adr/adr-007-a3.html">ADR-007-A3</a> (ACCEPTED, 2026-12-27; not built yet), removes the integration-account calls and their alert (A1-8).</p>
-<p>An amendment, <a href="../adr/adr-007-a4.html">ADR-007-A4</a> (PROPOSED, 2026-12-28; not in force), would extend what the drift check compares.</p>
+<p>An amendment, <a href="../adr/adr-007-a4.html">ADR-007-A4</a> (ACCEPTED, 2026-12-28; not built yet), extends what the drift check compares.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p><code>nava-onboard</code> holds the <code>nava_app</code> password, which opens every tenant's rows, and two Keycloak secrets that can forge a sign-in for anyone. Whoever takes over that one service reaches every customer's data.</p>
@@ -82,7 +82,7 @@
 <h3>ADR ADR-022</h3><ul><li><a href="../adr/adr-016-e1.html">ADR-016-E1: the upgrade deletes the retired account</a></li><li><a href="../adr/adr-018-e1.html">ADR-018-E1: finding a tenant&#x27;s Keycloak organization by name and domain</a></li><li><a href="../adr/adr-022-a1.html">ADR-022-A1: the fence covers background jobs only</a></li><li><a href="../adr/adr-022-a2.html">ADR-022-A2: also delete the tenant in the notification product</a></li><li><a href="../adr/adr-022-e1.html">ADR-022-E1: ending a tenant&#x27;s workflow runs</a></li><li><a href="../adr/adr-022.html">ADR-022: removing a tenant and its data</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li></ul>
 <h3>ADR ADR-029</h3><ul><li><a href="../adr/adr-029.html">ADR-029: support staff read a customer&#x27;s data only with its approval</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 2b58b279b659 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 67cc07f82343 (2026-12-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

@@ -2,7 +2,7 @@
 type: adr-amendment
 id: ADR-007-A4
 title: "Amendment A4 to ADR-007: a customer approves every sign-in address our staff set up for it"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-28
 issue: TICK-1874
 rfc: "RFC-061 rev 1 (docs/adr/ADR-007/A4/rfc/RFC-061-customer-approves-sign-in-addresses.md; rev 0 in rfc/rev-0/)"
@@ -14,18 +14,18 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 # ADR-007 amendment A4: a customer approves every sign-in address our staff set up for it
 
-**Status: PROPOSED, 2026-12-28.** All three reviewers approve. Nothing is built yet.
+**Status: ACCEPTED, 2026-12-28**, by the Solution Architect, after the comprehension check. The Technical Architect, the Postgres & Data Modeling Specialist and Security approve. Nothing is built yet. It amends [ADR-007](ADR-007-embedding-widget-and-sdk.md), which decides how a customer's website shows our pages.
 
-**What changes:** when our staff set up a web address that takes part in signing in a customer's users, the customer's administrator sees that exact address. For websites that show our pages, and for company sign-in on the support page, nothing works until the administrator has approved it. For the customer's own staff sign-in, the customer checks every address with us before going live.
-**Why:** our staff can add an address of their own that the customer never sees. They could collect a user's sign-in there and read that user's tickets, with no approval and no list of what was read.
-**What you'll see when it's done:** an administrator opens a list of websites and company sign-ins, each with its full addresses and an approve button. Until they approve one, every sign-in through it is refused.
+**What changes:** when our staff set up a web address that takes part in signing in a customer's users, the customer's administrator sees that exact address. For a customer's website that shows our ticket pages, and for the button on the support page with which people sign in through their own company, nothing works until the administrator has approved it. For the customer's own staff sign-in, the customer checks every address with us before going live.
+**Why:** our staff can add an address of their own that the customer never sees. A user's sign-in can then be sent to that address, and whoever receives it can read what that user can read. The customer never approved that address, and gets no list of what was read.
+**What you'll see when it's done:** an administrator opens a list of websites and company sign-ins, each with its full addresses and an approve button. Until they approve one, nobody can read or change a ticket through it, even after signing in.
 
-> **This stops things that work today.** Every host application and company connection stops at the upgrade. Company connections need an approval. Host applications must be registered again and approved, because we never stored their addresses. No production installation exists.
+> **This stops things that work today.** When this version is installed, every website that shows our pages and every company sign-in stops. Company sign-ins need the administrator's approval. Websites must first be registered again by our staff, with their addresses, because we never stored them; then the administrator approves them. No production installation exists, so no live customer is affected.
 
 **Codes used below**
 - **Tenant** = one customer. **Operator** = one of our staff. **Administrator** = the tenant's own administrator.
-- **Host application** = a customer's website that shows our pages to its signed-in users (`kind: browser`); it can serve several tenants. **Redirect address** = where the sign-in system sends a user back to after signing in. **Origin** = the start of a web address: `https://`, host name, port.
-- **Keycloak** = our sign-in system for tenants' staff; a **client** is one program registered in it, and `nava-web` is our own web app's. **Realm file** = the settings Keycloak is installed with. **Registry** = table `embedding_client_registry`, one row per registered host application. **Enable** = the administrator's row in `embedding_client`. **Client gate** = the check of both on every request.
+- **Host application** = a customer's website that shows our pages to its signed-in users (`kind: browser`); it can serve several tenants, and each one approves it for itself. **Redirect address** = where the sign-in system sends a user back to after signing in. **Origin** = the start of a web address: `https://`, host name, port.
+- **Keycloak** = our sign-in system for tenants' staff; a **client** is one program registered in it, and `nava-web` is our own web app's. **Realm file** = the settings Keycloak is installed with. **Registry** = table `embedding_client_registry`, one row per registered host application. **Enable** = the administrator switches an application on for their tenant, which is a row in `embedding_client`. **Client gate** = the check on every request that the application is in the registry and enabled. All three exist today, but none of them holds or shows the addresses. **Support page** = the page where people outside the tenant, such as its customers, ask for help.
 - **Company connection** = a link between a tenant's support page and one company's sign-in server (`external_connection`). **Issuer** = the address that names such a server. **`sso_only`** = the operator's switch "people at this company can't use an emailed code". **`admits_new_people`** = the operator's switch "people we don't know yet may sign in", which exists only on the tenant's own sign-in, not on a customer company's.
 - **Staff sign-in server** = the tenant's login system for its own staff, entered at setup (`identity_provider`). **Handover check** = what the customer confirms before going live ([A3-11](ADR-007-A3-operators-create-no-ticket-sign-in.md)).
 - **Device login** and **CIBA** = two ways to sign in that use no redirect address; **token exchange** = swapping one token for another. **Drift check** = the command of [ADR-016-A1](ADR-016-A1-operator-service-least-access.md) that compares Keycloak with our records. **Hash** = a short fingerprint of the address lists.
@@ -36,7 +36,7 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 ## Decision
 
-**A token doesn't say through which address it was obtained.** So we can't refuse one bad address and let the others work: a host application is refused as a whole until all its addresses are approved.
+**A token doesn't say through which address it was obtained.** So we can't refuse one bad address and let the others work: for each tenant, a host application is refused as a whole until that tenant has approved all its addresses. One tenant's missing approval doesn't affect another.
 
 ### Host applications
 

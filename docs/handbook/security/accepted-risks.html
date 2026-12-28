@@ -3404,7 +3404,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1835-03 (R3, two operator routes can still lead to a sign-in)</td>
 <td>🟠 Medium</td>
 <td>(a) An operator can add a redirect address of their own to a host application, which the administrator isn't shown, and collect a user's sign-in there: Medium, exploitable today. (b) An operator can connect a sign-in server they control for the support page, and read a requester's own tickets: Medium (Security corrected this from Low on 2026-12-28).</td>
-<td><strong>Open, not accepted:</strong> to be closed by ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874), on each installation once it has shipped there</td>
+<td><strong>Open, not accepted:</strong> to be closed by ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874), on each installation once it has shipped there</td>
 <td>Architecture squad</td>
 <td>TICK-1874, built before S101 is accepted</td>
 <td><a href="../../../docs/adr/ADR-007-A3-operators-create-no-ticket-sign-in.md#risks-and-residuals">ADR-007-A3</a></td>
@@ -3413,7 +3413,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1874-01 (R1, an administrator approves without reading)</td>
 <td>🟠 Medium</td>
 <td>For a company connection nothing else protects the customer. For a host application the administrator must also type each origin, which makes it Low. Not built yet.</td>
-<td>Proposed with ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874)</td>
+<td>Accepted with ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>First wrong approval</td>
 <td><a href="../../../docs/adr/ADR-007-A4-customer-approves-sign-in-addresses.md#risks-and-residuals">ADR-007-A4</a></td>
@@ -3422,7 +3422,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1874-02 (R2, an approved page passes the sign-in on)</td>
 <td>🟡 Low</td>
 <td>A page on an approved address can forward a sign-in to another site. We can't see that. Not built yet.</td>
-<td>Proposed with ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874)</td>
+<td>Accepted with ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874)</td>
 <td>Solution Architect</td>
 <td>First case</td>
 <td><a href="../../../docs/adr/ADR-007-A4-customer-approves-sign-in-addresses.md#risks-and-residuals">ADR-007-A4</a></td>
@@ -3431,7 +3431,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1874-03 (R3, an application offered to the wrong tenant)</td>
 <td>🟡 Low</td>
 <td>That tenant then sees the application's web addresses, and the offer can't be taken back. Not built yet.</td>
-<td>Proposed with ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874)</td>
+<td>Accepted with ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874)</td>
 <td>Solution Architect</td>
 <td>First case</td>
 <td><a href="../../../docs/adr/ADR-007-A4-customer-approves-sign-in-addresses.md#risks-and-residuals">ADR-007-A4</a></td>
@@ -3440,7 +3440,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1874-04 (R4, Keycloak removes our way to create clients)</td>
 <td>🟡 Low</td>
 <td>Keycloak 26.8.1 logs that the client registration provider we use will be removed (<code>KC-SERVICES0112</code>). It lets us create clients without the right to edit them.</td>
-<td>Proposed with ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874)</td>
+<td>Accepted with ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874)</td>
 <td>Technical Lead</td>
 <td>Before any Keycloak upgrade that removes it</td>
 <td><a href="../../../docs/adr/ADR-007-A4-customer-approves-sign-in-addresses.md#risks-and-residuals">ADR-007-A4</a></td>
@@ -3449,7 +3449,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1874-05 (R5, a token from an unapproved application)</td>
 <td>🟡 Low</td>
 <td>It opens nothing, but tells an operator a user's internal id and tenant id. No name or email.</td>
-<td>Proposed with ADR-007-A4 (PROPOSED 2026-12-28, TICK-1874)</td>
+<td>Accepted with ADR-007-A4 (ACCEPTED 2026-12-28, TICK-1874)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>The token gains a name or email</td>
 <td><a href="../../../docs/adr/ADR-007-A4-customer-approves-sign-in-addresses.md#risks-and-residuals">ADR-007-A4</a></td>
@@ -3490,7 +3490,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code, company and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 2b58b279b659 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 67cc07f82343 (2026-12-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
