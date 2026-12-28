@@ -290,7 +290,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a company sign-in connection (operator token only)
-         * @description The whole document, as for the POST: a member left out takes its default. The customer company never changes (422), and the issuer and the client id are fixed once someone has signed in through the connection (409 `connection_in_use`). A connection is never deleted: `enabled` false ends its sessions and stops new ones. Turning on `sso_only` ends the emailed-code sessions at that company's domains. The body names the tenant; a connection that is not its own is 404. Check order: 403, 428, 422 `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409 `connection_in_use`, `connection_exists`, `connection_already_enabled`. One audit entry; an unchanged document writes nothing.
+         * @description The whole document, as for the POST: a member left out takes its default. The customer company never changes (422), and the issuer and the client id are fixed once someone has signed in through the connection (409 `connection_in_use`). A connection is never deleted: `enabled` false ends its sessions and stops new ones. Turning on `sso_only` ends the emailed-code sessions at that company's domains. The body names the tenant; a connection that is not its own is 404. Check order: 403, 428, 422 `invalid_external_connection`, 404, 412, 422 `shared_issuer` (only when the document leaves the connection enabled), 409 `connection_in_use`, `connection_exists`, `connection_already_enabled`. One audit entry; an unchanged document writes nothing.
          */
         put: operations["putExternalConnection"];
         post?: never;

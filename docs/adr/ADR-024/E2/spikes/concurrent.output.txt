@@ -1,0 +1,24 @@
+== book-NULL
+attempt 2: accepted, execution open, booked by 10.1
+attempt 1: accepted, execution open, booked by 10.1
+executions: 1
+== book-P
+attempt 2: accepted, execution open, booked by 10.1
+attempt 1: accepted, execution open, booked by 10.1
+executions: 1
+== book_nolock-NULL
+ERROR:  duplicate key value violates unique constraint "app_execution_run_id_step_id_key"
+DETAIL:  Key (run_id, step_id)=(book_nolock-NULL, S) already exists.
+CONTEXT:  SQL statement "INSERT INTO app_execution VALUES (n, w, CASE WHEN can_start THEN 'open' ELSE 'closed' END,
+     CASE WHEN can_start THEN NULL ELSE 'choice_hidden_from_app' END, s || '.' || a)"
+PL/pgSQL function book_nolock(text,text,text,integer,integer,boolean,text) line 12 at SQL statement
+attempt 1: accepted, execution open, booked by 10.1
+executions: 1
+== book_nolock-P
+ERROR:  duplicate key value violates unique constraint "app_execution_run_id_step_id_key"
+DETAIL:  Key (run_id, step_id)=(book_nolock-P, S) already exists.
+CONTEXT:  SQL statement "INSERT INTO app_execution VALUES (n, w, CASE WHEN can_start THEN 'open' ELSE 'closed' END,
+     CASE WHEN can_start THEN NULL ELSE 'choice_hidden_from_app' END, s || '.' || a)"
+PL/pgSQL function book_nolock(text,text,text,integer,integer,boolean,text) line 12 at SQL statement
+attempt 1: accepted, execution open, booked by 10.1
+executions: 1
