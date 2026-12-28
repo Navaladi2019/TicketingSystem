@@ -1,0 +1,179 @@
+---
+type: plan
+id: PLAN-007-A3
+title: Implementing ADR-007-A3 (staff can no longer create a program's sign-in that reads a customer's tickets)
+adr: "[[ADR-007-A3-operators-create-no-ticket-sign-in]] (ACCEPTED 2026-12-27, TICK-1835; PR #1524, `main` at `2b58b279`); RFC-058 §13 lists the files"
+issue: TICK-1897
+status: PROPOSED (2026-12-28; waits for the Solution Architect's PLAN VERDICT and one CTO ruling on TICK-1897)
+date: 2026-12-28
+owner: Technical Lead
+---
+
+# PLAN-007-A3: no more ticket sign-ins made by staff
+
+## Summary
+
+**Decided: two standalone PRs into `main` right after S85, no story. Then S20 and S91, behind the workflow builder and before S40.**
+
+| Order | Work | Issue | What it does | Starts after |
+|---|---|---|---|---|
+| 1 | P7A3-01 | TICK-1898 | The API and the database refuse these sign-ins; the old ones are retired | S85 (TICK-1661); the CTO's ruling (C2) |
+| 1 | P7A3-02 | TICK-1899 | A check for accounts left in Keycloak, our sign-in system, and three runbooks | TICK-1858 (PR #1541) |
+| 2 | P7A3-03 | TICK-1900 | Handbook | both |
+| 3 | S20, then S91 | TICK-684, TICK-1682 | A customer's program works with tickets again, as an installed app | the builder stories, see D-7A3-2 |
+| 4 | P7A3-04, in S92 | TICK-1901 | Design of a flag and a warning on the Apps screens | S91 starts |
+
+**The one risk that matters most: the migration on the full schema.** It was tested only with stand-ins for most tables. It opens the platform log to the role that runs migrations, for its own entries only, and a wrong word in an entry rolls everything back. P7A3-01 tests it on the full schema, before anything else in that PR.
+
+**Until the migration has run on an installation, the risk AR-TICK-1733-01 stays open there.** No production installation exists.
+
+```mermaid
+flowchart LR
+  S85["S85<br/>secret store"]:::ext --> A1["01<br/>refuse and retire"]
+  R["CTO ruling C2"]:::ext --> A1
+  T["TICK-1858<br/>PR #1541"]:::ext --> A2["02<br/>check, runbooks"]
+  A1 --> A3["03<br/>handbook"]
+  A2 --> A3
+  A1 --> S101["S101<br/>accepted"]:::ext
+  A2 --> S101
+  A1 --> S95["S95<br/>TICK-1861, 1862"]:::ext
+  A1 --> S20
+  S81["S81<br/>rules"]:::ext --> S20["S20<br/>app keys"]
+  S20 --> S91["S91<br/>apps and tickets"]
+  S88["S88<br/>builder"]:::ext --> S91
+  A2 --> S91
+  S91 --> S40["S40<br/>AI triage"]:::ext
+  S91 --> S34["S34<br/>webhooks"]:::ext
+  S91 --> S92["S92<br/>Apps screens"]
+  D["04<br/>Stitch"] --> S92
+  classDef ext fill:#eee,stroke:#999,color:#222,stroke-dasharray: 4 3
+```
+
+## Tasks
+
+| Task | Issue | Role | What | Reviewers |
+|---|---|---|---|---|
+| P7A3-01 | TICK-1898 | `core-dev` | A3-2, A3-3, A3-5, A3-7, all test changes on `main`, S24's kit withdrawn. **One PR** | Security, Postgres specialist, Technical Lead |
+| P7A3-02 | TICK-1899 | `core-dev` | `realm-upgrade --check-integration-clients`; runbooks for retiring accounts, handover and app keys | Security, Technical Lead |
+| P7A3-03 | TICK-1900 | Technical Lead | Handbook, risk register | Security |
+| P7A3-04 | TICK-1901 | UX Design Lead | Two additions to the Apps screens | Technical Lead, Security |
+
+**Critical path:** S85, 01, 03. **Size, a guess from tasks of similar shape:** 1 to 3 agent runs each for 01 and 02, plus reviews. 01 is the least certain, because it touches about 15 test files. No dates: the start depends on S85. No CPU slot is needed.
+
+## Decisions this plan makes
+
+| # | Decision |
+|---|---|
+| **D-7A3-1** | **01 and 02 are standalone PRs, not a story,** as TICK-1858 was. A customer sees nothing new, and they take none of the three story places. They start beside step 1 of the builder order and delay no builder story. |
+| **D-7A3-2** | **S20 starts when S85 and S81 are in `main`. S91 starts when S20 and S88 are.** S20 changes the access code that S89 and S81 change, and S91 the admin screens that S87 and S88 change, so neither can be open beside them. **S40 waits for S91.** This replaces D-25-5. Both take one of the three places when one is free, and the file lists are compared again then. |
+| **D-7A3-3** | **01 waits for S85** instead of going first. S85 is nearly done, and its branch changes `seed.sql` and the CI-E5 file too. Going first would cost S85 another full CI round. |
+| **D-7A3-4** | **The Keycloak check is a PR of its own.** It needs another tool and another prerequisite, and works without 01. Both go out in the same release. |
+| **D-7A3-5** | **The flag for keys whose issuer has left is computed in S20's API** (TICK-1686) and shown in S92, because S92 adds no API. |
+| **D-7A3-6** | **Every operator operation gets its marker in 01,** where the last secret leaves the operator API. A test that came earlier would fail, and one that came later would leave a gap. |
+| **D-7A3-7** | **No grooming meeting** (as D-16A1-10): three reviewers checked the design twice. Fresh readers checked 01 and 02 on 2026-12-28: one blocker (what 01 waits for) and the gaps they found are answered in the texts. The changed tasks of S20, S91, S34 and S40 get that check before their story starts. |
+
+## Handover check (A3-11)
+
+The customer confirms that nobody of ours kept a way in.
+
+| Question | Answer |
+|---|---|
+| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. For customers that exist by then, within 10 working days after S91 is installed, because point 4 (apps and keys) means nothing earlier. |
+| **Who asks** | **An operator who did not set the customer up.** The tenant's log names who did. If only one operator is left, the Technical Lead names someone else. |
+| **Whom, and how** | The customer's administrator, in writing, through a contact we had before the setup, such as the one in the contract. Never an address taken from the platform. |
+| **Who compares the address** | The same second operator. The customer sends the address of its staff sign-in server, read from its own system. The operator compares it with the one we stored, character by character, and writes both down. **We never send our value first,** because then the customer might only repeat it. |
+| **Record** | The form in `docs/operator/customer-handover.md`: date, who asked, who compared, a result for each of the four points. |
+| **No answer, new customer** | It doesn't go live: no real tickets until all four points are confirmed. Reminder after 5 working days. |
+| **No answer, existing customer** | Reminder after 5 working days, a second contact after 10. After 15, the Security & Multi-Tenancy Reviewer records it as open under AR-TICK-1835-01 for that customer, and we ask again every quarter. We don't suspend a customer for not answering. |
+| **An answer doesn't match** | Security hears the same day. If the customer says that an administrator or the sign-in server isn't theirs, the tenant is suspended until that is corrected. The customer revokes keys it doesn't know. |
+
+## Switch-over (upgrade of an installation)
+
+1. **The operator who runs the upgrade lists the accounts first,** with the ADR's query, and attaches the result to the upgrade's issue.
+2. **None enabled:** go ahead. We expect this everywhere, because no production installation exists.
+3. **One that a real customer has enabled: stop, and tell the CTO,** who then looks again at removing S24 (ADR decision 2). If the removal goes ahead, that operator writes to the customer's administrators **at least 30 days before**, and again 5 working days before. The notice names the account, the date, that its program stops then, that an app replaces it, and whether apps can reach tickets yet (S91).
+4. **After the migration,** the same operator tells that customer that it is done, and that we can't show whether the old password was ever misused, because reads weren't logged.
+5. **Then** delete the old clients in Keycloak, and run the check until it finds none.
+
+## What counts as a secret field (A3-7)
+
+The test reads every reply of every operator operation: all statuses, headers and nested fields. It fails on:
+- a field marked `x-nava-secret`, `writeOnly` or `format: password`, and the headers `Set-Cookie` and `Authorization`;
+- a name with one of these **words**: secret, password, passwd, pwd, passphrase, passcode, token, jwt, credential, otp, bearer, cookie, assertion;
+- a name with one of these **pairs**: api, app, access, private, signing, encryption, client, support or session + key; magic, invite, invitation, login, signin or reset + link, url or code.
+
+**Two exceptions,** each with its reason in the test: `client_secret_ref` (the name of a file) and `token` in an error entry (the name of a design colour). Tried with a script on today's 17 operations (2026-12-28), the list finds only those two, and `client_secret` and `secret_note` of the old registration, which 01 removes. **What it can't find:** a secret under a harmless name. That stays with the security review of each operator route.
+
+## To confirm
+
+| # | Question | Who | Proposed |
+|---|---|---|---|
+| **C1** | A3-6 names two open routes. A third repeats the second finding: `PUT /operator/external-connections/{id}` can change the sign-in server until someone has signed in through it, and switch on `admits_new_people`. Mark it `open:TICK-1874` too? | Solution Architect | Yes, and TICK-1874 covers it. Marking it `none` would report a known gap as closed |
+| **C2** | `branching-strategy.md` lets a story change an existing row of `seed.sql` only after a CTO ruling. 01 changes one word: `host-b-only` from `integration` to `browser`. S80 (TICK-1569) is paused with its own additions to that file | CTO | Allowed. In a merge conflict on that row, `browser` wins; everything else keeps both sides |
+
+## Contracts between the tasks
+
+1. **Retired rows** (01 writes; 02's runbook, S95's drift check read): `embedding_client_registry.state = 'retired'`, and a log entry with `actor_system = 'migration:adr-007-a3'`, `action = 'state_change'`.
+2. **`x-nava-operator-credential`** (01 builds; every later operator operation carries it; S100 and S101 use `approved`; TICK-1874 removes the `open` ones).
+3. **`issuer_is_admin`, `has_key_of_former_admin`** (S20 builds, S92 shows).
+4. **`--check-integration-clients`** (02 builds; S95's `check-drift` takes over).
+
+## Files, and who else changes them
+
+| Files | Task | Also |
+|---|---|---|
+| `internal/server/operator_embedding.go`, `operator_integration.go` | 01 | S95, later |
+| `internal/identity/keycloak/integrationclient.go`, `internal/identitystack`, `internal/groupsync` tests | 01 | S95, S104, S20, later |
+| `api/paths/operator.yaml` and generated files; one migration | 01 | shared as `branching-strategy.md` allows |
+| `internal/tenancy/isolation`: `seed.sql`, the CI-E5 file | 01 | S85 (before), S80 (C2) |
+| `make/bruno.mk`, the acceptance guide | 01 | S36's kit: another target; the guide is regenerated |
+| `tools/realm-upgrade` | 02 | TICK-1858 (before), S95, S104, S20 |
+
+01 and S36, the only story open beside it, change no common hand-written code.
+
+## Changes to issues that existed already
+
+| Issues | Change |
+|---|---|
+| TICK-1861, TICK-1862 (S95) | The two integration calls and the alert are out; both also wait for 01 |
+| TICK-1863, 1865, 1731 (S95) | The drift check takes over from 02; R1 is gone |
+| TICK-684, 1684, 1686 (S20) | Place in the order; CI-N7; the issuer flag; E7-4 without `integration` |
+| TICK-1682, 1693 (S91) | Place in the order; the runbook rule before acceptance; an app joins CI-E5 |
+| TICK-1683, 1697 (S92) | Flag and warning, CI-N10, two acceptance points |
+| TICK-1313, 1317, 1318, 1319, 1321, 1322 (S34) | An address acts as an installed app; CI-N8; waits for S20 and S91 |
+| TICK-1333, 1360 to 1363 (S40) | An agent is an installed app without a key; CI-N9; waits for S20 and S91 |
+| TICK-1774, 1788 (S101) | Names 01 and 02 as conditions; CI-N4 in the kit |
+| TICK-1814 (go-live gate) | Migration, Keycloak check and the first handover check |
+
+## The cut
+
+| Left out | Trigger to revisit | Owner |
+|---|---|---|
+| The two or three open routes (R3) | TICK-1874, built before S101 is accepted | Architecture squad |
+| How an installation is marked as an AI agent | S20 is in `main`; a gate before TICK-1361 | Technical Lead |
+| A screen that shows the customer its stored sign-in server | TICK-1874 | Solution Architect |
+
+**Said out loud:** from 01 until S91, no customer's program can sign in to work with tickets, and S40 and S34 now wait for two more stories. **No isolation work is cut:** the refusal, the database check, the migration and CI-E5 are all in 01.
+
+## Where each acceptance test is
+
+| Test | Task |
+|---|---|
+| CI-N1, N2, N5, N6 | 01 |
+| CI-N3 | 01 (database, group sync), 02 (Keycloak) |
+| CI-N4 | 01; again in S101's kit (TICK-1788) |
+| CI-N7 | S20 (TICK-1684) |
+| CI-N8 | S34 (TICK-1318, 1319, 1321) |
+| CI-N9 | S40 (TICK-1361, 1363) |
+| CI-N10 | S20 (TICK-1686, API), S92 (TICK-1697, screen) |
+
+## Invariants check (ADR-001)
+
+| # | Where it is enforced |
+|---|---|
+| I1 tenants apart | 01: CI-E5 keeps running with all five tests |
+| I2 tenant from a verified source | 01: one source of tokens fewer |
+| I3 least privilege | 01: the check binds every database role; the marker test guards later routes |
+| I4 a write commits with its log entry | 01: each retirement and its entry commit together |
+| I5, I8 | 01: a retired account gets the existing 403 and 404; a documented 422 |
+| I6, I7, I9 | Not touched. The refusal writes nothing, so a repeat can't write twice |
