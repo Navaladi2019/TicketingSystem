@@ -1089,6 +1089,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's workflows (tenant admin or auditor)
+         * @description The published workflows and, for a tenant admin, the keys that have only a draft: `current_version` is then 0, `entity`, `trigger` and `published_at` are null, `name` is the draft's and `enabled` is true. An auditor may not read drafts: such keys are left out and `draft` is always null. Ordered by key, cursor-paged; `next_cursor` is absent on the last page.
+         */
+        get: operations["listWorkflowDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-definitions/{key}": {
         parameters: {
             query?: never;
@@ -1116,7 +1136,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the published versions of a workflow (tenant admin or auditor)
+         * @description Newest first, cursor-paged; `next_cursor` is absent on the last page. `published_by` is null for a version nobody published, such as a seeded one. An unknown key, a key with only a draft and another tenant's key give the same 404.
+         */
+        get: operations["listWorkflowDefinitionVersions"];
         put?: never;
         /**
          * Publish the next version of a workflow definition (tenant admin)
@@ -1127,6 +1151,74 @@ export interface paths {
          *     `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
          */
         post: operations["publishWorkflowDefinitionVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One published version of a workflow (tenant admin or auditor)
+         * @description The members of `getWorkflowDefinition` and what the builder shows: `name`, `labels`, `result_labels` and `layout`. `body` and `layout` are the stored bytes. A version that does not exist, including 0 and a negative number, gives the same 404 as an unknown key.
+         */
+        get: operations["getWorkflowDefinitionVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The saved draft of a workflow (tenant admin)
+         * @description A workflow has at most one draft, shared by all tenant admins. `body` and `layout` are the bytes that were saved; the body may be an invalid definition. Without a draft the answer is 404, the same as for an unknown key and for another tenant's.
+         */
+        get: operations["getWorkflowDefinitionDraft"];
+        /**
+         * Save the draft of a workflow (tenant admin)
+         * @description Creates the draft with `If-None-Match: *` or replaces it with `If-Match`; with neither the answer is 428 `if_match_required`. The admin check comes before the body is read. `body` is an embedded JSON object, stored as the bytes sent and not checked as a definition; anything else is 400 `validation_failed`, and so is a wrong type in another member. A member that is not listed is 400 `unknown_field`. A member left out is empty: a save replaces the whole draft. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `workflow_definition_invalid`, and so are a malformed key and a `base_version` that is neither 0 nor a published version (`invalid` at `/base_version`). A `body` over 1,048,576 bytes, a `layout` over 262,144, `labels` or `result_labels` over 65,536 or a `name` over 200 characters is 422 `draft_too_large`; a request over 1,048,576 bytes is 400 `validation_failed` (`max_size`) before that. Creating a draft when the tenant has 500 is 422 `too_many_drafts`. `If-Match` on a draft that is gone is 404. No audit entry is written: a draft changes nothing that runs. `Idempotency-Key` is required.
+         */
+        put: operations["putWorkflowDefinitionDraft"];
+        post?: never;
+        /**
+         * Discard the draft of a workflow (tenant admin)
+         * @description Deletes the draft that `If-Match` names; without the header the answer is 428 `if_match_required`. Published versions stay. The key of a workflow that was never published is free again. No audit entry is written. `Idempotency-Key` is required.
+         */
+        delete: operations["deleteWorkflowDefinitionDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a workflow on or off (tenant admin)
+         * @description A workflow that is off starts nothing new, from a save or from a due date; its open runs go on, and it can still be read and published, and stays off. A change writes one audit entry (`enable` or `disable`) in the same transaction; asking for the state it has writes nothing. A `date.due` workflow that is switched on again does not start the records that came due while it was off, unless it was switched off earlier the same day in the tenant's time zone, or a publish with `include_already_due` has not been swept yet. A key that was never published, an unknown key and another tenant's key are the same 404; a malformed key is 422. `Idempotency-Key` is required.
+         */
+        put: operations["putWorkflowDefinitionState"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2657,6 +2749,135 @@ export interface components {
             };
             /** Format: date-time */
             published_at: string;
+        };
+        /** @description WorkflowDefinitionVersion with what the builder shows. Its members are repeated, not composed with allOf, which the compatibility check does not read. */
+        WorkflowDefinitionVersionDetail: {
+            key: string;
+            /** @description The key of the trigger entity type. */
+            entity: string;
+            version: number;
+            current: boolean;
+            /**
+             * Format: uuid
+             * @description The id a workflow is pinned to.
+             */
+            version_id: string;
+            /** @description The published definition, the stored bytes. */
+            body: Record<string, never>;
+            body_sha256: string;
+            step_ids: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            published_at: string;
+            name: string | null;
+            /** @description A label per step key; empty without labels. */
+            labels: {
+                [key: string]: string;
+            };
+            /** @description A label per result key; empty without labels. */
+            result_labels: {
+                [key: string]: string;
+            };
+            /** @description The builder's layout, the stored bytes. */
+            layout: Record<string, never> | null;
+        };
+        WorkflowDefinitionList: {
+            items: components["schemas"]["WorkflowDefinitionSummary"][];
+            next_cursor?: string;
+        };
+        WorkflowDefinitionSummary: {
+            key: string;
+            name: string | null;
+            /** @description The key of the trigger entity type. */
+            entity: string | null;
+            enabled: boolean;
+            /** @description 0 for a key that has only a draft. */
+            current_version: number;
+            /**
+             * Format: date-time
+             * @description When the current version was published.
+             */
+            published_at: string | null;
+            trigger: {
+                on: string;
+                /** @description Only with `date.due`. */
+                field?: string;
+                /** @description Only with `date.due`. */
+                offset?: string;
+            } | null;
+            draft: {
+                base_version: number;
+                /** Format: date-time */
+                updated_at: string;
+            } | null;
+        };
+        WorkflowDefinitionPerson: {
+            /** Format: uuid */
+            id: string;
+            display_name: string | null;
+        };
+        WorkflowDefinitionVersionList: {
+            items: components["schemas"]["WorkflowDefinitionVersionSummary"][];
+            next_cursor?: string;
+        };
+        WorkflowDefinitionVersionSummary: {
+            version: number;
+            current: boolean;
+            name: string | null;
+            /** Format: date-time */
+            published_at: string;
+            published_by: {
+                /** Format: uuid */
+                id: string;
+                display_name: string | null;
+            } | null;
+        };
+        WorkflowDefinitionDraft: {
+            key: string;
+            /** @description The saved bytes; it may be an invalid definition. */
+            body: Record<string, never>;
+            name: string | null;
+            /** @description A label per step key; empty without labels. */
+            labels: {
+                [key: string]: string;
+            };
+            /** @description A label per result key; empty without labels. */
+            result_labels: {
+                [key: string]: string;
+            };
+            /** @description The builder's layout, the stored bytes. */
+            layout: Record<string, never> | null;
+            /** @description The published version the draft was made from; 0 if there was none. */
+            base_version: number;
+            /**
+             * Format: int64
+             * @description Goes up by one with every save.
+             */
+            version: number;
+            updated_by: components["schemas"]["WorkflowDefinitionPerson"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description `{body, base_version, layout?, name?, labels?, result_labels?}`, each as in WorkflowDefinitionDraft. Deliberately unconstrained here: the server checks every member after the admin check, and keeps the bytes of `body` and `layout`. */
+        PutWorkflowDefinitionDraftRequest: Record<string, never>;
+        /** @description `{enabled: boolean}`. Deliberately unconstrained here: the server checks it after the admin check. */
+        PutWorkflowDefinitionStateRequest: Record<string, never>;
+        WorkflowDefinitionState: {
+            key: string;
+            enabled: boolean;
+        };
+        /** @description A Problem (`version_conflict`) that says who saved the current draft, and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        WorkflowDraftConflictProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+            instance: string;
+            updated_by: components["schemas"]["WorkflowDefinitionPerson"];
+            /** Format: date-time */
+            updated_at: string;
         };
         DateSweepRestart: {
             /**
@@ -5177,6 +5398,35 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    listWorkflowDefinitions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getWorkflowDefinition: {
         parameters: {
             query?: never;
@@ -5198,6 +5448,39 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionVersion"];
                 };
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listWorkflowDefinitionVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionVersionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
@@ -5251,6 +5534,203 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowDefinitionVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionVersionDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    /** @description Opaque; it names this draft at this version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionDraft"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft to replace. Without it and `If-None-Match` the answer is the registered 428. */
+                "If-Match"?: string;
+                /** @description `*` creates the draft, and is 412 if there is one. Any other value counts as absent. */
+                "If-None-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWorkflowDefinitionDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft as saved. */
+            200: {
+                headers: {
+                    /** @description Opaque; it names this draft at this version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionDraft"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putWorkflowDefinitionState: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWorkflowDefinitionStateRequest"];
+            };
+        };
+        responses: {
+            /** @description The state it is in now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

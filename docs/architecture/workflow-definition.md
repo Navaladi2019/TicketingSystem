@@ -47,6 +47,55 @@ flowchart LR
   S[stored version] --> D2[def.Parse] --> R[interpreter]
 ```
 
+## Drafts (ADR-024 D1)
+
+A workflow has at most one draft, shared by the tenant's admins, in
+`workflow_drafts`. Its body is stored as sent and may be no valid definition:
+only publish parses it. `internal/workflowdefs/drafts.go` holds the rules.
+
+```mermaid
+sequenceDiagram
+    participant A as admin
+    participant S as nava-core
+    participant D as workflow_drafts
+    A->>S: PUT .../draft, If-None-Match: * or If-Match
+    S->>S: admin? key, body and sizes?
+    opt create
+        S->>D: lock the tenant's creates, count (at most 500)
+    end
+    S->>D: lock the row, compare the ETag
+    alt another draft is there
+        S-->>A: 412, current ETag, who saved it and when
+    else
+        S->>D: insert, or update with version + 1
+        S-->>A: 200, new ETag
+    end
+```
+
+- The ETag is `"<draft id>-<version>"`. The id is new for every new draft, so
+  the ETag of a discarded draft never fits a later one.
+- Label sizes are measured as PostgreSQL writes the `jsonb` (`LabelsSize`), so
+  the API refuses exactly what the table's CHECK would.
+- A draft writes no audit entry: it changes nothing that runs.
+- Tenant admins only. The list and published versions are also for auditors,
+  who see neither drafts nor keys that have only a draft.
+
+## On and off (ADR-024 D5)
+
+`PUT .../state` (`Store.SetEnabled`) sets `enabled` and `switched_off_at` and
+writes one `enable` or `disable` audit entry in the same transaction. Asking
+for the state it has writes nothing. A workflow that is off starts nothing new;
+its open runs go on, and it can be read and published, and stays off.
+
+Switching a `date.due` workflow on again makes sure the tenant has a sweep
+chain, and decides what happens to dates that passed meanwhile:
+
+| Since the switch-off | `date_sweep_state` | Records that came due while it was off |
+|---|---|---|
+| Same day in the tenant's time zone | left alone | start at the next sweep |
+| An earlier day | `sweep_from` and `swept_through` become today | do not start |
+| `include_already_due` not swept yet (`swept_through` is NULL) | left alone | start, as the publish asked |
+
 ## Parse
 
 ```mermaid

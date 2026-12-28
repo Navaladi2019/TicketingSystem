@@ -402,7 +402,6 @@ func TestWorkflowDraftETag(t *testing.T) {
 
 // A repeat with the same Idempotency-Key saves once and gets the same answer;
 // the key with another body is refused.
-// covers: putWorkflowDefinitionDraft 409
 func TestWorkflowDraftReplaySavesOnce(t *testing.T) {
 	e := newWFEnv(t)
 	h := map[string]string{"If-None-Match": "*"}

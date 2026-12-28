@@ -138,7 +138,7 @@ func TestWorkflowStateRefusalsWriteNothing(t *testing.T) {
 
 // The same Idempotency-Key switches once and audits once, also after someone
 // switched it back.
-// covers: putWorkflowDefinitionState 200 409
+// covers: putWorkflowDefinitionState 200
 func TestWorkflowStateReplay(t *testing.T) {
 	e := newWFEnv(t)
 	mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))

@@ -1,0 +1,8 @@
+meta {
+  name: S90 workflow list, versions, drafts and on/off
+  seq: 51
+}
+
+docs {
+  Story S90, TICK-1678 (ADR-024 D1, D5; TICK-1883): the list of workflows, old versions, the shared draft and switching a workflow off and on. Needs `tools/seed.sh`. `s90_flow` is published once and left switched off; the draft's key is new in every pass and the draft is discarded at the end, so the folder runs again on the same stack. An auditor's view, tenant B, the size limits, the 500 drafts and what a workflow that is off does not start are asserted in CI (`internal/server/workflowdrafts_integration_test.go`, `workflowstate_integration_test.go`, `internal/datesweep/onoff*_integration_test.go`).
+}
