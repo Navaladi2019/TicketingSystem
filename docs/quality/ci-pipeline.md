@@ -164,7 +164,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 60 (was 50, TICK-1538; 40, TICK-1472; 35; 25) |
 | `stack-db` | 381 s / 793 s | 409 s / 789 s | 254 s / 652 s | 43 s / 55 s | 25 |
 | `stack-internal` | 432 s / 795 s | 356 s / 742 s | 256 s / 684 s | 34 s / 47 s | 25 |
-| `lint` | 3 to 10 min with its cache, 12 to 20 min without ("**lint without its cache**" below) | | | | 30 (was 20, TICK-1890; 10, TICK-1379) |
+| `lint` | 3 to 12 min with its cache, 12 to 20 min without ("**lint without its cache**" below) | | | | 30 (was 20, TICK-1890; 10, TICK-1379) |
 | `unit` | 5 to 6 min with a warm Go build cache; 9 min 59 s in PR #1254 and cancelled at 10 on `main` (run 48773118046, attempt 1) and PR #1270 after the Go 1.27.5 upgrade left every cache stale (TICK-1527). Only a green `unit` on `main` saves a new cache | | | | 20 (was 10, TICK-1527) |
 | `integration` | 254 s / 581 s over 39 green runs of every branch, 2026-11-07 to 11-11; p95 580 s (TICK-701). Full runs with the isolation suite still in this job took 9.5 to 14 min and were cancelled at 15 (TICK-1003). Over the last 100 `ci` runs (69 green integration jobs, 2026-11-19 to 11-20): 390 s / 800 s, p50 569 s, p90 716 s, and attempt 1 of run 44691312477 cancelled at 15 with no failing test; the serial shared group was the long pole, so `internal/server` got its own cluster (TICK-1021): 391 s in `ci:full` run 44771237892, so 15 is a hang guard with 130 % margin. 58 green runs on 2026-11-27: 395 s / 884 s, p50 535 s, p95 858 s; `main` alone 395 s / 682 s; run 46064898762 (PR #931) cancelled at 15 with every group `ok` (TICK-1199, see **integration budget** below) | | | | 20 (was 15, before that 10) |
 | `integration-solo` (two runners, TICK-1890) | see "**Measured for TICK-1890**" below; 8 to 21 min on one runner before | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
@@ -302,8 +302,8 @@ Sample: 58 green `lint` jobs of 2026-12-27.
 - **Where the time goes:** in the cut-off run `go vet` took 97 s, `go vet` per
   build-tag set 494 s and golangci-lint 493 s, 90 % of the job.
 - **Why there was no cache:** the repository is at GitHub's 10 GB cache limit
-  (10.7 GB on 2026-12-27). One set of `main`'s Go caches is about 6.7 GB, 3 GB of
-  it `unit`, and every push to `main` writes a new set, so GitHub evicts entries that are
+  (10.7 GB on 2026-12-27). One set of `main`'s Go caches is about 7.4 GB, 3.6 GB of
+  it `unit`, and until TICK-1890 every push to `main` wrote a new set, so GitHub evicted entries that were
   still in use. The `lint` entry saved at 16:13 was gone at 16:26.
 - **Fix:** the limit is 30 minutes, about 50 % above the slowest run. The
   evictions themselves are the second fix: "Go caches are saved once a day" below.
@@ -377,12 +377,18 @@ What TICK-400 changed:
 - **Go caches are saved once a day (TICK-1890).** The key ends in the UTC day
   the `runner` job read (`cache_day`), and a job skips the save when that day's
   entry exists. With a key per commit every push to `main` wrote a new set of
-  6.7 GB (`unit` 3.0, `lint` 1.2, `integration` 1.1, `temporal-server` 0.7,
-  `stack` 0.4, `commit-check-budget` 0.2, `changes` 0.1; 13 pushes on
-  2026-12-27), and GitHub evicted entries still in use. One set, the image
-  layers (0.1 GB), and the npm and tool caches (about 0.7 GB) come to 7.5 GB. For a while
-  after the day's first save two sets compete for the 10 GB; the older one is
-  the least recently used. A changed `go.sum` or
+  7.4 GB (`unit` 3.6, `integration` 1.3, `lint` 1.2, `temporal-server` 0.7,
+  `stack` 0.3, `commit-check-budget` 0.2, `changes` 0.01; sizes of 2026-12-28,
+  13 pushes on 2026-12-27), and GitHub evicted entries still in use.
+  **The total stays at the 10 GB limit:** 10.7 GB at 20:10 UTC on 2026-12-28.
+  Next to the one Go set that is 2.4 GB of image layers and about 1 GB of npm,
+  tool, `story-branches` and per-pull-request caches. The daily full run wrote
+  2.0 GB of those layers, because it builds the real Dockerfiles; the thin
+  builds after it read only about 0.1 GB of layers. So GitHub still evicts, least
+  recently used first. The day's Go entries are read by most runs and stayed:
+  all seven were there at 20:10, `lint`'s from 03:50. For a while after the
+  day's first save the previous day's set competes too; it is the least
+  recently used. A changed `go.sum` or
   `go.mod` starts a new set the same day: a new Go version can leave `go.sum` as
   it was, and the old build cache is useless to it.
   `story-branches` (12 MB) keeps a key per commit.
@@ -397,6 +403,12 @@ What TICK-400 changed:
   | `integration` | 612 s (24) | 651 s (12) | 563 s (3) | none seen |
 
   Medians, on mixed runner speeds. `TestGoCachesAreSavedOnceADay` keeps the rule.
+
+  `lint` on 2026-12-28, the first day with daily saves: all 67 green jobs that
+  started after the entry was saved restored it, and took 167 to 689 s (median
+  385). By changed Go files: 270 s under 10 (14 jobs), 402 s at 30 to 79 (45),
+  518 s at 80 to 199 (7); one job's count is unknown. The three jobs before the
+  entry existed took 644 to 913 s.
 - `stack` goes to 35 minutes. Its cold-cache worst case adds the worst steps
   seen: build 760 s, stack up 47 s, cases 720 s, set-up, reports, teardown
   and post steps about 70 s, total about 1,600 s (27 min). 35 minutes leaves
