@@ -76,7 +76,7 @@ flowchart LR
 
 The customer confirms that nobody of ours kept a way in. **No customer goes live with real data before the whole check has passed** (CTO, 2026-12-28).
 
-**It compares every setting of the staff sign-in server, not only its address.** An operator could enter the customer's real login page and put their own server in the token and key fields. Staff would notice nothing, and the operator could then sign in as any of them. This was found by reading the code; TICK-1874 is testing it. The full comparison stays whatever that test shows. A3-11's text names only the address, so on this point the check goes further than the ADR (CTO on TICK-1897, reviewed by Security).
+**It compares every setting of the staff sign-in server, not only its address.** An operator could enter the customer's real login page and put their own server in the token and key fields. Staff would notice nothing, and the operator could then sign in as any of them. The Technical Architect proved it on Keycloak 26.8.1 (TICK-1874, 2026-12-28), and it still worked with the customer's real `issuer` filled in. A3-11's text names only the address, so on this point the check goes further than the ADR (CTO on TICK-1897, reviewed by Security).
 
 **Who and when**
 
@@ -101,6 +101,7 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
 
    - **Published settings are read from the issuer the customer sent,** never from the one we stored.
    - **The client id always comes from the customer.** With Google, for example, the issuer and every address are the same for all customers, so only the client id tells them apart.
+   - **A matching `issuer` proves nothing.** `tokenUrl`, `jwksUrl` and `userInfoUrl` matter most: each must be exactly what the customer's own issuer publishes.
    - **An empty setting is compared too.** A missing `issuer` is always a finding.
 5. **The customer confirms the ADR's other points:** every enabled host application and company connection is one it asked for, and, once S91 is installed, every app and live key was made by one of its administrators. All others are switched off or revoked.
 
