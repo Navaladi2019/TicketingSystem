@@ -1,8 +1,8 @@
 # Story S36 acceptance (TICK-1346, ADR-012 D11, ADR-021, ADR-024) in GitHub Actions. Two jobs, one make
 # target each, which a human runs the same way on a laptop (docs/acceptance/S36/README.md):
 #   s36-tests  make acceptance-s36-tests: the tests behind the story's CI checks, by name. ADR-012 CI-17;
-#              ADR-021 CI-16; ADR-024 CI-5, CI-6 (every recorded history replays) and the write half of
-#              CI-13. ADR-024 CI-11 and the purge half of ADR-021 CI-13 come with TICK-1589.
+#              ADR-021 CI-16 and the purge half of its CI-13; ADR-024 CI-5, CI-6 (every recorded history
+#              replays), CI-11 and the write half of its CI-13.
 #   s36-kit    make acceptance-s36: a fresh stack and scripts/acceptance/s36.sh twice on it.
 # Not part of the ci workflow.
 #
