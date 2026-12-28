@@ -15,12 +15,12 @@ import (
 
 // TestCloseCodesAreFixed pins every word and the UUID it has in histories: a
 // change to either breaks runs in flight and stored rows. The words are the
-// contract's (TICK-1676).
+// contract's (TICK-1676; position_refused is ADR-024-E2's).
 func TestCloseCodesAreFixed(t *testing.T) {
 	space := uuid.MustParse("8f1d3c2a-6b5e-4f70-9a81-0c2d3e4f5a6b")
 	want := []string{
 		"not_found", "bad_input", "step_invalid", "directive_invalid", "validation", "illegal_transition",
-		"forbidden", "loop_limit", "run_closed", "timeout", "canceled", "other",
+		"forbidden", "loop_limit", "run_closed", "position_refused", "timeout", "canceled", "other",
 	}
 	if len(closeCodes) != len(want) {
 		t.Fatalf("%d codes, want %d", len(closeCodes), len(want))
@@ -50,6 +50,7 @@ func TestFailureCode(t *testing.T) {
 		"withheld":                {temporal.NewApplicationError(opaqueMessage, ErrTypeOpaque), "other"},
 		"plain":                   {errors.New("boom"), "other"},
 		"guard":                   {guardError(guardContinueAsNew, outcomeMismatch), "other"},
+		"a refused save":          {ErrLateAttempt, "position_refused"},
 		"a rejection's type only": {temporal.NewApplicationError("workflow rejected: "+recordData, ErrTypeWorkflowRejected), "other"},
 		"a rejection's text only": {temporal.NewApplicationError(rejectionPrefix+string(RejectNotFound), "x"), "other"},
 	}

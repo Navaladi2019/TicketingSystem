@@ -118,6 +118,8 @@ is the number of the last signal booked for the run.
 - **No repeats:** for interpreter runs the unique index
   `outbox_interpreter_target_seq` refuses one
   ([platform-tables.md](../data/platform-tables.md#signal-numbers)).
+- **Purge:** a signal to an interpreter run stays until the run took it or closed
+  ([platform-tables.md](../data/platform-tables.md#the-saved-position)).
 - **Not covered:** audit seal, date sweep, field-index and schema-backfill rows
   have no `workflow_ref` and keep their own numbers.
 

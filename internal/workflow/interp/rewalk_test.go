@@ -37,8 +37,8 @@ type movedWaits struct {
 	moves int
 }
 
-func (w *movedWaits) SetRecordChangedWait(ctx context.Context, tenant, record uuid.UUID, signal *uuid.UUID, version int64) error {
-	_ = w.waits.SetRecordChangedWait(ctx, tenant, record, signal, version)
+func (w *movedWaits) SavePosition(ctx context.Context, tenant, record uuid.UUID, p workerguard.Position) error {
+	_ = w.waits.SavePosition(ctx, tenant, record, p)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if len(w.calls) <= w.moves {

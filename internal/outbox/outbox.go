@@ -200,7 +200,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (tenant_id, dedupe_key) DO NOTHING
 RETURNING id`
 	// signal_seq takes its default 0, the start row's own target_seq.
-	insertRefSQL   = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind) VALUES ($1, $2, $3, $4)`
+	// An interpreter run also names its definition ($5) and is marked as one
+	// whose position is saved from its first step (ADR-021, TICK-1589).
+	insertRefSQL = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked)
+VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL)`
 	insertCauseSQL = `INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origin_id, causation_depth)
 VALUES ($1, $2, $3, $4, $5)`
 )
@@ -273,6 +276,9 @@ func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int
 // signal to its run. A dedupe key already in use is
 // ErrInvalidEntry, because the claim's id would then name no row.
 //
+// The start's workflow_ref row names the claim's definition and is marked
+// position_tracked: the run saves its position from its first step (TICK-1589).
+//
 // In tx it also writes the start's workflow_cause row (D-3-29): its own
 // outbox id, its own id as ref_outbox_id, and the row's origin and depth.
 // The payload must be exactly {definition_version_id, record_id}
@@ -298,7 +304,8 @@ func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, e Entry) (uui
 		return uuid.Nil, invalid("the entry's causation is not the one stored on the record")
 	}
 	e.Causation = claimed
-	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), cause: true}, func() (uuid.UUID, int64, error) {
+	definition := c.DefinitionID()
+	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), definition: &definition, cause: true}, func() (uuid.UUID, int64, error) {
 		tenant, version, err := lockRecord(ctx, tx, lockRecordSQL, e.RecordID)
 		if err == nil && tenant != c.TenantID() {
 			return uuid.Nil, 0, ErrRecordNotFound
@@ -609,6 +616,9 @@ type enqueueOpts struct {
 	// ref names the open workflow_ref a signal targets; uuid.Nil targets
 	// the newest open one of its kind.
 	ref uuid.UUID
+	// definition is the workflow definition an interpreter start runs; nil
+	// for every other kind.
+	definition *uuid.UUID
 	// cause writes the row's workflow_cause row in tx (D-3-29).
 	cause bool
 }
@@ -673,7 +683,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 	}
 
 	if t, ok := e.Target.(TargetStart); ok {
-		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind); err != nil {
+		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition); err != nil {
 			return uuid.Nil, false, fmt.Errorf("outbox: insert workflow_ref: %w", err)
 		}
 	}
