@@ -53,6 +53,10 @@ erDiagram
         uuid record_id
         timestamptz closed_at "nava_worker UPDATE"
         uuid record_changed_signal_id "new; nava_worker UPDATE"
+        text outcome "TICK-1676; nava_worker UPDATE"
+        uuid failed_step_id "TICK-1676; nava_worker UPDATE"
+        text failure_code "TICK-1676; nava_worker UPDATE"
+        uuid step_id "TICK-1589: the saved position, see platform-tables.md"
     }
 ```
 
@@ -62,7 +66,7 @@ are `ENABLE` + `FORCE` RLS, with one canonical-predicate policy per command.
 | Role | workflow_definitions | workflow_definition_versions | workflow_cause | workflow_ref (new) |
 | --- | --- | --- | --- | --- |
 | `nava_app` | SELECT, INSERT, UPDATE (`current_version`, `updated_at`) | SELECT, INSERT | SELECT, INSERT | none |
-| `nava_worker` | SELECT | SELECT | SELECT, INSERT | UPDATE `record_changed_signal_id` (plus the existing `closed_at`) |
+| `nava_worker` | SELECT | SELECT | SELECT, INSERT | UPDATE `record_changed_signal_id` (plus the existing `closed_at`), since TICK-1676 `outcome`, `failed_step_id`, `failure_code`, and since TICK-1589 the [saved position](platform-tables.md#the-saved-position) |
 | others | none | none | none | unchanged |
 
 No role has DELETE on any of the three tables, and no role has UPDATE on a version or a cause.

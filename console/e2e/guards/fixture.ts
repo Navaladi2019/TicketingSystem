@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import { test as base, expect, type BrowserContext, type Page, type Request } from "@playwright/test"
 
 import { axeProblems } from "./a11y.ts"
+import { closeContext } from "./close.ts"
 import { checkHar, checkLogs, loadContractFile, type Har } from "./har.ts"
 import { retryStalledLoads, STALL_MS, withoutAbandoned } from "./stall.ts"
 import { checkStorage, dumpStorage } from "./storage.ts"
@@ -235,7 +236,7 @@ export const test = base.extend<{ guard: Guard; stallMs: number }>({
     if (open.size > 0) unchecked.push(`CI-C1: ${open.size} /api/ request(s) had not finished 10 s after the test, so their bodies were not checked`)
     await checkPages("the end of the test")
     await Promise.all(bodyReads)
-    await context.close() // writes the HAR
+    await closeContext(context, info, problems) // writes the HAR
     // Everything sent and received is judged after the close: a call the page made during the last check ends there.
     await Promise.all(bodyReads) // closing ends every read that was still open, so each one is now a text or unchecked
     for (const b of bodies) for (const v of variants()) if (b.text.includes(v)) problems.push(`CI-C1: a forbidden value is in the body of ${b.where}`)

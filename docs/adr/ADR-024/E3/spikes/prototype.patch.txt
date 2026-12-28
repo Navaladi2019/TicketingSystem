@@ -1,0 +1,127 @@
+diff --git a/internal/workerguard/position.go b/internal/workerguard/position.go
+index a7e2b539f05..0e165d9d42a 100644
+--- a/internal/workerguard/position.go
++++ b/internal/workerguard/position.go
+@@ -169,11 +169,22 @@ func (w WaitTracker) save(ctx context.Context, workflowID string, tenantID, reco
+ 		return temporal.NewNonRetryableApplicationError("workflow_ref: not an interpreter run", ErrTypeWorkflowRef, nil)
+ 	}
+ 	return InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
++		// Lock order: record, then run. A moved record is reported only if this
++		// walk has not saved yet.
++		var moved error
+ 		if p.RecordChanged != nil {
+-			if err := lockRecordAt(ctx, tx, tenant, recordID, p.RecordVersion); err != nil {
+-				return err
++			if moved = lockRecordAt(ctx, tx, tenant, recordID, p.RecordVersion); moved != nil && !errors.Is(moved, ErrRecordMoved) {
++				return moved
+ 			}
+ 		}
++		if saved, ok, err := savedByThisWalk(ctx, tx, tenant, ref, kind, p.From, p.Walk.Step, " FOR UPDATE"); err != nil {
++			return err
++		} else if ok {
++			return &AlreadySavedError{Step: saved}
++		}
++		if moved != nil {
++			return moved
++		}
+ 		tag, err := tx.Exec(ctx, savePositionSQL, tenant, ref, kind, p.RecordChanged,
+ 			p.Directive.Step, p.Cause, p.Directive.waits(), p.Version,
+ 			p.Walk.Step, p.Walk.ScheduledAt.Truncate(time.Microsecond), p.Walk.Attempt, p.From, p.Taken)
+@@ -225,3 +236,44 @@ func positionRefused(ctx context.Context, tx pgx.Tx, tenant, ref uuid.UUID, kind
+ 	}
+ 	return ErrLateAttempt
+ }
++
++// AlreadySavedError: an earlier attempt of this walk saved Step. Nothing was
++// written; NextStep returns Step's Directive (RFC-061 prototype).
++type AlreadySavedError struct{ Step uuid.UUID }
++
++func (e *AlreadySavedError) Error() string { return "workflow_ref: this walk has saved already" }
++
++// savedByThisWalkSQL: the run has left the step this walk comes from, by a walk
++// that began where this one begins. Definitions have no loops, so that walk is
++// this one.
++const savedByThisWalkSQL = `SELECT step_id, closed_at IS NULL AND walk_step_id = $5::uuid
++	AND step_id <> COALESCE($4::uuid, $5::uuid)
++FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2 AND kind = $3`
++
++func savedByThisWalk(ctx context.Context, tx pgx.Tx, tenant, ref uuid.UUID, kind string, from *uuid.UUID, walk uuid.UUID, lock string) (uuid.UUID, bool, error) {
++	var step *uuid.UUID
++	var repeat *bool
++	switch err := tx.QueryRow(ctx, savedByThisWalkSQL+lock, tenant, ref, kind, from, walk).Scan(&step, &repeat); {
++	case errors.Is(err, pgx.ErrNoRows):
++		return uuid.Nil, false, nil
++	case err != nil:
++		return uuid.Nil, false, fmt.Errorf("workerguard: read saved position: %w", err)
++	}
++	if step == nil || repeat == nil || !*repeat {
++		return uuid.Nil, false, nil
++	}
++	return *step, true, nil
++}
++
++// Saved is the look before the walk, without a lock.
++func (w WaitTracker) Saved(ctx context.Context, tenant uuid.UUID, from *uuid.UUID, walk uuid.UUID) (step uuid.UUID, ok bool, err error) {
++	kind, ref, err := startRef(activity.GetInfo(ctx).WorkflowExecution.ID)
++	if err != nil {
++		return uuid.Nil, false, temporal.NewNonRetryableApplicationError("workflow_ref: "+err.Error(), ErrTypeWorkflowRef, nil)
++	}
++	err = InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
++		step, ok, err = savedByThisWalk(ctx, tx, tenant, ref, kind, from, walk, "")
++		return err
++	})
++	return step, ok, err
++}
+diff --git a/internal/workflow/interp/activities.go b/internal/workflow/interp/activities.go
+index f2f7a90c6a0..3a63102b4cf 100644
+--- a/internal/workflow/interp/activities.go
++++ b/internal/workflow/interp/activities.go
+@@ -161,6 +161,24 @@ func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Dir
+ 	if err != nil {
+ 		return workerguard.Directive{}, err
+ 	}
++	// RFC-061 prototype: a walk that has saved already does not decide again.
++	if look, ok := a.Waits.(interface {
++		Saved(context.Context, uuid.UUID, *uuid.UUID, uuid.UUID) (uuid.UUID, bool, error)
++	}); ok {
++		if key, ok := l.stepKey(ref.Step); ok {
++			began, err := l.id(key)
++			if err != nil {
++				return workerguard.Directive{}, err
++			}
++			step, saved, err := look.Saved(ctx, tenant, ref.From, *began)
++			if err != nil {
++				return workerguard.Directive{}, err
++			}
++			if saved {
++				return l.savedDirective(step)
++			}
++		}
++	}
+ 	for walk := 0; ; walk++ {
+ 		d, version, err := a.nextStep(ctx, tenant, l, ref)
+ 		if err != nil {
+@@ -177,6 +195,9 @@ func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Dir
+ 		if err == nil {
+ 			return d, nil
+ 		}
++		if already, ok := errors.AsType[*workerguard.AlreadySavedError](err); ok {
++			return l.savedDirective(already.Step)
++		}
+ 		if !errors.Is(err, workerguard.ErrRecordMoved) || walk >= MaxRecordMovedRewalks {
+ 			return workerguard.Directive{}, err
+ 		}
+@@ -416,3 +437,13 @@ func decodeSet(raw map[string]json.RawMessage) (map[string]any, error) {
+ 	}
+ 	return out, nil
+ }
++
++// savedDirective is the Directive of a step this run already saved.
++func (l *loaded) savedDirective(id uuid.UUID) (workerguard.Directive, error) {
++	key, ok := l.stepKey(id)
++	if !ok {
++		return workerguard.Directive{}, workerguard.Rejected(workerguard.RejectNotFound)
++	}
++	s, _ := l.Definition.Step(key)
++	return l.directive(s)
++}

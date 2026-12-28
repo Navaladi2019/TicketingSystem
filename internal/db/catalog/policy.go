@@ -37,7 +37,6 @@ const BindingLookupRoles = "nava_app,nava_groupsync,nava_worker"
 // binding_lookup. Editing it needs CTO sign-off (PLAN-001 D-P10).
 func AllowList() map[string]Policy {
 	pending := "((dispatched_at IS NULL) AND (dead_at IS NULL))"
-	outboxExpired := "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))"
 	refExpired := "(closed_at < (now() - '30 days'::interval))"
 	keyExpired := "(expires_at < now())"
 	challengeExpired := "(created_at < (now() - '24:00:00'::interval))"
@@ -49,10 +48,10 @@ func AllowList() map[string]Policy {
 		"public.tenant_identity_binding.binding_onboard":   {"INSERT", "nava_onboard", "", "(tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text)))"},
 		"public.idempotency_keys.idempotency_purge":        {"DELETE", "nava_purge", keyExpired, ""},
 		"public.idempotency_keys.idempotency_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
-		"public.outbox.outbox_purge":                       {"DELETE", "nava_purge", outboxExpired, ""},
-		"public.outbox.outbox_purge_select":                {"SELECT", "nava_purge", outboxExpired, ""},
+		"public.outbox.outbox_purge":                       {"DELETE", "nava_purge", outboxPurgeable, ""},
+		"public.outbox.outbox_purge_select":                {"SELECT", "nava_purge", outboxPurgeable, ""},
 		"public.workflow_ref.workflow_ref_purge":           {"DELETE", "nava_purge", refExpired, ""},
-		"public.workflow_ref.workflow_ref_purge_select":    {"SELECT", "nava_purge", refExpired, ""},
+		"public.workflow_ref.workflow_ref_purge_select":    {"SELECT", "nava_purge", "true", ""},
 		// P5-34f (TICK-590): R17's predicate, shared with the chain:reseed gate.
 		"public.audit_chain_head.audit_chain_head_purge_select": {"SELECT", "nava_purge", lineage.PolicyQual, ""},
 		// P19-02 (TICK-1575, ADR-019 D11): the chain-dead alert's predicate,
@@ -387,6 +386,13 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	allow, pinned := AllowList(), PinnedTenantPolicies()
 	if !due {
 		pinned = beforeAbandon(pinned)
+	}
+	taken, err := signalTakenDue(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !taken {
+		allow = beforeSignalTaken(allow)
 	}
 	rows, err := q.Query(ctx, `
 		SELECT schemaname::text, tablename::text, policyname::text, permissive, cmd, roles::text[], coalesce(qual, ''), coalesce(with_check, '')

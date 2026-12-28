@@ -170,7 +170,9 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 	for table, q := range map[string]string{
 		purge.TableIdempotencyKeys: "SELECT key FROM idempotency_keys",
 		purge.TableOutbox:          "SELECT id::text FROM outbox",
-		purge.TableWorkflowRef:     "SELECT outbox_id::text FROM workflow_ref",
+		// TICK-1589: purge sees every run, to know which signals were taken;
+		// the DELETE below shows that it still removes the expired ones only.
+		purge.TableWorkflowRef: "SELECT outbox_id::text FROM workflow_ref WHERE closed_at < now() - interval '30 days'",
 		// TICK-1534 (ADR-017-E2 E2-1).
 		purge.TableExternalChallenge: "SELECT id::text FROM external_challenge",
 		purge.TableExternalBotProof:  "SELECT proof_hash::text FROM external_bot_proof",
@@ -203,9 +205,16 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 		"SELECT state, response_status FROM idempotency_keys",
 		"SELECT payload FROM outbox",
 		"SELECT dedupe_key FROM outbox",
-		"SELECT kind, target_key, last_error FROM outbox",
+		"SELECT last_error FROM outbox",
+		"SELECT causation_id, trace_context FROM outbox",
 		"SELECT record_id FROM workflow_ref",
 		"SELECT kind FROM workflow_ref",
+		"SELECT outcome, failed_step_id, failure_code FROM workflow_ref",
+		"SELECT step_id FROM workflow_ref",
+		"SELECT cause, wait_until FROM workflow_ref",
+		"SELECT definition_id, definition_version_id FROM workflow_ref",
+		"SELECT walk_step_id, walk_scheduled_at, walk_attempt FROM workflow_ref",
+		"SELECT position_tracked FROM workflow_ref",
 		"SELECT address_key FROM external_challenge",
 		"SELECT code_hmac, browser_hash FROM external_challenge",
 		"SELECT identity_id FROM external_session",

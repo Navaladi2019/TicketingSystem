@@ -10,8 +10,8 @@
 // tenants row and the demo entity type (seed-sql below) and puts it on the
 // compose network.
 //
-// All three writes share one transaction, so the rows take target_seq 1, 2
-// and 3 in the order below. DEDUPE_KEY names the writes (their idempotency
+// All three writes share one transaction. The start is number 0 and the
+// signals take the versions 2 and 3 of their writes (ADR-012 D11). DEDUPE_KEY names the writes (their idempotency
 // keys, D-3-13) and the rows (<key>:start, <key>:signal-1, <key>:signal-2),
 // so a second run with the same key writes nothing and reports the same ids.
 //

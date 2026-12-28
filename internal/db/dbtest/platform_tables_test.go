@@ -529,8 +529,14 @@ func TestT09RelayAndPurgeScope(t *testing.T) {
 
 	purge := asRole(t, "nava_purge")
 	for _, table := range []string{"outbox", "workflow_ref", "idempotency_keys"} {
-		if err := purge.QueryRow(ctx, "SELECT count(*) FILTER (WHERE tenant_id = $1) FROM "+table, tenantB).Scan(&n); err != nil || n != 0 {
-			t.Errorf("purge sees %d unexpired %s rows, %v; want 0", n, table, err)
+		// It sees every run, to tell whether one took its signals (TICK-1589),
+		// but deletes only the expired ones.
+		want := 0
+		if table == "workflow_ref" {
+			want = 1
+		}
+		if err := purge.QueryRow(ctx, "SELECT count(*) FILTER (WHERE tenant_id = $1) FROM "+table, tenantB).Scan(&n); err != nil || n != want {
+			t.Errorf("purge sees %d unexpired %s rows, %v; want %d", n, table, err, want)
 		}
 		tag, err := purge.Exec(ctx, "DELETE FROM "+table)
 		if err != nil || tag.RowsAffected() != 1 {

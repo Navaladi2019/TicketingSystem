@@ -1,0 +1,35 @@
+person: 5 states x 9 bytes; others: 5 x 9; rows 100100, index MB 22
+  after vacuum: total pages 43+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 190+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 190+0, heap fetches 2, scan Index Only Scan
+person: 5 states x 9 bytes; others: 5 x 9; rows 100100, index MB 23
+  after vacuum: total pages 43+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 188+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 188+0, heap fetches 2, scan Index Only Scan
+person: 10 states x 30 bytes; others: 5 x 9; rows 100100, index MB 23
+  after vacuum: total pages 58+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 255+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 255+0, heap fetches 2, scan Index Only Scan
+person: 10 states x 30 bytes; others: 10 x 30; rows 100100, index MB 67
+  after vacuum: total pages 51+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 253+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 253+0, heap fetches 2, scan Index Only Scan
+person: 20 states x 16 bytes; others: 5 x 9; rows 100100, index MB 23
+  after vacuum: total pages 57+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 268+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 268+0, heap fetches 2, scan Index Only Scan
+person: 20 states x 16 bytes; others: 20 x 16; rows 100100, index MB 70
+  after vacuum: total pages 52+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 262+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 262+0, heap fetches 2, scan Index Only Scan
+person: 20 states x 50 bytes; others: 5 x 9; rows 100100, index MB 23
+  after vacuum: total pages 83+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 316+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 316+0, heap fetches 2, scan Index Only Scan
+person: 20 states x 50 bytes; others: 20 x 50; rows 100100, index MB 186
+  after vacuum: total pages 90+0, heap fetches 0, scan Index Only Scan
+  just edited, no vacuum: total pages 325+0, heap fetches 2, scan Index Only Scan
+  third read: total pages 325+0, heap fetches 2, scan Index Only Scan
+1 group, none: 
+total pages 41+0, heap fetches 2, scan Index Only Scan
+total pages 7+0, heap fetches 0, scan Index Only Scan
