@@ -228,30 +228,65 @@ func floor(t pnode, p identity.Principal) pnode {
 // outside the OR; a policy that is the floor alone makes the list that. Any
 // other plan is returned as it is.
 func oneBranch(planned []plannedPolicy) []plannedPolicy {
-	var own pnode
-	var rest []pnode
-	bare := false
+	type arm struct {
+		floor pnode
+		rest  []pnode
+		bare  bool
+	}
+	var order []string
+	arms := map[string]*arm{}
 	for _, pp := range planned {
 		switch {
 		case pp.err != nil:
 			continue
 		case !pp.tree.floored:
 			return planned
-		case pp.tree.isFloor:
-			own, bare = pp.tree, true
-		default:
-			own, rest = pp.tree.kids[0], append(rest, pp.tree.kids[1])
+		}
+		f := pp.tree
+		if !f.isFloor {
+			f = pp.tree.kids[0]
+		}
+		k := spikeArmKey(f)
+		a := arms[k]
+		if a == nil {
+			a = &arm{floor: f}
+			arms[k] = a
+			order = append(order, k)
+		}
+		if pp.tree.isFloor {
+			a.bare = true
+		} else {
+			a.rest = append(a.rest, pp.tree.kids[1])
 		}
 	}
-	switch {
-	case bare:
-		return []plannedPolicy{{tree: own}}
-	case len(rest) == 0:
+	if len(order) == 0 {
 		return planned
-	case len(rest) == 1:
-		return []plannedPolicy{{tree: pnode{op: pAll, kids: []pnode{own, rest[0]}, floored: true}}}
 	}
-	return []plannedPolicy{{tree: pnode{op: pAll, kids: []pnode{own, {op: pAny, kids: rest}}, floored: true}}}
+	var out []plannedPolicy
+	for _, k := range order {
+		a := arms[k]
+		switch {
+		case a.bare:
+			out = append(out, plannedPolicy{tree: a.floor})
+		case len(a.rest) == 1:
+			out = append(out, plannedPolicy{tree: pnode{op: pAll, kids: []pnode{a.floor, a.rest[0]}, floored: true}})
+		default:
+			out = append(out, plannedPolicy{tree: pnode{op: pAll, kids: []pnode{a.floor, {op: pAny, kids: a.rest}}, floored: true}})
+		}
+	}
+	return out
+}
+
+// spikeArmKey identifies an arm by its columns. A build should use an explicit arm id on pnode instead.
+func spikeArmKey(n pnode) string {
+	if n.op == pCmp {
+		return n.cond.column
+	}
+	k := ""
+	for _, c := range n.kids {
+		k += spikeArmKey(c) + "&"
+	}
+	return k
 }
 
 // planner expands one document for one principal. Conditions are expanded
@@ -607,6 +642,8 @@ func (c plannedCond) allows(r Row) bool {
 		col = r.AssigneeID
 	case metadata.ColumnAssignmentGroupID:
 		col = r.AssignmentGroupID
+	case spikeColShared: // "shared_customer_id"
+		col = r.SharedCustomerID
 	}
 	return col != nil && slices.Contains(c.ids, *col)
 }

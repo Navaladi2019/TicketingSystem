@@ -168,6 +168,8 @@ type Row struct {
 	// guest's floor reads it (ADR-017-E4 E4-1).
 	CreatedBy  *uuid.UUID
 	SharedWith []uuid.UUID
+	// SharedCustomerID is the ticket's stamp (RFC-059, spike).
+	SharedCustomerID *uuid.UUID
 }
 
 // Allows reports whether pol lets p perform op on r: ok, the name of the
