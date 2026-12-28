@@ -67,8 +67,8 @@ func TestWorkflowSwitchedOffAndOn(t *testing.T) {
 		t.Errorf("switching on what is on wrote:\n%s\n%s", row, got)
 	}
 
-	const off = `disable [{"op": "replace", "path": "/enabled", "value": false}] true`
-	const on = `enable [{"op": "replace", "path": "/enabled", "value": true}] true`
+	const off = `disable [{"op":"replace","path":"/enabled","value":false}] true`
+	const on = `enable [{"op":"replace","path":"/enabled","value":true}] true`
 	want := func(name, entries string, enabled bool) {
 		t.Helper()
 		var isOn, stamped bool

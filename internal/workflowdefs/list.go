@@ -1,0 +1,185 @@
+package workflowdefs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Person is who saved a draft or published a version. DisplayName is nil for
+// a principal without one.
+type Person struct {
+	ID          uuid.UUID
+	DisplayName *string
+}
+
+// Trigger is what the current version starts on. Field and Offset are set for
+// date.due only.
+type Trigger struct {
+	On            string
+	Field, Offset *string
+}
+
+// Summary is one workflow of the list. A key that has only a draft has
+// CurrentVersion 0, the draft's name, and no Entity, Trigger or PublishedAt.
+type Summary struct {
+	Key            string
+	Name           *string
+	Entity         *string
+	Enabled        bool
+	CurrentVersion int
+	PublishedAt    *time.Time
+	Trigger        *Trigger
+	Draft          *DraftSummary
+}
+
+// DraftSummary is the list's view of a draft.
+type DraftSummary struct {
+	BaseVersion int
+	UpdatedAt   time.Time
+}
+
+// Both halves of keys are ordered and limited before the union, so a page
+// reads at most two pages' worth of index entries. $4 is false for a caller
+// who may not read drafts: neither half then sees one, and pages stay full.
+const listSQL = `
+WITH keys AS (
+    SELECT key FROM (
+        (SELECT key FROM workflow_definitions WHERE tenant_id = $1 AND key > $2 ORDER BY key LIMIT $3)
+        UNION
+        (SELECT key FROM workflow_drafts WHERE $4 AND tenant_id = $1 AND key > $2 ORDER BY key LIMIT $3)
+    ) k ORDER BY key LIMIT $3
+)
+SELECT k.key, CASE WHEN d.id IS NULL THEN w.name ELSE v.name END, e.key, coalesce(d.enabled, true), coalesce(d.current_version, 0),
+       v.published_at, v.trigger_on, v.body->'trigger'->>'field', v.body->'trigger'->>'offset', w.base_version, w.updated_at
+FROM keys k
+LEFT JOIN workflow_definitions d ON d.tenant_id = $1 AND d.key = k.key
+LEFT JOIN workflow_definition_versions v ON v.tenant_id = $1 AND v.definition_id = d.id AND v.version = d.current_version
+LEFT JOIN entity_definitions e ON e.tenant_id = $1 AND e.id = d.entity_definition_id
+LEFT JOIN workflow_drafts w ON $4 AND w.tenant_id = $1 AND w.key = k.key
+ORDER BY k.key`
+
+// List returns up to limit workflows with a key after after, by key. Without
+// drafts, keys that have only a draft are left out and no Draft is set.
+func (Store) List(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, after string, limit int, drafts bool) ([]Summary, error) {
+	rows, err := tx.Query(ctx, listSQL, tenantID, after, limit, drafts)
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: list: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
+		var (
+			s             Summary
+			on            *string
+			field, offset *string
+			base          *int
+			updated       *time.Time
+		)
+		err := row.Scan(&s.Key, &s.Name, &s.Entity, &s.Enabled, &s.CurrentVersion, &s.PublishedAt, &on, &field, &offset, &base, &updated)
+		if on != nil {
+			s.Trigger = &Trigger{On: *on, Field: field, Offset: offset}
+		}
+		if base != nil && updated != nil {
+			s.Draft = &DraftSummary{BaseVersion: *base, UpdatedAt: *updated}
+		}
+		return s, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: list: %w", err)
+	}
+	return out, nil
+}
+
+// VersionSummary is one version of the versions list. PublishedBy is nil for
+// a version nobody published, such as a seeded one.
+type VersionSummary struct {
+	Version     int
+	Current     bool
+	Name        *string
+	PublishedAt time.Time
+	PublishedBy *Person
+}
+
+// ListVersions returns up to limit versions of the workflow below before
+// (0: from the newest), newest first, or ErrNotFound for a key that was never
+// published.
+func (Store) ListVersions(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, before, limit int) ([]VersionSummary, error) {
+	if !KeyPattern.MatchString(key) {
+		return nil, ErrNotFound
+	}
+	var (
+		id      uuid.UUID
+		current int
+	)
+	err := tx.QueryRow(ctx, `SELECT id, current_version FROM workflow_definitions WHERE tenant_id = $1 AND key = $2`, tenantID, key).Scan(&id, &current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: list versions: %w", err)
+	}
+	rows, err := tx.Query(ctx, `
+SELECT v.version, v.name, v.published_at, v.published_by, p.display_name
+FROM workflow_definition_versions v
+LEFT JOIN principals p ON p.tenant_id = v.tenant_id AND p.id = v.published_by
+WHERE v.tenant_id = $1 AND v.definition_id = $2 AND ($3::int = 0 OR v.version < $3::int)
+ORDER BY v.version DESC LIMIT $4`, tenantID, id, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: list versions: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (VersionSummary, error) {
+		var (
+			v    VersionSummary
+			by   *uuid.UUID
+			name *string
+		)
+		err := row.Scan(&v.Version, &v.Name, &v.PublishedAt, &by, &name)
+		if by != nil {
+			v.PublishedBy = &Person{ID: *by, DisplayName: name}
+		}
+		v.Current = v.Version == current
+		return v, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("workflowdefs: list versions: %w", err)
+	}
+	return out, nil
+}
+
+// Shown is what the builder shows of a draft or a version and nothing that
+// runs reads: names, and the layout as the stored bytes (nil without one).
+// Labels and ResultLabels are never nil when read from the store.
+type Shown struct {
+	Name         *string
+	Labels       map[string]string
+	ResultLabels map[string]string
+	Layout       json.RawMessage
+}
+
+// GetVersion returns version n of the workflow, or ErrNotFound.
+func (Store) GetVersion(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, n int) (*Version, *Shown, error) {
+	if !KeyPattern.MatchString(key) || n < 1 {
+		return nil, nil, ErrNotFound
+	}
+	v, err := scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.tenant_id = $1 AND d.key = $2 AND v.version = $3`, tenantID, key, n))
+	if err != nil {
+		return nil, nil, err
+	}
+	var (
+		s      Shown
+		layout *string
+	)
+	if err := tx.QueryRow(ctx, `
+SELECT name, coalesce(labels, '{}'), coalesce(result_labels, '{}'), layout::text FROM workflow_definition_versions WHERE tenant_id = $1 AND id = $2`,
+		tenantID, v.ID).Scan(&s.Name, &s.Labels, &s.ResultLabels, &layout); err != nil {
+		return nil, nil, fmt.Errorf("workflowdefs: read version: %w", err)
+	}
+	if layout != nil {
+		s.Layout = json.RawMessage(*layout)
+	}
+	return v, &s, nil
+}

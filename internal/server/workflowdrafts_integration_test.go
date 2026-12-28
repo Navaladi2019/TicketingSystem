@@ -212,7 +212,7 @@ func TestWorkflowListPagesAndHidesDraftsFromAnAuditor(t *testing.T) {
 func TestWorkflowOldVersions(t *testing.T) {
 	e := newWFEnv(t)
 	e.addAuditor(t)
-	bodies := []string{wfBody("incident", "short_description"), wfBodyV2("incident", "short_description"), wfBody("incident", "short_description") + "\n"}
+	bodies := []string{wfBody("incident", "short_description"), wfBodyV2("incident", "short_description"), strings.Replace(wfBody("incident", "short_description"), "{", "{ \n", 1)}
 	var ids []uuid.UUID
 	for i, b := range bodies {
 		code, out := e.wfPublish(t, "admin-a", "triage", fmt.Sprintf("v%d", i), b)

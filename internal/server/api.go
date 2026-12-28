@@ -91,6 +91,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidPortalAddress, fe)
 	}
+	workflowDefinitionInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
 		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
@@ -110,12 +113,12 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
 		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
-		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
-			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
-		},
-		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
-		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
-		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
+		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions":       workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/draft":           workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/state":           workflowDefinitionInvalid,
+		"POST " + baseURL + "/api/v1/number-formats":                            numberFormatInvalid,
+		"PUT " + baseURL + "/api/v1/number-formats/{id}":                        numberFormatInvalid,
+		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked":      numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/operator/embedding-clients": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidEmbeddingClient, fe)
 		},
@@ -627,6 +630,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.WorkflowDefinitionInvalid:
 					h.reg.Write(w, r, problem.WorkflowDefinitionInvalid, pe.fields...)
+					return
+				case problem.DraftTooLarge:
+					h.reg.Write(w, r, problem.DraftTooLarge, pe.fields...)
 					return
 				case problem.IllegalTransition:
 					h.reg.Write(w, r, problem.IllegalTransition, pe.fields...)
