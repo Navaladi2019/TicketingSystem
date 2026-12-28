@@ -18,7 +18,7 @@ export function LeaveDialog({ t, onStay, onLeave }: { t: DraftTranslate; onStay(
         </DialogHeader>
         <DialogFooter className="flex-col">
           <DialogClose render={<Button ref={stay} variant="outline" className="h-11" />}>{t("drafts.wf.leave.stay")}</DialogClose>
-          <Button variant="destructive" className="h-11" onClick={onLeave}>
+          <Button className="h-11 bg-destructive text-nava-text-inv hover:bg-destructive/90" onClick={onLeave}>
             {t("drafts.wf.leave.go")}
           </Button>
         </DialogFooter>
