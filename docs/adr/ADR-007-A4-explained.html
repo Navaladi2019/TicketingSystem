@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-007-A4 explained: a customer approves every sign-in address our staff set up for it</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-007-A4 · issue TICK-1874 · nothing is built yet</span>
+<h1>A customer approves every sign-in address our staff set up for it</h1>
+<blockquote><strong>The decision.</strong> When our staff set up a web address that takes part in signing in a customer's users, the customer sees that exact address and must approve it before it works. The login system of the customer's own staff is checked with the customer directly, before the customer goes live.</blockquote>
+<blockquote><strong>This stops things that work today.</strong> At the upgrade, every website that shows our pages and every company sign-in stops until the customer approves it. Websites must also be set up again, because we never stored their addresses. No live customer installation exists.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Our staff read a customer's tickets only when that customer has approved it, for a limited time, with every read listed. Our staff also set up the web addresses through which a customer's people sign in. This decision makes sure they can't use one of those addresses as a way in.</td></tr>
+<tr><td><strong>Today</strong></td><td>Our staff set up three things for a customer: websites that show our pages, sign-in through another company on the customer's support page, and the login system of the customer's own staff. In each, a dishonest staff member can enter an address of their own. The customer isn't shown it. A user's sign-in can then end up with that staff member, who reads what the user can read.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The customer's administrator sees every address and approves it. Until then, nothing works through it, and we check that on every request. A website's addresses can't be changed afterwards; a new address needs a new approval. For the login system of the customer's own staff, a button in our product wouldn't help, because whoever controls that system could press it. So we compare every setting with the customer directly, before it goes live. We expect this to work because we tried the sign-in and database parts on the versions we use.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers' administrators:</strong> one approval for each website and each connected company, and a check with us before going live. <strong>Customers with websites or company sign-in today:</strong> these stop at the upgrade until they are approved. There is no live customer installation yet. <strong>Our staff:</strong> they still set things up, but can't switch them on alone.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An administrator may approve without reading. For websites they must also type the address of each site themselves, which catches a strange one. For company sign-in there is no such second check. And the check before going live depends on people doing it. Section 6 lists what we accept.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test adds a second address to a website, signs a user in through it, and is refused when it asks for a ticket. At the end, the same test runs as part of the acceptance of staff access to tickets (story S101).</td></tr>
+</table>
+<h2>2. What changes</h2>
+<figure>
+<svg viewBox="0 0 780 240" role="img" aria-label="Today a staff member adds an address of their own, the customer switches the website on without seeing it, and a user's sign-in goes to the staff member. Afterwards the customer sees every address and approves it first.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><text x="20" y="24" font-weight="600" text-anchor="start">Today</text><rect x="20" y="36" width="215" height="68" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="127.5" y="57.5" font-weight="600">Staff member</text><text x="127.5" y="74.5">adds a web address</text><text x="127.5" y="91.5">of their own</text><path d="M235,70.0 L280,70.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="280" y="36" width="215" height="68" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="387.5" y="57.5" font-weight="600">Customer</text><text x="387.5" y="74.5">switches the website on,</text><text x="387.5" y="91.5">isn’t shown the address</text><path d="M495,70.0 L540,70.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="540" y="36" width="215" height="68" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="647.5" y="57.5" font-weight="600">A user opens a link</text><text x="647.5" y="74.5">and their sign-in goes</text><text x="647.5" y="91.5">to the staff member</text><text x="20" y="144" font-weight="600" text-anchor="start">Afterwards</text><rect x="20" y="156" width="215" height="68" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="127.5" y="177.5" font-weight="600">Staff member</text><text x="127.5" y="194.5">sets up the website</text><text x="127.5" y="211.5">and all its addresses</text><path d="M235,190.0 L280,190.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="280" y="156" width="215" height="68" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="387.5" y="177.5" font-weight="600">Customer</text><text x="387.5" y="194.5">sees every address,</text><text x="387.5" y="211.5">approves or refuses</text><path d="M495,190.0 L540,190.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="540" y="156" width="215" height="68" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="647.5" y="177.5" font-weight="600">Only then</text><text x="647.5" y="194.5">do sign-ins through</text><text x="647.5" y="211.5">the website work</text></g></svg>
+<figcaption>If one address is wrong, the customer refuses the whole website. A sign-in doesn't show which address it came through, so we can't block just one.</figcaption>
+</figure>
+<table>
+<tr><th>What our staff set up</th><th>What the customer does</th><th>What happens until then</th></tr>
+<tr><td><strong>A website that shows our pages</strong></td><td>Sees all its addresses, sends back the same list, and types the start of each address (such as <code>https://portal.example.com</code>) themselves</td><td>Every request through it is refused</td></tr>
+<tr><td><strong>Sign-in through another company</strong>, on the support page</td><td>Sees the address of that company's login server and approves it</td><td>No button, no sign-in, and existing sessions end</td></tr>
+<tr><td><strong>The login system of the customer's own staff</strong></td><td>Compares every setting with us before going live</td><td>The customer doesn't go live with real data</td></tr>
+</table>
+<h2>3. The check before a customer goes live</h2>
+<figure>
+<svg viewBox="0 0 780 114" role="img" aria-label="The handover check in four steps.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="10" y="20" width="175" height="74" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="97.5" y="41.5" font-weight="600">1. People</text><text x="97.5" y="58.5">remove administrators</text><text x="97.5" y="75.5">who aren’t the customer’s</text><path d="M185,57.0 L205,57.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="205" y="20" width="175" height="74" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="292.5" y="41.5" font-weight="600">2. Staff sign-in</text><text x="292.5" y="58.5">compare every setting</text><text x="292.5" y="75.5">with the customer’s</text><path d="M380,57.0 L400,57.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="400" y="20" width="175" height="74" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="487.5" y="41.5" font-weight="600">3. Approvals</text><text x="487.5" y="58.5">withdraw all, then</text><text x="487.5" y="75.5">approve again</text><path d="M575,57.0 L595,57.0" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="595" y="20" width="175" height="74" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="682.5" y="41.5" font-weight="600">4. App keys</text><text x="682.5" y="58.5">revoke those the</text><text x="682.5" y="75.5">customer didn’t create</text></g></svg>
+<figcaption>The order matters: whoever controls the staff sign-in could otherwise approve things in step 3.</figcaption>
+</figure>
+<p><strong>Why every setting?</strong> A staff member could enter the customer's real login page, and put their own server in two other fields that decide who is let in. The customer's staff would notice nothing. In our test, such a server signed in to a test customer, even when the customer's real address was entered as the name of the server.</p>
+<p><strong>Why approve again in step 3?</strong> During setup, one of our staff may act as the customer's administrator and approve an address of their own. Asked later "is this your website?", the customer would say yes. Only looking at the full addresses again shows the extra one.</p>
+
+<h2>4. The questions people ask</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Has anyone misused this?</td><td>We don't know of a case, and we couldn't tell: reads by a user aren't listed. No live installation exists yet</td></tr>
+<tr><td>Can one customer see another customer's data because of this?</td><td>No. Each of these ways in reaches one customer only. We also make sure that no customer can see another's web addresses, because they would show who else is a customer</td></tr>
+<tr><td>Can our staff change an address after the approval?</td><td>Not a website's: its addresses never change. If the server of a company sign-in is changed, the approval no longer counts and sign-in stops</td></tr>
+<tr><td>Is there a way to sign in without such an address?</td><td>Yes: by typing a code on another device, for example. These ways are off today, but only because that is how our sign-in system (Keycloak) comes. We will switch them off explicitly for every program, our own web app included, and test it</td></tr>
+<tr><td>Could someone be locked out?</td><td>Yes, if a company's people may only use their company's sign-in and it waits for approval. Our staff can no longer switch that rule on before the approval, and the administrator's screen says who is locked out</td></tr>
+<tr><td>What if the customer changes its website's address?</td><td>Our staff set it up as a new website, the customer approves it, and the old one is switched off</td></tr>
+</table>
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Show every address, and let nothing work until it is approved</td><td><span class="good">Chosen.</span> For websites, two checks together: the full list, and the start of each address typed by the administrator</td></tr>
+<tr><td>Show the addresses to any administrator who knows the website's id</td><td><span class="warn">Runner-up.</span> Less to build, but ids are easy to guess, and one customer could find out who else is a customer</td></tr>
+<tr><td>Let the sign-in system ask each user for consent</td><td><span class="bad">Rejected.</span> It names the website, not the address, and the user can't judge it</td></tr>
+<tr><td>Let existing websites run on and ask later</td><td><span class="bad">Rejected.</span> An address nobody has seen would stay in use until someone answers</td></tr>
+<tr><td>Let our staff change an address, with a new approval each time</td><td><span class="bad">Rejected.</span> Our service would need the right to change every program in the sign-in system</td></tr>
+<tr><td>An approve button for the login system of the customer's own staff</td><td><span class="bad">Rejected.</span> Whoever controls that system can sign in as the administrator and press it</td></tr>
+</table>
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Who watches it</th><th>We look again when</th></tr>
+<tr><td><strong>The check before going live is skipped or done badly.</strong> Someone who controls the login system of a customer's staff can sign in as any of them</td><td>High until the check has passed, then Low</td><td>Security reviewer</td><td>A customer goes live without it</td></tr>
+<tr><td>An administrator approves without reading</td><td>Medium for company sign-in, Low for websites</td><td>Security reviewer</td><td>First wrong approval</td></tr>
+<tr><td>A page on an approved website passes a sign-in on to another site. We can't see that</td><td>Low</td><td>Solution Architect</td><td>First case</td></tr>
+<tr><td>Our staff offer a website to the wrong customer, who then sees its addresses</td><td>Low</td><td>Solution Architect</td><td>First case</td></tr>
+<tr><td>The makers of Keycloak plan to remove the way we add websites to it</td><td>Low</td><td>Technical Lead</td><td>Before we install a version without it</td></tr>
+<tr><td>A website that isn't approved can still tell our staff a user's internal id and customer id, but no name, email or ticket</td><td>Low</td><td>Security reviewer</td><td>It shows more than that</td></tr>
+</table>
+<p><strong>The two gaps this closes stay in our risk register,</strong> both rated Medium, for each installation until this has been installed there. Approving this decision doesn't close them.</p>
+
+<h2>7. Order and evidence</h2>
+<p><strong>When:</strong> after the previous change, ADR-007-A3, is built, and before we release staff access to tickets (S101), which promises that the customer sees every read. If we go back to an older version, company sign-ins without an approval would work again.</p>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>Is the gap real?</td><td>Yes. On Keycloak 26.8.1, the version we use, a signed-in user was sent to the extra address without seeing any page, and their sign-in could be used there</td></tr>
+<tr><td>Is the login system of the customer's own staff at risk too?</td><td>Yes. A server with its own keys signed in to a test customer</td></tr>
+<tr><td>Can someone sign in without a web address?</td><td>Not today, for every program we could try. One set up with that option on could, so we refuse such a program</td></tr>
+<tr><td>Does the database keep customers' addresses apart?</td><td>Yes, after a correction. In the first draft, one query could read every customer's addresses. The reviewed version refuses that</td></tr>
+<tr><td>Does the check slow requests down?</td><td>We don't expect it to. For websites the database reads as much as before (6 blocks); on the support page 30 blocks instead of 27, all from memory. We took no timings</td></tr>
+<tr><td><span class="warn">Not tested yet</span></td><td>The step that stops existing websites, on the complete database. The attack on the staff login system through our whole product, and with the older login standard SAML. Sign-in without a web address, for a few internal programs whose passwords we didn't have</td></tr>
+</table>
+<p class="src">Full decision: <a href="ADR-007-A4-customer-approves-sign-in-addresses.md">ADR-007-A4</a>. Proposal: <a href="ADR-007/A4/rfc/RFC-061-customer-approves-sign-in-addresses.md">RFC-061</a>. Reviews: <a href="ADR-007/A4/critique/">critique</a>. Tests: <a href="ADR-007/A4/spikes/README.md">spikes</a>.</p>
+</main></body></html>
