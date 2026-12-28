@@ -2165,11 +2165,15 @@
       ]
     },
     {
-      "file": "20261227224500_secret_store.sql",
+      "file": "20261228150000_secret_store_audit_check.sql",
       "on_main": false
     },
     {
-      "file": "20261227224600_secret_store_validate.sql",
+      "file": "20261228150100_secret_store.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261228150200_secret_store_validate.sql",
       "on_main": false
     }
   ]
