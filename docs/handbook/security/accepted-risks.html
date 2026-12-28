@@ -3430,7 +3430,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1891-01 (E2-R1, a clock set back during a suspension can fail a healthy run)</td>
 <td>🟡 Low †</td>
-<td>A workflow step is tried again after a customer's suspension. If the clock of a Temporal host went back by more than the suspension lasted, the save is refused and the run closes as <code>failed</code> after ten tries. In one variant its saved step shows a branch it didn't take. No other tenant is affected. Not built yet (TICK-1589). ADR-024-E3 (PROPOSED) removes it; close this row when TICK-1843 ships.</td>
+<td>A workflow step is tried again after a customer's suspension. If the clock of a Temporal host went back by more than the suspension lasted, the save is refused and the run closes as <code>failed</code> after ten tries. In one variant its saved step shows a branch it didn't take. No other tenant is affected. Not built yet (TICK-1589). ADR-024-E3 removes it; close this row when TICK-1843 ships.</td>
 <td>Accepted with ADR-024-E2 (ACCEPTED 2026-12-28, TICK-1891)</td>
 <td>Solution Architect</td>
 <td>One run with the failure code <code>position_refused</code>, or a move of customers between pods is built</td>
@@ -3440,7 +3440,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1892-01 (E3-R1, the check for a repeat needs workflows without loops)</td>
 <td>⚪ Info †</td>
 <td>If a workflow could come back to a step, a new decision could be taken for a repeat of the old one. Publish and the worker both refuse loops.</td>
-<td>Proposed with ADR-024-E3 (PROPOSED 2026-12-28, TICK-1892)</td>
+<td>Accepted with ADR-024-E3 (ACCEPTED 2026-12-28, TICK-1892)</td>
 <td>Solution Architect</td>
 <td>Anyone proposes loops in workflows</td>
 <td><a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md#risks-and-residuals">ADR-024-E3</a></td>
@@ -3449,7 +3449,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1892-02 (E3-R2, a choice from before a long suspension stands)</td>
 <td>⚪ Info †</td>
 <td>A workflow can go on with a choice that was saved before a suspension, although the ticket has changed since. Not built yet (TICK-1843).</td>
-<td>Proposed with ADR-024-E3 (PROPOSED 2026-12-28, TICK-1892)</td>
+<td>Accepted with ADR-024-E3 (ACCEPTED 2026-12-28, TICK-1892)</td>
 <td>Solution Architect</td>
 <td>A customer reports it</td>
 <td><a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md#risks-and-residuals">ADR-024-E3</a></td>
@@ -3458,7 +3458,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1892-03 (E3-R3, a run goes on although its ticket is gone)</td>
 <td>🟡 Low †</td>
 <td>If the ticket is gone when a lost answer is asked for again, the run goes on and its booked app call stays open; before, the run would fail and an unsent call would be closed. An app that has not started is refused, because it cannot read the ticket. One that has started can still send. No data of another tenant is reachable. Not built yet (TICK-1843).</td>
-<td>Proposed with ADR-024-E3 (PROPOSED 2026-12-28, TICK-1892)</td>
+<td>Accepted with ADR-024-E3 (ACCEPTED 2026-12-28, TICK-1892)</td>
 <td>Solution Architect</td>
 <td>An app acts for a deleted ticket</td>
 <td><a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md#risks-and-residuals">ADR-024-E3</a></td>
@@ -3467,7 +3467,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1892-04 (E3-R4, what an app may know is checked at booking only)</td>
 <td>🟡 Low †</td>
 <td>If a field that a workflow branch looks at is hidden from the app after the call is booked and before it starts, the chosen input is still sent. Existed before ADR-024-E3. The fix, repeating the check when the app starts, belongs to TICK-1844. Not built yet.</td>
-<td>Proposed with ADR-024-E3 (PROPOSED 2026-12-28, TICK-1892)</td>
+<td>Accepted with ADR-024-E3 (ACCEPTED 2026-12-28, TICK-1892)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>TICK-1844 starts, or a customer with app steps changes the hidden fields of an app</td>
 <td><a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md#risks-and-residuals">ADR-024-E3</a></td>
@@ -3481,7 +3481,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code, company and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 2b58b279b659 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 67cc07f82343 (2026-12-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-024-E3: a repeated walk keeps its first answer</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-28 (TICK-1892), approved by the Technical Architect and the Security &amp; Multi-Tenancy Reviewer. Nothing is built yet. Corrects <a href="../adr/adr-024.html">ADR-024</a>, <a href="../adr/adr-024-a1.html">ADR-024-A1</a> and <a href="../adr/adr-024-e2.html">ADR-024-E2</a>. Normative text: <a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md">the E3 record</a>; explainer: <a href="../../../docs/adr/ADR-024-E3-explained.html">ADR-024-E3-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-28, by the Solution Architect (TICK-1892), after the Technical Architect and the Security &amp; Multi-Tenancy Reviewer. Nothing is built yet. Corrects <a href="../adr/adr-024.html">ADR-024</a>, <a href="../adr/adr-024-a1.html">ADR-024-A1</a> and <a href="../adr/adr-024-e2.html">ADR-024-E2</a>. Normative text: <a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md">the E3 record</a>; explainer: <a href="../../../docs/adr/ADR-024-E3-explained.html">ADR-024-E3-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>A run chooses a branch, saves it and books an app call, but the answer is lost. If the ticket is edited before the repeat, the repeat could choose the other branch, while the app still acts for the first.</p>
@@ -66,7 +66,7 @@
 <h3>ADR ADR-024-A1</h3><ul><li><a href="../adr/adr-024-a1.html">ADR-024-A1: a workflow step that calls an app</a></li><li><a href="../adr/adr-024-e2.html">ADR-024-E2: late attempts that the fence accepts</a></li></ul>
 <h3>ADR ADR-024-E2</h3><ul><li><a href="../adr/adr-024-e2.html">ADR-024-E2: late attempts that the fence accepts</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 2b58b279b659 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 67cc07f82343 (2026-12-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
