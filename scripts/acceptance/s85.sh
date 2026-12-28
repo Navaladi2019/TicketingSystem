@@ -292,7 +292,8 @@ mkdir "$OFFLINE_1" "$OFFLINE_2" "$tmp/old-keys"
 cp "$KEYS"/*.pem "$tmp/old-keys/"
 
 step "step 3: rotate the inbound pair by the runbook while secrets are read and replaced"
-runbook build >/dev/null 2>&1
+# fresh-stack.sh built it, and can use a second registry; the runbook's build can't.
+docker image inspect "nava/nava-secrets:${NAVA_IMAGE_TAG:-dev}" >/dev/null || die "no image nava/nava-secrets:${NAVA_IMAGE_TAG:-dev}: run docker compose --profile secrets build nava-secrets"
 dc exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec pg_dump -U pgadmin nava' >"$tmp/before.sql"
 echo "a database dump from before the rotation: $(wc -c <"$tmp/before.sql") bytes"
 outbound=$(cksum <"$KEYS/outbound-private.pem") outbound_id=$(kek_ids outbound)

@@ -27,7 +27,6 @@ On Windows, use Git Bash, and run `keygen` on Linux or in a folder that only you
 
 `NAVA_IMAGE_TAG` must be the tag that the stack runs with. Build the command's image once per release:
 
-<!-- kit: build -->
 ```sh
 docker compose --profile secrets build nava-secrets
 ```

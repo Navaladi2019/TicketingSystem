@@ -7,14 +7,11 @@
 set -eu
 # The Makefile exports NAVA_IMAGE_TAG=dev, which fresh-stack.sh refuses: use this checkout's tag then.
 case ${NAVA_IMAGE_TAG:-dev} in dev) NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh) ;; esac
-# The operator profile has nava-onboard, which registers the kit's app.
-COMPOSE_PROFILES=${COMPOSE_PROFILES:-operator}
-export NAVA_IMAGE_TAG COMPOSE_PROFILES
+export NAVA_IMAGE_TAG
 out=${S85_OUT:-docs/acceptance/S85/fresh-stack-run.txt}
 mkdir -p "$(dirname "$out")"
 
-sh scripts/acceptance/fresh-stack.sh
-sh scripts/ci/retry-registry.sh docker compose --profile secrets build nava-secrets
+sh scripts/acceptance/fresh-stack.sh # builds nava-secrets too
 
 echo "S85 kit, images $NAVA_IMAGE_TAG, $(date -u +%FT%TZ)" >"$out"
 st=0

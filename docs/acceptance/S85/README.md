@@ -32,7 +32,7 @@ The kit signs in as `admin@tenant-a.test`, `alice@tenant-a.test` (not an admin),
 | extra | Someone with the login `nava_rekey` deletes every wrap. The runbook changes the login's password and restores the wraps from a backup. The 7 secrets stored or replaced after the backup need the customer | `9 opened`, `7 without a wrap`, and all after those are entered again |
 | last | The kit's own database login is gone, also after a run that fails half-way | `0\|0\|0\|0`: logins, policies, table rights, databases |
 
-Step 3 runs the runbook itself: `s85.sh` takes each block after a `<!-- kit: … -->` comment from the page and runs it as written. If the page is wrong, the kit fails. It does step 7 at once instead of a day later.
+Step 3 runs the runbook itself: `s85.sh` takes each block after a `<!-- kit: … -->` comment from the page and runs it as written. If the page is wrong, the kit fails. It does step 7 at once instead of a day later, and takes the image that `fresh-stack.sh` built instead of building it again.
 
 ## Follow the runbook by hand
 
