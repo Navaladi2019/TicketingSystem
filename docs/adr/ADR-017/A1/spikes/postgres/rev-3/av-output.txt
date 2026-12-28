@@ -1,0 +1,3 @@
+clean: total pages 125+0, heap fetches 0, scan Index Only Scan
+default settings, 75 s after edit: total pages 325+0, heap fetches 2, scan Index Only Scan
+threshold 100, 75 s after edit: total pages 127+0, heap fetches 2, scan Index Only Scan
