@@ -43,12 +43,13 @@ paths:
         `adapter_version` (422 `adapter_version_unsupported` when this release
         does not have it; a deprecated version is accepted), `config` (422
         `adapter_config_invalid` when it does not match the version's
-        `config_schema`, or a value looks like a
-        credential, with `errors[].pointer` below `/config`), then
-        `If-Match`. `If-Match` is always required (428 `if_match_required`):
-        `W/"<version>"` as the list shows it, `W/"0"` for a connector that the
-        tenant never changed. Another version answers 412 `version_conflict`
-        with the current `ETag`. A refused request writes nothing. Every
+        `config_schema`, with `errors[].pointer` below `/config`), then
+        `If-Match`, and last whether a value in `config` looks like a credential
+        (the same 422, also with `errors[].pointer`). So an outdated `If-Match`
+        together with such a value answers 412. `If-Match` is always required
+        (428 `if_match_required`): `W/"<version>"` as the list shows it, `W/"0"`
+        for a connector that the tenant never changed. Another version answers
+        412 `version_conflict` with the current `ETag`. A refused request writes nothing. Every
         accepted one raises `version`, also when nothing else changes, and
         writes one audit entry: `enable` or `disable` when that changes,
         otherwise `update`. A body that is not strict JSON (a duplicate member

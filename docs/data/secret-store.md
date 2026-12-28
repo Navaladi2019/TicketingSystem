@@ -117,7 +117,8 @@ seven steps of a rotation; `rekey` is step 4, `drop` step 5 and `status` step 6.
 
 `rekey`, `drop` and `status` connect with `NAVA_SECRETS_DATABASE_URL`. Exit
 codes: 0 done, 1 error, 2 refused input, 3 some secrets were skipped (run it
-again), 4 `status` has a finding.
+again), 4 `status` has a finding. The exact commands, what each exit code asks
+for, and how to restore deleted wraps: [`secret-keys.md`](../operator/secret-keys.md).
 
 ```mermaid
 sequenceDiagram

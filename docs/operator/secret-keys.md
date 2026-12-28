@@ -1,0 +1,301 @@
+# Master keys of the secret store: rotate, recover, restore
+
+Customers' credentials for outside systems are stored encrypted. Each has its own data key, and a **wrap** is that data key locked with a master key. There are two master key pairs, and each rotates on its own (ADR-023, RFC-049 §4):
+
+| Pair | Locks | Opened by |
+|---|---|---|
+| `inbound` | what outside systems use to reach us (`inbound_hmac`) | `nava-inbound` (S34) |
+| `outbound` | what we use to reach them (`ai_model_key`) | `nava-worker` (S86) |
+
+The **public** half locks and is on `nava-core`. The **private** half opens. No service has a private file yet: until S34 and S86, only an operator uses one.
+
+Rotate a pair once a year, when someone with access to a private file leaves, and on any suspicion. Nobody has to stop working: every secret can be opened at every moment.
+
+## Rules
+
+- **Two people hold offline copies of both pairs**, in two places. Never keep a copy with a database backup: together they open every secret.
+- **No private file on the database host**, nor in its backup. On a single server, keep it on a volume that the backup leaves out.
+- A private file is mounted alone, read-only, into the one service that needs it. Never mount its folder and never put a key in an environment variable. CI checks the compose files (`TestPrivateKeyMounts`).
+- **Keep the command log for at least a year.** A rotation writes no audit entry, so the log is the only record.
+- **If every copy of a private key is lost**, its secrets can't be recovered (see [Lost key](#lost-key)).
+
+## Before you start
+
+You need the repository folder of the running stack, a shell on the machine that runs `docker compose`, and the two offline places. The first keys come from `make dev-secret-keys` in development; elsewhere from step 1, without an old key.
+
+On Windows, use Git Bash, and run `keygen` on Linux or in a folder that only you can open: Windows ignores the file mode 0600.
+
+`NAVA_IMAGE_TAG` must be the tag that the stack runs with. Build the command's image once per release:
+
+<!-- kit: build -->
+```sh
+docker compose --profile secrets build nava-secrets
+```
+
+Set these. `OFFLINE_1` and `OFFLINE_2` are the two holders' folders:
+
+```sh
+PAIR=inbound                      # or outbound
+KEYS=deploy/compose/secret-keys   # the folder with the installation's key files
+OFFLINE_1=/media/holder-1
+OFFLINE_2=/media/holder-2
+HOLDER_1='First Person'
+HOLDER_2='Second Person'
+LOG=$HOME/nava-secrets.log        # keep it for a year
+```
+
+Then paste this in the same shell. `secrets` runs one command and adds its output to the log. `kek` prints the ids of the keys in a file. `db` runs a PostgreSQL program as the superuser.
+
+<!-- kit: functions -->
+```sh
+KEYS=$(cd "$KEYS" && pwd)
+case $PAIR in inbound) OTHER_PAIR=outbound ;; *) OTHER_PAIR=inbound ;; esac
+OTHER=$(sed -n 's/^Kek-Id: //p' "$KEYS/$OTHER_PAIR-public.pem")
+kek() { sed -n 's/^Kek-Id: //p' "$1"; }
+secrets() {
+  code=0
+  out=$(MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" "$@") || code=$?
+  printf '%s\n' "$out" | tee -a "$LOG"
+  return "$code"
+}
+db() { MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec "$@"' sh "$@"; }
+```
+
+Every command prints JSON lines and ends with an exit code (`echo $?`):
+
+| Code | Meaning | Do |
+|---|---|---|
+| 0 | Done | go on |
+| 1 | Error, for example no database | fix it and run the same command again; that is always safe |
+| 2 | Refused input, nothing changed | read `error` in the output |
+| 3 | Finished, but some secrets were skipped | see [Exit code 3](#exit-code-3) |
+| 4 | `status` has a finding | see [What status finds](#what-status-finds) |
+
+## Rotate a pair
+
+### Step 0. Check the start
+
+<!-- kit: step0 -->
+```sh
+OLD=$(kek "$KEYS/$PAIR-public.pem")
+for dir in "$OFFLINE_1" "$OFFLINE_2"; do
+  [ -f "$dir/$PAIR-${OLD##*:}-private.pem" ] || cp "$KEYS/$PAIR-private.pem" "$dir/$PAIR-${OLD##*:}-private.pem"
+  cmp "$KEYS/$PAIR-private.pem" "$dir/$PAIR-${OLD##*:}-private.pem"
+done
+secrets nava-secrets status --expect "$OLD" --expect "$OTHER"
+```
+
+**Check:** `cmp` prints nothing, and `status` ends with 0. If not, stop and clear the finding first.
+
+### Step 1. Make the new pair and its offline copies
+
+<!-- kit: step1 -->
+```sh
+mkdir -m 700 "$KEYS/new"
+secrets -v "$KEYS/new:/new" nava-secrets keygen --pair "$PAIR" \
+  --public-out "/new/$PAIR-public.pem" --private-out "/new/$PAIR-private.pem" \
+  --holder "$HOLDER_1" --holder "$HOLDER_2"
+NEW=$(kek "$KEYS/new/$PAIR-public.pem")
+for dir in "$OFFLINE_1" "$OFFLINE_2"; do
+  for half in public private; do
+    cp "$KEYS/new/$PAIR-$half.pem" "$dir/$PAIR-${NEW##*:}-$half.pem"
+    cmp "$KEYS/new/$PAIR-$half.pem" "$dir/$PAIR-${NEW##*:}-$half.pem"
+  done
+done
+echo "old $OLD, new $NEW"
+```
+
+**Check:** the output has `key pair written` with both holders, and its `kek_id` is `$NEW`. Both holders have both new files. Don't go on without the copies.
+
+### Step 2. Give the service the new private key beside the old one
+
+<!-- kit: step2 -->
+```sh
+(umask 077 && cat "$KEYS/$PAIR-private.pem" "$KEYS/new/$PAIR-private.pem" >"$KEYS/new/both.pem")
+mv "$KEYS/new/both.pem" "$KEYS/$PAIR-private.pem"
+kek "$KEYS/$PAIR-private.pem"
+```
+
+**Check:** it prints two ids, the old and the new one. Then recreate the service that opens this pair (`docker compose up -d --no-deps --wait --force-recreate <service>`); a plain restart keeps the old file. Today there is none.
+
+### Step 3. Lock with the new key
+
+<!-- kit: step3 -->
+```sh
+mv "$KEYS/new/$PAIR-public.pem" "$KEYS/$PAIR-public.pem"
+docker compose up -d --no-deps --no-build --wait --force-recreate nava-core
+docker compose exec -T nava-core wget -qO- http://127.0.0.1:9090/metrics | grep '^nava_secrets_sealing_key' | grep -F "$NEW"
+```
+
+`nava-core` is away for a few seconds if only one runs.
+
+**Check:** the last command prints one line with the new id. With several `nava-core`, look at each. Go on when all of them show the new id.
+
+### Step 4. Add a wrap under the new key to every secret
+
+<!-- kit: step4 -->
+```sh
+secrets -e NAVA_SECRETS_PRIVATE_FILE=/run/nava-secrets/private.pem \
+  -v "$KEYS/$PAIR-private.pem:/run/nava-secrets/private.pem:ro" \
+  -v "$KEYS/$PAIR-public.pem:/run/nava-secrets/public.pem:ro" \
+  nava-secrets rekey --pair "$PAIR" --to /run/nava-secrets/public.pem --expect "$NEW"
+```
+
+**Check:** it ends with 0, and `skipped` is 0. After 3, see [Exit code 3](#exit-code-3).
+
+From here to the end of step 5, `status` ends with 4 and counts the old key's wraps as `unexpected_key`. That is normal. `no_wrap`, `no_expected_wrap` and `wrong_pair` must be 0.
+
+### Step 5. Delete the wraps under the old key
+
+<!-- kit: step5 -->
+```sh
+secrets nava-secrets drop --pair "$PAIR" --old "$OLD" --target "$NEW"
+```
+
+**Check:** it ends with 0. It never deletes a wrap of a secret that has none under the new key.
+
+### Step 6. Take the old private key off the service
+
+<!-- kit: step6 -->
+```sh
+secrets nava-secrets status --expect "$NEW" --expect "$OTHER" &&
+  mv "$KEYS/new/$PAIR-private.pem" "$KEYS/$PAIR-private.pem" &&
+  rmdir "$KEYS/new" &&
+  kek "$KEYS/$PAIR-private.pem"
+```
+
+The private file changes only if `status` ends with 0. If it finds `unexpected_key`, a `nava-core` still locked with the old key: repeat steps 3 to 6.
+
+**Check:** `status` ends with 0 and the last line is the new id alone. Then recreate the service that opens this pair, as in step 2.
+
+### Step 7. A day later: check again, then destroy the old copies
+
+<!-- kit: step7 -->
+```sh
+secrets nava-secrets status --expect "$NEW" --expect "$OTHER"
+```
+
+**Check:** it ends with 0. If it finds `unexpected_key`, nothing is lost: put the old private key back beside the new one from an offline copy and repeat steps 2 to 6.
+
+Keep the old offline copies until the last database backup made before step 6 has expired, because only the old key opens that backup. Then **both holders destroy theirs** (`$PAIR-<last part of the old id>-private.pem`).
+
+### If you stop half-way
+
+Nothing breaks. Set the variables and functions again. The ids are in the log and in the files:
+
+- `NEW` is the `kek_id` of the last `key pair written` line, and `OLD` the other id in `$KEYS/$PAIR-private.pem`.
+- Go on with the step you were at. Steps 3 to 7 can be repeated as they are. In step 3, leave out the `mv` if `$KEYS/new/$PAIR-public.pem` is gone.
+- To give up before step 3, delete `$KEYS/new` and put the old private file back from an offline copy.
+
+## Exit code 3
+
+Each skipped secret has a `secret skipped` line with a `reason`:
+
+| Reason | Meaning | Do |
+|---|---|---|
+| `lock_timeout`, `deadlock`, `replaced_or_deleted` | A customer was changing it | run the same command again |
+| `no_wrap_this_key_opens` | The private file lacks the key that locked it, or the secret has no wrap at all | run `status`. Under `no_wrap`: [restore the wraps](#deleted-wraps). Otherwise add the missing key to the private file, from an offline copy |
+| `corrupt_wrap` | The wrap was changed or damaged | restore it from a backup ([Deleted wraps](#deleted-wraps)), or the customer enters the secret again |
+| `no_wrap_under_target` (`drop`) | It has no wrap under the new key | run step 4 first |
+
+Only the first row gets better by running it again.
+
+## What status finds
+
+Always give one `--expect` per pair in use, or the other pair's wraps count as `unexpected_key`. `--by-tenant` also lists tenants and kinds.
+
+| Finding | Meaning | Do |
+|---|---|---|
+| `no_wrap` | Nobody can open the secret | [restore the wraps](#deleted-wraps); if that doesn't help, the customer enters it again |
+| `no_expected_wrap` | It isn't locked with its pair's expected key yet | step 4 |
+| `wrong_pair` | It has a wrap of the other pair, which its service can't open | nobody but an attacker or a bug makes one: tell security |
+| `unexpected_key` | A wrap under a key you didn't name | between steps 4 and 5, normal. Otherwise steps 3 to 5, or a key that someone added |
+
+## Leaked private key
+
+Whoever has a private file and a copy of the database, also an old backup, can read that pair's secrets. A rotation doesn't change that for old backups.
+
+1. Rotate the pair now, all steps.
+2. List the customers it concerns: `secrets nava-secrets status --expect "$OTHER" --by-tenant`. The `unexpected_key` lines are this pair's secrets.
+3. Have **every one of those credentials changed at its provider**, and entered again.
+4. Destroy the old offline copies as in step 7.
+
+## Lost key
+
+- **The service's file is gone:** copy it back from an offline copy, mode 0600, and recreate the service.
+- **One offline copy is gone:** make a new one from the other. If it may be in someone else's hands, it is a leak.
+- **Every copy is gone:** the secrets of that pair can't be opened again. Make a new pair (step 1), switch `nava-core` to it (step 3), and ask each customer to enter their credentials again; `status --by-tenant` lists them under `no_expected_wrap`. Tickets and the audit log aren't affected.
+
+## Deleted wraps
+
+The login `nava_rekey` can delete the wraps of every customer. It can't read a secret. **No audit entry is written**, because wraps aren't audited.
+
+You notice it in one of two ways:
+
+- `status` finds `no_wrap`. Run it once a week for that.
+- Once services open secrets (S34, S86): connectors of many customers stop at once because their secret is "not found", and the metric `nava_secrets_no_wrap_total` rises.
+
+**1. Change the login's password first,** or the wraps are deleted again. Write the new value where your installation keeps its passwords (`.env` here) as `NAVA_REKEY_DB_PASSWORD`. The other database passwords must be set as the stack has them, since `db-roles` sets them all.
+
+<!-- kit: wraps-password -->
+```sh
+export NAVA_REKEY_DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+docker compose run --rm --no-deps -T db-roles
+db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c "SELECT count(pg_terminate_backend(pid)) AS ended FROM pg_stat_activity WHERE usename = 'nava_rekey'"
+```
+
+**Check:** the second command ends with 0.
+
+**2. Load the latest backup from before the deletion into a separate database.** `BACKUP` is a `pg_dump` of the database `nava` in plain SQL. It holds customers' data, so only the superuser may connect.
+
+<!-- kit: wraps-load -->
+```sh
+db createdb -U pgadmin wrap_restore
+db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d postgres -c 'REVOKE ALL ON DATABASE wrap_restore FROM PUBLIC'
+db psql -X -q -v ON_ERROR_STOP=1 -U pgadmin -d wrap_restore <"$BACKUP" >/dev/null
+```
+
+If your backup is a copy of the whole server (`pg_basebackup`), start that copy as a second PostgreSQL 16, away from the running one, and run the `COPY … TO STDOUT` of the next block there, in its database `nava`. Skip this block and `dropdb`.
+
+**3. Copy the wraps back.** Only a wrap of a secret's current version is taken. Nothing else in the database changes.
+
+<!-- kit: wraps-copy -->
+```sh
+WRAPS=$(mktemp)
+db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d wrap_restore \
+  -c 'COPY (SELECT tenant_id, secret_id, kek_id, secret_version, wrapped_dek FROM tenant_secret_key) TO STDOUT' >"$WRAPS"
+{
+  cat <<'SQL'
+BEGIN;
+CREATE TEMP TABLE w (LIKE tenant_secret_key) ON COMMIT DROP;
+COPY w (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) FROM STDIN;
+SQL
+  cat "$WRAPS"
+  cat <<'SQL'
+\.
+INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek)
+SELECT w.tenant_id, w.secret_id, w.kek_id, w.secret_version, w.wrapped_dek
+FROM w JOIN tenant_secret s ON s.tenant_id = w.tenant_id AND s.id = w.secret_id AND s.version = w.secret_version
+ON CONFLICT (tenant_id, secret_id, kek_id) DO UPDATE SET wrapped_dek = EXCLUDED.wrapped_dek;
+COMMIT;
+SQL
+} | db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d nava
+rm -f "$WRAPS"
+db dropdb -U pgadmin wrap_restore
+```
+
+**Check:** the output has `INSERT 0 <number>`, the number of wraps restored, and then `COMMIT`.
+
+**4. See what is still missing.** Set `CURRENT` to the id of this pair's key in use:
+
+<!-- kit: wraps-status -->
+```sh
+CURRENT=$(kek "$KEYS/$PAIR-public.pem")
+secrets nava-secrets status --expect "$CURRENT" --expect "$OTHER" --by-tenant
+```
+
+- **0:** every secret has its wrap again.
+- **`no_wrap`:** secrets stored or replaced after the backup. A backup can't bring them back. Ask the customers in the `finding by tenant` lines to enter them again.
+- **`no_expected_wrap` and `unexpected_key`:** the backup is older than the last rotation. Put the old private key beside the new one (step 2, from an offline copy), then run steps 4 to 6 with `OLD` set to that key's id.
+
+**5.** Delete your working copy of the backup. Find out how the password got out.
