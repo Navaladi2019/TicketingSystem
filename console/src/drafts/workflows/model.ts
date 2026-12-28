@@ -88,7 +88,11 @@ export function plainText(value: unknown): string {
 
 /** What to hold for a number typed into a form: the number, marked where JavaScript would change it, or the text
  * as typed while it is not yet a number. */
-export const literalNumber = (typed: string): string | number => (NUMBER.test(typed) ? asWritten(typed) : typed)
+export const literalNumber = (typed: string): string | number => (NUMBER.test(typed) ? asWritten(typed) : literalText(typed))
+
+/** What to hold for text typed into a form: marked as text where it starts with U+0000, so it is never taken for a
+ * number that was read. */
+export const literalText = (typed: string): string => (typed.startsWith(NUL) ? TEXT_MARK + typed : typed)
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 const cases = (step: Step): Array<Record<string, unknown>> => (Array.isArray(step.cases) ? (step.cases as Array<Record<string, unknown>>) : [])

@@ -167,7 +167,7 @@ describe("draft: workflow builder", () => {
     await renderBuilder(client, "network_incident_escalation", "Network incident escalation")
     await page.getByText("Outline", { exact: true }).click()
     await page.getByRole("button", { name: /^Wait two days Timer/ }).click()
-    const goTo = page.getByRole("combobox", { name: "Next, go to" })
+    const goTo = page.getByRole("combobox", { name: "When the time is up, go to" })
     const offered = [...goTo.element().querySelectorAll("option")].map((o) => o.textContent)
     expect(offered).toEqual(["No step", "Escalate to the duty manager", "Escalated", "No escalation needed"])
     await goTo.selectOptions("step_6")

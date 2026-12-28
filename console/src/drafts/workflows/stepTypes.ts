@@ -46,8 +46,8 @@ export const STEP_TYPES: StepType[] = [
     label: "Timer",
     description: "Wait for a set time",
     defaults: { duration: "P1D" },
-    ways_out: [{ path: "/next", exit: "next", label: "Next", required: true }],
-    form: [duration("/duration", "Wait for"), step("/next", "Next, go to")],
+    ways_out: [{ path: "/next", exit: "next", label: "When the time is up", required: true }],
+    form: [duration("/duration", "Wait for"), step("/next", "When the time is up, go to")],
     read_only_if: [],
   },
   {

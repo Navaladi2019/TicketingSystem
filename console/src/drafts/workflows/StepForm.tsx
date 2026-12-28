@@ -7,7 +7,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react"
 import type { DraftMessageId, DraftTranslate } from "../i18n"
 import type { Control, RecordField, StepType } from "./client"
 import { getAt, joinDuration, resultKey, setAt, splitDuration, durationSeconds, UNITS, type Unit } from "./form"
-import { allowedTargets, literalNumber, plainText, targetOf, type Ref, type Step, type WorkflowBody } from "./model"
+import { allowedTargets, literalNumber, literalText, plainText, targetOf, type Ref, type Step, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, stepName } from "./parts"
 
 export const input = "h-11 w-full rounded-md border border-input bg-card px-3 text-sm"
@@ -151,7 +151,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
       return <Duration t={t} control={control} value={value} label={label} onChange={(next) => scope.write(setAt(holder, control.path, next), tag)} />
     case "key":
       return wrap(
-        <input id={id} className={input} value={plainText(value)} pattern={control.pattern} maxLength={40} spellCheck={false} autoComplete="off" onChange={(e) => scope.write(setAt(holder, control.path, e.target.value || undefined), tag)} {...describedBy} />,
+        <input id={id} className={input} value={plainText(value)} pattern={control.pattern} maxLength={40} spellCheck={false} autoComplete="off" onChange={(e) => scope.write(setAt(holder, control.path, literalText(e.target.value) || undefined), tag)} {...describedBy} />,
       )
     case "result":
       return wrap(<Result scope={scope} control={control} id={id} describedBy={control.help ? `${id}-help` : undefined} />)
@@ -193,6 +193,24 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
   }
 }
 
+/** Keyboard focus follows the rows of a list: to a new row's first control, and after a removal to the row before. */
+function useRowFocus() {
+  const box = React.useRef<HTMLFieldSetElement>(null)
+  const wanted = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    if (wanted.current === null) return
+    const control = box.current?.querySelectorAll("[data-row]")[wanted.current]?.querySelector<HTMLElement>("input, select")
+    if (!control) return
+    wanted.current = null
+    control.focus()
+  })
+  return {
+    box,
+    added: (rows: number) => void (wanted.current = rows),
+    removed: (row: number) => void (wanted.current = Math.max(row - 1, 0)),
+  }
+}
+
 /** A value as the body holds it, compared as text so a number and a yes/no match their option. */
 const same = (a: unknown, b: unknown) => plainText(a) === plainText(b)
 
@@ -223,13 +241,14 @@ function Literal({ t, id, field, value, onChange, label }: { t: DraftTranslate; 
       readOnly={structured}
       inputMode={field?.kind === "number" ? "decimal" : "text"}
       value={structured ? JSON.stringify(value) : plainText(value)}
-      onChange={(e) => onChange(field?.kind === "number" && e.target.value !== "" ? literalNumber(e.target.value) : e.target.value, true)}
+      onChange={(e) => onChange(field?.kind === "number" && e.target.value !== "" ? literalNumber(e.target.value) : literalText(e.target.value), true)}
       {...name}
     />
   )
 }
 
 function ManyValues({ t, label, field, value, onChange }: { t: DraftTranslate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[], typed?: boolean): void }) {
+  const focus = useRowFocus()
   if (field?.kind === "choice") {
     const options = field.options ?? []
     const unknown = value.filter((v) => !options.some((o) => same(o.value, v)))
@@ -237,30 +256,38 @@ function ManyValues({ t, label, field, value, onChange }: { t: DraftTranslate; l
     return (
       <fieldset className="col-span-full grid gap-1">
         <legend className="text-sm font-medium">{label}</legend>
-        {options.map((o) => (
-          <label key={String(o.value)} className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4" checked={value.some((v) => same(v, o.value))} onChange={(e) => toggle(o.value, e.target.checked)} />
-            {o.label}
-          </label>
-        ))}
+        <div className={options.length > 8 ? "max-h-80 overflow-y-auto" : undefined}>
+          {options.map((o) => (
+            <label key={String(o.value)} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4" checked={value.some((v) => same(v, o.value))} onChange={(e) => toggle(o.value, e.target.checked)} />
+              {o.label}
+            </label>
+          ))}
+        </div>
       </fieldset>
     )
   }
   const rows = value.length > 0 ? value : [""]
   return (
-    <fieldset className="col-span-full grid gap-1">
+    <fieldset ref={focus.box} className="col-span-full grid gap-1">
       <legend className="text-sm font-medium">{label}</legend>
       {rows.map((v, i) => (
-        <div key={i} className="flex gap-1">
+        <div key={i} data-row className="flex gap-1">
           <Literal t={t} field={field} value={v} label={t("drafts.wf.form.valueN", { label, n: i + 1 })} onChange={(next, typed) => onChange(rows.map((x, n) => (n === i ? next : x)), typed)} />
           {rows.length > 1 ? (
-            <Button variant="ghost" className="size-11 shrink-0" aria-label={t("drafts.wf.form.removeValue", { n: i + 1 })} onClick={() => onChange(rows.filter((_, n) => n !== i))}>
+            <Button variant="ghost" className="size-11 shrink-0" aria-label={t("drafts.wf.form.removeValue", { n: i + 1 })} onClick={() => {
+              focus.removed(i)
+              onChange(rows.filter((_, n) => n !== i))
+            }}>
               <Trash2Icon aria-hidden="true" />
             </Button>
           ) : null}
         </div>
       ))}
-      <Button variant="ghost" className={link} disabled={rows.length >= 100} onClick={() => onChange([...rows, ""])}>
+      <Button variant="ghost" className={link} disabled={rows.length >= 100} onClick={() => {
+        focus.added(rows.length)
+        onChange([...rows, ""])
+      }}>
         <PlusIcon aria-hidden="true" />
         {t("drafts.wf.form.addValue")}
       </Button>
@@ -274,6 +301,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
   const set = (getAt(holder, control.path) ?? {}) as Holder
   const keys = Object.keys(set)
   const [adding, setAdding] = React.useState(false)
+  const focus = useRowFocus()
   const write = (next: Holder, tag?: string) => scope.write(setAt(holder, control.path, next), tag)
   // A field joins the body once it is chosen; until then its row is only on screen.
   const rows: Array<string | null> = adding || keys.length === 0 ? [...keys, null] : keys
@@ -283,13 +311,13 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
     write(old === null ? { ...set, [key]: "" } : Object.fromEntries(Object.entries(set).map(([k, v]) => (k === old ? [key, ""] : [k, v]))))
   }
   return (
-    <fieldset className="grid gap-2">
+    <fieldset ref={focus.box} className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">{control.label}</legend>
       {rows.map((key, i) => {
         const field = form.fields.find((f) => f.key === key)
         const name = t("drafts.wf.form.fieldN", { n: i + 1 })
         return (
-          <div key={key ?? "new"} role="group" aria-label={name} className="grid gap-2 rounded-lg border bg-muted/40 p-3">
+          <div key={i} data-row role="group" aria-label={name} className="grid gap-2 rounded-lg border bg-muted/40 p-3">
             <div className="flex gap-1">
               <select className={input} aria-label={t("drafts.wf.form.field")} value={key ?? ""} onChange={(e) => choose(key, e.target.value)}>
                 <option value="">{t("drafts.wf.form.choose")}</option>
@@ -308,6 +336,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
                   className="size-11 shrink-0"
                   aria-label={t("drafts.wf.form.remove", { item: name })}
                   onClick={() => {
+                    focus.removed(i)
                     if (key === null) return setAdding(false)
                     write(Object.fromEntries(Object.entries(set).filter(([k]) => k !== key)))
                   }}
@@ -320,7 +349,10 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
           </div>
         )
       })}
-      <Button variant="ghost" className={link} disabled={rows.includes(null) || keys.length >= Math.min(control.max ?? Infinity, form.fields.length)} onClick={() => setAdding(true)}>
+      <Button variant="ghost" className={link} disabled={rows.includes(null) || keys.length >= Math.min(control.max ?? Infinity, form.fields.length)} onClick={() => {
+        focus.added(rows.length)
+        setAdding(true)
+      }}>
         <PlusIcon aria-hidden="true" />
         {control.add_label}
       </Button>
@@ -381,10 +413,11 @@ function List({ scope, control }: { scope: Scope; control: Control }) {
   const { t } = form
   const items = (getAt(holder, control.path) ?? []) as Holder[]
   const write = (next: Holder[], tag?: string) => scope.write(setAt(holder, control.path, next), tag)
+  const focus = useRowFocus()
   const nameOf = (i: number) => (control.item_label ?? "{n}").replace("{n}", String(i + 1))
   const blank = () => structuredClone(((getAt(form.type.defaults, control.path) ?? []) as Holder[])[0] ?? {})
   return (
-    <fieldset className="grid gap-3">
+    <fieldset ref={focus.box} className="grid gap-3">
       <legend className="mb-1 text-sm font-medium">{control.label}</legend>
       {items.map((item, i) => {
         const inner: Scope = {
@@ -396,13 +429,16 @@ function List({ scope, control }: { scope: Scope; control: Control }) {
           at: `${scope.at}${control.path}/${i}`,
         }
         return (
-          <div key={i} role="group" aria-label={nameOf(i)} className="grid gap-2 rounded-lg border bg-muted/40 p-3">
+          <div key={i} data-row role="group" aria-label={nameOf(i)} className="grid gap-2 rounded-lg border bg-muted/40 p-3">
             <div className="flex items-center justify-between">
               <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
                 {nameOf(i)}
               </span>
               {items.length > (control.min ?? 0) ? (
-                <Button variant="ghost" className="size-11" aria-label={t("drafts.wf.form.remove", { item: nameOf(i) })} onClick={() => write(items.filter((_, n) => n !== i))}>
+                <Button variant="ghost" className="size-11" aria-label={t("drafts.wf.form.remove", { item: nameOf(i) })} onClick={() => {
+                  focus.removed(i)
+                  write(items.filter((_, n) => n !== i))
+                }}>
                   <Trash2Icon aria-hidden="true" />
                 </Button>
               ) : null}
@@ -417,7 +453,10 @@ function List({ scope, control }: { scope: Scope; control: Control }) {
           </div>
         )
       })}
-      <Button variant="ghost" className={link} disabled={items.length >= (control.max ?? Infinity)} onClick={() => write([...items, blank()])}>
+      <Button variant="ghost" className={link} disabled={items.length >= (control.max ?? Infinity)} onClick={() => {
+        focus.added(items.length)
+        write([...items, blank()])
+      }}>
         <PlusIcon aria-hidden="true" />
         {control.add_label}
       </Button>

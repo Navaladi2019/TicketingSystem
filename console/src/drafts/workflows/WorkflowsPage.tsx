@@ -121,6 +121,12 @@ export function WorkflowsPage({ client, onOpen, published }: { client: WorkflowC
   const [ask, setAsk] = React.useState<Ask | null>(null)
   const [failed, setFailed] = React.useState(false)
   const safe = React.useRef<HTMLButtonElement>(null)
+  const [toast, setToast] = React.useState(published)
+  React.useEffect(() => {
+    setToast(published)
+    const timer = setTimeout(() => setToast(undefined), 8000)
+    return () => clearTimeout(timer)
+  }, [published])
   const load = React.useCallback(() => {
     Promise.all([client.list(), client.recordTypes(), client.whoami()]).then(
       ([rows, types, me]) => setData({ rows, types, admin: me.admin, zone: me.time_zone }),
@@ -287,10 +293,10 @@ export function WorkflowsPage({ client, onOpen, published }: { client: WorkflowC
           </Table>
         </div>
       )}
-      {published !== undefined ? (
+      {toast !== undefined ? (
         <p role="status" className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-3 text-sm text-background">
           <CheckIcon aria-hidden="true" className="size-4" />
-          {t("drafts.wf.published", { n: published })}
+          {t("drafts.wf.published", { n: toast })}
         </p>
       ) : null}
       <Dialog open={ask !== null} onOpenChange={(open) => !open && setAsk(null)}>

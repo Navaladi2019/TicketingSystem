@@ -13,8 +13,18 @@ import { findStep } from "./model"
 import { stepName } from "./parts"
 import type { Draft } from "./useDraftSaving"
 
+/** A publish that got no answer. It is sent again exactly as it was: the same key with anything else is a 409. */
+export interface Unanswered {
+  etag: string
+  idempotencyKey: string
+  include_already_due: boolean
+  result: CheckResult
+}
+
 type State =
-  | { kind: "checking" | "failed" }
+  | { kind: "checking" }
+  /** `unsaved`: the save before the check failed, so the draft is not safe. */
+  | { kind: "failed"; unsaved?: boolean }
   | { kind: "result"; result: CheckResult; publishing?: boolean }
   | { kind: "unconfirmed"; result: CheckResult; publishing?: boolean }
   | { kind: "published-meanwhile"; error: WorkflowError }
@@ -32,9 +42,16 @@ export interface CheckProps {
   etag(): string | null
   /** A 412: the builder shows who changed the draft. */
   onConflict(error: WorkflowError): void
+  /** A 404: the draft no longer exists. */
+  onGone(): void
+  /** The builder keeps it while this page is closed, until it is answered or a later save shows it never happened. */
+  unanswered: { current: Unanswered | null }
+  /** True while a publish has no answer yet. */
+  onPublishing(publishing: boolean): void
   /** Takes the newer version as the draft's base, so it can be published over it. */
   onRebase(version: number): void
-  onBack(): void
+  /** `problems`, when there is a result, mark the steps. */
+  onBack(problems?: CheckResult["problems"]): void
   onList(): void
   /** "" is the trigger. */
   onGoToStep(key: string, problems: CheckResult["problems"]): void
@@ -43,7 +60,7 @@ export interface CheckProps {
 
 const card = "grid gap-2 rounded-lg border bg-card p-6"
 const notice = {
-  danger: "rounded-lg border border-destructive/40 bg-destructive/10 p-6",
+  danger: "rounded-lg border border-destructive/40 bg-nava-danger-subtle p-6",
   success: "rounded-lg border border-nava-success/40 bg-nava-success-subtle p-6",
   warning: "rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-6",
 }
@@ -60,13 +77,17 @@ export function CheckPage(props: CheckProps) {
   const check = React.useCallback(async () => {
     setState({ kind: "checking" })
     setIncludeDue(false)
-    // After a 412 the builder takes over; any other failed save leaves nothing to check.
-    if (!(await latest.current.flush())) return setState({ kind: "failed" })
+    // After a 412 or a 404 the builder takes over; any other failed save leaves nothing to check.
+    if (!(await latest.current.flush())) return setState({ kind: "failed", unsaved: true })
+    // Until the last publish is answered, there is nothing new to check.
+    const pending = latest.current.unanswered.current
+    if (pending) return setState({ kind: "unconfirmed", result: pending.result })
     try {
       const result = await client.checkDraft(workflowKey)
       attempt.current = crypto.randomUUID()
       setState({ kind: "result", result })
-    } catch {
+    } catch (error) {
+      if (error instanceof WorkflowError && error.status === 404) return latest.current.onGone()
       setState({ kind: "failed" })
     }
   }, [client, workflowKey])
@@ -79,18 +100,28 @@ export function CheckPage(props: CheckProps) {
   const publish = async (result: CheckResult) => {
     const version = result.current_version + 1
     setState((s) => ("result" in s ? { ...s, publishing: true } : s))
+    const sent = props.unanswered.current ?? { etag: props.etag() ?? "", idempotencyKey: attempt.current, include_already_due: includeDue, result }
+    const { result: _, ...request } = sent
+    props.onPublishing(true)
     try {
-      const etag = props.etag()
-      const answer = await client.publishDraft(workflowKey, { etag: etag ?? "", idempotencyKey: attempt.current, include_already_due: includeDue })
+      const answer = await client.publishDraft(workflowKey, request)
+      props.unanswered.current = null
+      props.onPublishing(false)
       props.onPublished(answer.version ?? version)
     } catch (error) {
-      if (error instanceof WorkflowError && error.status === 412) return props.onConflict(error)
+      const status = error instanceof WorkflowError ? error.status : 0
+      // A refusal answers the publish; anything else leaves it open.
+      props.unanswered.current = [404, 409, 412, 422].includes(status) ? null : sent
+      props.onPublishing(false)
+      if (status === 404) return props.onGone()
+      if (error instanceof WorkflowError && status === 412) return props.onConflict(error)
       if (error instanceof WorkflowError && error.code === "version_changed") return setState({ kind: "published-meanwhile", error })
       if (error instanceof WorkflowError && error.status === 422) return setState({ kind: "result", result: { ...result, problems: error.detail.problems ?? [] } })
       setState({ kind: "unconfirmed", result })
     }
   }
 
+  const publishing = "publishing" in state && state.publishing === true
   const result = "result" in state ? state.result : null
   const problems = result?.problems ?? []
   const version = (result?.current_version ?? draft.base_version) + 1
@@ -106,8 +137,9 @@ export function CheckPage(props: CheckProps) {
   const due = result?.date_trigger?.already_due
   const conflictVersion = state.kind === "published-meanwhile" ? (state.error.detail.current_version ?? draft.base_version + 1) : 0
   const publisher = state.kind === "published-meanwhile" ? state.error.detail.published_by?.display_name : undefined
+  const toDraft = () => props.onBack(state.kind === "result" ? problems : undefined)
   const back = (primary: boolean) => (
-    <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : "h-11 bg-card"} onClick={props.onBack}>
+    <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : "h-11 bg-card"} disabled={publishing} onClick={toDraft}>
       {t("drafts.wf.check.back")}
     </Button>
   )
@@ -115,11 +147,11 @@ export function CheckPage(props: CheckProps) {
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4 md:p-8">
       <nav aria-label={t("drafts.wf.builder.breadcrumb")} className="flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" className="min-h-6 text-primary hover:underline" onClick={props.onList}>
+        <button type="button" className="min-h-6 text-primary hover:underline disabled:opacity-50" disabled={publishing} onClick={props.onList}>
           {t("drafts.wf.title")}
         </button>
         <span aria-hidden="true">{">"}</span>
-        <button type="button" className="min-h-6 text-primary hover:underline" onClick={props.onBack}>
+        <button type="button" className="min-h-6 text-primary hover:underline disabled:opacity-50" disabled={publishing} onClick={toDraft}>
           {draft.name}
         </button>
         <span aria-hidden="true">{">"}</span>
@@ -147,8 +179,8 @@ export function CheckPage(props: CheckProps) {
       {state.kind === "failed" ? (
         <div role="alert" className={`${notice.danger} flex flex-wrap items-center justify-between gap-3`}>
           <div>
-            {title(<CircleAlertIcon aria-hidden="true" className="size-5 text-destructive" />, t("drafts.wf.check.failedTitle"))}
-            <p className="text-sm">{t("drafts.wf.check.failedText")}</p>
+            {title(<CircleAlertIcon aria-hidden="true" className="size-5 text-destructive" />, t(state.unsaved ? "drafts.wf.builder.unsavedTitle" : "drafts.wf.check.failedTitle"))}
+            <p className="text-sm">{t(state.unsaved ? "drafts.wf.builder.unsavedText" : "drafts.wf.check.failedText")}</p>
           </div>
           <Button variant="outline" className="h-11 bg-card" onClick={() => void check()}>
             {t("drafts.wf.check.again")}

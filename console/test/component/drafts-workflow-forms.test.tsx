@@ -126,7 +126,7 @@ describe.each([
     await hand.open("cool_off")
     await hand.write(textbox("Wait for"), "5")
     await hand.choose(combo("Wait for, unit"), "minutes")
-    await hand.choose(combo("Next, go to"), "done")
+    await hand.choose(combo("When the time is up, go to"), "done")
     await writes(client, key, timer)
   })
 
@@ -164,14 +164,58 @@ describe.each([
 })
 
 describe("draft: step forms", () => {
-  it("shows a control it does not know as a step it cannot change", async () => {
+  it("shows a control it does not know as a step it cannot change, and says why", async () => {
     const client = createMockWorkflowClient()
     const types = client.stepTypes
     client.stepTypes = async () => (await types()).map((s) => ({ ...s, form: [...s.form, { control: "slider", path: "/x", label: "X" }] }))
     await renderState(fakeApi().api, <BuilderPage client={client} workflowKey="network_incident_escalation" onBack={() => {}} />)
     await page.getByRole("button", { name: /^Wait two days Timer/ }).click()
-    await expect.element(textbox("Name")).toHaveAttribute("readonly")
-    expect(page.getByRole("complementary").getByRole("combobox").elements()).toHaveLength(0)
+    const panel = page.getByRole("complementary")
+    await expect.element(panel.getByText("This step has settings this screen can't show, so it can't be changed here. You can still remove it.")).toBeVisible()
+    await expect.element(panel.getByRole("definition")).toHaveTextContent("Wait two days")
+    expect(panel.element().querySelectorAll("input, select")).toHaveLength(0)
+  })
+
+  it("moves focus to a new row, and after a removal to the row before", async () => {
+    await seed(branch, { by_risk: { cases: [{ op: "eq" }] } })
+    await mouse.open("by_risk")
+    await page.getByRole("button", { name: "Add case" }).click()
+    await expect.element(combo("Field", group("Case 2"))).toHaveFocus()
+    await page.getByRole("button", { name: "Remove Case 2" }).click()
+    await expect.element(combo("Field", group("Case 1"))).toHaveFocus()
+    await combo("Field", group("Case 1")).selectOptions("Risk")
+    await combo("Operator", group("Case 1")).selectOptions("is one of")
+    expect(group("Case 1").getByRole("checkbox").elements()).toHaveLength(3)
+  })
+
+  it("does the same for fields to set, and keeps focus on a chosen field", async () => {
+    await seed(updateRecord, { mark: { set: {} } })
+    await mouse.open("mark")
+    const first = combo("Field", group("Field 1"))
+    await first.click()
+    await first.selectOptions("State")
+    await expect.element(first).toHaveFocus()
+    await page.getByRole("button", { name: "Add field" }).click()
+    await expect.element(combo("Field", group("Field 2"))).toHaveFocus()
+    await page.getByRole("button", { name: "Remove Field 2" }).click()
+    await expect.element(first).toHaveFocus()
+  })
+
+  it("does the same for values, and scrolls a long list of options", async () => {
+    const client = createMockWorkflowClient()
+    const types = client.recordTypes
+    client.recordTypes = async () =>
+      (await types()).map((r) => ({ ...r, fields: [...r.fields, { key: "site", label: "Site", kind: "choice" as const, options: Array.from({ length: 9 }, (_, i) => ({ value: `s${i}`, label: `Site ${i}` })) }] }))
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey="network_incident_escalation" onBack={() => {}} />)
+    await page.getByRole("button", { name: /^Is it a network incident\? Condition/ }).click()
+    await combo("Operator").selectOptions("is one of")
+    await page.getByRole("button", { name: "Add value" }).click()
+    await expect.element(textbox("Value 2")).toHaveFocus()
+    await page.getByRole("button", { name: "Remove value 2" }).click()
+    await expect.element(textbox("Value 1")).toHaveFocus()
+    await combo("Field").selectOptions("Site")
+    const box = page.getByRole("checkbox", { name: "Site 0" }).element().closest("label")!.parentElement!
+    expect([box.clientHeight, getComputedStyle(box).overflowY]).toEqual([320, "auto"])
   })
 
   it("has no accessibility violations", async () => {
@@ -195,6 +239,7 @@ describe("draft: a step with a policy test", () => {
   const rows = () => [...panel().element().querySelectorAll("dl > div")].map((row) => [row.querySelector("dt")!.textContent, ...[...row.querySelectorAll("dd")].map((d) => d.textContent)])
   const toCanvas = () => page.getByText("Canvas", { exact: true }).click()
   const canDrag = (way: string) => document.querySelector(`.react-flow__node[data-id="step:can_edit"] [data-handleid="${way}"]`)!.classList.contains("connectable")
+  const dot = (way: string) => getComputedStyle(document.querySelector(`.react-flow__node[data-id="step:can_edit"] [data-handleid="${way}"]`)!).opacity
   async function remove(step: string) {
     await mouse.open(step)
     await panel().getByRole("button", { name: "Remove step" }).click()
@@ -226,6 +271,7 @@ describe("draft: a step with a policy test", () => {
     await expect.element(page.getByRole("button", { name: "Add a step at the start" })).toBeInTheDocument()
     expect(addButtons("If").elements()).toHaveLength(0)
     expect([canDrag("then"), canDrag("else")]).toEqual([false, false])
+    expect([dot("then"), dot("else")]).toEqual(["0", "0"])
   })
 
   it("is sent back as it was read after another step is changed", async () => {
@@ -256,6 +302,7 @@ describe("draft: a step with a policy test", () => {
       await toCanvas()
       await expect.element(add).toBeInTheDocument()
       expect([canDrag("then"), canDrag("else")]).toEqual([true, false])
+      expect([dot("then"), dot("else")]).toEqual(["1", "0"])
       await add.click()
       await page.getByRole("menuitem", { name: /^End/ }).click()
     } else {

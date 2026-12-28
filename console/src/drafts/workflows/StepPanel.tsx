@@ -55,13 +55,20 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
         <>
           {testsPolicy ? (
             <PolicyTest t={t} body={body} labels={labels} step={step} records={records} />
+          ) : readOnly ? (
+            <>
+              <Locked text={t("drafts.wf.panel.unknownControl")} />
+              <dl className="grid gap-4">
+                <Row term={t("drafts.wf.panel.name")} value={stepName(labels, step.key)} />
+              </dl>
+            </>
           ) : (
             <>
               <label className="grid gap-1 text-sm font-medium">
                 {t("drafts.wf.panel.name")}
-                <input data-step-name={step.key} className={input} maxLength={120} readOnly={readOnly} value={labels[step.key] ?? ""} placeholder={stepName({}, step.key)} onChange={(e) => onName(step.key, e.target.value)} />
+                <input data-step-name={step.key} className={input} maxLength={120} value={labels[step.key] ?? ""} placeholder={stepName({}, step.key)} onChange={(e) => onName(step.key, e.target.value)} />
               </label>
-              {type && !readOnly ? (
+              {type ? (
                 <>
                   <StepForm key={step.key} t={t} body={body} labels={labels} resultLabels={resultLabels} step={step} type={type} fields={fields} types={types} onChange={onChange} onConnect={onConnect} onAdd={onAdd} />
                   {waysOut(step).length > 0 ? <p className="text-xs text-muted-foreground">{t("drafts.wf.panel.loopHint")}</p> : null}
@@ -78,6 +85,26 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
         </>
       ) : null}
     </aside>
+  )
+}
+
+/** Why a step can't be changed here. */
+function Locked({ text }: { text: string }) {
+  return (
+    <p className="flex gap-2 rounded-md bg-muted p-3 text-[13px]">
+      <LockIcon aria-hidden="true" className="size-4 shrink-0" />
+      {text}
+    </p>
+  )
+}
+
+function Row({ term, value, detail }: { term: string; value: string; detail?: string | undefined }) {
+  return (
+    <div className="grid gap-1">
+      <dt className="text-[13px] font-medium text-muted-foreground">{term}</dt>
+      <dd className="text-sm break-words">{value}</dd>
+      {detail ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
+    </div>
   )
 }
 
@@ -101,17 +128,10 @@ function PolicyTest({ t, body, labels, step, records }: { t: DraftTranslate; bod
   ]
   return (
     <>
-      <p className="flex gap-2 rounded-md bg-muted p-3 text-[13px]">
-        <LockIcon aria-hidden="true" className="size-4 shrink-0" />
-        {t("drafts.wf.policy.notice")}
-      </p>
+      <Locked text={t("drafts.wf.policy.notice")} />
       <dl className="grid gap-4">
         {rows.map(([term, value, detail]) => (
-          <div key={term} className="grid gap-1">
-            <dt className="text-[13px] font-medium text-muted-foreground">{term}</dt>
-            <dd className="text-sm break-words">{value}</dd>
-            {detail ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
-          </div>
+          <Row key={term} term={term} value={value} detail={detail} />
         ))}
       </dl>
     </>

@@ -7,6 +7,8 @@ import {
   connect,
   insertStep,
   isLocked,
+  literalNumber,
+  literalText,
   moveStep,
   newHistory,
   outline,
@@ -261,5 +263,17 @@ describe("a read-only step", () => {
     expect(step(added.body, "can_edit").then).toBe(added.key)
     expect(isLocked(added.body, THEN, RULES)).toBe(true)
     expect(connect(open, THEN, "no", RULES)).not.toBeNull()
+  })
+})
+
+describe("typed text that looks like the mark", () => {
+  it("stays text", () => {
+    const typed = "\u0000number:56"
+    for (const held of [literalText(typed), literalNumber(typed)]) {
+      expect(plainText(held)).toBe(typed)
+      const b = empty()
+      b.steps = [{ key: "a", type: "end", value: held }]
+      expect((JSON.parse(writeBody(b)) as WorkflowBody).steps[0]!.value).toBe(typed)
+    }
   })
 })

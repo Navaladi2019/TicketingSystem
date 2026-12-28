@@ -82,9 +82,11 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
           <StepProblem text={problem} clamp />
         </span>
       </button>
-      {ways.map((way, i) => (
-        <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={!isLocked(body, { from: data.key || null, way }, rules)} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className={handle} />
-      ))}
+      {ways.map((way, i) => {
+        // The line still starts here, but a dot would look like something to drag.
+        const locked = isLocked(body, { from: data.key || null, way }, rules)
+        return <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={!locked} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className={locked ? `${handle} opacity-0` : handle} />
+      })}
     </>
   )
 }

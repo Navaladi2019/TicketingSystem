@@ -193,6 +193,7 @@ export function createMockWorkflowClient(opts: MockWorkflowOptions = {}): MockWo
     async saveDraft(key, draft, ifMatch) {
       await wait("saveDraft")
       const r = find(key)
+      if (!r.draft && ifMatch !== null) throw new WorkflowError(404, "not_found")
       if (ifMatch !== (r.draft ? etag(r) : null)) throw changed(r)
       r.draft = structuredClone(draft)
       r.rev++

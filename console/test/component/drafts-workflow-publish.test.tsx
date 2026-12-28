@@ -43,9 +43,9 @@ describe("draft: check", () => {
     ["duplicate_key", { step: "step_4", pointer: "/steps/6/key", code: "duplicate_key" }, "Another step uses the same key. Remove one of them."],
     ["required", { step: "step_1", pointer: "/steps/0/value", code: "required" }, 'Fill in "Value".'],
     ["unknown_field", { step: "step_2", pointer: "/steps/1/set/site", code: "unknown_field" }, 'The field "site" no longer exists. Choose another field.'],
-    ["unknown_entity", { step: "step_1", pointer: "/trigger/entity", code: "unknown_entity" }, "This record type no longer exists."],
-    ["entity_change", { step: "step_1", pointer: "/trigger/entity", code: "entity_change" }, "A published workflow keeps its record type."],
-    ["entity_type_mismatch", { step: "step_1", pointer: "/steps/0/policy", code: "entity_type_mismatch" }, "This rule belongs to another record type."],
+    ["unknown_entity", { step: "step_1", pointer: "/trigger/entity", code: "unknown_entity" }, "This record type no longer exists. Create a new workflow for another record type."],
+    ["entity_change", { step: "step_1", pointer: "/trigger/entity", code: "entity_change" }, "The record type can't change after the first publish. Create a new workflow instead."],
+    ["entity_type_mismatch", { step: "step_1", pointer: "/steps/0/policy", code: "entity_type_mismatch" }, "This step tests an access policy of another record type. Remove the step."],
     ["date_field_required", { step: "step_1", pointer: "/trigger/field", code: "date_field_required" }, "Choose a date field for the start."],
     ["not_available", { step: "step_5", pointer: "/steps/4/result", code: "not_available" }, "This can't be published yet. Remove it and check again."],
     ["key", { step: "step_5", pointer: "/steps/4/key", code: "key" }, "This step's key isn't valid. Remove the step and add it again."],
@@ -81,7 +81,7 @@ describe("draft: check", () => {
     client.checkDraft = async () => answer({ problems: [{ step: null, pointer: "/start", code: "missing_target" }] })
     await open(client)
     await check()
-    await expect.element(text("Choose where the workflow starts.")).toBeVisible()
+    await expect.element(text("Choose the first step.")).toBeVisible()
     expect(await axe()).toEqual([])
   })
 
@@ -189,6 +189,26 @@ describe("draft: saving", () => {
     expect(client.saved(KEY)!.name).toBe("Escalation")
   })
 
+  it("says the last change isn't saved, not that the draft is safe, when the save before the check fails", async () => {
+    const { client } = await open()
+    client.fail("saveDraft", new Error("offline"), 9)
+    await rename("Mine")
+    await check()
+    await expect.element(page.getByRole("heading", { name: "Your last change isn't saved" })).toBeVisible()
+    await expect.element(text("Keep this page open and try again.")).toBeVisible()
+    await expect.element(button("Check again")).toBeVisible()
+    expect(text(/Your draft is safe/).elements()).toHaveLength(0)
+  })
+
+  it.each(["Back to the draft", "Network incident escalation"])("marks the problem steps after “%s”", async (name) => {
+    const client = createMockWorkflowClient()
+    client.checkDraft = async () => answer({ problems: [{ step: "step_4", pointer: "/steps/3", code: "unreachable" }] })
+    await open(client)
+    await check()
+    await button(name).click()
+    await expect.element(page.getByRole("button", { name: /^Escalate to the duty manager Update record No step leads here/ })).toBeInTheDocument()
+  })
+
   it("412 keeps the change on screen, overwrites nothing, and loads their draft when asked", async () => {
     const { client } = await open()
     client.touch(KEY, OMAR)
@@ -211,9 +231,10 @@ describe("draft: saving", () => {
     expect(client.saved("purchase_approval")).toBeDefined()
   })
 
-  it("the list says which version was published", async () => {
+  it("the list says which version was published, for eight seconds", async () => {
     await renderState(fakeApi().api, <WorkflowsPage client={createMockWorkflowClient()} onOpen={() => {}} published={5} />)
     await expect.element(text("Version 5 published.")).toBeVisible()
+    await expect.element(text("Version 5 published."), { timeout: 12000 }).not.toBeInTheDocument()
   })
 })
 
