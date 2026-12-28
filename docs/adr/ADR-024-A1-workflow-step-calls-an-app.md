@@ -17,7 +17,9 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 **Status: ACCEPTED, 2026-12-26**, by the Solution Architect, after the comprehension check. Nothing is built yet. The Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist approved RFC-056 rev 1. Their last points are written in below.
 
-> **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28).** A walk that books the call always saves the `run_app` step, also when the app can't start, and the condition that accepts it is corrected. A1-4, A1-10b, "The fence and the locks", "When the app changes" and CI-W10 are changed below. **Still open:** a repeated walk that takes another branch after booking (TICK-1892).
+> **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28).** A walk that books the call always saves the `run_app` step, also when the app can't start, and the condition that accepts it is corrected. A1-4, A1-10b, "The fence and the locks", "When the app changes" and CI-W10 are changed below.
+
+> **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (PROPOSED 2026-12-28).** A repeated walk returns the step that it saved first, so a booked call always belongs to the branch the run took. A1-4, A1-9, "The fence and the locks" and CI-W10 are changed below.
 
 **What changes:** an administrator can add a step to a workflow (a series of automatic steps for a ticket) that uses an installed app (a small program that a customer adds to our product), for example "Create a Jira issue" (Jira is a tool for tracking work). The workflow waits for the app and goes on by how it ended: done, failed, no answer in time, or "we can't tell whether it happened".
 **Why:** as designed so far, a workflow can only change our own records. An administrator can't say "after approval, create the Jira issue, then wait two days".
@@ -41,7 +43,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 | **A1-1 · one step type, `run_app`** | The step names an app, one of its handlers, inputs, a time limit and its ways out. It never names a connection. The manifest must offer the handler to workflows (`on.workflow`), for the workflow's own record type, and the app must have `records:read`. |
 | **A1-2 · a handler without code** | New runtime `request`: a form in the manifest with one operation, a template for the body, and which parts of the answer go into which record fields. `nava-worker` runs it as the app's account. It has no branches, loops or expressions, so it isn't tenant code (ADR-023 D9) and needs no engine. It takes a lease from a second pool of slots, `form`, with 5 places per tenant (a proposal, not measured). If all are taken, the execution waits; its time limit keeps running. |
 | **A1-3 · the interpreter calls nothing** | It gets a fourth port, `AppCalls`, which only books, reads and closes executions. The app's execution makes the call, through the connector port, as D15 demands. |
-| **A1-4 · booked once** | `NextStep` inserts the execution and its outbox row in the transaction that **moves** the position to this step. `UNIQUE (tenant_id, run_id, step_id)`. If the position is already here and the row is gone, it was purged: the run fails with `app_result_expired`, and nothing is sent. Whether the transaction moves the position is read from the `workflow_ref` row, locked `FOR UPDATE` in that same transaction, before the update *(ADR-024-E2)*. |
+| **A1-4 · booked once** | `NextStep` inserts the execution and its outbox row in the transaction that **moves** the position to this step. `UNIQUE (tenant_id, run_id, step_id)`. If the position is already here and the row is gone, it was purged: the run fails with `app_result_expired`, and nothing is sent. Whether the transaction moves the position is read from the `workflow_ref` row, locked `FOR UPDATE` in that same transaction, before the update *(ADR-024-E2)*. A repeat of a walk that has saved this step gets its answer from the stored execution: that row's signal id and `due_at`, never new ones. If the row is gone, the same holds: `app_result_expired`, and nothing is booked *(ADR-024-E3)*. |
 | **A1-5 · signals wake, rows decide** | Every transaction that closes the execution books a signal. On the signal, or at `due_at`, the interpreter asks the read-only activity `AppWaitState`: `closed`, `due` (time is up), `missing` (purged) or `wait`. Only on the first three does it call `NextStep`, and that walk leaves the step or fails the run. The time limit is 1 minute to 2 days, 24 hours if not set. |
 | **A1-6 · ways out** | The first that applies: `loop_held` fails the run; **`on_unknown`**, if a `once` call was started and no answer was saved (a `keyed` or `repeatable` call without an answer is simply sent again, up to ADR-026's five attempts); the result's own edge or `next`; `on_timeout`; `on_failed`. **Publish refuses a step without `on_unknown`.** Without `on_timeout` or `on_failed`, the run fails there. The worker decides this, not the app. |
 | **A1-7 · no execution outlives its step** | When time is up, `NextStep` closes the execution while it moves the run on. ADR-026 D14 then refuses every further request. |
@@ -56,6 +58,8 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 ### Retry (A1-9)
 
 As ADR-024 D9 says, **Retry** starts a new run at the failed step, once per failed run. So the new run may book its own execution.
+
+**Which step that is** *(ADR-024-E3)*: if the failed walk had already saved a step, Retry starts at that **saved** step, and the table below applies to the saved step's execution. SQL: E3-5 in [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md). A new booking runs the whole check of A1-10b again.
 
 `app_execution.acted` is set before the first record or `kv` write and before the first `keyed` or `repeatable` call other than GET or HEAD, and when a `once` call gets its answer. ▲ **Closing by the worker**, also when time is up, sets it too if an answer is missing; a stop can't, and needn't, because a stopped run can't be retried. A database trigger refuses to set it back.
 
@@ -77,7 +81,7 @@ As ADR-024 D9 says, **Retry** starts a new run at the failed step, once per fail
 - ▲ **A `NextStep` without this step's signal id never leaves a `run_app` step.** The interpreter passes that id, the execution's, only after `AppWaitState` has said to go on. Without it, the walk books, or it returns the directive `app_wait`.
 - **A booking walk always saves the `run_app` step,** and never takes a way out itself *(ADR-024-E2)*. If the app can't start, it stores an execution that is already closed, with its code, and nothing is sent. The leaving walk then takes `on_failed`. A repeat uses the stored execution, even if the app could start by now.
 - **A booking walk that starts at the `run_app` step** is accepted only if there is no saved position, or the saved step is the one it came from (`from_step_id`), or it is this step. A save of any other step is refused. D6's third rule (a repeat of the same walk is accepted if it was scheduled later) doesn't apply to it. D6's exception does: an equal scheduled time with a lower attempt is refused. This holds however the run got here: as its first step, by a retry, or from another step. SQL: E2-3 in [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md).
-- **A walk that starts at a condition and ends at the `run_app` step** keeps D6's rules. If its repeat chooses another step than the one saved, the repeat is accepted, and an execution that was already stored stays open. TICK-1892 decides what must happen then.
+- **A walk that starts at a condition and ends at the `run_app` step** keeps D6's rules for its first save. **A repeat doesn't choose again** *(ADR-024-E3)*: it returns the step that was saved first and writes nothing. `NextStep` looks for that twice, before it reads the ticket and again under the lock on `workflow_ref`. SQL: E3-2 in [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md).
 - **Lock order:** record, the run's `workflow_ref` row, its AI agents' rows, the execution. It binds **every** place that closes such an execution, those in ADR-026 included (its D12, D13, D13a, D14). `NextStep` locks the record first, `FOR SHARE`, if the definition has a step that waits for a change of the record, because a ticket save locks the record and then the run.
 
 ```mermaid
@@ -126,7 +130,7 @@ CI-W1 to CI-W11 are in RFC-056 §9, the API scenarios per operation in §4. ▲ 
 | # | Test |
 |---|---|
 | **CI-W6** | `records:read` is removed from the app while the access rule stays: nothing is sent |
-| **CI-W10** | A booking walk that is scheduled again after a suspension: accepted. A late attempt of it from before the suspension, while the run is still at the step: the position stays, nothing is booked again. **And the five cases (a) to (e) of ADR-024-E2** |
+| **CI-W10** | A booking walk that is scheduled again after a suspension: accepted. A late attempt of it from before the suspension, while the run is still at the step: the position stays, nothing is booked again. **And the five cases (a) to (e) of ADR-024-E2, and (f) to (k) of ADR-024-E3** |
 
 ## Risks and residuals
 

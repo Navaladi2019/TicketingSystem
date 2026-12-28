@@ -1,0 +1,106 @@
+"""RFC-061: how a walk knows it is a repeat, and what each option does. No database. Python 3.
+
+Random runs over a small definition. Each logical walk gets up to 4 attempts. An attempt
+sees either branch (the ticket can change at any time) and is: answered; saved but its
+answer lost; never saved; or held, and lands at any later moment. A repeat is a higher
+attempt of the same activity, or a new activity (after a suspension) with ANY clock.
+Continue-as-new happens after any step but run_app (ADR-024-A1: waiting makes no walks).
+
+Rules:  today    = D6's three rows + E2-3 for a booking walk
+        close    = today, and an accepted repeat that saves another step closes the call left behind
+        separate = today, but the call is booked by a second activity, after the answer has arrived
+        return   = a walk that has saved already returns the saved step and writes nothing
+"""
+import random, sys
+APP = {"S", "S2"}
+DAG = {"P": ["C"], "C": ("S", "T"), "S": ["D"], "T": ["D"], "D": ("S2", "U"), "S2": ["V"], "U": ["V"], "V": []}
+# not publishable: the run can come back to P, so C starts two different walks
+LOOP = dict(DAG, V=["P"])
+COND = {"C", "D"}
+
+class Run:
+    def __init__(s, g, rule, rnd):
+        s.g, s.rule, s.r = g, rule, rnd
+        s.pos = s.walk = None; s.ws = s.wa = 0
+        s.calls = {}                     # step -> open | sent | closed | closed after sending
+        s.bad = dict(live_refused=0, mistaken=0, act_wrong=0, stuck=0)
+        s.path = []; s.held = []
+
+    def decide(s, begin):
+        k = begin
+        while k in COND: k = s.r.choice(s.g[k])
+        return k
+
+    def tick(s):                         # the app may take up an open call at any moment
+        for k, v in s.calls.items():
+            if v == "open" and s.r.random() < .5: s.calls[k] = "sent"
+        for h in s.held[:]:
+            if s.r.random() < .3: s.held.remove(h); s.save(*h, live=False)
+
+    def save(s, frm, begin, dst, sig, clock, att, wid, live):
+        """-> the step the attempt answers with, or None if refused"""
+        came = frm or begin
+        repeat = s.pos is not None and s.pos != came and s.walk == begin
+        if s.rule == "return" and repeat:
+            if live and wid not in s.saved_by: s.bad["mistaken"] += 1
+            return s.pos
+        lower = s.walk == begin and s.ws == clock and s.wa > att
+        if begin in APP and not sig:     # E2-3
+            ok = dst == begin and (s.pos is None or (s.pos in (frm, begin) and not lower))
+        else:                            # D6
+            ok = s.pos is None or (s.pos == came and not lower) or (s.walk == begin and (s.ws, s.wa) <= (clock, att))
+        if not ok: return None
+        old, s.pos, s.walk, s.ws, s.wa = s.pos, dst, begin, clock, att
+        s.saved_by.add(wid)
+        if old != dst:
+            if s.rule == "close" and repeat and s.calls.get(old) in ("open", "sent"):
+                s.calls[old] = "closed" if s.calls[old] == "open" else "closed after sending"
+            if dst in APP and s.rule != "separate": s.calls.setdefault(dst, "open")
+        return dst
+
+    def go(s, start, limit):
+        s.saved_by = set(); frm, begin, sig, wid = None, start, False, 0
+        while wid < limit:
+            wid += 1; clock, att, ans = s.r.random(), 0, None
+            for n in range(4):
+                att += 1
+                if s.r.random() < .3: clock, att = s.r.random(), 1      # scheduled again
+                a = (frm, begin, begin if begin in APP and not sig else s.decide(s.g[begin][0]) if sig else s.decide(begin), sig, clock, att, wid)
+                what = "answered" if n == 3 else s.r.choice(["answered", "lost", "dead", "held"])
+                if what == "held": s.held.append(a)
+                elif what != "dead":
+                    got = s.save(*a, live=True)
+                    if got is None and what == "answered":
+                        # refused: a live walk tries on; ten refusals fail the run
+                        s.bad["live_refused"] += 1; return s
+                    if what == "answered": ans = got
+                s.tick()
+                if ans: break
+            s.path.append(ans)
+            if s.rule == "separate" and ans in APP and s.pos == ans: s.calls.setdefault(ans, "open")
+            s.tick()
+            if ans in APP:
+                if s.calls.get(ans, "").startswith("closed"): s.bad["stuck"] += 1   # the app will never run for a run that waits here
+                frm, begin, sig = ans, ans, True; continue
+            if s.r.random() < .3: frm, begin, sig = None, ans, False; continue      # continue-as-new
+            if not s.g[ans]: break
+            frm, begin, sig = ans, s.g[ans][0], False
+        for h in s.held: s.save(*h, live=False)
+        return s
+
+def trial(g, rule, n, seed):
+    tot = dict(runs=n, live_refused=0, mistaken=0, act_wrong=0, stuck=0)
+    for i in range(n):
+        r = Run(g, rule, random.Random(seed * 10**7 + i)).go(random.Random(i).choice(["P", "C", "S"]), 14)
+        for k in ("live_refused", "mistaken", "stuck"): tot[k] += r.bad[k] > 0
+        if not r.bad["live_refused"]:
+            # "closed after sending": the outside system has the request and can't give it back
+            tot["act_wrong"] += any(k not in r.path and v != "closed" for k, v in r.calls.items())
+    return tot
+
+n = int(sys.argv[1]) if len(sys.argv) > 1 else 100000
+H = ("rule", "runs", "live walk refused", "first save mistaken for a repeat", "app acts/may act on a branch not taken", "run waits on a call we closed")
+print("Definition without loops (all that publish accepts)"); print(" | ".join(H))
+for rule in ("today", "close", "separate", "return"): t = trial(DAG, rule, n, 1); print(rule, *t.values(), sep=" | ")
+print("\nWith a loop back to P (publish refuses it)")
+t = trial(LOOP, "return", n, 1); print("return", *t.values(), sep=" | ")

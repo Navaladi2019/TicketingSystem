@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 erratum E3 explained: a repeated decision keeps its first answer</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-024-E3 · issue TICK-1892 · corrects ADR-024, ADR-024-A1 and ADR-024-E2 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>A repeated decision keeps its first answer</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow (a series of automatic steps on a support ticket) and the apps it calls (small programs that customers add to our product) must always follow the same path.</dd>
+<dt>Today</dt><dd>When a workflow reaches a fork, it looks at the ticket, picks a path and stores the choice. If the next step calls an app, that call is stored at the same moment. Sometimes the answer gets lost on its way back, for example because a connection breaks. Then the work is tried again. As designed, the second try looks at the ticket afresh. If somebody has edited the ticket meanwhile, it can pick the other path. The app would still act for the first one, for example by creating an order that nobody decided on. We found this on paper and then reproduced it. Steps that call an app aren't built yet, so no customer is affected.</dd>
+<dt>What's new</dt><dd>The second try first checks whether this decision is already stored. If it is, it returns the stored answer and changes nothing. What we already store is enough to tell, so there is nothing new to save.</dd>
+<dt>Who is affected</dt><dd>No user sees a change now. Customers who later use apps in their workflows are protected from wrong or double actions. The engineers who build this step get the rule before they start.</dd>
+<dt>Risks</dt><dd>The first choice stands even if the ticket has changed since. That is what would have happened if the answer hadn't been lost. If the ticket is deleted in that short time, the workflow now goes on, where until now it would have stopped. An app that hasn't started can't read the deleted ticket and is refused. One that has already started may still act.</dd>
+<dt>How we'll know it worked</dt><dd>In an experiment that loses an answer and edits the ticket, the workflow and the app disagreed before the change and agree with it. The same test comes with the real code, and must fail when the new check is taken out.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before, the second try could take path B while the app acts for path A. Now it returns path A." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">As designed until now</text><rect x="10" y="32" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="90.0" y="55" text-anchor="middle" font-weight="700">First try</text><text x="90.0" y="73" text-anchor="middle">stores path A</text><line x1="170" y1="59" x2="198" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="198" y="32" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="278.0" y="55" text-anchor="middle" font-weight="700">App is asked</text><text x="278.0" y="73" text-anchor="middle">to act for path A</text><line x1="358" y1="59" x2="386" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="386" y="32" width="160" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="466.0" y="55" text-anchor="middle" font-weight="700">Answer is lost</text><text x="466.0" y="73" text-anchor="middle">ticket is edited</text><line x1="546" y1="59" x2="574" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="574" y="32" width="176" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="662.0" y="55" text-anchor="middle" font-weight="700">Second try: path B</text><text x="662.0" y="73" text-anchor="middle">the app still acts for A</text><text x="10" y="125" font-weight="700">With this correction</text><rect x="10" y="137" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="90.0" y="160" text-anchor="middle" font-weight="700">First try</text><text x="90.0" y="178" text-anchor="middle">stores path A</text><line x1="170" y1="164" x2="198" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="198" y="137" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="278.0" y="160" text-anchor="middle" font-weight="700">App is asked</text><text x="278.0" y="178" text-anchor="middle">to act for path A</text><line x1="358" y1="164" x2="386" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="386" y="137" width="160" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="466.0" y="160" text-anchor="middle" font-weight="700">Answer is lost</text><text x="466.0" y="178" text-anchor="middle">ticket is edited</text><line x1="546" y1="164" x2="574" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="574" y="137" width="176" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="662.0" y="160" text-anchor="middle" font-weight="700">Second try: path A</text><text x="662.0" y="178" text-anchor="middle">workflow and app agree</text></svg><figcaption>Path A and path B are the two ways out of a fork. If there is an app on both paths, both would be called today.</figcaption></figure>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Return the stored answer</strong></td><td><span class="good">Chosen.</span> Nothing new is stored, and the clock of a computer doesn't matter.</td></tr>
+<tr><td>Cancel the app's call when the second try picks another path</td><td><span class="bad">Rejected.</span> Too late if the app has already acted: a request that was sent can't be taken back.</td></tr>
+<tr><td>Call the app in a separate step, once the answer has arrived</td><td><span class="bad">Rejected, second choice.</span> It solves this problem, but adds work to every app step, and two other faults that stop healthy workflows would stay.</td></tr>
+<tr><td>Stop the workflow if the second try disagrees</td><td><span class="bad">Rejected.</span> An edit at the wrong moment would stop a healthy workflow.</td></tr>
+<tr><td>Give every decision a number of its own</td><td><span class="bad">Rejected for now.</span> More to store and send. We would need it only if workflows could run in circles, which we don't allow.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 760 95" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before deciding, a try checks whether this decision is stored already" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="200" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="110.0" y="43" text-anchor="middle" font-weight="700">Try begins</text><text x="110.0" y="61" text-anchor="middle">customer not paused</text><line x1="210" y1="47" x2="238" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="238" y="20" width="230" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="353.0" y="43" text-anchor="middle" font-weight="700">Is this decision stored?</text><text x="353.0" y="61" text-anchor="middle">checked again while saving</text><line x1="468" y1="47" x2="496" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="496" y="20" width="254" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="623.0" y="43" text-anchor="middle" font-weight="700">Yes: return the stored answer</text><text x="623.0" y="61" text-anchor="middle">No: read the ticket, decide, store</text></svg><figcaption>The second check matters when two tries run at the same moment: one stores its answer, the other returns it.</figcaption></figure>
+<ul>
+<li><strong>The first stored answer stands.</strong> A repeat changes nothing.</li>
+<li><strong>For a step that calls an app,</strong> the answer comes from the stored call, with its original deadline. If that stored call has been deleted because it is too old, the workflow fails with a clear reason, and the app isn't called again.</li>
+<li><strong>A paused customer stays paused.</strong> That is checked first, and so is which customer the work belongs to.</li>
+<li><strong>The planned Retry button</strong> starts a failed workflow at the step that was stored last. Otherwise it could go back to the fork and call the app a second time.</li>
+</ul>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. The change ships with the first version of the app step (TICK-1843), and the part about Retry with TICK-1844. The task that stores the steps now (TICK-1589) carries on unchanged.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td><strong>If the ticket is deleted before the second try, the workflow goes on and the app's call stays open.</strong> Until now the workflow would have failed, and a call that hadn't been sent would have been cancelled.</td><td>An app acts for a deleted ticket</td></tr>
+<tr><td>After a long pause, a workflow can go on with a choice from before it</td><td>A customer reports it</td></tr>
+<tr><td>The check works only while workflows can't run in circles. Our program refuses such workflows in two places</td><td>Anyone proposes to allow it</td></tr>
+<tr><td><strong>A gap that was there before:</strong> we check what an app may know when its call is stored, but not again when it starts. If an administrator hides a field from the app in between, a choice based on that field is still sent</td><td>TICK-1844, which is to close this gap, starts</td></tr>
+</tbody></table>
+<p><strong>It also removes a risk that we had accepted:</strong> a computer clock that is set back could stop a healthy workflow (E2-R1 in <a href="ADR-024-E2-explained.html">ADR-024-E2</a>). That risk ends when TICK-1843 ships.</p>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>Experiment</th><th>Result</th></tr></thead><tbody>
+<tr><td>11 situations with our real workflow program and a real database (PostgreSQL 16.10). Only the app's call was a stand-in</td><td><span class="bad">Without the change, 6 went wrong.</span> <span class="good">With a trial version of it, none.</span></td></tr>
+<tr><td>Two tries at the same moment that saw different paths, 50 times</td><td><span class="good">One stored its answer, the other returned it.</span> An earlier run of this test ended without a message; we don't know why yet, and the real code must explain it.</td></tr>
+<tr><td>100,000 random workflow runs in a small model</td><td><span class="good">No first decision was taken for a repeat.</span></td></tr>
+<tr><td>A paused customer, tested by our security reviewer</td><td><span class="good">The second try was held,</span> as before.</td></tr>
+</tbody></table>
+<p>Not tried yet: the real app step and the Retry button, because neither is built, and how much time the extra check takes. Tests for the first two, and a test that the check adds only one read, come with the code.</p>
+</main></body></html>
