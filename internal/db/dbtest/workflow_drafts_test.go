@@ -24,16 +24,17 @@ import (
 // index, and record_write_keys.way_out with the no_write action.
 
 const (
-	draftsMigration    = "20261228100000_workflow_drafts.sql"
-	onOffMigration     = "20261228100100_workflow_definitions_enabled.sql"
-	draftsBefore       = 20261228095959 // just before the first
-	openRunsIndex      = "workflow_ref_open"
-	maxDraftBody       = 1 << 20
-	maxLayout          = 256 << 10
-	maxLabels          = 64 << 10
-	retryRun           = "0e000000-0000-4000-8000-0000000018a1"
-	retryStep          = "0e000000-0000-4000-8000-0000000018a2"
-	draftUpdateColumns = "base_version,body,labels,layout,name,result_labels,updated_at,updated_by,version"
+	draftsMigration     = "20261228100000_workflow_drafts.sql"
+	onOffMigration      = "20261228100100_workflow_definitions_enabled.sql"
+	draftsBefore        = 20261228095959 // just before the first
+	retryColumnsVersion = 20261228100300
+	openRunsIndex       = "workflow_ref_open"
+	maxDraftBody        = 1 << 20
+	maxLayout           = 256 << 10
+	maxLabels           = 64 << 10
+	retryRun            = "0e000000-0000-4000-8000-0000000018a1"
+	retryStep           = "0e000000-0000-4000-8000-0000000018a2"
+	draftUpdateColumns  = "base_version,body,labels,layout,name,result_labels,updated_at,updated_by,version"
 
 	// insertDraft: tenant $1, key $2, body $3, created and updated by $4.
 	insertDraft = `INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by)
@@ -540,6 +541,36 @@ func draftsRollback(t *testing.T, m *grants.Manifest) *goose.Provider {
 	return p
 }
 
+// retryIndexState: "true true" when workflow_ref_retry_of exists, unique and valid.
+const retryIndexState = "SELECT coalesce((SELECT concat_ws(' ', indisunique::text, indisvalid::text) FROM pg_index WHERE indexrelid = to_regclass('workflow_ref_retry_of')), 'missing')"
+
+// A retry written after the index's file is undone is still refused, by the
+// file that drops the columns.
+func TestTICK1882DownRefusesLateRetry(t *testing.T) {
+	m := freshCluster(t)
+	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	super := superNava(t)
+	seedTenants(t, super, []string{tenantA, tenantB}, nil)
+	seedPipeline(t, super, tenantA, tenantB)
+	p := draftsRollback(t, m)
+	if _, err := p.DownTo(t.Context(), retryColumnsVersion); err != nil {
+		t.Fatalf("down to the retry columns: %v", err)
+	}
+	if got := queryString(t, super, retryIndexState); got != "missing" {
+		t.Fatalf("control: workflow_ref_retry_of is %q, want missing", got)
+	}
+	exec(t, super, insertRetry, tenantB, retryRun, retryRun, retryStep)
+	_, err := p.DownTo(t.Context(), draftsBefore)
+	if sqlState(err) != "55006" || !strings.Contains(err.Error(), "workflow_ref has retries") {
+		t.Fatalf("down: %v, want refused with 55006, naming the retries", err)
+	}
+	if got := queryString(t, super, "SELECT count(*)::text FROM workflow_ref WHERE start_step_id IS NOT NULL"); got != "1" {
+		t.Errorf("after the refused down: %s retries, want 1", got)
+	}
+}
+
 // Down refuses while a row exists that the older schema cannot hold, keeps
 // that row, and drops layouts, names, labels and the way_out of a saved change
 // without asking.
@@ -565,8 +596,8 @@ func TestTICK1882DownRefuses(t *testing.T) {
 	p := draftsRollback(t, m)
 	// In the order the migrations are undone.
 	for _, c := range []struct{ table, reason, find, clear string }{
-		{"record_write_keys", "no_write", "SELECT count(*)::text FROM record_write_keys WHERE action = 'no_write'", "DELETE FROM record_write_keys WHERE action = 'no_write'"},
 		{"workflow_ref", "retries", "SELECT count(*)::text FROM workflow_ref WHERE retry_of IS NOT NULL", "DELETE FROM workflow_ref WHERE retry_of IS NOT NULL"},
+		{"record_write_keys", "no_write", "SELECT count(*)::text FROM record_write_keys WHERE action = 'no_write'", "DELETE FROM record_write_keys WHERE action = 'no_write'"},
 		{"workflow_definitions", "switched off", "SELECT count(*)::text FROM workflow_definitions WHERE NOT enabled", ""},
 		{"workflow_drafts", "drafts", "SELECT count(*)::text FROM workflow_drafts", "DELETE FROM workflow_drafts"},
 	} {
@@ -579,6 +610,11 @@ func TestTICK1882DownRefuses(t *testing.T) {
 		}
 		if got := queryString(t, super, "SELECT relforcerowsecurity::text FROM pg_class WHERE oid = $1::regclass", c.table); got != "true" {
 			t.Errorf("the refused down left %s without forced row security", c.table)
+		}
+		if c.reason == "retries" {
+			if got := queryString(t, super, retryIndexState); got != "true true" {
+				t.Errorf("after the refused down workflow_ref_retry_of is unique, valid = %q, want true true", got)
+			}
 		}
 		if c.clear == "" {
 			exec(t, super, switchWorkflow, tenantB, true, false)
