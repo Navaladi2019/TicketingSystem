@@ -433,6 +433,13 @@ stories:
     evidence:
       - docs/acceptance/S33/README.md
       - docs/acceptance/S33/fresh-stack-run.txt
+  - id: S36
+    issue: TICK-1329
+    title: Running workflows number their signals and save their position
+    status: in-progress
+    evidence:
+      - docs/acceptance/S36/README.md
+      - docs/acceptance/S36/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"

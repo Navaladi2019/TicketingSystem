@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2]
-stories: [S63, S68, S75, S70]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021]
+stories: [S36, S63, S68, S75, S70]
 packages: [internal/db/catalog]
 ---
 
@@ -44,6 +44,14 @@ S70 adds three pinned policies on `principals`, `principals_external_select`,
 refuse an outside user as a member. Seven of its policies cross tenants:
 `portal_address_lookup`, which shows `nava_portal` the live hosts, and six for
 `nava_purge` on expired sign-in rows
+([list](../security/04-database.md#enforcement-point)).
+
+S36 (story branch, PRs #1518 and #1540) adds `workflow_ref_update_app`, the
+plain tenant predicate for `nava_app`, and changes three pinned `nava_purge`
+policies. `outbox_purge` and `outbox_purge_select` now keep a signal until its
+run took it or closed. `workflow_ref_purge_select` is now `USING (true)`,
+because those two must look the run up; `workflow_ref_purge` still limits
+deletes to runs closed more than 30 days ago
 ([list](../security/04-database.md#enforcement-point)).
 
 The `audit_log` policies are built when the migrator runs, from

@@ -556,6 +556,8 @@
             label: "Time to the first workflow-routed record (X1a)"
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
+          - page: stories/s36.md
+            label: "Workflows save their position (in progress)"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
