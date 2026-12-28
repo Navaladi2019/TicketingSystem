@@ -4,7 +4,7 @@ id: PLAN-007-A3
 title: Implementing ADR-007-A3 (staff can no longer create a program's sign-in that reads a customer's tickets)
 adr: "[[ADR-007-A3-operators-create-no-ticket-sign-in]] (ACCEPTED 2026-12-27, TICK-1835; PR #1524, `main` at `2b58b279`); RFC-058 §13 lists the files"
 issue: TICK-1897
-status: PROPOSED (2026-12-28; waits for the Solution Architect's PLAN VERDICT on TICK-1897; C1 and C2 are answered)
+status: APPROVED (2026-12-28, PLAN VERDICT by the Solution Architect on TICK-1897, corrections folded in)
 date: 2026-12-28
 owner: Technical Lead
 ---
