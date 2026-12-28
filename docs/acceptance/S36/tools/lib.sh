@@ -59,6 +59,16 @@ save_three() {
 run_of() { psql_su "SELECT outbox_id FROM workflow_ref WHERE tenant_id = '$1' AND record_id = '$2' AND kind = 'nava.interpreter'"; } # <tenant> <record>
 wait_waiting() { wait_for 90 "SELECT record_changed_signal_id IS NOT NULL FROM workflow_ref WHERE outbox_id = '$1'" || die "run $1 does not wait on record_changed after 90 s"; }
 wait_closed() { wait_for 90 "SELECT closed_at IS NOT NULL FROM workflow_ref WHERE outbox_id = '$1'" || fail "run $1 did not close within 90 s"; }
+# position <run>: "<key of the step it is on> <number of the last signal it took>"
+position() {
+	psql_su "SELECT s.key || ' ' || w.signal_taken_seq FROM workflow_ref w
+		JOIN workflow_definition_versions v ON v.tenant_id = w.tenant_id AND v.id = w.definition_version_id, jsonb_each_text(v.step_ids) s
+		WHERE w.outbox_id = '$1' AND s.value = w.step_id::text"
+}
+wait_step_is() { # <run> <step key>: eq or fail reports it afterwards
+	wait_for 90 "SELECT EXISTS (SELECT 1 FROM workflow_ref w JOIN workflow_definition_versions v ON v.tenant_id = w.tenant_id AND v.id = w.definition_version_id
+		WHERE w.outbox_id = '$1' AND w.step_id = (v.step_ids->>'$2')::uuid)" || fail "run $1 did not reach the step $2 within 90 s"
+}
 signals() { psql_su "SELECT count(*) FROM outbox WHERE target_key = 'nava.interpreter:$1' AND kind = '$SIGNAL'"; } # <run>
 undelivered() { psql_su "SELECT count(*) FROM outbox WHERE (id = '$1' OR target_key = 'nava.interpreter:$1') AND (dead_at IS NOT NULL OR dispatched_at IS NULL)"; } # <run>
 relay() { # <stop|start>

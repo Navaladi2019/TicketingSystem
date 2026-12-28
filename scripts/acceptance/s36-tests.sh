@@ -5,9 +5,10 @@
 #   ADR-021 CI-16                a number is never repeated
 #   ADR-024 CI-5                 a failed run closes with its step and code
 #   ADR-024 CI-6                 every recorded history replays
+#   ADR-024 CI-11                a late attempt can't move a saved position back
 #   ADR-024 CI-13, write half    a closed run writes nothing
-# Still to come with TICK-1589: ADR-024 CI-11 and ADR-021 CI-13, purge half.
-# The script fails once that task's migration is here and they are not listed.
+#   ADR-021 CI-13, purge half    purge keeps a signal until its run has taken it
+#   Position                     what a run saves about where it is (TICK-1589)
 #
 #   sh scripts/acceptance/s36-tests.sh          every test (Docker, two throwaway PostgreSQL in turn)
 #   sh scripts/acceptance/s36-tests.sh unit     only those that need no Docker
@@ -31,6 +32,13 @@ check() { # <unit|integration> <what> <package> <tests, space separated>
 check unit ADR-024/CI-5 ./internal/workerguard TestCloseCodesAreFixed TestFailureCode TestCloseInputPassesTheGuardOnlyAsUUIDs
 check unit ADR-024/CI-5 ./internal/workflow/interp TestRefusedApplyStepClosesTheRun TestFailedNextStepClosesTheRun TestBadInputClosesTheRun TestBadDirectiveClosesTheRunAtItsStep TestTimedOutStepClosesTheRunAsTimeout TestRunThatFailsWhileSuspendedStillCloses TestRunFailsWithItsOwnErrorWhenTheCloseFailsToo TestFailedCloseAtTheEndIsNotAFailedRun TestCancelledHoldCloses TestContinueAsNewDoesNotClose
 check unit ADR-024/CI-6 ./internal/workflow/interp TestReplayRecordedHistories TestReplayAcceptanceHistories TestReplayCatchesNonDeterminism TestFailedHistoriesNeedTheirGetVersion
+check unit Position ./internal/workflow/interp TestExitIDs TestNextStepIsToldWhatTheRunLeftAndTook TestACarriedDeliveryCountsWhenItIsTaken TestNextStepSavesThePosition
+check integration ADR-024/CI-11 ./internal/workerguard TestCI11_FenceCases TestPosition_ClosedRun
+check integration ADR-024/CI-11 ./internal/records/pipeline TestCI11_LateAttemptCannotMoveThePositionBack TestCI11_ARunWhoseSavesAreRefusedFailsWithItsOwnCode
+check integration ADR-021/CI-13 ./internal/db/dbtest TestCI13_PurgeKeepsASignalUntilItIsTaken TestTICK1589PurgeNeverLeavesASignalWithoutItsRun TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes
+check integration Position ./internal/records/pipeline TestPosition_AfterEachStep TestPosition_CountsEverySignalTaken TestCI12_ContinueAsNewKeepsThePosition
+check integration Position ./internal/workerguard TestPosition_WaitEnd TestPosition_SignalTaken TestPosition_ClearedAfterARollback TestPosition_DefinitionOfARunFromBefore TestPosition_IsTenantScoped
+check integration Position ./internal/db/dbtest TestTICK1589PositionUpDownUp TestTICK1589StopBetweenTheMigrationsFailsTheCheck
 check integration ADR-012/CI-17 ./internal/outbox TestCI17_StartIsZeroAndSignalsFollowTheCounter TestCI17_RefOnlyProducerLeavesTheRecordAlone TestCI17_ConcurrentProducersNeverShareANumber TestCI17_LockOrderDoesNotDeadlock TestCI17_RunClosedWhileWaitingIsNotSignalled TestCI17_SignalNumbersAreTheTenantsOwn
 check integration ADR-012/CI-17 ./internal/relay TestCI17_SaveAndDirectSignalsAreFIFO TestCI17_SignalRightAfterStartIsNotDead TestCI17_SeededRunKeepsItsPendingSignalFirst TestCI17_OldServiceBetweenTwoNewSaves
 check integration ADR-012/CI-17 ./internal/db/dbtest TestTICK1345SeedUpDownUp TestTICK1345SignalSeqGrants
@@ -39,15 +47,6 @@ check integration ADR-021/CI-16 ./internal/db/dbtest TestTICK1345RepeatedNumberI
 check integration ADR-024/CI-5 ./internal/workerguard TestCloseWritesTheOutcome TestFirstCloseWins TestCloseReachesOnlyItsOwnTenantsRow TestSuspendedTenantsRunCloses TestCloseIsRetriedAfterADatabaseError
 check integration ADR-024/CI-5 ./internal/db/dbtest TestTICK1676OutcomeUpDownUp TestTICK1676OutcomeChecks
 check integration ADR-024/CI-13 ./internal/records/pipeline TestApplyStepWritesNothingOnceItsRunIsClosed TestCloseWaitsForAWriteThatCameFirst TestSavedStepRepeatsAfterItsRunClosed TestApplyStepDoesNotTakeAnotherTenantsRunForItsOwn
-
-if grep -lq signal_taken_seq db/migrations/*.sql; then
-	for want in ADR-024/CI-11 ADR-021/CI-13; do
-		cat "$tmp/unit" "$tmp/integration" | grep -q "^$want " ||
-			{ echo "FAIL $want: TICK-1589 is on this branch, but its tests are not listed in this script"; bad=1; }
-	done
-else
-	echo "TODO ADR-024/CI-11, ADR-021/CI-13 (purge half): with TICK-1589"
-fi
 
 names() { cut -d' ' -f3 "$1" | sort -u | paste -sd'|' -; }
 report() { # <kind> <go test's exit status>

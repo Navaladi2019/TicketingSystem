@@ -1,25 +1,27 @@
 #!/bin/sh
-# S36 acceptance kit (TICK-1346, ADR-012 D11, ADR-021, ADR-024 D7): running workflows number their
-# signals, and a failed one says so. See docs/acceptance/S36/README.md. Walks the story's checks:
+# S36 acceptance kit (TICK-1346, ADR-012 D11, ADR-021, ADR-024 D6, D7): running workflows number their
+# signals and save their position, and a failed one says so. See docs/acceptance/S36/README.md. Walks the story's checks:
 #   1  three quick saves wake the waiting workflow three times, in the order of the saves
 #   2  a signal enqueued right after the start is delivered after it
 #   3  a run from before the migration gets its pending signal first, then the new ones
 #   4  a save answers as before S36: same members, version up by one
+#   5  while a workflow waits, its row shows its step, the end of the wait and its version; after the
+#      next wake-up, the new step and the number of the signal it took
+#   6  purge keeps a signal sent 8 days ago until its workflow has taken it
 #   7  a workflow that writes a refused value closes as failed, with its step and reason
 # and tenant B, whose own workflow waits meanwhile, is woken by none of it.
-# Checks 5 and 6 (the saved position, and purge) come with TICK-1589; once its migration is on the
-# stack, this script fails until they are here.
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh):
 #   sh scripts/acceptance/s36.sh
-# It starts temporal-ui, and stops nava-relay for a few seconds in checks 2 and 3.
+# It starts temporal-ui, stops nava-relay for a few seconds in checks 2 and 3 and nava-worker in check
+# 6, and restarts nava-purge.
 # Exit 0 only when every check passes; 2 when a setup step fails. New names each run: it can run twice.
 set -eu
 cd "$(dirname "$0")/../.."
 . docs/acceptance/S36/tools/lib.sh
 finish() {
 	st=$?
-	dc start nava-relay >/dev/null 2>&1 || echo "s36: nava-relay was not started again" >&2
+	dc start nava-relay nava-worker >/dev/null 2>&1 || echo "s36: nava-relay or nava-worker was not started again" >&2
 	rm -rf "$tmp"
 	exit "$st"
 }
@@ -97,6 +99,42 @@ for flow in none waits; do
 	eq "check 4: its ETag" "$(sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$tmp/headers" | tr -d '\r')" 'W/"2"'
 done
 
+echo "== check 5: the saved position"
+sign_in
+INC5=$(incident "$ADMIN" waits)
+R5=$(run_of "$A" "$INC5")
+wait_waiting "$R5"
+eq "check 5: while it waits: step, number of the signal taken" "$(position "$R5")" "wait1 0"
+eq "check 5: the wait ends a day after it began" "$(psql_su "SELECT wait_until > now() + interval '1 day' - interval '5 minutes' AND wait_until <= now() + interval '1 day' FROM workflow_ref WHERE outbox_id = '$R5'")" t
+eq "check 5: its definition and version are the published ones" "$(psql_su "SELECT w.definition_version_id = v.id AND w.definition_id = v.definition_id FROM workflow_ref w, workflow_definition_versions v JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
+	WHERE w.outbox_id = '$R5' AND v.tenant_id = '$A' AND d.key = 's36_waits_$RUN'")" t
+END1=$(psql_su "SELECT wait_until FROM workflow_ref WHERE outbox_id = '$R5'")
+eq "check 5: the save that wakes it" "$(save "$ADMIN" "$INC5" 1 one)" 200
+SEQ5=$(psql_su "SELECT target_seq FROM outbox WHERE target_key = 'nava.interpreter:$R5' AND kind = '$SIGNAL'")
+wait_step_is "$R5" wait2
+eq "check 5: after the wake-up: the new step, the number of the signal it took" "$(position "$R5")" "wait2 $SEQ5"
+eq "check 5: and a new end of the wait" "$(psql_su "SELECT wait_until > '$END1' FROM workflow_ref WHERE outbox_id = '$R5'")" t
+
+echo "== check 6: purge keeps a signal until it is taken"
+sign_in
+INC6=$(incident "$ADMIN" waits)
+R6=$(run_of "$A" "$INC6")
+wait_waiting "$R6"
+dc stop nava-worker >/dev/null 2>&1 || die "could not stop nava-worker"
+eq "check 6: a save while no worker runs" "$(save "$ADMIN" "$INC6" 1 one)" 200
+S6=$(psql_su "SELECT id FROM outbox WHERE target_key = 'nava.interpreter:$R6' AND kind = '$SIGNAL'")
+wait_for 60 "SELECT dispatched_at IS NOT NULL FROM outbox WHERE id = '$S6'" || fail "check 6: the signal was not sent within 60 s"
+# The start of check 1's finished run gets the same age. Purge must delete it, which shows that purge ran.
+psql_su "UPDATE outbox SET created_at = created_at - interval '8 days', dispatched_at = dispatched_at - interval '8 days' WHERE id IN ('$S6', '$R1')"
+dc restart nava-purge >/dev/null 2>&1 || die "could not restart nava-purge"
+wait_for 60 "SELECT NOT EXISTS (SELECT 1 FROM outbox WHERE id = '$R1')" || fail "check 6: purge did not delete another sent row of the same age within 60 s"
+eq "check 6: sent 8 days ago and not taken: still there after a purge run (signal|taken)" "$(psql_su "SELECT count(*) || '|' || (SELECT signal_taken_seq FROM workflow_ref WHERE outbox_id = '$R6') FROM outbox WHERE id = '$S6'")" "1|0"
+dc start nava-worker >/dev/null 2>&1 || die "could not start nava-worker"
+wait_step_is "$R6" wait2
+dc restart nava-purge >/dev/null 2>&1 || die "could not restart nava-purge"
+wait_for 60 "SELECT NOT EXISTS (SELECT 1 FROM outbox WHERE id = '$S6')" || true
+eq "check 6: once taken, purge deletes it, while the workflow goes on waiting (signal|open)" "$(psql_su "SELECT (SELECT count(*) FROM outbox WHERE id = '$S6') || '|' || (closed_at IS NULL) FROM workflow_ref WHERE outbox_id = '$R6'")" "0|true"
+
 echo "== check 7: a workflow that fails"
 sign_in
 INC7=$(incident "$ADMIN" fails)
@@ -114,13 +152,9 @@ eq "check 7: it writes no signal for the failed run" "$(signals "$R7")" 1
 
 echo "== tenant B"
 eq "tenant B: its waiting run has its own start and nothing else (rows|counter|open)" "$(psql_su "SELECT (SELECT string_agg(kind || ':' || target_seq, ' ' ORDER BY target_seq) FROM outbox WHERE target_key = 'nava.interpreter:$RUN_B') || '|' || signal_seq || '|' || (closed_at IS NULL) FROM workflow_ref WHERE outbox_id = '$RUN_B'")" "nava.interpreter:0|0|true"
+eq "tenant B: its position did not move (step, signal taken)" "$(position "$RUN_B")" "wait1 0"
 eq "tenant B: A's incident does not exist for it" "$(call "$ADMIN_B" GET "/api/v1/records/$TYPE/$INC")" 404
 eq "tenant B: nor can it save it" "$(save "$ADMIN_B" "$INC" 4 stolen)" 404
 eq "tenant B: which wrote nothing" "$(psql_su "SELECT version FROM records WHERE tenant_id = '$A' AND id = '$INC'")" 4
 
-if [ "$(psql_su "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'workflow_ref' AND column_name = 'signal_taken_seq'")" = 0 ]; then
-	echo "TODO checks 5 and 6: with TICK-1589, which is not on this stack"
-else
-	fail "checks 5 and 6: TICK-1589 is on this stack, but the kit does not test them yet"
-fi
 [ "$bad" = 0 ] && echo "s36: PASS" || { echo "s36: FAIL"; exit 1; }
