@@ -4,7 +4,7 @@ id: PLAN-017-A1
 title: Implementing ADR-017-A1 (groups at a customer company see, answer, or reopen and cancel their colleagues' tickets)
 adr: "[[ADR-017-A1-company-ticket-sharing]] (ACCEPTED 2026-12-28, TICK-1877; PR #1532, `main` at `5e67511e`); RFC-059 §2, §4, §6, §7 and §11 are normative with it"
 issue: TICK-1916
-status: PROPOSED (first PLAN VERDICT by the Solution Architect on TICK-1916, 2026-12-28: CHANGES, three fixes, all folded in; the second verdict is given there)
+status: APPROVED by the Solution Architect 2026-12-28 (TICK-1916)
 date: 2026-12-28
 owner: Technical Lead
 ---
