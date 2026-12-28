@@ -22,7 +22,7 @@
 <article>
 <h1 class="page-title">ADR-012-E5: fixed end times and spaced retries</h1>
 <p>Status: <strong>ACCEPTED</strong>, 2026-12-26, by the Solution Architect (TICK-1340), after the Technical Architect's approval. Nothing is built yet. Corrects <a href="../adr/adr-012.html">ADR-012</a> and one rule of <a href="../adr/adr-012-e2.html">E2</a>. Normative text: <a href="../../../docs/adr/ADR-012-E5-deadlines-and-retry-spacing.md">the ADR-012-E5 record</a>; explainer: <a href="../../../docs/adr/ADR-012-E5-explained.html">ADR-012-E5-explained.html</a>; evidence: <a href="../../../docs/adr/ADR-012/E5/spikes/retry-interval/report.md">the retry test</a>.</p>
-<p>Amended by <a href="../adr/adr-012-a3.html">ADR-012-A3</a> (PROPOSED): all waits of one AI step end within 30 days.</p>
+<p>Amended by <a href="../adr/adr-012-a3.html">ADR-012-A3</a> (ACCEPTED): all waits of one AI step end within 30 days.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The SP-3 spike showed that an approval's timer could start again after a restart of the workflow. It also showed that all 3 attempts to reach an external agent could be used up in about 3 seconds, while the retry rule says to wait 30 seconds before looking.</p>

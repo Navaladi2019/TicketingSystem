@@ -3647,7 +3647,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-01 (R1, no reminder while a suggestion waits)</td>
 <td>⚪ Info †</td>
 <td>While an AI suggestion waits for a person, the workflow can do nothing else, such as send a reminder. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Solution Architect</td>
 <td>The first customer who asks, or more than 20 % of suggestions timing out</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3656,7 +3656,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-02 (R2, <code>applied</code> does not say which action ran)</td>
 <td>⚪ Info †</td>
 <td>A workflow can test whether an AI step ran any action, not which one. The first agent may propose only one. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Solution Architect</td>
 <td>The first agent with <code>max_proposals</code> above 1</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3665,7 +3665,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-03 (R3, an accepted action may not run)</td>
 <td>🟡 Low †</td>
 <td>If the agent's run fails between an accept and the action, the person got a 200 and nothing ran. The run records it, but a decider from whom a field is hidden is not told. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Technical Lead</td>
 <td>It happens once</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3674,7 +3674,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-04 (R4, few people can decide on open inputs)</td>
 <td>🟡 Low</td>
 <td>A customer who hides one field from most staff has few people who can decide on suggestions with open inputs, and administrators who see little of an AI run. Suggestions then time out. Publish warns. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Customers report it</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3683,7 +3683,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-05 (R5, the 409 tells that a suggestion is closed)</td>
 <td>🟡 Low</td>
 <td>A person who may decide learns from the 409 that the suggestion no longer waits, and can guess "timed out" if that is at its end time. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A customer treats that as confidential</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3692,7 +3692,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-06 (R6, the audit list shows that an action entry exists)</td>
 <td>🟡 Low</td>
 <td>Administrators and auditors see that an <code>action_run</code> entry exists, with its content withheld. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A customer treats that as confidential</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3701,7 +3701,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-07 (R7, a closed choice can hint at a hidden value)</td>
 <td>🟡 Low</td>
 <td>The AI reads fields that the decider may not see. Its choice from a fixed list, such as "priority 1", can hint at one of them. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>An action offers a list so long that it can spell out a value</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
@@ -3710,9 +3710,18 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1876-08 (R8, history and run state can hint at the outcome)</td>
 <td>🟡 Low</td>
 <td>The ticket's history shows a visible field changed by the AI or the accepter, and a run state such as "Finished" can show that the AI step was left. Not built yet (S38 to S40).</td>
-<td>Proposed with ADR-012-A3 (PROPOSED 2026-12-28, TICK-1876)</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>As AR-TICK-1563-01</td>
+<td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1876-09 (R9, a run that goes on shows that the ticket is valid)</td>
+<td>🟡 Low</td>
+<td>If a run goes on after an <code>update_record</code> step without <code>on_rejected</code>, the whole ticket passed validation. With a schema rule across fields, or a hidden state, that can hint at a hidden value. Not built yet (S89).</td>
+<td>Accepted with ADR-012-A3 (ACCEPTED 2026-12-28, TICK-1876)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A customer has a schema rule on a hidden field and treats that hint as confidential, or the step may set values that aren't fixed in the workflow</td>
 <td><a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md#risks-and-residuals">ADR-012-A3</a></td>
 </tr>
 </tbody>

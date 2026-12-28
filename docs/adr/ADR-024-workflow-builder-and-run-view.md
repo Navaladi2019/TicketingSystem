@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
 
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** D8, for every step type: a step whose declared fields are hidden from the reader, or can't be resolved, is a hidden choice, however many ways out it has. A run that such a step started is hidden, and leaving such a step doesn't show. D9: Retry is refused if it would start at an AI step whose agent was already created, or if we can't tell whether an AI step's action ran. CI-8 gains cases.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D8, for every step type: a step whose declared fields are hidden from the reader, or can't be resolved, is a hidden choice, however many ways out it has. A run that such a step started is hidden, and leaving such a step doesn't show. D9: Retry is refused if it would start at an AI step whose agent was already created, or if we can't tell whether an AI step's action ran. CI-8 gains cases.
 
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
 
@@ -139,7 +139,7 @@ I ran this on PostgreSQL 16.10: tenant A can't stop, lock or read tenant B's run
 
 ### Who sees what (D8)
 
-**A choice** is a condition, a branch, the trigger (what starts the workflow, with its optional condition), or a step with several ways out. **It is hidden from a reader if it depends on a field their mask hides.** If we can't tell which fields it depends on, it is hidden too. **That holds however many ways out the step has** *(ADR-012-A3)*. The table in RFC §4 ("Who sees what") lists the exact cases, and it stands.
+**A choice** is a condition, a branch, the trigger (what starts the workflow, with its optional condition), or a step with several ways out. **It is hidden from a reader if it depends on a field their mask hides.** If we can't tell which fields it depends on, it is hidden too. **That holds however many ways out the step has,** except for `update_record` without `on_rejected`, which counts as depending on nothing (accepted risk R9) *(ADR-012-A3)*. The table in RFC §4 ("Who sees what") lists the exact cases, and it stands.
 
 | If a hidden choice is | Then |
 |---|---|

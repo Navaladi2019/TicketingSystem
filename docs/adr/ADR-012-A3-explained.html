@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-012-A3 · issue TICK-1876 · changes ADR-012, ADR-019, ADR-024 and some of their amendments · if this page and the amendment disagree, the amendment wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-012-A3 · issue TICK-1876 · changes ADR-012, ADR-019, ADR-024 and some of their amendments · if this page and the amendment disagree, the amendment wins</span>
 
 <h1>A workflow waits for the AI and the person, then leaves once</h1>
 
@@ -67,6 +67,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>No field is hidden from them</td><td>Everything</td></tr>
 </tbody></table>
 <p><strong>Two rules now hold for every kind of step, not only AI steps.</strong> If a step decided something by looking at a field that you may not see, then a second workflow that this step started is hidden from you too. And the page doesn't show you when the first workflow has left that step.</p>
+<p><strong>One exception:</strong> a step that only changes a ticket, and for which no "rejected" way is drawn, hides nothing. Otherwise anyone with a single hidden field would see nothing after the first such step, in every workflow. The next section says what that leaves open.</p>
 
 <h2>5. What changes, and what we accept</h2>
 <p>Nothing is live, so nothing has to be converted. The rules for hiding are built first, with the page that shows a workflow's steps (S89). The AI parts follow with the AI stories (S38 to S40).</p>
@@ -79,6 +80,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>The audit list shows that an action was logged, without its content</td><td>A customer treats that as confidential</td></tr>
 <tr><td>A choice from a fixed list can still hint at a hidden value, such as a high priority because of a high salary</td><td>An action offers a very long list</td></tr>
 <tr><td>The ticket's history shows a visible field that the AI changed. A state such as "Finished" can show that the workflow went on</td><td>A customer treats that as confidential</td></tr>
+<tr><td>If a workflow goes on after changing a ticket, the ticket passed our checks. If a customer has a rule that ties a visible field to a hidden one, such as "above a certain salary, the approver must be a director", that can hint at the hidden value</td><td>A customer has such a rule and treats the hint as confidential, or such a step may set values that aren't fixed in the workflow</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>

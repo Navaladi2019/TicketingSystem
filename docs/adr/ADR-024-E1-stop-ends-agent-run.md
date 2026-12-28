@@ -34,7 +34,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 APPROVE, wi
 - **`nava_app`**, **`nava_worker`** = the database roles of the API and of the workers. **`FOR SHARE`** = a row lock that lets others read but not change. **`CloseWorkflowRef`** = the existing activity that closes a `workflow_ref` row.
 - **TICK-1348, 1353, 1354** = the tasks for the AI tables, the converter and the agent loop. **TICK-1677** = the run view story: **P24-02** is its tables, **P24-04** its hourly check, **P24-06** its stop route. **S40** = the story that lets tenants publish AI steps.
 
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** The table of the hourly check: an agent that was terminated or cancelled while its workflow is still open is `failed`, so that the workflow has a path to follow. Every `failed` also stores the path `on_error` and how many actions ran.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** The table of the hourly check: an agent that was terminated or cancelled while its workflow is still open is `failed`, so that the workflow has a path to follow. Every `failed` also stores the path `on_error` and how many actions ran.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead. Tenant isolation (I1, I2): `nava_app` gets one new right, held to its own tenant by row security. Nothing happens twice (I7): kept, because one transaction ends both rows. The others aren't touched.
 

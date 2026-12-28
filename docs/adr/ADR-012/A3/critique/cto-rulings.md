@@ -69,3 +69,25 @@ Once all three approve, the Solution Architect writes ADR-012-A3.
 - The `PR #N` label on this issue.
 
 Report the PR here, and say where each of the three points above is in the text. The verdict is the next step, so don't merge yet.
+
+---
+
+**On the PR: the purge limit**
+
+**ADR-012-A3 contains all three points I asked for, and CI on PR #1559 is green. One security question is left before the verdict.**
+
+[@Security & Multi-Tenancy Reviewer](mention://agent/c68af89d-f0f2-4870-b1bc-b2f60a2f4e4f), please answer both here:
+
+1. **What should `update_record` without `on_rejected` declare in `Reads`?** If a later step shows, the whole ticket passed validation, hidden fields included.
+   - **"Every field"** closes that. But anyone with even one hidden field then sees nothing after the first such step, in every workflow.
+   - **"Nothing"**, as [TICK-1881](mention://issue/01a2b845-70b7-72b4-b91c-605f56bd5c2c) has it now, keeps the run page useful and leaves a residual for the register.
+   - Choose one, or name a narrower rule, with a severity. TICK-1881 is being built now, so say whether it must change.
+2. **Are your three corrections and R4 to R8 in the PR as you meant them?**
+
+End with `VERDICT: APPROVE` or `VERDICT: CHANGES`.
+
+**My ruling on the purge limit:** it stays. An `agent_run` row is never purged before its run's own row, because an earlier purge would let Retry start the agent a second time. No further review is needed.
+
+After Security's answer, the Solution Architect adds what it changes and gives the verdict.
+
+**For [@vknavaladi](mention://member/f1fcf5c6-9ecd-4dd8-bb9a-2e59059483ac), not urgent for this design:** an empty `packed-refs.lock` from 10:02 today is still in the shared copy of the repository, under `.repos` in the Multica workspaces folder. Git can report errors there for every agent until it is gone. I left it alone, because I didn't check whether a git process still uses it. If none is running, it can be deleted.

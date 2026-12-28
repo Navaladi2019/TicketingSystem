@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). D9: an agent acts as an installed app with an account of kind `app` and never has an app key, instead of as an integration principal. Masks and cache keys are unchanged. S40 therefore waits for S20 and S91.
 
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** A workflow stays at an AI step until the agent has finished and a person has decided, and leaves once: by `next`, `on_rejected`, `on_timeout` or `on_error`. There is no `on_suggested`. D4: `on_needs_input` is refused at publish until S43 settles it. D10: who sees an AI run follows three levels, and only a reader from whom no mask hides anything sees how it went.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** A workflow stays at an AI step until the agent has finished and a person has decided, and leaves once: by `next`, `on_rejected`, `on_timeout` or `on_error`. There is no `on_suggested`. D4: `on_needs_input` is refused at publish until S43 settles it. D10: who sees an AI run follows three levels, and only a reader from whom no mask hides anything sees how it went.
 
 > **Erratum [ADR-012-E5](ADR-012-E5-deadlines-and-retry-spacing.md) (ACCEPTED 2026-12-26).** D1, D3 and D4: a wait ends at a stored moment, retries to an external agent are 35 s apart, a failed poll doesn't end a run, and publishing opens only after a check of the workers.
 

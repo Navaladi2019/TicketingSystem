@@ -18,7 +18,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 >
 > **Amended by [[ADR-019-A2-unfinished-links-and-load]]** (ACCEPTED 2026-12-25, TICK-1592): `finished_states` and `paused_states` take the place of `open_states` in the document (A3-2, A3-4, A3-13), as open point 4 below foresees.
 >
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** A3-10: when the gate stores a suggestion, the workflow stays at the AI step and waits for a person. `on_suggested` is removed.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** A3-10: when the gate stores a suggestion, the workflow stays at the AI step and waits for a person. `on_suggested` is removed.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 

@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-012-A3: one exit from an AI step</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-28 (TICK-1876). The Technical Architect, the Security &amp; Multi-Tenancy Reviewer and the Postgres &amp; Data Modeling Specialist approved the proposal. Nothing is built yet. Amends <a href="../adr/adr-012.html">ADR-012</a>, <a href="../adr/adr-012-e5.html">ADR-012-E5</a>, <a href="../adr/adr-019.html">ADR-019</a>, <a href="../adr/adr-019-a3.html">ADR-019-A3</a>, <a href="../adr/adr-024.html">ADR-024</a>, <a href="../adr/adr-024-a1.html">ADR-024-A1</a> and <a href="../adr/adr-024-e1.html">ADR-024-E1</a>. Normative text: <a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md">the A3 record</a>; explainer: <a href="../../../docs/adr/ADR-012-A3-explained.html">ADR-012-A3-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-28, by the Solution Architect (TICK-1876, PR #1559). The Technical Architect, the Security &amp; Multi-Tenancy Reviewer and the Postgres &amp; Data Modeling Specialist approved it. Nothing is built yet. Amends <a href="../adr/adr-012.html">ADR-012</a>, <a href="../adr/adr-012-e5.html">ADR-012-E5</a>, <a href="../adr/adr-019.html">ADR-019</a>, <a href="../adr/adr-019-a3.html">ADR-019-A3</a>, <a href="../adr/adr-024.html">ADR-024</a>, <a href="../adr/adr-024-a1.html">ADR-024-A1</a> and <a href="../adr/adr-024-e1.html">ADR-024-E1</a>. Normative text: <a href="../../../docs/adr/ADR-012-A3-one-exit-from-an-ai-step.md">the A3 record</a>; explainer: <a href="../../../docs/adr/ADR-012-A3-explained.html">ADR-012-A3-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The accepted designs contradicted each other. Some let a workflow leave an AI step as soon as the AI had made a proposal, others made it wait for a person. The AI run API would also have shown an outcome that the run page hides.</p>
@@ -64,12 +64,12 @@
 </tr>
 <tr>
 <td>D8-a, D8-b</td>
-<td>For every step type: a run started by a hidden choice is hidden, and leaving a hidden choice doesn't show.</td>
+<td>For every step type: a run started by a hidden choice is hidden, and leaving a hidden choice doesn't show. Exception: <code>update_record</code> without <code>on_rejected</code>.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="accepted-risks">Accepted risks</h2>
-<p>AR-TICK-1876-01 to -08 (Info and Low). See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
+<p>AR-TICK-1876-01 to -09 (Info and Low). See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../adr/adr-012-a2.html">&larr; ADR-012-A2: two admins for an app that reaches records</a><a class="next" href="../adr/adr-012-e1.html">ADR-012-E1: an integration, or an account with no email, can&#x27;t complete the two-person rule &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>

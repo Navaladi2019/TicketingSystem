@@ -17,7 +17,7 @@ deciders: "Technical Architect (SP-3; round 1 APPROVE with two text edits, both 
 
 **Status: ACCEPTED, 2026-12-26** by the Solution Architect, after the Technical Architect approved and the comprehension check.
 
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** E5-1: `expires_at` is never later than 30 days after the agent's run was created, however many suggestions it makes.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** E5-1: `expires_at` is never later than 30 days after the agent's run was created, however many suggestions it makes.
 
 **What changes:** an AI step is a step of a tenant's workflow that is done by AI: ours, or the customer's own AI program (its *agent*). When such a step waits for a person or for that agent, we store the moment the wait ends, not how long is left. When handing work to a customer's agent fails, we try again after 35 seconds, not after one, three times in all. Once the agent has the work and we can't reach it to ask how far it is, we keep asking until the deadline.
 **Why:** a test showed that a wait could start over and end late, and that all our retries could be used up in about 3 seconds, although our own rule says to wait 30 seconds before we check whether the first message arrived.

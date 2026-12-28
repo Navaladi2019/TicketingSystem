@@ -32,7 +32,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 - **Outbox** = the table that books follow-up work. **Relay** = the process that hands it to Temporal, as a start or as a **signal** that wakes a run. **Origin**, **depth** = the change that began a chain of automatic changes, and the chain's length. **`loop_held`** = ADR-026's stop after 20 executions of one handler on one record in an hour.
 - **Mask** = the fields an account may not see. **`records:read`**, **`records:write`** = an app's permissions on tickets. **Two-person rule** = the tenant setting under which wider access needs a second admin. **`nava_app`**, **`nava_worker`** = the database roles of our API and of our worker. **`draft:check`** = the builder's check before publishing.
 
-> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** A1-10b: an AI step on any path from the start counts as a branch that looks at every field, and so does a condition on `applied`.
+> **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** A1-10b: an AI step on any path from the start counts as a branch that looks at every field, and so does a condition on `applied`.
 
 > **Invariants source.** The project description is empty, so it defines no invariants and a check against them is **incomplete**. The check against ADR-001 I1 to I9 was done instead: all hold. Limits on I7 (nothing happens twice): an operation wrongly declared `keyed` or `repeatable` can still act twice, as before.
 

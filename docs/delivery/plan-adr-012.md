@@ -20,7 +20,7 @@ owner: Technical Lead
 
 > **Updated 2026-12-26: cloud models first** (vknavaladi, TICK-1342; D-13-17). Customers' own model keys (S86) now come before the first AI feature (S40), because every cloud model needs a key. S40 therefore also waits for the secret store (S85). SP-1 is accepted on Gemini. The test on a self-hosted model is parked in TICK-1722.
 
-> **To change with [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28, TICK-1876).** A workflow waits at an AI step and leaves it once. C4 and D-13-16 are marked below. The tasks get their new text after acceptance, from the ADR's list "For the task texts".
+> **Changed by [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28, TICK-1876).** A workflow waits at an AI step and leaves it once. C4 and D-13-16 are marked below. The tasks get their new text from the ADR's list "For the task texts".
 
 > **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first: S37, S39, S38, S86, S40.
 

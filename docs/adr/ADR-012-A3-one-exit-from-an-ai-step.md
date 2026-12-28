@@ -2,19 +2,20 @@
 type: adr-amendment
 id: ADR-012-A3
 title: "Amendment A3 to ADR-012: a workflow waits at an AI step and leaves it once, and only people who may see every field learn by which path"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-28
+accepted: 2026-12-28 (Solution Architect verdict, TICK-1876, PR #1559)
 issue: TICK-1876
 rfc: "RFC-062 rev 2 (docs/adr/ADR-012/A3/rfc/RFC-062-when-a-workflow-leaves-an-ai-step.md; rev 0 in rfc/rev-0/)"
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D4, D10 and its scenario for the run view; RFC-030 D1, D5, D18, D21 (first agent only), D29 and §5.1; [[ADR-012-E5-deadlines-and-retry-spacing]] E5-1 (one cap); [[ADR-019-tenant-ontology]] D12 (AI entries in `decisions`); [[ADR-019-A3-actions-on-the-record-type]] A3-10; [[ADR-024-workflow-builder-and-run-view]] D8 and D9; [[ADR-024-A1-workflow-step-calls-an-app]] A1-10b; [[ADR-024-E1-stop-ends-agent-run]], table of the hourly check; PLAN-013 C4 and D-13-16"
 evidence: "docs/adr/ADR-012/A3/spikes/README.md; docs/adr/ADR-012/A3/critique/"
-deciders: "Solution Architect (author); Technical Architect (round 2 APPROVE, on condition of P16); Security & Multi-Tenancy Reviewer (round 2 APPROVE, with three corrections, all in); Postgres & Data Modeling Specialist (round 2 APPROVE); CTO (rulings after both rounds)"
+deciders: "Solution Architect (author); Technical Architect (round 2 APPROVE, on condition of P16); Security & Multi-Tenancy Reviewer (round 2 APPROVE, with three corrections; PR review APPROVE, with R9; all in); Postgres & Data Modeling Specialist (round 2 APPROVE); CTO (rulings after both rounds)"
 ---
 
 # ADR-012 amendment A3: one exit from an AI step
 
-**Status: PROPOSED, 2026-12-28.** All three reviewers approved RFC-062 rev 2. Their conditions and the CTO's rulings are written in below.
+**Status: ACCEPTED, 2026-12-28,** by the Solution Architect, after the comprehension check. All three reviewers approved RFC-062 rev 2. Their conditions, the Security reviewer's texts on this record and the CTO's rulings are written in below.
 
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead, which the CTO ruled is enough: [all hold](#invariants-adr-001).
 
@@ -176,6 +177,8 @@ It applies to every step type and doesn't need the AI step.
 
 **A step is a hidden choice if its `Reads` names a field hidden from the reader, or can't be resolved, however many ways out it has.** For example, an `action` step without `on_rejected` whose criteria name a hidden field: if the workflow that it starts exists, the hidden criteria passed.
 
+**One exception:** `update_record` without `on_rejected` declares nothing, although its write validates the whole record. That is accepted as R9. With `on_rejected` it still declares every field.
+
 | # | Rule |
 |---|---|
 | **D8-a · a run started by a hidden choice** | A run is hidden from a reader if any step in its chain of starters is hidden from them, **or is itself a hidden choice.** Until now, only the first half held |
@@ -236,7 +239,8 @@ The Technical Lead works from this list after acceptance. What changes in S38 to
 | **TICK-1357** | Build the `decisions` filter here. It must be in `main` before TICK-1360 writes the first AI entry. It leaves out an entry that has the source `AI` **or** an AI run's id, so that a missing id doesn't show it. Depends on TICK-1677 |
 | **TICK-1360** | A workflow started by an accepted action has the AI step in its chain of starters, not only the agent's own run. An empty chain counts as "not recorded" and stays hidden |
 | **TICK-1360** | A decider below level 3 gets only the suggestion's id, step, action, inputs, `created_at` and `expires_at`: a fixed list, so that a later field can't slip through |
-| **TICK-1348** | Say when `agent_run` rows themselves are purged. **Not before the run's own `workflow_ref` row:** a missing row means "no agent was ever created" to the Retry test above, so an earlier purge would let Retry start the agent a second time. The copy of P16 starts from one nullable `jsonb` column on the new run's `workflow_ref` row (CTO). The Technical Lead may choose a table if the column fails in the build |
+| **TICK-1348** | Say when `agent_run` rows themselves are purged. **Not before the run's own `workflow_ref` row:** a missing row means "no agent was ever created" to the Retry test above, so an earlier purge would let Retry start the agent a second time (confirmed by the CTO). The copy of P16 starts from one nullable `jsonb` column on the new run's `workflow_ref` row (CTO). The Technical Lead may choose a table if the column fails in the build |
+| **S81** (P19-19, TICK-1570) | An `action` step's `Reads` names the fields of its criteria, **also without `on_rejected`**. TICK-1881 says that a step whose way out doesn't depend on the record returns an empty list. Read literally, that would bring back the gap that the rule on ways out closes |
 | **The task that builds `ClaimRetryStart`** (P24-21), or TICK-1354 if that comes second | Write the copy, and answer 409 `applied_unknown` |
 
 ## Invariants (ADR-001)
@@ -263,8 +267,9 @@ The Technical Lead works from this list after acceptance. What changes in S38 to
 | **R6** | The audit list shows administrators and auditors that an `action_run` entry exists, with its content withheld | Security & Multi-Tenancy Reviewer | A customer treats that as confidential |
 | **R7** | A closed choice can still hint at a hidden value: "priority 1" because the salary is high | Security & Multi-Tenancy Reviewer | An action offers a list so long that it can spell out a value |
 | **R8** | The ticket's history shows a visible field changed by the AI or the accepter. The run's own state, such as "Finished", can show that the step was left | Security & Multi-Tenancy Reviewer | As AR-TICK-1563-01 |
+| **R9** | If a run goes on after an `update_record` step without `on_rejected`, the whole ticket passed validation. With a schema rule across fields, or a hidden state, that can hint at a hidden value | Security & Multi-Tenancy Reviewer | A customer has a schema rule on a hidden field and treats that hint as confidential, or the step may set values that aren't fixed in the workflow |
 
-They are in the [accepted-risks register](../security/accepted-risks.md) as AR-TICK-1876-01 to -08.
+They are in the [accepted-risks register](../security/accepted-risks.md) as AR-TICK-1876-01 to -09.
 
 ## Rejected options
 

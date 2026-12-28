@@ -17,7 +17,7 @@ checked_against: "main @ 63f81e314 (2026-12-25)"
 
 > **Archived.** The decision is [ADR-024](../../ADR-024-workflow-builder-and-run-view.md), and it wins where the two differ. This text says ADR-023, a number that ADR-023 (connectors and stored secrets) took first. The CTO's five rulings and the reviewers' last points came after this revision and are only in the ADR: the dead-run condition, the fence, the locks and rights for stop and retry, the two board indexes, and who sees runs. The rest of the text is as reviewed.
 
-> **Amended by [ADR-012-A3](../../ADR-012-A3-one-exit-from-an-ai-step.md) (PROPOSED 2026-12-28).** Two tables below: "Who sees what" gains the AI step, and the test for AI steps in Retry looks at the step where Retry starts.
+> **Amended by [ADR-012-A3](../../ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** Two tables below: "Who sees what" gains the AI step, and the test for AI steps in Retry looks at the step where Retry starts.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
