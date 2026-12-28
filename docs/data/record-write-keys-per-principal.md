@@ -29,12 +29,13 @@ erDiagram
         text idempotency_key UK
         uuid actor_principal_id UK "NULLS NOT DISTINCT"
         uuid definition_id
-        text action "create | update"
+        text action "create | update | no_write"
         uuid record_id
         text number
         bigint version
         int schema_version
-        uuid audit_entry_id
+        uuid audit_entry_id "NULL only for no_write"
+        text way_out "next | on_rejected | on_no_match"
     }
 ```
 
@@ -76,6 +77,37 @@ Rollout: the migrate job runs before the new binary starts. A stack that
 rolls with old writers still running should run
 `SELECT record_write_keys_backfill_actor()` again as `nava_migrator` once the
 old binary is gone. It only fills NULLs.
+
+## The way out of a step (TICK-1882)
+
+ADR-024 D14: a workflow step stores the way out it took under its write key,
+so a repeat of the step leaves by the same edge. P24-10 (TICK-1881) writes it;
+nothing does yet. Migration `20261228100400_record_write_keys_way_out.sql`,
+tests in `internal/db/dbtest/workflow_drafts_test.go`.
+
+| `action` | `way_out` | `audit_entry_id` |
+|---|---|---|
+| `create` | always empty | required |
+| `update` | empty, or the way out of the step that saved the change | required |
+| `no_write` | required | may be empty |
+
+- `way_out` is `next`, `on_rejected` or `on_no_match`. It is empty for every
+  row from before, and for a write that is not a workflow step.
+- `no_write` means that the step finished and changed nothing. Its
+  `record_id`, `version` and `schema_version` are the record's at that moment.
+- `record_write_keys_actor_key` is unchanged: one key, one row, whether the
+  step wrote or not.
+- `nava_app` and `nava_worker` insert the column through their table-wide
+  `INSERT`. No role updates a row.
+- **For readers:** `audit_entry_id` can now be NULL. `store.WriteKeyByKey`
+  reads it as a value, which is right until the first `no_write` row exists, so
+  P24-10 changes it together with the writer.
+- **Locks:** `ACCESS EXCLUSIVE` for catalogue changes, with no rewrite and no
+  scan. `20261228100500` validates the three CHECKs under `SHARE UPDATE
+  EXCLUSIVE`.
+- **Down** refuses while a `no_write` row exists. Otherwise it scans the table
+  under `ACCESS EXCLUSIVE`, for `NOT NULL` and the older CHECK, and record
+  writes wait meanwhile.
 
 ## Evidence
 
