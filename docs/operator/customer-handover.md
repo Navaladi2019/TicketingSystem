@@ -58,7 +58,7 @@ Send this message. **It contains none of our values, and nobody may add them,** 
 > 2. **Email domains** of the people who sign in.
 > 3. **Your login system:**
 >    - If it uses OpenID Connect: the issuer address and the client ID it has for our ticket system. If your system has a sign-out address for us, send that too.
->    - If it uses SAML: its metadata file, the address where you publish that file (or "we don't publish it"), the identifier (entity ID or audience) it has for our ticket system, and the attribute by which it tells us who a person is.
+>    - If it uses SAML: its metadata file, the address where you publish that file (or "we don't publish it"), the identifier (entity ID or audience) it has for our ticket system, and the attribute by which it tells us who a person is. Please also ask your login provider whether the entity ID in that file belongs to your company alone, or whether other customers of the provider have the same one.
 > 4. **Your own websites** that show our ticket pages, and **companies** whose people may sign in to your support page: the ones you asked us to connect.
 > 5. **Apps** that you installed, and which of your administrators made each key. \<Leave this point out until S91 is installed.\>
 >
@@ -161,6 +161,11 @@ If the issuer ends in `/`, don't add a second one. If this fails, ask the custom
 
 > **No SAML customer goes live, or counts as passed, while `idpEntityId` is empty or differs from the `entityID` in that file.** Empty is never accepted, not even if the provider says that it shares its key with nobody: we can't verify that. Without this setting Keycloak doesn't check who issued a sign-in. If the provider signs for several of its customers with one key, people of another one could get in.
 
+**Is the `entityID` this customer's alone?** ([ADR-007-E3](https://github.com/Navaladi2019/TicketingSystem/pull/1560), E3-3.) If the provider gives several customers the same key and the same `entityID`, `idpEntityId` matches and Keycloak still can't tell them apart. So if the answer is "shared", "don't know" or missing, **a match proves nothing:**
+
+- **Send the case to the Security & Multi-Tenancy Reviewer.** Until Security has recorded what else tells the provider's customers apart, a new customer doesn't go live and a live one is suspended.
+- **What counts** is something that Keycloak checks at every sign-in, with evidence. The customer's or the provider's word alone isn't enough. Example: a second account at the same provider shows a different signing certificate.
+
 | In Keycloak | Must be exactly |
 |---|---|
 | **`singleSignOnServiceUrl`** | the `Location` of a `SingleSignOnService` |
@@ -258,6 +263,7 @@ Copy the lines for the customer's type. `Result` is `match`, `finding`, or `empt
 | SAML: singleSignOnServiceUrl | | | |
 | SAML: signingCertificate, one line for each | | | |
 | **SAML: idpEntityId, never empty** | <`entityID` in the file the customer sent> | | <only `match` passes> |
+| **SAML: is the `entityID` this customer's alone?** | <yes / shared / don't know> | | <only "yes", or a link to Security's recorded evidence, passes> |
 | SAML: singleLogoutServiceUrl | | | |
 | SAML: metadataDescriptorUrl | | | |
 | SAML: entityId (our own name) | | | |
