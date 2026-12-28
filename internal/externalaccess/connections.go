@@ -356,7 +356,9 @@ func PutConnection(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, operator st
 	if c.same(in) {
 		return c, false, nil
 	}
-	if in.admitsStrangers() {
+	// Nobody signs in through a disabled connection, so one whose issuer joined
+	// the shared list later can always be switched off (ADR-017-E5 E5-4).
+	if in.Enabled && in.admitsStrangers() {
 		return Connection{}, false, ErrSharedIssuer
 	}
 	if !c.sameKey(in) {

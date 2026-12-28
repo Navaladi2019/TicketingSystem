@@ -135,3 +135,46 @@ func testInsertDueWithPortal(t *testing.T, key string) {
 		}
 	}
 }
+
+// TICK-1836 (ADR-017-E5 E5-3): at a company sign-in nava_portal updates the
+// address of that sign-in's people only, never staff, guests or people who
+// sign in with a code. Both policies are due with the column grant they serve:
+// their migration creates no table or function to look for.
+func TestAddressUpdatePoliciesPinned(t *testing.T) {
+	t.Parallel()
+	identity := "(" + TenantPred("tenant_id") + " AND (method = 'oidc'::text))"
+	principal := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n" +
+		"   FROM external_identity i\n" +
+		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
+	for key, want := range map[string]Policy{
+		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", identity, identity},
+		"public.principals.principals_external_address_update":      {"UPDATE", "nava_portal", principal, principal},
+	} {
+		if got := PinnedTenantPolicies()[key]; got != want {
+			t.Errorf("%s = %+v, want %+v", key, got, want)
+		}
+		for _, c := range []struct {
+			name    string
+			granted [][]any
+			due     bool
+		}{
+			{"with the grant", [][]any{{true}}, true},
+			{"without the grant", [][]any{{false}}, false},
+			{"with no answer", nil, true},
+		} {
+			q := newFakeQ(fault{})
+			q.rows = map[string][][]any{
+				"pg_catalog.pg_policies": {policyRow("public.external_identity.external_identity_select",
+					Policy{Cmd: "SELECT", Qual: TenantPred("tenant_id")}, "nava_app")},
+				"has_column_privilege": c.granted,
+			}
+			problems, _, err := PolicyProblems(context.Background(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(problems, key+" is missing"); got != c.due {
+				t.Errorf("%s %s: reported missing = %v, want %v", key, c.name, got, c.due)
+			}
+		}
+	}
+}

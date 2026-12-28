@@ -1,0 +1,43 @@
+wrong password: 400 {"error":"invalid_grant","error_description":"Invalid user credentials"}
+token lifetime: 60 s, refresh: 1800 s
+used after it ran out: 401
+
+-- a tenant to work on
+OK 201 POST /organizations  [org]
+OK 201 POST /identity-provider/instances  [idp]
+OK 204 POST /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511/identity-providers  [link]
+OK 200 GET /group-by-path/t  [group /t]
+OK 201 POST /groups/8524ccd5-9917-402d-880a-6c2e3e4c9272/children  [tenant group]
+OK 201 POST /users  [user]
+OK 201 POST /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511/members  [member]
+OK 204 PUT /users/5c63836c-6799-4eb2-9a57-59041e079237/groups/0cf155a6-766c-4e06-bc5f-f6389dd4d0c2  [in group]
+
+-- Q1: the auditors group of a live tenant
+OK 200 GET /group-by-path/t/bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [find group]
+OK 201 POST /groups/0cf155a6-766c-4e06-bc5f-f6389dd4d0c2/children  [create auditors]
+OK 200 GET /groups/0cf155a6-766c-4e06-bc5f-f6389dd4d0c2/children?briefRepresentation=false  [children]
+
+-- Q5: ADR-018 steps 2a-2g
+OK 200 GET /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511  [org by saved id]
+OK 200 GET /organizations?search=t-bc0cc766-3d71-4fb0-99ba-c04b7228a56a&exact=true&briefRepresentation=false  [org by name]
+OK 200 GET /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511/members  [org members]
+OK 200 GET /users?idpAlias=idp-bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [users by idp]
+OK 200 GET /users?email=@spike-bc0cc766.test  [users by domain]
+OK 200 GET /users/5c63836c-6799-4eb2-9a57-59041e079237  [user]
+OK 200 GET /users/5c63836c-6799-4eb2-9a57-59041e079237/groups  [user groups]
+OK 200 GET /users/5c63836c-6799-4eb2-9a57-59041e079237/role-mappings  [user roles]
+OK 200 GET /users/5c63836c-6799-4eb2-9a57-59041e079237/federated-identity  [user idp links]
+OK 200 GET /organizations/members/5c63836c-6799-4eb2-9a57-59041e079237/organizations  [user orgs]
+OK 200 GET /identity-provider/instances/idp-bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [read idp]
+OK 204 PUT /identity-provider/instances/idp-bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [disable idp]
+OK 204 POST /users/5c63836c-6799-4eb2-9a57-59041e079237/logout  [log out]
+OK 204 DELETE /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511/members/5c63836c-6799-4eb2-9a57-59041e079237  [take out of org]
+OK 204 DELETE /users/5c63836c-6799-4eb2-9a57-59041e079237  [delete user]
+OK 204 DELETE /groups/0cf155a6-766c-4e06-bc5f-f6389dd4d0c2  [delete group]
+OK 204 DELETE /identity-provider/instances/idp-bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [delete idp]
+OK 204 DELETE /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511  [delete org]
+OK 404 GET /organizations/a21a55f6-a3e7-4ec6-92b3-1fa7ce4d4511  [org gone]  {"errorMessage":"Organization not found."}
+OK 404 GET /identity-provider/instances/idp-bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [idp gone]  {"error":"HTTP 404 Not Found"}
+OK 404 GET /group-by-path/t/bc0cc766-3d71-4fb0-99ba-c04b7228a56a  [group gone]  {"error":"Group path does not exist"}
+
+32 calls, 0 unexpected, token renewed 3 times

@@ -143,6 +143,9 @@ func AllowList() map[string]Policy {
 // sync's reach. principals_external_select, principals_external_insert and
 // principals_external_update (ADR-017 D3, TICK-1534) are the reverse: they let
 // nava_portal read and create, and nava_app update, outside users only.
+// principals_external_address_update and external_identity_address_update
+// (ADR-017-E5 E5-3, TICK-1836) let nava_portal save a changed address, only of
+// people who sign in at a company.
 // group_members_insert and org_unit_members_insert (TICK-1534) refuse an
 // outside user as a member.
 func PinnedTenantPolicies() map[string]Policy {
@@ -163,6 +166,7 @@ var pinnedRequires = map[string]string{
 	"public.principals.principals_external_select":         portalDueTable,
 	"public.principals.principals_external_insert":         portalDueTable,
 	"public.principals.principals_external_update":         portalDueTable,
+	"public.principals.principals_external_address_update": portalDueTable,
 }
 
 // portalDueTable is the table whose policies show that the portal tables'
@@ -191,6 +195,34 @@ var pinnedRequiresFunction = map[string]string{
 	"public.tenants.tenants_reactivate":            "public.tenants_state_transition()",
 	"public.tenants.tenants_list":                  "public.tenants_state_transition()",
 	"public.tenant_email_domain.email_domain_list": "public.tenants_state_transition()",
+}
+
+// columnGrant is UPDATE on one column, held by a role.
+type columnGrant struct{ role, table, column string }
+
+// pinnedRequiresGrant is pinnedRequires for a migration that creates neither a
+// table nor a function: the policy is due while its role holds the column
+// grant it serves. migrate.Run applies the grants before this gate, and CI-4
+// reports a grant of the manifest that is not there, so losing both is
+// reported too.
+//
+//nolint:gochecknoglobals // read-only, set once
+var pinnedRequiresGrant = map[string]columnGrant{
+	"public.principals.principals_external_address_update":      {"nava_portal", "public.principals", "email"},
+	"public.external_identity.external_identity_address_update": {"nava_portal", "public.external_identity", "email_domain"},
+}
+
+// held reports whether the role holds g. No answer, or no such role, table or
+// column, counts as yes, so the policy is still reported missing.
+func (g columnGrant) held(ctx context.Context, q Querier) (bool, error) {
+	rows, err := q.Query(ctx, `SELECT pg_catalog.has_column_privilege(r.oid, a.attrelid, a.attnum, 'UPDATE')
+		FROM pg_catalog.pg_roles r, pg_catalog.pg_attribute a
+		WHERE r.rolname = $1 AND a.attrelid = pg_catalog.to_regclass($2) AND a.attname = $3`, g.role, g.table, g.column)
+	if err != nil {
+		return false, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	return len(held) == 0 || held[0], err
 }
 
 // functionExists reports whether the function with signature fn exists. No
@@ -226,6 +258,9 @@ func pinnedTenantPolicies() map[string]Policy {
 		return "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = " + table +
 			".tenant_id) AND (p.id = " + table + ".principal_id) AND (p.kind <> 'external'::text)))))"
 	}
+	companyIdentity := "(" + TenantPred("tenant_id") + " AND (method = 'oidc'::text))"
+	companyPerson := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n" +
+		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
@@ -243,14 +278,17 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'external_connection'::text))"},
 		"public.audit_log.audit_log_connection_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'external_connection'::text))", ""},
-		"public.principals.principals_groupsync_select":   {"SELECT", "nava_groupsync", notExternal, ""},
-		"public.principals.principals_insert":             {"INSERT", "nava_groupsync", "", notExternal},
-		"public.principals.principals_update":             {"UPDATE", "nava_groupsync", notExternal, notExternal},
-		"public.principals.principals_external_select":    {"SELECT", "nava_portal", external, ""},
-		"public.principals.principals_external_insert":    {"INSERT", "nava_portal", "", external},
-		"public.principals.principals_external_update":    {"UPDATE", "nava_app", external, external},
-		"public.group_members.group_members_insert":       {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
-		"public.org_unit_members.org_unit_members_insert": {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
+		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
+		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
+		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
+		"public.principals.principals_external_select":  {"SELECT", "nava_portal", external, ""},
+		"public.principals.principals_external_insert":  {"INSERT", "nava_portal", "", external},
+		"public.principals.principals_external_update":  {"UPDATE", "nava_app", external, external},
+		// ADR-017-E5 E5-3 (TICK-1836): the address a company sign-in brings.
+		"public.principals.principals_external_address_update":      {"UPDATE", "nava_portal", companyPerson, companyPerson},
+		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", companyIdentity, companyIdentity},
+		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
+		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +
@@ -460,6 +498,15 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	for _, key := range missing {
 		if fn, ok := pinnedRequiresFunction[key]; ok {
 			due, err := functionExists(ctx, q, fn)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !due {
+				continue
+			}
+		}
+		if grant, ok := pinnedRequiresGrant[key]; ok {
+			due, err := grant.held(ctx, q)
 			if err != nil {
 				return nil, nil, err
 			}
