@@ -151,8 +151,8 @@ toomanyrequests: Rate exceeded
 #31 CANCELED`
 
 // freshStack runs fresh-stack.sh, with the portal overlay as the S71 kit does,
-// in a copy of the files it reads, so the checkout needs no dev CA. Its docker
-// compose build prints output and fails its first n times.
+// in a copy of the files it reads, so the checkout needs no dev CA. Its bake
+// prints output and fails its first n times.
 func freshStack(t *testing.T, output, n string, env ...string) fakeRun {
 	t.Helper()
 	root, dir := filepath.Join("..", ".."), t.TempDir()
@@ -203,11 +203,17 @@ func (r fakeRun) callsOf(prefix string) []int {
 	return at
 }
 
+// freshBakes returns the positions of the real bakes, the image builds of
+// fresh-stack.sh.
+func (r fakeRun) freshBakes() []int {
+	return slices.DeleteFunc(r.callsOf("buildx bake "), func(i int) bool { return strings.Contains(r.calls[i], "--print") })
+}
+
 // TICK-1642: the acceptance kits' stack asks for the base images one at a time,
 // builds again after a refusal, and has every registry image before it starts.
 func TestFreshStackSurvivesARefusal(t *testing.T) {
 	r := freshStack(t, refusedCompose, "1")
-	builds, fetches := r.callsOf("compose build"), r.callsOf("buildx build --quiet")
+	builds, fetches := r.freshBakes(), r.callsOf("buildx build --quiet")
 	pulls, down, up := r.callsOf("pull "), r.callsOf("compose down"), r.callsOf("compose up")
 	if r.code != 0 || len(builds) != 2 || len(down) != 1 || len(up) != 1 {
 		t.Fatalf("exit %d, docker calls %q; want 0, two builds, one down, one up\n%s", r.code, r.calls, r.out)
@@ -220,6 +226,9 @@ func TestFreshStackSurvivesARefusal(t *testing.T) {
 	}
 	if want := "buildx bake --print -f compose.yaml -f deploy/compose/compose.portal.yaml"; !slices.Contains(r.calls, want) {
 		t.Errorf("no %q among %q", want, r.calls)
+	}
+	if want := "buildx bake -f compose.yaml -f deploy/compose/compose.portal.yaml --load"; !strings.HasPrefix(r.calls[builds[0]], want) {
+		t.Errorf("the build is %q, want %q", r.calls[builds[0]], want)
 	}
 	if len(pulls) != 1 || pulls[0] > down[0] {
 		t.Errorf("registry images pulled at %v, want one pull before the old stack goes at %d", pulls, down[0])
@@ -234,16 +243,84 @@ func TestFreshStackFailureLeavesTheStack(t *testing.T) {
 		output, want string
 		builds       int
 	}{
-		"compile error":   {compile, "docker compose build failed", 1},
-		"missing image":   {"target x: failed to solve: public.ecr.aws/x/y:1: not found\n#3 CANCELED", "docker compose build failed", 1},
-		"lasting refusal": {refusedCompose, "registry public.ecr.aws refused or did not answer after 3 tries", 3},
+		"compile error": {compile, "building the images failed", 1},
+		"missing image": {"target x: failed to solve: public.ecr.aws/x/y:1: not found\n#3 CANCELED", "building the images failed", 1},
+		// Three tries, and the first one's second build, from Docker Hub.
+		"lasting refusal": {refusedCompose, "registry public.ecr.aws refused or did not answer after 3 tries", 4},
 	} {
 		r := freshStack(t, tc.output, "99", "PULL_ATTEMPTS=3")
-		if n := len(r.callsOf("compose build")); r.code == 0 || n != tc.builds || !strings.Contains(r.out, tc.want) {
+		if n := len(r.freshBakes()); r.code == 0 || n != tc.builds || !strings.Contains(r.out, tc.want) {
 			t.Errorf("%s: exit %d after %d builds, want a failure after %d that says %q\n%s", name, r.code, n, tc.builds, tc.want, r.out)
 		}
 		if len(r.callsOf("compose down")) != 0 {
 			t.Errorf("%s: the running stack was removed", name)
+		}
+	}
+}
+
+// TICK-1890: a base image that ECR Public refuses comes from Docker Hub by the
+// same digest, as in make image-ci, at the fetch and at a layer of the bake.
+func TestFreshStackBuildsFromTheSecondSource(t *testing.T) {
+	const alpine = ".contexts.public.ecr.aws/docker/library/alpine:"
+	for name, r := range map[string]fakeRun{
+		"refused at the fetch": freshStack(t, "", "0", "FAKE_REFUSE_BUILD=public.ecr.aws", "PULL_ATTEMPTS=1"),
+		"refused in the bake":  freshStack(t, refusedCompose, "1", "PULL_ATTEMPTS=1"),
+	} {
+		builds := r.freshBakes()
+		if r.code != 0 || len(builds) == 0 || len(r.callsOf("compose up")) != 1 {
+			t.Errorf("%s: exit %d after %d builds, want a started stack\n%s", name, r.code, len(builds), r.out)
+			continue
+		}
+		if last := r.calls[builds[len(builds)-1]]; !strings.Contains(last, alpine) || !strings.Contains(last, "=docker-image://docker.io/library/alpine@sha256:") {
+			t.Errorf("%s: the last build does not take alpine from Docker Hub: %s", name, last)
+		}
+		if want := " from docker.io/library/alpine@sha256:"; !strings.Contains(r.out, want) {
+			t.Errorf("%s: the log lacks %q:\n%s", name, want, r.out)
+		}
+	}
+
+	r := freshStack(t, "", "0", "FAKE_REFUSE_BUILD=public.ecr.aws docker.io", "PULL_ATTEMPTS=2")
+	if want := "registry public.ecr.aws, docker.io refused"; r.code == 0 || !strings.Contains(r.out, want) || len(r.callsOf("compose down")) != 0 {
+		t.Errorf("both refuse: exit %d, want a failure that says %q and leaves the stack\n%s", r.code, want, r.out)
+	}
+
+	for _, c := range freshStack(t, "", "0").calls {
+		if strings.Contains(c, "docker-image://") {
+			t.Errorf("ECR Public answers, but a build names another source: %s", c)
+		}
+	}
+}
+
+// The bake gets its compose files from the shell, docker compose also reads
+// .env: with COMPOSE_FILE only there, an overlay's images would be missing once
+// the old stack is gone. The script stops before any docker call.
+func TestFreshStackWantsComposeFileExported(t *testing.T) {
+	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "acceptance", "fresh-stack.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		dotenv, shell string
+		stops         bool
+	}{
+		"only in .env":          {"A=1\nCOMPOSE_FILE=compose.yaml:x.yaml\n", "unset COMPOSE_FILE", true},
+		"only in .env, export":  {"  export COMPOSE_FILE = x.yaml\n", "unset COMPOSE_FILE", true},
+		"exported as well":      {"COMPOSE_FILE=x.yaml\n", "export COMPOSE_FILE=compose.yaml", false},
+		"commented out in .env": {"# COMPOSE_FILE=x.yaml\n", "unset COMPOSE_FILE", false},
+		"no .env":               {"", "unset COMPOSE_FILE", false},
+	} {
+		dir := t.TempDir()
+		if tc.dotenv != "" {
+			writeUnder(t, filepath.Join(dir, ".env"), tc.dotenv)
+		}
+		// ca.pem as a directory is the next thing the script stops at.
+		if err := os.MkdirAll(filepath.Join(dir, "deploy", "compose", "certs", "ca.pem"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r := runFake(t, []string{"NAVA_IMAGE_TAG=test"}, "sh", "-c", `cd "$1" && `+tc.shell+` && exec sh "$2"`,
+			"sh", filepath.ToSlash(dir), filepath.ToSlash(script))
+		if got := strings.Contains(r.out, "export COMPOSE_FILE"); r.code != 2 || got != tc.stops || len(r.calls) != 0 {
+			t.Errorf("%s: exit %d, asks for the export %v, docker calls %q; want 2, %v, none\n%s", name, r.code, got, r.calls, tc.stops, r.out)
 		}
 	}
 }
