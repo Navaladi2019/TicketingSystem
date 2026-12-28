@@ -27,6 +27,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-024-E2 · issue TICK-1891 · corrects ADR-024, ADR-021-E1 and ADR-024-A1 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Some delayed saves are accepted, and do no harm</h1>
+<p class="src"><strong>Corrected on 2026-12-28 by <a href="ADR-024-E3-explained.html">ADR-024-E3</a>:</strong> if a workflow has to repeat a decision, it keeps the one it stored first. So an app never acts for a path that the workflow did not take.</p>
 
 <h2>1. In plain words</h2>
 <dl>
@@ -64,7 +65,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>A clock that is set back by more than a pause lasted can stop a healthy workflow. In one form of this, the stored step also shows a path that the workflow didn't take.</td><td>One workflow fails with the new code <code>position_refused</code>, or we build moving customers between copies of the platform</td></tr>
 </tbody></table>
-<p><strong>Still open (TICK-1892):</strong> a workflow decides between two paths and calls an app on one of them, but the answer to that save is lost. If somebody edits the ticket before the next try, the workflow may take the other path while the app still acts on the first. The app step isn't built until this is decided.</p>
+<p><strong>Left open here, answered by <a href="ADR-024-E3-explained.html">ADR-024-E3</a>:</strong> a workflow decides between two paths and calls an app on one of them, but the answer to that save is lost. If somebody edits the ticket before the next try, the workflow may take the other path while the app still acts on the first.</p>
 
 <h2>6. The evidence</h2>
 <table><thead><tr><th>Experiment</th><th>Result</th></tr></thead><tbody>

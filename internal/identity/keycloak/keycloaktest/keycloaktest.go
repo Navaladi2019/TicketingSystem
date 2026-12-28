@@ -88,10 +88,12 @@ type Token struct {
 	RealmRoles []string
 	// AuthorizedParty is azp, the Keycloak client; empty means nava-web.
 	AuthorizedParty string
+	// Lifetime is exp - iat; zero means five minutes, the realm's access token
+	// lifespan (D-P9).
+	Lifetime time.Duration
 }
 
-// Mint signs an access token valid for five minutes from now, the realm's
-// access token lifespan (D-P9).
+// Mint signs an access token valid from now for tok.Lifetime.
 func (r *Realm) Mint(t testing.TB, tok Token) string {
 	t.Helper()
 	now := time.Now()
@@ -103,6 +105,10 @@ func (r *Realm) Mint(t testing.TB, tok Token) string {
 	if azp == "" {
 		azp = "nava-web"
 	}
+	lifetime := tok.Lifetime
+	if lifetime == 0 {
+		lifetime = 5 * time.Minute
+	}
 	c := map[string]any{
 		"iss": r.Issuer(),
 		"sub": tok.Subject,
@@ -110,7 +116,7 @@ func (r *Realm) Mint(t testing.TB, tok Token) string {
 		"azp": azp,
 		"typ": "Bearer",
 		"iat": now.Unix(),
-		"exp": now.Add(5 * time.Minute).Unix(),
+		"exp": now.Add(lifetime).Unix(),
 	}
 	if tok.Orgs != nil {
 		orgs := map[string]any{}

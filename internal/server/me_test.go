@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -215,6 +216,40 @@ func TestMeThroughKeycloakAdapter(t *testing.T) {
 		rec := get(t, h, "/api/v1/me", http.Header{"Authorization": {"Bearer " + realm.Mint(t, tok)}})
 		if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"code":"tenant_unresolved"`) {
 			t.Errorf("%s: %d %s, want 401 tenant_unresolved", name, rec.Code, rec.Body)
+		}
+	}
+}
+
+// ADR-016-A1 A1-11 (CI-A11): through nava-core's handler, a token made to last
+// longer than 15 minutes gets today's 401. The log says why without a claim.
+func TestMeRefusesATokenThatLastsTooLong(t *testing.T) {
+	t.Parallel()
+	realm := keycloaktest.New(t)
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	h, _, _ := newAPIHandlerFull(t, realm.Resolver(t, &fixedStore{issuer: realm.Issuer()}), stubPaths{}, log)
+	call := func(lifetime time.Duration) *httptest.ResponseRecorder {
+		raw := realm.Mint(t, keycloaktest.Token{Subject: "kc-a", Orgs: map[string]string{"tenant-a": "org-a"}, Lifetime: lifetime})
+		return get(t, h, "/api/v1/me", http.Header{"Authorization": {"Bearer " + raw}})
+	}
+
+	decodeMe(t, call(15*time.Minute))
+	buf.Reset()
+
+	rec := call(15*time.Minute + time.Second)
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"code":"invalid_token"`) ||
+		rec.Header().Get("WWW-Authenticate") != "Bearer" {
+		t.Fatalf("= %d %v %s, want 401 invalid_token", rec.Code, rec.Header(), rec.Body)
+	}
+	if !strings.Contains(buf.String(), "lifetime") {
+		t.Errorf("the log does not give the reason: %s", buf.String())
+	}
+	if strings.Contains(rec.Body.String(), "lifetime") {
+		t.Errorf("the body gives the reason: %s", rec.Body)
+	}
+	for _, claim := range []string{"kc-a", "org-a", "tenant-a", "nava-web", "nava-api", realm.Issuer()} {
+		if strings.Contains(buf.String(), claim) || strings.Contains(rec.Body.String(), claim) {
+			t.Errorf("claim %q is quoted: log %s, body %s", claim, buf.String(), rec.Body)
 		}
 	}
 }

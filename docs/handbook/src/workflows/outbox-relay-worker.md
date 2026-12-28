@@ -5,9 +5,9 @@ status: delivered
 build: production
 workflows: [audit.seal, nava.interpreter, date.sweep]
 activities: [nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-019]
+adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-019, ADR-027]
 invariants: [I2, I6, I7, I9]
-stories: [S77, S78]
+stories: [S77, S78, S103]
 tables: [outbox, workflow_ref, cascade_start, audit_chain_head, date_sweep_head, date_trigger_fired]
 packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker]
 sources:
@@ -34,16 +34,17 @@ sources:
   - internal/audit/seal/seal.go:140
   - internal/onboard/store.go:255-266
   - internal/relay/relay.go:33,35,39
-  - internal/relay/relay.go:115,118,121
-  - internal/relay/dispatch.go:29
-  - internal/relay/dispatch.go:84,125,189
-  - internal/relay/dispatch.go:223-251
-  - internal/relay/dispatch.go:232,241
-  - internal/relay/dispatch.go:275-287
-  - internal/relay/dispatch.go:321-329
-  - internal/relay/dispatch.go:338-350
-  - internal/relay/dispatch.go:356-372
-  - cmd/nava-relay/main.go:51
+  - internal/relay/relay.go:118,121,124
+  - internal/relay/dispatch.go:35
+  - internal/relay/dispatch.go:112,159,162,237
+  - internal/relay/dispatch.go:282-304
+  - internal/relay/dispatch.go:290,306
+  - internal/relay/dispatch.go:311-325
+  - internal/relay/dispatch.go:395-404
+  - internal/relay/dispatch.go:484-496
+  - internal/relay/dispatch.go:503-518
+  - internal/relay/monitor.go
+  - cmd/nava-relay/main.go:52
   - cmd/nava-worker/main.go:56,338-345
   - internal/workerguard/tenant.go:29,34
   - internal/workerguard/guard.go:154-180,191-198,352-366,604
@@ -60,6 +61,8 @@ tests:
   - TestRecordDataPayloadIsRefusedBeforeDispatch
   - TestDeadlineBacksOff
   - TestBackoffDeadIsCounted
+  - TestClaimCountsKilledRows
+  - TestClaimTimeoutBehindALock
   - TestRedeliveredStartAfterSettleIsLeaseLost
   - TestCI10_DuplicateDedupeKeyWritesOneRow
   - TestEnqueueStartPathsRefuseBeforeAnyWrite
@@ -156,12 +159,12 @@ sequenceDiagram
 
 ## Workflow ID and start options
 
-- **Workflow ID** `t:<tenant_id>:<target_key>`, where a start row's `target_key` is `<kind>:<its own outbox id>` (`dispatch.go:338-350`). The relay accepts only a `target_key` of `<kind>:<canonical uuid>` with a kind matching `^[a-z][a-z0-9._-]{0,99}$`, so the ID carries no free text and no PII. Proof: `TestWorkflowID`, `TestInvalidTargetKeyIsDead`.
-- **Start options** (`dispatch.go:321-329`): `WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE` and `WorkflowExecutionErrorWhenAlreadyStarted: true`, task queue `relay.TaskQueue`. Proof: `TestStartRequest`.
-- **Search attribute** `NavaTenantId` is set from the outbox row's tenant, never from the payload. It is for visibility queries only. The tenant is bound by the workflow ID and the `nava-tenant` header, which the client propagator sets from `workerguard.ContextWithTenant` (`dispatch.go:241`).
-- **One queue, `nava-tq`.** `relay.TaskQueue = "nava-tq"` (`internal/relay/dispatch.go:29`) and the worker polls the same queue (`cmd/nava-worker/main.go:56`). It is the only queue on the Temporal Authorizer's allow-list.
+- **Workflow ID** `t:<tenant_id>:<target_key>`, where a start row's `target_key` is `<kind>:<its own outbox id>` (`dispatch.go:484-496`). The relay accepts only a `target_key` of `<kind>:<canonical uuid>` with a kind matching `^[a-z][a-z0-9._-]{0,99}$`, so the ID carries no free text and no PII. Proof: `TestWorkflowID`, `TestInvalidTargetKeyIsDead`.
+- **Start options** (`dispatch.go:395-404`): `WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE` and `WorkflowExecutionErrorWhenAlreadyStarted: true`, task queue `relay.TaskQueue`. Proof: `TestStartRequest`.
+- **Search attribute** `NavaTenantId` is set from the outbox row's tenant, never from the payload. It is for visibility queries only. The tenant is bound by the workflow ID and the `nava-tenant` header, which the client propagator sets from `workerguard.ContextWithTenant` (`dispatch.go:306`).
+- **One queue, `nava-tq`.** `relay.TaskQueue = "nava-tq"` (`internal/relay/dispatch.go:35`) and the worker polls the same queue (`cmd/nava-worker/main.go:56`). It is the only queue on the Temporal Authorizer's allow-list.
 
-## Outcomes (`classify`, `dispatch.go:356-372`)
+## Outcomes (`classify`, `dispatch.go:503-518`)
 
 | Situation | Outcome | Row becomes | Proof |
 |---|---|---|---|
@@ -170,11 +173,12 @@ sequenceDiagram
 | Signal returned `NotFound` (also what Temporal returns for a completed workflow) | `target_missing`, terminal at once, alert metric `outbox_relay_signal_target_missing` | dead | `TestSignalTargetMissingIsDeadWithAlert` |
 | Any other error | `backoff`, cause is fixed text plus the gRPC code, never the error message | pending, retried | `TestEveryDispatchErrorBacksOffWithACleanCause` |
 | Backoff on a row older than `MaxRedeliveryAge` | `dead` | dead | `TestBackoffDeadIsCounted` |
+| A claim takes over a row that was tried before and is older than `MaxRedeliveryAge` | `dead`, without a send (counted since S103) | dead | `TestClaimCountsKilledRows` |
 
-Two cases are settled **without a send** (`dispatch.go:223-235`):
+Two cases are settled **without a send** (`dispatch.go:282-293`):
 
 - **Invalid target**: `target_key` or `kind` not in the one form above → `MarkDead` with `relay: target_key is not <kind>:<uuid>`. Proof: `TestInvalidTargetKeyIsDead`.
-- **Invalid payload**: the payload is not references only (`outbox.ValidateKindPayload`, CI-7: the pattern rule plus the per-kind key allow-list, AR-041; `dispatch.go:232`), for example a row written around `Enqueue*` → `MarkDead`, alert metric `outbox_relay_payload_refused`. It never reaches Temporal. Proof: `TestRecordDataPayloadIsRefusedBeforeDispatch`; the database check refusing such an insert: `TestPayloadCheckRefusesDirectInsert`.
+- **Invalid payload**: the payload is not references only (`outbox.ValidateKindPayload`, CI-7: the pattern rule plus the per-kind key allow-list, AR-041; `dispatch.go:290`), for example a row written around `Enqueue*` → `MarkDead`, alert metric `outbox_relay_payload_refused`. It never reaches Temporal. Proof: `TestRecordDataPayloadIsRefusedBeforeDispatch`; the database check refusing such an insert: `TestPayloadCheckRefusesDirectInsert`.
 
 A row reached after its dispatch deadline is backed off without a call, so a late call can never overtake the successor that took over its lease (`TestDeadlineBacksOff`). A settle that finds its lease taken is `lease_lost` and writes nothing (`TestRedeliveredStartAfterSettleIsLeaseLost`).
 
@@ -182,23 +186,26 @@ A row reached after its dispatch deadline is backed off without a call, so a lat
 
 | Value | Code | Source |
 |---|---|---|
-| Poll interval when a poll claimed nothing | 500 ms | `cmd/nava-relay/main.go:51` |
+| Poll interval when a poll claimed nothing | 500 ms | `cmd/nava-relay/main.go:52` |
 | Rows claimed per tenant per poll | 2 (`PerTenant`) | `internal/relay/relay.go:33` |
 | Pending rows scanned per tenant per poll | 200 (`ScanCap`) | `internal/relay/relay.go:35` |
-| Lease | 30 s | `internal/relay/relay.go:115` |
-| Dispatch deadline | lease / 2 from the start of the poll | `internal/relay/dispatch.go:189` |
-| Rows dispatched at once per poll | 8 | `internal/relay/dispatch.go:125` |
-| Settle timeout (runs even during shutdown) | 5 s | `internal/relay/dispatch.go:84` |
-| Backoff | 1 s, doubled per attempt, capped at 5 min | `internal/relay/relay.go:118,121` |
+| Claim limit; a claim that hits it is a poll error (S103) | 10 s | `internal/relay/dispatch.go:162` |
+| Lease | 30 s | `internal/relay/relay.go:118` |
+| Dispatch deadline | lease / 2 from the start of the poll | `internal/relay/dispatch.go:237` |
+| Rows dispatched at once per poll | 8 | `internal/relay/dispatch.go:159` |
+| Settle timeout (runs even during shutdown) | 5 s | `internal/relay/dispatch.go:112` |
+| Backoff | 1 s, doubled per attempt, capped at 5 min | `internal/relay/relay.go:121,124` |
 | Max redelivery age, then dead | 24 h | `internal/relay/relay.go:39` |
 | Applied-signal dedupe window in the workflow (must exceed the redelivery age) | 48 h | `internal/workerguard/dedupe.go:13` |
+
+**When Temporal is down,** rows wait and are tried again for up to 24 hours from when they were written; then they are dropped. Since [S103](../stories/s103.md) two people are emailed long before that ([alerts](../operations/observability.md#outage-alerts-s103), [runbook](../../../operator/temporal-outage.md)).
 
 ## Idempotency keys
 
 | Step | Key | Where it is enforced | Proof |
 |---|---|---|---|
 | Producer write | `dedupe_key`, `UNIQUE (tenant_id, dedupe_key)`, insert `ON CONFLICT DO NOTHING` | `internal/outbox/outbox.go:144-148` | `TestCI10_DuplicateDedupeKeyWritesOneRow` |
-| Start | the workflow ID, with `REJECT_DUPLICATE` | `dispatch.go:321-329` | `TestStartAlreadyStartedIsDispatched` |
+| Start | the workflow ID, with `REJECT_DUPLICATE` | `dispatch.go:395-404` | `TestStartAlreadyStartedIsDispatched` |
 | Signal | the outbox ID, carried in `Delivery.OutboxID` and applied once by `AppliedSignals.TryApply` in the workflow (I7) | `internal/workerguard/dedupe.go:31` | `TestSignalAppliedOnceAcrossContinueAsNew`, `TestAppliedSignalsWindow` |
 | Activities | each activity is idempotent on its own key; see the workflow pages | | |
 

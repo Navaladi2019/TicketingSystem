@@ -14,6 +14,8 @@
 //     same-origin included (T15a, TICK-152);
 //   - alg must be RS256 and kid must be set;
 //   - exp is required; exp and nbf allow 30 s of skew;
+//   - iat is required, and exp - iat is at most 15 minutes, so a token made to
+//     last for years is worthless (ADR-016-A1 A1-11);
 //   - typ must be Bearer and azp set, so an ID token is rejected;
 //   - one audience per resolver: nava-api for tenants, nava-operator-api for
 //     operators;
@@ -58,8 +60,12 @@ const (
 	// OperatorRole is the realm role an operator token must carry (D-P12).
 	OperatorRole = "nava-operator"
 
-	skew          = 30 * time.Second
-	maxTokenBytes = 16 << 10
+	skew = 30 * time.Second
+	// maxTokenLifetime is the most exp - iat may be (ADR-016-A1 A1-11). It is
+	// no setting, so configuration can't widen it. The realms issue tokens for
+	// 5 minutes; realm-upgrade --check-token-lifetimes holds the same limit.
+	maxTokenLifetime = 15 * time.Minute
+	maxTokenBytes    = 16 << 10
 	// maxProfileChars is Keycloak's own limit for a name part and an email.
 	maxProfileChars = 255
 )
@@ -377,6 +383,12 @@ func (a *Adapter) verify(ctx context.Context, raw, aud string) (jwt.Token, error
 	)
 	if err != nil {
 		return nil, invalid(parseReason(err))
+	}
+	// Parse has refused an iat in the future, which would make a long life
+	// look short.
+	exp, _ := tok.Expiration()
+	if iat, ok := tok.IssuedAt(); !ok || exp.Sub(iat) > maxTokenLifetime {
+		return nil, invalid("lifetime")
 	}
 	if typ, _ := stringClaim(tok, "typ"); typ != "Bearer" {
 		return nil, invalid("typ")

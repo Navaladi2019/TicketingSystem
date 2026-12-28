@@ -1,0 +1,228 @@
+//go:build integration
+
+// TICK-1892 spike (RFC-061). The real interpreter, the real position save and a
+// real PostgreSQL. Nothing of ADR-024-A1 is built, so the booking is a stand-in:
+// a trigger books a call in the transaction that MOVES the position to an app
+// step, as A1-4 says. A timer stands for the app step.
+package pipeline_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
+)
+
+const branchDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+  "start": "pause", "steps": [
+    {"key": "pause", "type": "timer", "duration": "PT1H", "next": "check"},
+    {"key": "check", "type": "condition", "field": "/priority", "op": "eq", "value": "low", "then": "low", "else": "high"},
+    {"key": "low", "type": "timer", "duration": "PT1H", "next": "apply"},
+    {"key": "high", "type": "timer", "duration": "PT1H", "next": "apply"},
+    {"key": "apply", "type": "update_record", "set": {"summary": "applied"}, "next": "done"},
+    {"key": "done", "type": "end"}]}`
+
+const branchWaitDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+  "start": "pause", "steps": [
+    {"key": "pause", "type": "timer", "duration": "PT1H", "next": "check"},
+    {"key": "check", "type": "condition", "field": "/priority", "op": "eq", "value": "low", "then": "low", "else": "high"},
+    {"key": "low", "type": "wait_signal", "name": "record_changed", "timeout": "PT2H", "next": "apply", "on_timeout": "apply"},
+    {"key": "high", "type": "timer", "duration": "PT1H", "next": "apply"},
+    {"key": "apply", "type": "update_record", "set": {"summary": "applied"}, "next": "done"},
+    {"key": "done", "type": "end"}]}`
+
+type mode int
+
+const (
+	lostAnswer mode = iota // attempt 1 commits, its answer is lost
+	stalled                // attempt 1 commits only after the walk's next save
+)
+
+// branching is the WaitTracker of the run under test. It acts on the walk that
+// starts at the condition.
+type branching struct {
+	t         *testing.T
+	real      interp.WaitTracker
+	check     uuid.UUID
+	mode      mode
+	between   func()
+	clockBack time.Duration
+	mu        sync.Mutex
+	fired     bool
+	late      func() error
+	lateErr   error
+	from      []uuid.UUID // where each accepted walk says the run was
+}
+
+func (b *branching) SavePosition(ctx context.Context, tenant, record uuid.UUID, p workerguard.Position) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.fired {
+		p.Walk.ScheduledAt = p.Walk.ScheduledAt.Add(-b.clockBack)
+	}
+	if p.From != nil {
+		b.from = append(b.from, *p.From)
+	}
+	if !b.fired && p.Walk.Step == b.check {
+		b.fired = true
+		save := func() error { return b.real.SavePosition(context.WithoutCancel(ctx), tenant, record, p) }
+		if b.mode == lostAnswer {
+			if err := save(); err != nil {
+				b.t.Errorf("first attempt: %v", err)
+			}
+		} else {
+			b.late = save
+		}
+		b.between()
+		return errStalled
+	}
+	err := b.real.SavePosition(ctx, tenant, record, p)
+	if b.late != nil && p.Walk.Step == b.check {
+		b.lateErr = b.late()
+		b.late = nil
+	}
+	return err
+}
+
+// Saved passes the prototype's first look through, if the real port has it.
+func (b *branching) Saved(ctx context.Context, tenant uuid.UUID, from *uuid.UUID, walk uuid.UUID) (uuid.UUID, bool, error) {
+	if s, ok := b.real.(interface {
+		Saved(context.Context, uuid.UUID, *uuid.UUID, uuid.UUID) (uuid.UUID, bool, error)
+	}); ok {
+		return s.Saved(ctx, tenant, from, walk)
+	}
+	return uuid.Nil, false, nil
+}
+
+// failingReader stands for a ticket that can't be read once broken is set.
+type failingReader struct {
+	interp.RecordReader
+	broken *bool
+}
+
+func (f failingReader) Read(ctx context.Context, tenant, id uuid.UUID) (map[string]any, int64, error) {
+	if *f.broken {
+		return nil, 0, interp.ErrNotFound
+	}
+	return f.RecordReader.Read(ctx, tenant, id)
+}
+
+func TestTICK1892(t *testing.T) {
+	e := migrated(t)
+	mustExec(t, e.super, `CREATE TABLE stub_app_step (step uuid PRIMARY KEY)`)
+	mustExec(t, e.super, `CREATE TABLE stub_app_call (run uuid, step uuid, UNIQUE (run, step))`)
+	mustExec(t, e.super, `CREATE FUNCTION stub_book() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+		BEGIN IF NEW.step_id IS DISTINCT FROM OLD.step_id AND EXISTS (SELECT 1 FROM stub_app_step WHERE step = NEW.step_id)
+		THEN INSERT INTO stub_app_call VALUES (NEW.outbox_id, NEW.step_id); END IF; RETURN NEW; END $$`)
+	mustExec(t, e.super, `CREATE TRIGGER stub_book AFTER UPDATE ON workflow_ref FOR EACH ROW EXECUTE FUNCTION stub_book()`)
+	w := newWorker(t, e)
+	onboard := newPool(t, serverPoolConfig(t, rolePoolDSN(t, e, "nava_onboard")))
+
+	for _, c := range []struct {
+		name       string
+		def        string
+		mode       mode
+		apps       []string // the steps that call an app
+		noEdit     bool
+		suspend    bool
+		clockBack  time.Duration
+		unreadable bool
+	}{
+		{name: "1 answer lost, no edit", apps: []string{"low"}, noEdit: true},
+		{name: "2 answer lost, edit: the reported gap", apps: []string{"low"}},
+		{name: "3 answer lost, edit, an app on both branches", apps: []string{"low", "high"}},
+		{name: "4 answer lost, edit, the app is on the other branch", apps: []string{"high"}},
+		{name: "5 as 2, scheduled again after a suspension", apps: []string{"low"}, suspend: true},
+		{name: "6 as 5, clock set back (E2-R1 b)", apps: []string{"low"}, suspend: true, clockBack: 48 * time.Hour},
+		{name: "7 late attempt after the repeat", apps: []string{"low"}, mode: stalled},
+		{name: "8 late attempt from before a suspension", apps: []string{"low"}, mode: stalled, suspend: true},
+		{name: "9 as 8, clock set back (E2-R1 a)", apps: []string{"low"}, mode: stalled, suspend: true, clockBack: 48 * time.Hour},
+		{name: "10 answer lost, then the ticket can't be read", apps: []string{"low"}, noEdit: true, unreadable: true},
+		{name: "11 answer lost, edit, the saved step waits for a change of the ticket", def: branchWaitDefinition, apps: []string{"high"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.def == "" {
+				c.def = branchDefinition
+			}
+			v := interpVersion(t, c.def)
+			key := map[uuid.UUID]string{}
+			for k, id := range v.StepIDs {
+				key[id] = k
+			}
+			for _, a := range c.apps {
+				mustExec(t, e.super, `INSERT INTO stub_app_step VALUES ($1)`, v.StepIDs[a])
+			}
+			f := seedTenant(t, e)
+			run := newInterpRun(t, e, w, f, v)
+			state := func(s string) {
+				if err := platformtest.SetTenantState(context.Background(), onboard, f.id, s); err != nil {
+					t.Errorf("%s: %v", s, err)
+				}
+			}
+			broken := false
+			b := &branching{t: t, real: w.waits, check: v.StepIDs["check"], mode: c.mode, clockBack: c.clockBack}
+			b.between = func() {
+				if !c.noEdit {
+					mustUpdate(t, e, newPipeline(e, nil), f, run.record, versionOf(t, e, run.record), map[string]any{"priority": "high"})
+				}
+				broken = c.unreadable
+				if c.suspend {
+					state("suspended")
+					run.env.RegisterDelayedCallback(func() { state("active") }, 5*time.Minute)
+				}
+			}
+			run.acts.Waits = b
+			run.acts.Records = failingReader{w.reader, &broken}
+			run.env.RegisterDelayedCallback(func() { broken = false }, 90*time.Minute) // while the run waits at low or high
+			run.env.ExecuteWorkflow(interp.WorkflowType, run.start)
+
+			took := "no branch"
+			for _, id := range b.from {
+				if k := key[id]; k == "low" || k == "high" {
+					took = k
+				}
+			}
+			var booked []string
+			rows, err := e.super.Query(context.Background(), `SELECT step FROM stub_app_call WHERE run = $1`, run.ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var id uuid.UUID
+				if err := rows.Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				booked = append(booked, key[id])
+			}
+			rows.Close()
+			end := "completed"
+			if err := run.env.GetWorkflowError(); err != nil {
+				end = fmt.Sprintf("FAILED (%v)", refRow(t, e, f.id, run.ref)["failure_code"])
+			}
+			t.Logf("RESULT %-68s run took %-9s calls booked %-10s %s; late attempt: %v", c.name, took, fmt.Sprint(booked), end, b.lateErr)
+			if end != "completed" {
+				t.Errorf("the run %s", end)
+			}
+			for _, k := range booked {
+				if k != took {
+					t.Errorf("a call is booked at %s, but the run took %s", k, took)
+				}
+			}
+			if slices.Contains(c.apps, took) && !slices.Contains(booked, took) {
+				t.Errorf("the run took %s but no call is booked there", took)
+			}
+			if b.lateErr != nil && !errors.Is(b.lateErr, workerguard.ErrLateAttempt) {
+				t.Logf("late attempt answered: %v", b.lateErr)
+			}
+		})
+	}
+}

@@ -118,7 +118,7 @@ there; production files never set them.
 
 **Time budget: under 5 minutes wall clock on a warm cache.** What keeps it there:
 - Each job restores its own Go module and build cache (`actions/cache`, key per
-  job and commit, falling back to the newest entry), so `go vet`, `go test` and
+  job, `go.sum`, `go.mod` and UTC day, falling back to the newest entry, TICK-1890), so `go vet`, `go test` and
   the temporal-server tests compile only what changed. The lint and
   temporal-server jobs also cache the golangci-lint cache and the pinned tools (`~/go/bin`, keyed on the
   Makefile, which holds the versions). The cache paths hold `~/go/pkg/mod`, so
@@ -306,7 +306,7 @@ Sample: 58 green `lint` jobs of 2026-12-27.
   it `unit`, and every push to `main` writes a new set, so GitHub evicts entries that are
   still in use. The `lint` entry saved at 16:13 was gone at 16:26.
 - **Fix:** the limit is 30 minutes, about 50 % above the slowest run. The
-  evictions go on, so `lint` still takes 12 to 20 minutes when they hit.
+  evictions themselves are the second fix: "Go caches are saved once a day" below.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
@@ -370,9 +370,33 @@ What TICK-400 changed:
   manual run or schedule on `main`, and false everywhere else. `make image-ci`
   sets `cache-to` only when `CACHE_WRITE=true`, and the Go caches are split
   into `actions/cache/restore` and `actions/cache/save`, with the save step
-  gated on `CACHE_WRITE`. Every other ref reads `main`'s entries, which stay
+  gated on `CACHE_WRITE` (since TICK-1890 at most once a day, see "Go caches
+  are saved once a day" below). Every other ref reads `main`'s entries, which stay
   warm. A story branch whose `go.sum` differs from `main` misses only the
   dependency layers, as it would have anyway.
+- **Go caches are saved once a day (TICK-1890).** The key ends in the UTC day
+  the `runner` job read (`cache_day`), and a job skips the save when that day's
+  entry exists. With a key per commit every push to `main` wrote a new set of
+  6.7 GB (`unit` 3.0, `lint` 1.2, `integration` 1.1, `temporal-server` 0.7,
+  `stack` 0.4, `commit-check-budget` 0.2, `changes` 0.1; 13 pushes on
+  2026-12-27), and GitHub evicted entries still in use. One set, the image
+  layers (0.1 GB), and the npm and tool caches (about 0.7 GB) come to 7.5 GB. For a while
+  after the day's first save two sets compete for the 10 GB; the older one is
+  the least recently used. A changed `go.sum` or
+  `go.mod` starts a new set the same day: a new Go version can leave `go.sum` as
+  it was, and the old build cache is useless to it.
+  `story-branches` (12 MB) keeps a key per commit.
+  The price is a cache up to a day old. Green jobs of 2026-12-27, by Go files
+  changed since the cache they restored was saved (a day of pushes to `main`
+  changed 105 to 258 on busy days):
+
+  | Job | Under 10 files | 30 to 79 | 80 to 199 | No cache |
+  |---|---|---|---|---|
+  | `lint` | 263 s (37 jobs) | 545 s (11) | 352 and 536 s (2) | 880 s (20) |
+  | `unit` | 558 s (24) | 716 s (11) | 646 s (4) | none seen |
+  | `integration` | 612 s (24) | 651 s (12) | 563 s (3) | none seen |
+
+  Medians, on mixed runner speeds. `TestGoCachesAreSavedOnceADay` keeps the rule.
 - `stack` goes to 35 minutes. Its cold-cache worst case adds the worst steps
   seen: build 760 s, stack up 47 s, cases 720 s, set-up, reports, teardown
   and post steps about 70 s, total about 1,600 s (27 min). 35 minutes leaves
@@ -1264,9 +1288,8 @@ runs in 2026-11), so that choice no longer holds.
   digest, so the Dockerfiles don't change and other bytes fail the build. The
   step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
   When both refuse, the error names both. Docker Hub isn't asked while ECR Public
-  answers. `make prebuilt-publish`, `make image` and the acceptance kits'
-  `fresh-stack.sh` still use the first source only: `docker compose build` can't
-  replace a `FROM` ref from the command line.
+  answers. The acceptance kits' `fresh-stack.sh` does the same (TICK-1890).
+  `make prebuilt-publish` and `make image` still use the first source only.
 - `make image-ci` always builds `nava-worker-interptest`, also with the real
   Dockerfiles, because `docker compose up --build` in the interpreter cases would
   ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
@@ -1289,10 +1312,13 @@ runs in 2026-11), so that choice no longer holds.
   fails a run. BuildKit comes from ECR Public first.
 
 - **Acceptance kits (TICK-1642).** `scripts/acceptance/fresh-stack.sh` does the same
-  three things, on a laptop too: it fetches the base images one at a time, runs
-  `docker compose build` under `retry-registry.sh`, and pulls the registry images
+  three things, on a laptop too: it fetches the base images one at a time, builds
+  with `docker buildx bake` under `retry-registry.sh`, with the second source
+  above (TICK-1890), and pulls the registry images
   with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
   refused its build on PRs #1472 and #1484 (run 51945798854).
+  It stops at the start if only `.env` sets `COMPOSE_FILE`: export it, because the
+  bake doesn't read it from there.
 
 Not covered: an acceptance workflow that does not start its stack with
 `fresh-stack.sh`, and a plain `docker compose up`, pull as before.
