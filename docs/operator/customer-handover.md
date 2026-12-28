@@ -13,7 +13,8 @@ The **staff sign-in server** is the customer's own login system, through which i
 | Case | Do the check |
 |---|---|
 | New customer | When our setup work ends, **before its first real ticket** |
-| Customer that is already live | Within 10 working days after this release is installed. Don't wait for S91 |
+| **Live customer that uses SAML** | **At once.** Don't wait for the release or the 10 working days: its `idpEntityId` is empty unless someone entered it by hand, and it can be corrected in Keycloak today (CTO, TICK-1899) |
+| Any other customer that is already live | Within 10 working days after this release is installed. Don't wait for S91 |
 | The point about apps and keys | Within 10 working days after S91 is installed. Only this point waits for S91 |
 | The staff sign-in server was changed | The whole check again. A passed check counts only for the settings it compared |
 
@@ -156,13 +157,15 @@ If the issuer ends in `/`, don't add a second one. If this fails, ask the custom
 | `metadataDescriptorUrl` | the address you just read |
 | `clientId` | **the client ID the customer sent.** With Google, for example, everything else is the same for all customers |
 
-**SAML.** Use the metadata file **the customer sent**:
+**SAML.** Use the metadata file **the customer sent**. Two names look alike: **`entityId` is our own name** in the customer's system, and **`idpEntityId` is the name of the customer's login system.**
+
+> **No SAML customer goes live, or counts as passed, while `idpEntityId` is empty or differs from the `entityID` in that file.** Empty is never accepted, not even if the provider says that it shares its key with nobody: we can't verify that. Without this setting Keycloak doesn't check who issued a sign-in. If the provider signs for several of its customers with one key, people of another one could get in.
 
 | In Keycloak | Must be exactly |
 |---|---|
 | **`singleSignOnServiceUrl`** | the `Location` of a `SingleSignOnService` |
 | **every `signingCertificate`** | the fingerprint of a signing certificate, see below. One too many is a finding |
-| **`idpEntityId`** | the `entityID` of the `EntityDescriptor` in the file. **Never accepted empty:** Keycloak then doesn't check who issued a sign-in, and if the customer's provider signs for several of its customers with one key, people of another one could get in |
+| **`idpEntityId`** | the `entityID` of the `EntityDescriptor` in the file. **Never accepted empty** |
 | `singleLogoutServiceUrl` | the `Location` of a `SingleLogoutService` |
 | `metadataDescriptorUrl` | the address the customer sent. Empty only if it doesn't publish the file |
 | `entityId` | **the identifier the customer's system has for us,** as the customer sent it. In Keycloak this is our own name, not the `entityID` in the customer's file |
@@ -254,10 +257,10 @@ Copy the lines for the customer's type. `Result` is `match`, `finding`, or `empt
 | OpenID Connect: clientId | | | |
 | SAML: singleSignOnServiceUrl | | | |
 | SAML: signingCertificate, one line for each | | | |
-| SAML: idpEntityId | | | |
+| **SAML: idpEntityId, never empty** | <`entityID` in the file the customer sent> | | <only `match` passes> |
 | SAML: singleLogoutServiceUrl | | | |
 | SAML: metadataDescriptorUrl | | | |
-| SAML: entityId | | | |
+| SAML: entityId (our own name) | | | |
 | SAML: principalType | | | |
 | SAML: principalAttribute | | | |
 | Other settings, one line for each | as setup writes it | | |
