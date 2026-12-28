@@ -3,12 +3,12 @@ title: "nava-portal"
 section: system
 status: in-progress
 sources: [compose.yaml, cmd/nava-portal/main.go, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/portal/code.go, internal/portal/role.go, internal/mail/mail.go, internal/mail/smtp/smtp.go, internal/portalbundle/portalbundle.go, internal/platform/config/portal_service.go, internal/platform/config/portal.go, internal/portalcookie/portalcookie.go, internal/portalhost, api/portal.openapi.yaml, deploy/compose/compose.portal.yaml, docs/operator/support-portal.md, portal/src/App.tsx, portal/src/solver.ts, sdk/ts/src/portal.ts, internal/portal/company.go, internal/portal/company_store.go, internal/portal/oidc, docs/architecture/company-sign-in.md]
-adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-017-E3]
+adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-017-E3, ADR-017-E5]
 stories: [S70, S71]
 tables: [portal_address, external_access_settings, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent, external_customer_domain, external_connection, external_login_state]
 packages: [cmd/nava-portal, internal/portal, internal/portalbundle, internal/mail, internal/portalcookie, internal/portalhost, internal/portal/oidc, internal/sharedissuer]
 invariants: [I2, I3]
-tests: [TestConfigHasOnlyItsFields, TestAddressesThatAreNoPortalLookAlike, TestNetworkCeiling, TestDailyCap, TestAddressLimits, TestFiveTries, TestWhereACodeWorks, TestConsent, TestWrongRoleServesNobody, TestQueueIsBounded, TestMailFollowsTheReply, TestSendRefusesARelayWithoutTLS, TestEmbeddedServes, TestSignInLog, TestTICK1534GrantsAreExactlyThese, TestCompanySignIn, TestCompaniesArePublicOnly, TestCallbackTakesTenSeconds, TestSettingsAreShared, TestSlowCompanyHoldsNobodyUp, TestSessionLength, TestCompanyOnlyDomainGetsNoCode, TestSecretNamedPipe]
+tests: [TestConfigHasOnlyItsFields, TestAddressesThatAreNoPortalLookAlike, TestNetworkCeiling, TestDailyCap, TestAddressLimits, TestFiveTries, TestWhereACodeWorks, TestConsent, TestWrongRoleServesNobody, TestQueueIsBounded, TestMailFollowsTheReply, TestSendRefusesARelayWithoutTLS, TestEmbeddedServes, TestSignInLog, TestTICK1534GrantsAreExactlyThese, TestCompanySignIn, TestSignInSavesTheAddress, TestAddressThatCannotBeSavedFailsTheSignIn, TestCompaniesArePublicOnly, TestCallbackTakesTenSeconds, TestSettingsAreShared, TestSlowCompanyHoldsNobodyUp, TestSessionLength, TestCompanyOnlyDomainGetsNoCode, TestSecretNamedPipe]
 ---
 
 The sign-in service of [outside users](../stories/s70.md), and the support page they use. It proves who someone is, with an emailed code or through [their company's sign-in](#company-sign-in-s71), and starts a session. It cannot read a ticket: after sign-in the browser calls [nava-core](nava-core.md#portal-addresses-s70) on the same address.
@@ -86,6 +86,7 @@ The first sign-in creates the person: an external `principals` row and an `exter
 
 - **A slow company holds up nobody else.** No database connection is held during a call to it (`TestSlowCompanyHoldsNobodyUp`).
 - **It reaches public addresses only,** so a company's settings can't point it at our own network (`TestCompaniesArePublicOnly`).
+- **The person's current address is saved at every accepted sign-in,** if it changed, together with its domain ([E5](../adr/adr-017-e5.md)). The switches on a mail domain read the saved one. If it can't be saved, the sign-in fails with 500 and nobody is signed in (`TestAddressThatCannotBeSavedFailsTheSignIn`). The log says that it changed, never the address.
 - **The rules are read again when the person comes back,** under the lock an administrator's change takes. A switch turned meanwhile counts.
 
 ## Limits

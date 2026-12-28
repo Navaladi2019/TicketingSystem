@@ -15,14 +15,18 @@ receivers:
         - job_name: nava
           scrape_interval: 15s
           static_configs:
+            # The labels of prometheus/prometheus.yml, which the rules read.
+            - targets:
+                - nava-relay:9090
+              labels: {environment: dev, pod: pod1, service: nava-relay}
             - targets:
                 - nava-core:9090
                 - nava-worker:9090
-                - nava-relay:9090
                 - nava-groupsync:9090
                 - nava-purge:9090
                 - nava-onboard:9090
                 - nava-portal:9090
+              labels: {environment: dev, pod: pod1}
 exporters:
   otlphttp/openobserve:
     endpoint: http://host.docker.internal:${env:OBS_OO_PORT}/api/default

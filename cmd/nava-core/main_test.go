@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -348,6 +349,34 @@ func TestRunRefusesThePortalClientIDAsFirstParty(t *testing.T) {
 		err := start(t.Context(), &out)
 		if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS") || !strings.Contains(err.Error(), "nava-portal") {
 			t.Fatalf("%q: run = %v, want the reserved-client config error", list, err)
+		}
+		assertClosed(t, "public", public)
+		assertClosed(t, "admin", admin)
+	}
+}
+
+// ADR-017 E1-5 (TICK-1726): with a portal domain nava-core needs the key of
+// guests' codes. Without a good one it opens no listener, and the error names
+// the variable, never a value.
+func TestRunRefusesABadPortalCodeKey(t *testing.T) {
+	session := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
+	for name, key := range map[string]string{"missing": "", "malformed": "enotdmFsdWU=", "the session key": session} {
+		public, admin := freeAddr(t), freeAddr(t)
+		start := runWith(map[string]string{
+			"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin,
+			"NAVA_PORTAL_DOMAIN": "portal.test", "NAVA_TRUSTED_PROXIES": "127.0.0.1/32",
+			"NAVA_PORTAL_SESSION_KEY": session, "NAVA_PORTAL_CODE_KEY": key,
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		var out syncBuffer
+		err := start(ctx, &out)
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), "NAVA_PORTAL_CODE_KEY: ") {
+			t.Errorf("%s: run = %v, want NAVA_PORTAL_CODE_KEY named", name, err)
+			continue
+		}
+		if key != "" && (strings.Contains(err.Error(), key) || strings.Contains(out.String(), key)) {
+			t.Errorf("%s: the error or the log holds the value", name)
 		}
 		assertClosed(t, "public", public)
 		assertClosed(t, "admin", admin)

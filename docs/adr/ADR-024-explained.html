@@ -27,6 +27,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <span class="pill" id="status">ACCEPTED · 2026-12-25</span> <span class="src">ADR-024 · issue TICK-1563 · from RFC-050 · if this page and the ADR disagree, the ADR wins</span>
 
 <h1>Draw a workflow, see what it did, and stop or retry it</h1>
+<p class="src"><strong>Corrected on 2026-12-28 by <a href="ADR-024-E2-explained.html">ADR-024-E2</a>:</strong> a few delayed saves are accepted, but they only save the same step again. Also, only the hourly check decides whether a run "needs attention".</p>
 
 <h2>1. In plain words</h2>
 <dl>
@@ -87,6 +88,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>3</td><td>An overview of all runs, and retry</td><td>Phase 1</td></tr>
 <tr><td>4</td><td>AI writes a first draft, a person publishes</td><td>Its own decision</td></tr>
 </tbody></table>
+<p><em>Order changed 2026-12-27 (PLAN-024): the builder no longer waits for S80 to S82 (the steps that run named actions and rule tables), nor for the run view. S81 and S82 add their steps later, each as its own package (D13).</em></p>
 <p><strong>At the upgrade,</strong> all old workflow programs are stopped before new ones start. The stop button appears only when every program respects it, and retry one release later.</p>
 
 <h2>6. What we accept</h2>

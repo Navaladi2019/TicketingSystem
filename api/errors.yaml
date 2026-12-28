@@ -452,3 +452,7 @@ codes:
     status: 409
     title: Connection in use
     detail: Someone has signed in through this connection, so its issuer and client id cannot change. Add a new connection instead. Nothing was written.
+  - code: secret_store_not_available
+    status: 422
+    title: Secrets cannot be stored
+    detail: This installation is not set up to store secrets. Ask its operator. Nothing was written.

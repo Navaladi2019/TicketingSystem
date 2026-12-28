@@ -52,6 +52,12 @@ const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 // POST that writes nothing and so takes no Idempotency-Key (ADR-012-A1 A1-9).
 const evaluateAccessPattern = "POST " + baseURL + "/api/v1/entity-types/{key}/access:evaluate"
 
+// secretRoutes are the mux patterns of the tenant writes whose request or
+// response holds a secret (ADR-023 D7). TestEverySecretRouteIsRegistered
+// compares them with the x-nava-secret marks of the contract, which has none
+// on a tenant write until S34.
+func secretRoutes() []string { return nil }
+
 // strictBodyRefusals answers, per operation with a request body, a body with
 // a duplicate member name or invalid UTF-8 (TICK-964): a 422 with the code the
 // operation already uses for a body it does not accept. A test fails if an
@@ -306,6 +312,12 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		m.PassReads(evaluateAccessPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
+		m.SecretRoutes(secretRoutes()...)
+		if opts.pepper != nil {
+			if err := m.SetPepper(opts.pepper); err != nil {
+				return nil, nil, err
+			}
+		}
 		idem = m.Handler
 	} else {
 		idem = refuseWrites(reg, log)

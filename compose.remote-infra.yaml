@@ -1,6 +1,7 @@
 # TICK-1256, local developer tooling only: CI and the story acceptance stacks do
 # not use this file. Layered over compose.yaml by scripts/dev/up so the laptop
-# does not run Keycloak, OpenObserve or Prometheus:
+# does not run Keycloak, OpenObserve, Prometheus or, without a Prometheus to
+# send to it, Alertmanager:
 #   docker compose -p nava-<task> -f compose.yaml -f compose.remote-infra.yaml up -d ...
 # Keycloak, OpenObserve and Prometheus run on an InstaBox box (or, as a
 # fallback, in separate local Docker projects) and are reached at localhost
@@ -21,6 +22,8 @@ services:
   openobserve:
     profiles: !override [remote-infra-disabled]
   prometheus:
+    profiles: !override [remote-infra-disabled]
+  alertmanager:
     profiles: !override [remote-infra-disabled]
 
   nava-core:

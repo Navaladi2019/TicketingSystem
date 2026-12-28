@@ -46,11 +46,11 @@ Set `NAVA_TRUSTED_PROXIES` to the proxy's own addresses, as networks: `10.0.3.4/
 | Setting | Set on | Signs | When you change it |
 |---|---|---|---|
 | `NAVA_PORTAL_SESSION_KEY` | `nava-portal` and `nava-core`, same value | the session cookie | every outside user is signed out |
-| `NAVA_PORTAL_CODE_KEY` | `nava-portal` only | puzzles and codes | codes and puzzles already given out stop working; people ask again |
+| `NAVA_PORTAL_CODE_KEY` | `nava-portal` and `nava-core`, same value | puzzles and codes | codes and puzzles already given out stop working; people ask again |
 
-`nava-core` reads the same `NAVA_PORTAL_DOMAIN`, `NAVA_TRUSTED_PROXIES` and session key; its side is in [portal-addresses.md](portal-addresses.md).
+`nava-core` reads the same `NAVA_PORTAL_DOMAIN`, `NAVA_TRUSTED_PROXIES` and both keys. **Once `NAVA_PORTAL_DOMAIN` is set, `nava-core` does not start without `NAVA_PORTAL_CODE_KEY`.** When you upgrade an installation that has a portal domain, set the key on `nava-core` before you deploy the new version. Its side is in [portal-addresses.md](portal-addresses.md).
 
-Make each with `openssl rand -base64 32`. They must differ; the service refuses to start otherwise. Keep them in your secret store. There is no overlap period: change the session key on both services together. If it leaks, change it at once.
+Make each with `openssl rand -base64 32`. They must differ; both services refuse to start otherwise. Keep them in your secret store. There is no overlap period: change a key on both services together. If one leaks, change it at once.
 
 ## 4. Mail relay (SMTP)
 

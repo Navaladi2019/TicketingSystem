@@ -27,8 +27,8 @@ type PortalService struct {
 	// Portal is what nava-core reads too. Its domain is required here.
 	Portal Portal
 
-	// CodeKey (NAVA_PORTAL_CODE_KEY, nava-portal only) signs puzzles and keys
-	// the codes: 32 bytes in base64, and not the session key.
+	// CodeKey (NAVA_PORTAL_CODE_KEY, the same in nava-core) signs puzzles and
+	// keys the codes: 32 bytes in base64, and not the session key.
 	CodeKey string
 
 	PuzzleBits      int // NAVA_PORTAL_PUZZLE_BITS
@@ -108,7 +108,7 @@ func LoadPortalService(lookup LookupFunc) (PortalService, error) {
 	} {
 		fail(required.empty, required.key+": required")
 	}
-	fail(r.sameKey("NAVA_PORTAL_SESSION_KEY", "NAVA_PORTAL_CODE_KEY"), "NAVA_PORTAL_CODE_KEY: must differ from NAVA_PORTAL_SESSION_KEY")
+	fail(r.sameKey("NAVA_PORTAL_SESSION_KEY", "NAVA_PORTAL_CODE_KEY"), sameKeyMsg)
 	fail(cfg.PuzzleBits > MaxPuzzleBits, fmt.Sprintf("NAVA_PORTAL_PUZZLE_BITS: want 1 to %d", MaxPuzzleBits))
 	fail(len(cfg.DevIdPHosts) > 0 && cfg.Portal.Rules.OriginScheme != "http",
 		"NAVA_PORTAL_DEV_IDP_HOSTS: for development only; it needs NAVA_PORTAL_ORIGIN_SCHEME=http")
@@ -139,6 +139,8 @@ func (r *reader) devIdPHosts(key string) []DevIdPHost {
 	}
 	return out
 }
+
+const sameKeyMsg = "NAVA_PORTAL_CODE_KEY: must differ from NAVA_PORTAL_SESSION_KEY"
 
 // sameKey compares the decoded bytes: base64 can spell one key in two ways.
 func (r *reader) sameKey(a, b string) bool {
