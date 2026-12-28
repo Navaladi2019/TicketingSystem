@@ -50,7 +50,7 @@ func TestTICK1676OutcomeUpDownUp(t *testing.T) {
 			t.Errorf("%s: rows, closed, outcomes, steps, codes = %s, want 3 1 0 0 0", when, got)
 		}
 		if got := queryString(t, super, `SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint
-			WHERE conrelid = 'workflow_ref'::regclass AND contype = 'c' AND convalidated`); got != "workflow_ref_failure_check,workflow_ref_outcome_check" {
+			WHERE conrelid = 'workflow_ref'::regclass AND contype = 'c' AND convalidated`); got != "workflow_ref_failure_check,workflow_ref_outcome_check,workflow_ref_retry_check" {
 			t.Errorf("%s: validated CHECKs = %s", when, got)
 		}
 		if got := queryString(t, super, `SELECT string_agg(DISTINCT concat_ws(' ', grantee, privilege_type, column_name), ',' ORDER BY concat_ws(' ', grantee, privilege_type, column_name))

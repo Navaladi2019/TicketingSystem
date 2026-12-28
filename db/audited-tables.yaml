@@ -135,9 +135,10 @@ audited:
   # Attached by P3-41b (TICK-737, 20261113180000): the publish route
   # (workflowdefs.Store.Publish, P3-41) writes its entry in the same
   # transaction.
+  # enabled and switched_off_at since TICK-1882 (20261228100100).
   workflow_definitions:
     writer_roles: [nava_app]
-    audited_columns: [current_version, updated_at]
+    audited_columns: [current_version, updated_at, enabled, switched_off_at]
     subject_type: workflow_definition
     subject_id_column: id
     attached: true
@@ -254,13 +255,15 @@ exempt:
   audit_chain_head:
     reason: "Chain state (R14). A seal is visible in the sealed entries; reseed and export write their own audit entries (R17, R19)."
   record_write_keys:
-    reason: "Dedupe index of a write that is already audited (PLAN-005 D-5-3)."
+    reason: "Dedupe index: a write is already audited, and a `no_write` row records a step that changed nothing."
   record_counters:
     reason: "Record-number counter (D-3-9); the record insert that takes the number is audited."
   outbox:
     reason: "Start transport (ADR-001 D22); the write that queues a start is audited, the relay's dispatch columns are bookkeeping."
   workflow_ref:
     reason: "Workflow bookkeeping for a start the audited write queued; holds no record or configuration content."
+  workflow_drafts:
+    reason: "Unpublished work (ADR-024 D5): a draft changes nothing that runs, and publishing it writes the audit entry."
   workflow_cause:
     reason: "Durable copy of a delivered outbox row's causation (D-3-29); the write that queued the delivery is audited."
   # Field index (ADR-006 D3, P7-01, TICK-741). The registry is exempt, not
