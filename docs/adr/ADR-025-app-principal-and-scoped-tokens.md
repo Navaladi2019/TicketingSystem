@@ -25,6 +25,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). D3: the token format gains the audience `support`, prefix `nava_sup_`, with its own table.
 
+> **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). D2: installed apps are the only way a tenant's own program signs in, and AI agents and webhook addresses act as installations too. D3: an agent's installation never has an app key. S92 flags live keys whose issuer is no longer an enabled administrator.
+
 ## In plain words
 
 - **What changes:** an app that a customer installs gets its own account in that customer's workspace, with its own limited permissions and its own key.

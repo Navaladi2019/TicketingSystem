@@ -348,10 +348,27 @@ func TestPolicyIsThePredicate(t *testing.T) {
 // AC: promtool test rules, AuditDeadLineage silent at 0 and firing at 1, and
 // NumberSpaceNearlyExhausted (TICK-674) firing above 90 %, and
 // RecordsListTotalUnknown (TICK-1051) firing above 5 % unknown for 1 h, and
-// RecordsDataFilterListSlow (TICK-1008) firing above 1 % over 350 ms for 1 h, with the pinned
+// RecordsDataFilterListSlow (TICK-1008) firing above 1 % over 350 ms for 1 h, and
+// the outage alerts (ADR-027 CI-6, TICK-1804), with the pinned
 // prom/prometheus image (docs/pins.md). Docker is the integration
 // job's, as for the PostgreSQL container.
 func TestAlertRules(t *testing.T) {
+	root, tag := repoPin(t, "prom/prometheus")
+	dir := filepath.Join(root, "deploy", "compose", "prometheus")
+	assertRuleFilesLoaded(t, root, dir, "records.yml", "datesweep.yml", "operator.yml", "relay.yml")
+	cmd := exec.CommandContext(context.Background(), "docker", "run", "--rm", "--network", "none",
+		"--entrypoint", "promtool", "-v", dir+":/p:ro", "-w", "/p/tests",
+		"prom/prometheus:"+tag, "test", "rules", "audit_test.yml", "numbering_test.yml", "authz_test.yml", "records_test.yml", "groupsync_test.yml", "datesweep_test.yml", "operator_test.yml", "relay_test.yml")
+	cmd.Env = append(os.Environ(), "MSYS_NO_PATHCONV=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("promtool test rules: %v\n%s", err, out)
+	}
+}
+
+// repoPin is the repository root and the tag docs/pins.md pins image to.
+func repoPin(t *testing.T, image string) (root, tag string) {
+	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -360,19 +377,39 @@ func TestAlertRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tag := regexp.MustCompile("(?m)^\\| `prom/prometheus` \\| ([^ |]+) \\|").FindSubmatch(pins)
-	if tag == nil {
-		t.Fatal("no prom/prometheus row in docs/pins.md")
+	m := regexp.MustCompile("(?m)^\\| `" + regexp.QuoteMeta(image) + "` \\| ([^ |]+) \\|").FindSubmatch(pins)
+	if m == nil {
+		t.Fatalf("no %s row in docs/pins.md", image)
 	}
-	dir := filepath.Join(root, "deploy", "compose", "prometheus")
-	assertRuleFilesLoaded(t, root, dir, "records.yml", "datesweep.yml", "operator.yml")
-	cmd := exec.CommandContext(context.Background(), "docker", "run", "--rm", "--network", "none",
-		"--entrypoint", "promtool", "-v", dir+":/p:ro", "-w", "/p/tests",
-		"prom/prometheus:"+string(tag[1]), "test", "rules", "audit_test.yml", "numbering_test.yml", "authz_test.yml", "records_test.yml", "groupsync_test.yml", "datesweep_test.yml", "operator_test.yml")
-	cmd.Env = append(os.Environ(), "MSYS_NO_PATHCONV=1")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("promtool test rules: %v\n%s", err, out)
+	return root, string(m[1])
+}
+
+// ADR-027 D7 (TICK-1804): Alertmanager accepts its configuration, and an alert
+// of each severity takes its own route, whose repeat interval
+// deploy/compose.TestAlertmanagerTellsTwoPeople checks. The routes share one
+// receiver, so the matched route is read from amtool's --tree output.
+func TestAlertmanagerConfig(t *testing.T) {
+	root, tag := repoPin(t, "prom/alertmanager")
+	amtool := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(context.Background(), "docker", append([]string{
+			"run", "--rm", "--network", "none", "--entrypoint", "amtool",
+			"-v", filepath.Join(root, "deploy", "compose", "alertmanager") + ":/a:ro", "prom/alertmanager:" + tag,
+		}, args...)...)
+		cmd.Env = append(os.Environ(), "MSYS_NO_PATHCONV=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("amtool %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	amtool("check-config", "/a/alertmanager.yml")
+	for _, severity := range []string{"critical", "warning", "test"} {
+		out := amtool("config", "routes", "test", "--config.file=/a/alertmanager.yml", "--tree",
+			"--verify.receivers=operators", "alertname=Any", "environment=dev", "pod=pod1", "severity="+severity)
+		if strings.Count(out, "severity=") != 1 || !strings.Contains(out, `severity="`+severity+`"`) {
+			t.Errorf("a %s alert must take its own severity route and no other:\n%s", severity, out)
+		}
 	}
 }
 

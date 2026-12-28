@@ -1,0 +1,405 @@
+# promtool test rules for rules/relay.yml (ADR-027 D7, CI-6, TICK-1804). Run by
+# internal/audit/lineage.TestAlertRules (integration) with the pinned
+# prom/prometheus image; this directory is not mounted into Prometheus.
+#
+# relay_pod2_rules.yml is pod1's RelayCheckDown written again for a second pod.
+# deploy/compose.TestRelayCheckDownPod2Copy holds it to the real rule.
+#
+# Each limit is tested three ways: silent at the limit, silent one minute
+# before the alert is due, firing on the minute it is due. Time starts at
+# 1970-01-01 00:00 UTC, the 1st of a month, which AlertEmailTest uses.
+rule_files:
+  - ../rules/relay.yml
+  - relay_pod2_rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # TemporalUnreachable: failing from minute 2, so due at minute 7.
+  - interval: 1m
+    input_series:
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",dependency="temporal"}'
+        values: '0 0 1x6 0'
+      # The relay's other dependency and another service: not this alert's.
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod2",service="nava-relay",instance="nava-relay:9090",dependency="postgres"}'
+        values: '1x20'
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod2",instance="nava-core:9090",dependency="temporal"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TemporalUnreachable
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: TemporalUnreachable
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations: &temporal_unreachable
+              summary: No relay in dev/pod1 has reached Temporal for 5 minutes. Workflows and approvals are waiting.
+              description: >-
+                At least 22 h 55 min are left before waiting work can be lost.
+                Bring Temporal back before the oldest row is 20 h old.
+              runbook: docs/operator/temporal-outage.md
+      - eval_time: 9m
+        alertname: TemporalUnreachable
+        exp_alerts: []
+
+  # Two relays in one pod: one that can't reach Temporal fires nothing.
+  - interval: 1m
+    input_series:
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay-1:9090",dependency="temporal"}'
+        values: '1x30'
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay-2:9090",dependency="temporal"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TemporalUnreachable
+        exp_alerts: []
+
+  # RelayLoopStalled: the last poll was at 120 s. At minute 5 its age is
+  # exactly 180 s (silent), at minute 6 it is over, so due at minute 8.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 60 120x7 600 660 720'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: RelayLoopStalled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RelayLoopStalled
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations:
+              summary: The relay in dev/pod1 has stopped polling for work; its last poll returned over 3 minutes ago.
+              description: >-
+                At least 22 h 55 min are left before waiting work can be lost.
+                Bring the relay back before the oldest row is 20 h old.
+              runbook: docs/operator/temporal-outage.md
+      - eval_time: 11m
+        alertname: RelayLoopStalled
+        exp_alerts: []
+
+  # Two relays in one pod: the newest poll counts.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay-1:9090"}'
+        values: '0x30'
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay-2:9090"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: RelayLoopStalled
+        exp_alerts: []
+
+  # RelayCheckDown, two pods: pod2's relay is removed at minute 3, so the alert
+  # is due at minute 8 and names pod2 only.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x20'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod2",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 60 120 stale'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod2",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 0 0 stale'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod2",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 0 0 stale'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: RelayCheckDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RelayCheckDown
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod2, severity: critical}
+            exp_annotations:
+              summary: The relay in dev/pod2 is gone, or has not reported on waiting work, for 5 minutes.
+              description: >-
+                At least 22 h 55 min are left before waiting work can be lost.
+                Check the relay and PostgreSQL first; the other outage alerts
+                can't see this pod until its relay reports again.
+              runbook: docs/operator/temporal-outage.md
+      # A relay that is gone is not a stalled loop.
+      - eval_time: 20m
+        alertname: RelayLoopStalled
+        exp_alerts: []
+
+  # RelayCheckDown, each gauge alone: pod1's relay stops reporting one of the
+  # three at minute 3. pod2's reports nothing in these tests, so both pods'
+  # alerts are read apart with ALERTS.
+  - interval: 1m
+    name: only the poll time is missing
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 60 120 stale'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+    promql_expr_test: &pod1_down
+      - expr: ALERTS{alertname="RelayCheckDown",pod="pod1",alertstate="firing"}
+        eval_time: 7m
+        exp_samples: []
+      - expr: ALERTS{alertname="RelayCheckDown",pod="pod1",alertstate="firing"}
+        eval_time: 8m
+        exp_samples:
+          - labels: ALERTS{alertname="RelayCheckDown",alertstate="firing",environment="dev",pod="pod1",severity="critical"}
+            value: 1
+  - interval: 1m
+    name: only the oldest due row is missing
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x20'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 0 0 stale'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+    promql_expr_test: *pod1_down
+  - interval: 1m
+    name: only the oldest failing row is missing
+    input_series:
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x20'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x20'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0 0 0 stale'
+    promql_expr_test: *pod1_down
+
+  # RelayNotSending, the lateness limit: nothing is ever sent. The oldest due
+  # row is exactly 1800 s late at minute 30 (silent) and over it at 31, so due
+  # at 36. This is also "every claim fails while the poll time still moves":
+  # RelayLoopStalled stays silent. Failed attempts and dead rows are not sends.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x60'
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dispatched"}'
+        values: '7x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="already_started"}'
+        values: '0x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="backoff"}'
+        values: '0+5x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: RelayNotSending
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: RelayNotSending
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations: &not_sending
+              summary: The relay in dev/pod1 has sent nothing for 30 minutes, and work is over 30 minutes late.
+              description: >-
+                At least 22 h 25 min are left before waiting work can be lost.
+                The relay runs but gets nothing out; look in its log for failing
+                claims.
+              runbook: docs/operator/temporal-outage.md
+      - eval_time: 36m
+        alertname: RelayLoopStalled
+        exp_alerts: []
+
+  # RelayNotSending, the 30 minutes without a send: the row is late from the
+  # start and the last send shows at minute 10. It leaves the 30 min window at
+  # minute 39, so due at 44.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '4000+60x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="signal",outcome="dispatched"}'
+        values: '0x60'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="signal",outcome="already_started"}'
+        values: '0x9 1x50'
+    alert_rule_test:
+      - eval_time: 43m
+        alertname: RelayNotSending
+        exp_alerts: []
+      - eval_time: 44m
+        alertname: RelayNotSending
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations: *not_sending
+
+  # OutboxRedeliveryLate and OutboxRedeliveryUrgent: the row is exactly 2 h old
+  # at minute 120 (silent), over it at 121, so due at 126. Exactly 12 h at 720
+  # (silent); Urgent fires on the next minute.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x730'
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: OutboxRedeliveryLate
+        exp_alerts: []
+      - eval_time: 126m
+        alertname: OutboxRedeliveryLate
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations:
+              summary: Work in dev/pod1 has failed to reach Temporal for over 2 hours.
+              description: >-
+                21 h 55 min are left before the oldest failing row is lost.
+                Temporal may answer and still be unable to work, for example
+                without its database.
+              runbook: docs/operator/temporal-outage.md
+      - eval_time: 720m
+        alertname: OutboxRedeliveryUrgent
+        exp_alerts: []
+      - eval_time: 721m
+        alertname: OutboxRedeliveryUrgent
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations:
+              summary: Work in dev/pod1 has failed to reach Temporal for over 12 hours.
+              description: >-
+                12 h are left before the oldest failing row is lost. Decide now
+                whether Temporal will be back before that row is 20 h old.
+              runbook: docs/operator/temporal-outage.md
+
+  # OutboxOverdue: exactly 12 h late at minute 720 (silent), firing at 721,
+  # although other rows go out all the time.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x730'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dispatched"}'
+        values: '0+10x730'
+    alert_rule_test:
+      - eval_time: 720m
+        alertname: OutboxOverdue
+        exp_alerts: []
+      - eval_time: 721m
+        alertname: OutboxOverdue
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations:
+              summary: Work in dev/pod1 is over 12 hours late, even if other work goes out.
+              description: >-
+                At least 11 h are left before waiting work can be lost. Some
+                tenants' rows may be stuck while others are sent.
+              runbook: docs/operator/temporal-outage.md
+      - eval_time: 721m
+        alertname: RelayNotSending
+        exp_alerts: []
+
+  # OutboxRowsDead, a relay that has run for a while: silent at 0, fires with
+  # the first dead row, clears once the rise has left the 15 min window. Sent
+  # rows don't count.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '0x19 1x20'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dispatched"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: OutboxRowsDead
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: OutboxRowsDead
+        exp_alerts: &rows_dead
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations:
+              summary: Work in dev/pod1 passed 24 hours without reaching Temporal and was thrown away.
+              description: >-
+                No time is left for these rows; the work is lost. Count them by
+                kind and tenant, and restart what can be restarted.
+              runbook: docs/operator/temporal-outage.md
+      - {eval_time: 33m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 34m, alertname: OutboxRowsDead, exp_alerts: []}
+
+  # OutboxRowsDead after a long stop: the relay is gone from minute 5 to 29. Its
+  # first poll kills 3 rows before the first scrape, so the series comes back at
+  # 3 and never shows a rise.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '0x4 stale _x24 3x30'
+    alert_rule_test:
+      - {eval_time: 29m, alertname: OutboxRowsDead, exp_alerts: []}
+      - {eval_time: 30m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 44m, alertname: OutboxRowsDead, exp_alerts: *rows_dead}
+      - {eval_time: 45m, alertname: OutboxRowsDead, exp_alerts: []}
+
+  # A new relay without dead rows: silent throughout.
+  - interval: 1m
+    input_series:
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '_x10 0x30'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname="OutboxRowsDead"}[40m])
+        eval_time: 40m
+        exp_samples: []
+
+  # Temporal restarts for 10 minutes (minutes 5 to 14) while a date-sweep row,
+  # booked an hour before, keeps failing: TemporalUnreachable fires, no age
+  # alert does, then or after.
+  - interval: 1m
+    input_series:
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",dependency="temporal"}'
+        values: '0x4 1x9 0x15'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x5 3660+60x8 0x15'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x5 60x8 0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TemporalUnreachable
+        exp_alerts:
+          - exp_labels: {environment: dev, pod: pod1, severity: critical}
+            exp_annotations: *temporal_unreachable
+      - {eval_time: 20m, alertname: TemporalUnreachable, exp_alerts: []}
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname=~"Outbox.*"}[30m])
+        eval_time: 30m
+        exp_samples: []
+
+  # A large import runs 11 h late while rows go out: at no minute is any of
+  # pod1's alerts pending or firing.
+  - interval: 1m
+    input_series:
+      - series: 'nava_dependency_degraded{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",dependency="temporal"}'
+        values: '0x670'
+      - series: 'outbox_relay_last_poll_timestamp_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x670'
+      - series: 'outbox_relay_oldest_due_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0+60x660 0x9'
+      - series: 'outbox_relay_oldest_retrying_seconds{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090"}'
+        values: '0x670'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dispatched"}'
+        values: '0+100x670'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="already_started"}'
+        values: '0x670'
+      - series: 'outbox_relay_dispatches_total{environment="dev",pod="pod1",service="nava-relay",instance="nava-relay:9090",op="start",outcome="dead"}'
+        values: '0x670'
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{pod="pod1"}[12h])
+        eval_time: 670m
+        exp_samples: []
+
+  # AlertEmailTest: the 1st of the month, 08:00 to 08:59 UTC, and no other time.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 7h59m, alertname: AlertEmailTest, exp_alerts: []}
+      - eval_time: 8h
+        alertname: AlertEmailTest
+        exp_alerts: &email_test
+          - exp_labels: {severity: test}
+            exp_annotations:
+              summary: Monthly test of the outage emails. Nothing is wrong.
+              description: >-
+                Both people who get this email reply to it. If a reply is
+                missing, outage emails may not reach that person; check the
+                address and the mailbox.
+              runbook: docs/operator/temporal-outage.md
+      - {eval_time: 8h59m, alertname: AlertEmailTest, exp_alerts: *email_test}
+      - {eval_time: 9h, alertname: AlertEmailTest, exp_alerts: []}
+      - {eval_time: 32h, alertname: AlertEmailTest, exp_alerts: []}

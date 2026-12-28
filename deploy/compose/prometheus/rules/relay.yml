@@ -1,0 +1,138 @@
+# Outage alerts (ADR-027 D7, "The alerts", TICK-1804). prometheus.yml loads every
+# file in this directory. Runbook: docs/operator/temporal-outage.md. Tests:
+# ../tests/relay_test.yml (lineage.TestAlertRules).
+#
+# Work that waits 24 h for Temporal is thrown away, so each description says how
+# much of that is left. The times come from the ADR's table; the conditions and
+# limits do too. "Over" is >: at exactly the limit nothing fires.
+#
+# The series are nava-relay's (docs/architecture/outbox-relay.md, "Outage
+# gauges"). None has a tenant label; the relay's log line "outbox relay backlog:
+# oldest row" names the tenant. The environment and pod labels are set in
+# prometheus.yml. A pod may run several relays: it is healthy while one is.
+groups:
+  - name: relay
+    rules:
+      - alert: TemporalUnreachable
+        expr: min by (environment, pod) (nava_dependency_degraded{service="nava-relay", dependency="temporal"}) == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No relay in {{ $labels.environment }}/{{ $labels.pod }} has reached Temporal for 5 minutes. Workflows and approvals are waiting.
+          description: >-
+            At least 22 h 55 min are left before waiting work can be lost.
+            Bring Temporal back before the oldest row is 20 h old.
+          runbook: docs/operator/temporal-outage.md
+      - alert: RelayLoopStalled
+        expr: time() - max by (environment, pod) (outbox_relay_last_poll_timestamp_seconds) > 180
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The relay in {{ $labels.environment }}/{{ $labels.pod }} has stopped polling for work; its last poll returned over 3 minutes ago.
+          description: >-
+            At least 22 h 55 min are left before waiting work can be lost.
+            Bring the relay back before the oldest row is 20 h old.
+          runbook: docs/operator/temporal-outage.md
+      # One rule for each pod in prometheus.yml, written by hand (D-27-6): a
+      # relay that is gone leaves no series to find it by.
+      # deploy/compose.TestEveryPodHasARelayCheckDownRule fails when one is
+      # missing. The two row gauges are 0, not missing, when no row waits; the
+      # relay withdraws them when it can't read the database.
+      - alert: RelayCheckDown
+        expr: >-
+          absent(outbox_relay_last_poll_timestamp_seconds{environment="dev", pod="pod1"})
+          or absent(outbox_relay_oldest_due_seconds{environment="dev", pod="pod1"})
+          or absent(outbox_relay_oldest_retrying_seconds{environment="dev", pod="pod1"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The relay in dev/pod1 is gone, or has not reported on waiting work, for 5 minutes.
+          description: >-
+            At least 22 h 55 min are left before waiting work can be lost.
+            Check the relay and PostgreSQL first; the other outage alerts
+            can't see this pod until its relay reports again.
+          runbook: docs/operator/temporal-outage.md
+      # Both halves are needed: a large import makes rows late while others go
+      # out, and a quiet night sends nothing while no row is late.
+      - alert: RelayNotSending
+        expr: >-
+          max by (environment, pod) (outbox_relay_oldest_due_seconds) > 1800
+          and sum by (environment, pod) (increase(outbox_relay_dispatches_total{outcome=~"dispatched|already_started"}[30m])) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The relay in {{ $labels.environment }}/{{ $labels.pod }} has sent nothing for 30 minutes, and work is over 30 minutes late.
+          description: >-
+            At least 22 h 25 min are left before waiting work can be lost.
+            The relay runs but gets nothing out; look in its log for failing
+            claims.
+          runbook: docs/operator/temporal-outage.md
+      - alert: OutboxRedeliveryLate
+        expr: max by (environment, pod) (outbox_relay_oldest_retrying_seconds) > 7200
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Work in {{ $labels.environment }}/{{ $labels.pod }} has failed to reach Temporal for over 2 hours.
+          description: >-
+            21 h 55 min are left before the oldest failing row is lost.
+            Temporal may answer and still be unable to work, for example
+            without its database.
+          runbook: docs/operator/temporal-outage.md
+      - alert: OutboxRedeliveryUrgent
+        expr: max by (environment, pod) (outbox_relay_oldest_retrying_seconds) > 43200
+        labels:
+          severity: critical
+        annotations:
+          summary: Work in {{ $labels.environment }}/{{ $labels.pod }} has failed to reach Temporal for over 12 hours.
+          description: >-
+            12 h are left before the oldest failing row is lost. Decide now
+            whether Temporal will be back before that row is 20 h old.
+          runbook: docs/operator/temporal-outage.md
+      - alert: OutboxOverdue
+        expr: max by (environment, pod) (outbox_relay_oldest_due_seconds) > 43200
+        labels:
+          severity: critical
+        annotations:
+          summary: Work in {{ $labels.environment }}/{{ $labels.pod }} is over 12 hours late, even if other work goes out.
+          description: >-
+            At least 11 h are left before waiting work can be lost. Some
+            tenants' rows may be stuck while others are sent.
+          runbook: docs/operator/temporal-outage.md
+      # The second half is a relay that was gone for over 15 minutes: it kills old
+      # rows in its first poll, before the first scrape, so its count comes back
+      # above 0 and increase() sees no rise. After a gap that long in Prometheus
+      # itself, earlier deaths are emailed once more.
+      - alert: OutboxRowsDead
+        expr: >-
+          sum by (environment, pod) (increase(outbox_relay_dispatches_total{outcome="dead"}[15m])) > 0
+          or sum by (environment, pod) (outbox_relay_dispatches_total{outcome="dead"} unless outbox_relay_dispatches_total{outcome="dead"} offset 15m) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Work in {{ $labels.environment }}/{{ $labels.pod }} passed 24 hours without reaching Temporal and was thrown away.
+          description: >-
+            No time is left for these rows; the work is lost. Count them by
+            kind and tenant, and restart what can be restarted.
+          runbook: docs/operator/temporal-outage.md
+
+  # Once a month an email that both people answer: the only proof that a mail
+  # server which accepts our mail also delivers it. True on the 1st from 08:00
+  # to 08:59 UTC; Alertmanager repeats it every 24 h, so it is sent once.
+  - name: alert-email-test
+    rules:
+      - alert: AlertEmailTest
+        expr: day_of_month() == 1 and hour() == 8
+        labels:
+          severity: test
+        annotations:
+          summary: Monthly test of the outage emails. Nothing is wrong.
+          description: >-
+            Both people who get this email reply to it. If a reply is
+            missing, outage emails may not reach that person; check the
+            address and the mailbox.
+          runbook: docs/operator/temporal-outage.md

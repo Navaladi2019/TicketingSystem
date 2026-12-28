@@ -1,0 +1,40 @@
+# Alertmanager emails Prometheus's alerts to two people (ADR-027 D7, D-27-5,
+# TICK-1804). Local dev: the mail catcher of compose.portal.yaml takes the
+# emails and shows them on http://localhost:18084. Without that overlay
+# Alertmanager runs and its emails fail.
+#
+# Production changes these settings, in its own copy of this file:
+#   - to:                       the two real addresses
+#   - smtp_smarthost, smtp_from the mailbox outside the platform
+#   - smtp_require_tls: true
+#   - smtp_auth_username, and smtp_auth_password_file: a file, mounted into the
+#     container. Never smtp_auth_password.
+# No real address or password goes into this repository.
+global:
+  smtp_smarthost: mail-catcher:1025
+  smtp_from: alertmanager@nava.test
+  smtp_require_tls: false
+
+route:
+  receiver: operators
+  group_by: [alertname, environment, pod]
+  group_wait: 30s
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      repeat_interval: 4h
+    # A certificate with 30 days left is a warning that a person must see.
+    - matchers: ['severity="warning"']
+      repeat_interval: 24h
+    # The monthly test is true for an hour, so 24 h sends it once.
+    - matchers: ['severity="test"']
+      repeat_interval: 24h
+
+receivers:
+  - name: operators
+    # An entry for each person: a refused address doesn't hold up the other's.
+    email_configs:
+      - to: alerts-1@nava.test
+        send_resolved: true
+      - to: alerts-2@nava.test
+        send_resolved: true
