@@ -5793,6 +5793,18 @@
           "predicate": ""
         },
         {
+          "name": "outbox_interpreter_target_seq",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "target_key",
+            "target_seq"
+          ],
+          "include": [],
+          "predicate": "target_key ~~ 'nava.interpreter:%'::text"
+        },
+        {
           "name": "outbox_pending_available",
           "method": "btree",
           "unique": false,
@@ -5876,7 +5888,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))",
+          "using": "((dead_at < (now() - '30 days'::interval)) OR ((dispatched_at < (now() - '7 days'::interval)) AND\nCASE\n    WHEN ((kind = 'nava.interpreter.signal'::text) AND starts_with(target_key, 'nava.interpreter:'::text)) THEN COALESCE(( SELECT ((w.closed_at IS NOT NULL) OR (outbox.target_seq <= w.signal_taken_seq))\n       FROM workflow_ref w\n      WHERE ((w.tenant_id = outbox.tenant_id) AND (w.outbox_id =\n            CASE\n                WHEN (outbox.target_key ~ '^nava\\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'::text) THEN (substr(outbox.target_key, 18))::uuid\n                ELSE NULL::uuid\n            END))), false)\n    ELSE true\nEND))",
           "check": ""
         },
         {
@@ -5886,7 +5898,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))",
+          "using": "((dead_at < (now() - '30 days'::interval)) OR ((dispatched_at < (now() - '7 days'::interval)) AND\nCASE\n    WHEN ((kind = 'nava.interpreter.signal'::text) AND starts_with(target_key, 'nava.interpreter:'::text)) THEN COALESCE(( SELECT ((w.closed_at IS NOT NULL) OR (outbox.target_seq <= w.signal_taken_seq))\n       FROM workflow_ref w\n      WHERE ((w.tenant_id = outbox.tenant_id) AND (w.outbox_id =\n            CASE\n                WHEN (outbox.target_key ~ '^nava\\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'::text) THEN (substr(outbox.target_key, 18))::uuid\n                ELSE NULL::uuid\n            END))), false)\n    ELSE true\nEND))",
           "check": ""
         },
         {
@@ -10497,6 +10509,90 @@
           "type": "uuid",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "signal_seq",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "failed_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "failure_code",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "cause",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "wait_until",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "definition_version_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "definition_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_scheduled_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_attempt",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "signal_taken_seq",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "position_tracked",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
         }
       ],
       "primary_key": [
@@ -10594,7 +10690,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "(closed_at < (now() - '30 days'::interval))",
+          "using": "true",
           "check": ""
         },
         {
@@ -10613,6 +10709,16 @@
           "command": "UPDATE",
           "roles": [
             "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_ref_update_app",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
           ],
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",

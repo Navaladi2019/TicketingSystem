@@ -5,9 +5,9 @@ status: delivered
 build: production
 workflows: [audit.seal, nava.interpreter, date.sweep]
 activities: [nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-019]
+adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-012, ADR-019, ADR-021, ADR-024]
 invariants: [I2, I6, I7, I9]
-stories: [S77, S78]
+stories: [S36, S77, S78]
 tables: [outbox, workflow_ref, cascade_start, audit_chain_head, date_sweep_head, date_trigger_fired]
 packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker]
 sources:
@@ -16,23 +16,20 @@ sources:
   - docs/architecture/worker-guards.md
   - docs/architecture/date-sweep.md
   - internal/outbox/datesweep.go
-  - internal/outbox/outbox.go:105,110,300
-  - internal/outbox/outbox.go:233
-  - internal/outbox/outbox.go:280
-  - internal/records/pipeline/eventsink/eventsink.go:102-149
-  - internal/records/pipeline/eventsink/eventsink.go:155-192
+  - internal/outbox/outbox.go:106,111,288,338
+  - internal/outbox/outbox.go:192-196,592-609
+  - internal/records/pipeline/eventsink/eventsink.go:128-183
+  - internal/records/pipeline/eventsink/eventsink.go:256-293
   - internal/server/api.go:113
   - internal/workflow/recordports/recordports.go:121
-  - internal/outbox/outbox.go:144-148
-  - internal/outbox/outbox.go:152
-  - internal/outbox/outbox.go:394
-  - internal/outbox/outbox.go:374-375
-  - internal/outbox/outbox.go:604
-  - cmd/demo-interpreter/main.go:204,233
+  - internal/outbox/outbox.go:175,197-201
+  - internal/outbox/outbox.go:205,686
+  - internal/outbox/outbox.go:436,456
+  - cmd/demo-interpreter/main.go:203,232
   - cmd/demo-outbox/main.go:305,308
   - internal/records/cascade/cascade.go:117
   - internal/audit/seal/seal.go:140
-  - internal/onboard/store.go:255-266
+  - internal/onboard/store.go:358-404
   - internal/relay/relay.go:33,35,39
   - internal/relay/relay.go:115,118,121
   - internal/relay/dispatch.go:29
@@ -48,7 +45,8 @@ sources:
   - internal/workerguard/tenant.go:29,34
   - internal/workerguard/guard.go:154-180,191-198,352-366,604
   - internal/workerguard/dedupe.go:13,31
-  - internal/workerguard/workflowref.go:34,52-54,105-110
+  - internal/workerguard/workflowref.go:35,65-67,172-177
+  - internal/workerguard/runclose.go
 tests:
   - TestStartRequest
   - TestSignalRequest
@@ -77,6 +75,20 @@ tests:
   - TestCompletedWorkflowClosesItsWorkflowRef
   - TestWorkflowRefCloseIsTenantScoped
   - TestWorkflowRefCloseWithWrongHeaderTouchesNothing
+  - TestCI17_StartIsZeroAndSignalsFollowTheCounter
+  - TestCI17_SaveAndDirectSignalsAreFIFO
+  - TestCI17_SignalRightAfterStartIsNotDead
+  - TestCI17_SeededRunKeepsItsPendingSignalFirst
+  - TestCI17_OldServiceBetweenTwoNewSaves
+  - TestCI17_RefOnlyProducerLeavesTheRecordAlone
+  - TestCI17_ConcurrentProducersNeverShareANumber
+  - TestCI17_LockOrderDoesNotDeadlock
+  - TestCI17_RunClosedWhileWaitingIsNotSignalled
+  - TestCI17_SignalNumbersAreTheTenantsOwn
+  - TestCI16_TwoSignalsFromOneSaveGetDifferentNumbers
+  - TestTICK1345RepeatedNumberIsRefused
+  - TestCloseWritesTheOutcome
+  - TestFirstCloseWins
 ---
 
 Every Temporal workflow on `main` is started or signalled from one place: an `outbox` row written in the same tenant transaction as the change that caused it (I6). `nava-relay` is the only process that turns a row into a Temporal call, and `nava-worker` runs the workflow behind the `workerguard` interceptor. `nava-core` never starts a workflow; it talks to Temporal only for its readiness probe.
@@ -141,18 +153,49 @@ sequenceDiagram
 
 | Producer | Writes | Through | Source |
 |---|---|---|---|
-| Record write pipeline `EventSink` (`eventsink.Sink`) | `nava.interpreter` start, one per published definition whose current version's trigger matches the write | `cascade.ClaimStart` claims the start key, then `outbox.EnqueueStart`; a repeat claim enqueues nothing and writes `AuditSuppressed` (A5-4) | `internal/records/pipeline/eventsink/eventsink.go:102-149`, `internal/records/cascade/cascade.go:117`, `internal/outbox/outbox.go:233` |
-| Interpreter signals from a record write (`eventsink.Sink`) | `nava.interpreter.signal` to each open run on the record that waits on `record_changed`, never the writing run | `outbox.EnqueueSignal` at the version the write gave the record | `internal/records/pipeline/eventsink/eventsink.go:155-192`, `internal/outbox/outbox.go:280` |
+| Record write pipeline `EventSink` (`eventsink.Sink`) | `nava.interpreter` start, one per published definition whose current version's trigger matches the write | `cascade.ClaimStart` claims the start key, then `outbox.EnqueueStart`; a repeat claim enqueues nothing and writes `AuditSuppressed` (A5-4) | `internal/records/pipeline/eventsink/eventsink.go:128-183`, `internal/records/cascade/cascade.go:117`, `internal/outbox/outbox.go:288` |
+| Interpreter signals from a record write (`eventsink.Sink`) | `nava.interpreter.signal` to each open run on the record that waits on `record_changed`, never the writing run | `outbox.EnqueueSignal`, numbered by the run's own counter ([Signal numbers](#signal-numbers-s36)) | `internal/records/pipeline/eventsink/eventsink.go:256-293`, `internal/outbox/outbox.go:338` |
 | Record write pipeline `EventSink`, date already due (S77) | `nava.interpreter` start for a `date.due` definition whose date the write set and which is already due | `datesweep.Fire`: one `date_trigger_fired` row, then `cascade.ClaimStart` and `outbox.EnqueueStart` | `internal/records/pipeline/eventsink/eventsink.go`, `internal/datesweep/fire.go` |
 | Date sweep (`date.sweep.Sweep`, S77) | `nava.interpreter` start for each due record | `datesweep.Fire` with `cascade.ClaimRootStart` (a new origin) | `internal/datesweep/sweep.go` |
 | Date sweep (`date.sweep.Book`), the restart route (S77) and the publish of a `date.due` version (S78, `datesweep.EnsureChain`) | the tenant's next `date.sweep` start | `outbox.EnqueueDateSweep`, under the locked head | `internal/datesweep/chain.go`, `internal/datesweep/restart.go` |
-| Sealer A1 (`audit.seal.Reschedule`) | next `audit.seal` start | `outbox.EnqueueSeal` with `WithDelay` (10 s with pending work, else the stored interval, up to 300 s) | `internal/audit/seal/seal.go:140`, `internal/outbox/outbox.go:394` |
+| Sealer A1 (`audit.seal.Reschedule`) | next `audit.seal` start | `outbox.EnqueueSeal` with `WithDelay` (10 s with pending work, else the stored interval, up to 300 s) | `internal/audit/seal/seal.go:140`, `internal/outbox/outbox.go:456` |
 | `chain:reseed` | a new `audit.seal` lineage | `outbox.EnqueueReseed`, its own dedupe key | `internal/audit/reseed/reseed.go:72` |
-| Onboarding (`nava-onboard`) | the tenant's first `audit.seal` start | a plain `INSERT` with the same column list as `EnqueueSeal` | `internal/onboard/store.go:255-266` |
+| Onboarding (`nava-onboard`) | the tenant's first `audit.seal` start | a plain `INSERT` with the same column list as `EnqueueSeal` | `internal/onboard/store.go:358-404` |
 
 **Onboarding writes the row directly.** `nava_onboard` has INSERT only, so `outbox.EnqueueSeal`, which locks the head and reads back, is not usable. The row is the same row, written with a plain `INSERT`, no `RETURNING` and no conflict clause. The head insert is the idempotency record: if the head already exists, nothing else is written. `TestSealInsertMatchesOutbox` keeps the column lists equal.
 
-**The production sink is `eventsink.Sink`.** Both pipelines that write records use it: `nava-core`'s (`internal/server/api.go:113`) and the interpreter's `RecordWriter` (`internal/workflow/recordports/recordports.go:121`). So a workflow's own write can start or signal other runs, bounded by I9. `EnqueueStart` and `EnqueueSignal` each write the row's `workflow_cause` row in the same transaction (D-3-29). The interpreter takes a write's causation only from that row, never from its input. Outside production, `cmd/demo-interpreter` and `cmd/demo-outbox` also call `EnqueueStart` (`cmd/demo-interpreter/main.go:233`, `cmd/demo-outbox/main.go:305`). `cmd/demo-interpreter` calls `EnqueueSignal` (`main.go:204`), and `cmd/demo-outbox` calls `EnqueueAtVersion` (`main.go:308`).
+**The production sink is `eventsink.Sink`.** Both pipelines that write records use it: `nava-core`'s (`internal/server/api.go:113`) and the interpreter's `RecordWriter` (`internal/workflow/recordports/recordports.go:121`). So a workflow's own write can start or signal other runs, bounded by I9. `EnqueueStart` and `EnqueueSignal` each write the row's `workflow_cause` row in the same transaction (D-3-29). The interpreter takes a write's causation only from that row, never from its input. Outside production, `cmd/demo-interpreter` and `cmd/demo-outbox` also call `EnqueueStart` (`cmd/demo-interpreter/main.go:232`, `cmd/demo-outbox/main.go:305`). `cmd/demo-interpreter` calls `EnqueueSignal` (`main.go:203`), and `cmd/demo-outbox` calls `EnqueueAtVersion` (`main.go:308`).
+
+## Signal numbers (S36)
+
+[S36](../stories/s36.md), story branch (ADR-012 D11, which amends ADR-001 A.2; TICK-1345, PR #1518). `target_seq` orders the rows of one run. It used to be the record's version. Now each run has its own counter, `workflow_ref.signal_seq`, so a producer that saves no record (the AI steps, S38) can signal a run without touching the ticket.
+
+| Row | `target_seq` |
+|---|---|
+| A start | 0 |
+| A signal from a save | `greatest(signal_seq + 1, record version)`, also written back to `signal_seq` |
+| A signal without a save (none in production yet) | `signal_seq + 1` |
+| Audit seal, date sweep, field index, schema backfill | their own numbers, unchanged: they have no `workflow_ref` row |
+
+```mermaid
+sequenceDiagram
+    participant S as Save (tenant tx)
+    participant W as workflow_ref row
+    participant O as outbox
+    participant R as nava-relay
+    S->>S: record row locked by the save
+    S->>W: UPDATE signal_seq ... WHERE closed_at IS NULL RETURNING
+    Note over S,W: the row stays locked until commit, so numbers follow commit order
+    S->>O: INSERT signal, target_seq = the number
+    R->>O: claims the lowest pending number of the run first
+```
+
+- **Lock order:** the record's row, then `workflow_ref` rows in ascending id. Proof: `TestCI17_LockOrderDoesNotDeadlock`.
+- **No repeats.** Two signals from one save get different numbers (`TestCI16_TwoSignalsFromOneSaveGetDifferentNumbers`), and the unique index `outbox_interpreter_target_seq` refuses a repeated number for an interpreter run (`TestTICK1345RepeatedNumberIsRefused`).
+- **Gaps don't matter.** The relay waits only for lower numbers that are still pending. Its claim rule did not change.
+- **A closed run gets no signal.** No open row means `ErrNoOpenWorkflow`; the save goes ahead without one (`TestCI17_RunClosedWhileWaitingIsNotSignalled`).
+- **Why the record's version is still in the formula:** during the deploy an old service still numbers signals with the version and leaves the counter alone. `greatest` keeps new numbers above those (`TestCI17_OldServiceBetweenTwoNewSaves`).
+- **Runs open at the upgrade** start their counter at the record's version, so a pending old signal still goes first (`TestCI17_SeededRunKeepsItsPendingSignalFirst`).
 
 ## Workflow ID and start options
 
@@ -197,7 +240,7 @@ A row reached after its dispatch deadline is backed off without a call, so a lat
 
 | Step | Key | Where it is enforced | Proof |
 |---|---|---|---|
-| Producer write | `dedupe_key`, `UNIQUE (tenant_id, dedupe_key)`, insert `ON CONFLICT DO NOTHING` | `internal/outbox/outbox.go:144-148` | `TestCI10_DuplicateDedupeKeyWritesOneRow` |
+| Producer write | `dedupe_key`, `UNIQUE (tenant_id, dedupe_key)`, insert `ON CONFLICT DO NOTHING` | `internal/outbox/outbox.go:175,197-201` | `TestCI10_DuplicateDedupeKeyWritesOneRow` |
 | Start | the workflow ID, with `REJECT_DUPLICATE` | `dispatch.go:321-329` | `TestStartAlreadyStartedIsDispatched` |
 | Signal | the outbox ID, carried in `Delivery.OutboxID` and applied once by `AppliedSignals.TryApply` in the workflow (I7) | `internal/workerguard/dedupe.go:31` | `TestSignalAppliedOnceAcrossContinueAsNew`, `TestAppliedSignalsWindow` |
 | Activities | each activity is idempotent on its own key; see the workflow pages | | |
@@ -211,8 +254,8 @@ A row reached after its dispatch deadline is backed off without a call, so a lat
 - **Activity**: a missing or different header fails it non-retryably; otherwise the tenant is put on the context for `InTenantTx` (`guard.go:604`). Proof: `TestActivityGuard`.
 - **Arguments and results**: every activity, child and continue-as-new argument must be references only (CI-7), and a result that is not fails. Proof: `TestContinueAsNewArgsGuard`.
 - **Continue-as-new, checked twice.** `NewContinueAsNewError` checks the header and input when the command is built (`guard.go:352-366`). `ContinueAsNewError` is plain data, so workflow code could change it afterwards; `ExecuteWorkflow` checks it again on the way out, and the input must be one the first check saw (`guard.go:161-178`). Proof: `TestAdversarialContinueAsNewInputRewrittenAfterGuard`, `TestAdversarialContinueAsNewHeaderRewrittenAfterGuard`.
-- **`nava.workflow_ref.Close`** (`workflowref.go:34`, registered at `workflowref.go:52-54`): a workflow whose start row has a `workflow_ref` row calls it last. On `main` that is `nava.interpreter`, whose start row's `workflow_ref` is written by `EnqueueStart` (`outbox.go:152`, `insertRefSQL`, executed at `outbox.go:604`). `audit.seal` has no `workflow_ref` row (`outbox.go:374-375`) and never calls it. It finds its `workflow_ref` row from the workflow ID, never from an argument, runs in `InTenantTx` with the header tenant and keeps the first `closed_at`, so a retry is a no-op. Start-to-close 30 s, SDK default retries (`workflowref.go:105-110`). Proof: `TestCompletedWorkflowClosesItsWorkflowRef`, `TestWorkflowRefCloseIsTenantScoped`, `TestWorkflowRefCloseWithWrongHeaderTouchesNothing`.
+- **`nava.workflow_ref.Close`** (`workflowref.go:35`, registered at `workflowref.go:65-67`): a workflow whose start row has a `workflow_ref` row calls it last. On `main` that is `nava.interpreter`, whose start row's `workflow_ref` is written by `EnqueueStart` (`outbox.go:205`, `insertRefSQL`, executed at `outbox.go:686`). `audit.seal` has no `workflow_ref` row (`outbox.go:436`) and never calls it. It finds its `workflow_ref` row from the workflow ID, never from an argument, runs in `InTenantTx` with the header tenant and keeps the first close, so a retry is a no-op. Since S36 it also writes how the run ended, and the interpreter calls it for a failed or cancelled run too ([how a run ends](nava-interpreter.md#how-a-run-ends-s36), `TestCloseWritesTheOutcome`, `TestFirstCloseWins`). As a workflow's normal last step: start-to-close 30 s, SDK default retries (`workflowref.go:172-177`). Proof: `TestCompletedWorkflowClosesItsWorkflowRef`, `TestWorkflowRefCloseIsTenantScoped`, `TestWorkflowRefCloseWithWrongHeaderTouchesNothing`.
 
 ## Versioning
 
-Neither workflow calls `workflow.GetVersion` today. Every row a producer on `main` writes carries `kind_version` 1 (the seal producers fix it; the demo producers pass 1), and the relay passes `kind_version` to the workflow in `outbox.Delivery`; no workflow branches on it yet. A later code change to the interpreter follows ADR-003. Details and proofs are on each workflow page.
+`audit.seal` does not call `workflow.GetVersion`. `nava.interpreter` calls it in one place since S36, only when a run fails ([details](nava-interpreter.md#determinism-continue-as-new-and-versioning)). Every row a producer on `main` writes carries `kind_version` 1 (the seal producers fix it; the demo producers pass 1), and the relay passes `kind_version` to the workflow in `outbox.Delivery`; no workflow branches on it yet. A later code change to the interpreter follows ADR-003. Details and proofs are on each workflow page.

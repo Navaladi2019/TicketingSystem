@@ -5,7 +5,8 @@ status: delivered
 normative: docs/adr/ADR-001-A5-i9-cycle-suppress-start.md
 sources: [docs/adr/ADR-001-A5-i9-cycle-suppress-start.md, docs/adr/ADR-004-E1-cascade-entries-and-diff-truncated.md, docs/architecture/record-write-pipeline.md, internal/records/cascade/cascade.go, internal/records/pipeline/pipeline.go, internal/records/pipeline/eventsink/eventsink.go, internal/records/pipeline/audit.go, internal/platform/config/config.go]
 packages: [internal/records/cascade, internal/records/pipeline]
-adrs: [ADR-001, ADR-001-A5, ADR-004-E1]
+adrs: [ADR-001, ADR-001-A5, ADR-004-E1, ADR-012, ADR-024]
+stories: [S36]
 invariants: [I9, I6, I7]
 tables: [cascade_start, records, audit_log, outbox]
 tests: [TestEventSink_TwoWritesInOneCascadeStartOnce, TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9, TestDepthZeroWritesMintTheirOrigin, TestWorkflowWriteAtDepthZeroIsInvalidEntry, TestCI10_DepthBeyondLimitRejectedAndAuditedOnTheRunner, TestCI10_TooDeepUpdateOfAnotherTenantsRecordLeaksNothing, TestCI10_StartKeyIsPerTenant, TestCI10_ConcurrentClaimsOfOneKey, TestCI10_RetriedActivityCreatesNoSecondStart, TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles, TestCI10_WriteBackToTriggeringRecordCommits, TestClaimStartReadsTheKeyFromTheRecord, TestCIA17CycleEntries, TestTooDeepAuditFailure]
@@ -60,7 +61,7 @@ flowchart TD
 
 | Error | Meaning |
 |---|---|
-| `outbox.ErrCascadeTooDeep` | depth past `config.CascadeDepthLimit`; joined with the audit failure if the entry could not be written |
+| `outbox.ErrCascadeTooDeep` | depth past `config.CascadeDepthLimit`; joined with the audit failure if the entry could not be written. A workflow run that hits it fails, since S36 (story branch, PR #1529) with the code [`loop_limit`](../workflows/nava-interpreter.md#how-a-run-ends-s36) |
 | `cascade.ErrRecordNotFound` | no such record in the transaction's tenant, or no tenant |
 | `cascade.ErrNoOrigin` | the record row has no causation |
 | `cascade.ErrInvalidKey` | no record or definition in the key; `AuditSuppressed` called with a claimed start |
