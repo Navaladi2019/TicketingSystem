@@ -287,9 +287,10 @@ type Exemption struct {
 	Role, Table, Command, Policy string
 }
 
-// Exemptions are the allow-listed policies that reach seeded rows. The purge
-// policies are not here: they reach only expired rows and the seed has none,
-// so a purge policy that stops testing expiry fails the suite.
+// Exemptions are the allow-listed policies that reach seeded rows. The one
+// purge policy here is workflow_ref_purge_select, which shows nava_purge every
+// run. The others reach only expired rows and the seed has none, so a purge
+// policy that stops testing expiry fails the suite.
 func Exemptions() []Exemption {
 	return []Exemption{
 		{"nava_relay", "public.outbox", "SELECT", "outbox_relay_select"},
@@ -306,6 +307,10 @@ func Exemptions() []Exemption {
 		// TICK-1534 (ADR-017 D3): the sign-in service turns a live host into its
 		// tenant; host and tenant_id only.
 		{"nava_portal", "public.portal_address", "SELECT", "portal_address_lookup"},
+		// TICK-1589 (ADR-021): purge keeps a signal until its run took it or
+		// closed, so it sees every run; the columns in db/grants.yaml only. It
+		// still deletes only runs closed 30 days ago (workflow_ref_purge).
+		{"nava_purge", "public.workflow_ref", "SELECT", "workflow_ref_purge_select"},
 	}
 }
 
@@ -348,6 +353,10 @@ func Paths() []Path {
 			TenantA, NewID, RecordB1),
 		sql("workflow_ref: close tenant B's workflows", "nava_worker", Denied,
 			"UPDATE workflow_ref SET closed_at = now() WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: mark tenant B's run failed by its id", "nava_worker", Denied,
+			"UPDATE workflow_ref SET closed_at = now(), outcome = 'failed', failure_code = 'other' WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: lock tenant B's open run by its id", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR SHARE", refB1),
 		sql("idempotency_keys: look a key up in every tenant", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM idempotency_keys WHERE key = $1", SharedIdempotencyKey),
 		sql("idempotency_keys: insert a key for tenant B", "nava_app", Denied,
@@ -529,6 +538,8 @@ func Paths() []Path {
 			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'user', true, now())", TenantA, NewID),
 		sql("principals: the portal creates tenant B's outside user", "nava_portal", Denied,
 			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())", TenantB, NewID),
+		sql("principals: the portal changes tenant B's outside user's address", "nava_portal", Denied,
+			"UPDATE principals SET email = 'x@evil.test' WHERE tenant_id = $1", TenantB),
 		sql("principals: tenant A disables tenant B's outside user", "nava_app", Denied,
 			"UPDATE principals SET enabled = false WHERE tenant_id = $1", TenantB),
 		sql("principals: an administrator route disables staff", "nava_app", Denied,
@@ -537,6 +548,8 @@ func Paths() []Path {
 			"SELECT id FROM records WHERE tenant_id = $1", TenantA),
 		sql("external_identity: an address both tenants know signs in at tenant A only", "nava_portal", OwnRowsOnly,
 			"SELECT tenant_id FROM external_identity WHERE method = 'email' AND subject = 'pat@outside.example.test'"),
+		sql("external_identity: the portal moves tenant B's identity to another domain", "nava_portal", Denied,
+			"UPDATE external_identity SET email_domain = 'evil.test' WHERE tenant_id = $1", TenantB),
 		sql("external_identity: tenant A approves tenant B's identity", "nava_app", Denied,
 			"UPDATE external_identity SET state = 'active' WHERE tenant_id = $1", TenantB),
 		sql("external_session: a token hash both tenants hold is tenant A's session only", "nava_app", OwnRowsOnly,

@@ -41,7 +41,11 @@ var historiesDir = filepath.Join("..", "testdata", "histories") //nolint:gocheck
 // and the default, wait_signal, update_record, end), the signal path (with a
 // foreign signal and a redelivery dropped), the timeout path and a
 // continue-as-new that carries a pending signal into the next run, and held.json
-// the hold of a suspended tenant at NextStep and twice at ApplyStep. A new
+// the hold of a suspended tenant at NextStep and twice at ApplyStep.
+// failed-apply.json and failed-next.json are runs that failed before a failing
+// run closed its workflow_ref row: they hold no close, and replay only while
+// the close stays behind workflow.GetVersion (TICK-1676); failed-closed.json is
+// such a run with the close. A new
 // history is added here and recorded; none is ever removed, except by a
 // tombstone (ADR-003): docs/quality/ci-pipeline.md, "Deploy rules (c)".
 //
@@ -53,6 +57,9 @@ var wantHistories = []string{
 	"continue-as-new.run4.json",
 	"continue-as-new.run5.json",
 	"else-default.json",
+	"failed-apply.json",
+	"failed-closed.json",
+	"failed-next.json",
 	"held.json",
 	"signal.json",
 	"timeout.json",
@@ -77,6 +84,15 @@ func checkHistorySet(dir string, want []string) ([]string, error) {
 	for _, p := range got {
 		names = append(names, filepath.Base(p))
 	}
+	if err := compareHistorySet(dir, names, want, "wantHistories"); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// compareHistorySet fails unless names is exactly the set want, the variable
+// listName, and names every difference.
+func compareHistorySet(dir string, names, want []string, listName string) error {
 	var problems []string
 	if len(names) < len(want) {
 		problems = append(problems, "the directory holds "+strconv.Itoa(len(names))+" histories, want at least "+strconv.Itoa(len(want)))
@@ -88,13 +104,13 @@ func checkHistorySet(dir string, want []string) ([]string, error) {
 	}
 	for _, n := range names {
 		if !slices.Contains(want, n) {
-			problems = append(problems, n+" is not in wantHistories (list it so the gate requires it)")
+			problems = append(problems, n+" is not in "+listName+" (list it so the gate requires it)")
 		}
 	}
 	if len(problems) > 0 {
-		return nil, errors.New("histories in " + dir + ":\n" + strings.Join(problems, "\n"))
+		return errors.New("histories in " + dir + ":\n" + strings.Join(problems, "\n"))
 	}
-	return names, nil
+	return nil
 }
 
 // loadHistories reads every history in wantHistories.

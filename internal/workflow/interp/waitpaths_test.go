@@ -64,7 +64,8 @@ func TestSignalWithoutSignalIDDropped(t *testing.T) {
 }
 
 // TestCancelDuringWait: cancelling the run during a wait_signal wait ends it
-// with the cancellation, without a write, a timeout path or a close.
+// with the cancellation, without a write or a timeout path. Its row is closed
+// as cancelled.
 func TestCancelDuringWait(t *testing.T) {
 	h, f, version, record := v1(t, "high")
 	h.env.RegisterDelayedCallback(h.env.CancelWorkflow, time.Hour)
@@ -76,9 +77,7 @@ func TestCancelDuringWait(t *testing.T) {
 	if c := h.calls(); len(c) != 0 {
 		t.Errorf("writes %+v, want none", c)
 	}
-	if n := h.closeCount(); n != 0 {
-		t.Errorf("CloseWorkflowRef ran %d times, want 0", n)
-	}
+	h.wantClosedAsFailed(f.id(t, "await_approval"), "canceled", version)
 	refs := h.nextRefs()
 	for _, r := range refs {
 		if r.Step == f.id(t, "done") {

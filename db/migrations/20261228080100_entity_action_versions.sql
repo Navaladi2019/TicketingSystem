@@ -13,7 +13,7 @@
 --   * Audit (db/audited-tables.yaml): a version needs an audit_log entry of
 --     subject type entity_actions, for the same entity type, at COMMIT.
 --
--- Its own transaction, apart from the audit CHECKs: see 20261227110000.
+-- Its own transaction, apart from the audit CHECKs: see 20261228080000.
 --
 -- Locks, held to COMMIT; lock_timeout bounds each wait for one:
 --   * Up: SHARE ROW EXCLUSIVE on entity_definitions, then on principals, for

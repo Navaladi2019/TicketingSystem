@@ -364,6 +364,31 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Alertmanager (ADR-027 D7), local dev only: emails Prometheus's alerts to the
+  # two test addresses through the mail catcher of
+  # deploy/compose/compose.portal.yaml. Without that overlay its emails fail.
+  # One instance, so clustering is off.
+  alertmanager:
+    profiles: [operator]
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=0.0.0.0:9093
+      - --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
+      - --cluster.listen-address=
+    volumes:
+      - ./deploy/compose/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks: [internal, operator]
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   otel-collector:
     build:
       context: ./deploy/compose/otel-collector
@@ -423,10 +448,11 @@ services:
       # gate skips the embedding_client lookup for them. Required.
       NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
       # ADR-017 D5, D6 (TICK-1535): outside users' portal addresses, off unless
-      # .env sets the domain; the key and the proxies are then required. See
+      # .env sets the domain; both keys and the proxies are then required. See
       # docs/operator/portal-addresses.md.
       NAVA_PORTAL_DOMAIN: ${NAVA_PORTAL_DOMAIN:-}
       NAVA_PORTAL_SESSION_KEY: ${NAVA_PORTAL_SESSION_KEY:-}
+      NAVA_PORTAL_CODE_KEY: ${NAVA_PORTAL_CODE_KEY:-}
       NAVA_TRUSTED_PROXIES: ${NAVA_TRUSTED_PROXIES:-}
       NAVA_PORTAL_ORIGIN_SCHEME: ${NAVA_PORTAL_ORIGIN_SCHEME:-}
       NAVA_PORTAL_ORIGIN_PORT: ${NAVA_PORTAL_ORIGIN_PORT:-}

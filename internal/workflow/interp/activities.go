@@ -75,6 +75,10 @@ func rejection(err error) error {
 		return workerguard.Rejected(workerguard.RejectTransition)
 	case errors.Is(err, ErrForbidden):
 		return workerguard.Rejected(workerguard.RejectForbidden)
+	case errors.Is(err, ErrLoopLimit):
+		return workerguard.Rejected(workerguard.RejectLoopLimit)
+	case errors.Is(err, ErrRunClosed):
+		return workerguard.Rejected(workerguard.RejectRunClosed)
 	}
 	return err
 }
@@ -141,13 +145,14 @@ func (l *loaded) id(key string) (*uuid.UUID, error) {
 // A suspended tenant's step is refused before anything else is read or
 // written (refuseSuspended, hold.go); ApplyStep does the same.
 //
-// Before it returns a Directive it records the run's record_changed wait
-// through Waits: the RecordChangedSignal id when the Directive is a
-// wait_signal on it, nil for any other Directive (D-3-29). When the record
+// Before it returns a Directive it saves the run's position through Waits
+// (TICK-1589), with the run's record_changed wait: the RecordChangedSignal id
+// when the Directive is a wait_signal on it, nil for any other Directive
+// (D-3-29). When the record
 // moved after the walk read it (workerguard.ErrRecordMoved), NextStep walks
 // again against the new version, up to MaxRecordMovedRewalks times, and then
-// fails the attempt retryably (TICK-784). Any other failure to record the
-// wait fails the attempt, which is retried.
+// fails the attempt retryably (TICK-784). Any other failure to save the
+// position fails the attempt, which is retried unless the run is closed.
 func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Directive, error) {
 	if err := a.refuseSuspended(ctx); err != nil {
 		return workerguard.Directive{}, err
@@ -164,7 +169,11 @@ func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Dir
 		if a.Waits == nil {
 			return d, nil
 		}
-		err = a.Waits.SetRecordChangedWait(ctx, tenant, ref.RecordID, l.recordChangedWait(d), version)
+		p, err := l.position(ctx, ref, d, version)
+		if err != nil {
+			return workerguard.Directive{}, err
+		}
+		err = a.Waits.SavePosition(ctx, tenant, ref.RecordID, p)
 		if err == nil {
 			return d, nil
 		}
@@ -191,6 +200,29 @@ func (a *Activities) policyHolds(ctx context.Context, tenant, recordID uuid.UUID
 		return false, rejection(err)
 	}
 	return ok, nil
+}
+
+// position is what this NextStep call saves when it returns d.
+func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Directive, version int64) (workerguard.Position, error) {
+	key, ok := l.stepKey(ref.Step)
+	if !ok {
+		return workerguard.Position{}, workerguard.Rejected(workerguard.RejectNotFound)
+	}
+	began, err := l.id(key)
+	if err != nil {
+		return workerguard.Position{}, err
+	}
+	info := activity.GetInfo(ctx)
+	return workerguard.Position{
+		Directive:     d,
+		RecordChanged: l.recordChangedWait(d),
+		RecordVersion: version,
+		Cause:         ref.Cause,
+		Version:       ref.DefinitionVersionID,
+		Taken:         ref.Taken,
+		From:          ref.From,
+		Walk:          workerguard.Walk{Step: *began, ScheduledAt: info.ScheduledTime, Attempt: info.Attempt},
+	}, nil
 }
 
 // recordChangedWait is the signal id d waits on if it is the version's

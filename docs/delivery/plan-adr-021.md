@@ -166,6 +166,14 @@ TICK-38 (deleting a customer) must keep the `tenants` row, its label and its bin
 | A move may pause a customer only 17 minutes after copying started, and after the older transactions have ended | A1-5, A1-R3 |
 | No speed test of the fence: P5's 5% gate is dropped | A1-6 |
 
+## What moves must cover for workflow positions
+
+[ADR-024-E3](../adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (2026-12-28): a workflow step that is repeated returns the step it saved first. A move restarts a run at its saved step, which must not look like a repeat.
+
+| Point | Source |
+|---|---|
+| Test: a run restarted at its saved step isn't taken for a repeat. By reading it is like a continue-as-new; nobody has run it | E3, "Tests", row "Move" |
+
 ## Size
 
 S36 is about 7 working days, the address rule 2, and the harness 3 plus one CPU slot. All are guesses. The least certain is TICK-1589, because it changes the interpreter, the database and purge in one PR. It isn't split: the purge rule is only right together with the saved number.

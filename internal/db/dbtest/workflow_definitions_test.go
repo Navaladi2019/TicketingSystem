@@ -339,7 +339,7 @@ func TestP340WorkflowVersionChecks(t *testing.T) {
 }
 
 // Acceptance: nava_worker updates workflow_ref.record_changed_signal_id (and
-// closed_at, CloseWorkflowRef's) and no other workflow_ref column; nava_app
+// CloseWorkflowRef's closed_at and outcome columns) and no other; nava_app
 // updates none. The waiting index is partial and serves the sink's lookup.
 func TestP340WorkflowRefWaitingState(t *testing.T) {
 	migratedPlatform(t)

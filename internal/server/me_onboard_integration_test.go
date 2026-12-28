@@ -33,6 +33,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
@@ -677,6 +678,41 @@ func TestOnboardCreatesRowsAndReplayWritesOnce(t *testing.T) {
 	sameFootprint(t, all, v.footprint(t))
 	if v.dir.createCount() != 1 || len(v.dir.inviteList()) != 1 {
 		t.Errorf("replay called the directory again: %d creates, %d invites", v.dir.createCount(), len(v.dir.inviteList()))
+	}
+}
+
+// The identity provider's clientSecret goes to Keycloak only. The request hash
+// in tenants is a plain SHA-256 of the whole request (AR-TICK-1666-01).
+func TestOnboardStoresNoClientSecret(t *testing.T) {
+	v := newIDEnv(t, nil)
+	key := "k-" + uuid.NewString()
+	want := derivedTenantID(key)
+	marker := "marker" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	body := strings.Replace(onboardJSON("acme-secret.test"), "fixture-not-a-secret", marker, 1)
+	if !strings.Contains(body, marker) {
+		t.Fatal("the request doesn't hold the marker")
+	}
+	if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", v.operatorToken(t), key, body); rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), marker) {
+		t.Fatalf("onboard = %d: %s, want 201 without the secret", rec.Code, rec.Body)
+	}
+	if v.count(t, "SELECT count(*) FROM tenants WHERE id = $1", want) == 0 {
+		t.Error("tenants has no row of the new tenant, so the search below proves nothing")
+	}
+	// A row's text shows bytea as hex.
+	if n := v.count(t, "SELECT count(*) FROM tenants r WHERE strpos(r::text, $1) > 0 OR strpos(r::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0", marker); n != 0 {
+		t.Errorf("%d rows of tenants hold the client secret, want 0", n)
+	}
+	es, err := platformtest.Entries(t.Context(), v.e.super, subjects.PlatformTenant, want.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) == 0 {
+		t.Error("the new tenant has no platform audit entry, so the search below proves nothing")
+	}
+	for _, e := range es {
+		if strings.Contains(e.Detail, marker) {
+			t.Errorf("the %s audit entry holds the client secret: %s", e.Action, e.Detail)
+		}
 	}
 }
 

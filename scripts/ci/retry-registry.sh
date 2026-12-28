@@ -12,7 +12,11 @@
 # PULL_ATTEMPTS tries (default 4); the waits start at PULL_BACKOFF seconds
 # (default 10) and double. When every try is refused: one line naming the
 # registry, a GitHub annotation under GITHUB_ACTIONS, and exit 3, as
-# pull-images.sh does. docs/quality/ci-pipeline.md "Image pulls".
+# pull-images.sh does.
+#
+# With BASE_SOURCES set (make image-ci, TICK-1854; fresh-stack.sh, TICK-1890), a
+# refusal first moves the base images of that registry to their next source
+# (base-sources.sh) and runs the command again at once, in the same try. docs/quality/ci-pipeline.md "Image pulls".
 set -eu
 
 attempts=${PULL_ATTEMPTS:-4}
@@ -25,6 +29,7 @@ done
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+here=$(dirname "$0")
 log() { echo "retry-registry: $*" >&2; }
 
 # final_error: the last error line and what follows it, without blank lines,
@@ -43,14 +48,22 @@ registry_fault() {
         -e 'context deadline exceeded'
 }
 
-# registry_of <error>: the host of the image that failed.
+# registry_of <error>: the registry of the image that failed. Tokens and layers
+# come from other hosts of the same registry.
 registry_of() {
     host=$(printf '%s\n' "$1" | sed -n 's|.*failed to solve: \([^/ ]*[.:][^/ ]*\)/.*|\1|p' | head -n 1)
+    [ -n "$host" ] || host=$(printf '%s\n' "$1" | sed -n 's|.*source metadata for \([^/ ]*[.:][^/ ]*\)/.*|\1|p' | head -n 1)
     [ -n "$host" ] || host=$(printf '%s\n' "$1" | sed -n 's|.*https\{0,1\}://\([^/" ]*\)/.*|\1|p' | head -n 1)
+    case $host in
+    *.docker.io | *.docker.com) host=docker.io ;;
+    *.cloudfront.net) host=public.ecr.aws ;;
+    esac
     echo "${host:-unknown}"
 }
 
 n=1
+regs=
+switched=
 while :; do
     echo 0 >"$dir/status"
     { "$@" 2>&1 || echo $? >"$dir/status"; } | tee "$dir/log"
@@ -60,10 +73,17 @@ while :; do
     registry_fault "$err" || exit "$status"
     reg=$(registry_of "$err")
     last=$(printf '%s\n' "$err" | tail -n 1)
+    case ", $regs," in *", $reg,"*) ;; *) regs="$regs${regs:+, }$reg" ;; esac
+    if [ -n "${BASE_SOURCES:-}" ] && [ -z "$switched" ] && sh "$here/base-sources.sh" switch "$reg"; then
+        switched=1
+        log "try $n of $attempts: registry $reg failed ($last); building its base images from their next source"
+        continue
+    fi
+    switched=
     if [ "$n" -ge "$attempts" ]; then
-        msg="image build failed: registry $reg refused or did not answer after $attempts tries; last error: $last. This is a registry or network fault, not a build error."
+        msg="image build failed: registry $regs refused or did not answer after $attempts tries; last error: $last. This is a registry or network fault, not a build error."
         log "$msg"
-        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=Image build failed ($reg)::$msg" >&2
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=Image build failed ($regs)::$msg" >&2
         exit 3
     fi
     log "try $n of $attempts: registry $reg failed ($last); retrying in $wait_s s"

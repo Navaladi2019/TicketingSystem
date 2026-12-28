@@ -87,7 +87,7 @@ workflow id, and it returns origin and depth + 1. It takes no `RunInput`,
 
 ## Waiting state
 
-`NextStep` calls `WaitTracker.SetRecordChangedWait` before it returns a
+`NextStep` calls `WaitTracker.SavePosition` before it returns a
 Directive. A `wait_signal` on `record_changed` sets the signal id, and any
 other Directive clears it. `workerguard.WaitTracker` updates the calling run's
 own `workflow_ref` row as `nava_worker`.

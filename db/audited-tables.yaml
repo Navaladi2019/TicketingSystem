@@ -314,7 +314,7 @@ exempt:
   pending_invite:
     reason: "Onboarding invites. R2 has no subject type for them (I8)."
   principals:
-    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in and by nava-core's audited administrator routes (subject external_user)."
+    reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in, which also saves a changed address at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1), and by nava-core's audited administrator routes (subject external_user)."
   groups:
     reason: "Mirror of the identity provider written by group sync (T16). R2 has no subject type for it (I8)."
   group_members:
@@ -330,7 +330,7 @@ exempt:
   # The portal tables (TICK-1534, ADR-017-E2 E2-2). nava_app's writable columns
   # on them are pinned by TestTICK1534PinnedWritesOnExemptTables.
   external_identity:
-    reason: "Written by nava_portal at sign-in; nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2)."
+    reason: "Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2)."
   external_invitation:
     reason: "nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2)."
   external_consent:

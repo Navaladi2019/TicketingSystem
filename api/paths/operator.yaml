@@ -885,7 +885,8 @@ paths:
         Turning on `sso_only` ends the emailed-code sessions at that
         company's domains. The body names the tenant; a connection that is
         not its own is 404. Check order: 403, 428, 422
-        `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409
+        `invalid_external_connection`, 404, 412, 422 `shared_issuer` (only
+        when the document leaves the connection enabled), 409
         `connection_in_use`, `connection_exists`,
         `connection_already_enabled`. One audit entry; an unchanged
         document writes nothing.
@@ -1346,6 +1347,7 @@ components:
           description: "The tenant an `integration` client is bound to."
         client_secret:
           type: string
+          x-nava-secret: true
           description: "One-time secret of an `integration` client, present only on the first 201. Never stored or logged."
         secret_note:
           type: string
@@ -1412,6 +1414,7 @@ components:
           maxLength: 128
         config:
           type: object
+          x-nava-secret: true
           description: >
             Provider settings (endpoints, client id and secret). URLs must be
             https and resolve to public hosts. validateSignature and syncMode

@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/temporal"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -109,10 +108,39 @@ func resolveCause(ctx context.Context, tx pgx.Tx, workflowID string, cause uuid.
 	return outbox.Causation{OriginID: origin, Depth: depth + 1}, nil
 }
 
-// setWaitSQL sets or clears the run's record_changed wait. nava_worker may
-// UPDATE this column only. A closed run is left alone.
-const setWaitSQL = `UPDATE workflow_ref SET record_changed_signal_id = $3
-WHERE tenant_id = $1 AND outbox_id = $2 AND kind = $4 AND closed_at IS NULL`
+// ErrRunClosed means the calling run's workflow_ref row is closed or gone.
+var ErrRunClosed = errors.New("workerguard: the run is closed")
+
+// openRunSQL locks the run's row while it is open. FOR SHARE makes a close
+// wait until the transaction ends; two steps never wait for each other.
+const openRunSQL = `SELECT 1 FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2 AND closed_at IS NULL FOR SHARE`
+
+// LockOpenRun checks that the calling interpreter run is open and holds it
+// open until tx ends, or returns ErrRunClosed: a run that was stopped, or
+// whose row is purged already, may not write (ADR-024 "Stop and retry"). The
+// tenant is the activity's verified one and the run comes from the activity's
+// workflow id (RunRef), never from an argument. tx must be a transaction of
+// that tenant.
+//
+// Lock order: the caller holds the record's lock before it calls this
+// (pipeline.Command.AfterLock), as SavePosition and a signal's number
+// take them. It must run inside an activity.
+func LockOpenRun(ctx context.Context, tx pgx.Tx) error {
+	ref, err := RunRef(ctx)
+	if err != nil {
+		return err
+	}
+	tenant, _ := TenantFromContext(ctx) // RunRef checked it
+	var one int
+	switch err := tx.QueryRow(ctx, openRunSQL, tenant, ref).Scan(&one); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrRunClosed
+	case err != nil:
+		return fmt.Errorf("workerguard: lock run: %w", err)
+	}
+	return nil
+}
 
 // ErrRecordMoved means the record changed after the walk read it, so the
 // run's record_changed wait was not set. NextStep re-walks against the new
@@ -126,60 +154,6 @@ var ErrRecordMoved = errors.New("workerguard: record changed since the walk read
 // waits for the write to commit, and the wait it then sets is read by any
 // later write's waitingSQL.
 const recordVersionSQL = `SELECT version FROM records WHERE tenant_id = $1 AND id = $2 FOR SHARE`
-
-// WaitTracker is interp.WaitTracker over workflow_ref.record_changed_signal_id
-// (D-3-29). The row is the calling run's, found from the activity's workflow
-// id as CloseWorkflowRef finds it; the tenant is the activity's verified one.
-type WaitTracker struct {
-	Pool *pgxpool.Pool
-}
-
-// SetRecordChangedWait records signal (nil clears it) on the calling run's
-// workflow_ref row. tenantID must be the activity's verified tenant. A
-// non-nil signal is set only if the record is still at version, the one the
-// walk read, checked in the same transaction under FOR SHARE; if it moved the
-// result is ErrRecordMoved (retryable). A clear needs no check. The signal id
-// is stored as an opaque id. A run with no open row of its own fails
-// non-retryably with ErrTypeWorkflowRef.
-func (w WaitTracker) SetRecordChangedWait(ctx context.Context, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error {
-	return w.setWait(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, tenantID, recordID, signal, version)
-}
-
-func (w WaitTracker) setWait(ctx context.Context, workflowID string, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error {
-	tenant, ok := TenantFromContext(ctx)
-	if !ok || tenant != tenantID {
-		return temporal.NewNonRetryableApplicationError("workflow_ref: no verified tenant", ErrTypeTenantGuard, nil)
-	}
-	kind, ref, err := startRef(workflowID)
-	if err != nil || kind != outbox.InterpreterKind {
-		return temporal.NewNonRetryableApplicationError("workflow_ref: not an interpreter run", ErrTypeWorkflowRef, nil)
-	}
-	var n int64
-	err = InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
-		if signal != nil {
-			var current int64
-			switch err := tx.QueryRow(ctx, recordVersionSQL, tenant, recordID).Scan(&current); {
-			case errors.Is(err, pgx.ErrNoRows):
-				return ErrRecordMoved
-			case err != nil:
-				return fmt.Errorf("workerguard: lock record: %w", err)
-			}
-			if current != version {
-				return ErrRecordMoved
-			}
-		}
-		tag, err := tx.Exec(ctx, setWaitSQL, tenant, ref, signal, kind)
-		n = tag.RowsAffected()
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return temporal.NewNonRetryableApplicationError("workflow_ref: no open row for this workflow", ErrTypeWorkflowRef, nil)
-	}
-	return nil
-}
 
 // RunRef is the outbox id of the calling interpreter run's workflow_ref,
 // taken from the activity's workflow id as ResolveCause and WaitTracker take

@@ -53,6 +53,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S32: A workflow step can check a named access policy](s32.md)
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
 - [S33: Tenant onboarding leaves a platform-only audit record](s33.md)
+- [S36: Running workflows number their signals and save their position](s36.md)
 - [S46: Console foundation: sign in, see who you are, sign out](s46.md)
 - [S47: Requester portal: raise and follow a request](s47.md)
 - [S48: Fulfiller workspace: pick up, note and resolve a ticket](s48.md)
@@ -80,6 +81,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S76: See and hand out tickets that no team has](s76.md)
 - [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md)
 - [S78: An administrator publishes a workflow that starts on a date, or only when a condition is true](s78.md)
+- [S103: Two people get an email within minutes when our workflow engine stops](s103.md)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)

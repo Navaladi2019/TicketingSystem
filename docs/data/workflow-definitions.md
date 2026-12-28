@@ -54,6 +54,10 @@ erDiagram
         uuid record_id
         timestamptz closed_at "nava_worker UPDATE"
         uuid record_changed_signal_id "new; nava_worker UPDATE"
+        text outcome "TICK-1676; nava_worker UPDATE"
+        uuid failed_step_id "TICK-1676; nava_worker UPDATE"
+        text failure_code "TICK-1676; nava_worker UPDATE"
+        uuid step_id "TICK-1589: the saved position, see platform-tables.md"
     }
 ```
 
@@ -63,7 +67,7 @@ are `ENABLE` + `FORCE` RLS, with one canonical-predicate policy per command.
 | Role | workflow_definitions | workflow_definition_versions | workflow_cause | workflow_ref (new) |
 | --- | --- | --- | --- | --- |
 | `nava_app` | SELECT, INSERT, UPDATE (`current_version`, `updated_at`) | SELECT, INSERT | SELECT, INSERT | none |
-| `nava_worker` | SELECT | SELECT | SELECT, INSERT | UPDATE `record_changed_signal_id` (plus the existing `closed_at`) |
+| `nava_worker` | SELECT | SELECT | SELECT, INSERT | UPDATE `record_changed_signal_id` (plus the existing `closed_at`), since TICK-1676 `outcome`, `failed_step_id`, `failure_code`, and since TICK-1589 the [saved position](platform-tables.md#the-saved-position) |
 | others | none | none | none | unchanged |
 
 No role has DELETE on any of the three tables, and no role has UPDATE on a version or a cause.
@@ -74,7 +78,7 @@ No role has DELETE on any of the three tables, and no role has UPDATE on a versi
 - **Audit.** Both definition tables are `audited` under a new subject type, `workflow_definition` (`20261113123310`/`0123320`), and P3-41's publish writes the config entry. `audit_commit_check` is attached to both by P3-41b (`20261113180000`); a fixture that needs a raw row writes its own audit entry or turns the trigger off for its own seed transaction. `workflow_cause` is exempt: it copies the causation of an outbox row whose write is already audited.
 - **No FK from `workflow_cause` to `outbox` or `workflow_ref`.** Both of those tables are purged, and a NO ACTION key would make the purge fail. `workflow_cause` has no purge yet. It should be purged with `workflow_ref` (30 days after close); that task is open.
 - **`step_ids` is `jsonb`, `CHECK (jsonb_typeof = 'object')`.** It is read whole and never hashed. Validating its contents (UUIDv4 values) stays in `AssignStepIDs` (P3-41).
-- **`action_version` (TICK-1644, ADR-019-A3).** The version of the trigger type's action document that this workflow version is pinned to. It is empty on every version published before `20261227110200`, and nothing sets it in S80. Its foreign key goes through `trigger_entity_definition_id`, so a pin can't name another type's or another tenant's document. See [entity-actions.md](entity-actions.md#the-pin).
+- **`action_version` (TICK-1644, ADR-019-A3).** The version of the trigger type's action document that this workflow version is pinned to. It is empty on every version published before `20261228080200`, and nothing sets it in S80. Its foreign key goes through `trigger_entity_definition_id`, so a pin can't name another type's or another tenant's document. See [entity-actions.md](entity-actions.md#the-pin).
 
 ## Evidence
 

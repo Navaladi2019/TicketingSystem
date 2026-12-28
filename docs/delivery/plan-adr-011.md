@@ -12,11 +12,15 @@ owner: Technical Lead
 
 # PLAN-012: ADR-011 inbound caller identity
 
+> **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md)** ([ADR-007-A3](../adr/ADR-007-A3-operators-create-no-ticket-sign-in.md) A3-9): a webhook address acts as an enabled installed app of its tenant, not as an S24 integration account. S34 now also waits for S20 (TICK-684) and S91 (TICK-1682). Its tasks are updated; CI-N8 is in TICK-1318, TICK-1319 and TICK-1321.
+
 > **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
 
 > **Updated 2026-12-25 for ADR-011-A2** (TICK-1653). Some callers only ring: they tell us that something changed, and we fetch the result ourselves. What such a call contains is never stored. No new task, no new order. See [What ADR-011-A2 changes](#what-adr-011-a2-changes).
 
 > **Updated 2026-12-25 for ADR-023** (TICK-1658). The secret store and the connector registry that S34 waits for now have a design and a story: **S85** (TICK-1661), planned in [PLAN-023](plan-adr-023.md). Where this plan says "Epic 17", read S85. Contracts C1 and C3 and D-12-15 changed.
+
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first. S34 and S35 are not in that order, so they stay parked, also after S85 is merged.
 
 ## Summary
 

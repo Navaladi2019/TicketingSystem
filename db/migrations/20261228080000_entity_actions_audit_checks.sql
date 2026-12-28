@@ -4,9 +4,9 @@
 -- on a record; nothing writes it yet. The CHECKs mirror
 -- internal/audit/subjects and audit.Actions().
 --
--- Four files, so four transactions: this one, the table (20261227110100), the
--- workflow pin (20261227110200), the validation of these CHECKs
--- (20261227110300). Do not merge them. Requests take these tables in different
+-- Four files, so four transactions: this one, the table (20261228080100), the
+-- workflow pin (20261228080200), the validation of these CHECKs
+-- (20261228080300). Do not merge them. Requests take these tables in different
 -- orders: a record create reads workflow_definition_versions first and writes
 -- audit_log last, a record update does the opposite, and publishing a type
 -- writes entity_definitions before audit_log. One transaction that locks

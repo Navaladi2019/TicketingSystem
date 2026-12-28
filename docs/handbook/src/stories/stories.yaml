@@ -433,6 +433,16 @@ stories:
     evidence:
       - docs/acceptance/S33/README.md
       - docs/acceptance/S33/fresh-stack-run.txt
+  - id: S36
+    issue: TICK-1329
+    title: Running workflows number their signals and save their position
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1329 VERDICT: ACCEPTED; fresh-stack run 52210816215"
+    evidence:
+      - docs/acceptance/S36/README.md
+      - docs/acceptance/S36/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"
@@ -708,6 +718,16 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S103
+    issue: TICK-1801
+    title: Two people get an email within minutes when our workflow engine stops
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1801 VERDICT: ACCEPTED; fresh-stack run on main at 9083fe66"
+    evidence:
+      - docs/acceptance/S103/README.md
+      - docs/acceptance/S103/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
