@@ -10,9 +10,9 @@
     "step_fields": {
       "branch": ["cases", "default", "key", "type"],
       "condition": ["else", "field", "key", "op", "policy", "then", "type", "value", "who"],
-      "end": ["key", "type"],
+      "end": ["key", "result", "type"],
       "timer": ["duration", "key", "next", "type"],
-      "update_record": ["key", "next", "set", "type"],
+      "update_record": ["key", "next", "on_rejected", "set", "type"],
       "wait_signal": ["key", "name", "next", "on_timeout", "timeout", "type"]
     }
   },

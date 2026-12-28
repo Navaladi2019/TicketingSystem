@@ -173,55 +173,176 @@ var _ interp.RecordWriter = Writer{}
 // workflow_ref row must be open (workerguard.LockOpenRun): a run that was
 // stopped meanwhile, or whose row is gone, is interp.ErrRunClosed. A repeat of
 // a write that was saved returns success before that check.
+//
+// The way out is not stored: only a step with on_rejected has a choice (Apply).
 func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUID, idempotencyKey string, set map[string]any) error {
-	if err := verified(ctx, tenantID); err != nil {
+	s, err := newStep(ctx, tenantID, recordID, cause, idempotencyKey, set)
+	if err != nil {
 		return err
+	}
+	return mapError(workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		// If this step's write already committed (its completion was lost and
+		// Temporal retried), the earlier result stands and nothing is written,
+		// also when a newer delivery has made the cause stale since.
+		replayed, err := pipeline.Replayed(ctx, tx, s.actor, recordID, idempotencyKey)
+		if err != nil || replayed {
+			return err
+		}
+		return w.save(ctx, tx, s, "")
+	}))
+}
+
+// Apply is Write for a step with on_rejected (ADR-024 D14). It answers the way
+// out the step took, and stores it with the key in the same transaction: next
+// with a saved change, on_rejected with a row that says nothing was written, if
+// the record's own rules refused the change (refusedChange). A repeat finds that
+// row first and evaluates nothing, so it answers the same whatever became of the
+// record or the cause since.
+//
+// Every other refusal is an error, as from Write. Of two attempts at once the
+// unique key lets one in, and the other answers what that one stored.
+func (w Writer) Apply(ctx context.Context, tenantID, recordID, _, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error) {
+	s, err := newStep(ctx, tenantID, recordID, cause, idempotencyKey, set)
+	if err != nil {
+		return "", err
+	}
+	exit, err := w.apply(ctx, s)
+	if conflict := (*pipeline.ErrIdempotencyConflict)(nil); errors.As(err, &conflict) {
+		// Another attempt of this step holds the key. The transaction may be
+		// aborted, so its row is read in a new one.
+		stored, found, serr := w.stored(ctx, s)
+		if serr != nil {
+			return "", mapError(serr)
+		}
+		if !found {
+			// The row was there and is gone. The retry decides again.
+			return "", errKeyGone
+		}
+		return stored, nil
+	}
+	if err != nil {
+		return "", mapError(err)
+	}
+	return exit, nil
+}
+
+// errKeyGone is retryable: a plain error, which the guard withholds.
+var errKeyGone = errors.New("recordports: the write key another attempt held is gone")
+
+// step is one update_record step's write.
+type step struct {
+	tenant, record, ref, cause uuid.UUID
+	actor                      identity.Principal
+	key                        string
+	set                        map[string]any
+}
+
+// newStep checks the tenant and takes the run from the activity's workflow id,
+// never from an argument.
+func newStep(ctx context.Context, tenantID, recordID, cause uuid.UUID, key string, set map[string]any) (step, error) {
+	if err := verified(ctx, tenantID); err != nil {
+		return step{}, err
 	}
 	ref, err := workerguard.RunRef(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: %w", interp.ErrForbidden, err)
+		return step{}, fmt.Errorf("%w: %w", interp.ErrForbidden, err)
 	}
-	actor := identity.Principal{TenantID: tenantID, Kind: identity.PrincipalKindSystem}
+	return step{tenant: tenantID, record: recordID, ref: ref, cause: cause, key: key, set: set,
+		actor: identity.Principal{TenantID: tenantID, Kind: identity.PrincipalKindSystem}}, nil
+}
+
+// stored is the way out s's key holds, in a transaction of its own.
+func (w Writer) stored(ctx context.Context, s step) (exit workerguard.Exit, found bool, err error) {
 	err = workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
-		causation, err := workerguard.ResolveCause(ctx, tx, cause)
-		if errors.Is(err, workerguard.ErrStaleCause) {
-			// The cause went stale: a newer delivery reached the run. If this
-			// step's write already committed (its completion was lost and
-			// Temporal retried), the earlier result stands and nothing is
-			// written; otherwise the stale cause is refused as before.
-			replayed, rerr := pipeline.Replayed(ctx, tx, actor, recordID, idempotencyKey)
-			if rerr != nil {
-				return rerr
-			}
-			if replayed {
-				return nil
-			}
-		}
-		if err != nil {
-			return err
-		}
-		entityKey, version, _, err := readRecord(ctx, tx, tenantID, recordID)
-		if err != nil {
-			return err
-		}
-		_, err = w.Pipeline.Write(ctx, tx, pipeline.Command{
-			Op:              pipeline.OpUpdate,
-			EntityKey:       entityKey,
-			RecordID:        recordID,
-			ExpectedVersion: version,
-			Data:            set,
-			Actor:           actor,
-			Source:          pipeline.SourceWorkflow,
-			Causation:       causation,
-			IdempotencyKey:  idempotencyKey,
-			WorkflowRef:     ref,
-			// The run may have been closed while this write waited for the
-			// record. A repeat that was saved before never gets here.
-			AfterLock: workerguard.LockOpenRun,
-		})
+		out, ok, err := pipeline.StoredWayOut(ctx, tx, s.actor, s.record, s.key)
+		exit, found = workerguard.Exit(out), ok
 		return err
 	})
-	return mapError(err)
+	return exit, found, err
+}
+
+// apply is one attempt of Apply, in one transaction.
+func (w Writer) apply(ctx context.Context, s step) (exit workerguard.Exit, err error) {
+	err = workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		out, found, err := pipeline.StoredWayOut(ctx, tx, s.actor, s.record, s.key)
+		if err != nil {
+			return err
+		}
+		if found {
+			exit = workerguard.Exit(out)
+			return nil
+		}
+		// A refusal can come after the record's row was changed, so the change is
+		// tried inside a savepoint: rolling back to it leaves nothing of it.
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("recordports: savepoint: %w", err)
+		}
+		err = w.save(ctx, sp, s, workerguard.ExitNext)
+		if err == nil {
+			exit = workerguard.ExitNext
+			if err := sp.Commit(ctx); err != nil {
+				return fmt.Errorf("recordports: release savepoint: %w", err)
+			}
+			return nil
+		}
+		if !refusedChange(err) {
+			return err
+		}
+		if err := sp.Rollback(ctx); err != nil {
+			return fmt.Errorf("recordports: roll back to savepoint: %w", err)
+		}
+		exit = workerguard.ExitOnRejected
+		return pipeline.StoreNoWrite(ctx, tx, pipeline.NoWrite{Actor: s.actor, RecordID: s.record, IdempotencyKey: s.key,
+			WayOut: string(exit), AfterLock: workerguard.LockOpenRun})
+	})
+	return exit, err
+}
+
+// save writes s through the pipeline in tx, with wayOut stored beside its key.
+func (w Writer) save(ctx context.Context, tx pgx.Tx, s step, wayOut workerguard.Exit) error {
+	causation, err := workerguard.ResolveCause(ctx, tx, s.cause)
+	if err != nil {
+		return err
+	}
+	entityKey, version, _, err := readRecord(ctx, tx, s.tenant, s.record)
+	if err != nil {
+		return err
+	}
+	_, err = w.Pipeline.Write(ctx, tx, pipeline.Command{
+		Op:              pipeline.OpUpdate,
+		EntityKey:       entityKey,
+		RecordID:        s.record,
+		ExpectedVersion: version,
+		Data:            s.set,
+		Actor:           s.actor,
+		Source:          pipeline.SourceWorkflow,
+		Causation:       causation,
+		IdempotencyKey:  s.key,
+		WayOut:          string(wayOut),
+		WorkflowRef:     s.ref,
+		// The run may have been closed while this write waited for the
+		// record. A repeat that was saved before never gets here.
+		AfterLock: workerguard.LockOpenRun,
+	})
+	return err
+}
+
+// refusedChange reports whether err is the record's own rules refusing the
+// change (ADR-024 D14): the refusals on_rejected is for. It names each of them,
+// so an error added to the pipeline later fails or retries as it does without
+// on_rejected. Two that mapError also calls a validation failure are not among
+// them: ErrInvalidCommand is a fault of the step's own, and
+// ErrIdempotencyConflict is about the key.
+func refusedChange(err error) bool {
+	var (
+		validation *pipeline.ErrValidation
+		immutable  *pipeline.ErrFieldImmutable
+		unique     *pipeline.ErrUniqueViolation
+		transition *pipeline.ErrIllegalTransition
+	)
+	return errors.As(err, &validation) || errors.As(err, &immutable) || errors.As(err, &unique) ||
+		errors.As(err, &transition) || errors.Is(err, pipeline.ErrAssignmentGroupRemoved)
 }
 
 // mapError maps what the resolver and the pipeline refuse to the interp port

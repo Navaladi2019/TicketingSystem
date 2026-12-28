@@ -236,6 +236,13 @@ type Step struct {
 
 	// update_record
 	Set map[string]json.RawMessage `json:"set,omitempty"`
+	// OnRejected, if set, is where the run goes on when the change is refused
+	// (ADR-024 D14). Without it a refused change fails the run.
+	OnRejected string `json:"on_rejected,omitempty"`
+
+	// Result, on an end step, is the key of the run's business result
+	// (ADR-024 D12). The interpreter ignores it.
+	Result string `json:"result,omitempty"`
 
 	// timer, wait_signal (on signal), update_record
 	Next string `json:"next,omitempty"`
@@ -250,7 +257,7 @@ func (s *Step) WaitSeconds() int32 { return s.waitSeconds }
 // Edge is one out-edge of a step: the JSON pointer of the field that names it
 // (relative to the step) and the target key.
 type Edge struct {
-	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout"
+	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout", "/on_rejected"
 	To    string
 }
 
@@ -265,8 +272,13 @@ func (s *Step) Edges() []Edge {
 			out = append(out, Edge{fmt.Sprintf("/cases/%d/next", i), c.Next})
 		}
 		out = append(out, Edge{"/default", s.Default})
-	case TypeTimer, TypeUpdateRecord:
+	case TypeTimer:
 		out = append(out, Edge{"/next", s.Next})
+	case TypeUpdateRecord:
+		out = append(out, Edge{"/next", s.Next})
+		if s.OnRejected != "" {
+			out = append(out, Edge{"/on_rejected", s.OnRejected})
+		}
 	case TypeWaitSignal:
 		out = append(out, Edge{"/next", s.Next}, Edge{"/on_timeout", s.OnTimeout})
 	case TypeEnd:

@@ -25,7 +25,7 @@ import (
 // float64 numbers are both accepted. A Value that does not decode, or an
 // unknown Op (never the case after Parse), makes the leaf false.
 func (f Field) Holds(record map[string]any) bool {
-	got, found := lookup(record, f.Path)
+	got, found := Lookup(record, f.Path)
 	return compare(got, found, f.Op, f.Value)
 }
 
@@ -57,8 +57,8 @@ func compare(got any, found bool, op string, value json.RawMessage) bool {
 	return false
 }
 
-// lookup resolves an RFC 6901 pointer. "" is the whole document.
-func lookup(doc map[string]any, ptr string) (any, bool) {
+// Lookup resolves an RFC 6901 pointer. "" is the whole document.
+func Lookup(doc map[string]any, ptr string) (any, bool) {
 	if ptr == "" {
 		return doc, true
 	}
@@ -67,7 +67,7 @@ func lookup(doc map[string]any, ptr string) (any, bool) {
 	}
 	var cur any = doc
 	for tok := range strings.SplitSeq(ptr[1:], "/") {
-		tok = strings.ReplaceAll(strings.ReplaceAll(tok, "~1", "/"), "~0", "~")
+		tok = Unescape(tok)
 		switch v := cur.(type) {
 		case map[string]any:
 			next, ok := v[tok]
@@ -86,6 +86,11 @@ func lookup(doc map[string]any, ptr string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// Unescape is RFC 6901 unescaping of one token of a pointer.
+func Unescape(tok string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(tok, "~1", "/"), "~0", "~")
 }
 
 func equal(a, b any) bool {

@@ -258,3 +258,29 @@ func TestWithIncludeOp(t *testing.T) {
 		t.Fatalf("empty diff: got %s, %v", got, err)
 	}
 }
+
+// ADR-024 D12, D14: the engine runs result and on_rejected, but no version may
+// have them until their tables and screens are there. One entry for each place,
+// by step key, on a dry run too, before any database access.
+func TestPublishRefusesStepKeysThatAreNotAvailable(t *testing.T) {
+	body := []byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"close_it","steps":[
+		{"key":"close_it","type":"update_record","set":{"status":"closed"},"next":"done","on_rejected":"flag"},
+		{"key":"flag","type":"update_record","set":{"flagged":true},"next":"refused"},
+		{"key":"done","type":"end"},
+		{"key":"refused","type":"end","result":"refused"}]}`)
+	want := []FieldError{
+		{"/steps/close_it/on_rejected", RuleNotAvailable},
+		{"/steps/refused/result", RuleNotAvailable},
+	}
+	for _, dry := range []bool{false, true} {
+		_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{
+			Key: "renewal", PublishedBy: uuid.New(), Body: body, DryRun: dry})
+		inv, ok := errors.AsType[*InvalidError](err)
+		if !ok {
+			t.Fatalf("dry run %t: err = %v, want *InvalidError", dry, err)
+		}
+		if !slices.Equal(inv.Fields, want) {
+			t.Errorf("dry run %t: Fields = %+v, want %+v", dry, inv.Fields, want)
+		}
+	}
+}
