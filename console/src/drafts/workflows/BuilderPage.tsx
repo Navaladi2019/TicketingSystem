@@ -188,6 +188,9 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  // On every page of the builder: a link held back without its question would look dead.
+  const question = leaving ? <LeaveDialog t={t} onStay={leaving.stay} onLeave={leaving.leave} /> : null
+
   if (leave) return null
   if (loaded === "error") {
     return (
@@ -202,6 +205,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
             {t("drafts.wf.retry")}
           </Button>
         </div>
+        {question}
       </div>
     )
   }
@@ -215,6 +219,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
             <Skeleton key={i} className="h-[72px] w-60 rounded-lg" />
           ))}
         </div>
+        {question}
       </div>
     )
   }
@@ -233,7 +238,6 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const save = saver.status
   const tab = "h-9 rounded-md px-3 text-sm has-checked:border has-checked:bg-background has-checked:font-semibold has-focus-visible:ring-2 has-focus-visible:ring-ring flex items-center"
 
-  const question = leaving ? <LeaveDialog t={t} onStay={leaving.stay} onLeave={leaving.leave} /> : null
   const narrowPage = narrow ? (
     <NarrowPage
       t={t}

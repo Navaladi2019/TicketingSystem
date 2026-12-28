@@ -492,4 +492,60 @@ describe("the question before leaving", () => {
     await expect.element(title("Escalation")).toBeVisible()
     await expect.element(text(/^Saved /)).toBeVisible()
   })
+
+  it("sends nothing more after leaving while Keep as a new draft is on its way", async () => {
+    const client = await start(0)
+    const real = client.saveDraft
+    let fail = () => {}
+    const save = vi.fn(async (..._: Parameters<WorkflowClient["saveDraft"]>): ReturnType<WorkflowClient["saveDraft"]> => {
+      await new Promise<void>((r) => (fail = r))
+      throw offline()
+    })
+    try {
+      await client.discardDraft(KEY)
+      await rename("Given up")
+      await expect.element(text("This draft no longer exists")).toBeVisible()
+      client.saveDraft = save
+      await button("Keep as a new draft").click()
+      await expect.poll(() => save.mock.calls.length).toBe(1)
+      // A change typed meanwhile waits for its pause: leaving drops it too.
+      await rename("Given up, again")
+      await toList()
+      await button("Leave without saving").click()
+      await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
+      fail()
+      await sleep(2500)
+      expect(save.mock.calls.length).toBe(1)
+    } finally {
+      client.saveDraft = real
+      fail()
+    }
+  })
+
+  it("asks while their draft loads, and on the page that says it could not", async () => {
+    // The test above discarded the draft of this workflow.
+    const client = await start(0)
+    const real = client.draft
+    client.touch(KEY, OMAR)
+    await rename("Mine")
+    await expect.element(text(/^Omar Haddad changed this draft at /)).toBeVisible()
+    let fail = () => {}
+    client.draft = () => new Promise((_, reject) => (fail = () => reject(offline())))
+    const menu = () => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Queue search and bulk select" })
+    try {
+      await button("Load their draft").click()
+      await expect.element(page.getByRole("status", { name: "Loading the workflow" })).toBeVisible()
+      await menu().click()
+      await expect.element(dialog()).toBeVisible()
+      await button("Stay on this page").click()
+      fail()
+      await expect.element(heading("We couldn't load this draft")).toBeVisible()
+      await button("Workflows").click()
+      await expect.element(dialog()).toBeVisible()
+      await button("Leave without saving").click()
+      await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
+    } finally {
+      client.draft = real
+    }
+  })
 })

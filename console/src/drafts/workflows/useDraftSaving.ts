@@ -51,6 +51,8 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
     stopped: boolean
     /** The saves since the last answer that got none, any of which the server may have stored. */
     unanswered: Array<{ draft: Draft; sent: WorkflowDraft }>
+    /** "Keep as a new draft" is on its way. */
+    keeping?: boolean
     /** Calls of flush under way: they don't wait for the pause. */
     flushing: number
     running: Promise<boolean> | null
@@ -160,7 +162,8 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
       /** After a 404: what is on screen becomes a new draft, unless someone has started one (412). */
       keepAsNew() {
         Object.assign(s, { etag: null, saved: null, stopped: false, unanswered: [] })
-        return flush()
+        s.keeping = true
+        return flush().finally(() => (s.keeping = false))
       },
       changed(next: Draft) {
         if (s.latest === next) return
@@ -183,12 +186,12 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
     if (draft) api.changed(draft)
   }, [draft, api])
 
-  // Leaving the builder inside the console sends what still waits for the pause. After a failed save the person was
-  // told the change is lost if they leave, so nothing more is sent.
+  // Leaving the builder inside the console sends what still waits for the pause. After a failed save, and while "Keep
+  // as a new draft" is on its way, the person was told the change is lost if they leave, so nothing more is sent.
   React.useEffect(
     () => () => {
       const s = ref.current
-      if (s.shown.state === "retrying" || s.shown.state === "failed") {
+      if (s.keeping || s.shown.state === "retrying" || s.shown.state === "failed") {
         s.stopped = true
         clearTimeout(s.timer)
         s.wake?.()
