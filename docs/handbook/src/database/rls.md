@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2]
-stories: [S63, S68, S75, S70]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021]
+stories: [S36, S63, S68, S75, S70]
 packages: [internal/db/catalog]
 ---
 
@@ -51,6 +51,14 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 `external_identity_address_update`. They let it save a changed address, only of
 someone who signs in through a company, and only the columns `email` and
 `email_domain` (`TestTICK1836PortalUpdatesCompanyAddressesOnly`).
+
+S36 (PRs #1518 and #1540) adds `workflow_ref_update_app`, the
+plain tenant predicate for `nava_app`, and changes three pinned `nava_purge`
+policies. `outbox_purge` and `outbox_purge_select` now keep a signal until its
+run took it or closed. `workflow_ref_purge_select` is now `USING (true)`,
+because those two must look the run up; `workflow_ref_purge` still limits
+deletes to runs closed more than 30 days ago
+([list](../security/04-database.md#enforcement-point)).
 
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They

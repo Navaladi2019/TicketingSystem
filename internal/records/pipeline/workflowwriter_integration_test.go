@@ -360,8 +360,8 @@ func TestWorkflowWriteBurstDoesNotExhaustThePool(t *testing.T) {
 		t.Fatal("the burst did not finish: a pool is exhausted")
 	}
 	for i, err := range errs {
-		if !errors.Is(err, interp.ErrForbidden) {
-			t.Errorf("write %d: %v, want the refusal (ErrForbidden)", i, err)
+		if !errors.Is(err, interp.ErrLoopLimit) {
+			t.Errorf("write %d: %v, want the refusal (ErrLoopLimit)", i, err)
 		}
 	}
 	if n := count(t, e.super, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = $2`, f.id, tooDeepAction); n != writes {
@@ -382,6 +382,17 @@ func TestWorkflowWriteBurstDoesNotExhaustThePool(t *testing.T) {
 	}
 }
 
+// waitPosition is the position of a walk that waits on signal, always of one
+// and the same step.
+func waitPosition(signal *uuid.UUID, version int64) workerguard.Position {
+	step := uuid.MustParse("aaaaaaaa-0000-4000-8000-000000000001")
+	return workerguard.Position{
+		Directive:     workerguard.Directive{Kind: workerguard.KindWaitSignal, Step: step, WaitSeconds: 60},
+		RecordChanged: signal, RecordVersion: version, Cause: step, Version: step,
+		Walk: workerguard.Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
+	}
+}
+
 // No lost record_changed wakeup (contract amendment, 2026-11-13): a write that
 // commits between the walk's read and the wait's UPDATE is never missed. The
 // wait is refused as ErrRecordMoved (NextStep re-walks) when the record is no
@@ -396,7 +407,7 @@ func TestWaitTracker_NeverWaitsOnAStaleVersion(t *testing.T) {
 	signal := uuid.New()
 	set := func(version int64) error {
 		return asRun(t, f.id, run, func(ctx context.Context) error {
-			return w.waits.SetRecordChangedWait(ctx, f.id, r.RecordID, &signal, version)
+			return w.waits.SavePosition(ctx, f.id, r.RecordID, waitPosition(&signal, version))
 		})
 	}
 	waitOf := func() *uuid.UUID {
@@ -427,7 +438,7 @@ func TestWaitTracker_NeverWaitsOnAStaleVersion(t *testing.T) {
 	}
 	// A clear needs no check, even at a stale version.
 	if err := asRun(t, f.id, run, func(ctx context.Context) error {
-		return w.waits.SetRecordChangedWait(ctx, f.id, r.RecordID, nil, 1)
+		return w.waits.SavePosition(ctx, f.id, r.RecordID, waitPosition(nil, 1))
 	}); err != nil || waitOf() != nil {
 		t.Fatalf("clear: %v, wait %v", err, waitOf())
 	}
@@ -465,7 +476,7 @@ func TestWaitTracker_SetBlocksBehindAnInFlightWrite(t *testing.T) {
 	res := make(chan error, 1)
 	go func() {
 		res <- asRun(t, f.id, run, func(ctx context.Context) error {
-			return w.waits.SetRecordChangedWait(ctx, f.id, r.RecordID, &signal, r.Version)
+			return w.waits.SavePosition(ctx, f.id, r.RecordID, waitPosition(&signal, r.Version))
 		})
 	}()
 	deadline := time.Now().Add(15 * time.Second)
@@ -555,7 +566,7 @@ func TestWaitTracker_WaitCommitsFirstThenAWriteSignalsTheRun(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return w.waits.SetRecordChangedWait(ctx, f.id, r.RecordID, &signal, version)
+		return w.waits.SavePosition(ctx, f.id, r.RecordID, waitPosition(&signal, version))
 	}); err != nil {
 		t.Fatalf("walk then wait: %v", err)
 	}

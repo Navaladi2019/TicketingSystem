@@ -3,9 +3,9 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3]
-stories: [S23, S33, S63, S75, S70, S71]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024]
+stories: [S23, S33, S36, S63, S75, S70, S71]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -95,6 +95,14 @@ company ([ADR-017-E5](../adr/adr-017-e5.md), TICK-1836).
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
 holds the whole list.
+
+**Workflow positions (S36, PRs #1518, #1529 and #1540).** No new role.
+
+| Role | What it gained |
+|---|---|
+| `nava_app` | `UPDATE (signal_seq)` on `workflow_ref`, its own tenant's rows, to number a signal. No other column (`TestTICK1345SignalSeqGrants`) |
+| `nava_worker` | `UPDATE` on `workflow_ref` of `signal_seq`, the outcome columns and the saved position, but never `position_tracked`; `SELECT` on `target_key` and `target_seq` of `outbox` |
+| `nava_purge` | `SELECT` on `kind`, `target_key` and `target_seq` of `outbox`, and on `signal_taken_seq` of `workflow_ref`, to tell whether a run took a signal. It now sees open runs of every tenant but still can't delete them (`TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`). Never a payload or a record id |
 
 ## Roles
 

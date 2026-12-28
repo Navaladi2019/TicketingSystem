@@ -24,7 +24,8 @@ func TestMapError(t *testing.T) {
 		"not found":       {pipeline.ErrNotFound, interp.ErrNotFound},
 		"no record":       {errNoRecord, interp.ErrNotFound},
 		"forbidden":       {authz.ErrForbidden, interp.ErrForbidden},
-		"too deep":        {fmt.Errorf("x: %w", outbox.ErrCascadeTooDeep), interp.ErrForbidden},
+		"too deep":        {fmt.Errorf("x: %w", outbox.ErrCascadeTooDeep), interp.ErrLoopLimit},
+		"run closed":      {workerguard.ErrRunClosed, interp.ErrRunClosed},
 		"stale cause":     {workerguard.ErrStaleCause, interp.ErrStaleCause},
 		"foreign cause":   {workerguard.ErrForeignCause, interp.ErrForbidden},
 		"missing cause":   {workerguard.ErrCauseNotFound, interp.ErrForbidden},
@@ -52,7 +53,7 @@ func TestMapError(t *testing.T) {
 					t.Errorf("mapError = %v, want %v", got, c.want)
 				}
 			default:
-				for _, port := range []error{interp.ErrNotFound, interp.ErrValidation, interp.ErrIllegalTransition, interp.ErrForbidden} {
+				for _, port := range []error{interp.ErrNotFound, interp.ErrValidation, interp.ErrIllegalTransition, interp.ErrForbidden, interp.ErrLoopLimit, interp.ErrRunClosed} {
 					if errors.Is(got, port) {
 						t.Errorf("mapError = %v: a transient failure became the non-retryable %v", got, port)
 					}

@@ -23,6 +23,7 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/testsuite"
 	sdkworker "go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -58,6 +59,35 @@ func (l *guardLog) alerts() int {
 	return strings.Count(l.b.String(), `"alert":true`)
 }
 
+// signalHeader stands in for the relay's client: it puts the tenant's header on
+// every signal, which the test environment sends without one.
+type signalHeader struct {
+	interceptor.WorkerInterceptorBase
+	tenant uuid.UUID
+}
+
+func (s *signalHeader) InterceptWorkflow(_ workflow.Context, next interceptor.WorkflowInboundInterceptor) interceptor.WorkflowInboundInterceptor {
+	in := &signalHeaderInbound{tenant: s.tenant}
+	in.Next = next
+	return in
+}
+
+type signalHeaderInbound struct {
+	interceptor.WorkflowInboundInterceptorBase
+	tenant uuid.UUID
+}
+
+func (s *signalHeaderInbound) HandleSignal(ctx workflow.Context, in *interceptor.HandleSignalInput) error {
+	if fields := interceptor.WorkflowHeader(ctx); fields != nil {
+		p, err := converter.GetDefaultDataConverter().ToPayload(s.tenant.String())
+		if err != nil {
+			return err
+		}
+		fields[workerguard.TenantHeader] = p
+	}
+	return s.Next.HandleSignal(ctx, in)
+}
+
 // interpRun is one nava.interpreter run of a tenant on a test environment
 // wired as cmd/nava-worker wires its worker: the guard, the Propagator and
 // the database ports.
@@ -68,12 +98,17 @@ type interpRun struct {
 	record uuid.UUID
 	ref    uuid.UUID
 	start  outbox.Delivery
+	// acts are the registered activities; a test may replace a port before it
+	// starts the workflow.
+	acts *interp.Activities
+	w    worker
+	v    *interp.Version
 }
 
 func newInterpRun(t *testing.T, e env, w worker, f tenantFixture, v *interp.Version) *interpRun {
 	t.Helper()
 	created := mustCreate(t, e, newPipeline(e, nil), f, map[string]any{"title": "printer"})
-	r := &interpRun{logs: &guardLog{}, tenant: f.id, record: created.RecordID}
+	r := &interpRun{logs: &guardLog{}, tenant: f.id, record: created.RecordID, w: w, v: v}
 	r.ref, _ = openRun(t, e, f, r.record, false)
 	cause := seedCauseRow(t, e, f.id, r.ref, uuid.New(), 0, time.Now())
 	payload, err := json.Marshal(map[string]uuid.UUID{"definition_version_id": uuid.New(), "record_id": r.record})
@@ -81,31 +116,41 @@ func newInterpRun(t *testing.T, e env, w worker, f tenantFixture, v *interp.Vers
 		t.Fatal(err)
 	}
 	r.start = outbox.Delivery{OutboxID: cause, KindVersion: 1, Payload: payload}
+	r.wire(t)
+	return r
+}
 
+// wire gives r a new test environment on the same run, as the worker that
+// takes up the run after a continue-as-new has.
+func (r *interpRun) wire(t *testing.T) {
+	t.Helper()
 	g, err := workerguard.New(slog.New(slog.NewJSONHandler(r.logs, nil)), sdkmetric.NewMeterProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var suite testsuite.WorkflowTestSuite
 	r.env = suite.NewTestWorkflowEnvironment()
-	r.env.SetWorkerOptions(workerguard.WorkerOptions(sdkworker.Options{DeadlockDetectionTimeout: 10 * time.Second}, g))
+	r.env.SetWorkerOptions(workerguard.WorkerOptions(sdkworker.Options{
+		DeadlockDetectionTimeout: 10 * time.Second,
+		Interceptors:             []interceptor.WorkerInterceptor{&signalHeader{tenant: r.tenant}},
+	}, g))
 	r.env.SetContextPropagators([]workflow.ContextPropagator{workerguard.Propagator{}})
 	r.env.SetDataConverter(workerguard.DataConverter())
-	r.env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: "t:" + f.id.String() + ":" + outbox.InterpreterKind + ":" + r.ref.String()})
+	r.env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: "t:" + r.tenant.String() + ":" + outbox.InterpreterKind + ":" + r.ref.String()})
 	r.env.SetWorkflowRunTimeout(90 * 24 * time.Hour)
 	r.env.SetTestTimeout(2 * time.Minute)
-	p, err := converter.GetDefaultDataConverter().ToPayload(f.id.String())
+	p, err := converter.GetDefaultDataConverter().ToPayload(r.tenant.String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.env.SetHeader(&commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: p}})
 	interp.RegisterWorkflow(r.env)
-	(&interp.Activities{
-		Definitions: hookedDefinitions{v: v}, Records: w.reader, Writer: w.writer, Waits: w.waits,
-		Causes: workerguard.CauseTracker{Pool: w.pool}, Tenants: workerguard.TenantStates{Pool: w.pool},
-	}).Register(r.env)
-	(&workerguard.Activities{Pool: w.pool}).Register(r.env)
-	return r
+	r.acts = &interp.Activities{
+		Definitions: hookedDefinitions{v: r.v}, Records: r.w.reader, Writer: r.w.writer, Waits: r.w.waits,
+		Causes: workerguard.CauseTracker{Pool: r.w.pool}, Tenants: workerguard.TenantStates{Pool: r.w.pool},
+	}
+	r.acts.Register(r.env)
+	(&workerguard.Activities{Pool: r.w.pool}).Register(r.env)
 }
 
 // workflowWrites is how many history entries of the record a workflow made.

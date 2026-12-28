@@ -69,6 +69,8 @@ JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition
 WHERE v.tenant_id = e.tenant_id AND v.trigger_entity_definition_id = e.id AND v.trigger_on IN ('` + onCreated + `', '` + onDateDue + `'))`
 	// waitingSQL finds the open interpreter runs on the record that wait on
 	// record_changed, but the writing run (index workflow_ref_waiting).
+	// Ascending by id: each EnqueueSignal locks its run's row until commit,
+	// after the record's (ADR-012 D11's lock order).
 	waitingSQL = `SELECT outbox_id, record_changed_signal_id FROM workflow_ref
 WHERE tenant_id = $1 AND record_id = $2 AND kind = $3 AND closed_at IS NULL
   AND record_changed_signal_id IS NOT NULL AND outbox_id <> $4

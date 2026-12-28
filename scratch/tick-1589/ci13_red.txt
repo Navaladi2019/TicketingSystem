@@ -1,0 +1,14 @@
+--- FAIL: TestCI13_PurgeKeepsASignalUntilItIsTaken (13.20s)
+    workflow_position_test.go:208: purge: {Table:outbox Deleted:11 Skipped:false Err:<nil>}, want 9 deleted
+    workflow_position_test.go:211: tenant A keeps kept-dead-29d,kept-malformed,kept-malformed-empty,kept-malformed-long,kept-malformed-upper,kept-no-run,kept-pending,kept-taken-6d
+        want kept-dead-29d,kept-malformed,kept-malformed-empty,kept-malformed-long,kept-malformed-upper,kept-no-run,kept-pending,kept-taken-6d,kept-untaken,kept-untaken-old
+    workflow_position_test.go:220: the policies alone keep kept-dead-29d,kept-malformed,kept-malformed-empty,kept-malformed-long,kept-malformed-upper,kept-no-run,kept-pending,kept-taken-6d
+        want kept-dead-29d,kept-malformed,kept-malformed-empty,kept-malformed-long,kept-malformed-upper,kept-no-run,kept-pending,kept-taken-6d,kept-untaken,kept-untaken-old
+--- FAIL: TestTICK1589PurgeNeverLeavesASignalWithoutItsRun (1.49s)
+    workflow_position_test.go:258: 6 signals without their run
+    workflow_position_test.go:260: signals and runs left: 6, want 6 0e000000-0000-4000-8000-0000000013a1
+    workflow_position_test.go:263: 6 signals without their run
+    workflow_position_test.go:265: signals and runs left: 6 0, want 0 0
+FAIL
+FAIL	github.com/Navaladi2019/TicketingSystem/internal/db/dbtest	16.103s
+FAIL

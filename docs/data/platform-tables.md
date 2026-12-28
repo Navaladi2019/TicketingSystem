@@ -50,6 +50,20 @@ erDiagram
         text kind
         timestamptz created_at
         timestamptz closed_at
+        bigint signal_seq "number of the last signal booked (TICK-1345)"
+        text outcome "completed | failed | stopped (TICK-1676)"
+        uuid failed_step_id "only with failed"
+        text failure_code "a fixed word, only with failed"
+        uuid step_id "the saved position (TICK-1589)"
+        uuid cause
+        timestamptz wait_until
+        uuid definition_version_id
+        uuid definition_id
+        uuid walk_step_id "the call that saved it"
+        timestamptz walk_scheduled_at
+        integer walk_attempt
+        bigint signal_taken_seq "number of the last signal taken"
+        boolean position_tracked "set at the start, never updated"
     }
     idempotency_keys {
         uuid tenant_id PK
@@ -80,7 +94,7 @@ With no tenant set, or an empty one, they match no row.
 | `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
-| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker) | `workflow_ref_purge_select`, `workflow_ref_purge` |
+| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker), `workflow_ref_update_app` (app, `signal_seq` only, TICK-1345) | `workflow_ref_purge_select`, `workflow_ref_purge` |
 | `tenant_admin_group` | `tenant_admin_group_select` (app, worker, nava_groupsync) | `tenant_admin_group_insert` (onboard, provisioning tenant only); `tenant_admin_group_select_onboard` (onboard, own provisioning tenant, `tenant_id` column only: `Activate` refuses a tenant without the row, TICK-373); onboarding also inserts the admins `groups` row under `groups_insert_onboard` and reads it back under `groups_select_onboard` |
 | `idempotency_keys` | `idempotency_select`, `idempotency_insert`, `idempotency_update` (app) | `idempotency_purge_select`, `idempotency_purge` |
 
@@ -116,7 +130,10 @@ refused.
 
 Column grants narrow what the allow-list opens. `nava_relay` cannot read
 `dedupe_key`, `last_error`, `records` or `workflow_ref`, and writes only the
-dispatch columns. `nava_purge` reads only key and expiry columns. `nava_onboard`
+dispatch columns. `nava_purge` reads only key and expiry columns,
+and what tells whether a run took a signal: `kind`, `target_key` and `target_seq`
+of `outbox`, and `signal_taken_seq` of `workflow_ref`. It sees every
+`workflow_ref` row (TICK-1589) and deletes only those closed over 30 days ago. `nava_onboard`
 reads `id`, `state`, `state_version`, `onboarding_request_hash`, `created_at` and
 `access_two_person` of `tenants`
 as a column list, so a column added later stays unreadable to it until
@@ -285,6 +302,63 @@ tenant = tenant 5 (0.3% of rows).
  Planning Time: 0.739 ms
  Execution Time: 0.119 ms
 ```
+
+## Signal numbers
+
+TICK-1345: ADR-012 D11, and ADR-021 "Saving workflow positions". How producers
+use the counter is in
+[outbox-producer.md](../architecture/outbox-producer.md#signal-numbers).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227110000_workflow_ref_signal_seq.sql` | Adds `workflow_ref.signal_seq`, seeds every open run with its record's `version`, adds `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `records`, then `workflow_ref`, until the seed commits; `lock_timeout` 5 s |
+| `20261227110100_outbox_interpreter_target_seq.sql` | Counts repeated numbers and stops if there are any, then builds the unique index | `ACCESS EXCLUSIVE` on `outbox` for the count; the build is `CONCURRENTLY` |
+
+**Evidence** (`scratch/tick-1345/explain.sql`): PostgreSQL 16.10 in Docker on a
+shared 16-CPU laptop, one tenant with 100,000 runs and one with 1,000, 303,000
+outbox rows, as `nava_app` under RLS. Times are left out: the host was busy.
+
+- **Taking a number** is an index scan on `workflow_ref_record`: 4 buffers to
+  find the row, 424 bytes of WAL. No new index is needed for it.
+- **`outbox_interpreter_target_seq`** takes 136 bytes a row (39 MB, against 70 MB
+  for the table). It adds 210 bytes of WAL to a signal's insert, from 700 to
+  911 (+30%). Only rows aimed at an interpreter run pay it, and purge bounds
+  its size. It is there to refuse a repeat, not for reads.
+
+## How a run ended
+
+TICK-1676: ADR-024 D7. What writes the columns is in
+[workflow-interpreter.md](../architecture/workflow-interpreter.md#how-a-run-ends-adr-024-d7-tick-1676).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227120000_workflow_ref_outcome.sql` | Adds `workflow_ref.outcome`, `failed_step_id` and `failure_code`, and two CHECKs `NOT VALID` | `ACCESS EXCLUSIVE` on `workflow_ref` for a catalogue change, no scan; `lock_timeout` 5 s |
+| `20261227120100_workflow_ref_outcome_validate.sql` | Validates the two CHECKs | `SHARE UPDATE EXCLUSIVE` for the scan: runs start and close meanwhile |
+
+- `outcome` is set only on a closed row; the other two only with `failed`, which
+  may lack both. A closed row without an outcome means "result not recorded".
+- The CHECKs do not list the failure codes: a new word needs no migration.
+- `nava_worker` may update the three columns, `nava_app` may not.
+
+## The saved position
+
+TICK-1589: ADR-021 "Saving workflow positions", ADR-021-E1. What writes the
+columns is in
+[workflow-interpreter.md](../architecture/workflow-interpreter.md#the-saved-position-adr-021-tick-1589).
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261227190000_workflow_ref_position.sql` | Adds the ten position columns, sets `fillfactor` 80, and lets `nava_purge` see every run | `ACCESS EXCLUSIVE` on `workflow_ref` for catalogue changes, no scan; `lock_timeout` 5 s |
+| `20261227190100_outbox_purge_taken_signals.sql` | Makes the purge keep a signal until its run took it | `ACCESS EXCLUSIVE` on `outbox` for catalogue changes, no scan; `lock_timeout` 5 s. A file of its own: a save that starts a run locks `outbox` and then `workflow_ref`, so one transaction over both could deadlock with it |
+
+- No foreign keys: what the ids name can be purged first.
+- `nava_worker` may update every column but `position_tracked`. `nava_app` may
+  update none of them.
+- `fillfactor` 80 applies to pages written from now on.
+- **Purge:** a signal to an interpreter run goes 7 days after dispatch only if
+  its run took it or is closed. A signal whose run is not found, or whose
+  `target_key` does not end in a uuid, is kept. The plans are in
+  [purge-indexes.md](purge-indexes.md#signals-and-their-runs-tick-1589).
 
 ## Entity types and versions (P3-02)
 
