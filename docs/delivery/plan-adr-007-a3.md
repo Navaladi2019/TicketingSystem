@@ -82,7 +82,7 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
 
 | Question | Answer |
 |---|---|
-| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. Again within 10 working days after S91 is installed, for customers that exist by then, because apps and keys don't exist earlier. 3. Again after any change to the staff sign-in server: a passed check counts only for the settings it compared. |
+| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. **Customers that are already live: within 10 working days after P7A3-02 (TICK-1899) is installed,** without waiting for S91, because the attack works today. 3. Apps and keys, the ADR's point 4: within 10 working days after S91 is installed. Only this point waits for S91. 4. The whole check again after any change to the staff sign-in server: a passed check counts only for the settings it compared. |
 | **Who asks and compares** | **An operator who did not set the customer up.** The tenant's log names who did. If only one operator is left, the Technical Lead names someone else. |
 | **Whom, and how** | The customer's administrator, in writing, through a contact we had before the setup, such as the one in the contract. Never an address taken from the platform. |
 
@@ -111,8 +111,15 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
 |---|---|
 | **Passed** | Recorded in the form of `docs/operator/customer-handover.md`: who asked, who compared, when, a result for every setting and point, and **the version of the settings.** Until S95 is built that is the fingerprint the tool prints; after that, also the version in `tenant_idp_settings`. |
 | **No answer** | The customer doesn't go live. Reminder after 5 working days, a second contact after 10. |
-| **No answer from a customer that is already live** (possible only in the repeats) | The same reminders. After 15 working days Security records it as open for that customer, and we ask again every quarter. We don't suspend a customer for not answering. |
-| **Something doesn't match** | Security hears the same day. A customer that isn't live stays so; a live one is suspended. After the correction, **the whole check is done again.** |
+| **No answer from a customer that is already live** | The same reminders. After 15 working days Security records that customer's staff sign-in server as **High**, and it stays High until the check has passed. We ask again every quarter. We don't suspend a customer for not answering. |
+| **Something doesn't match** | Security hears the same day. A customer that isn't live stays so; a live one is suspended. The correction is below. |
+
+**Correcting a wrong sign-in server.** None of our services can change it for a live customer, so a person does it in Keycloak:
+1. The tenant is suspended first, through the operator API.
+2. Someone who holds Keycloak's own administrator sign-in, and who **did not set the customer up,** enters the values the customer sent in the identity provider `idp-<tenant id>`.
+3. The same person ends all sessions of that tenant's accounts. Together with Security and the customer, they look for accounts that were created or used through the wrong server.
+4. The operator who does the handover check **repeats the whole check** against the new settings. If only one person could do both, the Technical Lead names a second.
+5. Only after it has passed is the suspension lifted. Once S95 is built, the new settings are also recorded in `tenant_idp_settings`.
 
 **Rating (Security, 2026-12-28):** the staff sign-in server is **High until the customer has passed the check, then Low.** Low needs all three: every setting compared, against what Keycloak has now, by someone other than the person who did the setup.
 
@@ -135,11 +142,11 @@ The test reads every reply of every operator operation: all statuses, headers an
 
 **Two exceptions,** each with its reason in the test: `client_secret_ref` (the name of a file) and `token` in an error entry (the name of a design colour). Tried with a script on today's 17 operations (2026-12-28), the list finds only those two, and `client_secret` and `secret_note` of the old registration, which 01 removes. **What it can't find:** a secret under a harmless name. That stays with the security review of each operator route.
 
-## To confirm
+## Confirmed, and still to confirm
 
 | # | Question | Who | Proposed |
 |---|---|---|---|
-| **C1** | A3-6 names two open routes. A third repeats the second finding: `PUT /operator/external-connections/{id}` can change the sign-in server until someone has signed in through it, and switch on `admits_new_people`. Mark it `open:TICK-1874` too? | Solution Architect | Yes, and TICK-1874 covers it. Marking it `none` would report a known gap as closed |
+| **C1** | A3-6 names two open routes. A third repeats the second finding: `PUT /operator/external-connections/{id}` can change the sign-in server until someone has signed in through it, and switch on `admits_new_people`. Mark it `open:TICK-1874` too? | Solution Architect | **Confirmed on 2026-12-28.** RFC-061 (TICK-1874) covers it with the `POST`. ADR-007-A4 corrects A3-6's count of two; until then CI-N6 lists three open routes |
 | **C2** | `branching-strategy.md` lets a story change an existing row of `seed.sql` only after a CTO ruling. 01 changes one word: `host-b-only` from `integration` to `browser`. S80 (TICK-1569) is paused with its own additions to that file | CTO | Allowed. In a merge conflict on that row, `browser` wins; everything else keeps both sides |
 
 ## Contracts between the tasks
@@ -181,7 +188,7 @@ The test reads every reply of every operator operation: all statuses, headers an
 
 | Left out | Trigger to revisit | Owner |
 |---|---|---|
-| The two or three open routes (R3) | TICK-1874, built before S101 is accepted | Architecture squad |
+| The three open routes (R3; C1) | TICK-1874, built before S101 is accepted | Architecture squad |
 | How an installation is marked as an AI agent | S20 is in `main`; a gate before TICK-1361 | Technical Lead |
 | A screen that shows the customer its stored sign-in settings, and repeating the approvals made during setup | TICK-1874 (ADR-007-A4) | Solution Architect |
 
