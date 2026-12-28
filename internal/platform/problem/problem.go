@@ -65,6 +65,7 @@ const (
 	MaskedField               Code = "masked_field"
 	FieldNotWritable          Code = "field_not_writable"
 	InvalidAccessPolicy       Code = "invalid_access_policy"
+	InvalidActions            Code = "invalid_actions"
 	ExportInProgress          Code = "export_in_progress"
 	ChainAlive                Code = "chain_alive"
 	// ADR-019 D11: the restart of a date sweep chain that is running, or absent.
@@ -188,7 +189,7 @@ func Codes() []Code {
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,
-		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
+		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy, InvalidActions,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable, CategoriesNotEnabled,
