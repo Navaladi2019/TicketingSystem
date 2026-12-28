@@ -26,6 +26,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </head><body><main>
 <span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-012-E5 · issue TICK-1340 · corrects ADR-012</span>
 <h1>An AI step's wait ends on time, and a short fault doesn't fail it</h1>
+<p class="src"><strong>Changed on 2026-12-28 by <a href="ADR-012-A3-explained.html">ADR-012-A3</a> (proposed):</strong> all the waits of one AI step together end 30 days after the AI's work began, at the latest.</p>
 <blockquote><strong>The decision.</strong> We store the moment a wait ends instead of how long is left. We space our retries to a customer's AI agent 35 seconds apart. We keep asking an agent we can't reach until the deadline. And we check all our servers before customers can switch AI steps on.</blockquote>
 
 <h2>1. In plain words</h2>
