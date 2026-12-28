@@ -1,8 +1,12 @@
 // TICK-1903 (S87), the review of PR 1: lost answers, a draft that is gone, and leaving with an unsaved change.
 import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { render } from "vitest-browser-react"
+import { QueryClient } from "@tanstack/react-query"
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 
-import { axeViolations, fakeApi, renderApp, renderState } from "./harness"
+import { axeViolations, fakeApi, Providers, renderApp, renderState } from "./harness"
+import { createAppRouter } from "~/routes/router"
 import { draftExtras } from "~/drafts"
 import { BuilderPage } from "~/drafts/workflows/BuilderPage"
 import { WorkflowError, type WorkflowClient } from "~/drafts/workflows/client"
@@ -250,6 +254,52 @@ describe("leaving with an unsaved change", () => {
   })
 })
 
+describe("after the retries ran out", () => {
+  it("still counts as unsaved while the next change waits or is on its way", async () => {
+    const client = createMockWorkflowClient()
+    const unsaved: boolean[] = []
+    await open(client, { onUnsaved: (u: boolean) => unsaved.push(u), timing: { pause: 300, retries: [50] } })
+    client.fail("saveDraft", offline(), 9)
+    await rename("Mine")
+    await expect.element(text("Your last change isn't saved")).toBeVisible()
+    const from = unsaved.length
+    await rename("Mine, again")
+    await sleep(800)
+    expect(unsaved.slice(from)).not.toContain(false)
+    await expect.element(text("Your last change isn't saved")).toBeVisible()
+    client.fail("saveDraft", offline(), 0)
+    await button("Try again").click()
+    await expect.element(text(/^Saved /)).toBeVisible()
+    expect(unsaved.at(-1)).toBe(false)
+  })
+})
+
+describe("back to the draft, and a save that failed before the check", () => {
+  it("marks the steps with problems from the button and from the breadcrumb", async () => {
+    const client = createMockWorkflowClient()
+    client.checkDraft = async () => ({ problems: [{ step: "step_3", code: "unreachable", pointer: "" }], current_version: 4 })
+    await open(client)
+    for (const back of [() => button("Back to the draft"), () => page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Network incident escalation" })]) {
+      await check()
+      await expect.element(back()).toBeVisible()
+      await back().click()
+      await expect.element(text("No step leads here. Connect it or remove it.")).toBeVisible()
+    }
+  })
+
+  it("does not call the draft safe", async () => {
+    const client = createMockWorkflowClient()
+    await open(client, { timing: { pause: 5000, retries: [] } })
+    client.fail("saveDraft", offline())
+    await rename("Mine")
+    await check()
+    await expect.element(heading("Your last change isn't saved")).toBeVisible()
+    await expect.element(text("Keep this page open and try again.")).toBeVisible()
+    await expect.element(button("Check again")).toBeVisible()
+    expect(text(/Your draft is safe/).elements()).toHaveLength(0)
+  })
+})
+
 describe("the draft-is-gone notice", () => {
   async function lose(client = createMockWorkflowClient(), props = {}) {
     await open(client, props)
@@ -379,9 +429,45 @@ describe("the question before leaving", () => {
     await userEvent.keyboard("{Escape}")
     await expect.element(dialog()).not.toBeInTheDocument()
     await expect.element(title("Mine")).toBeVisible()
+    await expect.element(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Workflows" })).toHaveFocus()
     await toList()
     await button("Leave without saving").click()
     await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
+    workflows().fail("saveDraft", offline(), 0)
+  }, 40000)
+
+  it("sends nothing more once the person has left without saving", async () => {
+    const client = await start(99)
+    const save = vi.spyOn(client, "saveDraft")
+    await rename("Dropped")
+    await expect.element(text("Not saved. Trying again.")).toBeVisible()
+    await toList()
+    await button("Leave without saving").click()
+    await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
+    const sent = save.mock.calls.length
+    await sleep(4500)
+    expect(save.mock.calls.length).toBe(sent)
+    save.mockRestore()
+    client.fail("saveDraft", offline(), 0)
+  })
+
+  it("asks on the browser's Back button too", async () => {
+    workflows().fail("saveDraft", offline(), 0)
+    const history = createMemoryHistory({ initialEntries: ["/drafts/workflows", `/drafts/workflows/${KEY}`], initialIndex: 1 })
+    const router = createAppRouter(new QueryClient(), history, undefined, draftExtras)
+    await render(
+      <Providers api={fakeApi().api}>
+        <RouterProvider router={router} />
+      </Providers>,
+    )
+    await expect.element(button("Rename workflow")).toBeVisible()
+    workflows().fail("saveDraft", offline(), 99)
+    await rename("Mine")
+    await expect.element(text("Not saved. Trying again.")).toBeVisible()
+    history.back()
+    await expect.element(dialog()).toBeVisible()
+    await button("Stay on this page").click()
+    await expect.element(title("Mine")).toBeVisible()
     workflows().fail("saveDraft", offline(), 0)
   })
 

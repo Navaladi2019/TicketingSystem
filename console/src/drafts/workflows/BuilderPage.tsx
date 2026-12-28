@@ -87,7 +87,9 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const [keeping, setKeeping] = React.useState(false)
   const [publishing, setPublishing] = React.useState(false)
   const unsaved = keeping || ["retrying", "failed", "conflict", "gone"].includes(saver.status.state)
-  React.useEffect(() => onUnsaved?.(unsaved), [unsaved])
+  React.useEffect(() => {
+    onUnsaved?.(unsaved)
+  }, [unsaved])
   // A retry got through while the question was open: there is nothing left to ask.
   React.useEffect(() => {
     if (leaving && !unsaved) leaving.stay()
