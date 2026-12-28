@@ -1,5 +1,50 @@
-# Path group /api/v1/workflow-definitions (P3-41, TICK-710). Shared schemas (Problem) are in ../openapi.yaml.
+# Path group /api/v1/workflow-definitions (P3-41, TICK-710; drafts and on/off TICK-1883). Shared schemas (Problem) are in ../openapi.yaml.
 paths:
+  /api/v1/workflow-definitions:
+    get:
+      operationId: listWorkflowDefinitions
+      summary: List the tenant's workflows (tenant admin or auditor)
+      description: >
+        The published workflows and, for a tenant admin, the keys that have
+        only a draft: `current_version` is then 0, `entity`, `trigger` and
+        `published_at` are null, `name` is the draft's and `enabled` is true.
+        An auditor may not read drafts: such keys are left out and `draft` is
+        always null. Ordered by key, cursor-paged; `next_cursor` is absent on
+        the last page.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: One page of workflows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/workflow-definitions/{key}:
     get:
       operationId: getWorkflowDefinition
@@ -33,6 +78,51 @@ paths:
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/workflow-definitions/{key}/versions:
+    get:
+      operationId: listWorkflowDefinitionVersions
+      summary: List the published versions of a workflow (tenant admin or auditor)
+      description: >
+        Newest first, cursor-paged; `next_cursor` is absent on the last page.
+        `published_by` is null for a version nobody published, such as a
+        seeded one. An unknown key, a key with only a draft and another
+        tenant's key give the same 404.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: One page of versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionVersionList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: publishWorkflowDefinitionVersion
       summary: Publish the next version of a workflow definition (tenant admin)
@@ -126,6 +216,282 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "409":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-definitions/{key}/versions/{n}:
+    get:
+      operationId: getWorkflowDefinitionVersion
+      summary: One published version of a workflow (tenant admin or auditor)
+      description: >
+        The members of `getWorkflowDefinition` and what the builder shows:
+        `name`, `labels`, `result_labels` and `layout`. `body` and `layout`
+        are the stored bytes. A version that does not exist, including 0 and
+        a negative number, gives the same 404 as an unknown key.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: n
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int32
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionVersionDetail"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-definitions/{key}/draft:
+    get:
+      operationId: getWorkflowDefinitionDraft
+      summary: The saved draft of a workflow (tenant admin)
+      description: >
+        A workflow has at most one draft, shared by all tenant admins. `body`
+        and `layout` are the bytes that were saved; the body may be an invalid
+        definition. Without a draft the answer is 404, the same as for an
+        unknown key and for another tenant's.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+      responses:
+        "200":
+          description: The draft.
+          headers:
+            ETag:
+              required: true
+              description: Opaque; it names this draft at this version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionDraft"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putWorkflowDefinitionDraft
+      summary: Save the draft of a workflow (tenant admin)
+      description: >
+        Creates the draft with `If-None-Match: *` or replaces it with
+        `If-Match`; with neither the answer is 428 `if_match_required`. The
+        admin check comes before the body is read. `body` is an embedded JSON
+        object, stored as the bytes sent and not checked as a definition;
+        anything else is 400 `validation_failed`, and so is a wrong type in
+        another member. A member that is not listed is 400 `unknown_field`. A
+        member left out is empty: a save replaces the whole draft. A body
+        that is not strict JSON (a duplicate member name, invalid UTF-8) is 422
+        `workflow_definition_invalid`, and so are a malformed key and a
+        `base_version` that is neither 0 nor a published version (`invalid`
+        at `/base_version`). A `body` over 1,048,576 bytes, a `layout` over
+        262,144, `labels` or `result_labels` over 65,536 or a `name` over 200
+        characters is 422 `draft_too_large`; a request over 1,048,576 bytes
+        is 400 `validation_failed` (`max_size`) before that. Creating a draft
+        when the tenant has 500 is 422 `too_many_drafts`. `If-Match` on a
+        draft that is gone is 404. No audit entry is written: a draft changes
+        nothing that runs. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: If-Match
+          in: header
+          required: false
+          description: The `ETag` of the draft to replace. Without it and `If-None-Match` the answer is the registered 428.
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          required: false
+          description: "`*` creates the draft, and is 412 if there is one. Any other value counts as absent."
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutWorkflowDefinitionDraftRequest"
+      responses:
+        "200":
+          description: The draft as saved.
+          headers:
+            ETag:
+              required: true
+              description: Opaque; it names this draft at this version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionDraft"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "412":
+          description: >
+            The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in
+            the header; the problem says who saved the current draft, and when.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDraftConflictProblem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    delete:
+      operationId: deleteWorkflowDefinitionDraft
+      summary: Discard the draft of a workflow (tenant admin)
+      description: >
+        Deletes the draft that `If-Match` names; without the header the answer
+        is 428 `if_match_required`. Published versions stay. The key of a
+        workflow that was never published is free again. No audit entry is
+        written. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: If-Match
+          in: header
+          required: false
+          description: The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "204":
+          description: The draft is gone.
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "412":
+          description: >
+            The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in
+            the header; the problem says who saved the current draft, and when.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDraftConflictProblem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-definitions/{key}/state:
+    put:
+      operationId: putWorkflowDefinitionState
+      summary: Switch a workflow on or off (tenant admin)
+      description: >
+        A workflow that is off starts nothing new, from a save or from a due
+        date; its open runs go on, and it can still be read and published,
+        and stays off. A change writes one audit entry (`enable` or `disable`)
+        in the same transaction; asking for the state it has writes nothing.
+        A `date.due` workflow that is switched on again does not start the
+        records that came due while it was off, unless it was switched off
+        earlier the same day in the tenant's time zone, or a publish with
+        `include_already_due` has not been swept yet. A key that was never
+        published, an unknown key and another tenant's key are the same 404;
+        a malformed key is 422. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutWorkflowDefinitionStateRequest"
+      responses:
+        "200":
+          description: The state it is in now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowDefinitionState"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "422":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
@@ -244,5 +610,237 @@ components:
             type: string
             format: uuid
         published_at:
+          type: string
+          format: date-time
+    WorkflowDefinitionVersionDetail:
+      description: >
+        WorkflowDefinitionVersion with what the builder shows. Its members are repeated, not composed with
+        allOf, which the compatibility check does not read.
+      type: object
+      required: [key, entity, version, current, version_id, body, body_sha256, step_ids, published_at, name, labels, result_labels, layout]
+      properties:
+        key:
+          type: string
+        entity:
+          type: string
+          description: The key of the trigger entity type.
+        version:
+          type: integer
+        current:
+          type: boolean
+        version_id:
+          type: string
+          format: uuid
+          description: The id a workflow is pinned to.
+        body:
+          type: object
+          description: The published definition, the stored bytes.
+        body_sha256:
+          type: string
+        step_ids:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        published_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          nullable: true
+        labels:
+          type: object
+          description: A label per step key; empty without labels.
+          additionalProperties:
+            type: string
+        result_labels:
+          type: object
+          description: A label per result key; empty without labels.
+          additionalProperties:
+            type: string
+        layout:
+          type: object
+          nullable: true
+          description: The builder's layout, the stored bytes.
+    WorkflowDefinitionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowDefinitionSummary"
+        next_cursor:
+          type: string
+    WorkflowDefinitionSummary:
+      type: object
+      required: [key, name, entity, enabled, current_version, published_at, trigger, draft]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+          nullable: true
+        entity:
+          type: string
+          nullable: true
+          description: The key of the trigger entity type.
+        enabled:
+          type: boolean
+        current_version:
+          type: integer
+          description: 0 for a key that has only a draft.
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the current version was published.
+        trigger:
+          type: object
+          nullable: true
+          required: ["on"]
+          properties:
+            "on":
+              type: string
+            field:
+              type: string
+              description: Only with `date.due`.
+            offset:
+              type: string
+              description: Only with `date.due`.
+        draft:
+          type: object
+          nullable: true
+          required: [base_version, updated_at]
+          properties:
+            base_version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    WorkflowDefinitionPerson:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          nullable: true
+    WorkflowDefinitionVersionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowDefinitionVersionSummary"
+        next_cursor:
+          type: string
+    WorkflowDefinitionVersionSummary:
+      type: object
+      required: [version, current, name, published_at, published_by]
+      properties:
+        version:
+          type: integer
+        current:
+          type: boolean
+        name:
+          type: string
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+        published_by:
+          type: object
+          nullable: true
+          required: [id, display_name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+              nullable: true
+    WorkflowDefinitionDraft:
+      type: object
+      required: [key, body, layout, name, labels, result_labels, base_version, version, updated_by, updated_at]
+      properties:
+        key:
+          type: string
+        body:
+          type: object
+          description: The saved bytes; it may be an invalid definition.
+        name:
+          type: string
+          nullable: true
+        labels:
+          type: object
+          description: A label per step key; empty without labels.
+          additionalProperties:
+            type: string
+        result_labels:
+          type: object
+          description: A label per result key; empty without labels.
+          additionalProperties:
+            type: string
+        layout:
+          type: object
+          nullable: true
+          description: The builder's layout, the stored bytes.
+        base_version:
+          type: integer
+          description: The published version the draft was made from; 0 if there was none.
+        version:
+          type: integer
+          format: int64
+          description: Goes up by one with every save.
+        updated_by:
+          $ref: "#/components/schemas/WorkflowDefinitionPerson"
+        updated_at:
+          type: string
+          format: date-time
+    PutWorkflowDefinitionDraftRequest:
+      type: object
+      description: >
+        `{body, base_version, layout?, name?, labels?, result_labels?}`, each as in WorkflowDefinitionDraft.
+        Deliberately unconstrained here: the server checks every member after the admin check, and keeps the
+        bytes of `body` and `layout`.
+      x-go-type: json.RawMessage
+    PutWorkflowDefinitionStateRequest:
+      type: object
+      description: "`{enabled: boolean}`. Deliberately unconstrained here: the server checks it after the admin check."
+      x-go-type: json.RawMessage
+    WorkflowDefinitionState:
+      type: object
+      required: [key, enabled]
+      properties:
+        key:
+          type: string
+        enabled:
+          type: boolean
+    WorkflowDraftConflictProblem:
+      type: object
+      description: >
+        A Problem (`version_conflict`) that says who saved the current draft, and when. It repeats Problem's
+        members rather than composing them with allOf, which the compatibility check does not read.
+      required: [type, title, status, code, detail, instance, updated_by, updated_at]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+        instance:
+          type: string
+        updated_by:
+          $ref: "#/components/schemas/WorkflowDefinitionPerson"
+        updated_at:
           type: string
           format: date-time
