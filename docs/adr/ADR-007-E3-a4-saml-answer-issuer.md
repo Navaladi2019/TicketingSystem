@@ -55,7 +55,7 @@ ADR-007-A4 says that the check compares every setting that matters, but its SAML
 |---|---|
 | ADR-007-A4, "The handover check" and its risks | Corrected in the same pull request |
 | [PLAN-007-A3](../delivery/plan-adr-007-a3.md), "Handover check" | Corrected in the same pull request, with the deadline for live SAML customers |
-| TICK-1899 (PR #1555) | Will build E3-1 and E3-2. E3-3 adds one question to the message to the customer, one line to the form, and the rule for customers that are already live |
+| TICK-1899 (PR #1555) | Builds the check for E3-1 to E3-3: the tool, the staff guide `docs/operator/customer-handover.md` with the question to the customer, and the form. Merged on 2026-12-28 |
 | TICK-1914 | **No change.** It returns "every setting of the ADR's table for that type", and one that isn't set as `null`. So it shows `idpEntityId`, as `null` until it is recorded |
 | Setup | Must accept `idpEntityId` and require it for SAML. That is TICK-1936 |
 
