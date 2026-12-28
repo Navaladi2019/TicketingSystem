@@ -24,11 +24,16 @@ import (
 // store, the connector registry and the role nava_rekey.
 
 const (
-	secretStoreMigration         = "20261227224500_secret_store.sql"
-	secretStoreValidateMigration = "20261227224600_secret_store_validate.sql"
-	// secretStoreBefore steps down secretStoreMigration and nothing older. It
-	// needn't be a real version, so an older migration added later can't matter.
-	secretStoreBefore = 20261227224500 - 1
+	// The three migrations of S85, one transaction each: the audit check, the
+	// tables, the validation of the check.
+	secretStoreAuditMigration    = "20261228150000_secret_store_audit_check.sql"
+	secretStoreMigration         = "20261228150100_secret_store.sql"
+	secretStoreValidateMigration = "20261228150200_secret_store_validate.sql"
+	secretStoreAuditVersion      = 20261228150000
+	secretStoreVersion           = 20261228150100
+	// secretStoreBefore steps down the three and nothing older. It needn't be a
+	// real version, so an older migration added later can't matter.
+	secretStoreBefore = secretStoreAuditVersion - 1
 
 	rekeyRole = "nava_rekey"
 	kekOld    = "inbound:local:s1:00000000000000000000000000000001"
@@ -541,11 +546,13 @@ func TestTICK1664GatePinsRekey(t *testing.T) {
 	}
 }
 
-// Down is refused once a secret or an adapter has an audit entry; without one
-// it restores the schema, and up again gives the same.
+// Down is refused, by the file whose data would be lost, while a secret, an
+// adapter or an audit entry about one exists. The files after it are rolled back
+// by then, which loses no data, and up again restores them. Without such rows
+// down restores the schema, and up again gives the same.
 func TestTICK1664Down(t *testing.T) {
 	m := freshCluster(t)
-	if _, err := migrateFS(t, m, migrationsBefore(t, secretStoreMigration)); err != nil {
+	if _, err := migrateFS(t, m, migrationsBefore(t, secretStoreAuditMigration)); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
 	super := superNava(t)
@@ -569,18 +576,47 @@ func TestTICK1664Down(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedTenants(t, super, []string{tenantA}, nil)
-	for _, subject := range []string{"tenant_secret", "tenant_adapter"} {
-		if _, err := execIn(asRole(t, "nava_app"), tenantA, secretEntry, tenantA, subject, tenantA); err != nil {
-			t.Fatal(err)
+	// version is the file that refuses, and so the newest still applied.
+	refused := func(what string, version int64, want string) {
+		t.Helper()
+		_, err := p.DownTo(t.Context(), secretStoreBefore)
+		if err == nil || !strings.Contains(err.Error(), want) || sqlState(err) != "55006" {
+			t.Errorf("down with %s: %v, want 55006 and %q", what, err, want)
 		}
-		if _, err := p.DownTo(t.Context(), secretStoreBefore); err == nil || !strings.Contains(err.Error(), "audit_log has tenant_secret or tenant_adapter rows") {
-			t.Errorf("down with a %s entry: %v, want refused", subject, err)
+		if got, err := p.GetDBVersion(t.Context()); err != nil || got != version {
+			t.Errorf("down with %s stopped at %d, %v; want %d", what, got, err, version)
+		}
+		// Through the migrate job, which grants a new table's rights again.
+		if _, err := migrateFS(t, m, fsys); err != nil {
+			t.Fatalf("up after the refused down: %v", err)
 		}
 		if got := schema(); got != upgraded {
-			t.Errorf("a refused down changed the schema:\n%s\nwant\n%s", got, upgraded)
+			t.Errorf("schema after a down refused for %s and up again:\n%s\nwant\n%s", what, got, upgraded)
 		}
-		exec(t, super, "DELETE FROM audit_log WHERE subject_type = $1", subject)
+	}
+	seedTenants(t, super, []string{tenantA}, nil)
+	for _, c := range []struct{ table, insert string }{
+		{"tenant_secret", "INSERT INTO tenant_secret (tenant_id, id, kind, version, ciphertext) VALUES ($1, $1, 'inbound_hmac', 1, sha256('v'))"},
+		{"tenant_adapter", "INSERT INTO tenant_adapter (tenant_id, id, adapter_key, enabled, adapter_version) VALUES ($1, $1, 'webhook.generic', true, 1)"},
+	} {
+		if err := inTenantTx(asRole(t, "nava_app"), tenantA, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), c.insert, tenantA); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), secretEntry, tenantA, c.table, tenantA)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		refused("a "+c.table+" row", secretStoreVersion, "tenant_secret or tenant_adapter has rows")
+		if got := queryString(t, super, "SELECT count(*)::text FROM "+c.table); got != "1" {
+			t.Errorf("%s holds %s rows after the refused down, want 1", c.table, got)
+		}
+		exec(t, super, "SET session_replication_role = replica")
+		exec(t, super, "DELETE FROM "+c.table)
+		exec(t, super, "RESET session_replication_role")
+		refused("a "+c.table+" entry", secretStoreAuditVersion, "audit_log has tenant_secret or tenant_adapter rows")
+		exec(t, super, "DELETE FROM audit_log WHERE subject_type = $1", c.table)
 	}
 	if _, err := p.DownTo(t.Context(), secretStoreBefore); err != nil {
 		t.Fatalf("down: %v", err)
@@ -602,7 +638,7 @@ func TestTICK1664Down(t *testing.T) {
 // tenants, or the other way round.
 func TestTICK1937MigrateBesideASettingsChange(t *testing.T) {
 	m := freshCluster(t)
-	if _, err := migrateFS(t, m, migrationsBefore(t, secretStoreMigration)); err != nil {
+	if _, err := migrateFS(t, m, migrationsBefore(t, secretStoreAuditMigration)); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
 	super := superNava(t)
@@ -613,7 +649,7 @@ func TestTICK1937MigrateBesideASettingsChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names = names[slices.Index(names, secretStoreMigration):]
+	names = names[slices.Index(names, secretStoreAuditMigration):]
 
 	waited := 0
 	beside := func(what string, migrateOne func() error) {

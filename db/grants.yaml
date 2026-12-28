@@ -627,7 +627,7 @@ roles:
       tenant_email_domain: { SELECT: [tenant_id, domain] }
 
   # ADR-023 D14 (TICK-1664): the one-shot key rotation, nava-secrets, for every
-  # tenant through four allow-listed policies (20261227224500). Its credential
+  # tenant through four allow-listed policies (20261228150100). Its credential
   # is on the operator host only. Of a secret it reads these four columns and
   # never the value; the catalogue gate pins them whatever this file says
   # (internal/db/catalog/rekey.go). PgBouncer caps it at pool_size=2.
