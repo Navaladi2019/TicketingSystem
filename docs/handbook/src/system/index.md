@@ -4,6 +4,7 @@ section: system
 status: delivered
 sources: [compose.yaml, db/grants.yaml, deploy/compose/pgbouncer/pgbouncer.ini, deploy/compose/prometheus/prometheus.yml, deploy/compose/otel-collector/config.yaml, docs/acceptance/guide/tools/tunnels.sh]
 adrs: [ADR-001]
+stories: [S103]
 ---
 
 Every container that `docker compose up` starts from `compose.yaml` on `main`, the network each one sits on, and who talks to whom. Each component has its own page (listed below) with its listeners, database role and the work that introduced it. How the code inside a service is organised is not covered here.
@@ -33,6 +34,7 @@ flowchart LR
     otel["otel-collector<br/>:4318, :4317"]
     oo["openobserve<br/>:5080 (operator)"]
     prom["prometheus<br/>:9091 (operator)"]
+    am["alertmanager<br/>:9093 (operator)"]
     tproxy["temporal (gateway)<br/>:7233"]
     pg[("postgres<br/>:5432")]
   end
@@ -75,9 +77,10 @@ flowchart LR
   tschema -->|"schema, direct"| pg
   otel -->|"OTLP/HTTP"| oo
   prom -. "scrape :9090" .-> core
+  prom -->|"firing alerts"| am
 ```
 
-Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all seven `nava-*` services (`deploy/compose/prometheus/prometheus.yml`). `nava-portal` (S70) is not in the SVG yet. Nothing in `compose.yaml` reaches it: it needs a reverse proxy and a mail relay, which the development overlay `deploy/compose/compose.portal.yaml` adds ([how](../operations/support-portal.md#on-a-developers-machine)).
+Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all seven `nava-*` services (`deploy/compose/prometheus/prometheus.yml`). `nava-portal` (S70) and `alertmanager` (S103) are not in the SVG yet. Alertmanager emails through the mail catcher of the same overlay that serves `nava-portal`. Nothing in `compose.yaml` reaches `nava-portal`: it needs a reverse proxy and a mail relay, which the development overlay `deploy/compose/compose.portal.yaml` adds ([how](../operations/support-portal.md#on-a-developers-machine)).
 
 ## Networks
 
@@ -86,7 +89,7 @@ Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `ote
 | `default` | publishes ports to the host (loopback only) | nava-core, keycloak |
 | `internal` | `internal: true`, no egress | every backing service and every `nava-*` service |
 | `operator-edge` | not internal, so it can publish on 127.0.0.1 (S65) | nava-onboard only |
-| `operator` | not internal, so the UIs can publish on 127.0.0.1 | temporal-ui, temporal (gateway), openobserve, prometheus |
+| `operator` | not internal, so the UIs can publish on 127.0.0.1 | temporal-ui, temporal (gateway), openobserve, prometheus, alertmanager |
 | `portal-edge` | only in the development overlay (S70) | portal-proxy, mail-catcher |
 | `temporal-backplane` | `internal: true` | postgres, temporal-schema, temporal-server, temporal (gateway) |
 
@@ -96,7 +99,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 
 - Every `nava-*` service reaches PostgreSQL only through PgBouncer. The direct connections are `migrate` (as `nava_migrator`, which PgBouncer refuses), `db-roles` (the superuser, over the socket), Temporal's persistence (`temporal-schema`, `temporal-server`) and Keycloak's own database.
 - Clients reach Temporal only through the `temporal` gateway at `temporal:7233`, which forwards to `temporal-server`. The workflow edges are `nava-relay` (start and signal) and `nava-worker` (poll `nava-tq`). `nava-core` dials the gateway only for its readiness probe. `nava-onboard`, `nava-groupsync`, `nava-purge` and `nava-portal` have no Temporal edge.
-- Among the `nava-*` services, only `nava-core` (`127.0.0.1:18080`, the tenant ingress) and `nava-onboard` (`127.0.0.1:18082`, the operators' web app and API, S65) publish a port. No `:9090` admin listener is published. The other published ports are Keycloak (`127.0.0.1:18081`) and, with the `operator` profile, OpenObserve (`127.0.0.1:5080`) and Prometheus (`127.0.0.1:9091`), all on loopback.
+- Among the `nava-*` services, only `nava-core` (`127.0.0.1:18080`, the tenant ingress) and `nava-onboard` (`127.0.0.1:18082`, the operators' web app and API, S65) publish a port. No `:9090` admin listener is published. The other published ports are Keycloak (`127.0.0.1:18081`) and, with the `operator` profile, OpenObserve (`127.0.0.1:5080`), Prometheus (`127.0.0.1:9091`) and Alertmanager (`127.0.0.1:9093`), all on loopback.
 - Everything else is reached from the host through `docs/acceptance/guide/tools/tunnels.sh` (local forwards on 127.0.0.1) or `docker compose exec`.
 
 ## Components
@@ -114,6 +117,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [otel-collector](otel-collector.md) | backing | `:4318`, `:4317`, `:13133` health | none | none | PLAN-001 T02 (TICK-51) |
 | [openobserve](openobserve.md) | operator profile | `:5080` | `127.0.0.1:5080` | none | TICK-634 |
 | [prometheus](prometheus.md) | operator profile | `:9091` | `127.0.0.1:9091` | none | commit `4a9f3788` (names no ticket) |
+| [alertmanager](alertmanager.md) | operator profile | `:9093` | `127.0.0.1:9093` | none | S103 (TICK-1804) |
 | [nava-core](nava-core.md) | platform | `:8080` public, `:9090` admin | `127.0.0.1:18080` | `nava_app`, `nava_audit_reader` | PLAN-001 T02 (TICK-51) |
 | [nava-worker](nava-worker.md) | platform | `:9090` admin | none | `nava_worker` | PLAN-001 T31b (TICK-159) |
 | [nava-relay](nava-relay.md) | platform | `:9090` admin | none | `nava_relay` | PLAN-001 T30b (TICK-85) |
