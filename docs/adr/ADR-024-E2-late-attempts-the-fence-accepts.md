@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 **Status: ACCEPTED, 2026-12-28** by the Solution Architect, after the Technical Architect approved, the CTO's additions went in, and the comprehension check.
 
+> **Completed by erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** It answers the question left open here (TICK-1892): a repeated walk returns the step it saved first. From TICK-1843 on, the third case below writes nothing, and E2-R1 is closed.
+
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I7 (nothing happens twice) is touched and holds. One gap next to it is open in TICK-1892.
 
 **What changes:** three accepted designs for workflows (automatic steps on a ticket) are corrected. Two say that a delayed save of the step a workflow is on is always refused. Some are accepted, but, apart from one rare case under "Risks", they only save the same step again. The third is about steps that call an app, a small program that a customer adds to our product: its rule would have refused the first save of such a step whenever another step comes before it.
@@ -73,7 +75,7 @@ closed_at IS NULL AND (needs_attention_at IS NOT NULL
 | The walk starts at | Then |
 |---|---|
 | The `run_app` step | It can't: it always saves that step, and the stored execution decides whether the app starts |
-| A condition before it | D6 applies as before, and row 3 accepts the repeat. An execution that was already stored stays open, and its app may act on a branch the run didn't take. **TICK-1892 decides this, and TICK-1843, which builds the booking, depends on it** |
+| A condition before it | D6 applies as before, and row 3 accepts the repeat. An execution that was already stored stays open, and its app may act on a branch the run didn't take. **ADR-024-E3 decides this: the repeat returns the saved step instead** |
 
 ## Consequences
 
