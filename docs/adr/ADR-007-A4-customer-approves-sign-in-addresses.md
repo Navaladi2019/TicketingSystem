@@ -16,7 +16,7 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 **Status: ACCEPTED, 2026-12-28**, by the Solution Architect, after the comprehension check. The Technical Architect, the Postgres & Data Modeling Specialist and Security approve. Nothing is built yet. It amends [ADR-007](ADR-007-embedding-widget-and-sdk.md), which decides how a customer's website shows our pages.
 
-> **Corrected by [ADR-007-E3](ADR-007-E3-a4-saml-answer-issuer.md)** (PROPOSED, 2026-12-28): for SAML, the handover check also compares `idpEntityId`, the name of the system that issues the sign-in answer. Changed below in the table, the point after it, and R6.
+> **Corrected by [ADR-007-E3](ADR-007-E3-a4-saml-answer-issuer.md)** (ACCEPTED, 2026-12-28): for SAML, the handover check also compares `idpEntityId`, the name of the system that issues the sign-in answer. Changed below in the table, the point after it, and R6.
 
 **What changes:** when our staff set up a web address that takes part in signing in a customer's users, the customer's administrator sees that exact address. For a customer's website that shows our ticket pages, and for the button on the support page with which people sign in through their own company, nothing works until the administrator has approved it. For the customer's own staff sign-in, the customer checks every address with us before going live.
 **Why:** our staff can add an address of their own that the customer never sees. A user's sign-in can then be sent to that address, and whoever receives it can read what that user can read. The customer never approved that address, and gets no list of what was read.

@@ -24,7 +24,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-007-E3 · issue TICK-1934 · corrects ADR-007-A4 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-007-E3 · issue TICK-1934 · corrects ADR-007-A4 · if this page and the erratum disagree, the erratum wins</span>
 <h1>We also check who issued a sign-in answer</h1>
 <blockquote><strong>The decision.</strong> Before a customer goes live, we compare its sign-in settings with its own system. For customers whose login system uses SAML, a common sign-in standard, that comparison left out one setting: the name of the system that issues the sign-in answers. We add it, and no such customer goes live without it.</blockquote>
 
@@ -35,7 +35,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Many companies use a login provider: an outside service that confirms who a person is and sends us an answer with a signature, a digital seal that shows which key made it. We check the seal. For customers whose provider uses SAML, a common sign-in standard, we don’t check whose login system issued the answer. If a provider uses one key, and so the same seal, for all its customers, the seal alone can’t tell them apart.</td></tr>
 <tr><td><strong>What’s new</strong></td><td>The customer sends us a file from its login system, and that file contains the system’s name. We enter this name in our own sign-in system, which then refuses answers that carry another name. People compare the two names before the customer goes live. We also ask whether the name belongs to this customer alone.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Customers that use SAML:</strong> one more question before they go live. One that is already live is checked at once, and suspended if the name is missing or wrong, until it is corrected. <strong>Our staff:</strong> they enter one more value by hand, until the service with which they create customers can store it. <strong>Everyone else:</strong> nothing changes.</td></tr>
-<tr><td><strong>Risks</strong></td><td>Until the service with which our staff create customers insists on the name, only the people who do the check, and its form, make sure that it is there. And if a provider gives several customers the same key and the same name, the comparison doesn’t help. Such a customer doesn’t go live until our security reviewer has found something else that tells them apart.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Until the service with which our staff create customers insists on the name, only the people who do the check, and its form, make sure that it is there. And if a provider gives several customers the same key and the same name, the comparison doesn’t help. Such a customer doesn’t go live, or is suspended if it is live, until our security reviewer has evidence of something else that tells them apart at every sign-in.</td></tr>
 <tr><td><strong>How we’ll know it worked</strong></td><td><strong>Now:</strong> the record of each check has a line with both names. <strong>When that service insists on the name:</strong> a test sends an answer with the right signature and the wrong name, and is refused.</td></tr>
 </table>
 
@@ -48,7 +48,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Rule</th><th>Why</th></tr>
 <tr><td>The name must be exactly the one in the customer’s file. An empty one is never accepted</td><td>If it is missing, our sign-in system (Keycloak) skips the check</td></tr>
 <tr><td>A customer that uses SAML doesn’t go live until the whole check has passed with the name. One that is already live is checked at once, and suspended if the name is missing or wrong</td><td>The gap is open for as long as the name is missing</td></tr>
-<tr><td><strong>New, for Security to confirm:</strong> we ask whether the provider gives this name to this customer alone. If not, or if nobody can say, the customer doesn’t go live until Security has recorded what else tells the provider’s customers apart</td><td>A name that several companies share proves nothing</td></tr>
+<tr><td>We ask whether the provider gives this name to this customer alone. If not, or if nobody can say, the customer doesn’t go live until Security has recorded what else tells the provider’s customers apart. One that is already live is suspended until then. It must be something Keycloak checks at every sign-in, with evidence, for example a second account at the same provider that shows a different signing certificate</td><td>A name that several companies share proves nothing, and we can’t verify what the customer or the provider tells us</td></tr>
 </table>
 <p><strong>Two settings look alike.</strong> In Keycloak, <code>idpEntityId</code> is the name of the customer’s login system. <code>entityId</code> is our own name.</p>
 
@@ -65,6 +65,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Risk</th><th>Rating</th><th>Who watches it</th><th>Until when</th></tr>
 <tr><td>Only people make sure that the name is there. If they miss it, someone at another company with the same provider might sign in as our customer’s staff (register: AR-TICK-1934-01)</td><td>Medium</td><td>Security reviewer</td><td>Our setup service requires the name</td></tr>
+<tr><td>A provider gives several customers the same key and the same name, now or after a later change, and nobody notices. The same could then happen (register: AR-TICK-1934-02)</td><td>Low</td><td>Security reviewer</td><td>It stays. We look again when a customer answers “shared” or “don’t know”, or when its certificate or name changes</td></tr>
 </table>
 
 <h2>6. Evidence</h2>
