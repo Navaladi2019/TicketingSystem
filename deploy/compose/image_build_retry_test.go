@@ -290,3 +290,37 @@ func TestFreshStackBuildsFromTheSecondSource(t *testing.T) {
 		}
 	}
 }
+
+// The bake gets its compose files from the shell, docker compose also reads
+// .env: with COMPOSE_FILE only there, an overlay's images would be missing once
+// the old stack is gone. The script stops before any docker call.
+func TestFreshStackWantsComposeFileExported(t *testing.T) {
+	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "acceptance", "fresh-stack.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		dotenv, shell string
+		stops         bool
+	}{
+		"only in .env":          {"A=1\nCOMPOSE_FILE=compose.yaml:x.yaml\n", "unset COMPOSE_FILE", true},
+		"only in .env, export":  {"  export COMPOSE_FILE = x.yaml\n", "unset COMPOSE_FILE", true},
+		"exported as well":      {"COMPOSE_FILE=x.yaml\n", "export COMPOSE_FILE=compose.yaml", false},
+		"commented out in .env": {"# COMPOSE_FILE=x.yaml\n", "unset COMPOSE_FILE", false},
+		"no .env":               {"", "unset COMPOSE_FILE", false},
+	} {
+		dir := t.TempDir()
+		if tc.dotenv != "" {
+			writeUnder(t, filepath.Join(dir, ".env"), tc.dotenv)
+		}
+		// ca.pem as a directory is the next thing the script stops at.
+		if err := os.MkdirAll(filepath.Join(dir, "deploy", "compose", "certs", "ca.pem"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r := runFake(t, []string{"NAVA_IMAGE_TAG=test"}, "sh", "-c", `cd "$1" && `+tc.shell+` && exec sh "$2"`,
+			"sh", filepath.ToSlash(dir), filepath.ToSlash(script))
+		if got := strings.Contains(r.out, "export COMPOSE_FILE"); r.code != 2 || got != tc.stops || len(r.calls) != 0 {
+			t.Errorf("%s: exit %d, asks for the export %v, docker calls %q; want 2, %v, none\n%s", name, r.code, got, r.calls, tc.stops, r.out)
+		}
+	}
+}

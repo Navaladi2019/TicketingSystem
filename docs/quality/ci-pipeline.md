@@ -1293,6 +1293,8 @@ runs in 2026-11), so that choice no longer holds.
   above (TICK-1890), and pulls the registry images
   with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
   refused its build on PRs #1472 and #1484 (run 51945798854).
+  It stops at the start if only `.env` sets `COMPOSE_FILE`: export it, because the
+  bake doesn't read it from there.
 
 Not covered: an acceptance workflow that does not start its stack with
 `fresh-stack.sh`, and a plain `docker compose up`, pull as before.

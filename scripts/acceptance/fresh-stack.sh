@@ -30,6 +30,14 @@ export NAVA_CATEGORIES_ENABLED
 case $NAVA_IMAGE_TAG in
     dev) echo "fresh-stack: NAVA_IMAGE_TAG=dev is shared by every checkout; unset it or use image-tag.sh" >&2; exit 2 ;;
 esac
+# docker compose also reads COMPOSE_FILE from .env, the bake below only from the
+# shell. With it only in .env, an overlay's images would not be built, and the
+# start would fail after the old stack is gone.
+if [ -z "${COMPOSE_FILE+x}" ] && [ -f .env ] &&
+    grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' .env; then
+    echo "fresh-stack: .env sets COMPOSE_FILE but the shell does not; export COMPOSE_FILE with the same value and run this again. The stack was not touched" >&2
+    exit 2
+fi
 # The stack mounts the dev installation CA (make dev-ca, git-ignored). With no
 # ca.pem, docker creates a directory at the mount source and Temporal and the
 # platform services fail to start much later (QA note on the S33 kit run;
