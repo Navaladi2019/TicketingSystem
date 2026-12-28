@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-017-A1: customer groups see and answer their company&#x27;s tickets</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-28 (TICK-1877), from RFC-059 rev 2. It waits for the owner's answers and a new review, and nothing in it is built. It would amend <a href="../adr/adr-017.html">ADR-017</a> and <a href="../adr/adr-017-e1.html">E1</a>. Normative text: <a href="../../../docs/adr/ADR-017-A1-company-ticket-sharing.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-017-A1-explained.html">ADR-017-A1-explained.html</a>.</p>
+<p>Status: <strong>PROPOSED</strong>, 2026-12-28 (TICK-1877), from RFC-059 rev 3. The owner agreed to its three main points. It waits for the last re-check, and nothing in it is built. It would amend <a href="../adr/adr-017.html">ADR-017</a> and <a href="../adr/adr-017-e1.html">E1</a>. Normative text: <a href="../../../docs/adr/ADR-017-A1-company-ticket-sharing.md">the A1 record</a>; explainer: <a href="../../../docs/adr/ADR-017-A1-explained.html">ADR-017-A1-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>Each customer sees only the tickets they raised. Nobody at a customer company can follow or answer a colleague's ticket.</p>
@@ -36,7 +36,7 @@
 <tbody>
 <tr>
 <td>A1-1, A1-2</td>
-<td>A customer group can see, answer, or reopen and cancel its company's tickets, by ticket type. Each right has its own condition, checked on every request. Seeing never gives a right to act.</td>
+<td>A customer group can see, answer, or reopen and cancel its company's tickets, by ticket type. Each right has its own condition, checked on every request. Seeing never gives a right to act. The administrator picks the target states a group may move a ticket to.</td>
 </tr>
 <tr>
 <td>A1-3, A1-4</td>
@@ -62,6 +62,10 @@
 <td>A1-14</td>
 <td>Correcting a person's company takes them out of its groups and unshares their tickets. The old company's sharing pauses until that is done.</td>
 </tr>
+<tr>
+<td>A1-15</td>
+<td>One person may move at most 20 colleagues' tickets an hour and 100 a day, counted in each copy of the API.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>First:</strong> a <code>Design spike</code> before any build story, and the fix for people of a removed domain before any ticket is stamped.</p>
@@ -72,7 +76,7 @@
 <h3>ADR ADR-017-E1</h3><ul><li><a href="../adr/adr-017-e1.html">ADR-017-E1: fixes from the product review</a></li><li><a href="../adr/adr-017-e2.html">ADR-017-E2: clean-up, audit and the admin screen</a></li><li><a href="../adr/adr-017-e3.html">ADR-017-E3: the steps of company sign-in</a></li><li><a href="../adr/adr-017-e4.html">ADR-017-E4: which ticket a guest&#x27;s code opens</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code, company and session</a></li><li><a href="../stories/s69.html">S69: Outside users are limited to their own tickets</a></li><li><a href="../stories/s70.html">S70: Customers sign in on a support page with an emailed code</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li></ul>
 <h3>ADR ADR-017-E5</h3><ul><li><a href="../adr/adr-017-e5.html">ADR-017-E5: the mail domain a person uses now</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../operations/outside-users-upgrade.html">Upgrade: outside users</a></li><li><a href="../operations/support-portal.html">Run the support page</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code, company and session</a></li><li><a href="../stories/s71.html">S71: Customers sign in through their own company</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ fb32b6f9fcfc (2026-12-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ a1fa593c0f4b (2026-12-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

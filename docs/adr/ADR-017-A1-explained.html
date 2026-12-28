@@ -23,7 +23,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <span class="pill" id="status">PROPOSED · 2026-12-28</span> <span class="src">ADR-017 amendment A1 · issue TICK-1877</span>
 <h1>Groups at a customer company that see and answer each other's tickets</h1>
 <blockquote><strong>The proposal.</strong> An organisation that uses our product can put people of a customer company in groups. Each group can see, answer, or reopen and cancel their colleagues' support tickets, depending on the kind of ticket. Everything is off until an administrator switches it on.</blockquote>
-<p><strong>Not decided yet.</strong> An earlier version, with managers who could only read, was approved by the three reviewers (architecture, security, database). The product owner then asked for groups that can also answer. This version still needs the owner's answers to the questions in section 8, and a new review. Nothing is built.</p>
+<p><strong>Not final yet.</strong> The product owner has agreed to the three main points (section 8). The architecture reviewer approves the design. The security and database reviewers each asked for two changes, which are now in, and they check them once more. Nothing is built.</p>
 
 <h2>1. In plain words</h2>
 <table>
@@ -32,7 +32,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Customers see only the tickets they raised themselves. If Bob at Acme is on holiday, his colleague Ana can't see his ticket or answer a question about it.</td></tr>
 <tr><td><strong>What's new</strong></td><td>An administrator of the organisation switches sharing on for Acme, creates the group "IT team" and puts Ana in it. For each kind of ticket, the administrator chooses whether the group can see it, answer it, or reopen and cancel it. When Bob raises a ticket, we save on it that it belongs to Acme. Every time Ana opens or answers a ticket, we check that mark and what her groups allow. The check runs in the same place that already limits each customer to their own tickets.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td>Only customer companies for which sharing is switched on. Their people see a notice that chosen colleagues can read, and perhaps answer, what they raise. People in a group get a longer list of tickets. Administrators get the switches and the groups. Everyone else notices nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>The main one is showing a ticket to the wrong company. The database itself refuses a wrong mark, and correcting a person's company hides their tickets from the old company at the next click. The new one is that colleagues can now act: someone may cancel a ticket that a colleague still needs. Everything they do carries their name. Someone who has left their company can go on for up to 24 hours if nobody tells the organisation, or longer while their company mailbox still works.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The main one is showing a ticket to the wrong company. The database itself refuses a wrong mark, and correcting a person's company hides their tickets from the old company at the next click. The new one is that colleagues can now act: someone may cancel a ticket that a colleague still needs. Everything they do carries their name, and there is a limit on how many tickets of colleagues one person can reopen or cancel. Someone who has left their company can go on for up to 24 hours if nobody tells the organisation, or longer while their company mailbox still works.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Before building, a speed test on 2 million tickets shows whether a group's list is fast enough. At the end, tests with two companies try every combination of rights with every action. A person can do only what their groups allow, and never anything with another company's ticket.</td></tr>
 </table>
 
@@ -57,6 +57,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Question</th><th>Proposal</th></tr>
 <tr><td>Who decides?</td><td>The organisation's administrator. They create the groups, choose their members and set what each group may do. They also choose which kinds of ticket can be shared at all, so complaints, for example, can stay private.</td></tr>
 <tr><td>What can a group be allowed to do?</td><td>See, answer, and reopen or cancel, chosen separately. Being able to see a ticket never means being able to act on it. Staff-only notes are never shown. Changing the ticket's fields isn't included, because customers can't do that today even on their own tickets.</td></tr>
+<tr><td>What exactly is "reopen or cancel"?</td><td>The administrator picks the results from a list, such as "reopened" or "cancelled". If the organisation later allows customers something new, such as approving, existing groups don't get it until an administrator adds it.</td></tr>
+<tr><td>How much can one person change?</td><td>At most 20 tickets of colleagues an hour and 100 a day. After that the system refuses, and the ticket stays as it is. Their own tickets don't count.</td></tr>
 <tr><td>Which tickets?</td><td>All the company's tickets of the kinds given to the group, if a customer raised them while sharing was on. Not older ones, and not those that staff raise for a customer, because nobody was told about sharing then.</td></tr>
 <tr><td>How does a member prove they still belong to the company?</td><td>By signing in through their company, or with a code sent to an address at the company's email domain (the part after the @) in the last 24 hours. So someone invited at a private address can't be in a group.</td></tr>
 <tr><td>What if someone was put in the wrong company?</td><td>The administrator corrects it. The person leaves the old company's groups, and their tickets are no longer shared with the old company, unless the administrator chooses to keep them shared.</td></tr>
@@ -91,6 +93,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>During a correction, hide only that person's tickets</td><td>Every list would need one more condition for each person. Taking away a domain can affect thousands of people.</td></tr>
 <tr><td>Managers who can only read</td><td>This was our earlier version. The owner asked for people who can also answer, depending on the kind of ticket.</td></tr>
 <tr><td>Use our staff groups for customers</td><td>One wrong rule could then give a customer staff rights.</td></tr>
+<tr><td>A simple yes or no for "reopen and cancel"</td><td>A later change to the organisation's rules would quietly give existing groups more power.</td></tr>
 <tr><td>One right to "edit"</td><td>Answering a question is harmless next to cancelling a colleague's ticket, so they are two rights.</td></tr>
 <tr><td>Let the customer company manage its own groups</td><td>People outside the organisation could then give others access. That needs its own screens and safeguards. We look again when an organisation has too many companies to manage.</td></tr>
 </table>
@@ -98,7 +101,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>7. What we would accept</h2>
 <ul>
 <li><strong>A colleague can answer wrongly, or cancel a ticket that is still needed.</strong> Only a group with that right can. The person who raised the ticket sees who did it.</li>
-<li><strong>"Reopen and cancel" follows the organisation's own rules.</strong> If those let customers make other decisions on their tickets, such as approving something, a colleague with this right can make them too. The administrator's screen lists them.</li>
+<li><strong>A group can get other decisions too, such as approving for a colleague,</strong> but only if an administrator picks them.</li>
+<li><strong>The limit on changes isn't exact.</strong> We count in the memory of each running copy of our service. With three copies, one person could reach 300 a day, and a restart starts the count again. The limit is there to stop a program that cancels thousands. An exact count would cost an extra write for every change.</li>
 <li><strong>Someone who has left can go on for a while.</strong> If only their company knows, it is up to 8 hours after company sign-in, or 24 after a code. If their company mailbox still works, they can get new codes. Taking them out of the group ends it at their next click.</li>
 <li><strong>A mailbox given to someone else opens the company's tickets,</strong> with that person's rights. Signing in through the company avoids this.</li>
 <li><strong>Some email domains belong to several organisations.</strong> A stranger could be put in the wrong company, and its groups would see their tickets, and could act on them if allowed, until an administrator corrects it. We block sharing for the public mail domains we know, but the list isn't complete.</li>
@@ -109,19 +113,22 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li><strong>Someone who had the form open before sharing was switched on</strong> sees the notice only after raising the ticket. Staff can stop sharing that ticket.</li>
 </ul>
 
-<h2>8. What the product owner has to answer</h2>
+<h2>8. What the product owner agreed to</h2>
+<p>On 28 December 2026 the owner agreed to all three.</p>
 <table>
-<tr><th>Question</th><th>We assumed</th><th>If the answer is different</th></tr>
+<tr><th>Question</th><th>Agreed</th><th>What another choice would mean</th></tr>
 <tr><td>Which tickets does a group see?</td><td>All its company's tickets, of the kinds it is given</td><td>"Only those raised by the group's own members" suits departments or sites. Most of the design stays, but such a list is harder to make fast, so it needs one more speed test. It can also be added later</td></tr>
 <tr><td>What does "edit" include?</td><td>Answering, and reopening or cancelling</td><td>Changing a ticket's fields must first be made possible for customers on their own tickets. That is a separate design</td></tr>
 <tr><td>Must an organisation's own staff be limited to certain customer companies?</td><td>Not in this design</td><td>It becomes a separate design</td></tr>
 </table>
 
 <h2>9. Evidence</h2>
-<p><strong>Tested, on the earlier version. These parts haven't changed:</strong></p>
+<p><strong>Tested, on the earlier versions:</strong></p>
 <ul>
 <li><strong>A ticket raised at the same moment as a correction.</strong> Our database specialist ran both at once on a real database. The order in which today's code suggests taking its locks (a lock makes one change wait for another) made requests block each other: 18 times in 25 seconds. With the order now written into the design, it happened 0 times in two runs. A checker looked 1,664 times for a ticket marked for the wrong company with no pause to cover it, and found none. When we took the protection out on purpose, it found one.</li>
-<li><strong>The new access condition.</strong> The architecture reviewer built a trial version and tried 22 kinds of access rule. All 22 gave the right answer. It also showed that today's code would have hidden some of the person's own tickets, so the design now changes that code.</li>
+<li><strong>Changing groups while other changes run.</strong> Three obvious ways to do it blocked each other every time. The order now in the design didn't. The same test found a gap that would have let a person of another company into a group. It is closed.</li>
+<li><strong>The three rights.</strong> The architecture reviewer built a trial version and compared 45,360 answers with the design. None differed. Seeing a ticket never gave a right to act on it. Three deliberate mistakes were all caught.</li>
 </ul>
-<p><strong>Not tested:</strong> what is new in this version (the groups, answering, reopening and cancelling), speed, the database permissions of our services, and the finished feature, because it doesn't exist yet. The design lists 14 groups of tests. Each part is built by writing its test first and seeing it fail.</p>
+
+<p><strong>Not tested:</strong> the newest changes (the list of results and the limit), speed, the database permissions of our services, and the finished feature, because it doesn't exist yet. The design lists 14 groups of tests. Each part is built by writing its test first and seeing it fail.</p>
 </main></body></html>
