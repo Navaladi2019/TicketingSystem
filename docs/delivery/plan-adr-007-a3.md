@@ -81,13 +81,13 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
 
 | Question | Answer |
 |---|---|
-| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. **Customers that are already live: within 10 working days after P7A3-02 (TICK-1899) is installed,** without waiting for S91, because the attack works today. 3. Apps and keys, the ADR's point 4: within 10 working days after S91 is installed. Only this point waits for S91. 4. The whole check again after any change to the staff sign-in server: a passed check counts only for the settings it compared. |
+| **When** | 1. When our setup work for a customer ends, **before its first real ticket.** 2. **Customers that are already live: within 10 working days after P7A3-02 (TICK-1899) is installed,** without waiting for S91, because the attack works today. **One that uses SAML: at once** (CTO, 2026-12-28, [ADR-007-E3](../adr/ADR-007-E3-a4-saml-answer-issuer.md)). 3. Apps and keys, the ADR's point 4: within 10 working days after S91 is installed. Only this point waits for S91. 4. The whole check again after any change to the staff sign-in server: a passed check counts only for the settings it compared. |
 | **Who asks and compares** | **An operator who did not set the customer up.** The tenant's log names who did. If only one operator is left, the Technical Lead names someone else. |
 | **Whom, and how** | The customer's administrator, in writing, through a contact we had before the setup, such as the one in the contract. Never an address taken from the platform. |
 
 **The steps, in this order**
 
-1. **The customer sends its values first, read from its own systems:** the names and addresses of its administrators, its email domains, and the sign-in settings below. For OpenID Connect that is the issuer **and the client id** at least; for SAML, its metadata file. We never send our values first, because the customer might only repeat them.
+1. **The customer sends its values first, read from its own systems:** the names and addresses of its administrators, its email domains, and the sign-in settings below. For OpenID Connect that is the issuer **and the client id** at least; for SAML, its metadata file, and whether its provider gives the `entityID` in that file to this customer alone. We never send our values first, because the customer might only repeat them.
 2. **Remove every administrator who isn't the customer's, and every unused invitation it doesn't know.** An open invitation becomes an administrator at first sign-in, which could be after the list was checked. Everything below comes after this step.
 3. **Read what Keycloak has now,** with `realm-upgrade --show-staff-sign-in <tenant id>` (P7A3-02), not what the operator typed at setup.
 4. **Compare each setting, character by character:**
@@ -95,13 +95,14 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
    | Type | Must match the customer's own system |
    |---|---|
    | OpenID Connect | `authorizationUrl`, `tokenUrl`, `jwksUrl`, `userInfoUrl`, `logoutUrl`, `metadataDescriptorUrl`, `issuer`, `clientId` |
-   | SAML | `entityId`, `singleSignOnServiceUrl`, `singleLogoutServiceUrl`, `metadataDescriptorUrl`, the fingerprint of every `signingCertificate`, `principalType`, `principalAttribute` |
+   | SAML | `idpEntityId`, `entityId`, `singleSignOnServiceUrl`, `singleLogoutServiceUrl`, `metadataDescriptorUrl`, the fingerprint of every `signingCertificate`, `principalType`, `principalAttribute` |
    | Both | the email domains, the first administrator's address, invitations not used yet |
 
    - **Published settings are read from the issuer the customer sent,** never from the one we stored.
    - **The client id always comes from the customer.** With Google, for example, the issuer and every address are the same for all customers, so only the client id tells them apart.
    - **A matching `issuer` proves nothing.** `tokenUrl`, `jwksUrl` and `userInfoUrl` matter most: each must be exactly what the customer's own issuer publishes.
    - **An empty setting counts as a finding.** It may stay empty only if the customer's own system has no value for it either, and the record says so. A missing `issuer` is never accepted.
+   - **For SAML, a missing `idpEntityId` is never accepted either.** It must equal the `entityID` in the metadata file the customer sent. It is the name of the customer's system; `entityId` is our own name. If other customers of the same provider have that `entityID` too, or nobody can say, the customer doesn't go live until Security has recorded what else tells the provider's customers apart. Setup can't store the setting yet, so a person enters it in Keycloak and the whole check is repeated ([ADR-007-E3](../adr/ADR-007-E3-a4-saml-answer-issuer.md)).
 5. **The customer confirms the ADR's other points:** every enabled host application and company connection is one it asked for, and, once S91 is installed, every app and live key was made by one of its administrators. All others are switched off or revoked.
 
 **The result**
