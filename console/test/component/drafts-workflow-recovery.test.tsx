@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import { QueryClient } from "@tanstack/react-query"
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
+import { createBrowserHistory, RouterProvider } from "@tanstack/react-router"
 
 import { axeViolations, fakeApi, Providers, renderApp, renderState } from "./harness"
-import { createAppRouter } from "~/routes/router"
 import { draftExtras } from "~/drafts"
+import { createAppRouter } from "~/routes/router"
 import { BuilderPage } from "~/drafts/workflows/BuilderPage"
 import { WorkflowError, type WorkflowClient } from "~/drafts/workflows/client"
 import { createMockWorkflowClient, type MockWorkflowClient } from "~/drafts/workflows/mock"
@@ -277,7 +277,8 @@ describe("after the retries ran out", () => {
 describe("back to the draft, and a save that failed before the check", () => {
   it("marks the steps with problems from the button and from the breadcrumb", async () => {
     const client = createMockWorkflowClient()
-    client.checkDraft = async () => ({ problems: [{ step: "step_3", code: "unreachable", pointer: "" }], current_version: 4 })
+    const checked = client.checkDraft
+    client.checkDraft = async (key) => ({ ...(await checked(key)), problems: [{ step: "step_3", code: "unreachable", pointer: "" }] })
     await open(client)
     for (const back of [() => button("Back to the draft"), () => page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Network incident escalation" })]) {
       await check()
@@ -451,24 +452,34 @@ describe("the question before leaving", () => {
     client.fail("saveDraft", offline(), 0)
   })
 
+  // A real browser history: the router's memory history runs no blocker on Back.
   it("asks on the browser's Back button too", async () => {
-    workflows().fail("saveDraft", offline(), 0)
-    const history = createMemoryHistory({ initialEntries: ["/drafts/workflows", `/drafts/workflows/${KEY}`], initialIndex: 1 })
-    const router = createAppRouter(new QueryClient(), history, undefined, draftExtras)
-    await render(
-      <Providers api={fakeApi().api}>
-        <RouterProvider router={router} />
-      </Providers>,
-    )
-    await expect.element(button("Rename workflow")).toBeVisible()
-    workflows().fail("saveDraft", offline(), 99)
-    await rename("Mine")
-    await expect.element(text("Not saved. Trying again.")).toBeVisible()
-    history.back()
-    await expect.element(dialog()).toBeVisible()
-    await button("Stay on this page").click()
-    await expect.element(title("Mine")).toBeVisible()
-    workflows().fail("saveDraft", offline(), 0)
+    const url = window.location.href
+    window.history.replaceState(null, "", "/drafts/workflows")
+    const history = createBrowserHistory()
+    try {
+      const router = createAppRouter(new QueryClient(), history, undefined, draftExtras)
+      await render(
+        <Providers api={fakeApi().api}>
+          <RouterProvider router={router} />
+        </Providers>,
+      )
+      await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
+      history.push(`/drafts/workflows/${KEY}`)
+      await expect.element(button("Rename workflow")).toBeVisible()
+      workflows().fail("saveDraft", offline(), 99)
+      await rename("Mine")
+      await expect.element(text("Not saved. Trying again.")).toBeVisible()
+      window.history.back()
+      await expect.element(dialog()).toBeVisible()
+      await button("Stay on this page").click()
+      await expect.element(title("Mine")).toBeVisible()
+      expect(window.location.pathname).toBe(`/drafts/workflows/${KEY}`)
+    } finally {
+      workflows().fail("saveDraft", offline(), 0)
+      history.destroy()
+      window.history.replaceState(null, "", url)
+    }
   })
 
   it("closes by itself when a retry gets through, and the person stays", async () => {

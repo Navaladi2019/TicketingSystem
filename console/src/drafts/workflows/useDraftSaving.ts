@@ -96,7 +96,8 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
         if (s.stopped) return false
         const next = s.latest
         const sent: WorkflowDraft = { ...next, body: writeBody(next.body) }
-        show({ state: failures ? "retrying" : "saving" })
+        // Once the retries have run out, "not saved" stays until a save gets through.
+        if (failures || s.shown.state !== "failed") show({ state: failures ? "retrying" : "saving" })
         try {
           try {
             const answer = await client.saveDraft(key, sent, s.etag)
@@ -169,7 +170,7 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
         s.timer = undefined
         // Undo back to what the server holds: nothing to send.
         if (next === s.saved && !s.running) return show({ state: "none" })
-        if (s.shown.state !== "retrying") show({ state: "saving" })
+        if (s.shown.state !== "retrying" && s.shown.state !== "failed") show({ state: "saving" })
         s.timer = setTimeout(() => {
           s.timer = undefined
           void save()
@@ -182,10 +183,16 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
     if (draft) api.changed(draft)
   }, [draft, api])
 
-  // Leaving the builder inside the console sends what still waits for the pause.
+  // Leaving the builder inside the console sends what still waits for the pause. After a failed save the person was
+  // told the change is lost if they leave, so nothing more is sent.
   React.useEffect(
     () => () => {
-      if (ref.current.timer) void api.flush()
+      const s = ref.current
+      if (s.shown.state === "retrying" || s.shown.state === "failed") {
+        s.stopped = true
+        clearTimeout(s.timer)
+        s.wake?.()
+      } else if (s.timer) void api.flush()
     },
     [api],
   )
