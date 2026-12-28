@@ -174,23 +174,36 @@ const (
 	// the INSERT below catches the concurrent duplicate.
 	dedupeLookupSQL = `SELECT id FROM outbox WHERE dedupe_key = $1`
 	// The record lock. The write pipeline has already bumped the version in
-	// this transaction (D-3-6), and its UPDATE holds the row lock that orders
-	// a target's rows (A.2), so this only locks and reads. It names the
+	// this transaction (D-3-6), and its UPDATE holds the row lock, so this
+	// only locks and reads. It comes before any workflow_ref lock (ADR-012
+	// D11: record row first, then workflow_ref rows by id). It names the
 	// transaction's tenant, so the scoping does not rest on RLS alone
 	// (TICK-480).
 	lockRecordSQL = `SELECT tenant_id, version FROM records WHERE id = $1 AND tenant_id = $2 FOR UPDATE`
-	openRefSQL    = `SELECT outbox_id FROM workflow_ref
+	// The newest open ref of a kind on the record, locked, so that it is
+	// still open when signalSeqSQL takes its number: a ref that closes while
+	// this waits is passed over.
+	openRefSQL = `SELECT outbox_id FROM workflow_ref
 WHERE tenant_id = $1 AND record_id = $2 AND kind = $3 AND closed_at IS NULL
-ORDER BY created_at DESC, outbox_id DESC LIMIT 1`
+ORDER BY created_at DESC, outbox_id DESC LIMIT 1 FOR NO KEY UPDATE`
+	// signalSeqSQL takes the next signal number of the ref outbox_id under
+	// its row lock (ADR-012 D11): the target_seq of the signal. The ref must
+	// be open, of its kind, on the entry's record. Never below the record's
+	// version ($5): the release before signal_seq numbers signals with it and
+	// leaves the counter alone, and the two run side by side during a deploy.
+	signalSeqSQL = `UPDATE workflow_ref SET signal_seq = greatest(signal_seq + 1, $5)
+WHERE tenant_id = $1 AND outbox_id = $2 AND record_id = $3 AND kind = $4 AND closed_at IS NULL
+RETURNING signal_seq`
 	insertSQL = `INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq,
     causation_id, causation_depth, payload, trace_context)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (tenant_id, dedupe_key) DO NOTHING
 RETURNING id`
-	// The named ref of EnqueueSignal: open, of its kind, on the entry's record.
-	namedRefSQL = `SELECT outbox_id FROM workflow_ref
-WHERE tenant_id = $1 AND outbox_id = $2 AND record_id = $3 AND kind = $4 AND closed_at IS NULL`
-	insertRefSQL   = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind) VALUES ($1, $2, $3, $4)`
+	// signal_seq takes its default 0, the start row's own target_seq.
+	// An interpreter run also names its definition ($5) and is marked as one
+	// whose position is saved from its first step (ADR-021, TICK-1589).
+	insertRefSQL = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked)
+VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL)`
 	insertCauseSQL = `INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origin_id, causation_depth)
 VALUES ($1, $2, $3, $4, $5)`
 )
@@ -198,21 +211,19 @@ VALUES ($1, $2, $3, $4, $5)`
 // EnqueueAtVersion writes e as an outbox row in tx and returns the row's id.
 // The writer has already bumped the record's version in tx: the record write
 // pipeline, whose UPDATE is the one place a write bumps it (PLAN-003 D-3-6).
-// It locks the records row without bumping it again and uses version as the
-// row's target_seq. version must be the record's version in tx, or it
-// returns ErrVersionMismatch and writes nothing.
+// It locks the records row without bumping it again. version must be the
+// record's version in tx, or it returns ErrVersionMismatch and writes nothing.
 //
-// A start row's target_key is <kind>:<its own id>, and its workflow_ref row
-// is inserted in tx. A signal row takes the target_key of the newest open
-// workflow_ref of its kind on the record, or fails with ErrNoOpenWorkflow.
+// A start row's target_key is <kind>:<its own id>, its target_seq is 0, and
+// its workflow_ref row is inserted in tx with signal_seq 0. A signal row takes
+// the target_key of the newest open workflow_ref of its kind on the record, or
+// fails with ErrNoOpenWorkflow. Its target_seq is that row's next signal_seq,
+// at least version, and the row stays locked until tx ends (ADR-012 D11).
 //
 // If the tenant already has a row with e.DedupeKey, it returns that row's id
 // and a nil error and writes nothing, before it checks version: a nil error
-// does not mean a row was written. Rows one write enqueues for the
-// same record share a target_seq. A start's target_key is its own, so that
-// matters only for two signals to one workflow from one write: the relay's
-// head test (target_seq <= the lowest pending) admits both, so their order is
-// not fixed. Rows of later writes still follow them.
+// does not mean a row was written. Two signals to one workflow from one write
+// get different numbers, in the order they were enqueued.
 //
 // The W3C traceparent of ctx's span, if any, is stored in trace_context so the
 // relay can link the workflow to the request that wrote the row. tracestate
@@ -236,8 +247,8 @@ func EnqueueAtVersion(ctx context.Context, tx pgx.Tx, e Entry, version int64) (u
 	return id, err
 }
 
-// lockAtVersion is the lock of EnqueueAtVersion and EnqueueSignal: the
-// record's row lock, and its version, which must be version.
+// lockAtVersion is the record lock of EnqueueAtVersion and EnqueueSignal: it
+// returns the record's version, which must be version.
 func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int64) func() (uuid.UUID, int64, error) {
 	return func() (uuid.UUID, int64, error) {
 		tenant, got, err := lockRecord(ctx, tx, lockRecordSQL, record)
@@ -261,9 +272,12 @@ func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int
 // empty or equal to it. The depth limit applies as for EnqueueAtVersion.
 //
 // It locks the records row without bumping its version: the triggering
-// write has already bumped it (D-3-6), and a start's target_key is its own,
-// so its target_seq orders nothing. A dedupe key already in use is
+// write has already bumped it (D-3-6). A start's target_seq is 0, below every
+// signal to its run. A dedupe key already in use is
 // ErrInvalidEntry, because the claim's id would then name no row.
+//
+// The start's workflow_ref row names the claim's definition and is marked
+// position_tracked: the run saves its position from its first step (TICK-1589).
 //
 // In tx it also writes the start's workflow_cause row (D-3-29): its own
 // outbox id, its own id as ref_outbox_id, and the row's origin and depth.
@@ -290,12 +304,13 @@ func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, e Entry) (uui
 		return uuid.Nil, invalid("the entry's causation is not the one stored on the record")
 	}
 	e.Causation = claimed
-	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), cause: true}, func() (uuid.UUID, int64, error) {
-		tenant, seq, err := lockRecord(ctx, tx, lockRecordSQL, e.RecordID)
+	definition := c.DefinitionID()
+	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), definition: &definition, cause: true}, func() (uuid.UUID, int64, error) {
+		tenant, version, err := lockRecord(ctx, tx, lockRecordSQL, e.RecordID)
 		if err == nil && tenant != c.TenantID() {
 			return uuid.Nil, 0, ErrRecordNotFound
 		}
-		return tenant, seq, err
+		return tenant, version, err
 	})
 	if err == nil && id != c.OutboxID() {
 		return uuid.Nil, invalid("dedupe key already used by another row")
@@ -310,9 +325,11 @@ func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, e Entry) (uui
 // nothing. e must be a signal on InterpreterSignalKind to InterpreterKind,
 // with exactly the payload {signal} (ValidateKindPayload, AR-041).
 //
-// The row's target_key is nava.interpreter:<ref>, and its target_seq is
-// version, which must be the record's version in tx as for
-// EnqueueAtVersion. In tx it also writes the signal's workflow_cause row:
+// The row's target_key is nava.interpreter:<ref>, and its target_seq is the
+// ref's next signal_seq, at least version, which must be the record's version
+// in tx as for EnqueueAtVersion. The ref stays locked until tx ends, so a
+// caller that signals several runs enqueues them in ascending ref order.
+// In tx it also writes the signal's workflow_cause row:
 // the new row's id, ref as ref_outbox_id, and e.Causation, the row's own
 // origin and depth. A dedupe key already in use returns that row's id, a
 // nil error, and writes nothing, as EnqueueAtVersion does.
@@ -544,7 +561,7 @@ func insertSeal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, headVersion in
 }
 
 // lockRecord runs the record lock in the transaction's tenant and returns the
-// record's tenant and the version that becomes target_seq. A record of
+// record's tenant and version. A record of
 // another tenant is ErrRecordNotFound, with RLS or without it, and so is any
 // record in a transaction with no tenant.
 func lockRecord(ctx context.Context, tx pgx.Tx, sql string, record uuid.UUID) (uuid.UUID, int64, error) {
@@ -556,16 +573,39 @@ func lockRecord(ctx context.Context, tx pgx.Tx, sql string, record uuid.UUID) (u
 		return uuid.Nil, 0, fmt.Errorf("outbox: lock record: %w", err)
 	}
 	var (
-		tenant uuid.UUID
-		seq    int64
+		tenant  uuid.UUID
+		version int64
 	)
-	switch err := tx.QueryRow(ctx, sql, record, txTenant).Scan(&tenant, &seq); {
+	switch err := tx.QueryRow(ctx, sql, record, txTenant).Scan(&tenant, &version); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return uuid.Nil, 0, ErrRecordNotFound
 	case err != nil:
 		return uuid.Nil, 0, fmt.Errorf("outbox: lock record: %w", err)
 	}
-	return tenant, seq, nil
+	return tenant, version, nil
+}
+
+// takeSignalSeq locks a signal's target and takes its next number. ref is the
+// workflow_ref it names, or uuid.Nil for the newest open one of kind on the
+// record. No open ref is ErrNoOpenWorkflow, also when it closes while this
+// waits for its row.
+func takeSignalSeq(ctx context.Context, tx pgx.Tx, tenant, ref, record uuid.UUID, kind string, version int64) (uuid.UUID, int64, error) {
+	if ref == uuid.Nil {
+		switch err := tx.QueryRow(ctx, openRefSQL, tenant, record, kind).Scan(&ref); {
+		case errors.Is(err, pgx.ErrNoRows):
+			return uuid.Nil, 0, ErrNoOpenWorkflow
+		case err != nil:
+			return uuid.Nil, 0, fmt.Errorf("outbox: find open workflow: %w", err)
+		}
+	}
+	var seq int64
+	switch err := tx.QueryRow(ctx, signalSeqSQL, tenant, ref, record, kind, version).Scan(&seq); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return uuid.Nil, 0, ErrNoOpenWorkflow
+	case err != nil:
+		return uuid.Nil, 0, fmt.Errorf("outbox: take signal number: %w", err)
+	}
+	return ref, seq, nil
 }
 
 // enqueueOpts are what EnqueueStart and EnqueueSignal add to the common
@@ -576,12 +616,15 @@ type enqueueOpts struct {
 	// ref names the open workflow_ref a signal targets; uuid.Nil targets
 	// the newest open one of its kind.
 	ref uuid.UUID
+	// definition is the workflow definition an interpreter start runs; nil
+	// for every other kind.
+	definition *uuid.UUID
 	// cause writes the row's workflow_cause row in tx (D-3-29).
 	cause bool
 }
 
 // enqueue is EnqueueAtVersion, EnqueueStart and EnqueueSignal; lock locks
-// the record and returns its tenant and the row's target_seq. inserted is
+// the record and returns its tenant and version. inserted is
 // false when the dedupe key already named a row, whose id it returns.
 func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func() (uuid.UUID, int64, error)) (_ uuid.UUID, inserted bool, _ error) {
 	if e.Causation.Depth > config.CascadeDepthLimit {
@@ -600,7 +643,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 		return uuid.Nil, false, fmt.Errorf("outbox: dedupe lookup: %w", err)
 	}
 
-	tenant, seq, err := lock()
+	tenant, version, err := lock()
 	if err != nil {
 		return uuid.Nil, false, err
 	}
@@ -613,21 +656,15 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 	}
 	var (
 		targetKey string
+		seq       int64 // a start's is 0
 		ref       = id
 	)
 	switch t := e.Target.(type) {
 	case TargetStart:
 		targetKey = t.Kind + ":" + id.String()
 	case TargetSignal:
-		sql, args := openRefSQL, []any{tenant, e.RecordID, t.Kind}
-		if o.ref != uuid.Nil {
-			sql, args = namedRefSQL, []any{tenant, o.ref, e.RecordID, t.Kind}
-		}
-		switch err := tx.QueryRow(ctx, sql, args...).Scan(&ref); {
-		case errors.Is(err, pgx.ErrNoRows):
-			return uuid.Nil, false, ErrNoOpenWorkflow
-		case err != nil:
-			return uuid.Nil, false, fmt.Errorf("outbox: find open workflow: %w", err)
+		if ref, seq, err = takeSignalSeq(ctx, tx, tenant, o.ref, e.RecordID, t.Kind, version); err != nil {
+			return uuid.Nil, false, err
 		}
 		targetKey = t.Kind + ":" + ref.String()
 	}
@@ -646,7 +683,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 	}
 
 	if t, ok := e.Target.(TargetStart); ok {
-		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind); err != nil {
+		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition); err != nil {
 			return uuid.Nil, false, fmt.Errorf("outbox: insert workflow_ref: %w", err)
 		}
 	}

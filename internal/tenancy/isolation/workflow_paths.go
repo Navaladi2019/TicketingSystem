@@ -18,6 +18,8 @@ const (
 	SharedSignal         = "0d000000-0000-4000-8000-0000000009d6"
 	// refA1 is tenant A's seeded workflow_ref (outbox row a1).
 	refA1 = "0a000000-0000-4000-8000-0000000001a1"
+	// refB1 is tenant B's seeded workflow_ref (outbox row b1).
+	refB1 = "0b000000-0000-4000-8000-0000000001b1"
 	// entityTypeA1 is tenant A's seeded ticket type.
 	entityTypeA1 = "0a000000-0000-4000-8000-0000000006a1"
 )
@@ -89,6 +91,32 @@ func workflowPaths() []Path {
 			"SELECT tenant_id FROM workflow_ref WHERE record_changed_signal_id = $1", SharedSignal),
 		sql("workflow_ref: clear tenant B's waiting state", "nava_worker", Denied,
 			"UPDATE workflow_ref SET record_changed_signal_id = NULL WHERE tenant_id = $1", TenantB),
+		// TICK-1345 (CI-17): the signal counter, which both producer roles move.
+		sql("workflow_ref: move tenant B's signal numbers", "nava_app", Denied,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: move tenant B's signal numbers as the worker", "nava_worker", Denied,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: take a number on tenant B's run by its id", "nava_app", OwnRowsOnly,
+			"UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE outbox_id = $1 AND closed_at IS NULL RETURNING tenant_id", refB1),
+
+		// TICK-1589 (ADR-021): a run's saved position, which the worker alone
+		// writes, and the outbox columns it reads a taken signal's number from.
+		sql("workflow_ref: read tenant B's position by its id", "nava_worker", OwnRowsOnly,
+			`SELECT tenant_id, step_id, cause, wait_until, definition_version_id, definition_id, walk_step_id, walk_scheduled_at,
+				walk_attempt, signal_taken_seq, position_tracked FROM workflow_ref WHERE outbox_id = $1`, refB1),
+		sql("workflow_ref: read tenant B's position by its id as the API", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id, step_id, signal_taken_seq FROM workflow_ref WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: move tenant B's position", "nava_worker", Denied,
+			`UPDATE workflow_ref SET step_id = $2, cause = $2, wait_until = now(), definition_version_id = $2, definition_id = $2,
+				walk_step_id = $2, walk_scheduled_at = now(), walk_attempt = 1 WHERE tenant_id = $1`, TenantB, NewID),
+		sql("workflow_ref: mark tenant B's signals taken by the run's id", "nava_worker", Denied,
+			"UPDATE workflow_ref SET signal_taken_seq = 1000 WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: move a position as the API", "nava_app", Denied,
+			"UPDATE workflow_ref SET step_id = $2 WHERE outbox_id = $1", refA1, NewID),
+		sql("workflow_ref: mark a run of before as tracked", "nava_worker", Denied,
+			"UPDATE workflow_ref SET position_tracked = true WHERE outbox_id = $1", refA1),
+		sql("outbox: read the number of tenant B's signal by its run", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id, target_seq FROM outbox WHERE target_key = 'r-b1'"),
 
 		// The composite foreign key holds the tenant: tenant A cannot claim a
 		// start of tenant B's definition on its own record.

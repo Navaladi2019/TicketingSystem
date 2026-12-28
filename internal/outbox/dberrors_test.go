@@ -88,6 +88,9 @@ func TestEnqueueDatabaseErrors(t *testing.T) {
 		{"open workflow", signalEntry(), map[string][]scanFunc{
 			dedupeLookupSQL: {noRows}, lockRecordSQL: {locked(tenant, 1)}, openRefSQL: {fail(boom)},
 		}, nil, "outbox: find open workflow: ", 0},
+		{"signal number", signalEntry(), map[string][]scanFunc{
+			dedupeLookupSQL: {noRows}, lockRecordSQL: {locked(tenant, 1)}, openRefSQL: {ids(existing)}, signalSeqSQL: {fail(boom)},
+		}, nil, "outbox: take signal number: ", 0},
 		{"insert", validEntry(), map[string][]scanFunc{
 			dedupeLookupSQL: {noRows}, lockRecordSQL: {locked(tenant, 1)}, insertSQL: {fail(boom)},
 		}, nil, "outbox: insert: ", 0},

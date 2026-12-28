@@ -1,0 +1,47 @@
+1. first walk S->S; suspended; scheduled again (90,1) saves; then late (10,1). want: refused
+   real   |   late   
+----------+----------
+ accepted | accepted
+(1 row)
+
+2. first walk S->S saves (10,2); continue-as-new walk S->S saves (50,1); then late (10,1). want: refused
+  real1   |  real2   |   late   
+----------+----------+----------
+ accepted | accepted | accepted
+(1 row)
+
+3. as 1, but the next walk S->T saves before the late one. want: refused
+  real1   |  real2   |  late   
+----------+----------+---------
+ accepted | accepted | refused
+(1 row)
+
+4. control: walk with from, P->Q->Q; suspended; again (90,1); late (10,1). want: refused
+  real1   |  real2   |  late   
+----------+----------+---------
+ accepted | accepted | refused
+(1 row)
+
+5. control: walk C->Q saves (10,2); continue-as-new Q->Q (50,1); late (10,1) of C. want: refused
+  real1   |  real2   |  late   
+----------+----------+---------
+ accepted | accepted | refused
+(1 row)
+
+6. control: same schedule, S->S (10,2), late (10,1) = case 11 of the check. want: refused
+   real   |  late   
+----------+---------
+ accepted | refused
+(1 row)
+
+rows afterwards
+ id | closed_at | step_id | walk_step_id | walk_scheduled_at | walk_attempt 
+----+-----------+---------+--------------+-------------------+--------------
+  1 |           | S       | S            |                10 |            1
+  2 |           | S       | S            |                10 |            1
+  3 |           | T       | T            |                95 |            1
+  4 |           | Q       | Q            |                90 |            1
+  5 |           | Q       | Q            |                50 |            1
+  6 |           | S       | S            |                10 |            2
+(6 rows)
+
