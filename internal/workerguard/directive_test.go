@@ -23,6 +23,7 @@ func validDirectives() map[Kind]Directive {
 		KindTimer:        {Step: uuid.New(), Kind: KindTimer, WaitSeconds: 3600, Next: ref()},
 		KindWaitSignal:   {Step: uuid.New(), Kind: KindWaitSignal, WaitSeconds: MaxWaitSeconds, Signal: ref(), Next: ref(), OnTimeout: ref()},
 		KindUpdateRecord: {Step: uuid.New(), Kind: KindUpdateRecord, Next: ref()},
+		KindApply:        {Step: uuid.New(), Kind: KindApply},
 		KindEnd:          {Step: uuid.New(), Kind: KindEnd},
 	}
 }
@@ -37,8 +38,8 @@ func TestDirectiveEachKindPasses(t *testing.T) {
 		}
 	}
 	// The table has a row for every Kind constant and no other.
-	if len(directiveRules) != 4 {
-		t.Errorf("directiveRules has %d rows, want the 4 Kind constants", len(directiveRules))
+	if len(directiveRules) != 5 {
+		t.Errorf("directiveRules has %d rows, want the 5 Kind constants", len(directiveRules))
 	}
 	if !resultOK(&Directive{Step: uuid.New(), Kind: KindTimer, WaitSeconds: 1, Next: ref()}, true) {
 		t.Error("timer with the minimum wait was refused")
@@ -115,6 +116,10 @@ func TestDirectiveGoValueNegatives(t *testing.T) {
 		"nil next":                    {Step: step, Kind: KindUpdateRecord, Next: &nilID},
 		"update_record with a wait":   {Step: step, Kind: KindUpdateRecord, WaitSeconds: 60, Next: next},
 		"update_record without next":  {Step: step, Kind: KindUpdateRecord},
+		"apply with a next":           {Step: step, Kind: KindApply, Next: next},
+		"apply with a wait":           {Step: step, Kind: KindApply, WaitSeconds: 60},
+		"apply with a signal":         {Step: step, Kind: KindApply, Signal: sig},
+		"apply with a timeout step":   {Step: step, Kind: KindApply, OnTimeout: onTO},
 		"end with a wait":             {Step: step, Kind: KindEnd, WaitSeconds: 60},
 		"end with a next":             {Step: step, Kind: KindEnd, Next: next},
 		"wait_signal without signal":  {Step: step, Kind: KindWaitSignal, WaitSeconds: 60, Next: next, OnTimeout: onTO},

@@ -43,6 +43,11 @@ func (w noWrites) Write(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.U
 	return nil
 }
 
+func (w noWrites) Apply(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, string, map[string]any) (workerguard.Exit, error) {
+	w.t.Error("RecordWriter.Apply called on a refused step")
+	return workerguard.ExitNext, nil
+}
+
 // fixtureVersion parses fixture-v1 into a fresh Version the test may mutate.
 func fixtureVersion(t *testing.T) (*interp.Version, fixture) {
 	t.Helper()
@@ -257,7 +262,7 @@ func TestApplyStepRefusals(t *testing.T) {
 				tc.mutate(t, v)
 			}
 			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
-			err := a.ApplyStep(tenantCtx(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: tc.step(t, f)})
+			_, err := a.ApplyStep(tenantCtx(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: tc.step(t, f)})
 			wantRejected(t, err, tc.want)
 		})
 	}
@@ -265,7 +270,7 @@ func TestApplyStepRefusals(t *testing.T) {
 	t.Run("no verified tenant", func(t *testing.T) {
 		v, f := fixtureVersion(t)
 		a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v: v}, Records: staticRecords{}, Writer: noWrites{t}}
-		err := a.ApplyStep(context.Background(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "mark_approved")})
+		_, err := a.ApplyStep(context.Background(), interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Step: f.id(t, "mark_approved")})
 		wantNoTenant(t, err)
 	})
 }

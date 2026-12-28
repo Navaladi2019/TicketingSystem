@@ -10,9 +10,14 @@
 //   - NextStep loads the definition version and the record for the tenant of
 //     the nava-tenant header, resolves condition and branch steps, and returns
 //     the first step that needs the workflow (timer, wait_signal,
-//     update_record, end) as a Directive;
+//     update_record, apply, end) as a Directive;
 //   - ApplyStep performs an update_record step through RecordWriter, with the
-//     idempotency key wf:<workflow id>:<step id> (D-3-13).
+//     idempotency key wf:<workflow id>:<step id> (D-3-13). For apply, an
+//     update_record step with on_rejected, it also answers where the run goes
+//     on (ApplyResult).
+//
+// What a step type does is in its own package below internal/workflow/steptype;
+// this package finds it through steptype/registry (ADR-024 D13).
 //
 // Only NextStep builds a Directive, and every Directive value comes from the
 // published definition and its step-id map, never from a record field.
@@ -78,6 +83,15 @@ type StepRef struct {
 	FromExit            *uuid.UUID `json:"from_exit,omitempty"`
 }
 
+// ApplyResult is where a run goes on after an apply Directive (ADR-024 D14):
+// the next step, and the way out that leads there (workerguard.ExitID). It holds
+// UUIDs only, so the worker guard records it. For an update_record Directive
+// ApplyStep returns none, and the run follows the Directive's Next.
+type ApplyResult struct {
+	Next uuid.UUID `json:"next"`
+	Exit uuid.UUID `json:"exit"`
+}
+
 // RecordChangedSignal is the wait_signal name a run waits on to hear about a
 // change to its record. While NextStep has the run waiting on it, the run's
 // workflow_ref.record_changed_signal_id is that signal's id, and the records
@@ -117,8 +131,15 @@ type RecordReader interface {
 // ErrValidation, ErrIllegalTransition, ErrForbidden or ErrLoopLimit; a missing
 // record wraps ErrNotFound; a run that is closed when the write would happen
 // wraps ErrRunClosed.
+//
+// Apply is Write for a step with on_rejected (ADR-024 D14). It returns the way
+// out the run takes: ExitNext if the change was saved, ExitOnRejected if the
+// record's own rules refused it. The way out is stored with the key, so a second
+// call with the same key returns it and evaluates nothing, whatever became of
+// the record since. Every other refusal is an error, as from Write.
 type RecordWriter interface {
 	Write(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) error
+	Apply(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error)
 }
 
 // Port errors. Adapters wrap them; the activities map each to a fixed

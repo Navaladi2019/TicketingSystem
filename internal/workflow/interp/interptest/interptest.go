@@ -32,6 +32,7 @@ import (
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/activity"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
@@ -154,10 +155,12 @@ type Call struct {
 // and applies an effect once per key: the first call creates
 // Root/writes/applied/<sha256(key)>.json exclusively, which is atomic across
 // processes. Fail, when set, is returned instead of applying (after the call
-// is recorded).
+// is recorded). Refuse makes Apply refuse every change: nothing is applied and the
+// way out is on_rejected.
 type FileWriter struct {
-	Root string
-	Fail error
+	Root   string
+	Fail   error
+	Refuse bool
 
 	mu sync.Mutex
 }
@@ -171,11 +174,26 @@ func appliedName(key string) string {
 
 // Write implements interp.RecordWriter.
 func (w *FileWriter) Write(ctx context.Context, tenant, record, step, _ uuid.UUID, key string, set map[string]any) error {
+	return w.write(ctx, tenant, record, step, key, set, w.Fail == nil)
+}
+
+// Apply implements interp.RecordWriter.
+func (w *FileWriter) Apply(ctx context.Context, tenant, record, step, _ uuid.UUID, key string, set map[string]any) (workerguard.Exit, error) {
+	if err := w.write(ctx, tenant, record, step, key, set, w.Fail == nil && !w.Refuse); err != nil {
+		return "", err
+	}
+	if w.Refuse {
+		return workerguard.ExitOnRejected, nil
+	}
+	return workerguard.ExitNext, nil
+}
+
+func (w *FileWriter) write(ctx context.Context, tenant, record, step uuid.UUID, key string, set map[string]any, apply bool) error {
 	c := Call{Key: key, Tenant: tenant, Record: record, Step: step, Set: set}
 	if activity.IsActivity(ctx) {
 		c.Attempt = activity.GetInfo(ctx).Attempt
 	}
-	if w.Fail == nil {
+	if apply {
 		applied, err := w.apply(key)
 		if err != nil {
 			return err

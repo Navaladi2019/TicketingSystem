@@ -97,6 +97,8 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 //     WaitSeconds timeout; on the signal NextStep for Next with Signal set, on
 //     the timeout NextStep for OnTimeout;
 //   - update_record: ApplyStep, then NextStep for Next;
+//   - apply: ApplyStep, then NextStep for the step it answers, with the way out
+//     it answers as FromExit;
 //   - end: CloseWorkflowRef, then return.
 //
 // A run that fails or is cancelled closes its workflow_ref row too, with the
@@ -198,7 +200,8 @@ func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) erro
 			return r.continueAsNew(ctx, d.Step, ref.Cause)
 		}
 		// What the next NextStep says about the step just returned
-		// (TICK-1589). waitSignal sets Taken, and FromExit on a timeout.
+		// (TICK-1589). waitSignal sets Taken, and FromExit on a timeout;
+		// apply sets FromExit to what ApplyStep answered.
 		from, exit := d.Step, workerguard.ExitID(workerguard.ExitNext)
 		ref.Signal, ref.Taken, ref.From, ref.FromExit = nil, nil, &from, &exit
 		var (
@@ -216,6 +219,13 @@ func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) erro
 			apply := StepRef{DefinitionVersionID: ref.DefinitionVersionID, RecordID: ref.RecordID, Step: d.Step, Cause: ref.Cause}
 			if err = executeStep(ctx, ApplyStepActivity, apply, nil); err == nil {
 				next, err = follow(d.Next)
+			}
+		case workerguard.KindApply:
+			apply := StepRef{DefinitionVersionID: ref.DefinitionVersionID, RecordID: ref.RecordID, Step: d.Step, Cause: ref.Cause}
+			var res ApplyResult
+			if err = executeStep(ctx, ApplyStepActivity, apply, &res); err == nil {
+				ref.FromExit = &res.Exit
+				next, err = follow(&res.Next)
 			}
 		case workerguard.KindEnd:
 			at.closing = true

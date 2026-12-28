@@ -173,12 +173,16 @@
           "maxProperties": 100,
           "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,63}$" }
         },
-        "next": { "$ref": "#/$defs/edge" }
+        "next": { "$ref": "#/$defs/edge" },
+        "on_rejected": { "$ref": "#/$defs/edge" }
       },
       "additionalProperties": false
     },
     "end_step": {
-      "properties": { "key": true, "type": true },
+      "properties": {
+        "key": true, "type": true,
+        "result": { "$ref": "#/$defs/key" }
+      },
       "additionalProperties": false
     }
   }
