@@ -144,7 +144,7 @@ The runbook's steps 0 to 9, as corrected by erratum E1 (TICK-1869). Step 0 belon
 |---|---|---|
 | The drift check on a schedule | Before the first production customer | Solution Architect |
 | A second copy of `nava-directory` (R4: setup stops while it is down) | A second outage in a quarter | Technical Lead |
-| Integration accounts that operators register (R1) | TICK-1835, its own design | Security & Multi-Tenancy Reviewer |
+| ~~Integration accounts that operators register (R1)~~ **Removed before S95** by [PLAN-007-A3](plan-adr-007-a3.md) (TICK-1898). `nava-directory` never gets the two integration calls or the alert `IntegrationAccountBound` | — | Technical Lead |
 
 **No isolation work is cut:** A1-2 is in 02, A1-5 in 04, A1-9 in 06.
 
