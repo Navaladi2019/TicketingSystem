@@ -7,6 +7,7 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2026-12-28: PLAN-024-A1 follows ADR-024-E3: TICK-1843 carries the rule for a repeated step in one PR](decisions/2026-12-28-plan-024-a1-follows-adr-024-e3.md)
+- [2026-12-28: PLAN-007-A3: ADR-007-A3 (staff create no ticket sign-in) lands as two standalone PRs after S85; S20 and S91 go before S40](decisions/2026-12-28-plan-007-a3-adr-007-a3.md)
 - [2026-12-27: Workflows, AI, S85 and the connectors come first; everything else waits](decisions/2026-12-27-workflows-ai-connectors-first.md)
 - [2026-12-27: The workflow builder goes first, ahead of AI and connectors](decisions/2026-12-27-workflow-builder-first.md)
 - [2026-12-27: PLAN-024-A1: ADR-024-A1 (a workflow step calls an app) lands as S116 and S117, after S94 and S88](decisions/2026-12-27-plan-024-a1-adr-024-a1.md)
