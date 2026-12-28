@@ -9,6 +9,7 @@
 #   sh scripts/acceptance/s85.sh loop FILE   read them, and replace a third, until FILE exists
 #   sh scripts/acceptance/s85.sh renew       replace each one once
 #   sh scripts/acceptance/s85.sh attack      delete every wrap, as a stolen nava_rekey login can
+#   sh scripts/acceptance/s85.sh swap        put garbage in place of every wrap, as it can too
 #   sh scripts/acceptance/s85.sh clean       remove what a killed run left
 # The single commands are for a person who follows docs/operator/secret-keys.md by
 # hand. The full run takes its rotation and restore commands from that page: each
@@ -40,6 +41,7 @@ chmod 700 "$tmp"
 : >"$tmp/body"
 bad=0
 mine=0 # 1 once this run owns the login and the tunnel
+dotenv=0 # 1 once this run lets the runbook write .env
 loop_pid=
 where=setup
 
@@ -97,15 +99,34 @@ open_tunnel() {
 		--entrypoint /usr/local/bin/temporal-server "nava/temporal-server:${NAVA_IMAGE_TAG:-dev}" proxy -listen :5432 -to "$PG_SERVER:5432" >/dev/null
 	docker network connect "${PROJECT}_internal" "$TUNNEL"
 }
+# save_dotenv, restore_dotenv: the runbook writes the new password to .env. A person's
+# own file comes back when the run ends.
+save_dotenv() {
+	if [ -f .env ]; then cp -p .env "$tmp/dotenv"; fi
+	was=${NAVA_REKEY_DB_PASSWORD:-}
+	dotenv=1
+}
+restore_dotenv() {
+	[ "$dotenv" = 1 ] || return 0
+	rm -f .env .env.new
+	if [ -f "$tmp/dotenv" ]; then cp -p "$tmp/dotenv" .env; fi
+	dotenv=0
+	unset NAVA_REKEY_DB_PASSWORD
+	[ -z "$was" ] || export NAVA_REKEY_DB_PASSWORD="$was"
+	dc run --rm --no-deps -T db-roles >/dev/null 2>&1
+}
 finish() {
 	st=$?
 	trap - EXIT
 	set +e
 	if [ -n "$loop_pid" ]; then : >"$tmp/stop"; wait "$loop_pid"; fi
 	if [ "$mine" = 1 ]; then
-		drop_reader || { echo "s85: the login $READER may still exist: run s85.sh clean" >&2; st=1; }
+		drop_reader
+		# Not drop_reader's exit code: it is 0 also when PostgreSQL doesn't answer.
+		[ "$(reader_left)" = "0|0|0|0" ] || { echo "s85: the login $READER may still exist: run s85.sh clean" >&2; st=1; }
 		docker rm -f "$TUNNEL" >/dev/null 2>&1
 	fi
+	restore_dotenv || { echo "s85: could not set the password of nava_rekey back: run docker compose run --rm --no-deps db-roles" >&2; st=1; }
 	rm -rf "$tmp"
 	[ "$st" = 0 ] || echo "s85: FAIL in: $where" >&2
 	exit "$st"
@@ -141,6 +162,18 @@ attack() {
 	dc exec -T -e PGPASSWORD="${NAVA_REKEY_DB_PASSWORD:-dev-only-rekey}" postgres \
 		psql -X -h 127.0.0.1 -U nava_rekey -d nava -v ON_ERROR_STOP=1 -c 'DELETE FROM tenant_secret_key'
 }
+# swap: the same login puts garbage in place of every wrap, under the same key ids.
+swap() {
+	dc exec -T -e PGPASSWORD="${NAVA_REKEY_DB_PASSWORD:-dev-only-rekey}" postgres \
+		psql -X -h 127.0.0.1 -U nava_rekey -d nava -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SELECT string_agg(format('(%L, %L, %L, %s, decode(repeat(''5a'', %s), ''hex''))', tenant_id, secret_id, kek_id, secret_version, octet_length(wrapped_dek)), ', ') AS garbage
+FROM tenant_secret_key \gset
+DELETE FROM tenant_secret_key;
+INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) VALUES :garbage;
+COMMIT;
+SQL
+}
 
 case $mode in
 prepare) start; prepare; exit 0 ;;
@@ -148,9 +181,10 @@ open) start; seed open -locked "${2:-0}"; exit 0 ;;
 loop) [ -n "${2:-}" ] || die "loop needs the file that ends it"; start; seed loop -stop "$2"; exit 0 ;;
 renew) start; seed renew; exit 0 ;;
 attack) attack; exit 0 ;;
+swap) swap; exit 0 ;;
 clean) mine=1; drop_reader; docker rm -f "$TUNNEL" >/dev/null 2>&1 || true; exit 0 ;;
 all) ;;
-*) die "usage: s85.sh [prepare|open [N]|loop FILE|renew|attack|clean]" ;;
+*) die "usage: s85.sh [prepare|open [N]|loop FILE|renew|attack|swap|clean]" ;;
 esac
 
 # --- the full run ---------------------------------------------------------------
@@ -212,6 +246,9 @@ rotate() {
 	runbook functions
 	runbook step0
 	runbook step1
+	# On Windows the mode means nothing.
+	[ "$(uname -s)" != Linux ] || eq "$PAIR, step 1: only the operator can open the new files" \
+		"$(stat -c %a "$KEYS/new" "$KEYS/new/$PAIR-private.pem" "$OFFLINE_1/$PAIR-${NEW##*:}-private.pem" "$OFFLINE_2/$PAIR-${NEW##*:}-private.pem" | tr '\n' ' ')" "700 600 600 600 "
 	eq "$PAIR: the offline copies" "$(cat "$OFFLINE_1"/*"${NEW##*:}"* | cksum)" "$(cat "$OFFLINE_2"/*"${NEW##*:}"* | cksum)"
 	runbook step2
 	eq "$PAIR, step 2: keys in the private file" "$(kek "$KEYS/$PAIR-private.pem" | tr '\n' ' ')" "$OLD $NEW "
@@ -288,8 +325,10 @@ eq "step 2: nothing was written" "$(adapter_rows)" "$rows"
 eq "step 2: A's connector is as it was" "$(call "$ADMIN" GET /api/v1/adapters) $(hook)" "200 [true,1,1]"
 
 # The runbook's settings, for this run.
-umask 077
-OFFLINE_1=$tmp/holder-1 OFFLINE_2=$tmp/holder-2 HOLDER_1='Kit Holder One' HOLDER_2='Kit Holder Two' LOG=$tmp/nava-secrets.log
+umask 022 # as in a new shell: the runbook's commands must protect the files themselves
+# Docker on Windows can't mount Git Bash's /tmp by that name.
+holders=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")
+OFFLINE_1=$holders/holder-1 OFFLINE_2=$holders/holder-2 HOLDER_1='Kit Holder One' HOLDER_2='Kit Holder Two' LOG=$tmp/nava-secrets.log
 mkdir "$OFFLINE_1" "$OFFLINE_2" "$tmp/old-keys"
 cp "$KEYS"/*.pem "$tmp/old-keys/"
 
@@ -350,35 +389,101 @@ grep -E '^ *--- |^(ok|FAIL)' "$tmp/out" || true
 eq "step 5: passes on this stack, and refuses each wrong one, exit code" "$code" 0
 eq "step 5: one of the wrong ones gives nava-core a private key" "$(grep -c -- '--- PASS: .*refused:_the_file_on_nava-core' "$tmp/out" | sed 's/^[1-9][0-9]*$/yes/')" yes
 
-step "extra: a stolen nava_rekey login deletes every wrap; the runbook restores them"
+# last_run <text>: whether the last nava-secrets run printed it.
+last_run() { printf '%s\n' "$out" | grep -qF "$1" && echo yes || echo no; }
+status() { secrets nava-secrets status --expect "$(kek "$KEYS/$PAIR-public.pem")" --expect "$OTHER"; }
+# old_backup <name>: restores wraps from before.sql, which is older than both rotations.
+# 8 secrets haven't changed since; the loop replaced the other 4.
+old_backup() {
+	PAIR=inbound
+	runbook functions
+	BACKUP=$tmp/before.sql
+	runbook wraps-load
+	runbook wraps-copy
+	runbook_code wraps-status
+	eq "$1: status finds the old keys, exit code" "$code" 4
+	unexpected=$(printf '%s\n' "$out" | sed -n 's/.*"kek_id":"\([^"]*\)".*"expected":false.*/\1/p' | sort -u)
+	eq "$1: keys of a wrap that shouldn't be there" "$(printf '%s\n' "$unexpected" | sed 's/:.*//' | tr '\n' ' ')" "inbound outbound "
+	for old in $unexpected; do
+		PAIR=${old%%:*}
+		runbook functions
+		OLD=$old
+		runbook_code old-rekey
+		eq "$1, $PAIR: rekey with the old key from an offline copy adds 4 wraps" "$(last_run '"changed":4')" yes
+		eq "$1, $PAIR: and skips the 2 secrets without a wrap, exit code" "$code $(last_run '"skipped":2')" "$2"
+		runbook old-drop
+		eq "$1, $PAIR: drop deletes the 4 old wraps" "$(last_run '"changed":4')" yes
+		eq "$1, $PAIR: every wrap is under the key in use" "$(kek_ids "$PAIR")" "$NEW"
+	done
+	runbook_code old-status
+	eq "$1: only the 4 replaced secrets are left, exit code" "$code $(last_run '"finding":"no_wrap","count":4') $(last_run '"finding":"no_expected_wrap","count":0') $(last_run '"finding":"unexpected_key","count":0')" "4 yes yes yes"
+	expect "$1: the 8 others open" 0 seed open -locked 4
+}
+
+step "extra 1: a stolen nava_rekey login deletes every wrap, and the backup is older than the rotations"
+PAIR=inbound
+runbook functions
+entries=$(audit_secrets)
+attack
+eq "extra 1: the deletion left no audit entry" "$(audit_secrets)" "$entries"
+expect "extra 1: no secret opens" 0 seed open -locked 12
+expect "extra 1: status finds it" 4 status
+stolen=${NAVA_REKEY_DB_PASSWORD:-dev-only-rekey}
+save_dotenv
+runbook wraps-password
+eq "extra 1: the new password is in .env, once" "$(grep -c '^NAVA_REKEY_DB_PASSWORD=.' .env)" 1
+# The next start, by someone whose shell doesn't have the new password. The start applies
+# the grants again, which know nothing of the kit's login: it goes, and comes back after.
+drop_reader
+(
+	unset NAVA_REKEY_DB_PASSWORD
+	dc up -d --wait --no-build >"$tmp/out" 2>&1
+) || { cat "$tmp/out"; die "docker compose up -d failed"; }
+make_reader
+code=0
+(NAVA_REKEY_DB_PASSWORD=$stolen && attack) >"$tmp/out" 2>&1 || code=$?
+eq "extra 1: after docker compose up -d in a new shell, the stolen password is refused" "$code $(grep -c 'password authentication failed' "$tmp/out")" "2 1"
+code=0
+(unset NAVA_REKEY_DB_PASSWORD && status) || code=$?
+eq "extra 1: and the new one works: status runs, exit code" "$code" 4
+old_backup "extra 1" "3 yes"
+
+step "extra 2: the login swaps every wrap for garbage, and the backup is older than the rotations"
+swap
+expect "extra 2: no secret opens" 0 seed open -locked 4 -corrupt 8
+old_backup "extra 2" "3 yes"
+seed renew
+expect "extra 2: after the customers entered theirs again, status" 0 status
+expect "extra 2: every secret opens" 0 seed open
+
+step "extra 3: every wrap is deleted, and the backup is recent"
 PAIR=inbound
 runbook functions
 BACKUP=$tmp/backup.sql
 db pg_dump -U pgadmin nava >"$BACKUP"
 "$tmp/seed" renew -tenants "$B" -keys "$KEYS" -kind inbound_hmac # 3 replaced after the backup
 seed put -count 1                                                 # 4 stored after it
-entries=$(audit_secrets)
 attack
-eq "extra: the deletion left no audit entry" "$(audit_secrets)" "$entries"
-expect "extra: no secret opens" 0 seed open -locked 16
-expect "extra: status finds it" 4 secrets nava-secrets status --expect "$(kek "$KEYS/inbound-public.pem")" --expect "$OTHER"
-stolen=${NAVA_REKEY_DB_PASSWORD:-dev-only-rekey}
-runbook wraps-password
-code=0
-(NAVA_REKEY_DB_PASSWORD=$stolen && attack) >/dev/null 2>&1 || code=$?
-eq "extra: the stolen password is refused" "$([ "$code" != 0 ] && echo yes || echo no)" yes
+expect "extra 3: no secret opens" 0 seed open -locked 16
 runbook wraps-load
 runbook wraps-copy
 runbook_code wraps-status
-eq "extra: status still finds the 7 secrets from after the backup, exit code" "$code" 4
-expect "extra: all others open again" 0 seed open -locked 7
+eq "extra 3: status still finds the 7 secrets from after the backup, exit code" "$code $(last_run '"finding":"no_wrap","count":7')" "4 yes"
+expect "extra 3: all others open again" 0 seed open -locked 7
 seed renew
 runbook_code wraps-status
-eq "extra: after the customers entered theirs again, status, exit code" "$code" 0
-expect "extra: every secret opens" 0 seed open
-unset NAVA_REKEY_DB_PASSWORD
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
-dc run --rm --no-deps -T db-roles >/dev/null 2>&1 || fail "extra: could not set the stack's password again"
+eq "extra 3: after the customers entered theirs again, status, exit code" "$code" 0
+expect "extra 3: every secret opens" 0 seed open
+
+step "extra 4: every wrap is swapped for garbage, and the backup is recent"
+db pg_dump -U pgadmin nava >"$BACKUP"
+swap
+expect "extra 4: status doesn't see it" 0 status
+expect "extra 4: but no secret opens" 0 seed open -corrupt 16
+runbook wraps-load
+runbook wraps-copy
+expect "extra 4: the same restore repairs it" 0 seed open
+restore_dotenv || fail "extra: could not set the stack's password back"
 
 step "last: the kit's login is gone"
 eq "last: login, policies, table rights, databases while the kit runs" "$(reader_left)" "1|2|2|0"

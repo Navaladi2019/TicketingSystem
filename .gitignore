@@ -3,6 +3,7 @@
 *.test
 *.out
 .env
+.env.new
 /deploy/compose/certs/
 # make dev-secret-keys (TICK-1668): private keys, never committed.
 /deploy/compose/secret-keys/

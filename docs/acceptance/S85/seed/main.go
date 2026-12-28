@@ -6,8 +6,9 @@
 //	seed put  -tenants A,B -count N       store N marker secrets per tenant and kind
 //	seed loop -tenants A,B -stop FILE     load and open them, and replace a third, until FILE exists
 //	seed renew -tenants A,B [-kind K]     replace each one once, as a customer who enters it again
-//	seed open -tenants A,B [-expect ok|unavailable] [-kind K] [-locked N]
-//	                                      load and open each one once; N of them can't be opened
+//	seed open -tenants A,B [-expect ok|unavailable] [-kind K] [-locked N] [-corrupt N]
+//	                                      load and open each one once; N of them have no
+//	                                      wrap, or a wrap that isn't one
 //	seed scan FILE...                     fail if a marker value is in a file
 //
 // S85_APP_DATABASE_URL connects as nava_app, for the writes, and
@@ -63,6 +64,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	expect := fs.String("expect", "ok", "ok or unavailable")
 	kind := fs.String("kind", "", "only secrets of this kind")
 	locked := fs.Int("locked", 0, "with -expect ok: exactly so many secrets have no wrap")
+	corrupt := fs.Int("corrupt", 0, "with -expect ok: exactly so many secrets have a damaged wrap")
 	if err := fs.Parse(args[1:]); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -91,7 +93,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		if *expect != "ok" && *expect != "unavailable" {
 			return fmt.Errorf("%w: -expect %q", errUsage, *expect)
 		}
-		return s.openAll(ctx, tenants, kinds, *expect == "ok", *locked, out)
+		return s.openAll(ctx, tenants, kinds, *expect == "ok", *locked, *corrupt, out)
 	}
 	app, err := connect(ctx, getenv("S85_APP_DATABASE_URL"))
 	if err != nil {

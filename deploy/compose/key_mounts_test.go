@@ -38,6 +38,8 @@ const (
 var (
 	privateFile = regexp.MustCompile(`^(inbound|outbound)-private`)
 	privatePEM  = regexp.MustCompile(`PRIVATE KEY-----`)
+	privateName = regexp.MustCompile(`(?i)\w*PRIVATE_KEY\w*`)
+	keyFolder   = regexp.MustCompile(`(?:^|/)` + path.Base(keyDir) + `(?:/(.*))?$`)
 	composeVar  = regexp.MustCompile(`\$\{\w+(?::?([-?+])([^}]*))?\}|\$\w+`)
 )
 
@@ -47,6 +49,7 @@ type composeDoc struct {
 	Services map[string]map[string]any `yaml:"services"`
 	Secrets  map[string]map[string]any `yaml:"secrets"`
 	Configs  map[string]map[string]any `yaml:"configs"`
+	Volumes  map[string]map[string]any `yaml:"volumes"`
 	Include  any                       `yaml:"include"`
 }
 
@@ -65,16 +68,23 @@ func parseComposeDoc(t *testing.T, name string, data []byte) composeDoc {
 func checkKeyMounts(root string, docs ...composeDoc) []error {
 	var errs []error
 	secrets, configs := map[string]map[string]any{}, map[string]map[string]any{}
+	devices := map[string][]string{}
 	for _, d := range docs {
 		maps.Copy(secrets, d.Secrets)
 		maps.Copy(configs, d.Configs)
+		for name, def := range d.Volumes {
+			opts, _ := def["driver_opts"].(map[string]any)
+			if device := text(opts["device"]); device != "" && device != "tmpfs" {
+				devices[name] = append(devices[name], device)
+			}
+		}
 		if d.Include != nil {
 			errs = append(errs, fmt.Errorf("include: this check doesn't read included files"))
 		}
 	}
 	for _, d := range docs {
 		for _, name := range slices.Sorted(maps.Keys(d.Services)) {
-			for _, err := range checkService(root, name, d.Services[name], secrets, configs) {
+			for _, err := range checkService(root, name, d.Services[name], secrets, configs, devices) {
 				errs = append(errs, fmt.Errorf("%s %w", name, err))
 			}
 		}
@@ -82,7 +92,7 @@ func checkKeyMounts(root string, docs ...composeDoc) []error {
 	return errs
 }
 
-func checkService(root, name string, svc map[string]any, secrets, configs map[string]map[string]any) (errs []error) {
+func checkService(root, name string, svc map[string]any, secrets, configs map[string]map[string]any, devices map[string][]string) (errs []error) {
 	refuse := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 	allowed := privateKeyServices()[name]
 
@@ -95,6 +105,10 @@ func checkService(root, name string, svc map[string]any, secrets, configs map[st
 	for _, s := range scalars(svc) {
 		if privatePEM.MatchString(s) {
 			refuse("has a private key in its settings; it must be a mounted file")
+		}
+		// The value isn't in the file, so the name has to tell.
+		if v := privateName.FindString(s); v != "" {
+			refuse("names %s; a private key must be a mounted file", v)
 		}
 	}
 	for k, v := range environment(svc["environment"]) {
@@ -117,12 +131,21 @@ func checkService(root, name string, svc map[string]any, secrets, configs map[st
 			}
 		}
 		if holdsPrivateKeys(root, source) {
-			refuse("mounts %s, a folder that holds private keys", source)
+			refuse("mounts %s, a folder that holds or may hold private keys", source)
+		} else if m := keyFolder.FindStringSubmatch(path.Clean(filepath.ToSlash(source))); m != nil && !publicFile(m[1]) && (pairOfFile(m[1]) == "" || strings.Contains(m[1], "/")) {
+			refuse("mounts %s from the key folder; only the public keys, the pepper and a service's own private key may be mounted from there", source)
 		}
 	}
 	for _, m := range items(svc["volumes"]) {
 		source, target, bind := volume(m)
 		if !bind {
+			for _, device := range devices[source] {
+				if d := expand(device); d == "" {
+					refuse("mounts a path that only the environment names (%s)", device)
+				} else {
+					file(d, target)
+				}
+			}
 			continue
 		}
 		if source == "" {
@@ -140,7 +163,8 @@ func checkService(root, name string, svc map[string]any, secrets, configs map[st
 			def := defs[ref]
 			// A name alone is also the file's name in the container.
 			file(cmp.Or(expand(text(def["file"])), ref), cmp.Or(target, ref))
-			if privatePEM.MatchString(text(def["content"])) || pairOfFile(ref) != "" && def["environment"] != nil {
+			if privatePEM.MatchString(text(def["content"])) || privateName.MatchString(text(def["content"])+" "+text(def["environment"])) ||
+				pairOfFile(ref) != "" && def["environment"] != nil {
 				refuse("gets a private key as text through %s %s; it must be a mounted file", kind, ref)
 			}
 		}
@@ -148,12 +172,12 @@ func checkService(root, name string, svc map[string]any, secrets, configs map[st
 	return errs
 }
 
-// volume returns a mount's source and target, and false for one that isn't a
-// path on the host.
+// volume returns a mount's source and target, and false if the source is a
+// volume's name, or empty, and not a path on the host.
 func volume(m any) (source, target string, bind bool) {
 	if long, ok := m.(map[string]any); ok {
 		if text(long["type"]) != "bind" {
-			return "", "", false
+			return text(long["source"]), text(long["target"]), false
 		}
 		return expand(text(long["source"])), expand(text(long["target"])), true
 	}
@@ -189,10 +213,11 @@ func pairOfFile(p string) string {
 // contain one with private keys.
 func holdsPrivateKeys(root, source string) bool {
 	if strings.HasPrefix(source, "~") || path.IsAbs(source) {
-		source = strings.TrimSuffix(source, "/")
-		// Where the repository is on the host isn't known here, so only a path that
-		// names a file is accepted.
-		return path.Ext(source) == ""
+		// What is there on the host isn't known here, and a folder may have a dot in
+		// its name, so only the secret store's own file names are accepted. In the key
+		// folder, the caller tells.
+		base := path.Base(source)
+		return !publicFile(base) && pairOfFile(base) == "" && !keyFolder.MatchString(path.Clean(source))
 	}
 	p := path.Clean(source)
 	if p == "." || p == ".." || strings.HasPrefix(p, "../") || p == keyDir || strings.HasPrefix(keyDir, p+"/") {
@@ -207,6 +232,12 @@ func holdsPrivateKeys(root, source string) bool {
 		return nil // a path that doesn't exist holds nothing
 	})
 	return found
+}
+
+// publicFile reports whether name is a file of the key folder that isn't secret, or,
+// the pepper, is nava-core's.
+func publicFile(name string) bool {
+	return slices.Contains([]string{"inbound-public.pem", "outbound-public.pem", "fingerprint-pepper"}, name)
 }
 
 func text(v any) string {
@@ -235,12 +266,12 @@ func environment(v any) map[string]string {
 	return out
 }
 
-// scalars returns every text in v, however deep.
+// scalars returns every text in v, however deep, and every key.
 func scalars(v any) (out []string) {
 	switch v := v.(type) {
 	case map[string]any:
-		for _, e := range v {
-			out = append(out, scalars(e)...)
+		for k, e := range v {
+			out = append(append(out, k), scalars(e)...)
 		}
 	case []any:
 		for _, e := range v {
@@ -373,6 +404,28 @@ func TestPrivateKeyMountsFixtures(t *testing.T) {
 			[]string{service("nava-worker", "configs: [{source: k, target: /run/k}]") + `configs: {k: {content: "` + pem + `"}}`}},
 		"a service this check doesn't know": {"nava-new mounts the private key of the outbound pair",
 			[]string{service("nava-new", "volumes: [./k/outbound-private.pem:/run/k.pem:ro]")}},
+		"an absolute folder with a dot in its name": {"nava-core mounts /etc/nava/keys.d, a folder",
+			[]string{service("nava-core", "volumes: [/etc/nava/keys.d:/run/k:ro]")}},
+		"the folder of a new key, before it exists": {"nava-core mounts ./deploy/compose/secret-keys/new from the key folder",
+			[]string{service("nava-core", "volumes: [./deploy/compose/secret-keys/new:/run/k:ro]")}},
+		"a file with both keys": {"nava-core mounts ./deploy/compose/secret-keys/new/both.pem from the key folder",
+			[]string{service("nava-core", "volumes: [./deploy/compose/secret-keys/new/both.pem:/run/k.pem:ro]")}},
+		"a file with both keys on a service that may have one": {"nava-worker mounts ./deploy/compose/secret-keys/new/both.pem from the key folder",
+			[]string{service("nava-worker", "volumes: [./deploy/compose/secret-keys/new/both.pem:/run/k.pem:ro]")}},
+		"the folder through a named volume": {"nava-core mounts ./deploy/compose/secret-keys, a folder",
+			[]string{service("nava-core", "volumes: [keys:/run/k:ro]") + "volumes: {keys: {driver_opts: {type: none, o: bind, device: ./deploy/compose/secret-keys}}}"}},
+		"the folder through a named volume in the long form": {"nava-core mounts /srv/nava/deploy/compose/secret-keys from the key folder",
+			[]string{service("nava-core", "volumes: [{type: volume, source: keys, target: /run/k}]"), "volumes: {keys: {driver_opts: {type: none, o: bind, device: /srv/nava/deploy/compose/secret-keys}}}"}},
+		"a named volume that only the environment places": {"nava-core mounts a path that only the environment names",
+			[]string{service("nava-core", "volumes: [keys:/run/k:ro]") + "volumes: {keys: {driver_opts: {type: none, o: bind, device: '${KEYS:?}'}}}"}},
+		"a named volume that an overlay hides": {"nava-core mounts ./deploy/compose/secret-keys, a folder",
+			[]string{service("nava-core", "volumes: [keys:/run/k:ro]") + "volumes: {keys: {driver_opts: {device: ./deploy/compose/secret-keys}}}", "volumes: {keys: {}}"}},
+		"a key from a variable": {"nava-core names INBOUND_PRIVATE_KEY",
+			[]string{service("nava-core", "environment: {X: '${INBOUND_PRIVATE_KEY}'}")}},
+		"a key as a variable of that name": {"nava-worker names OUTBOUND_PRIVATE_KEY",
+			[]string{service("nava-worker", "environment: [OUTBOUND_PRIVATE_KEY]")}},
+		"a compose secret from a variable of that name": {"nava-worker gets a private key as text through secrets k",
+			[]string{service("nava-worker", "secrets: [k]") + "secrets: {k: {environment: OUTBOUND_PRIVATE_KEY}}"}},
 		"env_file":     {"nava-core uses env_file", []string{service("nava-core", "env_file: .env")}},
 		"extends":      {"nava-core uses extends", []string{service("nava-core", "extends: {service: nava-worker}")}},
 		"volumes_from": {"nava-core uses volumes_from", []string{service("nava-core", "volumes_from: [nava-worker]")}},
@@ -393,6 +446,8 @@ func TestPrivateKeyMountsFixtures(t *testing.T) {
 		"nava-secrets with either":   service("nava-secrets", "volumes: [./k/inbound-private.pem:/run/a.pem:ro, ./k/outbound-private.pem:/run/b.pem:ro]"),
 		"nava-core with public keys": service("nava-core", "volumes: [./deploy/compose/secret-keys/inbound-public.pem:/run/a.pem:ro]"),
 		"a named volume":             service("postgres", "volumes: [pgdata:/var/lib/postgresql/data]"),
+		"a tmpfs volume":             service("postgres", "volumes: [s:/run]") + "volumes: {s: {driver_opts: {type: tmpfs, device: tmpfs}}}",
+		"a private key by its path":  service("nava-inbound", "volumes: [/etc/nava/inbound-private.pem:/run/k.pem:ro]"),
 		"another folder":             service("temporal-server", "volumes: [./deploy/compose/temporal/config:/etc/temporal/config:ro]"),
 		"another secret":             service("nava-core", "secrets: [other]") + "secrets: {other: {file: ./other.txt}}",
 	} {

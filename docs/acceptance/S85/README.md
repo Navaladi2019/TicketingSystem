@@ -2,7 +2,7 @@
 
 Story TICK-1661 · task TICK-1668 (P23-06) · ADR-023, RFC-049 §4.
 
-**Result: PASS**, 68 checks on a fresh stack on 2026-12-28 (a developer machine). The run in GitHub Actions, with its transcript, is the `acceptance-s85` check on the pull request of TICK-1668.
+**Result: PASS**, 101 checks on a fresh stack on 2026-12-28 (a developer machine). The run in GitHub Actions, with its transcript, is the `acceptance-s85` check on the pull request of TICK-1668.
 
 ## What you can now do
 
@@ -29,7 +29,10 @@ The kit signs in as `admin@tenant-a.test`, `alice@tenant-a.test` (not an admin),
 | 3 | An operator follows the seven steps of `docs/operator/secret-keys.md` for the inbound pair while every secret is read ten times a second and one in three is replaced twice a second. Then the same for the outbound pair | `loop: … 0 failed`, at least 4 wraps added and 4 deleted per pair, `status` ends with 0, and after the first rotation the outbound pair has its old key |
 | 4 | A database dump from before the rotation opens with the old private keys and not with the new ones. The stored values are nowhere in the dump, the logs of all services, the command log or the audit exports of A and B | `12 opened`, then `0 opened, 12 refused`; `marker found in 0 of 5 forms` for each file. A file that does have a marker is found first |
 | 5 | The CI check refuses a private key on a service that may not have it, `nava-core` included | `--- PASS` for `TestPrivateKeyMounts` and each wrong case in `TestPrivateKeyMountsFixtures` |
-| extra | Someone with the login `nava_rekey` deletes every wrap. The runbook changes the login's password and restores the wraps from a backup. The 7 secrets stored or replaced after the backup need the customer | `9 opened`, `7 without a wrap`, and all after those are entered again |
+| extra 1 | Someone with the login `nava_rekey` deletes every wrap, and the only backup is older than both rotations. The runbook changes the login's password, restores the wraps and brings them under the keys in use with the old offline copies, for both pairs. The stolen password stays refused after `docker compose up -d` in a shell that doesn't know the new one | `password authentication failed`, 4 wraps added and 4 deleted per pair, `8 opened`, `4 without a wrap` (replaced after the backup) |
+| extra 2 | The login swaps every wrap for garbage. The same old backup repairs it | `8 with a damaged one`, then `8 opened` |
+| extra 3 | Every wrap is deleted, and the backup is recent. The 7 secrets stored or replaced after it need the customer | `9 opened`, `7 without a wrap`, and all after those are entered again |
+| extra 4 | Every wrap is swapped, and the backup is recent | `status` ends with 0 although no secret opens; after the restore all 16 do |
 | last | The kit's own database login is gone, also after a run that fails half-way | `0\|0\|0\|0`: logins, policies, table rights, databases |
 
 Step 3 runs the runbook itself: `s85.sh` takes each block after a `<!-- kit: … -->` comment from the page and runs it as written. If the page is wrong, the kit fails. It does step 7 at once instead of a day later, and takes the image that `fresh-stack.sh` built instead of building it again.
@@ -41,7 +44,7 @@ With a fresh stack up (`make dev-ca`, `sh scripts/acceptance/fresh-stack.sh`) an
 1. `sh scripts/acceptance/s85.sh prepare` stores 12 secrets.
 2. Optional, in a second terminal: `sh scripts/acceptance/s85.sh loop /tmp/stop` works on them until `/tmp/stop` exists. No other single command runs meanwhile.
 3. Follow [`docs/operator/secret-keys.md`](../../operator/secret-keys.md) for one pair, then the other. `sh scripts/acceptance/s85.sh open` shows that every secret opens.
-4. For deleted wraps: make a backup (`db pg_dump -U pgadmin nava >backup.sql` with the runbook's `db`), run `sh scripts/acceptance/s85.sh attack`, follow "Deleted wraps", then `open` again. Pass the password you set, `export NAVA_REKEY_DB_PASSWORD=…`, if you use `attack` twice.
+4. For deleted wraps: make a backup (`db pg_dump -U pgadmin nava >backup.sql` with the runbook's `db`), run `sh scripts/acceptance/s85.sh attack`, follow "Deleted or swapped wraps", then `open` again. `swap` instead of `attack` puts garbage in their place. A backup made before step 3 also takes you through "Wraps under an old key". The runbook writes the new password to `.env`, and the kit's commands read it there.
 
 ## The kit's program and login
 
@@ -65,4 +68,4 @@ Each `open` also asks for every secret as the other tenant, and every one is "no
 
 - Services that open secrets don't exist yet, so step 2 and 6 of a rotation have no service to recreate. The kit's program reads its key files again for each call instead.
 - The restore is tried with a `pg_dump`. For a copy of the whole server the runbook says how, but the kit doesn't do it.
-- The rotation changes the development keys in `deploy/compose/secret-keys/`.
+- The rotation changes the development keys in `deploy/compose/secret-keys/`. The kit puts your `.env` and the password of `nava_rekey` back when it ends.

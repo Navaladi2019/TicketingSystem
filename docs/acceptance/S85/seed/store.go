@@ -126,15 +126,17 @@ func (s *store) list(ctx context.Context, tenants []uuid.UUID, kinds []secret.Ki
 
 // read loads and opens one secret and checks that it is a marker of its owner.
 func (s *store) read(ctx context.Context, x stored) error {
-	opener, err := s.opener(x.kind) // before the load, so a wrap can't be newer than the key
-	if err != nil {
-		return err
-	}
 	var sealed []secret.Sealed
-	if err := tenancy.InTenantTx(ctx, s.reader, x.tenant, func(tx pgx.Tx) error {
+	if err := tenancy.InTenantTx(ctx, s.reader, x.tenant, func(tx pgx.Tx) (err error) {
 		sealed, err = secret.Load(ctx, tx, x.kind, x.id)
 		return err
 	}); err != nil {
+		return err
+	}
+	// After the load: a rotation puts the new key in the file before it makes a wrap
+	// under it, so this file has the key of every wrap just loaded.
+	opener, err := s.opener(x.kind)
+	if err != nil {
 		return err
 	}
 	v, err := opener.Open(ctx, sealed[0])
@@ -178,9 +180,10 @@ func (s *store) renewAll(ctx context.Context, tenants []uuid.UUID, kinds []secre
 }
 
 // openAll reads every secret once. With ok, all must open but the number locked, whose
-// wraps are gone: secret.Load doesn't find those. Else each must be refused because no
-// key here fits. It also asks for every secret as each other tenant.
-func (s *store) openAll(ctx context.Context, tenants []uuid.UUID, kinds []secret.Kind, ok bool, locked int, out io.Writer) error {
+// wraps are gone (secret.Load doesn't find those), and the number corrupt, whose wrap
+// isn't one. Else each must be refused because no key here fits. It also asks for every
+// secret as each other tenant.
+func (s *store) openAll(ctx context.Context, tenants []uuid.UUID, kinds []secret.Kind, ok bool, locked, corrupt int, out io.Writer) error {
 	all, err := s.list(ctx, tenants, kinds)
 	if err != nil {
 		return err
@@ -189,7 +192,7 @@ func (s *store) openAll(ctx context.Context, tenants []uuid.UUID, kinds []secret
 	if !ok {
 		refusals = len(all)
 	}
-	opened, refused, gone, crossed, bad := 0, 0, 0, 0, 0
+	opened, refused, gone, broken, crossed, bad := 0, 0, 0, 0, 0, 0
 	for _, x := range all {
 		switch err := s.read(ctx, x); {
 		case err == nil:
@@ -198,6 +201,8 @@ func (s *store) openAll(ctx context.Context, tenants []uuid.UUID, kinds []secret
 			refused++
 		case errors.Is(err, secret.ErrNotFound):
 			gone++
+		case errors.Is(err, open.ErrCorrupt):
+			broken++
 		default:
 			bad++
 			_, _ = fmt.Fprintf(out, "open: FAILED %s: %v\n", x, err)
@@ -213,9 +218,9 @@ func (s *store) openAll(ctx context.Context, tenants []uuid.UUID, kinds []secret
 			}
 		}
 	}
-	_, _ = fmt.Fprintf(out, "open: %d opened, %d refused because no key here fits (want %d), %d without a wrap (want %d); %d reads by another tenant, %d calls with another answer than expected\n",
-		opened, refused, refusals, gone, locked, crossed, bad)
-	if bad > 0 || refused != refusals || gone != locked {
+	_, _ = fmt.Fprintf(out, "open: %d opened, %d refused because no key here fits (want %d), %d without a wrap (want %d), %d with a damaged one (want %d); %d reads by another tenant, %d calls with another answer than expected\n",
+		opened, refused, refusals, gone, locked, broken, corrupt, crossed, bad)
+	if bad > 0 || refused != refusals || gone != locked || broken != corrupt {
 		return errors.New("not as expected")
 	}
 	return nil

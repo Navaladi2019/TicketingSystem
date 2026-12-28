@@ -3,6 +3,7 @@
 bin
 docs
 .env
+.env.new
 *.exe
 deploy/compose/certs
 deploy/compose/secret-keys
