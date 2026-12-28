@@ -1,3 +1,8 @@
+# cases.sh
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sh
 #!/bin/bash
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 s(){ role=$1; ten=$2; shift 2; psql -U postgres -d s -qAt -c "SET app.tenant_id='$ten'; SET ROLE $role;" -c "$1" 2>&1 | grep -v '^$' | head -1; }
@@ -46,3 +51,4 @@ new accepted staged; held nava_worker "SELECT 1 FROM agent_run WHERE id=$r FOR S
 echo "== F. the 30-day cap"
 check "run 29 days old, timeout 5 days: time left" "$(w "SELECT least(now()+interval '5 days', (now()-interval '29 days')+interval '30 days')-now()")" "1 day"
 [ $bad == 0 ] && echo "ALL OK" || echo FAILED
+~~~~

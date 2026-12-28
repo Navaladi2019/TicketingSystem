@@ -1,3 +1,8 @@
+# cases.sh
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sh
 #!/bin/bash
 # Runs inside the postgres:16.10 container, after schema.sql in a new database.
 q(){ psql -U postgres -d s -qAt -v ON_ERROR_STOP=1 -c "$1" 2>&1 | tail -1; }
@@ -60,3 +65,4 @@ for i in $(seq 60); do
 done
 check "rounds where both or neither won" $wrong 0; echo "     accepted $acc, timed out $tim"
 [ $bad == 0 ] && echo "ALL OK" || echo "FAILED"
+~~~~

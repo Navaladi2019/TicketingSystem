@@ -1,3 +1,8 @@
+# schema.sql
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 -- RFC-062 rev 2, simplified tables. Row security on. PostgreSQL 16.10.
 CREATE ROLE nava_app; CREATE ROLE nava_worker;
 CREATE FUNCTION t() RETURNS uuid STABLE LANGUAGE sql AS $$ SELECT NULLIF(current_setting('app.tenant_id',true),'')::uuid $$;
@@ -60,3 +65,4 @@ CREATE FUNCTION expire(r int) RETURNS text LANGUAGE plpgsql AS $$ DECLARE n int;
   PERFORM 1 FROM agent_run WHERE tenant_id=t() AND id=r AND closed_at IS NULL FOR SHARE; IF NOT FOUND THEN RETURN 'closed'; END IF;
   UPDATE ai_suggestion SET status='timed_out' WHERE tenant_id=t() AND run_id=r AND status='pending' AND expires_at<=now();
   GET DIAGNOSTICS n=ROW_COUNT; RETURN n; END $$;
+~~~~

@@ -1,3 +1,8 @@
+# review.sql
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 CREATE ROLE nava_app; CREATE ROLE nava_worker;
 CREATE TABLE workflow_ref(tenant_id uuid, id bigint, closed_at timestamptz, signal_seq bigint DEFAULT 0, PRIMARY KEY(tenant_id,id));
 CREATE TABLE agent_run(tenant_id uuid, id bigint, status text NOT NULL DEFAULT 'waiting', exit text, closed_at timestamptz, PRIMARY KEY(tenant_id,id),
@@ -65,3 +70,4 @@ UPDATE ai_suggestion SET status='rejected',decided_at=now() WHERE tenant_id=:z A
 UPDATE agent_run SET exit='next' WHERE tenant_id=:z AND id=500;
 \echo == N stop leaves exit empty
 UPDATE agent_run SET status='cancelled',closed_at=now() WHERE tenant_id=:z AND id=500 RETURNING status,exit;
+~~~~

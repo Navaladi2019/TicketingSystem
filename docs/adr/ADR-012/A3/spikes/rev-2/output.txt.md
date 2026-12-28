@@ -1,3 +1,8 @@
+# output.txt
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~text
 == A. 120 sequences: path and number of actions that ran
 sequences 120, wrong 0
 == B. one row per proposal
@@ -29,3 +34,4 @@ ok   action being written while the run is closed as failed: failed on_error 1
 == F. the 30-day cap
 ok   run 29 days old, timeout 5 days: time left: 1 day
 ALL OK
+~~~~

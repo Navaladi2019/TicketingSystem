@@ -1,3 +1,8 @@
+# output.txt
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~text
 == A. every sequence of up to 3 proposals, times how the step ends
 sequences tried: 120
 a proposal ran: false, one rejected: false | error | on_error | 1
@@ -34,3 +39,4 @@ ok   reject first: finish sees it: 200 on_rejected
 ok   rounds where both or neither won: 0
      accepted 16, timed out 44
 ALL OK
+~~~~

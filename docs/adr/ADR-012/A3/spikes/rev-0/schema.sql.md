@@ -1,3 +1,8 @@
+# schema.sql
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 -- Simplified tables: only what the way out needs. No RLS (E1/E6 tested it).
 CREATE TABLE workflow_ref(id int PRIMARY KEY, closed_at timestamptz, outcome text, signal_seq int NOT NULL DEFAULT 0);
 CREATE TABLE agent_run(id int PRIMARY KEY REFERENCES workflow_ref, status text NOT NULL DEFAULT 'running',
@@ -55,3 +60,4 @@ BEGIN
   UPDATE ai_suggestion SET status='timed_out' WHERE run_id=r AND status='pending' AND expires_at<=clock_timestamp();
   GET DIAGNOSTICS n=ROW_COUNT; RETURN n;
 END $$;
+~~~~

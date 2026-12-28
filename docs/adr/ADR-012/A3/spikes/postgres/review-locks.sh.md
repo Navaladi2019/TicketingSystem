@@ -1,3 +1,8 @@
+# review-locks.sh
+
+Archived spike file for ADR-012-A3 (TICK-1876). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sh
 p="psql -U postgres -d postgres -qAt"
 Z="tenant_id='00000000-0000-0000-0000-000000000000'"
 # expiry and accept overlap; the accept began just before expires_at
@@ -17,3 +22,4 @@ L="SELECT 1 FROM workflow_ref WHERE $Z AND id=$id FOR UPDATE;"
 $p >/tmp/a 2>&1 <<<"BEGIN; SELECT now(); SELECT pg_sleep(1.2); $L UPDATE ai_suggestion SET status='accepted' WHERE $Z AND id=$id AND status='pending' AND expires_at>now() RETURNING 'accepted'; COMMIT;" &
 sleep .8; $p >/tmp/b 2>&1 <<<"BEGIN; UPDATE ai_suggestion SET status='timed_out' WHERE $Z AND id=$id AND status='pending' AND expires_at<=now() RETURNING 'expired'; SELECT pg_sleep(.9); $L COMMIT;"; wait
 echo "expiry row first, accept 2nd: accept=[$(grep -oE 'accepted|deadlock detected' /tmp/a|tail -1)] expiry=[$(grep -oE 'expired|deadlock detected' /tmp/b|tail -1)]"; done
+~~~~
