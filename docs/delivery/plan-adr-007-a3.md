@@ -102,7 +102,7 @@ The customer confirms that nobody of ours kept a way in. **No customer goes live
    - **Published settings are read from the issuer the customer sent,** never from the one we stored.
    - **The client id always comes from the customer.** With Google, for example, the issuer and every address are the same for all customers, so only the client id tells them apart.
    - **A matching `issuer` proves nothing.** `tokenUrl`, `jwksUrl` and `userInfoUrl` matter most: each must be exactly what the customer's own issuer publishes.
-   - **An empty setting is compared too.** A missing `issuer` is always a finding.
+   - **An empty setting counts as a finding.** It may stay empty only if the customer's own system has no value for it either, and the record says so. A missing `issuer` is never accepted.
 5. **The customer confirms the ADR's other points:** every enabled host application and company connection is one it asked for, and, once S91 is installed, every app and live key was made by one of its administrators. All others are switched off or revoked.
 
 **The result**
