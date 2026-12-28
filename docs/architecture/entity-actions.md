@@ -30,6 +30,26 @@ flowchart TB
 **Running an action calls `Parse`, never `Check`.** A stored document must keep
 parsing for good, so a check added later goes into `Check`, never into `Parse`.
 
+## Publishing (TICK-1645)
+
+`GET` and `PUT /api/v1/entity-types/{key}/actions` read and publish the
+document, and `GET …/actions/versions/{n}` reads an old version. Only a tenant
+administrator may call them. Code: `internal/server/entityactions.go` and
+`internal/entityactions/actionstore`.
+
+- **The type's row is locked first, and the newest version is read after that,**
+  in a statement of its own. Read before the lock, two publishes at once would
+  both think they are the first. The lock is `FOR NO KEY UPDATE`, so records of
+  the type can be saved meanwhile.
+- **A trial run** (`?dry_run=true`) makes every check and gives the same answer,
+  and writes nothing.
+- **The warning `criterion_field_masked`** points to the `criteria` of an action
+  that reads a field which the access rules hide from someone.
+- **The report** lists the workflow versions with a step that uses an action
+  which the publish changes in any way, its title included, or removes. No step
+  can use an action until S82, so it is empty until then. `Store.Steps` is the
+  function that S82 fills in.
+
 ## Format
 
 ```json

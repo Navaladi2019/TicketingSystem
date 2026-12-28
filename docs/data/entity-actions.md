@@ -45,7 +45,7 @@ erDiagram
 
 - **`doc` is `json`, not `jsonb`.** `jsonb` would reorder keys and drop spaces, so the hash would no longer be of what was published.
 - **The primary key is the only index.** Reading the current version (`ORDER BY version DESC LIMIT 1` for one type), reading one version, and the pin's foreign key all look up `(tenant_id, entity_definition_id, …)`. Nothing deletes a type, a person's row or a version, so the referencing side of the foreign keys needs no index. No timed run was made for this table.
-- **`workflow_definition_versions` got no new index either.** Finding the workflow versions pinned to a type is the publish report's query. The task that builds the report shows its plan.
+- **`workflow_definition_versions` got no new index either.** Finding the workflow versions pinned to a type is the publish report's query (`pinnedSQL` in `internal/entityactions/actionstore`, TICK-1645). With 1,000 versions and no pin it reads the 24 pages of the table and no body; with all pinned it reads every body, because the step filter needs it.
 
 ## The pin
 
