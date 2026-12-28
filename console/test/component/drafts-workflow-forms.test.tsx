@@ -164,13 +164,6 @@ describe.each([
 })
 
 describe("draft: step forms", () => {
-  it("shows a step with a policy test without a form, and keeps it as it is", async () => {
-    await seed(condition, {})
-    await mouse.open("can_edit")
-    await expect.element(textbox("Name")).toHaveAttribute("readonly")
-    expect(page.getByRole("complementary").getByRole("combobox").elements()).toHaveLength(0)
-  })
-
   it("shows a control it does not know as a step it cannot change", async () => {
     const client = createMockWorkflowClient()
     const types = client.stepTypes
@@ -188,5 +181,113 @@ describe("draft: step forms", () => {
     await page.getByRole("heading", { level: 1 }).hover()
     await new Promise((r) => setTimeout(r, 500))
     expect(await axeViolations()).toEqual([])
+  })
+})
+
+// Part 5: Admin / Workflow builder / Step with a policy test, read-only (Stitch 5419d6c11c3d4a9eadf222421ca9a4e7).
+const POLICY = `{"format":"nava.workflow/v1","trigger":{"on":"record.updated","entity":"incident"},"start":"can_edit","steps":[{"key":"can_edit","type":"condition","policy":{"entity_type":"incident","name":"assignee_edit"},"who":"assignee","op":"write","then":"yes","else":"wait"},{"key":"yes","type":"end"},{"key":"wait","type":"timer","duration":"P1D","next":"no"},{"key":"no","type":"end"}]}`
+const TEST = { key: "can_edit", type: "condition", policy: { entity_type: "incident", name: "assignee_edit" }, who: "assignee", op: "write" }
+
+describe("draft: a step with a policy test", () => {
+  const panel = () => page.getByRole("complementary")
+  const addButtons = (way: string) => page.getByRole("button", { name: new RegExp(`Add a step: can_edit, ${way}`) })
+  const policyStep = (client: MockWorkflowClient, key: string) => stored(client, key).steps.find((s) => s.key === "can_edit")!
+  const rows = () => [...panel().element().querySelectorAll("dl > div")].map((row) => [row.querySelector("dt")!.textContent, ...[...row.querySelectorAll("dd")].map((d) => d.textContent)])
+  const toCanvas = () => page.getByText("Canvas", { exact: true }).click()
+  const canDrag = (way: string) => document.querySelector(`.react-flow__node[data-id="step:can_edit"] [data-handleid="${way}"]`)!.classList.contains("connectable")
+  async function remove(step: string) {
+    await mouse.open(step)
+    await panel().getByRole("button", { name: "Remove step" }).click()
+  }
+  const confirm = () => page.getByRole("dialog").getByRole("button", { name: "Remove step" }).click()
+
+  it("shows what it tests as text, with nothing to change", async () => {
+    await seed(POLICY, {})
+    await mouse.open("can_edit")
+    await expect.element(panel().getByText("This step tests an access policy, so it can't be changed on this screen. You can still remove it.")).toBeVisible()
+    expect(rows()).toEqual([
+      ["Name", "can_edit"],
+      ["Who", "Assignee"],
+      ["Access tested", "Change the record"],
+      ["Access policy", "assignee_edit", "Record type: Incident"],
+      ["If yes, go to", "yes"],
+      ["If no, go to", "wait"],
+    ])
+    expect(panel().element().querySelectorAll("input, select, textarea")).toHaveLength(0)
+    expect(panel().getByRole("button", { name: /Add a new step|Add step/ }).elements()).toHaveLength(0)
+  })
+
+  it("has no way to add a step on its lines, on the canvas or in the outline", async () => {
+    await seed(POLICY, {})
+    // The timer behind "If no" still offers its own line.
+    await expect.element(page.getByRole("button", { name: /Add a step: wait, / })).toBeInTheDocument()
+    expect(addButtons("If").elements()).toHaveLength(0)
+    await toCanvas()
+    await expect.element(page.getByRole("button", { name: "Add a step at the start" })).toBeInTheDocument()
+    expect(addButtons("If").elements()).toHaveLength(0)
+    expect([canDrag("then"), canDrag("else")]).toEqual([false, false])
+  })
+
+  it("is sent back as it was read after another step is changed", async () => {
+    const { client, key } = await seed(POLICY, {})
+    await mouse.open("wait")
+    await mouse.write(textbox("Wait for"), "3")
+    await expect.poll(() => stored(client, key).steps.find((s) => s.key === "wait")!.duration).toBe("P3D")
+    expect(policyStep(client, key)).toEqual({ ...TEST, then: "yes", else: "wait" })
+  })
+
+  it("comes back unchanged after Remove and Undo", async () => {
+    const { client, key } = await seed(POLICY, {})
+    await remove("can_edit")
+    await confirm()
+    await expect.poll(() => stored(client, key).steps.some((s) => s.key === "can_edit")).toBe(false)
+    await page.getByRole("button", { name: "Undo" }).last().click()
+    await writes(client, key, POLICY)
+  })
+
+  it.each(["canvas", "outline"])("takes a new step where an End was removed, on the %s, and locks the line again", async (view) => {
+    const { client, key } = await seed(POLICY, {})
+    await remove("yes")
+    await expect.element(page.getByRole("dialog").getByRole("combobox", { name: "Go to" })).toHaveValue("")
+    await confirm()
+    await expect.poll(() => policyStep(client, key)).toEqual({ ...TEST, else: "wait" })
+    const add = addButtons("If yes")
+    if (view === "canvas") {
+      await toCanvas()
+      await expect.element(add).toBeInTheDocument()
+      expect([canDrag("then"), canDrag("else")]).toEqual([true, false])
+      await add.click()
+      await page.getByRole("menuitem", { name: /^End/ }).click()
+    } else {
+      await tabTo(add)
+      await userEvent.keyboard("{Enter}")
+      const item = page.getByRole("menuitem", { name: /^End/ })
+      await expect.element(item).toBeVisible()
+      for (let i = 0; i < 10 && document.activeElement !== item.element(); i++) await userEvent.keyboard("{ArrowDown}")
+      await userEvent.keyboard("{Enter}")
+    }
+    await expect.poll(() => policyStep(client, key).then).toBeDefined()
+    expect(policyStep(client, key)).toEqual({ ...TEST, then: expect.any(String), else: "wait" })
+    await expect.poll(() => addButtons("If").elements().length).toBe(0)
+    if (view === "canvas") expect(canDrag("then")).toBe(false)
+  })
+
+  it("has no accessibility violations, and Close and Remove step work by keyboard", async () => {
+    await seed(POLICY, {})
+    await keyboard.open("can_edit")
+    await expect.element(panel().getByText("Access tested")).toBeVisible()
+    await page.getByRole("heading", { level: 1 }).hover()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(await axeViolations()).toEqual([])
+    const close = panel().getByRole("button", { name: "Close" })
+    await tabTo(close)
+    await userEvent.tab()
+    expect(document.activeElement).toBe(panel().getByRole("button", { name: "Remove step" }).element())
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await keyboard.press(close)
+    await expect.element(panel()).not.toBeInTheDocument()
   })
 })

@@ -7,7 +7,7 @@ import { Background, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Handle, Mar
 import "@xyflow/react/dist/style.css"
 import { PlusIcon, ZapIcon } from "lucide-react"
 
-import { allowedTargets, findStep, targetOf, waysOut, type Ref } from "./model"
+import { allowedTargets, findStep, isLocked, targetOf, waysOut, type Ref } from "./model"
 import { AddStepMenu, lineName, StepIcon, stepName, typeName, wayName } from "./parts"
 import { StepProblem, type ViewProps } from "./WorkflowOutline"
 
@@ -60,7 +60,7 @@ function AddButton({ refTo, text }: { refTo: Ref; text?: string }) {
 }
 
 function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
-  const { t, body, labels, trigger, selected, onSelect, problems } = useShared()
+  const { t, body, labels, trigger, selected, onSelect, problems, rules } = useShared()
   const step = data.key === "" ? undefined : findStep(body, data.key)
   const problem = step ? problems[step.key] : undefined
   const ways = data.key === "" ? ["start"] : step ? waysOut(step).map((w) => w.id) : []
@@ -83,7 +83,7 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
         </span>
       </button>
       {ways.map((way, i) => (
-        <Handle key={way} id={way} type="source" position={Position.Bottom} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className={handle} />
+        <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={!isLocked(body, { from: data.key || null, way }, rules)} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className={handle} />
       ))}
     </>
   )
@@ -100,6 +100,7 @@ function OpenNode({ data }: NodeProps<Node<{ ref: Ref }>>) {
 }
 
 function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ ref: Ref; label: string; open: boolean }>>) {
+  const { body, rules } = useShared()
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Bottom, targetX, targetY, targetPosition: Position.Top })
   if (!data) return null
   return (
@@ -108,7 +109,7 @@ function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: E
       <EdgeLabelRenderer>
         <div className="absolute flex flex-col items-center gap-1" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
           {data.label ? <span className="rounded-full border bg-card px-2 text-xs">{data.label}</span> : null}
-          {data.open ? null : <AddButton refTo={data.ref} />}
+          {data.open || isLocked(body, data.ref, rules) ? null : <AddButton refTo={data.ref} />}
         </div>
       </EdgeLabelRenderer>
     </>

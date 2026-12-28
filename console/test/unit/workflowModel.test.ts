@@ -6,6 +6,7 @@ import {
   canInsert,
   connect,
   insertStep,
+  isLocked,
   moveStep,
   newHistory,
   outline,
@@ -222,5 +223,43 @@ describe("the number mark", () => {
   it("shows a number that stands as a step's key without the mark", () => {
     const body = readBody(wrap("1").replace('"key":"s"', '"key":2.0'))
     expect(plainText(body.steps[0]!.key)).toBe("2.0")
+  })
+})
+
+// TICK-1903 part 5: a step the console may not change keeps the ways out it has; an empty one can be filled.
+describe("a read-only step", () => {
+  const RULES = [{ type: "condition", read_only_if: ["/policy"] }]
+  const POLICY = `{"format":"nava.workflow/v1","trigger":{"on":"record.updated","entity":"incident"},"start":"can_edit","steps":[{"key":"can_edit","type":"condition","policy":{"entity_type":"incident","name":"assignee_edit"},"who":"assignee","op":"write","then":"yes","else":"wait"},{"key":"yes","type":"end"},{"key":"wait","type":"timer","duration":"P1D","next":"no"},{"key":"no","type":"end"}]}`
+  const policy = () => readBody(POLICY)
+  const THEN = { from: "can_edit", way: "then" }
+  const ELSE = { from: "can_edit", way: "else" }
+
+  it("locks a way out that leads to a step, and no other", () => {
+    expect(isLocked(policy(), THEN, RULES)).toBe(true)
+    expect(isLocked(policy(), { from: "wait", way: "next" }, RULES)).toBe(false)
+    expect(isLocked(policy(), START, RULES)).toBe(false)
+    expect(isLocked(removeStep(policy(), "yes", undefined)!, THEN, RULES)).toBe(false)
+    // The rule is read_only_if, not the step type.
+    expect(isLocked(policy(), THEN, [{ type: "condition", read_only_if: [] }])).toBe(false)
+  })
+
+  it("connect, insertStep and moveStep leave a filled way out as it is", () => {
+    expect(connect(policy(), THEN, "no", RULES)).toBeNull()
+    expect(connect(policy(), THEN, undefined, RULES)).toBeNull()
+    expect(canInsert(policy(), ELSE, "timer", RULES)).toBe(false)
+    expect(insertStep(policy(), {}, ELSE, "timer", {}, RULES)).toBeNull()
+    // Onto the locked line, away from behind it, and the read-only step itself.
+    expect(moveStep(policy(), "no", THEN, RULES)).toBeNull()
+    expect(moveStep(policy(), "wait", { from: "no", way: "next" }, RULES)).toBeNull()
+    expect(moveStep(policy(), "can_edit", { from: "wait", way: "next" }, RULES)).toBeNull()
+  })
+
+  it("removeStep still changes where it goes, and nothing else; the empty way out can then be filled once", () => {
+    const open = removeStep(policy(), "yes", undefined)!
+    expect(step(open, "can_edit")).toEqual({ key: "can_edit", type: "condition", policy: { entity_type: "incident", name: "assignee_edit" }, who: "assignee", op: "write", else: "wait" })
+    const added = insertStep(open, {}, THEN, "end", {}, RULES)!
+    expect(step(added.body, "can_edit").then).toBe(added.key)
+    expect(isLocked(added.body, THEN, RULES)).toBe(true)
+    expect(connect(open, THEN, "no", RULES)).not.toBeNull()
   })
 })

@@ -1,5 +1,6 @@
 // What the step forms compute, without React: JSON pointers, durations, result keys and the read-only rule.
 import type { Control, StepType } from "./client"
+import { hasPointer } from "./model"
 
 export const CONTROLS = ["record_field", "record_value", "field_values", "choice", "duration", "key", "result", "step", "list"]
 
@@ -23,7 +24,7 @@ const known = (c: Control): boolean => CONTROLS.includes(c.control) && (c.items 
 
 /** True for a type without a form, a control this console does not know, or a pointer of `read_only_if`. */
 export function isReadOnly(step: object, type: StepType | undefined): boolean {
-  return !type || !type.form.every(known) || type.read_only_if.some((pointer) => getAt(step, pointer) !== undefined)
+  return !type || !type.form.every(known) || type.read_only_if.some((pointer) => hasPointer(step, pointer))
 }
 
 export const UNITS = [

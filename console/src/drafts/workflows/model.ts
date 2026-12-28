@@ -4,6 +4,7 @@
 // It edits the parsed body in place of translating it, so a property the console does not know is kept, and a
 // body read and written unchanged stays the same. readBody and writeBody are the only way from text and back:
 // JSON.parse alone would round the long numbers that the engine compares exactly. Every function returns a new body and leaves its input alone.
+// A step the console may not change (LockRule) keeps every way out that leads to a step; only removeStep moves it.
 // A draft may be invalid (a way out left open, a step not yet filled in); it may never hold a loop.
 
 export const FORMAT = "nava.workflow/v1"
@@ -171,10 +172,38 @@ export function allowedTargets(body: WorkflowBody, ref: Ref): string[] {
   return body.steps.filter((s) => ref.from === null || !reach(body, s.key).has(ref.from)).map((s) => s.key)
 }
 
+/** The pointers of a step type that make a step carrying one of them read-only (read_only_if of the form
+ * description). */
+export interface LockRule {
+  type: string
+  read_only_if: string[]
+}
+
+export function hasPointer(value: unknown, pointer: string): boolean {
+  const at = pointer
+    .split("/")
+    .slice(1)
+    .reduce<unknown>((v, p) => (v !== null && typeof v === "object" ? (v as Record<string, unknown>)[p.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined), value)
+  return at !== undefined
+}
+
+/** True for a way out of a read-only step that leads to a step. An empty one can still be filled. */
+export function isLocked(body: WorkflowBody, ref: Ref, rules: LockRule[]): boolean {
+  if (ref.from === null) return false
+  const step = findStep(body, ref.from)
+  const to = targetOf(body, ref)
+  if (!step || !to || !findStep(body, to)) return false
+  return rules.some((r) => r.type === step.type && r.read_only_if.some((pointer) => hasPointer(step, pointer)))
+}
+
+/** False when a change points a locked way out anywhere else. */
+const keepsLocked = (before: WorkflowBody, after: WorkflowBody, rules: LockRule[]): boolean =>
+  before.steps.every((s) => waysOut(s).every((w) => !isLocked(before, { from: s.key, way: w.id }, rules) || targetOf(after, { from: s.key, way: w.id }) === w.to))
+
 /** Points a way out at another step, or leaves it open. Null when nothing would change, when that would make a
- * loop, or when the step is unknown. */
-export function connect(body: WorkflowBody, ref: Ref, to: string | undefined): WorkflowBody | null {
-  if (targetOf(body, ref) === to) return null
+ * loop, when the way out is locked, or when the step is unknown. */
+export function connect(body: WorkflowBody, ref: Ref, to: string | undefined, rules: LockRule[] = []): WorkflowBody | null {
+  if (targetOf(body, ref) === to || isLocked(body, ref, rules)) return null
   if (to !== undefined && !allowedTargets(body, ref).includes(to)) return null
   return setTarget(body, ref, to)
 }
@@ -201,17 +230,17 @@ function insert(body: WorkflowBody, key: string, ref: Ref, type: string, default
   return setTarget({ ...body, steps: [...body.steps, blankStep(key, type, to, defaults)] }, ref, key)
 }
 
-/** False at 200 steps, and for an End that would leave the step after it with no path to it. */
-export function canInsert(body: WorkflowBody, ref: Ref, type: string): boolean {
-  if (body.steps.length >= MAX_STEPS) return false
+/** False at 200 steps, on a locked line, and for an End that would leave the step after it with no path to it. */
+export function canInsert(body: WorkflowBody, ref: Ref, type: string, rules: LockRule[] = []): boolean {
+  if (body.steps.length >= MAX_STEPS || isLocked(body, ref, rules)) return false
   if (type !== "end") return true
   const to = targetOf(body, ref)
   if (!to) return true
   return !reach(body, body.start).has(to) || reach(insert(body, "new step", ref, type), body.start).has(to)
 }
 
-export function insertStep(body: WorkflowBody, labels: Record<string, string>, ref: Ref, type: string, defaults?: Record<string, unknown>): { body: WorkflowBody; key: string } | null {
-  if (!canInsert(body, ref, type)) return null
+export function insertStep(body: WorkflowBody, labels: Record<string, string>, ref: Ref, type: string, defaults?: Record<string, unknown>, rules: LockRule[] = []): { body: WorkflowBody; key: string } | null {
+  if (!canInsert(body, ref, type, rules)) return null
   const key = newKey(body, labels)
   return { body: insert(body, key, ref, type, defaults), key }
 }
@@ -252,7 +281,7 @@ export function removeStep(body: WorkflowBody, key: string, replacement: string 
 }
 
 /** Takes a step out of its place and puts it on another line; its first way out takes over that line's target. */
-export function moveStep(body: WorkflowBody, key: string, ref: Ref): WorkflowBody | null {
+export function moveStep(body: WorkflowBody, key: string, ref: Ref, rules: LockRule[] = []): WorkflowBody | null {
   const step = findStep(body, key)
   if (!step || ref.from === key) return null
   const after = defaultReplacement(body, key)
@@ -263,7 +292,7 @@ export function moveStep(body: WorkflowBody, key: string, ref: Ref): WorkflowBod
   if (!first && to && to !== key) return null
   const rewired = first ? setTarget(lifted, { from: key, way: first }, to === key ? after : to) : lifted
   const moved = setTarget(rewired, ref, key)
-  return hasLoop(moved) ? null : moved
+  return hasLoop(moved) || !keepsLocked(body, moved, rules) ? null : moved
 }
 
 /** Replaces a step after a form changed one of its values. Ways out are changed with connect, never here. */

@@ -97,10 +97,11 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, timing }
     })
   }
 
+  const stepTypes = loaded && typeof loaded === "object" ? loaded.stepTypes : []
   const add = (ref: Ref, type: string) => {
     if (!draft) return
-    const defaults = loaded && typeof loaded === "object" ? loaded.stepTypes.find((x) => x.type === type)?.defaults : undefined
-    const r = insertStep(draft.body, draft.labels, ref, type, defaults)
+    const defaults = stepTypes.find((x) => x.type === type)?.defaults
+    const r = insertStep(draft.body, draft.labels, ref, type, defaults, stepTypes)
     if (!r) return
     change((d) => ({ ...d, body: r.body }))
     setSelected(r.key)
@@ -109,7 +110,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, timing }
   }
   const link = (ref: Ref, to: string | undefined) =>
     change((d) => {
-      const body = connect(d.body, ref, to)
+      const body = connect(d.body, ref, to, stepTypes)
       return body ? { ...d, body } : null
     })
   const rename = (key: string, name: string) =>
@@ -196,7 +197,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, timing }
   for (const { problem, step } of found) {
     if (problem.step !== null && step && draft.body.steps.includes(step)) problems[problem.step] ??= problemText(t, draft.body, draft.labels, loaded.stepTypes, problem)
   }
-  const shared = { problems, t, body: draft.body, labels: draft.labels, trigger, types, selected: shown, onSelect: setSelected, onAdd: add }
+  const shared = { rules: loaded.stepTypes, problems, t, body: draft.body, labels: draft.labels, trigger, types, selected: shown, onSelect: setSelected, onAdd: add }
   const time = (iso: string) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: loaded.zone }).format(new Date(iso))
   const save = saver.status
   const tab = "h-9 rounded-md px-3 text-sm has-checked:border has-checked:bg-background has-checked:font-semibold has-focus-visible:ring-2 has-focus-visible:ring-ring flex items-center"
@@ -373,6 +374,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, timing }
             types={types}
             stepTypes={loaded.stepTypes}
             fields={fields}
+            records={loaded.records}
             resultLabels={draft.result_labels ?? {}}
             onChange={edit}
             stepKey={shown}

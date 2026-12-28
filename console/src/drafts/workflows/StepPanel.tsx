@@ -1,17 +1,18 @@
 // The side panel of the builder: the frame around a step's form (name, Remove step) with the form of ./StepForm, and
-// the Remove step dialog (Stitch 01b41b8918ff43a0b74b0fe669d051e1). A step this console may not edit shows no form.
+// the Remove step dialog (Stitch 01b41b8918ff43a0b74b0fe669d051e1). A step this console may not edit shows no form;
+// one that tests an access policy shows what it tests as text (Stitch 5419d6c11c3d4a9eadf222421ca9a4e7).
 import * as React from "react"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@nava/ui"
-import { Trash2Icon, XIcon } from "lucide-react"
+import { LockIcon, Trash2Icon, XIcon } from "lucide-react"
 
 import type { DraftTranslate } from "../i18n"
-import type { RecordField, StepType } from "./client"
-import { isReadOnly } from "./form"
-import { defaultReplacement, findStep, incoming, removalTargets, type Ref, type Step, type WorkflowBody, waysOut } from "./model"
+import type { RecordField, RecordType, StepType } from "./client"
+import { getAt, isReadOnly } from "./form"
+import { defaultReplacement, findStep, incoming, plainText, removalTargets, type Ref, type Step, type WorkflowBody, waysOut } from "./model"
 import { stepName, typeName } from "./parts"
 import { input, StepForm } from "./StepForm"
 
-export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepTypes, fields, stepKey, onClose, onName, onChange, onConnect, onAdd, onRemove }: {
+export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepTypes, fields, records, stepKey, onClose, onName, onChange, onConnect, onAdd, onRemove }: {
   t: DraftTranslate
   body: WorkflowBody
   labels: Record<string, string>
@@ -21,6 +22,7 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
   stepTypes: StepType[]
   /** The fields of the trigger's record type. */
   fields: RecordField[]
+  records: RecordType[]
   /** "" for the trigger. */
   stepKey: string
   onClose(): void
@@ -35,6 +37,7 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
   const ids = React.useId()
   const type = step ? stepTypes.find((x) => x.type === step.type) : undefined
   const readOnly = step ? isReadOnly(step, type) : false
+  const testsPolicy = readOnly && !!step && getAt(step, "/policy") !== undefined
   return (
     <aside aria-labelledby={`${ids}-title`} className="flex w-[360px] shrink-0 flex-col gap-4 overflow-y-auto border-l bg-card p-4">
       <div className="flex items-start justify-between gap-2">
@@ -50,16 +53,22 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
       </div>
       {step ? (
         <>
-          <label className="grid gap-1 text-sm font-medium">
-            {t("drafts.wf.panel.name")}
-            <input data-step-name={step.key} className={input} maxLength={120} readOnly={readOnly} value={labels[step.key] ?? ""} placeholder={stepName({}, step.key)} onChange={(e) => onName(step.key, e.target.value)} />
-          </label>
-          {type && !readOnly ? (
+          {testsPolicy ? (
+            <PolicyTest t={t} body={body} labels={labels} step={step} records={records} />
+          ) : (
             <>
-              <StepForm key={step.key} t={t} body={body} labels={labels} resultLabels={resultLabels} step={step} type={type} fields={fields} types={types} onChange={onChange} onConnect={onConnect} onAdd={onAdd} />
-              {waysOut(step).length > 0 ? <p className="text-xs text-muted-foreground">{t("drafts.wf.panel.loopHint")}</p> : null}
+              <label className="grid gap-1 text-sm font-medium">
+                {t("drafts.wf.panel.name")}
+                <input data-step-name={step.key} className={input} maxLength={120} readOnly={readOnly} value={labels[step.key] ?? ""} placeholder={stepName({}, step.key)} onChange={(e) => onName(step.key, e.target.value)} />
+              </label>
+              {type && !readOnly ? (
+                <>
+                  <StepForm key={step.key} t={t} body={body} labels={labels} resultLabels={resultLabels} step={step} type={type} fields={fields} types={types} onChange={onChange} onConnect={onConnect} onAdd={onAdd} />
+                  {waysOut(step).length > 0 ? <p className="text-xs text-muted-foreground">{t("drafts.wf.panel.loopHint")}</p> : null}
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
           <div className="mt-auto border-t pt-3">
             <Button variant="ghost" className="h-11 text-destructive" onClick={() => onRemove(step.key)}>
               <Trash2Icon aria-hidden="true" />
@@ -69,6 +78,43 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
         </>
       ) : null}
     </aside>
+  )
+}
+
+/** What a policy test does, as text: nothing here can be changed. */
+function PolicyTest({ t, body, labels, step, records }: { t: DraftTranslate; body: WorkflowBody; labels: Record<string, string>; step: Step; records: RecordType[] }) {
+  const text = (pointer: string) => plainText(getAt(step, pointer))
+  const who = text("/who")
+  const op = text("/op")
+  const record = text("/policy/entity_type")
+  const goTo = (way: "then" | "else") => {
+    const to = waysOut(step).find((w) => w.id === way)?.to
+    return to && findStep(body, to) ? stepName(labels, to) : t("drafts.wf.panel.noStep")
+  }
+  const rows: Array<[string, string, string?]> = [
+    [t("drafts.wf.panel.name"), stepName(labels, step.key)],
+    [t("drafts.wf.policy.who"), who === "requester" || who === "assignee" ? t(`drafts.wf.policy.${who}`) : who],
+    [t("drafts.wf.policy.tested"), op === "read" || op === "write" ? t(`drafts.wf.policy.${op}`) : op],
+    [t("drafts.wf.policy.name"), text("/policy/name"), t("drafts.wf.policy.recordType", { type: records.find((r) => r.key === record)?.label ?? record })],
+    [t("drafts.wf.way.goTo", { way: t("drafts.wf.way.then") }), goTo("then")],
+    [t("drafts.wf.way.goTo", { way: t("drafts.wf.way.else") }), goTo("else")],
+  ]
+  return (
+    <>
+      <p className="flex gap-2 rounded-md bg-muted p-3 text-[13px]">
+        <LockIcon aria-hidden="true" className="size-4 shrink-0" />
+        {t("drafts.wf.policy.notice")}
+      </p>
+      <dl className="grid gap-4">
+        {rows.map(([term, value, detail]) => (
+          <div key={term} className="grid gap-1">
+            <dt className="text-[13px] font-medium text-muted-foreground">{term}</dt>
+            <dd className="text-sm break-words">{value}</dd>
+            {detail ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
+          </div>
+        ))}
+      </dl>
+    </>
   )
 }
 

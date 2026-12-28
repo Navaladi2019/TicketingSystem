@@ -4,7 +4,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 import { ArrowRightIcon, CircleAlertIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react"
 
 import type { DraftTranslate } from "../i18n"
-import { findStep, isSequential, outline, type OutlineItem, type Ref, type WorkflowBody } from "./model"
+import { findStep, isLocked, isSequential, outline, type LockRule, type OutlineItem, type Ref, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, StepIcon, StepItems, stepName, typeName, wayName } from "./parts"
 
 export interface ViewProps {
@@ -13,6 +13,8 @@ export interface ViewProps {
   labels: Record<string, string>
   trigger: string
   types: string[]
+  /** Which lines of a read-only step offer no change. */
+  rules: LockRule[]
   /** What the last check found, by step key. */
   problems: Record<string, string>
   /** The selected step, "" for the trigger, null for none. */
@@ -23,7 +25,7 @@ export interface ViewProps {
 
 const card = "flex min-h-14 w-full items-center gap-3 rounded-lg border bg-card px-4 py-2 text-left aria-[current=true]:bg-accent aria-[current=true]:border-primary aria-[current=true]:ring-1 aria-[current=true]:ring-primary"
 
-export function WorkflowOutline({ t, body, labels, trigger, types, problems, selected, onSelect, onAdd, onRemove }: ViewProps & { onRemove(key: string): void }) {
+export function WorkflowOutline({ t, body, labels, trigger, types, rules, problems, selected, onSelect, onAdd, onRemove }: ViewProps & { onRemove(key: string): void }) {
   const tree = outline(body)
 
   const addHere = (ref: Ref, text: string) => (
@@ -70,14 +72,14 @@ export function WorkflowOutline({ t, body, labels, trigger, types, problems, sel
             </span>
           </button>
           <span className="absolute top-1/2 right-2 flex -translate-y-1/2">
-            <StepMenu t={t} body={body} name={name} after={isSequential(step) ? after : null} types={types} onAdd={onAdd} onEdit={() => onSelect(node.key)} onRemove={() => onRemove(node.key)} />
+            <StepMenu t={t} body={body} name={name} after={isSequential(step) && !isLocked(body, after, rules) ? after : null} types={types} onAdd={onAdd} onEdit={() => onSelect(node.key)} onRemove={() => onRemove(node.key)} />
           </span>
         </div>
         {node.groups.map((group) => (
           <div key={group.ref.way} role="group" aria-label={wayName(t, body, group.ref)} className="ml-5 grid gap-2 border-l-2 pl-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-muted-foreground">{wayName(t, body, group.ref)}</span>
-              {addHere(group.ref, t("drafts.wf.add.here"))}
+              {isLocked(body, group.ref, rules) ? null : addHere(group.ref, t("drafts.wf.add.here"))}
             </div>
             {group.items.length > 0 ? <ul className="grid gap-2">{group.items.map(item)}</ul> : null}
           </div>
