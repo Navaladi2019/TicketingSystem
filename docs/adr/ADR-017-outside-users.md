@@ -27,6 +27,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 >
 > **Corrected by [[ADR-017-E5-current-mail-domain]]** (ACCEPTED 2026-12-27): D4, D13 and the Annex, for the saved address of people who sign in through their company.
 
+> **Amended by [[ADR-007-A4-customer-approves-sign-in-addresses]]** (ACCEPTED, 2026-12-28; not built yet): D11. A company connection works only after the tenant's administrator has approved its issuer and client id.
+
 ## In plain words
 
 - **What changes:** customers, partners, citizens and one-time guests can raise a ticket and follow it on an organisation's own support page. They no longer need to be in that organisation's staff sign-in.
