@@ -21,8 +21,8 @@ import (
 // refuses a repeated signal number.
 
 const (
-	signalSeqMigration      = "20261227033000_workflow_ref_signal_seq.sql"
-	signalSeqIndexMigration = "20261227033100_outbox_interpreter_target_seq.sql"
+	signalSeqMigration      = "20261227110000_workflow_ref_signal_seq.sql"
+	signalSeqIndexMigration = "20261227110100_outbox_interpreter_target_seq.sql"
 	// signalSeqBefore is the version just before the pair.
 	signalSeqBefore = 20261225100100
 
@@ -155,7 +155,7 @@ func TestTICK1345IndexStopsOnRepeatsAndReplacesInvalid(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "2 repeated signal numbers") {
 		t.Fatalf("migrate over repeated numbers: %v, want it stopped with the count 2", err)
 	}
-	if got := queryString(t, super, "SELECT count(*)::text FROM goose_db_version WHERE version_id = 20261227033100"); got != "0" {
+	if got := queryString(t, super, "SELECT count(*)::text FROM goose_db_version WHERE version_id = 20261227110100"); got != "0" {
 		t.Errorf("the stopped migration recorded %s version rows", got)
 	}
 	if got := queryString(t, super, "SELECT coalesce(to_regclass('outbox_interpreter_target_seq')::text, 'none')"); got != "none" {

@@ -60,12 +60,22 @@ const SignalName = outbox.InterpreterSignalKind
 // resumed the run (D-3-29). It is a reference only: a writer reads the
 // workflow_cause row it names, under RLS, and refuses a row that is not this
 // run's (workerguard.ResolveCause). Nothing trusts a value carried here.
+//
+// The last three are set only on a NextStep call, and only when there is
+// something to say (TICK-1589). Taken is the outbox id of the last delivery
+// waitSignal received since the previous NextStep, used or dropped, also when
+// the wait then timed out. From is the step the run just left (Directive.Step)
+// and FromExit the way it left it (workerguard.ExitID); the first NextStep of a
+// run, and of a run that continued as new, has neither.
 type StepRef struct {
 	DefinitionVersionID uuid.UUID  `json:"definition_version_id"`
 	RecordID            uuid.UUID  `json:"record_id"`
 	Step                uuid.UUID  `json:"step"`
 	Signal              *uuid.UUID `json:"signal,omitempty"`
 	Cause               uuid.UUID  `json:"cause"`
+	Taken               *uuid.UUID `json:"taken,omitempty"`
+	From                *uuid.UUID `json:"from_step_id,omitempty"`
+	FromExit            *uuid.UUID `json:"from_exit,omitempty"`
 }
 
 // RecordChangedSignal is the wait_signal name a run waits on to hear about a
@@ -141,15 +151,16 @@ type CauseSource interface {
 	NewestCause(ctx context.Context, tenantID uuid.UUID) (uuid.UUID, error)
 }
 
-// WaitTracker records, for the run the activity belongs to, the
-// record_changed signal id it waits on, or nil when it waits on none
-// (workflow_ref.record_changed_signal_id). The run is the one the workflow id
-// names, never an argument. A non-nil signal is set only if the record is
-// still at version, the one the walk read; otherwise the adapter returns a
-// retryable error and NextStep re-walks. A nil signal clears the wait with no
-// check. The real adapter is workerguard.WaitTracker.
+// WaitTracker saves where the run the activity belongs to is, on its
+// workflow_ref row: its position, and the record_changed signal id it waits on
+// or nil when it waits on none. The run is the one the workflow id names, never
+// an argument. A non-nil RecordChanged is set only if the record is still at
+// p.RecordVersion, the one the walk read; otherwise the adapter returns
+// workerguard.ErrRecordMoved and NextStep re-walks. An attempt that is late is
+// refused and changes nothing (ADR-021-E1). The real adapter is
+// workerguard.WaitTracker.
 type WaitTracker interface {
-	SetRecordChangedWait(ctx context.Context, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error
+	SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p workerguard.Position) error
 }
 
 // IdempotencyKey is the key ApplyStep writes a step with (D-3-13). The

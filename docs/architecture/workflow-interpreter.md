@@ -9,7 +9,7 @@ Workflow code holds the definition version id, the record id, the current step i
 | Value in history | Shape | Guard rule |
 |---|---|---|
 | Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}` | `deliveryOK` |
-| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?}` (`signal` omitted, never null; `step` nil = start) | generic: UUID-only object |
+| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?, cause, taken?, from_step_id?, from_exit?}` (an unset field is omitted, never null; `step` nil = start). The last three are for `NextStep` only ([The saved position](#the-saved-position-adr-021-tick-1589)) | generic: UUID-only object |
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
@@ -56,7 +56,7 @@ Every run closes its `workflow_ref` row, and the row says how the run ended. Cod
 | Closed before TICK-1676 | none | empty: "result not recorded" | empty |
 
 - **The step** is the one a `NextStep` call began at while it runs, then the one it returned. A run that failed before it had a step sends the empty UUID, and the activity reads the start step of the version. With no such version the step stays empty.
-- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
+- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `position_refused`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
 - **The first close wins**, for all four columns. A later close changes nothing and succeeds.
 - **The run fails with its own error**, also when the close fails. That row then stays open.
 - **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
@@ -86,13 +86,92 @@ sequenceDiagram
 ```
 
 - The tenant is the one the guard verified and the run comes from the workflow id, never from the activity's input.
-- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SetRecordChangedWait` use the same order.
+- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SavePosition` use the same order.
 - A step that was saved before the run closed still answers success when it is retried: the saved key is checked first.
 
 ### Upgrade and rollback
 
 - **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
-- **Rollback:** stop all new workers, then start the old ones; the columns can stay. Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
+- **Rollback:** stop all new workers, then start the old ones; the columns can stay. The saved positions go stale, so clear them before you upgrade again: see [Upgrade and rollback of the position](#upgrade-and-rollback-of-the-position). Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
+
+## The saved position (ADR-021, TICK-1589)
+
+Every `NextStep` call saves where its run is on the run's `workflow_ref` row, before it returns. Code: `internal/workerguard/position.go` (`WaitTracker.SavePosition`).
+
+| Column | What it holds |
+|---|---|
+| `step_id`, `cause`, `definition_version_id` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`, the version |
+| `wait_until` | the database's clock plus the wait, set when the step changes. A retry, or the first call after a continue-as-new, keeps it. Null for `update_record` and `end` |
+| `record_changed_signal_id` | the `record_changed` signal the run waits on, or null (D-3-29) |
+| `signal_taken_seq` | the number of the last signal the run took; it never goes down |
+| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved: the step it began at, its scheduled time and its attempt |
+| `definition_id`, `position_tracked` | set when the run starts. A run that was open before the upgrade gets `definition_id` from its next call and keeps `position_tracked = false` |
+
+It is one `UPDATE`. A second one on this row in the same transaction could deadlock with a write that numbers a signal.
+
+**What the workflow tells `NextStep`:**
+
+- `taken` is the outbox id of the last delivery a wait received since the call before, used or dropped, also when the wait then timed out. A delivery that a continue-as-new only carries counts once a wait takes it. The number is read from the outbox row, and only if that row is addressed to this run; any other id changes nothing.
+- `from_step_id` is the step the run just left, and `from_exit` stands for the way out (`next` or `on_timeout`, `workerguard.ExitID`). The first call of a run, and of a run that continued as new, sends neither.
+
+### A late attempt
+
+An attempt can stall, be given up by Temporal and still commit after a later one did. The `UPDATE` carries a fence against it (ADR-021-E1). It saves only if the run is open and one of these holds:
+
+1. there is no saved position;
+2. the run stands where this walk came from (`from_step_id`, or the step it began at), and no later attempt of this walk has saved;
+3. this walk is the one that saved last, and this attempt is not older than the one that saved.
+
+```mermaid
+sequenceDiagram
+  participant A1 as NextStep, attempt 1
+  participant A2 as NextStep, attempt 2
+  participant W as workflow_ref row
+  A1->>A1: walks, then stalls
+  A2->>W: saves step R (walk Q, attempt 2)
+  A1->>W: saves step R (walk Q, attempt 1)
+  W-->>A1: 0 rows: ErrLateAttempt, nothing changed
+```
+
+When no row changes, the same transaction reads why: a closed run is `RejectRunClosed` (not retried), an open one is `ErrLateAttempt` (type `nava.PositionRefused`, which Temporal retries), and no row is `nava.WorkflowRefNotFound`.
+
+**Known exception (ADR-024-E2, E2-2).** A late attempt is accepted if its walk began at the step that is saved now and also saves that step:
+
+| Case | Accepted by |
+|---|---|
+| The first walk of a run was scheduled again after a suspension and has saved; then its old attempt arrives | rule 2 |
+| A walk without `from_step_id` saved S, and a continue-as-new at S has saved; then the old attempt arrives | rule 2 |
+| A walk from P that began at S saved S, and a continue-as-new at S, with its clock set back, has saved; then the old attempt arrives | rule 3 |
+
+Only `walk_scheduled_at` and `walk_attempt` change, back or forward, and the run's next walk is accepted as usual. So nothing may show these two columns or use them to find the newest attempt.
+
+**If every save is refused,** the run fails after its last attempt and closes with the code `position_refused`. That can happen to a healthy run only if a Temporal host's clock goes back by more than a suspension lasted (AR-TICK-1891-01).
+
+CI-11 (`internal/records/pipeline/position_integration_test.go`) covers all of this.
+
+### Upgrade and rollback of the position
+
+- **Upgrade:** run the migrations, stop **all** old workers, then start any new service. The outbox holds the work meanwhile. An old worker sends no `from_step_id`, so the fence would refuse a walk it scheduled. It also does not save positions or taken signals, so a run it handled would look as if it still waited for a signal it already took.
+- **Rollback:** stop all new workers, then start the old ones; the columns stay. Old workers neither save positions nor check the fence, so the saved position of every run they move goes stale, and `signal_taken_seq` stops growing (purge then keeps those signals longer; nothing is lost).
+- **Upgrading again after a rollback:** with the old workers stopped and before any new worker starts, clear the stale positions as `nava_migrator`. Otherwise the fence refuses every walk of a run that moved under the old workers, and the run fails with `position_refused`:
+
+  ```sql
+  BEGIN;
+  SET LOCAL lock_timeout = '5s';
+  ALTER TABLE workflow_ref NO FORCE ROW LEVEL SECURITY;
+  UPDATE workflow_ref
+     SET step_id = NULL, walk_step_id = NULL, walk_scheduled_at = NULL, walk_attempt = NULL,
+         position_tracked = false
+   WHERE closed_at IS NULL AND (step_id IS NOT NULL OR position_tracked);
+  ALTER TABLE workflow_ref FORCE ROW LEVEL SECURITY;
+  COMMIT;
+  ```
+
+  - **`NO FORCE`** is needed because the table forces row security on its owner too: without it the `UPDATE` changes 0 rows and gives no error. Nobody else sees more meanwhile, because the transaction holds the table's lock until row security is forced again.
+  - **`position_tracked`** goes to `false` because old workers take signals without recording them.
+  - The fence's first rule then accepts each run's next walk, which saves the position again. A run that waits at that moment gets a new `wait_until` from that walk; nothing reads it until moves exist. No late attempt can use the cleared row, because every new worker was stopped before the rollback.
+
+  `TestPosition_ClearedAfterARollback` (`internal/workerguard`) runs this block as it stands here.
 
 ## Ports
 
