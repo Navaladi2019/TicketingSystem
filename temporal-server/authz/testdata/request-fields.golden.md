@@ -14,13 +14,13 @@ go.temporal.io/api v1.53.0. Every field path of the request message of each API 
 
 ## DescribeWorkflowExecution
 
-`temporal.api.workflowservice.v1.DescribeWorkflowExecutionRequest`, allowed for `nava-core`.
+`temporal.api.workflowservice.v1.DescribeWorkflowExecutionRequest`, allowed for `nava-core`, `nava-worker`.
 
 | Field | Type | Class |
 |---|---|---|
 | `execution` | `temporal.api.common.v1.WorkflowExecution` | message: see its fields |
 | `execution.run_id` | `string` | not an id or queue |
-| `execution.workflow_id` | `string` | D9f: `t:<tenant>:` prefix |
+| `execution.workflow_id` | `string` | D9f: `t:<tenant>:` prefix (`nava-core`); D9e: `t:<tenant>:` prefix (`nava-worker`) |
 | `namespace` | `string` | API gate: namespace `nava` |
 
 ## GetSystemInfo
