@@ -77,7 +77,7 @@ No role can update or delete a version: the grants and the policies are both mis
 | Entry | `subject_type` | `action` | `subject_id` | Written by |
 |---|---|---|---|---|
 | A version was published | `entity_actions` | `publish` | The type's id | The transaction that publishes. Without it the commit fails with `23514` on `entity_action_versions_audit_commit_check` |
-| An action ran on a record | `action_run` | `run` | The record's id | The task that runs actions; nothing writes it yet |
+| An action ran on a record | `action_run` | `run` | The record's id | The transaction that runs the action (`pipeline.AuditActionRun`), beside the save's own `record` entry |
 
 - The database accepts each value in its own list and doesn't tie subject type and action together, as for the other types.
 - The lists in Go are `subjects.EntityActions`, `subjects.ActionRun` and `audit.ActionRun`. `TestP510bSubjectTypesMirrorRegistry` compares them with the database.

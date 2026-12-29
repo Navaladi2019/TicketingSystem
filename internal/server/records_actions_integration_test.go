@@ -110,6 +110,9 @@ func TestActionRefusalsWriteNothing(t *testing.T) {
 		t.Errorf("stale: ETag = %q, want the current one", w.Header().Get("ETag"))
 	}
 
+	// A body that is no object never reaches the handler, as for PATCH.
+	e.refused(t, "body not object", rename(func(q *arReq) { q.body = `[]` }), http.StatusBadRequest, "validation_failed", "/body type")
+
 	// Inputs: every problem at once, and no value.
 	for name, tc := range map[string]struct {
 		body string
@@ -119,7 +122,6 @@ func TestActionRefusalsWriteNothing(t *testing.T) {
 		"several":          {`{"inputs": {"text": "", "note": 5, "zz": "s3cr3t-value"}}`, []string{"/inputs/note type", "/inputs/text length", "/inputs/zz unknown_input"}},
 		"not an object":    {`{"inputs": 5}`, []string{"/inputs type"}},
 		"null":             {`{"inputs": null}`, []string{"/inputs type"}},
-		"body not object":  {`[]`, []string{" type"}},
 		"duplicate member": {`{"inputs": {"text": "a", "text": "b"}}`, []string{"/body/inputs/text duplicate"}},
 		"a secret": {`{"inputs": {"text": "https://u:s3cr3t-value@example.test/", "reason": "https://u:s3cr3t-value@example.test/"}}`,
 			[]string{"/inputs/reason audit_secret_in_diff", "/inputs/text audit_secret_in_diff"}},

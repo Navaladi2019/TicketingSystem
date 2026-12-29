@@ -9,6 +9,7 @@
 package actionrun
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -264,7 +265,7 @@ func inputs(ctx context.Context, tx pgx.Tx, req Request, t *target) (entityactio
 	values := map[string]any{}
 	if len(req.Inputs) > 0 {
 		var err error
-		if values, err = pipeline.DecodeObject(req.Inputs); err != nil || values == nil {
+		if values, err = pipeline.DecodeObject(req.Inputs); err != nil || !bytes.HasPrefix(bytes.TrimSpace(req.Inputs), []byte("{")) {
 			return refuse(entityactions.Problem{Pointer: "/inputs", Rule: entityactions.RuleType})
 		}
 	}

@@ -1,0 +1,34 @@
+meta {
+  name: S80.35 runRecordAction 400: a member other than inputs
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s80_record}}/actions/s80_nothing
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {},
+    "origin_id": "x"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_field', 400);
+}
+
+docs {
+  Nobody can send the cascade a run belongs to, or anything else but `inputs`.
+}

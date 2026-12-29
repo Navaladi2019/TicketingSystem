@@ -49,6 +49,7 @@ or `invalid_utf8`.
 | `PUT /api/v1/tenant/settings/display-name` (putTenantDisplayName) | `invalid_display_name` |
 | `POST /api/v1/records/{entity}` (createRecord) | `record_invalid` |
 | `PATCH /api/v1/records/{entity}/{id}` (patchRecord) | `record_invalid` |
+| `POST /api/v1/records/{entity}/{id}/actions/{key}` (runRecordAction) | `action_inputs_invalid` |
 
 ```json
 {

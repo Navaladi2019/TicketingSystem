@@ -319,6 +319,18 @@
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
     "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
   },
+  "runRecordAction": {
+    "200": "Needs a published action document, and this collection has no request that publishes one until putEntityTypeActions (TICK-1645) is on the same branch; internal/server/records_actions_integration_test.go asserts it.",
+    "403": "Needs a published action document, and this collection has no request that publishes one until putEntityTypeActions (TICK-1645) is on the same branch; internal/server/records_actions_integration_test.go asserts it.",
+    "412": "Needs a published action document, and this collection has no request that publishes one until putEntityTypeActions (TICK-1645) is on the same branch; internal/server/records_actions_integration_test.go asserts it.",
+    "422": "Needs a published action document, and this collection has no request that publishes one until putEntityTypeActions (TICK-1645) is on the same branch; internal/server/records_actions_integration_test.go asserts it.",
+    "428": "Needs a published action document, and this collection has no request that publishes one until putEntityTypeActions (TICK-1645) is on the same branch; internal/server/records_actions_integration_test.go asserts it.",
+    "409": "idempotency_key_reuse needs a run that succeeded, so a published action document (see 200), and idempotency_in_flight needs two overlapping requests. internal/server/records_actions_integration_test.go asserts both.",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/records_actions_integration_test.go asserts it on this route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
+  },
   "transitionRecord": {
     "200": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
     "400": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
