@@ -440,6 +440,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "412":
           description: >
             The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in

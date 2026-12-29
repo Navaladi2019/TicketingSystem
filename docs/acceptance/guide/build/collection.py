@@ -2523,6 +2523,8 @@ test('version 1 is current', () => expect(N.json().current_version).to.eql(1));"
             r("Discard that draft: 204", "DELETE", own + "/draft", auth=admin, headers=match("p14"), tests="N.status(204);"),
             r("Switch the published workflow off: 200", "PUT", own + "/state", auth=admin, headers=key("p15"), body={"enabled": False},
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
+            r("The key of the discarded draft with another ETag: 409", "DELETE", own + "/draft", auth=admin, headers={**key("x7"), "If-Match": '"another"'},
+              tests="N.problem('idempotency_key_reuse', 409);"),
         ],
     }
 

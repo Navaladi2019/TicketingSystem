@@ -5845,6 +5845,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
             /** @description The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
             412: {
                 headers: {
