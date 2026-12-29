@@ -2163,6 +2163,10 @@
         "TICK-1329",
         "TICK-1589"
       ]
+    },
+    {
+      "file": "20261228141500_external_identity_removed_domain.sql",
+      "on_main": false
     }
   ]
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -249,7 +250,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.BotProofRefused: true, problem.CodeRefused: true, problem.ConsentRequired: true, problem.InvalidEmail: true,
 		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 		problem.SharedIssuer: true, problem.ConnectionExists: true, problem.ConnectionAlreadyEnabled: true, problem.ConnectionInUse: true,
-		problem.SecretStoreNotAvailable: true,
+		problem.SecretStoreNotAvailable: true, problem.ChangeTooLarge: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}
@@ -265,6 +266,20 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		case !noFields[code] && !carries:
 			t.Errorf("%s is missing from the responseError switch (or from this test's noFields list): %s", code, rec.Body)
 		}
+	}
+}
+
+// An audit diff over the limit is 422 on every route, however deep the write
+// wrapped it.
+func TestResponseErrorOfATooLargeDiffIs422(t *testing.T) {
+	t.Parallel()
+	reg := loadTestRegistry(t)
+	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/", nil)
+	h.responseError(apihttp.New(nil, reg, h.log, ""))(rec, req, fmt.Errorf("put: %w", fmt.Errorf("audit diff: %w", jsondiff.ErrTooLarge)))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"change_too_large"`) {
+		t.Errorf("got %d %s, want 422 change_too_large", rec.Code, rec.Body)
 	}
 }
 

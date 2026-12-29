@@ -77,8 +77,8 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
 
 **Always enter `issuer`, and every other setting of the [handover check](customer-handover.md#4-compare-each-setting-character-by-character) that the
 customer's system has a value for.** The server accepts a request without them (see "Validation"), but the
-customer then fails the check, and a person has to add them in Keycloak. For SAML, setup can't store
-`idpEntityId` yet, so a person always adds that one.
+customer then fails the check, and a person has to add them in Keycloak. For SAML, the server refuses a
+request without `idpEntityId`: see [The two names of a SAML setup](#the-two-names-of-a-saml-setup).
 
 - `201` with `{"tenant_id", "state":"active"}` when the tenant was created, `200`
   for a replay of a completed request.
@@ -117,7 +117,7 @@ customer then fails the check, and a person has to add them in Keycloak. For SAM
   onboarding; Keycloak resolves the name again later, so DNS rebinding is an
   accepted residual (AR-035).
 - Required settings (missing or blank is `422 invalid_idp_config`, nothing saved): OIDC `clientId`,
-  `authorizationUrl`, `tokenUrl`, `jwksUrl`; SAML `entityId`, `singleSignOnServiceUrl`,
+  `authorizationUrl`, `tokenUrl`, `jwksUrl`; SAML `entityId`, `idpEntityId`, `singleSignOnServiceUrl`,
   `signingCertificate`. Keycloak itself refusing
   the settings is also `422`, but then the tenant row and the email domains are already saved: a
   corrected retry gets `409 idempotency_key_reuse` (same key) or `domain_claimed` (new key) until
@@ -132,6 +132,30 @@ customer then fails the check, and a person has to add them in Keycloak. For SAM
   `principalType` (no key for "Subject NameID"; otherwise `ATTRIBUTE` or `FRIENDLY_ATTRIBUTE`); `principalAttribute`
   (required, and sent, only for those two); `wantAssertionsSigned`, `postBindingAuthnRequest`, `postBindingResponse`
   (check boxes: checked sends `"true"`, unchecked sends no key).
+
+### The two names of a SAML setup
+
+| Setting | Whose name | Where to find it |
+|---|---|---|
+| `entityId` | **Ours,** in the customer's system. For example `https://auth.nava.example/realms/nava` | The customer tells us which identifier (entity ID or audience) it entered for our ticket system |
+| `idpEntityId` | **The customer's login provider's** | In the metadata file the customer sent: the `entityID` of the `EntityDescriptor` element |
+
+- **Copy `idpEntityId` exactly.** Keycloak compares it character by character with the issuer of every sign-in answer, and
+  refuses the sign-in when they differ. It can be a web address or start with `urn:`, so the server doesn't check it as a URL.
+  The API stores it as sent; the web form removes spaces at both ends.
+- **Why it is required:** some providers sign for all their customers with one key. Without this name Keycloak doesn't check
+  who issued an answer, so someone at another company that uses the same provider could sign in as one of the customer's people.
+- **OpenID Connect has no such setting:** a request with it is `422`.
+
+**SAML setups from before this setting was required** (TICK-1936):
+
+- Repeating the old request without `idpEntityId` now answers `422 invalid_idp_config`, also when the customer is already
+  active. It changes nothing.
+- **A setup that didn't finish** can't be resumed: [cancel it](#cancel-a-failed-setup) and set the customer up again, with the setting
+  and a new `Idempotency-Key`.
+- **An active customer** can still sign in, but its `idpEntityId` is empty unless someone entered it by hand. **Do the whole
+  [handover check](customer-handover.md) at once.** If the value is empty or wrong, suspend the customer until it is corrected and the
+  check has passed: [Correcting a wrong sign-in server](customer-handover.md#correcting-a-wrong-sign-in-server).
 
 ## Steps and recovery
 

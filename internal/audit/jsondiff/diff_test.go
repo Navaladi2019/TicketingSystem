@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -272,6 +273,113 @@ func FuzzDiff(f *testing.F) {
 		}
 		checkApplies(t, before, after, got)
 	})
+}
+
+// nested is a document of one long list below 54 names of 128 bytes.
+func nested(item func(i int) string, n int) json.RawMessage {
+	const depth = 54
+	return json.RawMessage(strings.Repeat(`{"`+strings.Repeat("n", 128)+`":`, depth) + list(item, n) + strings.Repeat("}", depth))
+}
+
+func list(item func(i int) string, n int) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = item(i)
+	}
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+// One changed value costs its own path only, however many values around it
+// have the same long names above them.
+func TestDiffOfOneChangedValueWritesOnePath(t *testing.T) {
+	const n = 20_000
+	before := nested(strconv.Itoa, n)
+	after := nested(func(i int) string {
+		if i == n/2 {
+			return `"new"`
+		}
+		return strconv.Itoa(i)
+	}, n)
+	want := `[{"op":"replace","path":"` + strings.Repeat("/"+strings.Repeat("n", 128), 54) + `/` + strconv.Itoa(n/2) + `","value":"new"}]`
+	var got json.RawMessage
+	res := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			var err error
+			if got, err = jsondiff.Diff(before, after); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	if string(got) != want {
+		t.Errorf("Diff = %.200s, want %.200s", got, want)
+	}
+	// 7 KB of path for each unchanged value would be 140 MB.
+	if used := res.AllocedBytesPerOp(); used > 16<<20 {
+		t.Errorf("Diff allocated %d MiB, want at most 16", used>>20)
+	}
+}
+
+// A diff over MaxBytes is refused, and Diff stops there: 100,000 values would
+// have 700 MB of paths.
+func TestDiffStopsAtMaxBytes(t *testing.T) {
+	leaf := func(s string) func(int) string { return func(int) string { return s } }
+	const n = 100_000
+	for name, docs := range map[string][2]json.RawMessage{
+		"replace": {nested(leaf("1"), n), nested(leaf("2"), n)},
+		"add":     {nested(leaf("1"), 0), nested(leaf("1"), n)},
+		"remove":  {nested(leaf("1"), n), nested(leaf("1"), 0)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			got, err := jsondiff.Diff(docs[0], docs[1])
+			runtime.ReadMemStats(&after)
+			if !errors.Is(err, jsondiff.ErrTooLarge) || got != nil {
+				t.Errorf("Diff = %d bytes, %v, want ErrTooLarge", len(got), err)
+			}
+			if used := after.TotalAlloc - before.TotalAlloc; used > 6*jsondiff.MaxBytes {
+				t.Errorf("Diff allocated %d MiB", used>>20)
+			}
+		})
+	}
+}
+
+// The limit is exact: a diff of MaxBytes passes, one byte more does not.
+func TestDiffLimitIsMaxBytes(t *testing.T) {
+	const frame = `[{"op":"add","path":"","value":""}]`
+	for size, want := range map[int]error{jsondiff.MaxBytes: nil, jsondiff.MaxBytes + 1: jsondiff.ErrTooLarge} {
+		got, err := jsondiff.Diff(nil, json.RawMessage(`"`+strings.Repeat("x", size-len(frame))+`"`))
+		if !errors.Is(err, want) || (want == nil && len(got) != size) {
+			t.Errorf("Diff of %d bytes = %d bytes, %v, want %v", size, len(got), err, want)
+		}
+	}
+}
+
+// Ordinary data in a body of 1 MiB fits with every value changed.
+func TestDiffOfAFlatOneMiBListFits(t *testing.T) {
+	const mib = 1 << 20
+	for name, item := range map[string]func(version int) func(i int) string{
+		"email addresses": func(v int) func(int) string {
+			return func(i int) string { return fmt.Sprintf(`"u%d@v%d.io"`, i, v) }
+		},
+		"six-digit numbers": func(v int) func(int) string {
+			return func(i int) string { return strconv.Itoa(100_000*v + i%100_000) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := mib / (len(item(2)(99_999)) + 1)
+			before, after := list(item(1), n), list(item(2), n)
+			got, err := jsondiff.Diff(json.RawMessage(`{"tags":`+before+`}`), json.RawMessage(`{"tags":`+after+`}`))
+			t.Logf("%d values, %d bytes: a diff of %d bytes", n, len(after), len(got))
+			if err != nil {
+				t.Error(err)
+			}
+			if ops := bytes.Count(got, []byte(`"op":"replace"`)); ops != n {
+				t.Errorf("%d ops, want %d", ops, n)
+			}
+		})
+	}
 }
 
 func keyPool() []string {

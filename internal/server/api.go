@@ -17,6 +17,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/export"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -597,8 +598,9 @@ func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.Ge
 }
 
 // responseError answers a handler's problemError with its registered code, a
-// secret that the audit entry refused with 422 config_secret_in_content, and
-// hands every other error to the shared handler.
+// secret that the audit entry refused with 422 config_secret_in_content, a
+// change over the audit limits with 422 change_too_large, and hands every
+// other error to the shared handler.
 func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if nr, ok := errors.AsType[*notReadyError](err); ok {
@@ -789,6 +791,11 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 			// the audit entry compares. A handler whose request has the value at
 			// another place answers with a problemError instead.
 			h.reg.Write(w, r, problem.ConfigSecretInContent, h.secretRefused(r.Context(), secret, string(secret.Path)).fields...)
+			return
+		}
+		if errors.Is(err, jsondiff.ErrTooLarge) {
+			// Any audited write, whichever handler it came through.
+			h.reg.WriteError(w, r, h.log, problem.ChangeTooLarge, err)
 			return
 		}
 		a.StrictResponseError(w, r, err)

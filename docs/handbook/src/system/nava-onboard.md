@@ -251,7 +251,7 @@ nothing is saved.
 | Provider | Required settings |
 |---|---|
 | `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
-| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+| `saml` | `entityId`, `idpEntityId`, `singleSignOnServiceUrl`, `signingCertificate` |
 
 The platform itself sets `validateSignature=true`, `syncMode=IMPORT` and, for
 `oidc`, `useJwksUrl=true`, whatever the request says.
