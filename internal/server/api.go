@@ -93,7 +93,11 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidPortalAddress, fe)
 	}
+	adapterConfigInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.AdapterConfigInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
+		"PUT " + baseURL + "/api/v1/adapters/{key}":                           adapterConfigInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
 		"PUT " + baseURL + "/api/v1/external-customers/{id}":                  invalidExternalAccess,
@@ -661,6 +665,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
+					return
+				case problem.AdapterConfigInvalid:
+					h.reg.Write(w, r, problem.AdapterConfigInvalid, pe.fields...)
 					return
 				case problem.EmbeddingClientInvalid:
 					h.reg.Write(w, r, problem.EmbeddingClientInvalid, pe.fields...)

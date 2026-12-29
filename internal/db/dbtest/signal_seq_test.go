@@ -73,6 +73,8 @@ func withoutRunColumns(fsys fs.FS, m *grants.Manifest, migration string, cols ..
 func TestTICK1345SeedUpDownUp(t *testing.T) {
 	m := freshCluster(t)
 	before := migrationsBefore(t, signalSeqMigration)
+	// Later migrations stay out: a down of theirs may leave a check unvalidated.
+	after := migrationsThrough(t, takenSignalMigration)
 	if _, err := migrateFS(t, m, before); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
@@ -103,7 +105,7 @@ func TestTICK1345SeedUpDownUp(t *testing.T) {
 			t.Errorf("%s: outbox_interpreter_target_seq is not a valid unique index", when)
 		}
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	seeded("up")
@@ -123,7 +125,7 @@ func TestTICK1345SeedUpDownUp(t *testing.T) {
 	if got := publicSchema(t, super); !slices.Equal(got, old) {
 		t.Errorf("schema after down:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(old, "\n"))
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	seeded("up again")

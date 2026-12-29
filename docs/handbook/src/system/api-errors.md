@@ -2,10 +2,10 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go, internal/server/adapters.go, internal/platform/idempotency/secret.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection, listAdapters, putAdapter]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong]
 ---
@@ -65,6 +65,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `createNumberFormat`, `publishNumberFormatVersion`, `republishLinkedTypes` | `number_format_invalid` |
 | `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
 | `putTenantTheme` (S50) | `theme_invalid` |
+| `putAdapter` (S85) | `adapter_config_invalid` |
 | `createRecord`, `patchRecord`, `transitionRecord` (S50) | `record_invalid` |
 
 ```mermaid
@@ -259,6 +260,24 @@ Added by [S71](../stories/s71.md) ([ADR-017-E3](../adr/adr-017-e3.md)).
 - **`consent_required`** also answers `POST /portal/sso/start`.
 - **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's or operator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
 - **A failed company sign-in has no code.** The browser goes to a fixed page with no reason; the reason is in the log.
+
+## Connector and secret codes (S85)
+
+Added by [S85](../stories/s85.md) ([ADR-023](../adr/adr-023.md)). A refusal writes nothing.
+
+| Code | Status | When |
+|---|---|---|
+| `adapter_version_unsupported` | 422 | `putAdapter` with a version that this release doesn't have. A deprecated version is accepted |
+| `adapter_config_invalid` | 422 | `putAdapter`: the configuration doesn't fit the version's schema, holds a value that looks like a credential, or can't be stored; or the body isn't strict JSON. `errors[]` points below `/config` and never repeats a value |
+| `adapter_disabled` | 422 | For routes that need a connector the tenant has switched off. No route answers it yet; S34 brings the first |
+| `secret_store_not_available` | 422 | A route that carries a secret, on an installation without the pepper file. No such route exists yet ([why](../security/15-stored-secrets.md#routes-that-carry-a-secret)) |
+
+`putAdapter` also answers `404 not_found` for an unknown connector, `400
+unknown_field` for any other member, `428 if_match_required`, and `412
+version_conflict` with the current `ETag`. An outdated `If-Match` together with
+a value that looks like a credential is 412. `403 forbidden` answers anyone but
+an administrator who is a person, and also an administrator who comes through a
+host app.
 
 ## Suspension codes (S67)
 
