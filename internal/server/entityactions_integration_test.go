@@ -581,28 +581,36 @@ func TestActionsTrialRunChangesNoRow(t *testing.T) {
 	}
 }
 
-// Long names around very many values: each changed value puts the whole path
-// to it in the audit entry, gigabytes from a document of 256 KB. Changing
-// them all is refused, also in a trial run, before that is built.
+// Long names around many values: the secret check reads the path to each value,
+// and an audit entry holds the path to each changed one, gigabytes from a
+// document of 256 KB. The largest such document is refused at once. One that
+// can be published is refused when every value changes. A trial run gets the
+// same answers.
 //
 // covers: putEntityTypeActions 200 422
 func TestPutActionsRefusesAChangeTooLargeToRecord(t *testing.T) {
 	e := newActionsEnv(t)
 	const depth = 54
-	costly := func(digit string) string {
-		open := strings.Repeat(`{"`+strings.Repeat("n", entityactions.MaxName)+`":`, depth)
-		head := `"params":` + noInputs + `,"edits":[{"set":{"field":"tags","value":[` + open + `[`
-		tail := `]` + strings.Repeat("}", depth) + `]}}]`
-		n := (entityactions.MaxBytes - len(actionsDoc(head+tail))) / 2
-		return actionsDoc(head + strings.TrimSuffix(strings.Repeat(digit+",", n), ",") + tail)
+	head := `"params":` + noInputs + `,"edits":[{"set":{"field":"tags","value":[` +
+		strings.Repeat(`{"`+strings.Repeat("n", entityactions.MaxName)+`":`, depth) + `[`
+	tail := `]` + strings.Repeat("}", depth) + `]}}]`
+	costly := func(digit string, values int) string {
+		return actionsDoc(head + strings.TrimSuffix(strings.Repeat(digit+",", values), ",") + tail)
 	}
-	decodeOK[publishedBody](t, e.putActions(t, "costly-1", `W/"0"`, costly("1")))
-	before := e.allRows(t)
-	for _, tc := range []struct{ name, query string }{{"trial run", "?dry_run=true"}, {"publish", ""}} {
-		rec := e.access(t, http.MethodPut, actionsPath+tc.query, "admin-a", "costly-2", `W/"1"`, costly("2"))
-		wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ChangeTooLarge)
-		e.wantNoChange(t, "a refused "+tc.name, before)
+	refused := func(what, ifMatch, doc string) {
+		t.Helper()
+		before := e.allRows(t)
+		for i, query := range []string{"?dry_run=true", ""} {
+			rec := e.access(t, http.MethodPut, actionsPath+query, "admin-a", fmt.Sprintf("%s-%d", what, i), ifMatch, doc)
+			wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ChangeTooLarge)
+			e.wantNoChange(t, what+query, before)
+		}
 	}
+	refused("largest", `W/"0"`, costly("1", (entityactions.MaxBytes-len(actionsDoc(head+tail)))/2))
+
+	const values = 7000 // 49 MB of paths: the check reads 64 MiB, a diff holds 32 MiB
+	decodeOK[publishedBody](t, e.putActions(t, "first", `W/"0"`, costly("1", values)))
+	refused("second", `W/"1"`, costly("2", values))
 }
 
 // waitForLockWaits returns once n backends of nava_app wait for a lock.
