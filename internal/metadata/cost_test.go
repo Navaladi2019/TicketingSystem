@@ -65,6 +65,53 @@ func TestComparingWithLongAllowedNumbersIsCheap(t *testing.T) {
 	}
 }
 
+// A value that can't equal an allowed one, whatever its numbers, is refused
+// without reading them.
+func TestValueOfAnotherShapeIsRefusedCheaply(t *testing.T) {
+	const most = 8 << 20
+	const branches = 25
+	list := make([]any, 40_000)
+	members := make(map[string]any, len(list))
+	for i := range list {
+		list[i] = json.Number("1")
+		members[fmt.Sprint("m", i)] = list[i]
+	}
+	long := json.Number("7." + strings.Repeat("3", 900_000)) // the point makes reading it allocate
+	for name, tc := range map[string]struct {
+		value any
+		allow func(i int) any
+	}{
+		"list, consts of one item":        {list, func(i int) any { return []any{i} }},
+		"object, consts of one member":    {members, func(i int) any { return map[string]any{"m0": i} }},
+		"list, consts are objects":        {list, func(i int) any { return map[string]any{"m0": i} }},
+		"list in a list, same outer size": {[]any{list}, func(i int) any { return []any{[]any{i}} }},
+		"object, consts of another name":  {map[string]any{"a": list}, func(i int) any { return map[string]any{"b": i} }},
+		"long number, consts are strings": {long, func(i int) any { return fmt.Sprint(i) }},
+		"long number in a list, strings":  {[]any{long}, func(i int) any { return []any{fmt.Sprint(i)} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			anyOf := make([]any, branches)
+			for i := range anyOf {
+				anyOf[i] = map[string]any{"const": tc.allow(i)}
+			}
+			s := baseSchema()
+			props(s)["l"] = map[string]any{"anyOf": anyOf}
+			c, err := metadata.CompileNew(baseDefinition(t, s))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []metadata.FieldError
+			n := allocated(func() { got = c.Validate(map[string]any{"title": "x", "state": "open", "l": tc.value}) })
+			if len(got) != 1 || got[0].Code != "const" {
+				t.Errorf("Validate = %v, want one const problem", got)
+			}
+			if n > most {
+				t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
+			}
+		})
+	}
+}
+
 // Validate refuses a value for the same reasons, in the same places, whoever
 // compares it: a value outside its enum or const gives that problem and no
 // other of the same schema.
