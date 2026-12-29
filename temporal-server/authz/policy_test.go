@@ -79,6 +79,7 @@ func adrAllows(id Identity, fullAPI string) bool {
 		return isWF && (oneOf("GetSystemInfo",
 			"DescribeNamespace", "ShutdownWorker", "PollWorkflowTaskQueue", "PollActivityTaskQueue",
 			"RecordActivityTaskHeartbeat", "RespondQueryTaskCompleted", "GetWorkflowExecutionHistory",
+			"DescribeWorkflowExecution", // ADR-024 D7
 			"RecordWorkerHeartbeat") ||
 			strings.HasPrefix(method, "RespondWorkflowTask") ||
 			// T27c: the *ById forms need no task token, so the worker may not call them.
@@ -618,6 +619,7 @@ var requestFieldRules = map[Identity]map[string]map[string]string{
 		"RecordActivityTaskHeartbeat":  {"task_token": classD9dToken},
 		"RespondQueryTaskCompleted":    withFailures(map[string]string{"task_token": classD9dQueryToken}, "failure."),
 		"GetWorkflowExecutionHistory":  {"execution.workflow_id": classD9eID},
+		"DescribeWorkflowExecution":    {"execution.workflow_id": classD9eID},
 		"ShutdownWorker":               {"sticky_task_queue": classD9gSticky, "worker_heartbeat.task_queue": classD9gHeartbeat},
 		"RecordWorkerHeartbeat":        {"worker_heartbeat[].task_queue": classD9gHeartbeat},
 	},
