@@ -119,7 +119,8 @@ type PGStore struct {
 	// SpikeSplit (B) reads the rights in a second statement, only when the
 	// first says that the company shares with this person. SpikeLateMoves (C)
 	// leaves the target states out; a move reads them (SpikeMoveStates).
-	SpikePlanned, SpikeSplit, SpikeLateMoves bool
+	// SpikeMerged (D) adds the rights up by type in SQL.
+	SpikePlanned, SpikeSplit, SpikeLateMoves, SpikeMerged bool
 	// SpikeUnguarded is A without its guard against a plan made on small tables.
 	SpikeUnguarded bool
 }
@@ -130,7 +131,8 @@ type PGStore struct {
 // database's. A customer has at most one enabled connection
 // (external_connection_one_enabled), so the last join adds no row.
 const checkSQL = `SELECT s.tenant_id, i.id, i.principal_id, i.method, coalesce(i.email_domain, ''), i.state,
-	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE,
+	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE
+		OR (i.method = 'oidc' AND nc.enabled IS FALSE),
 	i.method = 'oidc' AND n.enabled IS NOT TRUE, i.method = 'email' AND o.id IS NOT NULL,
 	p.kind, p.enabled,
 	s.expires_at <= now(), s.idle_at <= now() - interval '12 hours', s.idle_at <= now() - interval '5 minutes',
@@ -144,6 +146,7 @@ LEFT JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer
 LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
 LEFT JOIN external_customer dc ON dc.tenant_id = d.tenant_id AND dc.id = d.customer_id
 LEFT JOIN external_connection n ON n.tenant_id = i.tenant_id AND n.id = i.connection_id
+LEFT JOIN external_customer nc ON nc.tenant_id = n.tenant_id AND nc.id = n.customer_id
 LEFT JOIN external_connection o ON o.tenant_id = d.tenant_id AND o.customer_id = d.customer_id AND o.enabled AND o.sso_only
 LEFT JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 WHERE s.tenant_id = $1 AND s.token_hash = $2`
@@ -159,10 +162,7 @@ LEFT JOIN LATERAL (
 	FROM external_customer_group_member m
 	JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id
 	WHERE m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id
-	  AND c.enabled AND c.share_tickets
-	  AND NOT EXISTS (SELECT 1 FROM external_unshare u WHERE u.tenant_id = i.tenant_id AND u.customer_id = i.customer_id)
-	  AND ((i.method = 'oidc' AND n.customer_id = i.customer_id)
-	    OR (i.method = 'email' AND s.created_at > now() - interval '24 hours' AND d.customer_id = i.customer_id))
+	  AND `+spikeN2+`
 ) k ON true
 WHERE s.tenant_id`, 1)
 
@@ -184,19 +184,52 @@ JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id
 WHERE m.tenant_id = $1 AND m.principal_id = $2 AND m.customer_id = $3
   AND NOT EXISTS (SELECT 1 FROM external_unshare u WHERE u.tenant_id = $1 AND u.customer_id = $3)`
 
-// SpikeMoveSQL is candidate C's read in a move's transaction: the target
-// states of person $2 of company $3 for ticket type $4.
-const SpikeMoveSQL = `SELECT array_agg(DISTINCT st)
-FROM external_customer_group_member m
-JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id
-CROSS JOIN LATERAL unnest(r.move_states) st
-WHERE m.tenant_id = $1 AND m.principal_id = $2 AND m.customer_id = $3 AND r.entity_definition_id = $4`
+// spikeN2 is the part of N2 the database knows, over the check's own aliases.
+// Every statement that reads a right has it.
+const spikeN2 = `c.enabled AND c.share_tickets
+	  AND NOT EXISTS (SELECT 1 FROM external_unshare u WHERE u.tenant_id = i.tenant_id AND u.customer_id = i.customer_id)
+	  AND ((i.method = 'oidc' AND n.customer_id = i.customer_id)
+	    OR (i.method = 'email' AND s.created_at > now() - interval '24 hours' AND d.customer_id = i.customer_id))`
 
-// SpikeMoveStates runs SpikeMoveSQL in tx.
-func SpikeMoveStates(ctx context.Context, tx pgx.Tx, tenant, person, company, def uuid.UUID) (states []string, err error) {
-	err = tx.QueryRow(ctx, SpikeMoveSQL, tenant, person, company, def).Scan(&states)
-	return states, err
+// SpikeMoveSQL is candidate C's read in a move's transaction: the target
+// states for ticket type $3 of the person of session $2 in tenant $1, under
+// N2's conditions as they are now, the tenant's switch included.
+const SpikeMoveSQL = `SELECT array_agg(DISTINCT g.st)
+FROM external_session s
+JOIN external_identity i ON i.tenant_id = s.tenant_id AND i.id = s.identity_id
+JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
+JOIN external_access_settings x ON x.tenant_id = s.tenant_id
+LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
+LEFT JOIN external_connection n ON n.tenant_id = i.tenant_id AND n.id = i.connection_id
+JOIN external_customer_group_member m ON m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id
+CROSS JOIN LATERAL (SELECT unnest(r.move_states) AS st FROM external_customer_group_right r
+	WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id AND r.entity_definition_id = $3 OFFSET 0) g
+WHERE s.tenant_id = $1 AND s.token_hash = $2 AND (x.doc->>'company_sharing')::boolean
+	  AND ` + spikeN2
+
+// SpikeMoveStates runs SpikeMoveSQL in tx, planned as st says.
+func (st PGStore) SpikeMoveStates(ctx context.Context, tx pgx.Tx, tok portalcookie.Token, def uuid.UUID) (states []string, err error) {
+	b, q := st.spikeQueue(SpikeMoveSQL, tok.TenantID, tok.TokenHash[:], def)
+	q.QueryRow(func(row pgx.Row) error { return row.Scan(&states) })
+	return states, tx.SendBatch(ctx, b).Close()
 }
+
+// spikeMergedCheckSQL is candidate D, always with A: the rights are added up
+// by type in SQL, so the row holds one entry for each type.
+var spikeMergedCheckSQL = strings.Replace(strings.Replace(checkSQL, "\tx.doc\n", "\tx.doc, i.customer_id, k.a\n", 1), "\nWHERE s.tenant_id", `
+LEFT JOIN LATERAL (
+	SELECT array_agg(t.def::text || '|' || t.can_reply || '|' || t.states) AS a
+	FROM (
+		SELECT g.def, bool_or(g.can_reply) AS can_reply, coalesce(string_agg(DISTINCT v.st, E'\x1f'), '') AS states
+		FROM external_customer_group_member m
+		CROSS JOIN LATERAL (SELECT r.entity_definition_id AS def, r.can_reply, r.move_states FROM external_customer_group_right r WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id OFFSET 0) g
+		LEFT JOIN LATERAL (SELECT e COLLATE "C" AS st FROM unnest(g.move_states) e) v ON true
+		WHERE m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id
+	  AND `+spikeN2+`
+		GROUP BY g.def
+	) t
+) k ON true
+WHERE s.tenant_id`, 1)
 
 // spikeFixShape is the other half of candidate A's guard: OFFSET 0 keeps the
 // planner from joining the rights any other way than group by group, by both
@@ -224,6 +257,8 @@ func (st PGStore) SpikeSQL() (check, rights string) {
 	switch {
 	case !st.SpikeRights:
 		return checkSQL, ""
+	case st.SpikeMerged:
+		return spikeMergedCheckSQL, ""
 	case st.SpikeSplit:
 		check, rights = spikeSplitCheckSQL, spikeSplitRightsSQL
 	default:
@@ -245,10 +280,10 @@ func SpikeStatement(sql string) string {
 
 // SpikePrepare prepares every statement of candidate A on a new connection.
 func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
-	for _, st := range []PGStore{{}, {SpikeRights: true, SpikeUnguarded: true}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}} {
+	for _, st := range []PGStore{{}, {SpikeRights: true, SpikeUnguarded: true}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeMerged: true}} {
 		st.SpikePlanned = true
 		a, b := st.SpikeSQL()
-		for _, sql := range []string{a, b} {
+		for _, sql := range []string{a, b, SpikeMoveSQL} {
 			if sql == "" {
 				continue
 			}

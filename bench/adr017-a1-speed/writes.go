@@ -75,13 +75,17 @@ type side struct {
 }
 
 func (e *env) side(ctx context.Context, database string) (*side, error) {
+	return e.sideWith(ctx, database, nil)
+}
+
+func (e *env) sideWith(ctx context.Context, database string, onConnect func(context.Context, *pgx.Conn) error) (*side, error) {
 	s := &side{name: database, trace: &keep{}}
 	var err error
-	if s.pool, err = e.pool(ctx, database, 1, s.trace); err != nil {
+	if s.pool, err = e.poolWith(ctx, database, 1, s.trace, onConnect); err != nil {
 		return nil, err
 	}
 	cfg := s.pool.Config().Copy()
-	cfg.MaxConns, cfg.MinConns, cfg.ConnConfig.Tracer = 1, 1, nil
+	cfg.MaxConns, cfg.MinConns, cfg.ConnConfig.Tracer, cfg.AfterConnect = 1, 1, nil, nil
 	if err := tenancy.AllocPoolConfig(cfg); err != nil {
 		return nil, err
 	}
