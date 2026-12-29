@@ -63,7 +63,7 @@ paths:
         migrated (M3). The check reads the catalog and is cached per process
         for 60 seconds. A value in `document` that looks like a secret, such as
         a URL with a password, answers 422 `config_secret_in_content`; the
-        error's pointer is into `document`, and the value is never echoed.
+        error names the place in the request, never the value.
         A refused request writes no row and no audit entry.
         The create writes one audit entry (`subject_type` `number_format`) in
         the same transaction; actor and source come from the token, never the

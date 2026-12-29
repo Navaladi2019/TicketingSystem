@@ -63,15 +63,15 @@ func TestConfigurationWritesRefuseASecretShapedValue(t *testing.T) {
 		{"access rules", "/rules/policies/0/name", func(t *testing.T, key string) *httptest.ResponseRecorder {
 			return e.access(t, http.MethodPut, crPutPath, "admin-a", key, `W/"1"`, "{"+strings.Replace(policy, `"document"`, `"rules"`, 1)+"}")
 		}},
-		{"access change request", "/rules/policies/0/name", func(t *testing.T, key string) *httptest.ResponseRecorder {
+		{"access change request", "/document/policies/0/name", func(t *testing.T, key string) *httptest.ResponseRecorder {
 			e.setTwoPerson(t, e.a.id, true)
 			defer e.setTwoPerson(t, e.a.id, false)
 			return e.do(t, http.MethodPost, crFilePath, "admin-a", key, "{"+policy+`, "base_acl_version": 1}`)
 		}},
-		{"number format", "/fields/priority", func(t *testing.T, key string) *httptest.ResponseRecorder {
+		{"number format", "/document/fields/priority", func(t *testing.T, key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, nfPath, "admin-a", key, format("secret", url))
 		}},
-		{"number format version", "/fields/priority", func(t *testing.T, key string) *httptest.ResponseRecorder {
+		{"number format version", "/document/fields/priority", func(t *testing.T, key string) *httptest.ResponseRecorder {
 			return e.doIf(t, http.MethodPut, nfPath+"/"+nfID(t, seeded.Body.Bytes()), "admin-a", key, `W/"1"`, format("seeded", url))
 		}},
 		{"display name", "/display_name", func(t *testing.T, key string) *httptest.ResponseRecorder {
@@ -82,8 +82,9 @@ func TestConfigurationWritesRefuseASecretShapedValue(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			before := withoutIdempotencyKeys(e.rowCounts(t))
-			rec := tc.send(t, uuid.NewString())
+			before, key := withoutIdempotencyKeys(e.rowCounts(t)), uuid.NewString()
+			name := e.do(t, http.MethodGet, dnPath, "admin-a", "", "").Body.String()
+			rec := tc.send(t, key)
 			t.Logf("%d %s", rec.Code, rec.Body)
 			p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ConfigSecretInContent)
 			if len(p.Errors) != 1 || p.Errors[0].Rule != "secret" || p.Errors[0].Pointer != tc.pointer {
@@ -94,6 +95,23 @@ func TestConfigurationWritesRefuseASecretShapedValue(t *testing.T) {
 			}
 			if after := withoutIdempotencyKeys(e.rowCounts(t)); !slices.Equal(before, after) {
 				t.Errorf("the refusal changed rows:\nbefore %v\nafter  %v", before, after)
+			}
+			// The display name is changed in place, which no row count shows.
+			if now := e.do(t, http.MethodGet, dnPath, "admin-a", "", "").Body.String(); now != name {
+				t.Errorf("the refusal changed the display name: %s, was %s", now, name)
+			}
+
+			// The key's row is all that a refusal leaves. It holds the answer.
+			var stored []byte
+			if err := e.super.QueryRow(t.Context(), "SELECT response_body FROM idempotency_keys WHERE key = $1", key).Scan(&stored); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(stored), tc.pointer) || strings.Contains(string(stored), "canary") {
+				t.Errorf("the stored answer lacks the place or holds the value: %s", stored)
+			}
+			again := wantProblem(t, tc.send(t, key), http.StatusUnprocessableEntity, problem.ConfigSecretInContent)
+			if !slices.Equal(again.Errors, p.Errors) {
+				t.Errorf("the same request again = %+v, want %+v", again.Errors, p.Errors)
 			}
 		})
 	}

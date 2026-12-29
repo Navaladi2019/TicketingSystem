@@ -155,7 +155,7 @@ codes:
   - code: config_secret_in_content
     status: 422
     title: Secret in configuration
-    detail: The definition sets a value at a secret path. See errors for the path; the value is never echoed.
+    detail: The content holds a secret, or sets a value at a secret path. See errors for the path; the value is never echoed.
   - code: definition_secret_required
     status: 422
     title: Definition requires a secret property

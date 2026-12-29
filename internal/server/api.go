@@ -785,16 +785,23 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 			return
 		}
 		if secret, ok := errors.AsType[*secrets.ErrSecretInDiff](err); ok {
-			// audit.Append refused the write. A handler that knows where the
-			// value is in its request answers with a problemError instead; this
-			// pointer is into the document the audit entry compares.
-			h.log.WarnContext(r.Context(), "write refused: secret in content",
-				slog.String("code", string(problem.ConfigSecretInContent)), slog.Any("secret", secret))
-			h.reg.Write(w, r, problem.ConfigSecretInContent, invalid(string(secret.Path), "secret"))
+			// audit.Append refused the write. This pointer is into the document
+			// the audit entry compares. A handler whose request has the value at
+			// another place answers with a problemError instead.
+			h.reg.Write(w, r, problem.ConfigSecretInContent, h.secretRefused(r.Context(), secret, string(secret.Path)).fields...)
 			return
 		}
 		a.StrictResponseError(w, r, err)
 	}
+}
+
+// secretRefused logs a secret that the audit entry of a configuration write
+// refused, and is its problem: pointer is its place in the request. Neither
+// holds the value.
+func (h *handlers) secretRefused(ctx context.Context, secret *secrets.ErrSecretInDiff, pointer string) *problemError {
+	h.log.WarnContext(ctx, "write refused: secret in content",
+		slog.String("code", string(problem.ConfigSecretInContent)), slog.Any("secret", secret))
+	return &problemError{problem.ConfigSecretInContent, []problem.FieldError{invalid(pointer, "secret")}, secret}
 }
 
 // retryAfter is the Retry-After a write on r's route advises with 503
