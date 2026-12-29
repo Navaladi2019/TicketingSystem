@@ -23,6 +23,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
+	sdkworker "go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
@@ -80,6 +81,8 @@ func asRun(t *testing.T, tenant, ref uuid.UUID, fn func(ctx context.Context) err
 		out   error
 	)
 	env := suite.NewTestWorkflowEnvironment()
+	// As in internal/workerguard (TICK-184): a busy host is not a deadlock.
+	env.SetWorkerOptions(sdkworker.Options{DeadlockDetectionTimeout: 10 * time.Second})
 	env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: "t:" + tenant.String() + ":" + outbox.InterpreterKind + ":" + ref.String()})
 	env.RegisterActivityWithOptions(func(ctx context.Context) error {
 		out = fn(workerguard.ContextWithTenant(ctx, tenant))
