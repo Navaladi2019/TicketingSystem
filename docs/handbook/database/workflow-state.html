@@ -1141,7 +1141,7 @@ uses <code>restart</code> or <code>date_sweep</code>.</li>
 </tbody>
 </table>
 <p>Policies with exactly the tenant predicate on <code>tenant_id</code> (<a href="../database/rls.html">RLS</a>): <code>workflow_definitions_insert</code> (INSERT, nava_app), <code>workflow_definitions_select</code> (SELECT, nava_app, nava_worker), <code>workflow_definitions_update</code> (UPDATE, nava_app).</p>
-<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app INSERT; nava_app UPDATE (current_version, updated_at); nava_worker SELECT.</p>
+<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app INSERT; nava_app UPDATE (current_version, updated_at, enabled, switched_off_at); nava_worker SELECT.</p>
 <h4 id="workflowref"><code>workflow_ref</code></h4>
 <p>Kind: table. Row-level security: enabled true, forced true. Primary key: <code>tenant_id</code>, <code>outbox_id</code>.</p>
 <p>Audit: exempt from the audit log: Workflow bookkeeping for a start the audited write queued; holds no record or configuration content.</p>

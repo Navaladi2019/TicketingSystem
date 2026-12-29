@@ -1,4 +1,4 @@
--- TICK-1882: validates the CHECKs that 20261228100100 to 20261228100400 added
+-- TICK-1882: validates the CHECKs that 20261229124100 to 20261229124400 added
 -- NOT VALID, in a transaction of its own. Each scan runs under SHARE UPDATE
 -- EXCLUSIVE, so reads and writes of all four tables go on, and it conflicts
 -- with no lock a save or a publish takes. A CHECK's scan ignores row-level

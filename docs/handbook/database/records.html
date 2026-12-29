@@ -196,7 +196,7 @@ audited.</p>
 <h2 id="tables">Tables</h2>
 <h4 id="recordwritekeys"><code>record_write_keys</code></h4>
 <p>Kind: table. Row-level security: enabled true, forced true. Primary key: none.</p>
-<p>Audit: exempt from the audit log: Dedupe index of a write that is already audited (PLAN-005 D-5-3).</p>
+<p>Audit: exempt from the audit log: Dedupe index: a write is already audited, and a <code>no_write</code> row records a step that changed nothing.</p>
 <table>
 <thead>
 <tr>

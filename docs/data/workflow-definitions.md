@@ -173,13 +173,13 @@ erDiagram
 
 | Migration | What it does | Locks (`lock_timeout` 5 s) |
 | --- | --- | --- |
-| `20261228100000_workflow_drafts.sql` | Creates `workflow_drafts` | `SHARE ROW EXCLUSIVE` on `tenants` and `principals`, for the foreign keys |
-| `20261228100100_workflow_definitions_enabled.sql` | Adds `enabled` and `switched_off_at`; the audit trigger covers them | `ACCESS EXCLUSIVE` on `workflow_definitions` |
-| `20261228100200_workflow_definition_versions_names.sql` | Adds `layout`, `name`, `labels`, `result_labels` | `ACCESS EXCLUSIVE` on `workflow_definition_versions` |
-| `20261228100300_workflow_ref_retry.sql` | Adds the three retry columns | `ACCESS EXCLUSIVE` on `workflow_ref` |
-| `20261228100400_record_write_keys_way_out.sql` | See [record-write-keys-per-principal.md](record-write-keys-per-principal.md#the-way-out-of-a-step-tick-1882) | `ACCESS EXCLUSIVE` on `record_write_keys` |
-| `20261228100500_workflow_drafts_checks_validate.sql` | Validates the CHECKs added above | `SHARE UPDATE EXCLUSIVE` on the four tables for the scans: reads and writes go on |
-| `20261228100600_workflow_ref_retry_of_index.sql`, `20261228100700_workflow_ref_open_index.sql` | Build the two indexes `CONCURRENTLY` | `SHARE UPDATE EXCLUSIVE` on `workflow_ref`: reads and writes go on |
+| `20261229124000_workflow_drafts.sql` | Creates `workflow_drafts` | `SHARE ROW EXCLUSIVE` on `tenants` and `principals`, for the foreign keys |
+| `20261229124100_workflow_definitions_enabled.sql` | Adds `enabled` and `switched_off_at`; the audit trigger covers them | `ACCESS EXCLUSIVE` on `workflow_definitions` |
+| `20261229124200_workflow_definition_versions_names.sql` | Adds `layout`, `name`, `labels`, `result_labels` | `ACCESS EXCLUSIVE` on `workflow_definition_versions` |
+| `20261229124300_workflow_ref_retry.sql` | Adds the three retry columns | `ACCESS EXCLUSIVE` on `workflow_ref` |
+| `20261229124400_record_write_keys_way_out.sql` | See [record-write-keys-per-principal.md](record-write-keys-per-principal.md#the-way-out-of-a-step-tick-1882) | `ACCESS EXCLUSIVE` on `record_write_keys` |
+| `20261229124500_workflow_drafts_checks_validate.sql` | Validates the CHECKs added above | `SHARE UPDATE EXCLUSIVE` on the four tables for the scans: reads and writes go on |
+| `20261229124600_workflow_ref_retry_of_index.sql`, `20261229124700_workflow_ref_open_index.sql` | Build the two indexes `CONCURRENTLY` | `SHARE UPDATE EXCLUSIVE` on `workflow_ref`: reads and writes go on |
 
 The `ACCESS EXCLUSIVE` locks are held for catalogue changes only: no statement rewrites a table or scans one. Each file locks one existing table that a save or a publish writes, so none can deadlock with them.
 

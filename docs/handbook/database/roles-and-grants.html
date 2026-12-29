@@ -765,8 +765,16 @@ holds the whole list.</p>
 <td><a href="../database/workflow-state.html">workflow-state</a></td>
 <td>all columns</td>
 <td>all columns</td>
-<td><code>current_version</code>, <code>updated_at</code></td>
+<td><code>current_version</code>, <code>updated_at</code>, <code>enabled</code>, <code>switched_off_at</code></td>
 <td>-</td>
+</tr>
+<tr>
+<td><code>workflow_drafts</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>body</code>, <code>layout</code>, <code>name</code>, <code>labels</code>, <code>result_labels</code>, <code>base_version</code>, <code>version</code>, <code>updated_by</code>, <code>updated_at</code></td>
+<td>all columns</td>
 </tr>
 <tr>
 <td><code>workflow_ref</code></td>
@@ -2118,7 +2126,7 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <tr>
 <td><code>record_write_keys</code></td>
 <td>exempt</td>
-<td>Dedupe index of a write that is already audited (PLAN-005 D-5-3).</td>
+<td>Dedupe index: a write is already audited, and a <code>no_write</code> row records a step that changed nothing.</td>
 <td>-</td>
 <td>-</td>
 </tr>
@@ -2175,6 +2183,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td><code>workflow_cause</code></td>
 <td>exempt</td>
 <td>Durable copy of a delivered outbox row's causation (D-3-29); the write that queued the delivery is audited.</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>workflow_drafts</code></td>
+<td>exempt</td>
+<td>Unpublished work (ADR-024 D5): a draft changes nothing that runs, and publishing it writes the audit entry.</td>
 <td>-</td>
 <td>-</td>
 </tr>

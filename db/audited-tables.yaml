@@ -135,7 +135,7 @@ audited:
   # Attached by P3-41b (TICK-737, 20261113180000): the publish route
   # (workflowdefs.Store.Publish, P3-41) writes its entry in the same
   # transaction.
-  # enabled and switched_off_at since TICK-1882 (20261228100100).
+  # enabled and switched_off_at since TICK-1882 (20261229124100).
   workflow_definitions:
     writer_roles: [nava_app]
     audited_columns: [current_version, updated_at, enabled, switched_off_at]
