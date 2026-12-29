@@ -179,6 +179,8 @@ const (
 	// ADR-023 D7 (TICK-1666): the installation has no pepper file, or no public
 	// key file for the secret's pair.
 	SecretStoreNotAvailable Code = "secret_store_not_available"
+	// TICK-1645: the audit diff of the change would pass jsondiff.MaxBytes.
+	ChangeTooLarge Code = "change_too_large"
 )
 
 // Codes lists every Code constant.
@@ -202,7 +204,7 @@ func Codes() []Code {
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
-		SecretStoreNotAvailable,
+		SecretStoreNotAvailable, ChangeTooLarge,
 	}
 }
 

@@ -17,7 +17,9 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/export"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/embeddingclients"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
@@ -595,8 +597,10 @@ func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.Ge
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
-// responseError answers a handler's problemError with its registered code and
-// hands every other error to the shared handler.
+// responseError answers a handler's problemError with its registered code, a
+// secret that the audit entry refused with 422 config_secret_in_content, a
+// change over the audit limits with 422 change_too_large, and hands every
+// other error to the shared handler.
 func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if nr, ok := errors.AsType[*notReadyError](err); ok {
@@ -782,8 +786,29 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
 			return
 		}
+		if secret, ok := errors.AsType[*secrets.ErrSecretInDiff](err); ok {
+			// audit.Append refused the write. This pointer is into the document
+			// the audit entry compares. A handler whose request has the value at
+			// another place answers with a problemError instead.
+			h.reg.Write(w, r, problem.ConfigSecretInContent, h.secretRefused(r.Context(), secret, string(secret.Path)).fields...)
+			return
+		}
+		if errors.Is(err, jsondiff.ErrTooLarge) {
+			// Any audited write, whichever handler it came through.
+			h.reg.WriteError(w, r, h.log, problem.ChangeTooLarge, err)
+			return
+		}
 		a.StrictResponseError(w, r, err)
 	}
+}
+
+// secretRefused logs a secret that the audit entry of a configuration write
+// refused, and is its problem: pointer is its place in the request. Neither
+// holds the value.
+func (h *handlers) secretRefused(ctx context.Context, secret *secrets.ErrSecretInDiff, pointer string) *problemError {
+	h.log.WarnContext(ctx, "write refused: secret in content",
+		slog.String("code", string(problem.ConfigSecretInContent)), slog.Any("secret", secret))
+	return &problemError{problem.ConfigSecretInContent, []problem.FieldError{invalid(pointer, "secret")}, secret}
 }
 
 // retryAfter is the Retry-After a write on r's route advises with 503

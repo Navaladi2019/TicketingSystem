@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
@@ -328,7 +329,7 @@ func (h *handlers) CreateNumberFormat(ctx context.Context, req api.CreateNumberF
 		return idempotency.CompleteInTx(ctx, tx, numberFormatResponse{http.StatusCreated, v, v.Version}.VisitCreateNumberFormatResponse)
 	})
 	if err != nil {
-		return nil, h.numberFormatError(err)
+		return nil, h.numberFormatError(ctx, err)
 	}
 	h.log.InfoContext(ctx, "number format created",
 		slog.String("tenant_id", p.TenantID.String()), slog.String("format_id", v.ID.String()), slog.String("format_key", v.Key))
@@ -393,7 +394,7 @@ func (h *handlers) PublishNumberFormatVersion(ctx context.Context, req api.Publi
 	case errors.As(err, &conflict):
 		return h.versionConflict(ctx, int64(conflict.Current)), nil
 	case err != nil:
-		return nil, h.numberFormatError(err)
+		return nil, h.numberFormatError(ctx, err)
 	}
 	h.log.InfoContext(ctx, "number format version published",
 		slog.String("tenant_id", p.TenantID.String()), slog.String("format_id", v.ID.String()), slog.Int("version", v.Version))
@@ -402,7 +403,11 @@ func (h *handlers) PublishNumberFormatVersion(ctx context.Context, req api.Publi
 
 // numberFormatError maps a write's error to its problem; an error it does
 // not know is returned as is (500).
-func (h *handlers) numberFormatError(err error) error {
+func (h *handlers) numberFormatError(ctx context.Context, err error) error {
+	if secret, ok := errors.AsType[*audit.ErrSecretInDiff](err); ok {
+		// The audit entry compares the document alone.
+		return h.secretRefused(ctx, secret, "/document"+string(secret.Path))
+	}
 	switch {
 	case errors.Is(err, authz.ErrForbidden):
 		return &problemError{problem.Forbidden, nil, err}

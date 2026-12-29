@@ -466,7 +466,7 @@ async function checkIntegrationClients(kc) {
 
 // What the customer's own system must confirm, by provider type (PLAN-007-A3,
 // "Handover check", step 4). Without idpEntityId Keycloak doesn't check who
-// issued a SAML answer, and setup can't store it yet.
+// issued a SAML answer.
 const MUST_MATCH = {
   oidc: ['authorizationUrl', 'clientId', 'issuer', 'jwksUrl', 'logoutUrl', 'metadataDescriptorUrl', 'tokenUrl', 'userInfoUrl'],
   saml: ['entityId', 'idpEntityId', 'metadataDescriptorUrl', 'principalAttribute', 'principalType', 'signingCertificate', 'singleLogoutServiceUrl', 'singleSignOnServiceUrl'],

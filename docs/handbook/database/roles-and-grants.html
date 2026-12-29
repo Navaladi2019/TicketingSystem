@@ -129,6 +129,7 @@ version or date; <code>nava_purge</code> deletes expired sign-in states
 (<code>TestTICK1639ConnectionReach</code>). <code>nava_portal</code> may also update <code>principals.email</code>
 and <code>external_identity.email_domain</code>, only of people who sign in through a
 company (<a href="../adr/adr-017-e5.html">ADR-017-E5</a>, TICK-1836).</p>
+<p><strong>Removed domains (TICK-1918, <a href="../adr/adr-017-a1.html">ADR-017-A1</a>).</strong> No new role. <code>nava_app</code> may also update <code>external_identity.customer_id</code>, its own tenant's rows only, so that removing a company's email domain also ends its people's link to the company (<code>TestTICK1534GrantsAreExactlyThese</code>). The company's own audit entry counts them.</p>
 <p><code>nava_portal</code> can only insert into <code>external_bot_proof</code>: a replay shows as zero
 inserted rows, so it never needs to read. <code>TestTICK1534GrantsAreExactlyThese</code>
 holds the whole list.</p>
@@ -460,7 +461,7 @@ holds the whole list.</p>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
 <td>-</td>
-<td><code>state</code></td>
+<td><code>state</code>, <code>customer_id</code></td>
 <td>-</td>
 </tr>
 <tr>
@@ -2005,7 +2006,7 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <tr>
 <td><code>external_identity</code></td>
 <td>exempt</td>
-<td>Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2).</td>
+<td>Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2), and a domain removal, which also clears the company, counts the people in the company's external_customer entry (TICK-1918, ADR-017-A1).</td>
 <td>-</td>
 <td>-</td>
 </tr>
@@ -2277,7 +2278,7 @@ and shows CI-A3 fail, and the real manifest and grants pass.</p>
 <h3>ADR ADR-021</h3><ul><li><a href="../adr/adr-011-a1.html">ADR-011-A1: webhook and mailbox addresses carry a permanent label per customer</a></li><li><a href="../adr/adr-021-e1.html">ADR-021-E1: a saved position never goes backwards</a></li><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li><li><a href="../adr/adr-022-a1.html">ADR-022-A1: the fence covers background jobs only</a></li><li><a href="../adr/adr-022.html">ADR-022: removing a tenant and its data</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li><li><a href="../adr/adr-024.html">ADR-024: workflow builder and run view</a></li><li><a href="../database/outbox.html">Outbox</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../stories/s36.html">S36: Running workflows number their signals and save their position</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li></ul>
 <h3>ADR ADR-024</h3><ul><li><a href="../adr/adr-012-a3.html">ADR-012-A3: one exit from an AI step</a></li><li><a href="../adr/adr-021-e1.html">ADR-021-E1: a saved position never goes backwards</a></li><li><a href="../adr/adr-024-a1.html">ADR-024-A1: a workflow step that calls an app</a></li><li><a href="../adr/adr-024-e1.html">ADR-024-E1: a stop also ends the agent run</a></li><li><a href="../adr/adr-024-e2.html">ADR-024-E2: late attempts that the fence accepts</a></li><li><a href="../adr/adr-024-e3.html">ADR-024-E3: a repeated walk keeps its first answer</a></li><li><a href="../adr/adr-024.html">ADR-024: workflow builder and run view</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../stories/s36.html">S36: Running workflows number their signals and save their position</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 2be745278901 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 51aacf513e4d (2026-12-29)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
