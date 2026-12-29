@@ -32,17 +32,18 @@ func auditSealSignalWithStart(wfID, wt string) *workflowservice.SignalWithStartW
 }
 
 // The sets hold exactly what R18, TICK-745, TICK-920, TICK-750, TICK-1220,
-// TICK-1574 and TICK-1339 add: audit.seal, the five field-index types,
-// schema.backfill, date.sweep and nava.agent join nava.interpreter;
-// audit.seal, date.sweep and schema.backfill are the start-only types; and
+// TICK-1574, TICK-1339 and TICK-1946 add: audit.seal, the five field-index
+// types, schema.backfill, date.sweep, nava.agent and run.check join
+// nava.interpreter; audit.seal, date.sweep, run.check and schema.backfill are
+// the start-only types; and
 // schema-backfill and the agent's pin queue are the queues beside nava-tq.
 func TestAuditSealIsAllowListed(t *testing.T) {
 	want := []string{auditSealType, dateSweepType, fieldIndexBackfillType, fieldIndexCoordinatorType, fieldIndexDemoteType,
-		fieldIndexPromoteType, fieldIndexRemoveType, agentType, interpreterType, schemaBackfillType}
+		fieldIndexPromoteType, fieldIndexRemoveType, agentType, interpreterType, runCheckType, schemaBackfillType}
 	if got := sortedKeys(platformWorkflowTypes()); !slices.Equal(got, want) {
 		t.Fatalf("platformWorkflowTypes = %v, want exactly %v", got, want)
 	}
-	if got, want := sortedKeys(startOnlyWorkflowTypes()), []string{auditSealType, dateSweepType, schemaBackfillType}; !slices.Equal(got, want) {
+	if got, want := sortedKeys(startOnlyWorkflowTypes()), []string{auditSealType, dateSweepType, runCheckType, schemaBackfillType}; !slices.Equal(got, want) {
 		t.Fatalf("startOnlyWorkflowTypes = %v, want exactly %v", got, want)
 	}
 	// A start-only type must still be a platform type, or the relay could not
