@@ -415,7 +415,7 @@ func TestBuildSpecPinsUseJwksUrlAndRequiresSettings(t *testing.T) {
 	}
 	saml := func() map[string]string {
 		return map[string]string{
-			"entityId": "e", "singleSignOnServiceUrl": "https://93.184.216.34/sso", "signingCertificate": "MIIB",
+			"entityId": "e", "idpEntityId": "urn:acme:login", "singleSignOnServiceUrl": "https://93.184.216.34/sso", "signingCertificate": "MIIB",
 		}
 	}
 	for _, v := range []string{"", "false", "true"} {
@@ -432,13 +432,27 @@ func TestBuildSpecPinsUseJwksUrlAndRequiresSettings(t *testing.T) {
 	if _, has := spec.Config["useJwksUrl"]; ptr != "" || has {
 		t.Errorf("saml: spec %v, ptr %q", spec.Config, ptr)
 	}
+	// TICK-1936: the provider's name is compared character by character, and is
+	// a name, not always an address: no URL check, no change.
+	for _, v := range []string{"urn:acme:login", "http://localhost/metadata", " https://Login.acme.example/?a=1&b=2/ "} {
+		cfg := saml()
+		cfg["idpEntityId"] = v
+		if spec, ptr := buildSpec(t.Context(), okResolver, nil, IdPRequest{ProviderID: "saml", Config: cfg}); ptr != "" || spec.Config["idpEntityId"] != v {
+			t.Errorf("saml idpEntityId=%q: spec %v, ptr %q", v, spec.Config, ptr)
+		}
+	}
+	withSAMLName := oidc()
+	withSAMLName["idpEntityId"] = "urn:acme:login"
+	if _, ptr := buildSpec(t.Context(), okResolver, nil, IdPRequest{ProviderID: "oidc", Config: withSAMLName}); ptr != "/identity_provider/config" {
+		t.Errorf("oidc with idpEntityId: ptr = %q, want it refused", ptr)
+	}
 	for _, tc := range []struct {
 		provider string
 		cfg      func() map[string]string
 		keys     []string
 	}{
 		{"oidc", oidc, []string{"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"}},
-		{"saml", saml, []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}},
+		{"saml", saml, []string{"entityId", "idpEntityId", "singleSignOnServiceUrl", "signingCertificate"}},
 	} {
 		for _, k := range tc.keys {
 			for name, mut := range map[string]func(map[string]string){

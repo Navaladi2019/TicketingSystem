@@ -27,6 +27,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-024-E1 · issue TICK-1719 · corrects ADR-024 and completes ADR-012-E4 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Stopping a workflow also ends its AI agent</h1>
+<p class="src"><strong>Changed on 2026-12-28 by <a href="ADR-012-A3-explained.html">ADR-012-A3</a>:</strong> if only the AI agent was ended by hand and its workflow is still open, the workflow now goes on by its "error" path. Before, it would have had no path to follow.</p>
 
 <h2>1. In plain words</h2>
 <dl>
