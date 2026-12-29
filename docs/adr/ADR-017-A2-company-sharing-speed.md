@@ -2,19 +2,20 @@
 type: adr-amendment
 id: ADR-017-A2
 title: "Amendment A2 to ADR-017 (changes amendment A1): what the speed test changed in company sharing. The session check keeps its plan and leaves out the target states; a move reads them itself"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-29
+accepted: 2026-12-29 (Solution Architect verdict, TICK-1919, PR #1578)
 issue: TICK-1919
 rfc: "none of its own. It changes RFC-059 rev 3 (docs/adr/ADR-017/A1/rfc/RFC-059-customer-company-ticket-sharing.md), as recorded in ADR-017-A1"
 supersedes: none
 amends: "[[ADR-017-A1-company-ticket-sharing]] A1-2, \"The lock\" rule 3, \"The database check\", Consequences (index size), RR26; RFC-059 N2, §4 (lock rule 3), §6 (index size, trigger function), CI-C6, CI-C10, CI-C14"
-evidence: "docs/adr/ADR-017/A1/spikes/speed/README.md (PR #1573, full-size run and rerun, 2026-12-29); docs/adr/ADR-017/A2/spikes/kept-plan.sql and its output"
-deciders: "Solution Architect (author); Technical Architect (approves with the changes that this revision makes, 2026-12-29); vknavaladi (the two close results, open)"
+evidence: "docs/adr/ADR-017/A1/spikes/speed/README.md (full-size run and rerun, 2026-12-29); docs/adr/ADR-017/A2/spikes/kept-plan.sql and its output"
+deciders: "Solution Architect (author); Technical Architect (approves with the changes that this revision makes, 2026-12-29); Product Manager, on vknavaladi's behalf (accepts the two close results, 2026-12-29)"
 ---
 
 # ADR-017 amendment A2: what the speed test changed in company sharing
 
-**Status: PROPOSED, 2026-12-29.** The Technical Architect approves it with four changes, which are in. PR #1573, the report, has to be merged first. **The verdict waits for one answer:** [Two close results](#open-two-close-results) wait for vknavaladi. Nothing here depends on that answer, unless it is to lower a maximum.
+**Status: ACCEPTED, 2026-12-29,** by the Solution Architect. The Technical Architect approves it with four changes, which are in. The Product Manager, whom vknavaladi asked to decide, accepted [the two close results](#two-close-results-accepted). **Nothing in it is built.**
 
 > **Invariants source.** The project description is empty, so the check against the project is **incomplete**. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: all hold.
 
@@ -53,7 +54,7 @@ SET LOCAL plan_cache_mode TO DEFAULT;   -- back to the role's setting in db/gran
 SET LOCAL enable_seqscan TO DEFAULT;
 ```
 
-- **The rights are looked up group by group:** `CROSS JOIN LATERAL (… OFFSET 0)`, as in `case6-session-AC.sql` (`harness/sql/golden/` in PR #1573). Together with `enable_seqscan = off`, this keeps a plan usable that was made while **the rights table** was empty: 255 pages, against 170,368 with neither. Turning off sequential scans alone read 904,215. It does **not** help when **all** tables of the check were empty (RR32).
+- **The rights are looked up group by group:** `CROSS JOIN LATERAL (… OFFSET 0)`, as in `case6-session-AC.sql` ([`harness/sql/golden/`](ADR-017/A1/spikes/speed/harness/sql/golden/case6-session-AC.sql)). Together with `enable_seqscan = off`, this keeps a plan usable that was made while **the rights table** was empty: 255 pages, against 170,368 with neither. Turning off sequential scans alone read 904,215. It does **not** help when **all** tables of the check were empty (RR32).
 - **Every returned column is cast to its type,** for example `i.method::text` (`i` is `external_identity`, the table of outside users). Otherwise a migration that changes a column's type makes the kept statement fail with `0A000 cached plan must not change result type`. We checked this on PostgreSQL 16.10: without the cast it fails, with it the statement goes on. So no retry is needed. **Casts stand only in the `SELECT` list,** never in `WHERE` or `JOIN`, where one could stop an index from being used.
 - **Prepared on first use, once for each connection:** `Conn.Prepare` just before the batch, which pgx answers from memory when the statement is already there. So the first use on a connection costs one round trip more, and later ones nothing. If preparing fails, that customer's request fails, and the connection stays usable. **Staff share these connections, so they never depend on a statement that only customers need.** Migrations still run before the code, as today. PgBouncer passes a prepared statement on to whichever server connection it uses; this worked in the test with 8 clients at once.
 - `db.ParseFailureCloser` stays on the pool. Without it, PgBouncer closes a connection when a statement is prepared again after its first attempt failed (TICK-550).
@@ -109,9 +110,9 @@ sequenceDiagram
 | Two new indexes: about 95 MB for 500,000 stamped tickets | **96 MB** when built at once, **134 MB** after the tickets were loaded one by one, which is closer to daily use |
 | RR26: a page can take about 1.3 s | **0.52 s,** with the pages in memory and 3 processes. It is slower with a cold cache or one process. It applies only to a rule on a field without a usable index; a rule on the staff group has one and took 6 to 9 ms at p95 |
 
-## Open: two close results
+## Two close results, accepted
 
-Each missed its limit in run 1 and passed in run 2, for a person in 10 groups at the maximum. Both plans use only index lookups; what is left is work. **Whether that is good enough is vknavaladi's decision,** asked on TICK-1919.
+Each missed its limit in run 1 and passed in run 2, for a person in 10 groups at the maximum. Both plans use only index lookups; what is left is work. **Decided on 2026-12-29: accepted, and the maximums stay.** vknavaladi asked the Product Manager to decide (TICK-1919).
 
 | Extra time | Limit | Run 1 | Run 2 |
 |---|---|---|---|
@@ -120,10 +121,8 @@ Each missed its limit in run 1 and passed in run 2, for a person in 10 groups at
 
 With short lists of states, the session check of the same person also just missed once (0.52 at p50, limit 0.5).
 
-| Answer | What happens to this amendment |
-|---|---|
-| **"Accept"** (recommended by the Technical Lead and by me) | RR33 below becomes an accepted risk. Nothing else changes |
-| **"Lower the maximum"** | A2-7 gets smaller numbers for groups or types. That makes the session check cheaper. What it does for a move isn't measured, so it needs one more short test |
+- **Why:** only the largest case we allow went over, by less than a quarter of a millisecond, in one of two runs on a busy laptop. The new check is faster than today's for everyone.
+- **Rejected: lower the maximums,** to fewer than 10 groups for a person or 20 types in a group. That would restrict customers with many teams, and its effect on a move would need one more test.
 
 ## Consequences
 
@@ -160,7 +159,7 @@ No operation, status or field is added or changed. A1's scenarios stay. These co
 |---|---|---|---|
 | **RR26** (Low), changed | A rule that few of a company's tickets match, on a field without a usable index, can make a page slow: 0.52 s for 200,000 tickets, measured with the pages in memory | Postgres & Data Modeling Specialist | A slow-query report |
 | **RR32** (Low), new | **A plan made on empty tables stays bad while they fill up.** With every table of the session check empty at first, each check with a kept plan ran into the test's stop at 5 s. So outside users can't work until the database refreshes its statistics. No data is exposed. **Remedy:** end every bulk import and every `pg_restore` with `ANALYZE`, and every `pg_upgrade` with `vacuumdb --all --analyze-in-stages`, before customers are let in; if it happens anyway, run `ANALYZE` on the tables of the check. PostgreSQL drops a kept plan when the statistics of its tables change, so the next request gets a new one (checked in `kept-plan.sql`). **CI-C15 guards the plan's shape, but can't prove the order of all 12 joins,** so the remedy is still needed | Technical Lead | The first tool that imports outside users in bulk, the first restore or `pg_upgrade` of a live system, or a report of slow requests in a new system |
-| **RR33** (Low), **open, not accepted** | A person in 10 groups at the maximum may wait up to 0.23 ms longer than our limit for a session check at p50 (0.05 at p95), and 0.19 ms for a move at p50 | vknavaladi decides | The answer on TICK-1919 |
+| **RR33** (Low), new, accepted | A person in 10 groups at the maximum may wait up to 0.23 ms longer than our limit for a session check at p50 (0.05 at p95), and 0.19 ms for a move at p50 | Solution Architect | Requests in production show that a person in many groups waits noticeably longer, or someone asks for a higher maximum |
 
 A slower round trip to the database than the test's 0.07 to 0.18 ms makes every extra statement cost more. That is why A2-5 saves one.
 

@@ -17,7 +17,7 @@ deciders: "Solution Architect (author, verdict); Technical Architect, Security &
 
 **Status: ACCEPTED, 2026-12-28,** by the Solution Architect. The owner agreed to [all three points](#the-owners-answers). All three reviewers approved rev 3 of RFC-059, and nothing is disputed. Their last additions are in. **Nothing is built.** A speed test on 2 million tickets (the `Design spike`) comes first. If a case misses its limit in RFC-059 §7, an index or the way lists are requested changes, by a further amendment.
 
-> **Changed by [ADR-017-A2](ADR-017-A2-company-sharing-speed.md)** (PROPOSED, 2026-12-29), after the speed test: the session check keeps its plan and no longer reads the target states, a move reads them itself, and a stamped create needs one round trip less. The size of the indexes and RR26 now have measured values. All access conditions stay.
+> **Changed by [ADR-017-A2](ADR-017-A2-company-sharing-speed.md)** (ACCEPTED, 2026-12-29), after the speed test: the session check keeps its plan and no longer reads the target states, a move reads them itself, and a stamped create needs one round trip less. The size of the indexes and RR26 now have measured values. All access conditions stay.
 
 > **Invariants source.** The project description is empty, so the check against the project is **incomplete**. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: all hold. Between two companies of one tenant the wall is the floor (D8), not the database's row-level security, as it already is between two customers.
 
