@@ -4236,6 +4236,56 @@ paths:
           $ref: "#/components/responses/Problem"
         "503":
           $ref: "#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/decisions:
+    get:
+      operationId: listRecordDecisions
+      summary: The actions that ran on a record, and their inputs
+      description: >
+        A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404, byte for byte, with no `instance`. One item for each `action_run` audit entry of the record (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the tenant, the principal, the route and the record. An empty list means that no action ran. An input is hidden, as `{"name": ..., "hidden": true}` without `value`, when the caller may not read one of the record's fields that it sets, when it sets no field, or when the type's current version no longer has the field or marks it as a secret. The caller's current access rules decide, and tenant administrators are no exception. No other route shows an input: the audit list and the export give `{"redacted":"diff"}` for these entries.
+
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: One page of actions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordDecisions"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/records/{entity}/{id}/actions/{key}:
     post:
       operationId: runRecordAction
@@ -6554,6 +6604,65 @@ components:
         after:
           type: object
           additionalProperties: true
+    RecordDecisions:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordDecision"
+        next_cursor:
+          type: string
+    RecordDecision:
+      type: object
+      required: [at, actor_id, source, action, document_version, record_version, outcome, inputs, inputs_truncated]
+      properties:
+        at:
+          type: string
+          format: date-time
+        actor_id:
+          type: [string, "null"]
+          format: uuid
+          description: Who ran the action; null when a system writer did.
+        source:
+          type: string
+        action:
+          type: [string, "null"]
+          description: The action's key; null when the audit entry was erased.
+        document_version:
+          type: [integer, "null"]
+          format: int32
+          description: The version of the type's action document that ran; null when the audit entry was erased.
+        record_version:
+          type: integer
+          format: int64
+          description: The record's version after the action's save.
+        outcome:
+          type: [string, "null"]
+          description: "`ran`; null when the audit entry was erased. More values may follow."
+        inputs:
+          type: array
+          description: The inputs that were given, by name.
+          items:
+            $ref: "#/components/schemas/RecordDecisionInput"
+        inputs_truncated:
+          type: boolean
+          description: >
+            True when inputs may be missing: the audit log cut the entry at 64 KiB, or the entry was erased.
+
+    RecordDecisionInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        value:
+          description: The value as it was given. Absent when `hidden` is true.
+          x-go-type: json.RawMessage
+        hidden:
+          type: boolean
+          description: True when the caller may not see the value; absent otherwise.
     AddCommentRequest:
       type: object
       additionalProperties: false

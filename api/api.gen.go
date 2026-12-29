@@ -2034,6 +2034,48 @@ type RecordChangeAction string
 // RecordChangeSubject Absent on a change of the record itself. `comment` or `record_link` marks the entry of a comment or link added to the record (action `create`); `after` is then the object the entry created, and a work note's entry is listed only to a caller who holds the ACL op `internal`.
 type RecordChangeSubject string
 
+// RecordDecision defines model for RecordDecision.
+type RecordDecision struct {
+	// Action The action's key; null when the audit entry was erased.
+	Action *string `json:"action"`
+
+	// ActorId Who ran the action; null when a system writer did.
+	ActorId *openapi_types.UUID `json:"actor_id"`
+	At      time.Time           `json:"at"`
+
+	// DocumentVersion The version of the type's action document that ran; null when the audit entry was erased.
+	DocumentVersion *int32 `json:"document_version"`
+
+	// Inputs The inputs that were given, by name.
+	Inputs []RecordDecisionInput `json:"inputs"`
+
+	// InputsTruncated True when inputs may be missing: the audit log cut the entry at 64 KiB, or the entry was erased.
+	InputsTruncated bool `json:"inputs_truncated"`
+
+	// Outcome `ran`; null when the audit entry was erased. More values may follow.
+	Outcome *string `json:"outcome"`
+
+	// RecordVersion The record's version after the action's save.
+	RecordVersion int64  `json:"record_version"`
+	Source        string `json:"source"`
+}
+
+// RecordDecisionInput defines model for RecordDecisionInput.
+type RecordDecisionInput struct {
+	// Hidden True when the caller may not see the value; absent otherwise.
+	Hidden *bool  `json:"hidden,omitempty"`
+	Name   string `json:"name"`
+
+	// Value The value as it was given. Absent when `hidden` is true.
+	Value *json.RawMessage `json:"value,omitempty"`
+}
+
+// RecordDecisions defines model for RecordDecisions.
+type RecordDecisions struct {
+	Items      []RecordDecision `json:"items"`
+	NextCursor *string          `json:"next_cursor,omitempty"`
+}
+
 // RecordHistory defines model for RecordHistory.
 type RecordHistory struct {
 	Items      []RecordChange `json:"items"`
@@ -2710,6 +2752,12 @@ type AddRecordCommentParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// ListRecordDecisionsParams defines parameters for ListRecordDecisions.
+type ListRecordDecisionsParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // GetRecordHistoryParams defines parameters for GetRecordHistory.
 type GetRecordHistoryParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3121,6 +3169,9 @@ type ServerInterface interface {
 	// AddRecordComment Add a public comment or a work note to a record
 	// (POST /api/v1/records/{entity}/{id}/comments)
 	AddRecordComment(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordCommentParams)
+	// ListRecordDecisions The actions that ran on a record, and their inputs
+	// (GET /api/v1/records/{entity}/{id}/decisions)
+	ListRecordDecisions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordDecisionsParams)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(w http.ResponseWriter, r *http.Request, entity Entity, id string, params GetRecordHistoryParams)
@@ -6774,6 +6825,70 @@ func (siw *ServerInterfaceWrapper) AddRecordComment(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecordDecisions operation middleware
+func (siw *ServerInterfaceWrapper) ListRecordDecisions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecordDecisionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecordDecisions(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRecordHistory operation middleware
 func (siw *ServerInterfaceWrapper) GetRecordHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -7823,6 +7938,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/history", wrapper.GetRecordHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.ListRecordComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.AddRecordComment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/decisions", wrapper.ListRecordDecisions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/actions/{key}", wrapper.RunRecordAction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.ListRecordTransitions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.TransitionRecord)
@@ -18099,6 +18215,132 @@ func (response AddRecordComment503ApplicationProblemPlusJSONResponse) VisitAddRe
 	return err
 }
 
+type ListRecordDecisionsRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params ListRecordDecisionsParams
+}
+
+type ListRecordDecisionsResponseObject interface {
+	VisitListRecordDecisionsResponse(w http.ResponseWriter) error
+}
+
+type ListRecordDecisions200JSONResponse RecordDecisions
+
+func (response ListRecordDecisions200JSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordDecisions400ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordDecisions401ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordDecisions403ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordDecisions404ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordDecisions429ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordDecisions500ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordDecisions501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordDecisions501ApplicationProblemPlusJSONResponse) VisitListRecordDecisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecordHistoryRequestObject struct {
 	Entity Entity `json:"entity"`
 	Id     string `json:"id"`
@@ -20862,6 +21104,9 @@ type StrictServerInterface interface {
 	// AddRecordComment Add a public comment or a work note to a record
 	// (POST /api/v1/records/{entity}/{id}/comments)
 	AddRecordComment(ctx context.Context, request AddRecordCommentRequestObject) (AddRecordCommentResponseObject, error)
+	// ListRecordDecisions The actions that ran on a record, and their inputs
+	// (GET /api/v1/records/{entity}/{id}/decisions)
+	ListRecordDecisions(ctx context.Context, request ListRecordDecisionsRequestObject) (ListRecordDecisionsResponseObject, error)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(ctx context.Context, request GetRecordHistoryRequestObject) (GetRecordHistoryResponseObject, error)
@@ -23069,6 +23314,34 @@ func (sh *strictHandler) AddRecordComment(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddRecordCommentResponseObject); ok {
 		if err := validResponse.VisitAddRecordCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecordDecisions operation middleware
+func (sh *strictHandler) ListRecordDecisions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordDecisionsParams) {
+	var request ListRecordDecisionsRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecordDecisions(ctx, request.(ListRecordDecisionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecordDecisions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecordDecisionsResponseObject); ok {
+		if err := validResponse.VisitListRecordDecisionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
