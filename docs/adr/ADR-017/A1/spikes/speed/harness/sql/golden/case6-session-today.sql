@@ -1,5 +1,6 @@
 SELECT s.tenant_id, i.id, i.principal_id, i.method, coalesce(i.email_domain, ''), i.state,
-	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE,
+	t.state, a.host IS NOT NULL, (i.customer_id IS NOT NULL AND c.enabled IS NOT TRUE) OR dc.enabled IS FALSE
+		OR (i.method = 'oidc' AND nc.enabled IS FALSE),
 	i.method = 'oidc' AND n.enabled IS NOT TRUE, i.method = 'email' AND o.id IS NOT NULL,
 	p.kind, p.enabled,
 	s.expires_at <= now(), s.idle_at <= now() - interval '12 hours', s.idle_at <= now() - interval '5 minutes',
@@ -13,6 +14,7 @@ LEFT JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer
 LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
 LEFT JOIN external_customer dc ON dc.tenant_id = d.tenant_id AND dc.id = d.customer_id
 LEFT JOIN external_connection n ON n.tenant_id = i.tenant_id AND n.id = i.connection_id
+LEFT JOIN external_customer nc ON nc.tenant_id = n.tenant_id AND nc.id = n.customer_id
 LEFT JOIN external_connection o ON o.tenant_id = d.tenant_id AND o.customer_id = d.customer_id AND o.enabled AND o.sso_only
 LEFT JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 WHERE s.tenant_id = $1 AND s.token_hash = $2;

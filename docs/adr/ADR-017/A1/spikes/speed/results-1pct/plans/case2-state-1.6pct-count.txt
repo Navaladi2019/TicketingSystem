@@ -1,43 +1,43 @@
-Aggregate  (cost=113.16..113.17 rows=1 width=8) (actual time=0.272..0.276 rows=1 loops=1)
+Aggregate  (cost=113.16..113.17 rows=1 width=8) (actual time=0.227..0.230 rows=1 loops=1)
   Buffers: shared hit=87
-  ->  Limit  (cost=4.64..112.96 rows=16 width=4) (actual time=0.185..0.263 rows=32 loops=1)
+  ->  Limit  (cost=4.64..112.96 rows=16 width=4) (actual time=0.144..0.222 rows=32 loops=1)
         Buffers: shared hit=87
-        ->  Result  (cost=4.64..112.96 rows=16 width=4) (actual time=0.184..0.258 rows=32 loops=1)
+        ->  Result  (cost=4.64..112.96 rows=16 width=4) (actual time=0.143..0.217 rows=32 loops=1)
               Buffers: shared hit=87
-              ->  Append  (cost=4.64..112.80 rows=16 width=0) (actual time=0.183..0.253 rows=32 loops=1)
+              ->  Append  (cost=4.64..112.80 rows=16 width=0) (actual time=0.142..0.211 rows=32 loops=1)
                     Buffers: shared hit=87
-                    ->  Subquery Scan on "*SELECT* 1"  (cost=4.64..50.71 rows=1 width=0) (actual time=0.156..0.157 rows=0 loops=1)
+                    ->  Subquery Scan on "*SELECT* 1"  (cost=4.64..50.71 rows=1 width=0) (actual time=0.119..0.121 rows=0 loops=1)
                           Buffers: shared hit=54
-                          ->  Limit  (cost=4.64..50.70 rows=1 width=4) (actual time=0.155..0.156 rows=0 loops=1)
+                          ->  Limit  (cost=4.64..50.70 rows=1 width=4) (actual time=0.119..0.120 rows=0 loops=1)
                                 Buffers: shared hit=54
-                                ->  Result  (cost=4.64..50.70 rows=1 width=4) (actual time=0.155..0.155 rows=0 loops=1)
+                                ->  Result  (cost=4.64..50.70 rows=1 width=4) (actual time=0.119..0.119 rows=0 loops=1)
                                       One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
                                       Buffers: shared hit=54
-                                      ->  Bitmap Heap Scan on records r  (cost=4.64..50.70 rows=1 width=0) (actual time=0.146..0.147 rows=0 loops=1)
-                                            Recheck Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c162-a535-795f-a239-34c8d0ef4706'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
+                                      ->  Bitmap Heap Scan on records r  (cost=4.64..50.70 rows=1 width=0) (actual time=0.115..0.115 rows=0 loops=1)
+                                            Recheck Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c17b-955e-7c57-985d-ea1c144d21f4'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
                                             Filter: (state = ANY ('{on_hold}'::text[]))
                                             Rows Removed by Filter: 50
                                             Heap Blocks: exact=50
                                             Buffers: shared hit=54
-                                            ->  Bitmap Index Scan on records_list_requester  (cost=0.00..4.62 rows=12 width=0) (actual time=0.027..0.027 rows=50 loops=1)
-                                                  Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c162-a535-795f-a239-34c8d0ef4706'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
+                                            ->  Bitmap Index Scan on records_list_requester  (cost=0.00..4.62 rows=12 width=0) (actual time=0.020..0.020 rows=50 loops=1)
+                                                  Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c17b-955e-7c57-985d-ea1c144d21f4'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
                                                   Buffers: shared hit=4
-                    ->  Subquery Scan on "*SELECT* 2"  (cost=4.52..62.01 rows=15 width=0) (actual time=0.026..0.091 rows=32 loops=1)
+                    ->  Subquery Scan on "*SELECT* 2"  (cost=4.52..62.01 rows=15 width=0) (actual time=0.022..0.085 rows=32 loops=1)
                           Buffers: shared hit=33
-                          ->  Limit  (cost=4.52..61.86 rows=15 width=4) (actual time=0.026..0.087 rows=32 loops=1)
+                          ->  Limit  (cost=4.52..61.86 rows=15 width=4) (actual time=0.022..0.080 rows=32 loops=1)
                                 Buffers: shared hit=33
-                                ->  Result  (cost=4.52..61.86 rows=15 width=4) (actual time=0.026..0.084 rows=32 loops=1)
+                                ->  Result  (cost=4.52..61.86 rows=15 width=4) (actual time=0.021..0.077 rows=32 loops=1)
                                       One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
                                       Buffers: shared hit=33
-                                      ->  Bitmap Heap Scan on records r_1  (cost=4.52..61.86 rows=15 width=0) (actual time=0.024..0.078 rows=32 loops=1)
-                                            Recheck Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c162-a535-795f-a239-34c8d0ef4706'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid) AND (state = ANY ('{on_hold}'::text[])))
+                                      ->  Bitmap Heap Scan on records r_1  (cost=4.52..61.86 rows=15 width=0) (actual time=0.020..0.070 rows=32 loops=1)
+                                            Recheck Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c17b-955e-7c57-985d-ea1c144d21f4'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid) AND (state = ANY ('{on_hold}'::text[])))
                                             Filter: ((requester_id IS NULL) OR (requester_id <> 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid) OR (requester_id IS NULL) OR (requester_id <> 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
                                             Heap Blocks: exact=31
                                             Buffers: shared hit=33
-                                            ->  Bitmap Index Scan on records_list_shared_customer_state  (cost=0.00..4.51 rows=15 width=0) (actual time=0.017..0.017 rows=32 loops=1)
-                                                  Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c162-a535-795f-a239-34c8d0ef4706'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid) AND (state = ANY ('{on_hold}'::text[])))
+                                            ->  Bitmap Index Scan on records_list_shared_customer_state  (cost=0.00..4.51 rows=15 width=0) (actual time=0.013..0.013 rows=32 loops=1)
+                                                  Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c17b-955e-7c57-985d-ea1c144d21f4'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid) AND (state = ANY ('{on_hold}'::text[])))
                                                   Buffers: shared hit=2
 Planning:
   Buffers: shared hit=22
-Planning Time: 0.794 ms
-Execution Time: 0.334 ms
+Planning Time: 0.558 ms
+Execution Time: 0.274 ms

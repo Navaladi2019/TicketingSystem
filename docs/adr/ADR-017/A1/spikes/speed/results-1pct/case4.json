@@ -14,11 +14,11 @@
     ],
     [
       "create, not stamped",
-      "10.08 / 14.73",
-      "10.14 / 14.22",
-      "0.05",
+      "9.87 / 18.32 (noisy)",
+      "10.34 / 17.83 (noisy)",
+      "0.47",
       "2269 (3005)",
-      "2269 (3052)",
+      "2269 (3089)",
       "0 (0.0%)",
       "4640",
       "4640",
@@ -26,11 +26,11 @@
     ],
     [
       "create, stamped",
-      "12.98 / 23.31 (noisy)",
-      "16.01 / 32.07 (noisy)",
-      "3.04",
+      "10.47 / 20.30",
+      "12.45 / 21.70",
+      "1.98",
       "2269 (2927)",
-      "2549 (3295)",
+      "2549 (3214)",
       "280 (12.3%)",
       "4640",
       "4976",
@@ -38,26 +38,26 @@
     ],
     [
       "move, stamped",
-      "19.68 / 43.07 (noisy)",
-      "19.68 / 45.88 (noisy)",
-      "-0.01",
-      "1264 (1790)",
-      "1528 (2304)",
-      "264 (20.9%)",
+      "11.84 / 29.29 (noisy)",
+      "12.28 / 31.27 (noisy)",
+      "0.45",
+      "1263 (1790)",
+      "1588 (2226)",
+      "325 (25.7%)",
       "3528",
       "3776",
       "pass"
     ]
   ],
   "Notes": [
-    "Round trip of `SELECT 1`, p50 / p95: 0.20 / 0.38 ms.",
+    "Round trip of `SELECT 1`, p50 / p95: 0.37 / 0.61 ms.",
     "Statement WAL: median of 50 `EXPLAIN (ANALYZE, WAL)` runs of the pipeline's own statement, mean in brackets. `full_page_writes` is off, so it holds no page images. Whole call: how far the server's WAL position moved, with the audit entry, the number and the key locks. Only the statement is judged."
   ],
   "Probe": {
     "N": 300,
-    "P50": 0.198604,
-    "P95": 0.382636,
-    "Max": 2.388738,
+    "P50": 0.369402,
+    "P95": 0.609936,
+    "Max": 7.288539,
     "Noisy": false
   },
   "Cells": [
@@ -65,22 +65,22 @@
       "What": "create, not stamped",
       "Before": {
         "N": 200,
-        "P50": 10.083429,
-        "P95": 14.734463,
-        "Max": 20.013407,
-        "Noisy": false
+        "P50": 9.866946,
+        "P95": 18.315712,
+        "Max": 37.322033,
+        "Noisy": true
       },
       "After": {
         "N": 200,
-        "P50": 10.136407,
-        "P95": 14.222299,
-        "Max": 24.679682,
-        "Noisy": false
+        "P50": 10.340374,
+        "P95": 17.828445,
+        "Max": 25.503411,
+        "Noisy": true
       },
       "StatementBefore": 2269,
       "StatementNow": 2269,
       "MeanBefore": 3004.6800000000035,
-      "MeanNow": 3052.080000000002,
+      "MeanNow": 3089.1600000000035,
       "CallBefore": 4640,
       "CallNow": 4640,
       "Pass": true
@@ -89,22 +89,22 @@
       "What": "create, stamped",
       "Before": {
         "N": 200,
-        "P50": 12.975785,
-        "P95": 23.31059,
-        "Max": 35.687216,
-        "Noisy": true
+        "P50": 10.471349,
+        "P95": 20.301446,
+        "Max": 29.295361,
+        "Noisy": false
       },
       "After": {
         "N": 200,
-        "P50": 16.012347,
-        "P95": 32.066224,
-        "Max": 53.794613,
-        "Noisy": true
+        "P50": 12.453728,
+        "P95": 21.695924,
+        "Max": 32.49567,
+        "Noisy": false
       },
       "StatementBefore": 2269,
       "StatementNow": 2549,
       "MeanBefore": 2926.620000000002,
-      "MeanNow": 3295.3400000000006,
+      "MeanNow": 3213.900000000001,
       "CallBefore": 4640,
       "CallNow": 4976,
       "Pass": false,
@@ -116,22 +116,22 @@
       "What": "move, stamped",
       "Before": {
         "N": 200,
-        "P50": 19.68393,
-        "P95": 43.071762,
-        "Max": 63.3324,
+        "P50": 11.836686,
+        "P95": 29.285512,
+        "Max": 39.099067,
         "Noisy": true
       },
       "After": {
         "N": 200,
-        "P50": 19.675024,
-        "P95": 45.881516,
-        "Max": 73.15204,
+        "P50": 12.284741,
+        "P95": 31.265672,
+        "Max": 46.579502,
         "Noisy": true
       },
-      "StatementBefore": 1264,
-      "StatementNow": 1528,
-      "MeanBefore": 1789.8399999999995,
-      "MeanNow": 2304.08,
+      "StatementBefore": 1263,
+      "StatementNow": 1588,
+      "MeanBefore": 1789.6199999999997,
+      "MeanNow": 2226.2599999999998,
       "CallBefore": 3528,
       "CallNow": 3776,
       "Pass": true

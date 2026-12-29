@@ -9,73 +9,61 @@
     [
       "grown from empty, not analyzed",
       "RFC-059",
-      "16.40 / 39.34 (noisy)",
-      "248"
-    ],
-    [
-      "grown from empty, not analyzed",
-      "B",
-      "15.75 / 36.92 (noisy)",
-      "248"
-    ],
-    [
-      "grown from empty, not analyzed",
-      "C",
-      "7.90 / 20.91 (noisy)",
+      "22.80 / 53.99 (noisy)",
       "248"
     ],
     [
       "grown from empty, not analyzed",
       "A",
-      "5.46 / 11.18 (noisy)",
+      "7.01 / 14.75 (noisy)",
       "255"
     ],
     [
       "grown from empty, not analyzed",
       "A+C",
-      "2.84 / 5.59 (noisy)",
+      "3.10 / 9.40 (noisy)",
+      "255"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A+D",
+      "18.60 / 39.27 (noisy)",
       "255"
     ],
     [
       "grown from empty, not analyzed",
       "A without the guard",
-      "445.76 / 820.77 (noisy)",
+      "634.95 / 1186.89 (noisy)",
       "170368"
     ],
     [
       "then vacuumed and analyzed",
       "RFC-059",
-      "31.67 / 67.07",
-      "114"
-    ],
-    [
-      "then vacuumed and analyzed",
-      "B",
-      "31.26 / 66.20",
-      "114"
-    ],
-    [
-      "then vacuumed and analyzed",
-      "C",
-      "15.79 / 25.85",
+      "15.91 / 22.91",
       "114"
     ],
     [
       "then vacuumed and analyzed",
       "A",
-      "9.98 / 17.69",
+      "4.93 / 7.65",
       "121"
     ],
     [
       "then vacuumed and analyzed",
       "A+C",
-      "4.24 / 13.37",
+      "2.06 / 3.00",
+      "121"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A+D",
+      "12.53 / 16.93",
       "121"
     ],
     [
       "then vacuumed and analyzed",
       "A without the guard",
-      "9.17 / 34.59 (noisy)",
+      "5.20 / 8.01",
       "114"
     ]
   ],

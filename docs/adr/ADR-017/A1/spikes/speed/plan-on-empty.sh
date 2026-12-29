@@ -23,7 +23,7 @@ psql -d postgres -c 'DROP DATABASE IF EXISTS nava_fresh' -c 'CREATE DATABASE nav
 	echo 'SET ROLE nava_app; SET plan_cache_mode = force_generic_plan;'
 	for how in guarded unguarded; do
 		[ $how = guarded ] && echo 'SET enable_seqscan = off;' || echo 'SET enable_seqscan = on;'
-		for q in today with-rights A AC; do
+		for q in today with-rights A AC AD; do
 			n=$(echo "${how}_$q" | tr -d -)
 			echo "PREPARE $n(uuid, bytea, text) AS"; cat "$golden/case6-session-$q.sql"; echo
 			echo "SELECT format(:'call', '$n') AS c \\gset"
@@ -35,7 +35,7 @@ psql -d postgres -c 'DROP DATABASE IF EXISTS nava_fresh' -c 'CREATE DATABASE nav
 	for when in 'grown from empty' 'after VACUUM without ANALYZE'; do
 		[ "$when" = 'grown from empty' ] || { for t in $tables; do echo "VACUUM $t;"; done; }
 		echo 'SET ROLE nava_app;'
-		for n in guarded_today guarded_withrights guarded_A guarded_AC unguarded_today unguarded_withrights; do
+		for n in guarded_today guarded_withrights guarded_A guarded_AC guarded_AD unguarded_today unguarded_withrights; do
 			case $n in guarded*) echo 'SET enable_seqscan = off;' ;; *) echo 'SET enable_seqscan = on;' ;; esac
 			echo "SELECT format(:'call', '$n') AS c \\gset"
 			echo "\\echo == $when: $n"

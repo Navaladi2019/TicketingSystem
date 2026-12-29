@@ -12,11 +12,12 @@ Needs git, Go, Docker and a POSIX shell (Git Bash works). From this folder:
 ./run.sh up            # check out the prototype branch, build, start two containers
 ./run.sh setup 10000   # 1% of the data; without a number: 1,000,000 + 1,000,000 tickets
 ./run.sh all           # or: ./run.sh case 1 ... case 6, sizes, statistics
+./run.sh pgbouncer     # after case 6: candidate A through PgBouncer, not timed
 ./run.sh report        # the tables
-./run.sh down          # remove both containers and their data
+./run.sh down          # remove the containers and their data
 ```
 
-Each case can run alone and saves its own file in `results/`, with the plans in `results/plans/`. A noisy cell is marked, not dropped: its two halves differ by more than 25% at p50. `CPUS` (4), `MEMORY` (8g), `RUNS` (200) and `EVERY` (every combination in case 6) can be set.
+Each case can run alone and saves its own file in `results/`, with the plans in `results/plans/`. A noisy cell is marked, not dropped: its two halves differ by more than 25% at p50. `CPUS` (4), `MEMORY` (8g), `RUNS` (200) and `EVERY` (`1`: case 6 also runs B and the other combinations) can be set.
 
 ## What is here
 
@@ -24,7 +25,7 @@ Each case can run alone and saves its own file in `results/`, with the plans in 
 |---|---|
 | Branch `TICK-1919/spike-prototype` | The code under test: `d41ccf76`, the Technical Architect's prototype, and the harness in `bench/adr017-a1-speed`. **Never merged** |
 | `harness/` | A copy of that harness for the record. The Go files are `.go.txt`, because two tests of the platform read every `.go` file in the repository, also those with the build tag `ignore` |
-| `harness/sql/golden/` | The SQL to check, written by a golden test from the engine: page and count of cases 1 to 3, the session check today and as RFC-059 has it, and its candidates (`case6-session-A`, `-AC`, `-B-first`, `-B-second`, `-BC-second`, `-C`, and `case6-move-C`) |
+| `harness/sql/golden/` | The SQL to check, written by a golden test from the engine: page and count of cases 1 to 3, the session check today and as RFC-059 has it, and its candidates (`case6-session-A`, `-AC`, `-AD`, `case6-move-C`; not measured in the slot: `-C`, `-B-first`, `-B-second`, `-BC-second`) |
 | `harness/sql/schema.sql` | RFC-059 §6. `S6:` marks each place where §6 differs from the older spike files |
 | `harness/sql/seed.sql`, `groups_seed.sql` | The data of §7 |
 | `results-1pct/` | The 1% run: tables in `report.md`, raw numbers, plans |
@@ -51,40 +52,48 @@ Each case can run alone and saves its own file in `results/`, with the plans in 
 
 **Why the check is planned on every request today: two settings, and each is enough by itself.** `nava-core`'s pool sends unnamed statements (`QueryExecModeExec`, `cmd/nava-core/identity.go`), so nothing is kept. And the role `nava_app` has `plan_cache_mode = force_custom_plan` (`db/grants.yaml`, TICK-339), so PostgreSQL would plan a prepared statement each time too. The role's setting has a good reason: a reused plan made a list take 398 ms.
 
+Today's check here is the one on `main` since TICK-1918 (`664726a0`), with its extra join.
+
 | Candidate | What it does |
 |---|---|
-| **A** | Prepares the check's statement on each connection, and lifts the role's setting for that statement only (`SET LOCAL`, in the same round trip). PgBouncer is already set up for prepared statements (`max_prepared_statements = 100`), but the harness connects without PgBouncer, so that isn't tested |
-| **B** | Reads the rights in a second statement, only if the company shares |
-| **C** | The check reads which types a person may see and answer, not the states. A move reads the states for its type in its own transaction |
+| **A** | Prepares the check's statement on each connection, and lifts the role's setting for that statement only (`SET LOCAL`, in the same round trip) |
+| **A with C** | The check reads which types a person may see and answer, not the states. A move reads the states for its type in its own transaction, under the same conditions (N2) |
+| **A with D** | The check adds the rights up by type in SQL, still in one row |
+| B (dropped) | Reads the rights in a second statement, only if the company shares. Only with `EVERY=1` |
 
 The limits are judged against today's check **planned as often as the candidate's**. The tables also show the difference to today's check as it is now.
 
 ## The 1% run, 29 December 2026
 
-10,000 + 10,000 tickets on an i7-1260P laptop (16 threads) that was also busy with other containers. **List and write times at this size say nothing about the limits.** Case 6 does: its tables have their full size here.
+Prototype `97a2203b`, 10,000 + 10,000 tickets, on an i7-1260P laptop (16 threads) that was also busy: a restarting Keycloak used up to 6 cores. **List and write times at this size say nothing about the limits.** Case 6 does: its tables have their full size here.
 
-**Case 6, after a vacuum: ms more at p50 than today's check. The limit is 0.5, and 1 at p95.**
+**Case 6, after a vacuum: ms more at p50 than today's check, with short states and at the cap (20 states of 50 bytes). The limit is 0.5, and 1 at p95.**
 
-| Person | RFC-059 | B | C | A | **A with C** |
-|---|---|---|---|---|---|
-| Company doesn't share | 0.69 to 0.87 | 0.03 to 0.13 | 0.66 to 0.83 | -0.07 to -0.01 | **-0.10 to -0.09** |
-| In no group | 0.60 to 1.39 | 0.94 to 2.17 | 0.58 to 0.95 | 0.03 to 0.11 | **-0.06 to 0.07** |
-| In 1 group | 0.95 to 1.59 | 1.74 to 1.92 | 1.05 to 1.14 | 0.18 to 0.36 | **0.05 to 0.06** |
-| In 10 groups | 3.52 to 8.61 | 3.76 to 8.18 | 1.34 to 2.35 | 1.66 to 2.76 | **0.48 to 0.83** |
-| Small tenant, 1 group | 0.66 to 2.19 | 1.12 to 2.83 | 0.62 to 1.95 | 0.10 to 0.23 | **0.04 to 0.15** |
+| Person | RFC-059 | A | **A with C** | A with D |
+|---|---|---|---|---|
+| Company doesn't share | 1.07 / 0.65 | 0.09 / -0.02 | **0.06 / -0.03** | 0.05 / -0.02 |
+| In no group | 0.56 / 1.50 | 0.02 / 0.06 | **-0.05 / 0.08** | -0.07 / 0.14 |
+| In 1 group | 0.94 / 1.18 | 0.18 / 0.34 | **0.04 / 0.09** | 0.34 / 0.80 |
+| In 10 groups | 1.70 / 7.34 | 0.82 / 2.87 | **0.30 / 0.48** | 2.39 / 9.18 |
+| Small tenant, 1 group | 1.58 / 2.00 | 0.28 / 0.22 | **0.24 / 0.14** | 0.39 / 0.33 |
 
-- **A with C is the best, and it still misses for a person in 10 groups:** 1.36 and 2.86 ms more at p95, on a noisy machine. In the run before, it passed at the cap (0.47 and 0.93) and missed with short states. The small tenant missed once at p95 (1.52, noisy).
-- **The whole check gets faster:** 1.0 to 2.9 ms at p50 with A and C, against 4.7 to 10.2 ms for today's check. Most of that is A, and it would help without company sharing too.
-- **B with A or C isn't worth it.** With A it was slower than A alone for everyone whose company shares (`case6-every-combination.json`, from an earlier commit).
-- **C moves some cost to the move:** reading the states took 1.26 ms at p50, for 10 groups at the cap. The whole move took 10.72 ms instead of 9.40. RFC-059 has no limit for it.
+- **A with C is the best, and is just over the limit in one cell:** 10 groups at the cap, 1.07 ms more at p95 (limit 1). The run before it, without TICK-1918's join, missed this cell too: 0.83 at p50 and 2.86 at p95 at worst.
+- **A with D is out at this size.** At the cap PostgreSQL unpacks and sorts 4,000 states for every check (9.5 ms, `plans/case6-20states-10-groups-AD.txt`). It also missed for a person in one group.
+- **A alone fits up to one group** and misses for 10.
+- **C's price is in the move:** the read took 1.49 ms at p50 and made the move 1.02 ms slower (limit 1), for 10 groups at the cap. Case 4 counts §6's own cost of a move (0.45 ms here) towards the same limit, so **together they are over it, at about 1.5 ms**. Planned on each request the read costs 12.9 ms more, so it needs A as well.
+- **The whole check gets faster:** 0.9 to 2.4 ms at p50 with A and C, against 4.7 to 10.3 ms for today's check. Most of that is A, and it would help without company sharing too.
 
-**A's risk: a plan is kept while its tables grow.** The same plan served the large and the small tenant, with 40 and 39 pages for a person in one group with short states. But a plan made on an empty table is bad once the table has grown:
+**A's plan is good for both tenants.** The large and the small tenant were read with the same 15 index lookups and no sequential scan, in A, A with C and A with D. A person in one group with short states took 40 and 39 pages.
+
+**A works through PgBouncer** (`./run.sh pgbouncer`: the platform's image, transaction mode, `max_prepared_statements = 100`). 8 clients shared at most 3 server connections: no error and the expected rights every time. The server connection looked at had used only reused plans.
+
+**A's risk: a plan is kept while its tables grow.** A plan made on an empty table is bad once the table has grown:
 
 | What was empty when the plan was made | Before the next vacuum | After it |
 |---|---|---|
-| The rights table, A without a guard | 170,368 pages, 446 ms at p50 | 114 pages |
-| The rights table, **A as built here** | 255 pages, 5.5 ms | 121 pages |
-| Every table of the check (`plan-on-empty.sh`) | **Every reused plan was stopped after 5 s, today's check included** | 0.6 to 2.8 ms |
+| The rights table, A without a guard | 170,368 pages, 635 ms at p50 | 114 pages |
+| The rights table, **A as built here** | 255 pages, 7.0 ms (3.1 with C) | 121 pages |
+| Every table of the check (`plan-on-empty.sh`) | **Every reused plan was stopped after 5 s, today's check included** | 24 to 121 pages |
 
 - The guard has two parts: the plan is made without sequential scans, and the rights are looked up group by group (`OFFSET 0`). Turning off sequential scans alone made it worse: 904,215 pages.
 - A plain `VACUUM` made PostgreSQL plan again, so autovacuum should end the bad time. **The danger is many rows arriving before autovacuum runs, above all a bulk import into an empty system.** If A ships, such an import has to end with `ANALYZE` or `VACUUM`.
@@ -93,8 +102,19 @@ The limits are judged against today's check **planned as often as the candidate'
 
 | Result | Numbers | Candidate |
 |---|---|---|
-| **Case 1 misses the row estimate for a company with 10,000 tickets** | 6 or 7 rows planned, 75 real: 10.7 to 12.5 times off, limit 10. The statistic has 100 places by default, and the 99 other tenants' unstamped tickets compete for them. At full size the proportions are the same | Target 200: 51 planned, 1.5 times off. The count took 2.87 ms at p50, against 3.97 |
-| **Case 4: a stamped create misses its time limit** | 1.07 to 3.04 ms more at p50 in the last four runs, limit 1; the machine was noisy. WAL: 280 bytes more for a create, 264 for a move, limit 700; 0 for an unstamped create | None yet: the full-size run decides |
-| **Case 5: one cell missed** | 154.96 ms at p95 for page 1 of the company with 10,000 tickets, limit 150, noisy. It passed in the runs before | None: the full-size run decides |
+| **Case 1 misses the row estimate for a company with 10,000 tickets** | 6 or 7 rows planned, 75 real: more than 10 times off, limit 10. The statistic has 100 places by default, and the 99 other tenants' unstamped tickets compete for them. At full size the proportions are the same | Target 200: 52 planned, 1.4 times off. `ANALYZE` took 0.7 s instead of 0.4 |
+| **Case 4: a stamped create misses its time limit** | 1.98 ms more at p50 (1.07 to 3.04 in the runs before), limit 1; noisy machine. WAL: 280 bytes more for a create, 325 for a move, limit 700; 0 for an unstamped create | None yet: the full-size run decides |
+| Cases 2, 3 and 5 | Passed. One cell of case 5 missed once in an earlier run (154.96 ms at p95, limit 150) | |
 
-"Fewer groups or types", the RFC's answer to a miss in case 6, doesn't help a person in no group with the RFC's own statement. With A and C it does fit, if 10 groups still miss.
+## Left for the build (TICK-1920)
+
+The prototype doesn't have these, and the test doesn't need them:
+
+| What | Why |
+|---|---|
+| `nava_erasure`: `SELECT` and `DELETE` on `external_customer_group_member` | Erasing a person has to remove their memberships |
+| `nava_worker`: `SELECT` and `DELETE` on `external_unshare` | The worker has to finish and clear an unshare |
+| Row-level security policies for roles other than `nava_app` | §6's policies name only `nava_app`, so with forced row security the other roles see no rows |
+| Rights on types that are no longer shared have to be dropped | `spikeRights` returns them |
+| With A: a migration that changes the statement's result makes the kept statement fail with `0A000 cached plan must not change result type` | Decide: retry once, or accept one failed request per connection |
+| With A: the setting stays on this one statement, never on the pool, and `db.ParseFailureCloser` stays | TICK-339, TICK-550 |

@@ -1,0 +1,44 @@
+{
+  "Table": [
+    [
+      "Server process",
+      "Statement",
+      "Generic plans used",
+      "Custom plans"
+    ],
+    [
+      "228",
+      "PGBOUNCER_1",
+      "75",
+      "0"
+    ],
+    [
+      "228",
+      "PGBOUNCER_4",
+      "62",
+      "0"
+    ],
+    [
+      "228",
+      "PGBOUNCER_5",
+      "142",
+      "0"
+    ],
+    [
+      "228",
+      "PGBOUNCER_7",
+      "66",
+      "0"
+    ],
+    [
+      "228",
+      "PGBOUNCER_9",
+      "73",
+      "0"
+    ]
+  ],
+  "Notes": [
+    "8 clients at once, 25 rounds of 6 checks each, no error and the expected rights every time.",
+    "1 server connections seen."
+  ]
+}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -34,9 +35,8 @@ type checker struct {
 
 // checkers are today's check and the ones with the rights, planned on every
 // request and planned once (A). The first of each half is what its others are
-// compared with. B with another candidate is left out unless every is set: at 1%
-// of the data it was slower than the same check without B for everyone whose
-// company shares.
+// compared with. B, and C without A, run only if every is set: TICK-1919 dropped
+// them after the 1% run.
 func checkers(plain, prepared *pgxpool.Pool, every bool) []checker {
 	var out []checker
 	for _, planned := range []bool{false, true} {
@@ -54,10 +54,15 @@ func checkers(plain, prepared *pgxpool.Pool, every bool) []checker {
 		}
 		add(today, portalsession.PGStore{})
 		add(rfc, portalsession.PGStore{SpikeRights: true})
-		if every || !planned {
+		if every {
 			add(plus(a, "B"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
 		}
-		add(plus(a, "C"), portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
+		if every || planned {
+			add(plus(a, "C"), portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
+		}
+		if planned {
+			add("A+D", portalsession.PGStore{SpikeRights: true, SpikeMerged: true})
+		}
 		if every {
 			add(plus(a, "B+C"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
 		}
@@ -155,7 +160,7 @@ func (e *env) session(ctx context.Context) error {
 	var cells []sessionCell
 	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.",
 		"The limits, 0.5 ms at p50 and 1 ms at p95, are judged on \"more than today\", where today's check is planned as often as the row's. All checks of a cell run in turns.",
-		"A: planned once per connection, with a guard against plans made on small tables. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
+		"A: planned once per connection, with a guard against plans made on small tables. C: the states are read by a move (case6-move). D: the rights are added up by type in SQL. B, only with -every: the rights in a second statement."},
 		Table: [][]string{{"States a right holds", "When", "Person", "Check", "p50 / p95 ms", "More than today, planned alike", "More than today's as it is", "Pages", "More pages", "Page limit", "Result"}}}
 	for _, size := range []struct {
 		name       string
@@ -242,7 +247,7 @@ func (e *env) session(ctx context.Context) error {
 	if err := e.save("case6", r); err != nil {
 		return err
 	}
-	if err := e.moveStates(ctx); err != nil {
+	if err := e.moveStates(ctx, super); err != nil {
 		return fmt.Errorf("the move of candidate C: %w", err)
 	}
 	return e.stalePlan(ctx, super)
@@ -342,21 +347,39 @@ func (e *env) sessionPages(ctx context.Context, st portalsession.PGStore, p call
 	return pages, err
 }
 
+// tenGroups is the caller in 10 groups.
+func (e *env) tenGroups() caller {
+	for _, c := range e.callers() {
+		if c.Name == "10 groups" {
+			return c
+		}
+	}
+	panic("no caller in 10 groups")
+}
+
 // moveStates times a move with candidate C's read in its transaction and
 // without: person 0 of company 25, in 10 groups at the cap, on their own
-// tickets, because the prototype has no company arm for a move.
-func (e *env) moveStates(ctx context.Context) error {
-	s, err := e.side(ctx, e.platform)
+// tickets, because the prototype has no company arm for a move. The read is
+// planned each time, as every statement of a move is now, or once.
+func (e *env) moveStates(ctx context.Context, super *pgx.Conn) error {
+	s, err := e.sideWith(ctx, e.platform, portalsession.SpikePrepare)
 	if err != nil {
 		return err
 	}
-	company := companyID(25)
-	who := identity.Principal{TenantID: e.tenant, PrincipalID: personID(25, 0), Kind: identity.PrincipalKindExternal, ExternalMethod: externalaccess.MethodEmail}
-	var ds [2][]time.Duration
-	var reads []time.Duration
+	p := e.tenGroups()
+	if err := p.signIn(ctx, super); err != nil {
+		return err
+	}
+	who := identity.Principal{TenantID: e.tenant, PrincipalID: p.Person, Kind: identity.PrincipalKindExternal, ExternalMethod: externalaccess.MethodEmail}
+	kinds := []struct {
+		name  string
+		read  bool
+		store portalsession.PGStore
+	}{{name: "as today"}, {"with C's read, planned each time", true, portalsession.PGStore{}}, {"with C's read, planned once", true, portalsession.PGStore{SpikePlanned: true}}}
+	ds, reads := make([][]time.Duration, len(kinds)), make([][]time.Duration, len(kinds))
 	for i := range e.warm + e.runs {
-		for j := range 2 {
-			with := (i+j)%2 == 1
+		for j := range kinds {
+			k := (i + j) % len(kinds)
 			made, _, err := e.create(ctx, s, who, true, i)
 			if err != nil {
 				return err
@@ -364,9 +387,9 @@ func (e *env) moveStates(ctx context.Context) error {
 			var read time.Duration
 			start := time.Now()
 			if err := tenancy.InTenantTx(ctx, s.pool, e.tenant, func(tx pgx.Tx) error {
-				if with {
+				if kinds[k].read {
 					t := time.Now()
-					states, err := portalsession.SpikeMoveStates(ctx, tx, e.tenant, who.PrincipalID, company, e.def)
+					states, err := kinds[k].store.SpikeMoveStates(ctx, tx, p.token(), e.def)
 					read = time.Since(t)
 					if err != nil || len(states) != 200 {
 						return fmt.Errorf("%d states, want 200: %w", len(states), err)
@@ -379,19 +402,108 @@ func (e *env) moveStates(ctx context.Context) error {
 				return err
 			}
 			d := time.Since(start)
-			if i < e.warm {
-				continue
-			}
-			if with {
-				ds[1], reads = append(ds[1], d), append(reads, read)
-			} else {
-				ds[0] = append(ds[0], d)
+			if i >= e.warm {
+				ds[k], reads[k] = append(ds[k], d), append(reads[k], read)
 			}
 		}
 	}
-	a, b, c := distOf(ds[0]), distOf(ds[1]), distOf(reads)
-	return e.save("case6-move", result{Cells: []dist{a, b, c}, Notes: []string{"Recorded: RFC-059 has no limit for it. 10 groups, 20 states of 50 bytes each, all different."},
-		Table: [][]string{{"Move of a ticket", "p50 / p95 ms"}, {"as today", a.String()}, {"with C's read of the states", b.String()}, {"of that, the read alone", c.String()}}})
+	base := distOf(ds[0])
+	r := result{Table: [][]string{{"Move of a ticket", "p50 / p95 ms", "More at p50 (limit 1, case 4)", "The read alone, p50 / p95 ms", "Result"}, {kinds[0].name, base.String(), "", "", ""}},
+		Notes: []string{"10 groups, 20 states of 50 bytes each, all different. The limit is case 4's for a move, 1 ms at p50; what section 6 itself adds to a move is in case 4 and counts towards the same limit."}}
+	cells := []dist{base}
+	for k := 1; k < len(kinds); k++ {
+		d := distOf(ds[k])
+		cells = append(cells, d, distOf(reads[k]))
+		r.Table = append(r.Table, []string{kinds[k].name, d.String(), fmt.Sprintf("%.2f", d.P50-base.P50), distOf(reads[k]).String(), verdict(d.P50-base.P50 <= 1)})
+	}
+	r.Cells = cells
+	return e.save("case6-move", r)
+}
+
+// pgbouncer shows, untimed, that candidate A works through PgBouncer in
+// transaction mode: more clients than server connections, the right answers,
+// and one plan kept for each statement on each server connection.
+func (e *env) pgbouncer(ctx context.Context) error {
+	super, err := e.connect(ctx, e.platform, "")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = super.Close(ctx) }()
+	const clients, rounds = 8, 25
+	cfg, err := pgxpool.ParseConfig(os.Getenv("SPIKE_BOUNCER_URL"))
+	if err != nil {
+		return err
+	}
+	cfg.MaxConns, cfg.MinConns = clients, clients
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	cfg.ConnConfig.Tracer = db.ParseFailureCloser{} // as db.NewPool installs it (TICK-550)
+	cfg.AfterConnect = portalsession.SpikePrepare
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	// The states as the last case 6 left them: 20 of 50 bytes.
+	callers := e.callers()
+	for _, p := range callers {
+		if err := p.signIn(ctx, super); err != nil {
+			return err
+		}
+	}
+	var planned []checker
+	for _, c := range checkers(pool, pool, true) {
+		if c.Store.SpikePlanned {
+			planned = append(planned, c)
+		}
+	}
+	saved := [2]int{e.warm, e.runs}
+	e.warm, e.runs = 0, rounds
+	defer func() { e.warm, e.runs = saved[0], saved[1] }()
+	errs := make(chan error, clients)
+	for k := range clients {
+		go func() {
+			_, err := e.checkInTurns(ctx, planned, callers[k%len(callers)], 20)
+			errs <- err
+		}()
+	}
+	for range clients {
+		if err := <-errs; err != nil {
+			return err
+		}
+	}
+	r := result{Table: [][]string{{"Server process", "Statement", "Generic plans used", "Custom plans"}},
+		Notes: []string{fmt.Sprintf("%d clients at once, %d rounds of %d checks each, no error and the expected rights every time.", clients, rounds, len(planned))}}
+	servers := map[int32]bool{}
+	for range 200 { // until every server connection was seen
+		if err := tenancy.InTenantTx(ctx, pool, e.tenant, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, "SELECT pg_backend_pid(), name, generic_plans, custom_plans FROM pg_prepared_statements WHERE statement LIKE '%external_session s%' AND generic_plans + custom_plans > 0 ORDER BY name")
+			if err != nil {
+				return err
+			}
+			var pid int32
+			var name string
+			var generic, custom int64
+			seen := false
+			_, err = pgx.ForEachRow(rows, []any{&pid, &name, &generic, &custom}, func() error {
+				if !servers[pid] {
+					seen = true
+					r.Table = append(r.Table, []string{strconv.Itoa(int(pid)), name, strconv.FormatInt(generic, 10), strconv.FormatInt(custom, 10)})
+				}
+				return nil
+			})
+			if seen {
+				servers[pid] = true
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if len(servers) == 0 {
+		return fmt.Errorf("no prepared statement of the check on any server connection")
+	}
+	r.Notes = append(r.Notes, fmt.Sprintf("%d server connections seen.", len(servers)))
+	return e.save("case6-pgbouncer", r)
 }
 
 // stalePlan is candidate A's risk: a connection plans the check while the
@@ -411,12 +523,7 @@ func (e *env) stalePlan(ctx context.Context, super *pgx.Conn) error {
 		return err
 	}
 	defer prepared.Close()
-	var p caller
-	for _, c := range e.callers() {
-		if c.Name == "10 groups" {
-			p = c
-		}
-	}
+	p := e.tenGroups()
 	if err := p.signIn(ctx, super); err != nil {
 		return err
 	}
