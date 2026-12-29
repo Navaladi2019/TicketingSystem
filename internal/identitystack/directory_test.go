@@ -749,6 +749,8 @@ func TestKeycloakRejectsNonCanonicalOrgPaths(t *testing.T) {
 // TestOnboardingAccountFloor pins the onboarding account (TICK-822): exactly
 // five roles. manage-users joined the four of S23 because Keycloak 26.8.1
 // needs it beside manage-realm to add a member to an organization (AR-030).
+// Nothing adds one since ADR-007-A3; removing a cancelled tenant's users still
+// needs the role (ADR-018 D7).
 // manage-clients stays out: the account cannot read another client's secret.
 func TestOnboardingAccountFloor(t *testing.T) {
 	tok := accountToken(t, onboardingCreds)
