@@ -6,7 +6,7 @@ import { BuilderPage } from "~/drafts/workflows/BuilderPage"
 import { createMockWorkflowClient, type MockWorkflowClient, type MockWorkflowOptions } from "~/drafts/workflows/mock"
 import { readBody } from "~/drafts/workflows/model"
 import { WorkflowsPage } from "~/drafts/workflows/WorkflowsPage"
-import { axeViolations, fakeApi, renderState } from "./harness"
+import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
 
 async function renderList(opts: MockWorkflowOptions = {}) {
   const client = createMockWorkflowClient(opts)
@@ -80,7 +80,11 @@ describe("draft: workflow list", () => {
     await page.getByRole("button", { name: "Actions for Network incident escalation" }).click()
     await item(/Discard draft/).click()
     await expect.element(page.getByText("Version 4 keeps running.", { exact: false })).toBeVisible()
-    await page.getByRole("button", { name: "Discard draft" }).click()
+    const confirm = page.getByRole("button", { name: "Discard draft" })
+    // Solid red, as every dialog that confirms a loss.
+    await expect.poll(() => getComputedStyle(confirm.element()).backgroundColor).toBe(tokenColour("danger"))
+    expect(await axeViolations()).toEqual([])
+    await confirm.click()
     await expect.poll(() => document.body.textContent).not.toContain("Draft not published")
   })
 
