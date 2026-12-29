@@ -3,9 +3,9 @@ type: plan
 id: PLAN-013
 title: Implementing ADR-012 (AI in durable workflows)
 adr: "[[ADR-012-ai-in-workflows]] (ACCEPTED 2026-12-08, TICK-1311; docs PR #1166, `main` at `0506faa3d`)"
-amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449)"
+amended_by: "[[ADR-012-E2-a2a-retries-and-doorbell-reference]], [[ADR-011-A2-doorbell-only-callers]] (both ACCEPTED 2026-12-25, TICK-1341; PR #1442, `main` at `63f81e314`), [[ADR-023-adapters-and-secrets]] (ACCEPTED 2026-12-25, TICK-1325; PR #1449), [[ADR-012-A3-one-exit-from-an-ai-step]] (ACCEPTED 2026-12-28, TICK-1876; PR #1559)"
 issue: TICK-1327 (plan), TICK-1311 (design record)
-status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658); updated for cloud models first (D-13-17), APPROVED (Solution Architect, 2026-12-26, on TICK-1342)
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1327); updated for ADR-012-E2 and ADR-011-A2, APPROVED (Solution Architect, 2026-12-25, on TICK-1653); updated for ADR-023, APPROVED (Solution Architect, 2026-12-25, on TICK-1658); updated for cloud models first (D-13-17), APPROVED (Solution Architect, 2026-12-26, on TICK-1342); updated for ADR-012-A3, APPROVED (Solution Architect, 2026-12-29, on TICK-1938, with changes to D-13-19 and D-13-20, both made)
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -19,6 +19,8 @@ owner: Technical Lead
 > **Updated 2026-12-25 for ADR-023** (TICK-1658). Customers' own AI model keys now have a story: **S86** (TICK-1662), in [PLAN-023](plan-adr-023.md). Milestone 1 doesn't change: S37 still refuses keys. Contract C5 has the new signatures.
 
 > **Updated 2026-12-26: cloud models first** (vknavaladi, TICK-1342; D-13-17). Customers' own model keys (S86) now come before the first AI feature (S40), because every cloud model needs a key. S40 therefore also waits for the secret store (S85). SP-1 is accepted on Gemini. The test on a self-hosted model is parked in TICK-1722.
+
+> **Changed by [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28, TICK-1876).** A workflow waits at an AI step and leaves it once. The tasks have their new texts since 2026-12-29 (TICK-1938): no new task, no story released early. See [What ADR-012-A3 changes](#what-adr-012-a3-changes) and D-13-18 to D-13-20.
 
 > **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first: S37, S39, S38, S86, S40.
 
@@ -81,7 +83,7 @@ All created in `backlog` on 2026-12-08. Feature, stories and spikes are assigned
 | TICK-1355 | P13-17 Crash and replay CI (CI-2, CI-3), pin replay gate and S38 kit |
 | TICK-1356 | P13-18 Handbook update (S38) |
 | TICK-1332 | S39: AI run view API: what each AI step read, said, did and cost |
-| TICK-1357 | P13-19 Run view API GET /api/v1/ai/runs with read-set rule (CI-16) and chain verify (CI-15) |
+| TICK-1357 | P13-19 Run view API GET /api/v1/ai/runs by reader level, the filter on decisions, and chain verify (CI-15) |
 | TICK-1358 | P13-20 S39 acceptance kit (seeded AI runs) |
 | TICK-1359 | P13-21 Handbook update (S39) |
 | TICK-1333 | S40: Walking skeleton: an incident's workflow gets AI triage (ADR-012 milestone 1) |
@@ -103,6 +105,8 @@ All created in `backlog` on 2026-12-08. Feature, stories and spikes are assigned
 flowchart LR
   E17[S85 secret store<br/>TICK-1661, PLAN-023]:::ext
   S86[S86 customers' model keys<br/>TICK-1662, PLAN-023]:::ext
+  S89x[S89 run view<br/>TICK-1677, PLAN-024]:::ext
+  S80x[S80 named actions<br/>TICK-1569, PLAN-019]:::ext
   S34x[ADR-011 S34 nava-inbound<br/>TICK-1313, parked]:::ext
   SP0[P13-01 SP-0 + D9 nava.agent<br/>core-dev, TA reviews]
   SP3[P13-02 SP-3<br/>TA]
@@ -130,7 +134,7 @@ flowchart LR
     T18[P13-18 handbook<br/>TL]
   end
   subgraph S39[S39 run view API]
-    T19[P13-19 run view API, CI-15, CI-16<br/>backend-dev]
+    T19[P13-19 run view API by level, filter on decisions, CI-15<br/>backend-dev]
     T20[P13-20 kit<br/>qa]
     T21[P13-21 handbook<br/>TL]
   end
@@ -162,6 +166,7 @@ flowchart LR
   T16 --> T17 --> T18
   T10 --> T19
   T14 --> T19
+  S89x & S80x --> T19
   T19 --> T20 --> T21
   T18 & E17 --> S86
   S86 --> T22 & T23 & T24
@@ -224,7 +229,7 @@ gantt
 
 ## Interface contracts
 
-**C1 · AI tables** (P13-10 → P13-12, P13-15, P13-16, P13-19, P13-22). Columns are in TICK body of P13-10; RFC-030 §6 is normative. All tenant tables: ENABLE and FORCE RLS, `tenant_id` leading every PK, UNIQUE and FK, composite FKs. `agent_run` `UNIQUE (tenant_id, run_key)`; `agent_turn` PK `(tenant_id, run_id, turn_no)` with `prev_hash`, `hash`; `agent_action` PK `(tenant_id, run_id, call_no)`, with `attempt` and **`input_round int NOT NULL DEFAULT 0`** (E2-3; our own agents always have 0); `agent_payload` PK `(tenant_id, sha256)`. Tables of phases 2 and 3 (`agent_registration`, `agent_run_token`, `agent_feedback`, `eval_*`) are created by their stories.
+**C1 · AI tables** (P13-10 → P13-12, P13-15, P13-16, P13-19, P13-22). Columns are in TICK body of P13-10; RFC-030 §6 is normative. All tenant tables: ENABLE and FORCE RLS, `tenant_id` leading every PK, UNIQUE and FK, composite FKs. `agent_run` `UNIQUE (tenant_id, run_key)`; `agent_turn` PK `(tenant_id, run_id, turn_no)` with `prev_hash`, `hash`; `agent_action` PK `(tenant_id, run_id, call_no)`, with `attempt` and **`input_round int NOT NULL DEFAULT 0`** (E2-3; our own agents always have 0); `agent_payload` PK `(tenant_id, run_id, mac)` (ADR-012-E6). **ADR-012-A3:** `agent_run.exit` and `applied_count`, written once when the run ends; at most one open `ai_suggestion` per run; `workflow_ref.ai_applied` (D-13-18); on `agent_run` a copy of the parent's `definition_version_id` and chain of starters (D-13-20). Tables of phases 2 and 3 (`agent_registration`, `agent_run_token`, `agent_feedback`, `eval_*`) are created by their stories.
 
 **C2 · `ModelProvider` port** (P13-11 → SP-1, P13-16, P13-24). Package `internal/ai/model` (port) and `internal/ai/model/openaicompat` (the one adapter), plus `internal/ai/model/fake` (scripted, deterministic, also served over HTTP for the stack):
 
@@ -273,7 +278,15 @@ SP-1 may change field names or add a field; it may not remove the error rule. A 
 
 **C3 · loop host → gates and tools** (P13-16 → P13-22, P13-23). The host never applies anything itself. Each model output goes through `gate.Check(ctx, run RunRef, out ModelOutput) (Decision, error)` (D8 / RFC D18); each tool call through `tools.Executor.Call(ctx, run RunRef, call ToolCall) (ToolResult, error)` (RFC D15, D21). P13-16 ships both interfaces with a stub that refuses everything; P13-22 and P13-23 implement them. The exact signatures are pinned in P13-16's PR description and copied into P13-22/23 by the Technical Lead before those tasks are released.
 
-**C4 · run view API** (P13-19 → P13-26, Epic 25, a later admin UI). `GET /api/v1/ai/runs/{id}` and `GET /api/v1/ai/runs?workflow_id=` return a timeline of steps, turns, tool calls, actions, suggestions, approvals, usage and cost. A turn's `text` and tool `arguments`/`result` fields are present only when the reader's field read set ⊇ the agent role's read set; otherwise those fields are absent and `content_hash` is present. Each run carries `chain_head` and `chain_verified` (CI-15).
+**C4 · run view API** (P13-19 → P13-26, TICK-1872). `GET /api/v1/ai/runs/{id}` and `GET /api/v1/ai/runs?workflow_id=`, by the reader's level (ADR-012-A3 P11, which replaces RFC D29's comparison of read sets):
+
+| Level | Reader | Answer |
+|---|---|---|
+| 1 | Can't open the ticket, or the run or the AI step is hidden from them; another tenant; our operators | 404, as for an unknown id |
+| 2 | A mask hides something from them | `id`, `workflow_id`, `step_id`, agent and version, `created_at`, `outcome_hidden: true`. Nothing else |
+| 3 | No mask hides anything from them | The timeline of turns, tool calls, actions, suggestions, approvals, usage and cost, with `chain_head`, `chain_verified` (CI-15), `exit` and `applied` (`null` = not recorded, for a stopped run) |
+
+S89's function (PLAN-024, contract 4) decides the level, from the copy on `agent_run` (D-13-20). P13-19 exports it for the suggestions API. **`action_run` entries of an AI action carry `ai_run_id` in their first op, `/action_run`** (P13-22 writes it): the filter on `decisions`, built by P13-19, needs it.
 
 **C5 · the secret store of S85** (consumed by S86, S41, S43, S44), as decided by [ADR-023](../adr/ADR-023-adapters-and-secrets.md):
 - **`nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)`, `(*Sealer).Replace(ctx, tx, ref, kind, value) error`, `Delete(ctx, tx, ref) error`, in the owner's own transaction.
@@ -321,6 +334,34 @@ Normative text: [ADR-012-E2](../adr/ADR-012-E2-a2a-retries-and-doorbell-referenc
 
 ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 
+## What ADR-012-A3 changes
+
+Normative text: [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md). "012-A3 CI-n" is a test in its table. Every issue below has its own part in its text.
+
+| Issue | Change | Tests (012-A3) |
+|---|---|---|
+| TICK-1677 (S89), P24-05 | The function gets D8-a and D8-b, for every step type. **Built before the AI stories,** tested with inserted rows and a step type made for the test | CI-8 of ADR-024 |
+| TICK-1677 (S89), P24-04 | An agent ended by hand while its workflow is open: `failed`, `on_error` | CI-13, by whichever of P24-04 and TICK-1354 is second |
+| TICK-1570 (S81), P19-19 | An `action` step's `Reads` names the fields of its criteria, also without `on_rejected` | CI-8 of ADR-024, with a real step |
+| TICK-1680 (S88), P24-21 and P24-22 | Retry copies what the AI did, and is refused at an AI step; D8-b on the board | CI-14; CI-2 (a) to (c) |
+| TICK-1348 (S37) | `exit`, `applied_count`, one open suggestion per run, the policy for deciding, `ai_applied`; the copy for the hiding rules (D-13-20); no purge of `agent_run` rows, but of the AI's text in them (D-13-19) | CI-7 |
+| TICK-1354 (S38) | The four paths, `max_proposals`, one proposal at a time, the end of the run, `applied`. CI-3 is written first | CI-1 (shape), CI-2 to CI-5, CI-8 |
+| TICK-1355 (S38) | The new histories in the replay job; the kit's reject runs | Replay of CI-3 and CI-4 |
+| TICK-1357, TICK-1358 (S39) | The three levels, and the filter on `decisions` | CI-9, CI-10 |
+| TICK-1360 (S40) | Who may decide, what a decider sees, `suggestion_closed` | CI-6, CI-11, CI-9 with real runs |
+| TICK-1361 (S40) | A closed list of tools; `get_related` goes | CI-12 (tools) |
+| TICK-1362 (S40) | Publish checks the four paths, the tools and `applied` | CI-1, CI-12 (publish) |
+| TICK-1364 (S40) | Kit: four paths, and an action with a text input | The story's six checks |
+| TICK-1843, TICK-1844 (S116) | An AI step before an app counts as a choice; Retry's two refusals | CI-14, on a definition with both kinds of step |
+| TICK-1334 (S41), TICK-1336 (S43) | S41: several actions one after another, and the path check for a customer's agent. S43: `on_needs_input` needs a design first | With their tasks |
+| TICK-1875, then TICK-1872; TICK-1871 | The UX Design Lead redraws the states that show too much. The builder can use the four paths | — |
+
+**Order.** S89 → S37 (TICK-1348) → S39 (TICK-1357) → S40 (TICK-1360). S39 now also waits for S89, for its function, and for S80 (TICK-1569), because the list `decisions` is built there (TICK-1647). The filter is in `main` before TICK-1360 writes the first AI entry, because S40 waits for S39. The owner's order, workflows before AI, stays.
+
+**Never cut:** row security and rights on `ai_suggestion` and the check on who may decide (CI-7, CI-11); the path stored once, with the repeated activities (CI-5, CI-6); the hiding tests on all four routes (CI-9).
+
+**The riskiest part** is ADK's behaviour after a rejection: it was only read in the source. TICK-1354 therefore writes CI-3 first. If it fails, the host stops its own loop or uses `loophost`, and the design stays.
+
 ## Files each story is expected to change
 
 | Story | Files and packages |
@@ -332,7 +373,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | S39 | `internal/ai/runview/**`, `internal/server/ai_runs*.go` + route registration, `api/`, Bruno collection, `docs/acceptance/S39/**` |
 | S40 | `internal/ai/gate/**`, `internal/ai/tools/**`, `internal/ai/agents/triage/**`, `internal/ai/eval/**`, `internal/server/ai_suggestions*.go` + routes, `api/`, `internal/workflowdefs/**` (publish), `internal/workflow/def/**`, `internal/tenancy/isolation/**`, `.github/workflows/ci.yml`, `docs/acceptance/S40/**` |
 
-**Overlaps and how they are ordered.** S36 and S37 share only new migration files and the isolation seed: they run in parallel, and whichever merges second rebases (the two touch different lines). S37 and S39 share `api/`, route registration and Bruno, and S39 needs S37's tables: **S39 waits for S37 to merge**. S38 needs S36 (the `nava.agent` child's `workflow_ref` takes D11 sequences) and S37 (tables, port): **S38 waits for both**. S38 and S39 share nothing and run in parallel. S40 shares `internal/workflow/def` with S38 and `api/` with S39: **S40 waits for both**. Phase 2 and 3 stories are checked when released.
+**Overlaps and how they are ordered.** S36 and S37 share only new migration files and the isolation seed: they run in parallel, and whichever merges second rebases (the two touch different lines). S37 and S39 share `api/`, route registration and Bruno, and S39 needs S37's tables: **S39 waits for S37 to merge**, and since ADR-012-A3 also for S89 and S80. S38 needs S36 (the `nava.agent` child's `workflow_ref` takes D11 sequences) and S37 (tables, port): **S38 waits for both**. S38 and S39 share nothing and run in parallel. S40 shares `internal/workflow/def` with S38 and `api/` with S39: **S40 waits for both**. Phase 2 and 3 stories are checked when released.
 
 ## Decisions this plan makes
 
@@ -345,7 +386,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | **D-13-5** | **Platform agent versions ship in the repository, gated in CI.** Milestone 1's triage agent version (prompt, model role, tools, output schema) is in `internal/ai/agents/triage`, immutable per release, and its eval set, including the mandatory prompt-injection set, runs in CI against the fake model (RFC D31, D33); a failure fails CI, which is the publish gate for a platform agent. Tenant-authored agent versions and the publish-time eval API come with S42. |
 | **D-13-6** | **Phase 2 and 3 stories are created now, in `backlog`, without tasks.** Each lists its expected task split, the CI cases it owns and its gates. Tasks are written when the gating spike reports (SP-3 for S41, SP-6 for S41/S43, SP-5 for S44) or when milestone 1 is accepted (S42, S45), so their bodies use what we learned. Precedent: PLAN-012 D-12-6. |
 | **D-13-7** | **Cut: the run view screen.** No admin web app exists. S39 ships the API (C4), tried by an admin through the Bruno collection. The screen is built by whichever story first delivers an admin console, or by Epic 25's assistant UI on top of C4. Trigger: an admin-console story is planned; owner Technical Lead. Flagged to the owner in the plan comment. **2026-12-27:** the admin console exists now, and the screen is part of TICK-1872, in `backlog` and not planned yet. |
-| **D-13-8** | **Isolation work sits inside the story it protects, with its CI cases, and is never the cut:** CI-17 in S36 (P13-07); `nava_purge` never deletes an `agent_payload` blob an open run references, and `agent_turn` text retention starts only after close, in S37 (P13-10); D37 claim-check tenancy and fail-closed, CI-11, in S38 (P13-15); signal-only-wakes (CI-5 mechanics, late signals) in S38 (P13-16); masked fields in the run view, CI-16, and chain verify, CI-15, in S39 (P13-19); masks before the model, CI-6, approver rights (CI-5), the injection eval set and CI-7 for builtin agents, CI-10, in S40 (P13-22 to P13-25); the run-token binding (D6, RFC D14) with the `agent_run_token` lookup policy pinned in `AllowList()` with column-restricted access, and CI-13 cross-tenant cases against real Postgres with RLS, in S41; the doorbell on `nava-inbound` (D5), CI-12 and ADR-011-A2's tests in S43; ADR-012-E2's tests as in its table above; CI-7 for `act` and external agents in S41 and S42. |
+| **D-13-8** | **Isolation work sits inside the story it protects, with its CI cases, and is never the cut:** CI-17 in S36 (P13-07); `nava_purge` never deletes an `agent_payload` blob an open run references, and `agent_turn` text retention starts only after close, in S37 (P13-10); D37 claim-check tenancy and fail-closed, CI-11, in S38 (P13-15); signal-only-wakes (CI-5 mechanics, late signals) in S38 (P13-16); who sees an AI run (the three levels of ADR-012-A3, which replace CI-16) and chain verify, CI-15, in S39 (P13-19); masks before the model, CI-6, approver rights (CI-5), the injection eval set and CI-7 for builtin agents, CI-10, in S40 (P13-22 to P13-25); the run-token binding (D6, RFC D14) with the `agent_run_token` lookup policy pinned in `AllowList()` with column-restricted access, and CI-13 cross-tenant cases against real Postgres with RLS, in S41; the doorbell on `nava-inbound` (D5), CI-12 and ADR-011-A2's tests in S43; ADR-012-E2's tests as in its table above; CI-7 for `act` and external agents in S41 and S42. |
 | **D-13-9** | **SP-3 runs on SP-0's winning host,** reusing SP-0's sample, with a stub A2A server for the mid-async-wait case. It gates S38's loop task and S41/S43's async work. SP-1 runs the adapter built in P13-11 (it cannot run before an adapter exists); its fixes go into `main` from SP-1's own task. **2026-12-26:** it ran on Gemini and is accepted on that result; the self-hosted test is TICK-1722 (D-13-17). |
 | **D-13-10** | **A2A client library early (P13-06).** After SP-6 pins the Go SDK, the pure client (`SendMessage`, `GetTask`, `CancelTask`, card fetch and pin, version negotiation) lands in `main` with no story and no database, so S41 starts with it. Released after SP-6, at lower priority than milestone 1. **Released 2026-12-25** with ADR-012-E2's changes to `Snapshot` and `FindByRunKey` in its body. |
 | **D-13-11** | **Epic 25 boundary (Q4).** ADR-012's stories own the AI tables, the `ModelProvider` port and the run view API. Epic 25 (TICK-28) has **no child stories yet**, so nothing overlaps today. When Epic 25 is planned: its "AI/LLM port" scope item is S37's `ModelProvider` (reuse, not a second port); its "async triage via the durable path" acceptance is met by S40; its "recording of AI decisions" is `agent_run`/`agent_turn`; its "Out: autonomous agents" is replaced by ADR-012 D8. Epic 25 keeps retrieval and similar tickets (embeddings), form assist and the assistant UI. Owner: Technical Lead, at Epic 25 planning. |
@@ -353,8 +394,11 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | **D-13-13** | **Handbook.** The ADR-012 page is on `main` (PR #1166); this plan's PR adds the PLAN-013 pointer. Each story's last task is its Handbook update, assigned to the Technical Lead: S36 updates the outbox/relay and interpreter workflow pages (signal order); S37 the database pages; S38 `workflows/nava-interpreter.md`, a new `workflows/nava-agent.md` and `security/05-temporal.md`; S39 and S40 the security pages (masks, integration principals) and a new AI section. |
 | **D-13-14** | **Release trigger: the owner's go-ahead. Given by vknavaladi on 2026-12-25 (recorded on TICK-1327).** SP-0 (TICK-1339), SP-6 (TICK-1341) and the model port (TICK-1349) started that day. TICK-1345 (S36) and TICK-1348 (S37) wait for S71 (TICK-1506) to merge, because they change the same database and isolation files. Everything else in milestone 1 follows its `Depends on:` line. SP-1 and SP-5 still need a CPU slot from the owner (since 2026-12-26 only SP-5 and TICK-1722 do, D-13-17). **The rule until then** (vknavaladi on TICK-1311, relayed by the Solution Architect on TICK-1327): "We can plan it but implementation and spike can be done later." After `PLAN VERDICT: APPROVED`, every story, spike and task stays in `backlog`, including SP-0, SP-1, SP-3, SP-5 and SP-6. Nothing moves to `todo` and no CPU slot is requested. The plan issue is set `done` with the stories parked. The release trigger is vknavaladi's explicit go-ahead on TICK-1327. When it comes, SP-0 (TICK-1339) is released first, then SP-6, S36 and S37, as in this plan. Owner of the release: Technical Lead. |
 | **D-13-15** | **S43 owns the answer half of ADR-012-E2's E2-1 to E2-3, and S41 the start half.** The Solution Architect's request listed E2-1 to E2-3 under S41. But a retried answer needs `ext_continue`, and that step and `on_needs_input` are in S43, so S41 couldn't run those tests. S41 builds what both need, for any round: opening an attempt, the message ids and the landing rule. S43 then adds no second version of them. The answer half is in S43's first slice, poll-only, so it doesn't wait for ADR-011's S34 (E2-7). |
-| **D-13-16** | **Cut from S41: answering a question from a sync agent.** Until S43, `input-required` ends the step through `on_error` with reason `external_input_required`. `auth-required` does the same with `external_auth_required`, in S41 and S43 alike (E2-6). Neither uses `external_retry_conflict`, whose rate E2-R1 watches. The remote task is cancelled, and publishing `on_needs_input` on an external agent step is refused, so nobody configures a path that can't run. Trigger: S43, which removes the refusal. |
+| **D-13-16** | **Cut from S41: answering a question from a sync agent.** Until S43, `input-required` ends the step through `on_error` with reason `external_input_required`. `auth-required` does the same with `external_auth_required`, in S41 and S43 alike (E2-6). Neither uses `external_retry_conflict`, whose rate E2-R1 watches. The remote task is cancelled, and publishing `on_needs_input` on an external agent step is refused, so nobody configures a path that can't run. Trigger: S43, which removes the refusal. *(ADR-012-A3 P14: the refusal covers every AI step, and S43's design must first settle how a run that has left could come back with the answer.)* |
 | **D-13-17** | **Cloud models first** (vknavaladi, 2026-12-26, TICK-1342: "skip for now. ours should work with cloud models for now"). S86 comes before S40. Changes D-13-4: milestone 1 now needs the secret store. The order is S85, S38, S86, S40; S85 and S38 don't wait for each other. S86 is never open together with S39 (TICK-1662), so if S39 is late, it delays S86 and so S40. SP-1 is accepted on Gemini, the only provider tested. The self-hosted test is TICK-1722, and it must run before the first installation or customer uses a self-hosted model: S37 accepts any public model address that needs no key, so a customer could connect one without us. Azure OpenAI and Bedrock stay in S44. |
+| **D-13-18** | **The copy for a retried run is one nullable `jsonb` column, `workflow_ref.ai_applied`** (ADR-012-A3 P16, the CTO's starting point): step id → number of actions that ran. Written only when the new run's row is inserted; no role may update it. TICK-1348 creates it. P24-21 fills it, or TICK-1354 if that is second. A table only if the column fails in the build. |
+| **D-13-19** | **The purge never deletes `agent_run` rows,** nor `agent_turn`, `agent_action` or `ai_suggestion` rows. It deletes texts and keys (ADR-012-E6). `nava_purge` gets no DELETE right on them, so the database enforces it. **The AI's text in them goes:** when a run's texts are due, the purge also sets `ai_suggestion.payload` and `agent_action.target` to NULL, by the same rule as `agent_turn.content`: only for ended runs, looked for separately, with a column right. Otherwise that text would outlive the tenant's retention time. If `target` holds ids only, it stays. **Why:** to Retry, a missing row means that no agent was ever created, so an early purge could start an agent twice. A tenant may also keep texts for longer than the 30 days after which `workflow_ref` rows go. **Cost:** the rows stay until the tenant is removed. Trigger: their size matters in an installation, or a customer needs them erased. Then never before the run's own `workflow_ref` row. Owner: Technical Lead. |
+| **D-13-20** | **`agent_run` keeps its own copy of the parent run's `definition_version_id` and chain of starters.** The AI run API and the filter on `decisions` always decide from this copy, so the answer is the same before and after the `workflow_ref` row goes. TICK-1348 adds both columns, written only by the insert; TICK-1354 copies them; TICK-1357 reads them. An empty copy means "not recorded" and stays hidden. **Erased entries** in `decisions` have lost their AI run's id, so a reader with a hidden field gets none of them, not only the AI's. **Cost:** after 30 days the screen has no names for the workflow and the step (TICK-1872). Decided by the Solution Architect, 2026-12-29; it replaces "404 to everyone after 30 days". |
 
 ## The cut, said out loud
 
@@ -365,7 +409,7 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 - **Answers to a sync agent's question** until S43 (D-13-16).
 - **Phase 3:** A2A async and the doorbell (S43, also waits for ADR-011 S34); Azure OpenAI and Bedrock (S44, SP-5 needs a CPU slot); shadow runs, feedback, calibration and drift (S45).
 - **Later, no issue yet (ADR-012 Consequences: no data-model change):** the MCP tool transport (trigger: a tenant asks for MCP), private links (Q6 default no; trigger: a tenant needs one), the monthly cost-cap UI (the per-step `max_cost` bound ships in S40; trigger: the first admin console story).
-- Nothing from I1 to I9 is cut. Every CI case is placed (D-13-8). CI-1, CI-2, CI-3 (builtin), CI-4, CI-5, CI-6, CI-7 (builtin), CI-9 (per-step bounds), CI-10, CI-11, CI-14 (platform agent), CI-15, CI-16, CI-17 are in milestone 1. CI-7 (external, `act`), CI-8 (card URLs), CI-9 (per-endpoint breaker), CI-13 in S41 and S42; CI-3 (external) in S41 for starts and S43 for answers; CI-12 in S43; CI-8 for model URLs is in S37.
+- Nothing from I1 to I9 is cut. Every CI case is placed (D-13-8). CI-1, CI-2, CI-3 (builtin), CI-4, CI-5, CI-6, CI-7 (builtin), CI-9 (per-step bounds), CI-10, CI-11, CI-14 (platform agent), CI-15, CI-17 are in milestone 1, and so are the tests of ADR-012-A3, whose levels replace CI-16. CI-7 (external, `act`), CI-8 (card URLs), CI-9 (per-endpoint breaker), CI-13 in S41 and S42; CI-3 (external) in S41 for starts and S43 for answers; CI-12 in S43; CI-8 for model URLs is in S37.
 
 ## Open items
 
@@ -376,5 +420,6 @@ ADR-011-A2's six rows are placed in PLAN-012: five in S43, one in S34.
 | ~~CPU slot for SP-1 (P13-04)~~ **Not needed since 2026-12-26** (D-13-17) | Owner (vknavaladi) | Closed |
 | CPU slot for the self-hosted model test (TICK-1722) | Owner (vknavaladi) | The first installation or customer that uses a self-hosted model |
 | Run view screen cut (D-13-7) | Solution Architect at verdict; owner informed | Milestone 1 scope |
+| Redraw of the AI screens that show too much (TICK-1875) | UX Design Lead | Those states in TICK-1872 |
 | Copy C3's final signatures into P13-22/23 | Technical Lead | Releasing S40 |
 | ~~Go-ahead to start SP-0 and milestone 1 (D-13-14)~~ **Given 2026-12-25** | Owner (vknavaladi), on TICK-1327 | Closed |

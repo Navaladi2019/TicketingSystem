@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012 amendment A3 explained: one exit from an AI step</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-012-A3 · issue TICK-1876 · changes ADR-012, ADR-019, ADR-024 and some of their amendments · if this page and the amendment disagree, the amendment wins</span>
+
+<h1>A workflow waits for the AI and the person, then leaves once</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. In an AI step, an AI reads the ticket and may propose a change, such as a priority. We want one clear rule for when the workflow goes on after that step, and which way it goes.</dd>
+<dt>Today</dt><dd>AI steps aren't built yet, and our approved designs contradict each other. In one, the workflow moves on as soon as the AI has made a suggestion. In another, it waits until a person has accepted or rejected it. They also disagree on what a rejection does, and one page would have shown people a result that another page hides from them.</dd>
+<dt>What's new</dt><dd>The workflow stays at the AI step until the AI has finished and a person has decided. Then it leaves once, by one of four ways that the administrator has drawn: go on, rejected, nobody decided in time, or error. Whoever decides too late is told so, and nothing changes. A later step can ask whether the AI changed anything.</dd>
+<dt>Who is affected</dt><dd>Administrators have to draw all four ways. People who work on tickets accept or reject suggestions. A person from whom a part of the ticket is hidden, such as a salary, can see that the AI step was reached, but not how it went. They can still decide on suggestions that only pick from a fixed list. No customer is affected today.</dd>
+<dt>Risks</dt><dd>While a suggestion waits, the workflow can't do anything else, for example send a reminder. A customer who hides one part of the ticket from most staff will have few people who can decide on suggestions with free text, so more of those will run out of time.</dd>
+<dt>How we'll know it worked</dt><dd>A test goes through every mix of actions that ran, were rejected or ran out of time, and the workflow takes the expected way each time. Another test compares what a person with a hidden part sees after a rejection and after an acceptance: apart from numbers that identify the item and its start time, the pages must be the same.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="In one accepted text the workflow moves on while the suggestion waits. In another it stays and waits." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">One accepted text</text><rect x="10" y="32" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="90.0" y="55" text-anchor="middle" font-weight="700">AI suggests</text><text x="90.0" y="73" text-anchor="middle">a priority</text><line x1="170" y1="59" x2="210" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="210" y="32" width="220" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="320.0" y="55" text-anchor="middle" font-weight="700">Workflow moves on</text><text x="320.0" y="73" text-anchor="middle">by its path &quot;suggested&quot;</text><line x1="430" y1="59" x2="470" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="470" y="32" width="280" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="610.0" y="55" text-anchor="middle" font-weight="700">Person accepts</text><text x="610.0" y="73" text-anchor="middle">but the workflow is no longer there</text><text x="10" y="125" font-weight="700">Another accepted text</text><rect x="10" y="137" width="160" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="90.0" y="160" text-anchor="middle" font-weight="700">AI suggests</text><text x="90.0" y="178" text-anchor="middle">a priority</text><line x1="170" y1="164" x2="210" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="210" y="137" width="220" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="320.0" y="160" text-anchor="middle" font-weight="700">Workflow waits</text><text x="320.0" y="178" text-anchor="middle">for a person</text><line x1="430" y1="164" x2="470" y2="164" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="470" y="137" width="280" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="610.0" y="160" text-anchor="middle" font-weight="700">Person rejects</text><text x="610.0" y="178" text-anchor="middle">but no path is drawn for that</text></svg><figcaption>Neither text was complete, and an engineer could not follow both.</figcaption></figure>
+<p><strong>The second problem is secrecy.</strong> The AI reads the whole ticket, also the fields that some staff may not see. So the way that the workflow takes can say something about those fields. If the AI step's own page shows "rejected after two tries", or if the text of a suggestion repeats a hidden value, the field isn't hidden any more.</p>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Wait at the step, leave once by one of four ways</strong></td><td><span class="good">Chosen.</span> The workflow is always at one place, and every end has a way that somebody drew.</td></tr>
+<tr><td>Move on as soon as the AI has suggested something</td><td><span class="bad">Rejected.</span> When the person accepts, the workflow is somewhere else, and nothing runs the action.</td></tr>
+<tr><td>A rejection always ends the step</td><td><span class="bad">Rejected.</span> An AI that may propose several times could not try another idea. For our first AI, which may propose once, the result is the same.</td></tr>
+<tr><td>The AI always gets another turn after a rejection</td><td><span class="bad">Rejected.</span> We would pay for an answer that decides nothing. If the AI service were down at that moment, "rejected" would turn into "error".</td></tr>
+<tr><td>A fifth way for "some ran, some were rejected"</td><td><span class="bad">Rejected.</span> Every workflow would have to draw it, and the first AI can never reach it. It can be added later.</td></tr>
+<tr><td>Show every suggestion to everyone who may make the change</td><td><span class="bad">Rejected.</span> Free text in a suggestion can repeat a hidden value.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The AI step has four ways out: next, rejected, nobody decided, error" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="130" width="150" height="58" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="85.0" y="153" text-anchor="middle" font-weight="700">AI step</text><text x="85.0" y="171" text-anchor="middle">the workflow waits</text><line x1="160" y1="159" x2="200" y2="159" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="200" y="130" width="170" height="58" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="285.0" y="153" text-anchor="middle" font-weight="700">Everything decided?</text><text x="285.0" y="171" text-anchor="middle">AI finished or ended</text><line x1="370" y1="150" x2="430" y2="40" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="370" y1="156" x2="430" y2="118" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="370" y1="162" x2="430" y2="196" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="370" y1="168" x2="430" y2="274" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="430" y="12" width="320" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="590.0" y="35" text-anchor="middle" font-weight="700">Next</text><text x="590.0" y="53" text-anchor="middle">an action ran, or the AI proposed nothing</text><rect x="430" y="90" width="320" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="590.0" y="113" text-anchor="middle" font-weight="700">Rejected</text><text x="590.0" y="131" text-anchor="middle">a person said no, and no action ran</text><rect x="430" y="168" width="320" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="590.0" y="191" text-anchor="middle" font-weight="700">Nobody decided</text><text x="590.0" y="209" text-anchor="middle">the last suggestion ran out of time</text><rect x="430" y="246" width="320" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="590.0" y="269" text-anchor="middle" font-weight="700">Error</text><text x="590.0" y="287" text-anchor="middle">something failed</text></svg><figcaption>If one action ran and another was rejected, the workflow takes &quot;next&quot;, because the ticket did change. If an administrator stops the workflow, it takes no path.</figcaption></figure>
+<ul>
+<li><strong>The way out is stored once,</strong> at the moment the AI's work ends. A repeat, or a decision that comes later, can't change it.</li>
+<li><strong>A rejection is told to the AI.</strong> Each AI has a limit of proposals, from 1 to 10. If it has some left, it may try once more. If not, the step ends there.</li>
+<li><strong>One suggestion at a time,</strong> and all the waits of one step together end after 30 days at the latest.</li>
+<li><strong>Did the AI change anything?</strong> A later step can ask, for example so that a customer isn't told the same thing twice. After a stop by an administrator the answer is "not recorded", never "no".</li>
+<li><strong>After a Retry</strong> (an administrator starts a failed workflow again), the new workflow needs that answer too. It is copied at the moment of the Retry and never changes. If the answer is missing, the Retry is refused at once, not days later in the middle of the new workflow.</li>
+</ul>
+<table><thead><tr><th>Who is looking</th><th>What they see of the AI step</th></tr></thead><tbody>
+<tr><td>Can't open the ticket, or this part of the workflow is hidden from them</td><td>Nothing. The answer is the same as for something that doesn't exist</td></tr>
+<tr><td>Can open the ticket, but a field is hidden from them</td><td>That the AI step was reached, and when. Not how it went</td></tr>
+<tr><td>No field is hidden from them</td><td>Everything</td></tr>
+</tbody></table>
+<p><strong>Two rules now hold for every kind of step, not only AI steps.</strong> If a step decided something by looking at a field that you may not see, then a second workflow that this step started is hidden from you too. And the page doesn't show you when the first workflow has left that step.</p>
+<p><strong>One exception:</strong> a step that only changes a ticket, and for which no "rejected" way is drawn, hides nothing. Otherwise anyone with a single hidden field would see nothing after the first such step, in every workflow. The next section says what that leaves open.</p>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. The rules for hiding are built first, with the page that shows a workflow's steps (S89). The AI parts follow with the AI stories (S38 to S40).</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td><strong>No reminder while a suggestion waits</strong></td><td>A customer asks, or more than 20 % of suggestions run out of time</td></tr>
+<tr><td>A later step can ask whether the AI did something, not what</td><td>An AI may propose more than once</td></tr>
+<tr><td>In a rare failure, a person accepts and the action still doesn't run. The workflow then takes "error", but the person may not be told</td><td>It happens once</td></tr>
+<tr><td><strong>With hidden fields, few people can decide on suggestions with free text.</strong> The builder warns the administrator</td><td>Customers report it</td></tr>
+<tr><td>Someone who decides too late can guess that the time ran out</td><td>A customer treats that as confidential</td></tr>
+<tr><td>The audit list shows that an action was logged, without its content</td><td>A customer treats that as confidential</td></tr>
+<tr><td>A choice from a fixed list can still hint at a hidden value, such as a high priority because of a high salary</td><td>An action offers a very long list</td></tr>
+<tr><td>The ticket's history shows a visible field that the AI changed. A state such as "Finished" can show that the workflow went on</td><td>A customer treats that as confidential</td></tr>
+<tr><td>If a workflow goes on after changing a ticket, the ticket passed our checks. If a customer has a rule that ties a visible field to a hidden one, such as "above a certain salary, the approver must be a director", that can hint at the hidden value</td><td>A customer has such a rule and treats the hint as confidential, or such a step may set values that aren't fixed in the workflow</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+<tr><td>120 sequences of proposals, each accepted, rejected, run or out of time, on a real database (PostgreSQL 16.10) with simplified tables</td><td><span class="good">The right way out and the right number of actions every time.</span></td></tr>
+<tr><td>Accepting at the same moment as the time runs out, 10 times</td><td><span class="good">Exactly one of the two counted, and neither blocked the other.</span></td></tr>
+<tr><td>Deciding after the end, deciding for another customer, changing a finished AI run</td><td><span class="good">All refused by the database.</span></td></tr>
+<tr><td>Three reviews in two rounds (architecture, security, database)</td><td><span class="good">All approved.</span> They found two ways in which hidden values could have leaked, and a case that would have left a workflow without a way out. All are fixed.</td></tr>
+</tbody></table>
+<p><strong>Not tried yet:</strong> the library that runs our AI. We read in its source code that it can run one proposal at a time and stop after a rejection, but we haven't run it. The first tests of the task that builds the step (TICK-1354) check that. If they fail, that task is built differently, and this decision stays. The question "did the AI change anything?", the copy at a Retry and the two rules for hiding aren't built, so they aren't tested either.</p>
+<p class="src">Full text: <a href="ADR-012-A3-one-exit-from-an-ai-step.md">ADR-012-A3</a> · Proposal: <a href="ADR-012/A3/rfc/RFC-062-when-a-workflow-leaves-an-ai-step.md">RFC-062</a> · Reviews: <a href="ADR-012/A3/critique/">critique</a> · Tests: <a href="ADR-012/A3/spikes/README.md">spikes</a></p>
+</main></body></html>

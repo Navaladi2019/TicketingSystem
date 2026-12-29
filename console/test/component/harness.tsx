@@ -315,3 +315,12 @@ export async function axeViolations(root: Element = document.body): Promise<stri
   const result = await axe.run(root, { resultTypes: ["violations"] })
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)
 }
+
+/** The computed colour of a --nava-color-* token, to compare an element's colour with. */
+export function tokenColour(name: string): string {
+  const probe = document.body.appendChild(document.createElement("div"))
+  probe.style.backgroundColor = `var(--nava-color-${name})`
+  const colour = getComputedStyle(probe).backgroundColor
+  probe.remove()
+  return colour
+}

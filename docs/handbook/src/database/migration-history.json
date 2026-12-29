@@ -2096,27 +2096,73 @@
     },
     {
       "file": "20261227110000_workflow_ref_signal_seq.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329"
+      ]
     },
     {
       "file": "20261227110100_outbox_interpreter_target_seq.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329"
+      ]
     },
     {
       "file": "20261227120000_workflow_ref_outcome.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1676"
+      ]
     },
     {
       "file": "20261227120100_workflow_ref_outcome_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1676"
+      ]
     },
     {
       "file": "20261227190000_workflow_ref_position.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1589"
+      ]
     },
     {
       "file": "20261227190100_outbox_purge_taken_signals.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1589"
+      ]
     },
     {
       "file": "20261228080000_entity_actions_audit_checks.sql",
