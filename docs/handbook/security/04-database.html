@@ -40,7 +40,7 @@ the others) own nothing, cannot run DDL, and none has <code>SUPERUSER</code> or
 grants; <code>migrate</code> grants exactly those and revokes anything else.</li>
 <li>A policy that does not test <code>app.tenant_id</code> must be on the ADR-001 Annex A.3
 allow-list (<code>catalog.AllowList()</code>, <code>internal/db/catalog/policy.go</code>), and has
-a fixed <code>FOR</code>, <code>TO</code> and predicate. It has 31 policies; these are the
+a fixed <code>FOR</code>, <code>TO</code> and predicate. It has 29 policies; these are the
 only places a role can reach rows across tenants:
 <ul>
 <li><code>outbox_relay_select</code>: <code>SELECT</code> by <code>nava_relay</code>, <code>USING (true)</code>.</li>

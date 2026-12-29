@@ -29,7 +29,7 @@ How the locks work, and who can open them: [Stored secrets](../security/15-store
 
 ## Rules for the next change
 
-- **Never put secret content in `tenant_secret_key`.** `nava_rekey` can read all its columns for every tenant, including new ones, and no check reports that. If you add a column, also pin the table's columns in `internal/db/catalog/rekey.go`.
+- **Never put secret content in `tenant_secret_key`.** `nava_rekey` can read all its columns for every tenant, including new ones. The check after each migration (CI-K3) doesn't report that; only `TestTICK1664GrantsAreExactlyThese` does. If you add a column, also pin the table's columns in `internal/db/catalog/rekey.go`.
 - **A new kind of secret** replaces `tenant_secret_kind_check` as `NOT VALID`; the next migration validates it.
 
 ## Diagram

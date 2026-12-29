@@ -3599,6 +3599,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-023-adapters-and-secrets.md">ADR-023 D7</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1669-01 (the key rotation's login can make every customer's secrets unusable)</td>
+<td>🟡 Low</td>
+<td>Someone with the password of <code>nava_rekey</code> can delete or swap the wraps of every tenant. The secrets then stop opening; none can be read. No audit entry is written, and <code>status</code> doesn't notice a swap. The runbook restores the wraps from a backup, but customers must enter again any secret stored or replaced after it. No service opens secrets yet.</td>
+<td>Accepted by the security review of <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1572">PR #1572</a> (2026-12-29, TICK-1669)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>S34 or S86 ships (rate it again: connectors of all customers would stop), or the password is kept anywhere new</td>
+<td><a href="../../../docs/operator/secret-keys.md#deleted-wraps">secret-keys</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1937-01 (rolling back S85's tables can deadlock)</td>
 <td>🟡 Low</td>
 <td>Rolling back the migration <code>20261228150100_secret_store.sql</code> on a live system can deadlock with a request that uses <code>tenants</code> and one of the three new tables. PostgreSQL cancels one of them: the rollback has to be repeated, or one request fails. No data is lost or exposed. The upgrade isn't affected.</td>

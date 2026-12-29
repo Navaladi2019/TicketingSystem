@@ -46,7 +46,7 @@ Two people also keep offline copies of both pairs. **Never keep a copy with a da
 - **Database rights.** `nava_app` has no `SELECT` on `ciphertext` or `wrapped_dek`. The check CI-K3 runs after every migration and compares what `nava_rekey` really holds on `tenant_secret` with a list in the code, so a wider `db/grants.yaml` doesn't get past it ([Database](04-database.md)).
 - **A value can't be printed.** The type `secret.Value` prints as redacted in text, logs and errors, and refuses to be encoded.
 
-**Rule for `tenant_secret_key`:** `nava_rekey` can read every column of that table, including one added later, and CI-K3 doesn't report it. Never put secret content there. A story that adds a column also pins the table's columns in `internal/db/catalog/rekey.go`.
+**Rule for `tenant_secret_key`:** `nava_rekey` can read every column of that table, including one added later, and CI-K3 doesn't report it; only `TestTICK1664GrantsAreExactlyThese` does. Never put secret content there. A story that adds a column also pins the table's columns in `internal/db/catalog/rekey.go`.
 
 ## Routes that carry a secret
 
@@ -78,7 +78,7 @@ The API contract marks such fields with `x-nava-secret: true`, and `TestEverySec
 - **A private file together with a copy of the database** opens that pair's secrets, also those in old backups. Rotating doesn't change that for a copy already taken, so the customers' credentials have to be changed at their providers.
 - **The login `nava_rekey` can delete or swap wraps** for every tenant, and no audit entry is written. The secrets stop opening; none is revealed. The runbook restores them from a backup.
 
-<!-- gen:accepted-risks ids=AR-TICK-1325-01,AR-TICK-1325-02,AR-TICK-1325-03,AR-TICK-1325-04,AR-TICK-1325-05,AR-TICK-1325-06,AR-TICK-1325-07,AR-TICK-1666-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-1325-01,AR-TICK-1325-02,AR-TICK-1325-03,AR-TICK-1325-04,AR-TICK-1325-05,AR-TICK-1325-06,AR-TICK-1325-07,AR-TICK-1666-01,AR-TICK-1669-01 -->
 
 ## Related
 

@@ -150,13 +150,14 @@ Noted on 2026-12-29, when S85 was built (TICK-1665, PR #1527). RFC-049 stays as 
 
 | RFC-049 | The code | Why |
 |---|---|---|
-| §5: a secret's id is a random uuid | It is a UUIDv7 | The lint rule `tools/navalint/uuidv7` (TICK-963) refuses random UUIDs outside tests. ADR-001 itself doesn't require UUIDv7 here. An id gives no access, and D4 keeps it out of the API |
-| §5 lists no such error | **Contract C3 gains `ErrNoActor`:** a write without a principal in the context is refused | Its audit entry must name one |
+| §5: a secret's id is a random uuid | It is a UUIDv7 | The lint rule `tools/navalint/uuidv7` (TICK-963) refuses random UUIDs outside tests. ADR-001 itself doesn't require UUIDv7 here. An id gives no access. The routes of the owning resource never return it (D4); the tenant's own audit log shows it |
+| §3 lists no such error | **Contract C3 gains `ErrNoActor`:** a write without a principal in the context is refused | Its audit entry must name one. `catalog.EnsurePinned` (C5) does the same, with `catalog.ErrNoActor` |
+| §3: `ErrNotFound` means unknown, another tenant's or the wrong kind | `Load` also returns it for a secret without a wrap that the role can see, and counts it in `nava.secrets.no_wrap` | There is nothing to open. **S34 and S86:** the alert on `ErrKeyUnavailable` doesn't fire for deleted wraps, so export this metric and alert on it too |
 | §4: `status` counts a secret without any wrap under `no_expected_wrap` too | It counts it only under `no_wrap` | `rekey` can't repair such a secret. `status` still exits with 4 |
 
 ### No database connection is left after S85
 
-`nava_rekey` takes the last 2 of the 247 connections (`docs/budgets.md`, "Connection sizing"). **S34 (TICK-1317, the role `nava_inbound`) and any other story that adds a pool must make room first:** raise `max_connections` or shrink another pool, in the same PR that adds the pool. `TestConnectionBudgetFits` fails otherwise.
+`nava_rekey` takes the last 2 of the 247 connections (`docs/budgets.md`, "Connection sizing"). **S34 (TICK-1317, the role `nava_inbound`) and any other story that adds a pool must make room first:** raise `max_connections` or shrink another pool, in the same PR that adds the pool. `TestConnectionBudgetFits` fails otherwise. ADR-016-A1 already decides 300. Whichever story comes first makes that change; PostgreSQL must restart for it.
 
 **Open point, for the first task that removes a whole connector** (review of TICK-1667): `nava-db precheck` tells the operator to move each tenant to another version. When the connector itself is gone, there is no such version, and no route deletes the `tenant_adapter` row. That task has to answer how the rows go.
 

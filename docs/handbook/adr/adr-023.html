@@ -104,7 +104,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Where the code differs from RFC-049:</strong> ids are UUIDv7, a write without a known person or app is refused, and <code>status</code> counts a secret without any wrap once (<a href="../../../docs/delivery/plan-adr-023.md#where-s85-differs-from-rfc-049">PLAN-023</a>).</p>
+<p><strong>Where the code differs from RFC-049:</strong> ids are UUIDv7, a write without a known person or app is refused, <code>Load</code> returns <code>ErrNotFound</code> for a secret without a wrap that the role can see, and <code>status</code> counts a secret without any wrap once (<a href="../../../docs/delivery/plan-adr-023.md#where-s85-differs-from-rfc-049">PLAN-023</a>).</p>
 <p>An external agent's callback secret is stored once, for <code>nava-worker</code> to send. <code>nava-inbound</code> holds only its hash (<a href="../adr/adr-011-a2.html">ADR-011-A2</a>).</p>
 <p>It also closes TICK-41 (who holds the master key, and how it is rotated). Before go-live, the owner names the two people who hold the offline key copies.</p>
 <p>Amended by <a href="../adr/adr-023-a1.html">ADR-023-A1</a>: connections, an installed app's calls to outside systems.</p>

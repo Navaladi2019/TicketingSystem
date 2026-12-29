@@ -98,7 +98,9 @@ Each works in the caller's open transaction and takes the tenant from it.
 | `Load` | Returns the encrypted secrets in the order asked for; decrypt them after the transaction with `internal/secret/open` | `ErrNotFound` for the whole call |
 
 - `Put` makes the id, a UUIDv7. **Ids are not secret:** one shows roughly when the
-  secret was stored and gives no access. The API never returns it (ADR-023 D4).
+  secret was stored and gives no access. The routes of
+  the owning resource never return it (ADR-023 D4); the tenant's own audit log
+  shows it as `subject_id`.
 - An unknown id, another tenant's and one of another kind give the same
   `ErrNotFound`.
 - `ErrIsolation` means that the transaction isn't `READ COMMITTED`. Under a
@@ -106,7 +108,8 @@ Each works in the caller's open transaction and takes the tenant from it.
   just added.
 - The three writes need a principal in the context (`identity.NewContext`), or
   they return `ErrNoActor`. Each adds one audit entry with the kind and version.
-- `Load` counts a secret that has no wrap in `nava.secrets.no_wrap`, by kind. It
+- `Load` returns `ErrNotFound` for the whole call if one secret has no wrap that
+  the role can see, and counts that secret in `nava.secrets.no_wrap`, by kind. It
   uses OpenTelemetry's global meter, and no service sets one yet: the first
   service that calls `Load` must call `otel.SetMeterProvider`, or nothing is
   counted.
