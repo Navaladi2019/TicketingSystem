@@ -2,7 +2,7 @@
 
 Story TICK-1661 · task TICK-1668 (P23-06) · ADR-023, RFC-049 §4.
 
-**Result: PASS**, 101 checks on a fresh stack on 2026-12-28 (a developer machine), before the runbook's `wraps-check` and undo were added (TICK-1669). For those, see the `acceptance-s85` check on PR #1572, with its transcript.
+**Result: PASS**, 123 checks on a fresh stack in GitHub Actions on 2026-12-29, at `5e33d76b1` (run 52496087811): [transcript](fresh-stack-run.txt).
 
 ## What you can now do
 
@@ -10,7 +10,7 @@ A customer's administrator sees which built-in connectors exist and switches one
 
 ## Try it
 
-From the repository root, on the story branch:
+From the repository root:
 
 ```sh
 make acceptance-s85

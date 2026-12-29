@@ -132,7 +132,7 @@ roles:
       portal_address: { SELECT: [] }
       external_customer: { SELECT: [], INSERT: [], UPDATE: [name, enabled, version] }
       external_customer_domain: { SELECT: [], INSERT: [], DELETE: [] }
-      external_identity: { SELECT: [], UPDATE: [state] }
+      external_identity: { SELECT: [], UPDATE: [state, customer_id] }
       external_invitation: { SELECT: [], INSERT: [], UPDATE: [used_at, withdrawn_at] }
       external_session: { SELECT: [], UPDATE: [idle_at], DELETE: [] }
       external_consent: { SELECT: [] }

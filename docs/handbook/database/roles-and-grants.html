@@ -129,6 +129,7 @@ version or date; <code>nava_purge</code> deletes expired sign-in states
 (<code>TestTICK1639ConnectionReach</code>). <code>nava_portal</code> may also update <code>principals.email</code>
 and <code>external_identity.email_domain</code>, only of people who sign in through a
 company (<a href="../adr/adr-017-e5.html">ADR-017-E5</a>, TICK-1836).</p>
+<p><strong>Removed domains (TICK-1918, <a href="../adr/adr-017-a1.html">ADR-017-A1</a>).</strong> No new role. <code>nava_app</code> may also update <code>external_identity.customer_id</code>, its own tenant's rows only, so that removing a company's email domain also ends its people's link to the company (<code>TestTICK1534GrantsAreExactlyThese</code>). The company's own audit entry counts them.</p>
 <p><code>nava_portal</code> can only insert into <code>external_bot_proof</code>: a replay shows as zero
 inserted rows, so it never needs to read. <code>TestTICK1534GrantsAreExactlyThese</code>
 holds the whole list.</p>
@@ -488,7 +489,7 @@ holds the whole list.</p>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
 <td>-</td>
-<td><code>state</code></td>
+<td><code>state</code>, <code>customer_id</code></td>
 <td>-</td>
 </tr>
 <tr>
@@ -2102,7 +2103,7 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <tr>
 <td><code>external_identity</code></td>
 <td>exempt</td>
-<td>Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2).</td>
+<td>Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2), and a domain removal, which also clears the company, counts the people in the company's external_customer entry (TICK-1918, ADR-017-A1).</td>
 <td>-</td>
 <td>-</td>
 </tr>

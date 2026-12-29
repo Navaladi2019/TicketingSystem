@@ -2165,6 +2165,17 @@
       ]
     },
     {
+      "file": "20261228141500_external_identity_removed_domain.sql",
+      "on_main": true,
+      "commit": "664726a03",
+      "date": "2026-12-29",
+      "pr": "1562",
+      "story": "",
+      "tickets": [
+        "TICK-1918"
+      ]
+    },
+    {
       "file": "20261228150000_secret_store_audit_check.sql",
       "on_main": false
     },
