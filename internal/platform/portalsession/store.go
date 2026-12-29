@@ -194,16 +194,28 @@ const spikeN2 = `c.enabled AND c.share_tickets
 // SpikeMoveSQL is candidate C's read in a move's transaction: the target
 // states for ticket type $3 of the person of session $2 in tenant $1, under
 // N2's conditions as they are now, the tenant's switch included.
-const SpikeMoveSQL = `SELECT array_agg(DISTINCT g.st)
+const SpikeMoveSQL = `SELECT array_agg(DISTINCT g.st)` + spikeMoveFrom + `
+CROSS JOIN LATERAL (SELECT unnest(r.move_states) AS st FROM external_customer_group_right r
+	WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id AND r.entity_definition_id = $3 OFFSET 0) g` + spikeMoveWhere
+
+// SpikeMoveAllowedSQL asks only whether target state $4 is one of them, which
+// is all a move needs. The list of transitions still needs SpikeMoveSQL.
+const SpikeMoveAllowedSQL = `SELECT EXISTS (SELECT 1` + spikeMoveFrom + `
+CROSS JOIN LATERAL (SELECT 1 FROM external_customer_group_right r
+	WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id AND r.entity_definition_id = $3
+	  AND $4 = ANY (r.move_states) OFFSET 0) g` + spikeMoveWhere + `)`
+
+// What both reads of a move share: the person's groups, and N2.
+const spikeMoveFrom = `
 FROM external_session s
 JOIN external_identity i ON i.tenant_id = s.tenant_id AND i.id = s.identity_id
 JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
 JOIN external_access_settings x ON x.tenant_id = s.tenant_id
 LEFT JOIN external_customer_domain d ON d.tenant_id = i.tenant_id AND d.domain = i.email_domain
 LEFT JOIN external_connection n ON n.tenant_id = i.tenant_id AND n.id = i.connection_id
-JOIN external_customer_group_member m ON m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id
-CROSS JOIN LATERAL (SELECT unnest(r.move_states) AS st FROM external_customer_group_right r
-	WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id AND r.entity_definition_id = $3 OFFSET 0) g
+JOIN external_customer_group_member m ON m.tenant_id = i.tenant_id AND m.principal_id = i.principal_id AND m.customer_id = i.customer_id`
+
+const spikeMoveWhere = `
 WHERE s.tenant_id = $1 AND s.token_hash = $2 AND (x.doc->>'company_sharing')::boolean
 	  AND ` + spikeN2
 
@@ -212,6 +224,13 @@ func (st PGStore) SpikeMoveStates(ctx context.Context, tx pgx.Tx, tok portalcook
 	b, q := st.spikeQueue(SpikeMoveSQL, tok.TenantID, tok.TokenHash[:], def)
 	q.QueryRow(func(row pgx.Row) error { return row.Scan(&states) })
 	return states, tx.SendBatch(ctx, b).Close()
+}
+
+// SpikeMoveAllowed runs SpikeMoveAllowedSQL in tx, planned as st says.
+func (st PGStore) SpikeMoveAllowed(ctx context.Context, tx pgx.Tx, tok portalcookie.Token, def uuid.UUID, state string) (ok bool, err error) {
+	b, q := st.spikeQueue(SpikeMoveAllowedSQL, tok.TenantID, tok.TokenHash[:], def, state)
+	q.QueryRow(func(row pgx.Row) error { return row.Scan(&ok) })
+	return ok, tx.SendBatch(ctx, b).Close()
 }
 
 // spikeMergedCheckSQL is candidate D, always with A: the rights are added up
@@ -283,7 +302,7 @@ func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
 	for _, st := range []PGStore{{}, {SpikeRights: true, SpikeUnguarded: true}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeMerged: true}} {
 		st.SpikePlanned = true
 		a, b := st.SpikeSQL()
-		for _, sql := range []string{a, b, SpikeMoveSQL} {
+		for _, sql := range []string{a, b, SpikeMoveSQL, SpikeMoveAllowedSQL} {
 			if sql == "" {
 				continue
 			}
